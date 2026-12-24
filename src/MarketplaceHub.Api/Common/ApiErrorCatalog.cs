@@ -54,7 +54,7 @@ public static class ApiErrorCatalog
         new("EVIDENCE_SIZE_MISMATCH", 422, "Dosya boyutu doğrulanamadı."),
         new("EVIDENCE_TOO_LARGE", 413, "İade kanıtı en fazla 10 MiB olabilir."),
         new("EVIDENCE_TYPE_UNSUPPORTED", 415, "Yalnız gerçek PDF, JPEG veya PNG iade kanıtı kabul edilir."),
-        new("EXPLICIT_CONFIRMATION_REQUIRED", 422, "Bu tek seferlik dış fatura iletimi için açık onay zorunludur."),
+        new("EXPLICIT_CONFIRMATION_REQUIRED", 422, "Dış mali işlem için açık onay zorunludur."),
         new("OLD_INVOICE_CONFIRMATION_REQUIRED", 400, "Eski faturanın bu siparişin faturası olmasını onaylamanız gerekir."),
         new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", 400, "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir."),
         new("EXPORT_BUSY", 429, "Dışa Aktarım Sürüyor: aynı anda en fazla … Excel dosyası hazırlanabilir; biri bitince tekrar deneyin."),

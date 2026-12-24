@@ -119,7 +119,12 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
             .Where(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && (x.Status == "ACTIVE" || x.Status == InstantNotificationService.PausedStatus) && x.ExternalSubscriptionId != null)
             .OrderBy(x => x.Status == "ACTIVE" ? 0 : 1)
             .Select(x => x.ExternalSubscriptionId).FirstOrDefaultAsync(cancellationToken);
-        if (externalId is null) return null;
+        // An opening whose answer never came has no marketplace id to remove, yet the marketplace may hold it.
+        var unclear = await db.WebhookSubscriptions.AsNoTracking()
+            .AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.Status == "ACTIVE" && x.ExternalSubscriptionId == null, cancellationToken)
+            ? $"{MarketplaceDisplayNames.Of(connection.PlatformCode)} webhook açma isteğinin sonucu belirsiz kalmıştı; {MarketplaceDisplayNames.Of(connection.PlatformCode)} tarafında panelin webhook kaydı duruyorsa silin."
+            : null;
+        if (externalId is null) return unclear;
         var platform = connection.PlatformCode is PlatformCodes.Shopify or PlatformCodes.Hepsiburada ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Trendyol";
         if (externalId == InstantNotificationService.ManualRegistration)
             return "Hepsiburada’ya bildirdiğiniz webhook adresi panelden kaldırılamaz; Hepsiburada’dan bu adresin silinmesini isteyin.";
@@ -128,7 +133,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
         {
             // The deletion's own removal: it goes to the marketplace with the external write switches off too.
             var closed = await instantNotifications.RemoveForDeletedConnectionAsync(connection.TenantId, connection.Id, correlationId, cancellationToken);
-            if (closed.Succeeded) return null;
+            if (closed.Succeeded) return unclear;
             logger.LogWarning("Order webhook of deleted connection {ConnectionId} could not be removed at {Platform}: {Code}", connection.Id, connection.PlatformCode, closed.Error?.Code);
             return $"{closed.Error?.Message} Bağlantı silindi; webhook kaydını {platform} tarafında silin.";
         }

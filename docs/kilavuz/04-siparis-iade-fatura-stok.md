@@ -149,7 +149,10 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
 - **İşleme Al**: yalnız NEW siparişte ve yalnız Trendyol, N11, Pazarama, Hepsiburada'da görünür; PttAVM ve Shopify'da
   düğme yoktur (`order-status-tabs.ts` › `canTakeOrderIntoWork`; `OrderReferenceRow.tsx` › `canTakeIntoWork`). Trendyol, N11 ve Pazarama'da pazaryerine "Picking"
   gönderir (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`). N11 paketin yalnız bazı satırlarını kabul ederse ileti kabul edilen ve
-  reddedilen satırları ayrı yazar, sipariş hemen yeniden okunur (`N11PackageActions.cs` › `AcceptedLines`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
+  reddedilen satırları ayrı yazar, sipariş hemen yeniden okunur (`N11PackageActions.cs` › `AcceptedLines`). Pazarama her kalemi ayrı
+  istekle alır: bazı kalemler işlenip sonraki reddedilirse ileti kaç kalemin işlendiğini yazar ve sipariş aynı biçimde hemen okunur
+  (`PazaramaPackageActions.cs` › `PartlyAppliedCode`); Pazarama'dan net bir yanıt gelmezse panel sonucu biraz sonra ayrıca kontrol eder
+  (`SalesContext.cs` › `VerifyLaterAsync`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
   işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
   (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
   baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap okumanın kendi sonucudur.
@@ -397,6 +400,8 @@ _Son doğrulama: 9 Aralık 2026._
   iade taleplerinin en son onay tarihiyle (İadeler sayfasının "En Yeni Onay" tarihi) sıralanır; onayı olmayan satırlar iki
   yönde de sona gelir, tarih uydurulmaz. Başka sekmeye geçince o sekme varsayılan sırayla açılır. (`InvoiceWorkspaceReader.cs`
   › `OrderWorkspacePoolAsync`; `InvoiceSortSelect.tsx` › `invoiceSortOptionsFor`)
+- Liste yenilenemezse okunmuş paketler ekranda kalır; listenin üstünde "Liste yenilenemedi" yazısı ve **Tekrar Dene** çıkar; hata kutusu ancak hiçbir liste
+  okunamamışsa çıkar.
 - Toplu işlemler: "Toplu Fatura Oluştur (n)", "Fatura Durumunu Güncelle (n)" (Shopify siparişleri), İncelenecekler'de "Çözüldü Olarak İşaretle (n)" ve "İşareti Kaldır (n)".
 - **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura
   İletilemedi · Fatura İşleniyor (Otomatik Yeniden Denenecek) · Fatura Sonucu Belirsiz (kesim sonucu bilinmiyor) · E-Faturam Cevap Bekleniyor · İncelenecek / İnceleme
@@ -417,7 +422,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **"Onayla ve Faturayı Kes"in cevabı** her faturanın gerçek durumunu söyler (16 Ara 2026; `InvoiceInlineRunner.cs` › `DescribeAsync`;
   `invoice-bulk-outcome.ts` › `openInvoiceNotices`): **sırada** ("sıraya alındı; arka planda kesilecek"), **gönderilemedi, yeniden denenecek**
   ("henüz gönderilmedi; otomatik olarak yeniden denenecek"), **E-Faturam'da** ("E-Faturam'a gönderildi; sonucu bekleniyor"), **sonucu açık**
-  ("kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez"), **kesildi** (iletiliyor ya da
+  ("kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez"), **durumu tanınmadı**
+  (E-Faturam panelin tanımadığı bir durum bildirdi: "sonucu bilinmiyor", kesildi ya da kesilemedi sayılmaz, incelemenizi bekler), **kesildi** (iletiliyor ya da
   iletilemedi), **kesilemedi** ("oluşturulamadı: neden"). İstek E-Faturam'a gitmiş olabilecekse "oluşturulamadı" denmez: veritabanı o sırada
   erişilemezse, süre dolarsa ya da sunucu cevap vermezse de öyle (`invoice-bulk-outcome.ts` › `confirmOutcomeUnknown`). İş, kirası
   dolunca Worker'da sürer ve faturayı kendi kimliğiyle okur; ikinci kez göndermez. Cevabı kaybolan ve kimliğiyle okunan faturada satır ve
@@ -504,6 +510,9 @@ _Son doğrulama: 9 Aralık 2026._
   `SearchMissingAsync`; gönderimde `INVOICE_SEARCH_REQUIRED_BEFORE_SEND`). Sonucu belirsiz kalmış faturanın içeriği değişmeden yeniden
   gönderiminde ve kontör reddinden sonraki düz **Tekrar Dene**'de de aynıdır. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
   Okuma eski faturayı bulursa yine durur.
+- **Kesilemeyen faturanın zil bildirimi**: ekranda sonucu beklenen kesimde ret ekranda söylenir, zile ayrıca düşmez. Kesim sürerken
+  sekme kapanırsa sunucu işi bitirir ve ret zile düşer (`InvoiceProblemNotices.cs` › `UserWatching`). Arka planda kesilen faturanın
+  reddi her zaman zile düşer.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. Paket indirimi satırlara tutarlarına
 göre bölünür; hiçbir satırın payı eksiye düşmez ya da satır tutarını aşmaz, toplam değişmez. KDV oranı

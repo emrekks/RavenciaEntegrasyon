@@ -4207,7 +4207,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 return Task.CompletedTask;
             });
 
-            await middleware.InvokeAsync(context, db, new FixedTenantContextAccessor(tenant.Id), fixture.TimeProvider, IdempotencyTestHasher);
+            await middleware.InvokeAsync(context, db, new FixedTenantContextAccessor(tenant.Id), fixture.TimeProvider, IdempotencyTestHasher, IdempotencyAnswerMask.None);
 
             Assert.False(nextCalled);
             Assert.Equal(StatusCodes.Status201Created, context.Response.StatusCode);
@@ -4243,7 +4243,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 http.Response.StatusCode = StatusCodes.Status409Conflict;
                 return Task.CompletedTask;
             });
-            await middleware.InvokeAsync(context, db, new FixedTenantContextAccessor(tenant.Id), fixture.TimeProvider, IdempotencyTestHasher);
+            await middleware.InvokeAsync(context, db, new FixedTenantContextAccessor(tenant.Id), fixture.TimeProvider, IdempotencyTestHasher, IdempotencyAnswerMask.None);
 
             await using var check = fixture.CreateContext();
             Assert.NotEqual("half applied", (await check.Tenants.AsNoTracking().SingleAsync(x => x.Id == tenant.Id)).DisplayName);
@@ -4277,7 +4277,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 db,
                 new FixedTenantContextAccessor(tenant.Id),
                 fixture.TimeProvider,
-                IdempotencyTestHasher));
+                IdempotencyTestHasher,
+                IdempotencyAnswerMask.None));
 
             db.ChangeTracker.Clear();
             var persisted = await db.ApiIdempotencyRecords.SingleAsync(x => x.TenantId == tenant.Id && x.RouteTemplate == path && x.IdempotencyKey == IdempotencyRequestDigest.StoredKey(Guid.Empty, key));
@@ -7331,8 +7332,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Equal(20, view.LastReceivedCount);
             Assert.Equal(7, view.LastChangedCount);
             Assert.Equal(3, view.LastInsertedCount);
-            Assert.Equal(4, view.ConnectionBacklogCount);
-            Assert.Equal(now.AddDays(-3), view.ConnectionOldestBacklogAt);
+            // The blocked job of three days ago has stopped: it is not in the queue and does not date it.
+            Assert.Equal(3, view.ConnectionBacklogCount);
+            Assert.Equal(now.AddMinutes(-12), view.ConnectionOldestBacklogAt);
             Assert.Equal(1, view.ConnectionManualReviewCount);
             Assert.Equal(1, view.ConnectionDeadJobCount24h);
             Assert.Equal("DELAYED", dailyView.HealthStatus);

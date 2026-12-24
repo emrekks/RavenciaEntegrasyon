@@ -21,6 +21,7 @@ export function invoiceFailureReason(code: string | null) {
     HEPSIBURADA_INVOICE_DELIVERY_REPEATED_500: 'Fatura oluşturuldu; Hepsiburada belge iletiminde tekrarlanan sunucu hatası verdi.',
     INVOICE_DELIVERY_RECOVERY_EXHAUSTED: 'Fatura kesildi; pazaryerine iletimi otomatik denemelerle doğrulanamadı ve denemeler durdu.',
     INVOICE_DELIVERY_ENVIRONMENT_MISMATCH: 'Fatura sağlayıcısı ve pazaryeri farklı ortamlarda. Platform iletimi engellendi.',
+    REMOTE_STATUS_MAPPING_REQUIRED: 'E-Faturam panelin tanımadığı bir durum bildirdi; faturanın sonucu bilinmiyor. E-Faturam portalında kontrol edin.',
     REMOTE_INVOICE_REJECTED: 'Pazaryeri faturayı reddetti.',
     REMOTE_STATUS_105: 'E-Faturam durumu 105 (Reddedildi): alıcı ticari faturaya ret yanıtı verdi; fatura geçerli sayılmaz.',
     INVOICE_PROVIDER_IDENTITY_TAKEN: 'E-Faturam bu faturaya panelde başka bir faturada kayıtlı olan bir fatura numarası veya ETTN verdi; fatura yeniden gönderilmedi. İki faturayı E-Faturam portalında karşılaştırın.',

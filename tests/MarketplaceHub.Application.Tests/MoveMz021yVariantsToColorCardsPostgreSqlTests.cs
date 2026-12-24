@@ -111,6 +111,7 @@ public sealed class MoveMz021yVariantsToColorCardsPostgreSqlTests(PostgreSqlTena
             // Twice in one transaction, as in EF's migration transaction (the ON COMMIT DROP tables are still there for the
             // second run), then once more on its own.
             var migration = new MoveMz021yVariantsToColorCards();
+            await using (var db = fixture.CreateContext()) await db.Database.ExecuteSqlRawAsync(TablesOfItsStep);
             await using (var db = fixture.CreateContext())
             {
                 await using var transaction = await db.Database.BeginTransactionAsync();
@@ -180,9 +181,20 @@ public sealed class MoveMz021yVariantsToColorCardsPostgreSqlTests(PostgreSqlTena
         }
         finally
         {
+            await using (var db = fixture.CreateContext()) await db.Database.ExecuteSqlRawAsync(TablesOfItsStepGone);
             await DeleteTenantAsync(tenant.Id);
         }
     }
+
+    // The step also moves the rows of three tables a later step dropped (DropImportsPageTables). The test runs its SQL on today's schema,
+    // so they stand here as they were for it, with the columns it names, and go again afterwards.
+    private const string TablesOfItsStep = """
+        CREATE TABLE IF NOT EXISTS catalog.field_provenance ("TenantId" uuid, "VariantId" uuid, "ProductId" uuid);
+        CREATE TABLE IF NOT EXISTS catalog.import_match_candidates ("TenantId" uuid, "VariantId" uuid, "ProductId" uuid);
+        CREATE TABLE IF NOT EXISTS catalog.import_decisions ("TenantId" uuid, "LinkVariantId" uuid, "LinkProductId" uuid);
+        """;
+
+    private const string TablesOfItsStepGone = "DROP TABLE IF EXISTS catalog.field_provenance, catalog.import_match_candidates, catalog.import_decisions;";
 
     // A run that died before its cleanup leaves rows with the fixed live ids behind; they go before the seed.
     private async Task DeleteLeftoversAsync()

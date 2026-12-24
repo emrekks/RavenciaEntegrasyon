@@ -13,7 +13,9 @@ internal static class ShopifyListingLinkBackfill
 {
     private const int BatchSize = 500;
 
-    public static async Task<int> EnsureAsync(AppDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken)
+    // Every row without a link is read, and the batch is cut from those a link can be made for: the rest (two variants of one
+    // code, a code another variant's link holds) stay without one, and a batch full of them kept the rows behind it waiting.
+    public static async Task<int> EnsureAsync(AppDbContext db, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize)
     {
         var missing = await (from listing in db.ChannelListingVariants.AcrossTenants("MarketplaceVariantLink@ShopifyListingLinkBackfill.EnsureAsync").AsNoTracking()
                              join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, listing.ProfileId } equals new { profile.TenantId, ProfileId = profile.Id }
@@ -23,7 +25,6 @@ internal static class ShopifyListingLinkBackfill
                                  && !db.MarketplaceVariantLinks.Any(link => link.TenantId == listing.TenantId && link.ConnectionId == profile.ConnectionId && link.VariantId == listing.VariantId)
                              orderby listing.Id
                              select new { listing.TenantId, profile.ConnectionId, listing.VariantId, listing.ExternalSku, listing.ExternalBarcode })
-            .Take(BatchSize)
             .ToListAsync(cancellationToken);
         if (missing.Count == 0) return 0;
         var now = timeProvider.GetUtcNow();
@@ -48,6 +49,7 @@ internal static class ShopifyListingLinkBackfill
             .Select(link => (link.TenantId, link.ConnectionId, link.ExternalId))
             .ToHashSet();
         var links = rows.Where(row => !taken.Contains((row.TenantId, row.ConnectionId, row.ExternalId)))
+            .Take(batchSize)
             .Select(row => new MarketplaceVariantLink
             {
                 Id = Guid.CreateVersion7(),

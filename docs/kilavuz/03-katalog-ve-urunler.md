@@ -335,7 +335,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `PlatformSaleMark.tsx`), satırın İşlemler ›
   **Satış Durumunu Güncelle** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
-  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
+  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır; o da yalnız Sahip ve Yönetici'nindir,
+  diğer rollerde düğmeleri kapalıdır ve nedenini yazar (`PlatformSendPanels.tsx` › `PazaramaSaleStatusPanel`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
@@ -700,7 +701,8 @@ yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli.
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
 durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
-ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür.
+ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür. Kayıtlı varsayılan ancak
+onaydan sonra kaldırılır.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;
@@ -760,7 +762,9 @@ yok · Çakışma.
   kutuları hiç göstermez, karışık seçimde "Yalnız Trendyol ve Shopify'da uygulanır." notunu yazar; gözlem kipindeki platform
   için "panelde var olan ürünün bilgisi, fiyatı ve stoğu yazılmaz" notu çıkar (`product-import-options.ts` › `productImportOptionVisibility`).
 - Trendyol'da Mevcut Ürünleri Güncelle modunda hiçbir kutu işaretli değilse **Çekimi Başlat** pasif olur.
-- Bir bağlantıda aynı anda tek ürün çekimi çalışır (`PRODUCT_SYNC_ALREADY_RUNNING`).
+- Bir bağlantıda aynı anda tek ürün çekimi çalışır; ikincisi reddedilir (`PRODUCT_SYNC_ALREADY_RUNNING`). Mağazada süren başka
+  bir ürün işi (ürün gönderme, onay kontrolü, Yayın Kontrolü, Pazaryeri Karşılaştırması) varsa çekim sıraya girer ve o bitince
+  başlar (`SalesJobService.Jobs.cs` › `Enqueue`); bildirim "Ürün Çekimi Kuyruğa Alındı" der ve bunu söyler.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
@@ -1006,6 +1010,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
   hiç onaylanmamış ürün 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
+- **Trendyol'da sonucu alınamayan ilk gönderim**: Trendyol gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk
+  24 saat yayınlanmamış sayılmaz, kontrol sürer: Trendyol ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
+  hiçbir bedeni bulunamazsa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
 - **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
   onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
   ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da
@@ -1113,8 +1120,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 | Platform | Gönderilebilen | Not |
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
-| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
-| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
+| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | panelde boş olan garanti ve desi gönderilmez, Hepsiburada'daki değer kalır (`HepsiburadaProductUpdateComposer.cs` › `UpdateItem`); Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
+| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok; kuyrukta bekleyen yayın, gönderildiği andaki panel fiyatı ve stoğuyla gider (`ShopifyFreshOffer.cs` › `Apply`) |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |
 | PttAVM | Ad, Açıklama, Görseller, Garanti, Desi, Teslimat, KDV; Fiyat + Stok | özellik gitmez; **Manuel Dış Yazmalar** izni gerekir |

@@ -94,6 +94,7 @@ public static class TenantQueryFilter
     // installation's own reads made inside a signed-in request. Key Entity@Type.Method (the method that builds the query).
     internal static readonly FrozenDictionary<string, string> Crossings = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["BootstrapState@AlertEmailSettingsService.HostTenantQuery"] = "The tenant the server was bootstrapped with, whose alert e-mail settings the host uses.",
         ["BootstrapState@OffsiteBackupSettingsService.HostTenantAsync"] = "The tenant the server was bootstrapped with, whose settings the installation's backup uses, whichever tenant asks.",
         ["IntegrationJob@JobLeaseService.TryLeaseAsync"] = "The lease takes the next runnable job of any tenant (the worker's lanes; its SQL locks the row, so no filter may wrap it); an inline run names its own job.",
         ["IntegrationJob@OrderReadStalls.ActivationImportsAsync"] = "The activation imports of the connections JudgeAsync listed, of every tenant when the health probe asks for the installation.",
@@ -103,7 +104,7 @@ public static class TenantQueryFilter
         ["TenantMembership@AuthEndpoints.ActiveTenantMemberships"] = "A person's own memberships across workspaces, to choose the workspace at sign-in (filtered by the person).",
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting adds a membership of the inviting workspace, not of the one signed into; the check reads that workspace.",
-        ["TenantSetting@AlertEmailSettingsService.HostSettingQuery"] = "The installation's alert e-mail settings are the first active tenant's, read whichever tenant or loop asks.",
+        ["TenantSetting@AlertEmailSettingsService.HostSettingQuery"] = "The installation's alert e-mail settings are the bootstrapped tenant's, read whichever tenant or loop asks.",
         ["UserSession@OperationsSessionCheck.ValidSessions"] = "The realtime watcher checks the sessions behind every open connection, whatever their workspace.",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

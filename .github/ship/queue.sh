@@ -30,6 +30,9 @@
 # alive with heartbeat refs ship-beat/<ticket>/<epoch s>, a new one every SHIP_QUEUE_BEAT_SECONDS (60), the previous one
 # removed. Its ticket and lock ref are stale once its newest heartbeat is older than SHIP_QUEUE_BEAT_STALE_SECONDS (600) or
 # it has none; when its heartbeats cannot be listed it counts as alive.
+# How often a waiting ship looks: every SHIP_QUEUE_POLL_SECONDS (120), so it learns that its turn came at most that much later.
+# Each look costs up to four API calls, and every run of the repository shares one hourly limit of the workflow's token:
+# test-ship-actions-queue.sh pins the calls of an hour for three ships that wait together.
 # JSON is read with `gh api --jq` (gh's own jq), so the script needs no jq binary: the owner's computer has none.
 # Needs GH_TOKEN (or gh's own login) with contents: write (the refs) and, in a workflow, GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT.
 set -u
@@ -40,7 +43,7 @@ queue_prefix="heads/ship-queue"
 lock_prefix="heads/ship-lock"
 beat_prefix="heads/ship-beat"
 train_prefix="heads/ship-train"
-poll="${SHIP_QUEUE_POLL_SECONDS:-30}"
+poll="${SHIP_QUEUE_POLL_SECONDS:-120}"
 confirm="${SHIP_QUEUE_CONFIRM_SECONDS:-15}"
 max_wait_seconds="${SHIP_QUEUE_MAX_WAIT_SECONDS:-$(( ${SHIP_QUEUE_MAX_WAIT_MINUTES:-240} * 60 ))}"
 local_mode="${SHIP_QUEUE_LOCAL:-0}"
@@ -232,13 +235,12 @@ held() {
     *) echo "ship lock: could not be confirmed (GitHub API)"; return 1 ;;
   esac
 }
-# What this run waits for: "ticket <name>" for the first live ticket older than its own, else "lock <name>" for another
-# run's lock ref; nothing when the way is clear.
+# blocker <own ticket> <the tickets, as names lists them>: what this run waits for: "ticket <name>" for the first live ticket
+# older than its own, else "lock <name>" for another run's lock ref; nothing when the way is clear.
 blocker() {
-  local ticket="$1" tickets locks other
+  local ticket="$1" tickets="$2" locks other
   # Oldest first, and only up to the first live one: a newer ticket never blocks this run, so its run is not read (one API
   # read per ticket and pass otherwise). Stale tickets ahead are removed on the way.
-  tickets="$(names "$queue_prefix")" || return 1
   while IFS= read -r other; do
     if [[ -z "$other" ]] || ! older "$other" "$ticket"; then break; fi
     drop_stale "$queue_prefix" "$other" || { echo "ticket $other"; return 0; }
@@ -275,7 +277,7 @@ wait_turn() {
       clear_since=""
       sleep "$poll"; continue
     fi
-    if ! ahead="$(blocker "$ticket")"; then sleep "$poll"; continue; fi
+    if ! ahead="$(blocker "$ticket" "$tickets")"; then sleep "$poll"; continue; fi
     if [[ -n "$ahead" ]]; then
       clear_since=""
       # Behind an older ticket (one that arrived late), this run's own lock ref goes: that ship waits for no lock ref of a

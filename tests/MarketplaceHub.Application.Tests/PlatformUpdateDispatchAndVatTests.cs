@@ -42,6 +42,18 @@ public sealed class PlatformUpdateDispatchAndVatTests
         Assert.Equal("1", item["desi"]!.GetValue<string>());
     }
 
+    // L14-2: an empty desi clears the one Hepsiburada holds; a card without a desi says nothing of it.
+    [Theory]
+    [InlineData("""{"UrunAdi":"Bluz"}""")]
+    [InlineData("""{"UrunAdi":"Bluz","kg":null}""")]
+    [InlineData("""{"UrunAdi":"Bluz","kg":" "}""")]
+    public void HepsiburadaUpdate_LeavesAnUnknownDesiOut(string attributesJson)
+    {
+        using var document = JsonDocument.Parse(attributesJson);
+        var attributes = document.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => property.Value, StringComparer.OrdinalIgnoreCase);
+        Assert.False(HepsiburadaProductUpdateComposer.UpdateItem("HBV1", "SKU-1", attributes).ContainsKey("desi"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(0)]

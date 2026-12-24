@@ -84,9 +84,10 @@ internal static class IdentityModelConfiguration
         });
     }
 
+    // A stored role this version does not know grants the least: it reads as READ_ONLY, never as an owner.
     private static readonly ValueConverter<MembershipRole, string> MembershipRoleConverter = new(
         value => value == MembershipRole.Owner ? "OWNER" : value == MembershipRole.Administrator ? "ADMINISTRATOR" : value == MembershipRole.Operations ? "OPERATIONS" : value == MembershipRole.Accounting ? "ACCOUNTING" : "READ_ONLY",
-        value => value == "ADMINISTRATOR" ? MembershipRole.Administrator : value == "OPERATIONS" ? MembershipRole.Operations : value == "ACCOUNTING" ? MembershipRole.Accounting : value == "READ_ONLY" ? MembershipRole.ReadOnly : MembershipRole.Owner);
+        value => value == "OWNER" ? MembershipRole.Owner : value == "ADMINISTRATOR" ? MembershipRole.Administrator : value == "OPERATIONS" ? MembershipRole.Operations : value == "ACCOUNTING" ? MembershipRole.Accounting : MembershipRole.ReadOnly);
     private static readonly ValueConverter<RecordStatus, string> RecordStatusConverter = new(
         value => value == RecordStatus.Active ? "ACTIVE" : "DISABLED",
         value => value == "ACTIVE" ? RecordStatus.Active : RecordStatus.Disabled);

@@ -8,6 +8,8 @@
 // notification panel; the other layers run as a Home Screen app. A page that scrolls less than 200 px, or a bar that cannot slide away
 // (a sticky table head keeps it shown), is recorded as skipped; a bar that does not slide away or come back without that reason is a failure.
 
+import { waitForLayerAtRest } from './settle.mjs'
+
 const BAR_ROW = 30
 // Colour of a pixel column of a PNG at x for each y (decoded in a blank page of the same browser).
 async function pixels(browser, png, x, ys) {
@@ -78,6 +80,8 @@ export async function checkScrolledLayers({ browser, context, page, load, path, 
       const closed = await pixels(browser, await page.screenshot(), 3, ys)
       await page.evaluate(({ selector, index }) => document.querySelectorAll(selector)[index].click(), layer)
       await page.waitForTimeout(1000)
+      // The bell's panel and the search always hold the page: waited for (3 s at most) on a busy machine.
+      await waitForLayerAtRest(page, { lock: layer.inBar })
       const open = await page.evaluate(probe)
       if (!open.layer) { if (layer.key !== 'notification' && layer.key !== 'search') { record.skipped = 'the opener took no page lock (no window, or a sheet that does not lock the page: the commission filters)'; continue } fail('the layer did not open'); continue }
       const dimmed = await pixels(browser, await page.screenshot(), 3, ys)

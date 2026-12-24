@@ -29,21 +29,22 @@ public sealed class AllowManyPanelValuesPerMarketplaceValue : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        // Keep one panel value per marketplace value again (the most recently verified one) before restoring the narrower index.
+        // Several panel values on one marketplace value are the owner's mappings: with any in the table the way back stops
+        // instead of deleting all but one of them.
         migrationBuilder.Sql(
             """
-            WITH ranked_mappings AS (
-                SELECT "Id",
-                       ROW_NUMBER() OVER (
-                           PARTITION BY "TenantId", "ConnectionId", "ScopeExternalId", "ExternalId"
-                           ORDER BY "VerifiedAt" DESC NULLS LAST, "Version" DESC, "Id"
-                       ) AS duplicate_rank
-                FROM catalog.attribute_value_mappings
-            )
-            DELETE FROM catalog.attribute_value_mappings AS mapping
-            USING ranked_mappings
-            WHERE mapping."Id" = ranked_mappings."Id"
-              AND ranked_mappings.duplicate_rank > 1;
+            DO $$
+            DECLARE shared bigint;
+            BEGIN
+                SELECT count(*) INTO shared FROM (
+                    SELECT 1 FROM catalog.attribute_value_mappings
+                    GROUP BY "TenantId", "ConnectionId", "ScopeExternalId", "ExternalId"
+                    HAVING count(*) > 1) AS several;
+                IF shared > 0 THEN
+                    RAISE EXCEPTION 'catalog.attribute_value_mappings holds % marketplace value(s) mapped by several panel values; the narrower index cannot come back without deleting mappings.', shared
+                        USING HINT = 'Do not go back: fix forward (docs/RUNBOOK-GERI-ALMA.md).';
+                END IF;
+            END $$;
             """);
 
         migrationBuilder.DropIndex(

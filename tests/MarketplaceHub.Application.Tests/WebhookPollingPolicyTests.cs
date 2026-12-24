@@ -238,6 +238,14 @@ public sealed class ConnectionAutoRecoveryPolicyTests
     [InlineData(null, false)]
     public void OnlyTheRecoveryPayloadIsRecognised(string? payload, bool recovery) =>
         Assert.Equal(recovery, ConnectionAutoRecoveryPolicy.IsRecoveryPayload(payload));
+
+    [Theory]
+    [InlineData("""{"connectionId":"0192f1d8-0000-7000-8000-000000000001","trigger":"draft-retest"}""", true)]
+    [InlineData("""{"trigger":"auto-recovery"}""", false)]
+    [InlineData("{}", false)]
+    [InlineData(null, false)]
+    public void OnlyTheDraftRetestPayloadIsRecognised(string? payload, bool retest) =>
+        Assert.Equal(retest, ConnectionRetestPolicy.IsRetestPayload(payload));
 }
 
 public sealed class QuestionCadencePolicyTests

@@ -254,9 +254,6 @@ public static class ProductImportConcurrencyPolicy
         || string.Equals(jobType, "SHOPIFY_PRODUCT_SYNC", StringComparison.OrdinalIgnoreCase)
         || string.Equals(jobType, "HEPSIBURADA_PRODUCT_SYNC", StringComparison.OrdinalIgnoreCase)
         || string.Equals(jobType, "CATALOG_STRUCTURE_IMPORT", StringComparison.OrdinalIgnoreCase);
-
-    public static bool RejectsModeCollision(string requestedJobType, string activeJobType) =>
-        IsProductImportJob(requestedJobType) && IsProductImportJob(activeJobType);
 }
 
 public static class ProductUpdatePollingPolicy

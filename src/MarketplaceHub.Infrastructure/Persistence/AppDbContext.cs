@@ -20,12 +20,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) : this(options) => _timeProvider = timeProvider;
 
-    // ARC-011 F2: the DI scope's tenant filter scope (TenantQueryFilter). Only the container uses this constructor; a context made with
-    // `new` has none, so its model carries no tenant filter whatever the switch says (the lease writes, the migrator, the design-time factory).
+    // ARC-011 F2: the DI scope's tenant filter scope (TenantQueryFilter). Only the container and Beside use this constructor; a context
+    // made with `new` has none, so its model carries no tenant filter whatever the switch says (the lease writes, the migrator, the design-time factory).
     private readonly TenantQueryScope? _tenantQueryScope;
 
     public AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider timeProvider, TenantQueryScope tenantQueryScope) : this(options, timeProvider) =>
         _tenantQueryScope = tenantQueryScope;
+
+    // A second context for reads that run side by side with this one's: it sees what this one sees, the tenant filter included.
+    internal AppDbContext Beside(DbContextOptions<AppDbContext> options, TimeProvider timeProvider) =>
+        _tenantQueryScope is { } scope ? new(options, timeProvider, scope) : new(options, timeProvider);
 
     // Whether this context's model carries the tenant filter (Database:TenantFilter:Enforce); part of EF's model cache key.
     internal bool TenantFilterEnforced => _tenantQueryScope?.Enforced == true;
@@ -123,13 +127,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ChannelListingVariant> ChannelListingVariants => Set<ChannelListingVariant>();
     public DbSet<ChannelListingAttribute> ChannelListingAttributes => Set<ChannelListingAttribute>();
     public DbSet<ChannelMediaOrder> ChannelMediaOrders => Set<ChannelMediaOrder>();
-    public DbSet<ImportSession> ImportSessions => Set<ImportSession>();
-    public DbSet<ImportColumnProfile> ImportColumnProfiles => Set<ImportColumnProfile>();
-    public DbSet<ImportColumnMapping> ImportColumnMappings => Set<ImportColumnMapping>();
-    public DbSet<ImportStagingRecord> ImportStagingRecords => Set<ImportStagingRecord>();
-    public DbSet<ImportMatchCandidate> ImportMatchCandidates => Set<ImportMatchCandidate>();
-    public DbSet<ImportDecision> ImportDecisions => Set<ImportDecision>();
-    public DbSet<FieldProvenance> FieldProvenance => Set<FieldProvenance>();
     public DbSet<ConnectionInventoryPolicy> ConnectionInventoryPolicies => Set<ConnectionInventoryPolicy>();
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
     public DbSet<ConnectionLocationMapping> ConnectionLocationMappings => Set<ConnectionLocationMapping>();

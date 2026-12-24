@@ -131,6 +131,12 @@ node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list
   the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. An opener that shows nothing within 3 s, twice, fails too
   (here, in the phone sheets check and in the design sweep, rule D0), as does one whose press or measurement throws (the design sweep tries it once more on a fresh page first); one that lies under something else (a window, a sticky bar) is not judged but listed at the end. About 6 minutes with 6 workers (`--workers`).
 
+- Both phone checks press only on a page that has finished drawing (`settle.mjs` `waitForStill`: no element added or removed for 500 ms,
+  the main thread idle), and measure only once the promised layer is there and nothing on the page moves (`waitForLayerAtRest`). An opener
+  that fails is pressed once more on a fresh page; then the failure says what happened: `did not open (pressed twice, 3 s each)`, `the page drew
+  parts of itself while it opened, twice` or `the page is still drawing after 20000 ms`. Whatever a layer leaves open costs a fresh page
+  before the next press. `--slow 6` slows the page's thread as a busy runner does: use it to bring back a failure seen only on CI.
+
 ## Phone sheets check
 
 ```bash

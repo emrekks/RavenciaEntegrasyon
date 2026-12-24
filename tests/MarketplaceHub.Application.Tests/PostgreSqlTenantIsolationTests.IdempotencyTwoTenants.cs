@@ -27,7 +27,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             return context.Response.WriteAsJsonAsync(new { answer });
         });
         await using var db = ContextOf(tenantId, tenantFilter);
-        await middleware.InvokeAsync(http, db, new FixedTenantContextAccessor(tenantId), fixture.TimeProvider, IdempotencyTestHasher);
+        await middleware.InvokeAsync(http, db, new FixedTenantContextAccessor(tenantId), fixture.TimeProvider, IdempotencyTestHasher, IdempotencyAnswerMask.None);
         http.Response.Body.Position = 0;
         using var reader = new StreamReader(http.Response.Body, Encoding.UTF8);
         return (http.Response.StatusCode, await reader.ReadToEndAsync(), http.Response.Headers["Idempotency-Replayed"] == "true", ran);
