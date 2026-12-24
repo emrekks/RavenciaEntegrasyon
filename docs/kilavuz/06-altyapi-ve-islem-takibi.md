@@ -576,7 +576,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Zamanlanmış Stok ve Fiyat Kontrolü'nün işleri** (turlar ve partiler) çalışmanın kendi kimliğini taşır: iş ayrıntısı yalnız o çalışmanın
   işlerini sayar, öteki kontrollerin işlerini okumaz (`FullStockReconcileContracts.cs` › `RunCorrelation`; `JobDetailReader.cs` › `DetailAsync`).
 - **Pazaryeri Karşılaştırması** her pazaryeri için bir kart gösterir: en yeni sonuç kartta, öncekiler Geçmiş'te. Listede her pazaryerinin sizin
-  başlattığınız sonuçları (en çok 60) ve Stok ve Fiyat Kontrolü'nün en yeni 10 okuması vardır; saatlik okumalar ötekileri listeden
+  başlattığınız sonuçların saklananları (son 5, en çok 30 günlük; en yenisi hep kalır; `MarketplaceComparisonRetention.cs` › `Settings`) ve Stok ve Fiyat Kontrolü'nün en yeni 10 okuması vardır; saatlik okumalar ötekileri listeden
   düşürmez (`MarketplaceComparisonService.cs` › `RunsAsync`).
 - **İşler kategori sekmeleri** (`job-categories.ts` › `jobCategoryTabs`): Tüm İşlemler; Sipariş/Kargo (sipariş, paket, kargo, etiket,
   webhook; fatura işleri hariç); Fiyat/Stok; Ürün/Yayın (ürün, katalog, içe aktarma, yayın; görsel arşivi de burada);

@@ -103,7 +103,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
 
     // What the list holds of each marketplace connection: the runs the owner started, and the newest reads of the stock and price
     // check. Taken per connection and kind: one list of the newest sixty was only the hourly checks' reads after half a day, and
-    // the owner's own results and a marketplace read once a day (PTT AVM) left the screen.
+    // the owner's own results and a marketplace read once a day (PTT AVM) left the screen. Of the owner's finished runs the retention
+    // keeps fewer than are listed (MarketplaceComparisonRetention: the newest 5, none past 30 days but the newest); sixty is only the
+    // ceiling above its largest setting (50) and the runs still under way.
     private const int ListedOwnRuns = 60;
     private const int ListedCheckReads = 10;
 
