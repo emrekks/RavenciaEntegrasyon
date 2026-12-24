@@ -50,8 +50,18 @@ export async function disablePush(): Promise<void> {
 }
 
 /** Registers again a phone with a kept token: the token may have changed, another person may be signed in now, or the last answer was lost. */
-export async function refreshPush(): Promise<void> {
+export function refreshPush(): Promise<void> {
+  return refreshing = refresh()
+}
+let refreshing: Promise<void> | undefined
+async function refresh() {
   if (pushDeviceToken() && await pushPermission() === 'granted') await registerPhone()
+}
+
+/** Whether this phone is on, once a registration under way (after a changed password, or a return to the app) has ended. */
+export async function settledPushTurnedOn(): Promise<boolean> {
+  await refreshing?.catch(() => undefined)
+  return pushTurnedOn()
 }
 
 async function registerPhone() {

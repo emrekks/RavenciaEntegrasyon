@@ -638,6 +638,18 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
     }
 
     [PostgreSqlFact]
+    public async Task Save_WithoutRetentionValues_KeepsTheSavedOnes()
+    {
+        await using var db = fixture.CreateContext();
+        var tenantId = await NewTenantAsync(db);
+        var owner = Guid.CreateVersion7();
+        var service = new OffsiteBackupSettingsService(db, protection, new FakeGoogleDrive(), new OffsiteClock(new DateTimeOffset(2026, 11, 13, 9, 0, 0, TimeSpan.Zero)));
+        await service.SaveAsync(tenantId, owner, "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "", 30, 24, ClientId, ClientSecret), null, CancellationToken.None);
+        var view = (await service.SaveAsync(tenantId, owner, "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "", null, null, ClientId, null), null, CancellationToken.None)).View!;
+        Assert.Equal((30, 24), (view.KeepDays, view.KeepMonths));
+    }
+
+    [PostgreSqlFact]
     public async Task Copier_UploadsTheNewestVerifiedSetOnce_KeepsRetention_StopsOnAnInvalidAuthorizationWithOneAlertAndReportsTheRecovery()
     {
         await using var db = fixture.CreateContext();

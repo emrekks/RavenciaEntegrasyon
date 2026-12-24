@@ -45,6 +45,25 @@ public sealed class SyncCadencePolicyTests
     public void Permissions_and_fixed_windows_have_no_chosen_cadence(string resourceType) =>
         Assert.Null(SyncCadencePolicy.For("TRENDYOL", resourceType));
 
+    // L48-10, L48-19: the scheduler queues the reference read once per daily slot, so the panel offers nothing shorter than a day.
+    [Fact]
+    public void The_reference_read_offers_no_interval_its_daily_slot_ignores()
+    {
+        var slot = Now.AddMinutes(-1);
+        var queued = slot.AddDays(-1).AddMinutes(1);
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddMinutes(1), slot, 21_600, slot.AddHours(12)));
+        Assert.True(ReferenceReadSchedulePolicy.IsDue(queued, slot, 86_400, Now));
+        Assert.False(ReferenceReadSchedulePolicy.IsDue(queued, slot, 259_200, Now));
+        Assert.Equal((86_400, 259_200), (SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MinimumSeconds, SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MaximumSeconds));
+    }
+
+    [Theory]
+    [InlineData(21_600, 86_400)]
+    [InlineData(43_200, 86_400)]
+    [InlineData(172_800, 172_800)]
+    public void A_reference_interval_saved_below_a_day_is_shown_as_the_day_it_really_keeps(int saved, int kept) =>
+        Assert.Equal(kept, SyncCadencePolicy.EffectiveSeconds("TRENDYOL", "REFERENCE_DATA", "PRODUCTION", saved, true, null, false, null, Now));
+
     [Fact]
     public void Trendyol_order_quota_keeps_new_order_reads_at_one_minute_or_more()
     {

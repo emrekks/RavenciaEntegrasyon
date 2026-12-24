@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '../../../test/render'
+import { cleanup, render, type } from '../../../test/render'
 import { SearchableSelect } from './MappingPages'
 
 // The brand mapping list had no outside close: it stayed open over the page until an option was chosen.
@@ -35,6 +35,18 @@ describe('SearchableSelect', () => {
     expect(host.querySelector('.searchable-select-menu')).toBeNull()
   })
 
+  // L49-13: a letter in the search emptied the choice (and with it the other side of the brand mapping card).
+  it('typing in the search and leaving keeps the choice', () => {
+    const onChange = vi.fn()
+    const { host } = render(<><SearchableSelect label="Panel Markası" value="b1" options={options} placeholder="Marka Seçin" onChange={onChange} /><p className="outside">sayfa</p></>)
+    act(() => host.querySelector<HTMLButtonElement>('.searchable-select-trigger')!.click())
+    type(host.querySelector<HTMLInputElement>('.searchable-select-menu input')!, 'mod')
+    press(host.querySelector('.outside')!)
+    expect(host.querySelector('.searchable-select-menu')).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(host.querySelector('.searchable-select-trigger')!.textContent).toBe('Ravencia')
+  })
+
   it('a touch keyboard\'s search key picks the first match, and with no match leaves the list and the keyboard open', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
     try {
@@ -42,13 +54,12 @@ describe('SearchableSelect', () => {
       const { host } = render(<SearchableSelect label="Panel Markası" value="" options={options} placeholder="Marka Seçin" onChange={onChange} />)
       act(() => host.querySelector<HTMLButtonElement>('.searchable-select-trigger')!.click())
       const field = () => host.querySelector<HTMLInputElement>('.searchable-select-menu input')!
-      const type = (value: string) => act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value); field().dispatchEvent(new Event('input', { bubbles: true })) })
       const enter = () => act(() => { field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
-      type('yok böyle')
+      type(field(), 'yok böyle')
       enter()
       expect(onChange).not.toHaveBeenCalled()
       expect(document.activeElement).toBe(field())
-      type('mod')
+      type(field(), 'mod')
       enter()
       expect(onChange).toHaveBeenCalledWith('b2')
       expect(host.querySelector('.searchable-select-menu')).toBeNull()
