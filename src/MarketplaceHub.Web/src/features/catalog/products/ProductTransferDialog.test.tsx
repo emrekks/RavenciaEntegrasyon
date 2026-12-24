@@ -372,6 +372,7 @@ describe('ProductTransferDialog', () => {
     // L43-5: the rows whose stock moved after the download are listed, and those that could not be compared are said.
     const skipped = 'Satır 7, Etek, Beden: S, ABC-07: indirirken 10, dosyada 12, şimdi 7'
     expect(document.body.textContent).toContain('1 satır atlandı:')
+    expect(document.body.textContent).toContain('Bu satırlardaki fiyat, ad gibi öteki değişiklikler de kaydedilmeyecek.')
     expect(document.body.textContent).toContain(skipped)
     expect(document.body.textContent).toContain('1 satırın stoğu karşılaştırılamadı.')
 
@@ -381,6 +382,7 @@ describe('ProductTransferDialog', () => {
     expect(JSON.parse(applied.body as string).changes[0]).toMatchObject({ setCost: false, setDesi: false, stock: { expectedOnHand: 3, onHand: 8 } })
     expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi')
     expect(document.body.textContent).toContain(skipped)
+    expect(document.body.textContent).toContain('Bu satırlardaki fiyat, ad gibi öteki değişiklikler de kaydedilmedi.')
   })
 
   // SEC-003: stock, store and panel prices and brands are the owner's and administrators' to import.

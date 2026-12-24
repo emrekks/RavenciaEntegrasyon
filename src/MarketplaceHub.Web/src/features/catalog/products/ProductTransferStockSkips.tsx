@@ -4,10 +4,11 @@ export type ProductTransferStockSkip = { rowNumber: number; sku: string; product
 
 const count = (value: number | string) => Number(value).toLocaleString('tr-TR')
 
-export function StockSkips({ skips }: { skips: readonly ProductTransferStockSkip[] | null | undefined }) {
+export function StockSkips({ skips, saved = false }: { skips: readonly ProductTransferStockSkip[] | null | undefined; saved?: boolean }) {
   if (!skips?.length) return null
   return <div className="pci-note" role="note">
-    <b>{count(skips.length)} satır atlandı:</b> stokları, dosyayı indirdikten sonra değişti. Güncel stokla çalışmak için dosyayı yeniden indirin.
+    <b>{count(skips.length)} satır atlandı:</b> stokları, dosyayı indirdikten sonra değişti.
+    {' '}Bu satırlardaki fiyat, ad gibi öteki değişiklikler de {saved ? 'kaydedilmedi' : 'kaydedilmeyecek'}. Güncel stokla çalışmak için dosyayı yeniden indirin.
     <ul className="pci-skips">{skips.map(skip => <li key={skip.rowNumber}>
       Satır {skip.rowNumber}, {[skip.productTitle, skip.variantLabel, skip.sku].filter(Boolean).join(', ')}: indirirken {count(skip.downloadedStock)}, dosyada {count(skip.fileStock)}, şimdi {count(skip.currentStock)}
     </li>)}</ul>

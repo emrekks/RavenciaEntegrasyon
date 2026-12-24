@@ -259,7 +259,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       <span className="pci-done-mark"><RrIcon name="check" size={20} /></span>
       <strong>{appliedTotal(done) === 0 ? 'Değerler zaten güncel' : 'Değişiklikler kaydedildi'}</strong>
       <p>{appliedTotal(done) === 0 ? 'Dosyadaki değerler panelde zaten aynıydı; hiçbir şey değişmedi.' : appliedText(done)}</p>
-      <StockSkips skips={result?.stockSkips} />
+      <StockSkips skips={result?.stockSkips} saved />
     </div> : result ? <>{guard}<PreviewView preview={result} picker={picker} problemCount={problemCount} pending={preview.isPending} error={apply.error ?? preview.error} /></> : <>
       <PanelPriceFillPanel />
       <ol className="pci-steps">

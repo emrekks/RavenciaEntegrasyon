@@ -13,7 +13,7 @@ export type BrandListShrink = NonNullable<ApiAnswer<'getReferenceDataBrandsShrin
 
 export const brandListShrinkKey = (connectionId: string) => [...brandReferenceKey(connectionId), 'shrink'] as const
 
-// Whether an approval is still live: given and not past its 48 hours (ReferenceSyncService.IsLiveShrinkApproval).
+// Whether an approval is still live: given and not past its 48 hours (ReferenceListShrink.IsLiveApproval).
 export function isLiveShrinkApproval(shrink: Pick<BrandListShrink, 'approvedAt' | 'approvalExpiresAt'>, now = Date.now()) {
   return !!shrink.approvedAt && !!shrink.approvalExpiresAt && Date.parse(shrink.approvalExpiresAt) > now
 }
