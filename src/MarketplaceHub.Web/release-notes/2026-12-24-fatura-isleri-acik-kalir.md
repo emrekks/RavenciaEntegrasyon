@@ -1,1 +1,1 @@
-"Fatura Düzeltme Gerekli" ve "İade Belgesi Gerekli" sorunları artık iş bitene kadar açık kalır.
+Sorunlar: "Fatura Düzeltme Gerekli" ve "İade Belgesi Gerekli" iş bitene kadar açık kalır.

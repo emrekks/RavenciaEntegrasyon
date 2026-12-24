@@ -1,1 +1,1 @@
-Sonucu belirsiz elle eklenmiş belgede düğme ve bildirim, iptal siparişte yeniden gönderim demez.
+İptal siparişte sonucu belirsiz elle eklenmiş belge için "tekrar iletilecek" denmez.
