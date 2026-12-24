@@ -913,8 +913,6 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - **Hepsiburada görev açtıysa ya da ürünü eşleştirdiyse** varyant yine **Bekliyor** görünür; onay kontrolü işinin **Varyant Sonuçları** tablosunda
   Neden sütunu Hepsiburada'nın yazdığı durumu ve istediğini söyler (ör. "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik";
   `HepsiburadaWaitingLine.cs` › `HepsiburadaWaitingLine`).
-- **Onay bekleyen kart kontrolsüz kalmaz** (22 Ara 2026; `ApprovalCheckQueue.cs` › `ApprovalCheckQueue`): her gönderimin ardından kendi onay
-  kontrolü gelir; aynı içerik ikinci kez gönderilse de (önceki kontrol bitmişse anahtarını bırakır, sürüyorsa o kontrol geçerlidir).
   Ayrıca zamanlayıcının beş dakikalık bakım geçişi, panelden gönderilip "Onay Bekliyor"da duran ve ne gönderimi ne kontrolü açık olan
   kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Kartın kendisi başka bir durumda olsa da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
