@@ -41,11 +41,16 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
             && !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connection && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken))
             return JobExecutionResult.Blocked("CONNECTION_INACTIVE", "Bağlantı pasif veya gizli olduğu için işlem çalıştırılmadı.");
         rejection = finished = null;
+        // A recovery test queued before the connection was tested by hand or taken out of use says nothing any more (as MarketplaceJobProcessor).
+        if (jobType == InvoicingJobTypes.ConnectionTest && ConnectionAutoRecoveryPolicy.IsRecoveryPayload(payloadJson)
+            && !(await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => new { x.Status, x.LastErrorCode })
+                .ToListAsync(cancellationToken)).Any(x => ConnectionAutoRecoveryPolicy.IsEligible(x.Status, x.LastErrorCode)))
+            return JobExecutionResult.SuccessWithNote("CONNECTION_RECOVERY_NOT_NEEDED", "Bağlantı artık otomatik yeniden test kapsamında değil; test çalıştırılmadı.");
         try
         {
             var succeeded = jobType switch
             {
-                InvoicingJobTypes.ConnectionTest => await TestConnection(tenantId, connectionId!.Value, correlationId, cancellationToken),
+                InvoicingJobTypes.ConnectionTest => await TestConnection(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceSubmit => TakeOver(await submissionJob.RunAsync(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken)),
                 InvoicingJobTypes.InvoiceReconcile => TakeOver(await reconcileJob.RunAsync(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken)),
                 InvoicingJobTypes.InvoiceDocumentFetch => TakeOver(await documentFetchJob.RunAsync(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken)),
@@ -87,7 +92,7 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
         catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception)) { }
     }
 
-    private async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
+    private async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
         if (connection is null) return Rejected("INVOICE_PROVIDER_CONNECTION_NOT_FOUND", "E-Faturam bağlantısı bulunamadı; bağlantı testi yapılmadı.");
@@ -113,8 +118,9 @@ internal sealed partial class InvoicingJobProcessor(AppDbContext db, IInvoicePro
             }
         }
         // Only a refused credential takes the connection out of use. A test that could not be made (network, timeout, 5xx, rate limit) or
-        // was answered with anything else says nothing about the keys: its error is recorded and the connection keeps working.
-        else if (result.Error!.Class == AdapterErrorClass.Authentication)
+        // was answered with anything else says nothing about the keys: its error is recorded and the connection keeps working. Nor does
+        // the panel's own recovery test, which nobody asked for: a passing fault of the sign-in must not stop the invoices by itself.
+        else if (result.Error!.Class == AdapterErrorClass.Authentication && !ConnectionAutoRecoveryPolicy.IsRecoveryPayload(payloadJson))
         {
             connection.Status = "DRAFT";
             connection.LastSuccessAt = null;

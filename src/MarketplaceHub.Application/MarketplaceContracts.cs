@@ -7,6 +7,9 @@ public static class ActiveIntegrationScope
     public static bool Contains(string? platformCode) => IsMarketplace(platformCode) || platformCode == PlatformCodes.TrendyolEFaturam;
 
     public static bool IsMarketplace(string? platformCode) => PlatformProfile.TryOf(platformCode) is not null;
+
+    public static string ConnectionTestJob(string? platformCode) =>
+        IsMarketplace(platformCode) ? MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.ConnectionTest) : InvoicingJobTypes.ConnectionTest;
 }
 
 public static class MarketplaceJobTypes

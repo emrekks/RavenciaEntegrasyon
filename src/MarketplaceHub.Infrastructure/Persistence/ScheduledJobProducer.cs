@@ -763,7 +763,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
 
     // A draft connection whose last test failed on a passing fault (gateway block, quota, marketplace fault, timeout)
-    // is tested again every quarter hour, so it verifies itself once the marketplace recovers. One whose credentials
+    // is tested again every quarter hour, so it verifies itself once the marketplace recovers (E-Faturam included: only the sign-in is tried). One whose credentials
     // were refused is tested again with a doubling pause (1, 2, 4, 8, 16 hours) for a day while its credential stays
     // unchanged; see ConnectionRetestPolicy.
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -771,7 +771,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking()
             .Where(x => x.Status == "DRAFT" && x.LastTestedAt != null && x.LastErrorCode != null
                 && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
-                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
+                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
+                    || x.PlatformCode == PlatformCodes.TrendyolEFaturam)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new
             {
@@ -789,7 +790,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         foreach (var draft in drafts)
         {
             if (!ConnectionRetestPolicy.ShouldRetest(draft.Status, draft.LastTestedAt, draft.LastErrorCode, draft.LastErrorClass, now, draft.CredentialSavedAt)) continue;
-            var jobType = MarketplaceJobTypes.ForPlatform(draft.PlatformCode, MarketplaceJobTypes.ConnectionTest);
+            var jobType = ActiveIntegrationScope.ConnectionTestJob(draft.PlatformCode);
             var dedupPrefix = $"scheduled:connection-retest:{draft.Id:N}:";
             var pending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id
                 && x.JobDedupKey.StartsWith(dedupPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
@@ -811,7 +812,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && x.LastErrorCode != null && x.LastErrorCode != ""
                 && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
-                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
+                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
+                    || x.PlatformCode == PlatformCodes.TrendyolEFaturam)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new { x.TenantId, x.Id, x.PlatformCode, x.Status, x.LastErrorCode, x.LastTestedAt, x.LastSuccessAt })
             .ToListAsync(cancellationToken);
@@ -819,7 +821,7 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
         foreach (var connection in failing)
         {
             if (!ConnectionAutoRecoveryPolicy.IsEligible(connection.Status, connection.LastErrorCode)) continue;
-            var jobType = MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.ConnectionTest);
+            var jobType = ActiveIntegrationScope.ConnectionTestJob(connection.PlatformCode);
             var testWaiting = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id
                 && x.JobType == jobType && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
             if (testWaiting) continue;
