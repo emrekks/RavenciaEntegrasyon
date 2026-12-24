@@ -36,12 +36,10 @@ public sealed class SignInDeviceHistoryPostgreSqlTests(PostgreSqlTenantIsolation
 
     private static void SignedIn(AppDbContext db, Guid userId, string device, DateTimeOffset at) => db.AuditLogs.Add(new AuditLog
     {
-        Id = Guid.CreateVersion7(),
         ActorUserId = userId,
         Action = AuthAudit.LoginSucceeded,
         TargetType = "SESSION",
         TargetId = Guid.CreateVersion7().ToString("D"),
-        Outcome = "SUCCEEDED",
         Reason = $"device={device};",
         CorrelationId = "t",
         CreatedAt = at
