@@ -118,7 +118,30 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Contains(RequiredAttributeGaps.DeliveryEmptyMessage, neither.Message, StringComparison.Ordinal);
     }
 
-    // A price kept without VAT cannot be told without the rate: the refusal names the rate, not the price.
+    // Ürün Adı and Açıklama from the product's editor go to Hepsiburada in a narrow request that carries no rate, so a model
+    // without one does not hold them; and what does stay behind carries the rate's own code for a caller that cannot show it.
+    [PostgreSqlFact]
+    public async Task AHepsiburadaNarrowNameAndDescription_GoForAModelWithoutTheRate()
+    {
+        var seeded = await SeedAsync("HEPSIBURADA");
+        var (tenantId, productId, connectionId) = (seeded.Tenant.Id, seeded.Cards[0].Id, seeded.Connections[0].Id);
+        await using var db = fixture.CreateContext();
+        await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        var composer = new HepsiburadaProductUpdateComposer(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var sections = ProductUpdateFields.Sections([ProductUpdateFields.Title, ProductUpdateFields.Description]).Value!;
+        Assert.NotNull(sections.HepsiburadaNarrow);
+
+        var narrow = await composer.BuildAsync(tenantId, productId, connectionId, CancellationToken.None, sections);
+        Assert.True(narrow.Succeeded, narrow.Error?.Message);
+        Assert.Null(narrow.Value!.Held);
+        var sent = System.Text.Json.JsonSerializer.Serialize(narrow.Value.Publication);
+        Assert.Contains("merchantSku", sent, StringComparison.Ordinal);
+        Assert.DoesNotContain("kdv", sent, StringComparison.OrdinalIgnoreCase);
+
+        var held = await composer.BuildAsync(tenantId, productId, connectionId, CancellationToken.None, ProductUpdateFields.Sections(["WARRANTY", "DELIVERY"]).Value);
+        Assert.Equal("VAT_RATE_REQUIRED", held.Value!.Held!.Code);
+    }
+
     [PostgreSqlTheory]
     [InlineData("N11", "INCLUDED")]
     [InlineData("N11", "EXCLUDED")]

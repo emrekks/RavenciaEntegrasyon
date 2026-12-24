@@ -43,10 +43,10 @@ internal sealed class RequiredAttributeGaps
     private string Code => empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : unmapped.Count > 0 ? "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED" : OfferModelVat.RequiredCode;
 
     public ProductUpdateHeld HeldAttributes() =>
-        new($"Kategori Özellikleri gönderilmedi, {Reason} liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor. {ToDo}", [ProductUpdateFields.Attributes]);
+        new($"Kategori Özellikleri gönderilmedi, {Reason} liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor. {ToDo}", [ProductUpdateFields.Attributes]) { Code = Code };
 
     public ProductUpdateHeld HeldPackage(IReadOnlyList<string> fields) =>
-        new($"Ürün bilgileri gönderilmedi, tek pakette gidiyor ve {Reason} paket tamamlanmıyor. Yalnız Teslimat Süresi gidiyor. {ToDo}", fields);
+        new($"Ürün bilgileri gönderilmedi, tek pakette gidiyor ve {Reason} paket tamamlanmıyor. Yalnız Teslimat Süresi gidiyor. {ToDo}", fields) { Code = Code };
 
     // "Menşei zorunlu ve boş olduğu için", "Kumaş zorunlu ve eşlenmemiş olduğu için"
     private string Reason => string.Join(", ", new[] { Named(empty, "zorunlu ve boş"), Named(unmapped, "zorunlu ve eşlenmemiş"), vatMissing ? "KDV Oranı girilmemiş" : null }.OfType<string>()) + " olduğu için";

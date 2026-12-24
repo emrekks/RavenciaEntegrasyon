@@ -209,7 +209,11 @@ public sealed record PublicationLineView(Guid VariantId, string Sku, string? Bar
 public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants, IReadOnlyList<string>? LeftOutValues = null,
     ProductUpdateHeld? Held = null);
 /// <summary>The part of a queued update that stayed behind (an empty required attribute): why, naming the attribute, and its field codes.</summary>
-public sealed record ProductUpdateHeld(string Message, IReadOnlyList<string> Fields);
+public sealed record ProductUpdateHeld(string Message, IReadOnlyList<string> Fields)
+{
+    // The refusal a caller answers with when it cannot show what stayed behind; not part of the answer's shape.
+    [System.Text.Json.Serialization.JsonIgnore] public string Code { get; init; } = "REQUIRED_ATTRIBUTE_MISSING";
+}
 /// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
 /// a Hepsiburada variant with no HB code link is not on Hepsiburada yet, so its card's other variants go without it.</summary>
 public sealed record ProductUpdateSkippedVariant(string Sku, string? Options, string Code, string Message);

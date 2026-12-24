@@ -496,7 +496,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var draft = build.Value!;
         if (draft.SkippedVariants is { } notListed) skipped?.AddRange(notListed);
         if (draft.LeftOutValues is { } goesWithout) leftOut?.AddRange(goesWithout.Select(PublicationValueRefusal.LeftOutLabel));
-        if (draft.Held is { } stayed && held is null) return ServiceResult<Guid>.Fail("REQUIRED_ATTRIBUTE_MISSING", stayed.Message, 422);
+        if (draft.Held is { } stayed && held is null) return ServiceResult<Guid>.Fail(stayed.Code, stayed.Message, 422);
         if (draft.Held is { } behind) held!.Add(behind);
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
