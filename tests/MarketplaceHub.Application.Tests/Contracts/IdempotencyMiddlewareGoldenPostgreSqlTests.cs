@@ -166,7 +166,7 @@ public sealed class IdempotencyMiddlewareGoldenPostgreSqlTests(PostgreSqlTenantI
                 string? thrown = null;
                 try
                 {
-                    await middleware.InvokeAsync(context, db, new TenantAccessor(call.NoTenant ? null : tenant.Id), new FixedClock(Now), Hasher);
+                    await middleware.InvokeAsync(context, db, new TenantAccessor(call.NoTenant ? null : tenant.Id), new FixedClock(Now), Hasher, IdempotencyAnswerMask.None);
                 }
                 catch (Exception exception)
                 {

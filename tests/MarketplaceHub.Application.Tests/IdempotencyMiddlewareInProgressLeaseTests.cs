@@ -64,7 +64,7 @@ public sealed class IdempotencyMiddlewareInProgressLeasePostgreSqlTests(PostgreS
             db.Tenants.Add(tenant);
             await db.SaveChangesAsync();
             var middleware = new IdempotencyMiddleware(http => { http.Response.StatusCode = StatusCodes.Status201Created; return Task.CompletedTask; });
-            await middleware.InvokeAsync(NewContext("lease-completed-key"), db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher);
+            await middleware.InvokeAsync(NewContext("lease-completed-key"), db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher, IdempotencyAnswerMask.None);
 
             await using var check = fixture.CreateContext();
             var stored = await check.ApiIdempotencyRecords.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
@@ -103,7 +103,7 @@ public sealed class IdempotencyMiddlewareInProgressLeasePostgreSqlTests(PostgreS
             var context = NewContext(key);
             var nextCalled = false;
             var middleware = new IdempotencyMiddleware(_ => { nextCalled = true; return Task.CompletedTask; });
-            await middleware.InvokeAsync(context, db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher);
+            await middleware.InvokeAsync(context, db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher, IdempotencyAnswerMask.None);
 
             context.Response.Body.Position = 0;
             using var document = await JsonDocument.ParseAsync(context.Response.Body);

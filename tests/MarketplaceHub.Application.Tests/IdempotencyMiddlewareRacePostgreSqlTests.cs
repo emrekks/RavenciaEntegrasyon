@@ -46,7 +46,7 @@ public sealed class IdempotencyMiddlewareRacePostgreSqlTests(PostgreSqlTenantIso
                     await http.Response.WriteAsJsonAsync(new { rows = Array.Empty<object>() });
                 });
                 var context = NewContext("race-key");
-                await middleware.InvokeAsync(context, db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher);
+                await middleware.InvokeAsync(context, db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher, IdempotencyAnswerMask.None);
                 return (context.Response.StatusCode, Code: ProblemCode(context));
             })));
 
@@ -61,7 +61,7 @@ public sealed class IdempotencyMiddlewareRacePostgreSqlTests(PostgreSqlTenantIso
             await using var again = fixture.CreateContext();
             var replay = NewContext("race-key");
             await new IdempotencyMiddleware(_ => { Interlocked.Increment(ref runs); return Task.CompletedTask; })
-                .InvokeAsync(replay, again, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher);
+                .InvokeAsync(replay, again, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher, IdempotencyAnswerMask.None);
             Assert.Equal((200, 1), (replay.Response.StatusCode, runs));
         }
         finally

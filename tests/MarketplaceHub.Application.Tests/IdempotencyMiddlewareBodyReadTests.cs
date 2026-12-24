@@ -41,7 +41,7 @@ public sealed class IdempotencyMiddlewareBodyReadTests
         var middleware = new IdempotencyMiddleware(_ => throw new InvalidOperationException("The endpoint must not run."));
 
         // No database: a body that cannot be read is answered before any query.
-        await middleware.InvokeAsync(context, null!, new Tenants(), TimeProvider.System, new TokenHasher(new byte[32]));
+        await middleware.InvokeAsync(context, null!, new Tenants(), TimeProvider.System, new TokenHasher(new byte[32]), IdempotencyAnswerMask.None);
 
         var problem = JsonDocument.Parse(answer.ToArray()).RootElement;
         return (context.Response.StatusCode, problem.GetProperty("code").GetString(), problem.GetProperty("title").GetString());
