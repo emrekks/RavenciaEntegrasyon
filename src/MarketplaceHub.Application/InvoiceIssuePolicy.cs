@@ -22,6 +22,11 @@ public static class InvoiceIssuePolicy
     public const string RecipientKindUnknownCode = "EFATURAM_RECIPIENT_KIND_UNKNOWN";
     public const string RecipientPlaceholderForCorporateCode = "EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE";
 
+    // L06-5: the address names a country other than Türkiye without its code (Shopify gives the name only), which the panel cannot write.
+    public const string RecipientCountryUnknownCode = "EFATURAM_RECIPIENT_COUNTRY_UNKNOWN";
+    public static readonly InvoiceIssueRefusal RecipientCountryUnknown = new(RecipientCountryUnknownCode,
+        "Fatura adresi Türkiye dışında bir ülkede. Panel yurt dışındaki alıcıya fatura kesmez; Türkiye yazılarak fatura kesilmedi. Faturayı E-Faturam portalında doğru ülkeyle düzenleyip siparişe manuel belge olarak ekleyin.");
+
     // 16 Nov 2026: a Hepsiburada buyer whose kind its invoice details do not make clear waits for the owner ("unknown
     // waits"); it never goes out as an individual e-Archive.
     public static readonly InvoiceIssueRefusal RecipientKindUnknown = new(RecipientKindUnknownCode,
@@ -221,6 +226,7 @@ public static class InvoiceIssuePolicy
         EInvoiceTaxpayerChangedCode => EInvoiceTaxpayerChanged.Message,
         RecipientKindUnknownCode => RecipientKindUnknown.Message,
         RecipientPlaceholderForCorporateCode => RecipientPlaceholderForCorporate.Message,
+        RecipientCountryUnknownCode => RecipientCountryUnknown.Message,
         ExportFlowRequiredCode => ExportFlowRequired.Message,
         MicroExportUnknownCode => MicroExportUnknown.Message,
         AdjustmentFlowUnavailableCode => AdjustmentFlowUnavailable.Message,

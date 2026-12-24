@@ -527,6 +527,11 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             canCreate = false;
             blockedReason = issueRefusal.Message;
         }
+        else if (TakesNewApproval(existing) && recipient.Refusal == InvoiceIssuePolicy.RecipientCountryUnknown)
+        {
+            canCreate = false;
+            blockedReason = InvoiceIssuePolicy.RecipientCountryUnknown.Message;
+        }
         else if (TakesNewApproval(existing) && unreadableLine)
         {
             canCreate = false;

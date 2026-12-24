@@ -172,11 +172,15 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
     }
 
     // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one, and neither the
-    // refused nor the cancelled filter lists the order. The last invoice refused still lists it.
+    // refused nor the cancelled filter lists the order. The last invoice refused still lists it. A replaced record of any other
+    // state is history the same way.
     [PostgreSqlTheory]
     [InlineData(InvoiceStatus.Rejected, "REPLACED", "FATURA_REDDEDILDI")]
     [InlineData(InvoiceStatus.Rejected, "SALE", "FATURA_REDDEDILDI")]
     [InlineData(InvoiceStatus.CancelledLocal, "REPLACED", "FATURA_IPTAL")]
+    [InlineData(InvoiceStatus.UnknownResult, "REPLACED", "FATURA_BELIRSIZ")]
+    [InlineData(InvoiceStatus.Submitting, "REPLACED", "FATURA_ISLENIYOR")]
+    [InlineData(InvoiceStatus.MarketplaceFailed, "REPLACED", "FATURA_PLATFORMA_AKTARILMADI")]
     public async Task AnEndedInvoiceWithANewerOneNoLongerListsItsOrder(InvoiceStatus ended, string purpose, string filter)
     {
         var seed = NewSeed("u6-replaced", "TRENDYOL", null);

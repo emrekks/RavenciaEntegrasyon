@@ -186,6 +186,9 @@ public static class InvoiceProblemNoticePolicy
     /// <summary>The order is no longer returned or cancelled as a whole: the invoice is valid and needs no adjustment (16 Dec 2026).</summary>
     public static readonly Closing AdjustmentLifted = new(ResolvedTitle, "Siparişin tamamı artık iade ya da iptal değil; fatura geçerli, iptal gerekmiyor.", PanelNotificationSeverities.Success);
 
+    /// <summary>The daily read of a set-aside old invoice works again after days that failed (InvoiceRejectedReplacementWatch).</summary>
+    public static readonly Closing WatchReadsAgain = new(ResolvedTitle, "Eski faturanın E-Faturam'daki günlük kontrolü yeniden yapılabiliyor.", PanelNotificationSeverities.Success);
+
     /// <summary>Whether a stored save proves the state no longer holds (the notice may be closed), and what it says then.</summary>
     public static Closing? Resolution(State state, InvoiceStatus status, string? lastErrorCode, bool becameIssued)
     {
@@ -373,6 +376,7 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_RECIPIENT_TAX_ID_INVALID"] = "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).",
         ["EFATURAM_RECIPIENT_KIND_UNKNOWN"] = "Hepsiburada alıcının bireysel mi kurumsal mı olduğunu açıkça bildirmedi; alıcı türü belirsiz olduğu için fatura kesilmedi.",
         ["EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE"] = "Siparişte geçerli bir şirket vergi numarası var ama fatura 11111111111 ile kesilecekti; yanlış alıcıya fatura kesilmedi.",
+        ["EFATURAM_RECIPIENT_COUNTRY_UNKNOWN"] = "Fatura adresi Türkiye dışında; fatura Türkiye yazılarak kesilmez.",
         ["EFATURAM_OPERATION_FORBIDDEN"] = "E-Faturam hesabı bu işlem için yetkili değil; fatura oluşturulmadı.",
         ["CAPABILITY_NOT_VERIFIED"] = "E-Faturam dış gönderim izni kapalı; fatura oluşturulmadı.",
         ["INVOICE_ADJUSTMENT_REQUIRED"] = "Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.",

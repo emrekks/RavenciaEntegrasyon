@@ -15,8 +15,8 @@ public sealed partial class InvoiceValidationTextTests
         ["InvoiceIssuePolicy.LineVatRateUnknownCode"] = [InvoiceIssuePolicy.LineVatRateUnknownCode],
         ["InvoiceIssuePolicy.RecipientTaxIdInvalidCode"] = [InvoiceIssuePolicy.RecipientTaxIdInvalidCode],
         ["InvoiceDeliveryPolicies.DeliveryPackageSnapshotInvalidCode"] = [InvoiceDeliveryPolicies.DeliveryPackageSnapshotInvalidCode],
-        // InvoiceDeliveryPolicies.RecipientIdentityRefusal answers one of these two.
-        ["recipientRefusal.Code"] = [InvoiceIssuePolicy.RecipientKindUnknownCode, InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode]
+        // InvoiceDeliveryPolicies.RecipientIdentityRefusal answers one of these.
+        ["recipientRefusal.Code"] = [InvoiceIssuePolicy.RecipientKindUnknownCode, InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode, InvoiceIssuePolicy.RecipientCountryUnknownCode]
     };
 
     [GeneratedRegex(@"failures\.(?:Add|Insert)\((?:0, )?(?<code>[^()]+)\)")]
