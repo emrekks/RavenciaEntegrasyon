@@ -1352,6 +1352,29 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the
+    // offer out), or the build itself failed and says nothing of the offers: the "not sent" record stays.
+    [PostgreSqlTheory]
+    [InlineData("price-owed")]
+    [InlineData("build-failed")]
+    public async Task Shopify_ACutValueTakenBack_KeepsItsRecord_WhileThePriceIsOwedOrTheBuildFails(string why)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        await SetSafetyStockAsync(seed, 0m);
+        await using (var db = fixture.CreateContext())
+        {
+            if (why == "price-owed")
+            {
+                await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+                await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+            }
+            else await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "PASSIVE"));
+        }
+        Assert.Null(await CatchUpAsync(seed, marketplace, why));
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+    }
+
     // 27-4: a refused code's record closes with the next send of the code the marketplace takes.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]

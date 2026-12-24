@@ -46,9 +46,11 @@ internal static class PriceStockLineIssues
         Close(open.Where(issue => keys.Contains(issue.DedupeKey) || issue.Subject is { } offer && carried.TryGetValue(offer, out var sentKeys) && !sentKeys.Contains(issue.DedupeKey)).ToList(), clock);
     }
 
-    // The 15-minute pass (due: the lines it found to send): a cut send whose values went back to the ones the marketplace last
-    // confirmed for the code has nothing left to send, so no answer would ever close its record. Saves what it closes.
-    public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, IReadOnlyList<PriceInventoryPushLine> due, CancellationToken cancellationToken)
+    // The 15-minute pass, once its build ended well: a cut send whose values went back to the ones the marketplace last
+    // confirmed for the code has nothing left to send, so no answer would ever close its record. Stock and price in force are
+    // both compared here, not by the build's lines: an offer the build left out (held, invalid, past the batch limit) may still
+    // owe its price. A price that cannot be sent leaves the record open. Saves what it closes.
+    public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var prefix = ConnectionPrefix(connectionId);
         var open = await db.OperationalIssues
@@ -60,13 +62,16 @@ internal static class PriceStockLineIssues
         var variantIds = offers.Values.Select(x => x.VariantId).ToArray();
         var available = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .ToDictionaryAsync(x => x.VariantId, x => x.Available, cancellationToken);
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var cards = await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, variants.Values.Select(x => x.ProductId), cancellationToken);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
         bool Equal(OperationalIssue issue)
         {
             if (!Guid.TryParse(issue.Subject, out var offerId) || !offers.TryGetValue(offerId, out var offer) || offer.LastSentCode is null
-                || issue.DedupeKey != PriceStockService.NotSentIssueKey(connectionId, offer.LastSentCode) || !available.TryGetValue(offer.VariantId, out var units)) return false;
+                || issue.DedupeKey != PriceStockService.NotSentIssueKey(connectionId, offer.LastSentCode) || !available.TryGetValue(offer.VariantId, out var units) || !variants.TryGetValue(offer.VariantId, out var variant)) return false;
+            var (list, sale, known) = PriceInventoryComposer.OutboundInForce(platformCode, offer, variant, cards, PriceInventoryComposer.OutboundListPrice(offer), PriceInventoryComposer.OutboundSalePrice(offer));
             return offer.LastSentQuantity == PanelStockExpectation.Quantity(platformCode.ToUpperInvariant(), units, offer.SafetyStock)
-                && due.Where(line => line.OfferId == offerId).All(line => PriceInventorySendPolicy.MatchesLastSent(offer, line));
+                && known && offer.LastSentSalePrice == sale && offer.LastSentListPrice == list;
         }
         if (Close(open.Where(Equal).ToList(), clock)) await db.SaveChangesAsync(cancellationToken);
     }
