@@ -130,6 +130,30 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // 94-5: half a piece is refused before the marketplace is asked, as the return detail's own stock decision refuses it.
+    [PostgreSqlFact]
+    public async Task AnApprovalWithHalfAPieceForStock_IsRefusedBeforeAnythingIsSent()
+    {
+        var seed = await SeedAsync("ps-half");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-half-order", seed.ExternalLineIds, answers: true);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], seed.LineIds, StockLines: [new(seed.LineIds[0], 0.5m)]), "ps-half:approve", "ps-half", CancellationToken.None);
+                Assert.Equal("Stoğa eklenecek adet tam sayı olmalıdır.", Assert.Single(result.Error!.FieldErrors!["stockLines"]));
+            }
+            await using var verify = fixture.CreateContext();
+            Assert.False(await verify.ReturnDecisions.AnyAsync(x => x.TenantId == seed.TenantId));
+            Assert.Equal([0m, 0m], await OnHandAsync(verify, seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // Scan row U-2: the approval put the units back in stock and Trendyol rejected the return afterwards. The stock stays as
     // it is (never taken down on its own) and the owner is told to check it: once per rejection, not on every read.
     [PostgreSqlFact]

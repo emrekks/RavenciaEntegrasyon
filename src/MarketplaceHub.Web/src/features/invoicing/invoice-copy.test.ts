@@ -53,6 +53,10 @@ describe('invoice copy', () => {
     expect(uncertainManualDeliveryNote('TRENDYOL')).toContain('belge yeniden gönderilmeyecek')
     expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'PTTAVM')).toBe('Kontrol Et ve Tekrar İlet')
     expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'TRENDYOL')).toBe('Sonucu Denetle')
+    // 73-1: a cancelled order's link is only read back, never sent again.
+    expect(uncertainManualDeliveryNote('N11')).toContain('iptal edilmiş siparişte gönderilmez')
+    expect(uncertainManualDeliveryNote('N11', true)).toContain('belge yeniden gönderilmeyecek')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'PTTAVM', true)).toBe('Sonucu Denetle')
     expect(invoiceReopenNote(['PAZARAMA'])).not.toContain('PttAVM')
     expect(invoiceReopenNote(['PTTAVM'])).toContain('PttAVM satıcı panelinde')
     expect(invoiceReopenNote(['PTTAVM'])).not.toContain('N11 ve Pazarama')

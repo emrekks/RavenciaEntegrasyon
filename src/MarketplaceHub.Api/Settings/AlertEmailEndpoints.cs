@@ -3,6 +3,10 @@ using System.Text;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Infrastructure.Alerts;
+using MarketplaceHub.Infrastructure.Identity;
+using MarketplaceHub.Infrastructure.Security;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using static MarketplaceHub.Api.Common.EndpointHelpers;
 
@@ -10,7 +14,8 @@ namespace MarketplaceHub.Api.Settings;
 
 // Settings → Alarm Bildirimleri (owner and administrator only; RoleAuthorizationMiddleware) and the host's sync.
 //   GET  /api/v1/settings/alert-email        sender, recipients, whether an app password is saved (never the password)
-//   PUT  /api/v1/settings/alert-email        save; a blank appPassword keeps the saved one; audit-logged
+//   PUT  /api/v1/settings/alert-email        save; a blank appPassword keeps the saved one; takes the signed-in
+//                                            password (and authenticator code) again; audit-logged; removed recipients are told
 //   POST /api/v1/settings/alert-email/test   sends the test alert with the saved settings (Gmail SMTPS 465)
 //   GET  /internal/alert-settings             host sync: the owner's settings as alert_smtp.txt lines; 204 when none
 //   POST /internal/alert-settings/import      host sync: the host file becomes the settings when the panel has none
@@ -21,13 +26,15 @@ public static class AlertEmailEndpoints
 {
     public const string HostTokenHeader = "X-Ravencia-Host-Token";
 
-    public sealed record SaveRequest(string? SenderAddress, List<string?>? Recipients, string? AppPassword);
+    public sealed record SaveRequest(string? SenderAddress, List<string?>? Recipients, string? AppPassword,
+        string? Password = null, string? Code = null, string? RecoveryCode = null);
 
     public static IEndpointRouteBuilder MapAlertEmailEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1/settings/alert-email").WithGates(ApiGate.Elevated, ApiGate.Elevated);
         api.MapGet("", GetAsync).Produces<AlertEmailSettingsView>();
-        api.MapPut("", SaveAsync).Idempotent("replaces the stored alert e-mail settings; If-Match refuses a stale repeat").Produces<AlertEmailSettingsView>().IfMatch(required: false);
+        api.MapPut("", SaveAsync).RequireRateLimiting(AuthEndpoints.StepRateLimit)
+            .Idempotent("replaces the stored alert e-mail settings; If-Match refuses a stale repeat").Produces<AlertEmailSettingsView>().IfMatch(required: false);
         api.MapPost("/test", TestAsync).NotIdempotent("each call sends a test e-mail").Produces<AlertEmailTestView>();
         endpoints.MapGet("/internal/alert-settings", HostReadAsync);
         endpoints.MapPost("/internal/alert-settings/import", HostImportAsync);
@@ -41,29 +48,50 @@ public static class AlertEmailEndpoints
         return Versioned(http, view);
     }
 
-    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service)
+    private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, AlertEmailSettingsService service, AlertRecipientNotice notice,
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (IfMatchVersion(http, out var expected) is { } invalidEtag) return invalidEtag;
+        // What the form got wrong is said before the password step: an authenticator code is accepted once.
+        if (AlertEmailRules.Validate(AlertEmailRules.NormalizeAddress(request.SenderAddress), AlertEmailRules.NormalizeRecipients(request.Recipients)) is { } invalid)
+            return Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", invalid, 400));
         // D9: a stored setting is changed only over the version the page read (If-Match), never blind.
-        if (expected is null && (await service.GetAsync(tenant.TenantId, http.RequestAborted)).Version > 0) return SettingsEndpoints.PreconditionRequired(http);
+        var version = (await service.GetAsync(tenant.TenantId, http.RequestAborted)).Version;
+        if (expected is null && version > 0) return SettingsEndpoints.PreconditionRequired(http);
+        if (expected is { } read && read != version) return Changed(http);
+        if (await AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(request.Password ?? string.Empty, request.Code, request.RecoveryCode),
+                http, users, protection, totp, hasher, time) is { } refusal) return refusal;
+        var before = await SavedCredentialsAsync(service, tenant.TenantId, http.RequestAborted);
         try
         {
             var result = await service.SaveAsync(tenant.TenantId, tenant.UserId, http.TraceIdentifier, request.SenderAddress, request.Recipients, request.AppPassword, expected, http.RequestAborted);
-            return result.Settings is { } saved
-                ? Versioned(http, saved)
-                : Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", result.Error ?? "Alarm e-postası ayarları geçersiz.", 400));
+            if (result.Settings is not { } saved) return Problem(http, new("ALERT_EMAIL_SETTINGS_INVALID", result.Error ?? "Alarm e-postası ayarları geçersiz.", 400));
+            await notice.SendAsync(before, saved.Recipients, http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı");
+            return Versioned(http, saved);
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || SettingsEndpoints.IsUniqueViolation(exception))
         {
-            return Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
+            return Changed(http);
         }
+    }
+
+    private static IResult Changed(HttpContext http) =>
+        Problem(http, new("PRECONDITION_FAILED", "Ayarlar başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.", 412));
+
+    // The settings the removed recipients are told with; a saved password that cannot be read is no reason to refuse the new one.
+    private static async Task<AlertEmailCredentials?> SavedCredentialsAsync(AlertEmailSettingsService service, Guid tenantId, CancellationToken cancellationToken)
+    {
+        try { return await service.LoadCredentialsAsync(tenantId, cancellationToken); }
+        catch (AlertEmailException) { return null; }
     }
 
     private static async Task<IResult> TestAsync(HttpContext http, AlertEmailSettingsService service, IAlertEmailSender sender)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        var credentials = await service.LoadCredentialsAsync(tenant.TenantId, http.RequestAborted);
+        AlertEmailCredentials? credentials;
+        try { credentials = await service.LoadCredentialsAsync(tenant.TenantId, http.RequestAborted); }
+        catch (AlertEmailException unreadable) { return Problem(http, new(unreadable.Code, unreadable.Message, 409)); }
         if (credentials is null) return Problem(http, new("ALERT_EMAIL_NOT_CONFIGURED", "Önce gönderen adresi, alıcıları ve uygulama şifresini kaydedin.", 409));
         try
         {

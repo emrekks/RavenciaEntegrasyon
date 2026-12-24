@@ -620,7 +620,8 @@ internal static class FullStockReconcileNightly
                 var facts = new NightlyVerifyFacts(log?.Result, log?.ErrorCode, notPlanned, log is null && unsent.Contains(line.VariantId) && !notPlanned, false,
                     held.Contains(line.VariantId) ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null, refused.ContainsKey(line.VariantId), proofFound, verifyFields,
                     panelMoved, activity.Contains(line.VariantId), final,
-                    ExcludedNote: notPlanned ? (planned.Contains(line.VariantId) ? "Gönderim anında partiden çıktı." : "Bu çalışmanın gönderim planında yoktu.") : null);
+                    ExcludedNote: notPlanned ? (planned.Contains(line.VariantId) ? "Gönderim anında partiden çıktı." : "Bu çalışmanın gönderim planında yoktu.") : null,
+                    NotListed: proofRow?.Outcome == MarketplaceComparisonOutcomes.Missing);
                 var result = NightlyVerifyPolicy.Classify(facts);
                 line.Outcome = result.Outcome;
                 line.OutcomeNote = result.Note is { Length: > 500 } note ? note[..500] : result.Note;

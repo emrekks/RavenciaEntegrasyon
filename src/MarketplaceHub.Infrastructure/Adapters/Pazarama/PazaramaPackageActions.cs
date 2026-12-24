@@ -72,7 +72,7 @@ public sealed partial class PazaramaHttpClient
                     }
                 }
                 if (!result.IsSuccess)
-                    return AdapterResult<PackageActionResult>.Failure(done == 0 ? result.Error! : result.Error! with { SafeMessage = $"{done} kalem işlendi, sonrası reddedildi: {result.Error!.SafeMessage}" }, result.RateLimit);
+                    return AdapterResult<PackageActionResult>.Failure(PazaramaPackageActionMapper.Partly(result.Error!, done, "kalem"), result.RateLimit);
                 result.Value!.Dispose();
                 done++;
             }
@@ -134,7 +134,7 @@ public sealed partial class PazaramaHttpClient
             var result = await SendAsync(account, HttpMethod.Put, CancelDecision, cancellationToken, Json(new { refundId, status = decision }));
             last = result.RateLimit ?? last;
             if (!result.IsSuccess)
-                return AdapterResult<PackageActionResult>.Failure(done == 0 ? result.Error! : result.Error! with { SafeMessage = $"{done} iptal talebi işlendi, sonrası reddedildi: {result.Error!.SafeMessage}" }, result.RateLimit);
+                return AdapterResult<PackageActionResult>.Failure(PazaramaPackageActionMapper.Partly(result.Error!, done, "iptal talebi"), result.RateLimit);
             result.Value!.Dispose();
             done++;
         }
@@ -146,6 +146,17 @@ public static class PazaramaPackageActionMapper
 {
     public const int PreparingStatus = 12;
     public const int NotSuppliedStatus = 13;
+
+    // Some items (or cancel requests) of the action went through and a later one did not: the order is read back at once, as
+    // for n11's PartlyRejectedCode. A full quota keeps its own code: the action waits and runs again by itself.
+    internal const string PartlyAppliedCode = "PAZARAMA_PACKAGE_ACTION_PARTLY_APPLIED";
+
+    internal static AdapterError Partly(AdapterError error, int done, string unit) => done == 0 ? error
+        : error with
+        {
+            Code = error.Class == AdapterErrorClass.RateLimit ? error.Code : PartlyAppliedCode,
+            SafeMessage = $"{done} {unit} işlendi, sonrası tamamlanamadı: {error.SafeMessage}"
+        };
 
     public static readonly IReadOnlyList<string> Actions = ["PICKING", "NOT_SUPPLIED", "SPLIT", "UPDATE_PACKAGE", "LABOR_COST", "CANCEL_APPROVE", "CANCEL_REJECT"];
 

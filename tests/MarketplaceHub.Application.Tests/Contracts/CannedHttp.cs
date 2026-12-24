@@ -35,6 +35,14 @@ public sealed class CannedHttp(HttpStatusCode status, string body, string mediaT
 
     public static CannedHttp GatewayBlocked() => new(HttpStatusCode.Forbidden, ContractFixture.Read("Common/gateway-403.html"), "text/html");
 
+    // A page in an older Turkish page set, which .NET does not know by itself (L30-4).
+    public static HttpContent OldTurkishPage(string text)
+    {
+        var content = new ByteArrayContent(CodePagesEncodingProvider.Instance.GetEncoding(1254)!.GetBytes(text));
+        content.Headers.TryAddWithoutValidation("Content-Type", "text/html; charset=windows-1254");
+        return content;
+    }
+
     public static CannedHttp Fixture(HttpStatusCode status, string fixturePath) => new(status, ContractFixture.Read(fixturePath));
 
     public static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

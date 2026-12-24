@@ -739,7 +739,6 @@
         "OfferWriteStateMachineTests": 0.1,
         "OffsiteBackupExtrasTests": 0.1,
         "OffsiteBackupRulesTests": 0.3,
-        "OneTimeInvoiceDeliveryPolicyTests": 0.1,
         "OpenJobFailuresSettingCodesTests": 0.4,
         "OpenOrderReadTallyTests": 0.1,
         "OperationalProblemTextTests": 0.1,

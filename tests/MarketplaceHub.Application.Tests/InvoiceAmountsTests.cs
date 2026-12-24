@@ -72,6 +72,26 @@ public sealed class InvoiceAmountsTests
         Assert.Equal(result.PayableTotal, result.TaxExclusiveTotal + result.TaxTotal);
     }
 
+    // A discount of a few kuruş over many equal lines: the rounded shares pass it (or fall short), and no line may take less than 0 or
+    // more than its own amount.
+    [Theory]
+    [InlineData(6, 10, 0.03)]
+    [InlineData(30, 10, 0.15)]
+    [InlineData(40, 0.01, 0.10)]
+    [InlineData(5, 0.02, 0.06)]
+    [InlineData(9, 0.03, 0.13)]
+    public void ASmallDiscountOverManyEqualLinesIsSharedOut(int count, decimal price, decimal discount)
+    {
+        var sources = Enumerable.Range(0, count).Select(index => Line(1m, price, 20m, $"Ürün {index}")).ToArray();
+        var payable = count * price - discount;
+
+        Assert.True(InvoiceAmounts.TryCalculatePackage(sources, count * price, discount, payable, out var result, out var error), error);
+        Assert.All(result!.Lines, line => Assert.InRange(line.PayableAmount, 0m, price));
+        Assert.Equal(payable, result.Lines.Sum(line => line.PayableAmount));
+        Assert.Equal(payable, result.PayableTotal);
+        Assert.Equal(result.PayableTotal, result.TaxExclusiveTotal + result.TaxTotal);
+    }
+
     [Fact]
     public void PutsTheRoundingKurusOnALineThatCarriesVat()
     {
@@ -224,15 +244,12 @@ public sealed class InvoiceAmountsTests
     public void TwoKurusOfRoundingBetweenLinesAndPackageIsRefused() =>
         AssertRefused([Line(1m, 100m, 20m), Line(1m, 50m, 0m)], 150.01m, 10m, 140.02m, "Yuvarlama sonrası fatura toplamı paket toplamıyla uyuşmuyor.");
 
-    // The last line that has a price takes whatever the rounded shares leave. When that is negative, the whole package is refused
-    // today, although another line could carry the kuruş: this pins the current behaviour, not a wanted rule.
+    // The last line that has a price takes whatever the rounded shares leave; what it cannot carry goes to the line before it.
+    // Each of the first four one-kuruş lines takes a whole kuruş (0.6 rounds up): the last line would get −0.01.
     [Fact]
-    public void ADiscountRemainderTheLastLineCannotCarryRefusesThePackageToday()
-    {
-        const string message = "Paket indirimi ürün kalemlerine güvenli biçimde dağıtılamadı.";
-        // Each of the first four one-kuruş lines takes a whole kuruş (0.6 rounds up): the last line would get −0.01.
-        AssertRefused([Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m)], 0m, 0.03m, 0.02m, message);
-    }
+    public void ADiscountRemainderTheLastLineCannotCarryGoesToTheLineBeforeIt() =>
+        Assert.Equal(new[] { 0m, 0m, 0m, 0.01m, 0.01m }, Calculated([Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m), Line(1m, 0.01m, 20m)],
+            0m, 0.03m, 0.02m).Lines.Select(line => line.PayableAmount));
 
     // A free line after them takes no part of the discount, so it no longer refuses the package.
     [Fact]

@@ -102,7 +102,8 @@ vi.mock('./offsite-backup-crypto', async importOriginal => ({
   downloadText: vi.fn()
 }))
 
-import { hubPoll } from '../../shared/api'
+import { hubApi, hubPoll } from '../../shared/api'
+import { queryKeys } from '../../shared/api/query-keys'
 import { downloadText, generateBackupKeyPair } from './offsite-backup-crypto'
 import { SystemSettingsPage } from './SystemSettingsPage'
 import { shippingLabelTemplatesQueryKey } from '../shipping'
@@ -562,17 +563,17 @@ describe('SystemSettingsPage', () => {
     // A new recipient without touching the password: the save keeps the saved one (appPassword null).
     click(button('Alıcı Ekle'))
     input(container.querySelector<HTMLInputElement>('input[aria-label="2. Alıcı"]')!, 'Second@Example.com ')
-    click(button('Ayarları Kaydet'))
+    input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password'); click(button('Ayarları Kaydet'))
     await settle()
     const save = apiState.calls.find(call => call.path === '/settings/alert-email' && call.method === 'PUT')!
-    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null })
+    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null, password: 'my-password' })
     expect(save.headers?.['if-match']).toBe('"v2"')
 
     // "Değiştir" opens the field; the typed password is sent once.
     apiState.calls = []
     click(button('Değiştir'))
     input(container.querySelector<HTMLInputElement>('input[type="password"]')!, 'abcd efgh ijkl mnop')
-    click(button('Ayarları Kaydet'))
+    input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password'); click(button('Ayarları Kaydet'))
     await settle()
     const change = apiState.calls.find(call => call.path === '/settings/alert-email' && call.method === 'PUT')!
     expect(JSON.parse(change.body!).appPassword).toBe('abcd efgh ijkl mnop')
@@ -784,6 +785,27 @@ describe('the key file of the Google Drive setup', () => {
   })
 })
 
+describe('SystemSettingsPage › label settings that cannot be read', () => {
+  it('offers no label save while the account settings could not be read, but keeps it when only a refresh failed (L54-04)', async () => {
+    const answer = vi.mocked(hubApi).getMockImplementation()!
+    const failing: typeof answer = (path, init) => path === '/settings/shipping-label' ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path, init)
+    try {
+      await renderPage('/settings?tab=sender')
+      vi.mocked(hubApi).mockImplementation(failing)
+      const refresh = client.invalidateQueries({ queryKey: queryKeys.shippingLabelSettings() })
+      await act(async () => { await vi.waitFor(() => { if (client.getQueryState(queryKeys.shippingLabelSettings())?.status !== 'error') throw new Error('pending') }, { timeout: 8000 }); await refresh })
+      expect(button('Ayarları Kaydet').disabled).toBe(true)
+      expect(container.textContent).not.toContain('Hesap kargo ayarları alınamadı')
+      act(() => root.unmount())
+      container.replaceChildren()
+      await renderPage('/settings?tab=sender')
+      await act(async () => { await vi.waitFor(() => { if (!container.textContent?.includes('Hesap kargo ayarları alınamadı')) throw new Error('pending') }, { timeout: 8000 }) })
+      expect(container.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('kaydedilemez')
+      expect(Array.from(container.querySelectorAll('button')).some(item => item.textContent?.includes('Ayarları Kaydet'))).toBe(false)
+    } finally { vi.mocked(hubApi).mockImplementation(answer) }
+  }, 25_000)
+})
+
 describe('SystemSettingsPage › data types before their counts', () => {
   it('offers no box until the counts are read (L54-13)', async () => {
     const answer = vi.mocked(hubPoll).getMockImplementation()!
@@ -796,6 +818,28 @@ describe('SystemSettingsPage › data types before their counts', () => {
       expect(boxes.length).toBeGreaterThan(3)
       expect(boxes.filter(box => !box.disabled)).toEqual([])
       expect(Array.from(container.querySelectorAll<HTMLButtonElement>('.ss-dr-gh button')).filter(item => !item.disabled)).toEqual([])
+    } finally { vi.mocked(hubPoll).mockImplementation(answer) }
+  })
+})
+
+describe('SystemSettingsPage › a marketplace whose count cannot be read', () => {
+  it('says so, keeps its box closed and leaves it out of Tümünü Seç (L54-13)', async () => {
+    const answer = vi.mocked(hubPoll).getMockImplementation()!
+    vi.mocked(hubPoll).mockImplementation((path, init) => path === '/connections/c-ty/full-reset' ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path, init))
+    try {
+      await renderPage('/settings?tab=database')
+      await settle()
+      const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
+      const row = (name: string) => Array.from(group.querySelectorAll<HTMLElement>('.ss-dr-opt')).find(item => item.textContent?.includes(name))!
+      expect(row('Trendyol').querySelector('.ss-dr-count')?.textContent).toBe('Sayı alınamadı')
+      expect(row('Trendyol').querySelector('input')!.disabled).toBe(true)
+      expect(row('N11').querySelector('input')!.disabled).toBe(false)
+      click(group.querySelector<HTMLButtonElement>('header button')!)
+      expect(row('Trendyol').querySelector('input')!.checked).toBe(false)
+      expect(row('N11').querySelector('input')!.checked).toBe(true)
+      expect(group.querySelector('header button')?.textContent).toBe('Seçimi Kaldır')
+      click(group.querySelector<HTMLButtonElement>('header button')!)
+      expect(row('N11').querySelector('input')!.checked).toBe(false)
     } finally { vi.mocked(hubPoll).mockImplementation(answer) }
   })
 })

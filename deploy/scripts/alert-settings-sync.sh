@@ -10,8 +10,11 @@ set -Eeuo pipefail
 #   - 204: the panel has none yet; an existing deploy/secrets/alert_smtp.txt (e.g. written with
 #     `sudo ravencia-alarm-eposta`) is imported into the panel once (POST /internal/alert-settings/import);
 #   - API down or unreachable: nothing changes; send-alert.sh uses the cache, then the secrets file.
+#   - no temporary file can be written (a full or read-only disk): the panel cannot be asked. --print uses the same copies.
 # The panel is the source of truth once it has settings: a later hand edit of the secrets file is overwritten.
 # --print: prints the settings send-alert.sh should use (panel, else cache, else secrets file); nothing else on stdout.
+#   Nothing printed and exit 0: no e-mail channel is configured. An exit other than 0: the settings could not be read
+#   (a file that is there but cannot be read, or no temporary file and no copy), so whether there is a channel is unknown.
 # Never prints the token or the password except through --print's stdout (a pipe to send-alert.sh).
 # Test hooks: RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_CACHE_FILE, RAVENCIA_ALERT_TOKEN_FILE, RAVENCIA_ALERT_SYNC_URL,
 # RAVENCIA_ALERT_SYNC_RESOLVE (curl --resolve value; "none" to skip).
@@ -26,8 +29,9 @@ smtp_file="${RAVENCIA_ALERT_SMTP_FILE:-$secrets_dir/alert_smtp.txt}"
 cache_file="${RAVENCIA_ALERT_CACHE_FILE:-/var/lib/ravencia-alerts/alert_smtp.txt}"
 token_file="${RAVENCIA_ALERT_TOKEN_FILE:-$secrets_dir/alert_sync_token.txt}"
 
+# Prints the file; nothing when it is missing or empty; status 1 when it is there but cannot be read.
 read_secret() {
-  if [[ -r "$1" ]]; then cat -- "$1"; elif sudo -n test -s "$1" 2>/dev/null; then sudo -n cat -- "$1"; fi
+  if [[ -r "$1" ]]; then cat -- "$1"; elif sudo -n test -s "$1" 2>/dev/null; then sudo -n cat -- "$1"; else [[ ! -s "$1" ]]; fi
 }
 
 site_address="https://panel.ravencia.com"
@@ -38,8 +42,8 @@ authority="${site_address#https://}"
 authority="${authority%%/*}"
 resolve="${RAVENCIA_ALERT_SYNC_RESOLVE:-${authority%%:*}:443:127.0.0.1}"
 
-work="$(umask 077 && mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
+work="$(umask 077 && mktemp -d 2>/dev/null)" || work=""
+trap '[[ -z "$work" ]] || rm -rf -- "$work"' EXIT
 
 # Three valid-looking lines (sender, recipients, password) or nothing.
 valid_settings() {
@@ -63,15 +67,22 @@ store() {
   fi
 }
 
-token="$(read_secret "$token_file" | tr -d '[:space:]' || true)"
+# true: there is a token, but the panel could not be asked (or its answer kept) here.
+unasked=false
+token="$(read_secret "$token_file" | tr -d '[:space:]')" || { token=""; unasked=true; }
 status=""
-if [[ -n "$token" ]]; then
-  # The token reaches curl through a 0600 config file, not its command line.
-  printf 'header = "X-Ravencia-Host-Token: %s"\n' "$token" > "$work/curl.conf"
+# The token reaches curl through a 0600 config file, not its command line.
+if [[ -n "$token" ]] && ! { [[ -n "$work" ]] && printf 'header = "X-Ravencia-Host-Token: %s"\n' "$token" > "$work/curl.conf"; } 2>/dev/null; then
+  unasked=true
+  $print || { echo "No temporary file could be written (disk full or read-only); the alert e-mail settings were not refreshed." >&2; exit 1; }
+elif [[ -n "$token" ]]; then
   resolve_args=()
   [[ "$resolve" == none ]] || resolve_args=(--resolve "$resolve")
   status="$(curl --silent --max-time 8 --config "$work/curl.conf" "${resolve_args[@]}" \
-    --output "$work/panel.txt" --write-out '%{http_code}' "$sync_url" 2>/dev/null || true)"
+    --output "$work/panel.txt" --write-out '%{http_code}' "$sync_url" 2>/dev/null)" || {
+    # An answer that could not be stored whole is no answer.
+    [[ "$status" != 200 ]] || { status="200, not stored"; unasked=true; }
+  }
   case "$status" in
     200)
       if valid_settings "$work/panel.txt"; then
@@ -96,6 +107,10 @@ fi
 
 if $print; then
   if [[ -s "$cache_file" && -r "$cache_file" ]] && valid_settings "$cache_file"; then cat -- "$cache_file"
-  else read_secret "$smtp_file" || true
+  else
+    host_settings="$(read_secret "$smtp_file")"
+    # No copy, and the panel could not be asked: unknown, not "not configured".
+    [[ -n "$host_settings" || "$unasked" == false ]] || exit 1
+    [[ -z "$host_settings" ]] || printf '%s\n' "$host_settings"
   fi
 fi

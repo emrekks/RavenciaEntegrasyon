@@ -24,9 +24,10 @@ export function manualDeliveryResendsLink(platformCode: string | null | undefine
   return handSetInvoiceStatusPlatforms.has(platformCode?.trim().toUpperCase() ?? '')
 }
 
-export function uncertainManualDeliveryNote(platformCode: string | null | undefined) {
-  return manualDeliveryResendsLink(platformCode)
-    ? 'Önceki iletimin sonucu belirsiz. Bu pazaryeri faturayı aldığını göstermezse aynı fatura linki yeniden gönderilecek; yeni fatura kesilmez.'
+// A cancelled order's link is never sent again. orderCancelled: as far as the screen knows; the note names the rule itself.
+export function uncertainManualDeliveryNote(platformCode: string | null | undefined, orderCancelled = false) {
+  return manualDeliveryResendsLink(platformCode) && !orderCancelled
+    ? 'Önceki iletimin sonucu belirsiz. Bu pazaryeri faturayı aldığını göstermezse aynı fatura linki yeniden gönderilecek (iptal edilmiş siparişte gönderilmez); yeni fatura kesilmez.'
     : 'Önceki iletimin sonucu belirsiz. Yalnızca pazaryeri durumu okunacak; belge yeniden gönderilmeyecek.'
 }
 

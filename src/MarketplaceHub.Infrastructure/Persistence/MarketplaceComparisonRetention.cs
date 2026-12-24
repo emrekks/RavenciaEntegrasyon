@@ -12,20 +12,21 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // never touched. Settings: MarketplaceComparison:Retention:{RunsKept, MaxAgeDays, RowsKeptRuns} (appsettings.json).
 // The nightly reconciliation's reads and proofs (plan of 2 Dec 2026, §5.3: MarketplaceComparisonPurposes) are grouped
 // apart, so they never push the owner's own runs out of his history, and keep their own rule: rows for the last 3, summaries
-// for 30 days (MarketplaceComparison:Retention:Nightly:*). The nightly run lines (full_stock_reconcile_lines) go after 30 days.
+// for 30 days (MarketplaceComparison:Retention:Nightly:*); RunsKept is above what an hourly check makes in that time (720), so
+// the days decide. The nightly run lines (full_stock_reconcile_lines) go after 30 days.
 public static class MarketplaceComparisonRetention
 {
     public sealed record Settings(int RunsKept, int MaxAgeDays, int RowsKeptRuns)
     {
         public static readonly Settings Default = new(5, 30, 2);
-        public static readonly Settings NightlyDefault = new(100, 30, 3);
+        public static readonly Settings NightlyDefault = new(1_000, 30, 3);
     }
 
     public const int ReconcileLinesKeptDays = 30;
 
     public static Settings Read(IConfiguration? configuration) => Read(configuration, "MarketplaceComparison:Retention", Settings.Default, 50);
 
-    public static Settings ReadNightly(IConfiguration? configuration) => Read(configuration, "MarketplaceComparison:Retention:Nightly", Settings.NightlyDefault, 400);
+    public static Settings ReadNightly(IConfiguration? configuration) => Read(configuration, "MarketplaceComparison:Retention:Nightly", Settings.NightlyDefault, 2_000);
 
     private static Settings Read(IConfiguration? configuration, string section, Settings defaults, int maximumRuns)
     {

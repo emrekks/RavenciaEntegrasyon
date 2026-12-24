@@ -159,7 +159,7 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             if (invoice is null) return failure is null ? new("IN_PROGRESS", "Fatura işlemi sürüyor.") : NotIssued(failure);
             // Once the request left, what is stored says how the invoice stands, not the step after it: a document fetch, a delivery or a
             // status read that stopped does not unmake the invoice, and a lost answer is not "could not be created".
-            if (IsIssued(invoice.Status, invoice.ExternalReference) || invoice.Status is InvoiceStatus.Submitted or InvoiceStatus.UnknownResult)
+            if (IsIssued(invoice.Status, invoice.ExternalReference) || StatusUnrecognised(invoice.Status, invoice.LastErrorCode) || invoice.Status is InvoiceStatus.Submitted or InvoiceStatus.UnknownResult)
                 return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference);
             if (failure?.ErrorCode == InvoiceSubmissionOutcomePolicy.StateChangedCode)
                 return new(DeliveryFailedStatus, "Fatura kesildi ama kaydı bu sırada başka bir işlemle değişti; Faturalar sayfasında inceleyin.", failure.ErrorCode);
@@ -238,6 +238,11 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
         status is InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.Completed
         || status == InvoiceStatus.ManualReview && !string.IsNullOrWhiteSpace(externalReference);
 
+    // E-Faturam answered a state the panel does not map (InvoiceReconcileJob): the invoice waits for the owner, neither known as cut nor as
+    // not cut, so it is told as neither (L102-1).
+    private static bool StatusUnrecognised(InvoiceStatus status, string? lastErrorCode) =>
+        status == InvoiceStatus.ManualReview && lastErrorCode == InvoiceProblemNoticePolicy.RemoteStatusMappingRequiredCode;
+
     internal static InlineInvoiceOutcome Describe(InvoiceStatus status, string? lastErrorCode, string? invoiceNumber, string? externalReference = null)
     {
         var number = string.IsNullOrWhiteSpace(invoiceNumber) ? "" : $" ({invoiceNumber})";
@@ -248,6 +253,8 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
             InvoiceStatus.Submitted => new(SubmittedStatus, $"Fatura E-Faturam'a gönderildi{number}; sonucu bekleniyor."),
             InvoiceStatus.UnknownResult => BeingChecked(lastErrorCode),
             InvoiceStatus.MarketplaceFailed => new(DeliveryFailedStatus, $"Fatura kesildi{number} ama pazaryerine iletilemedi; Faturalar sayfasından Tekrar Gönder ile iletebilirsiniz.", lastErrorCode),
+            InvoiceStatus.ManualReview when StatusUnrecognised(status, lastErrorCode) =>
+                new(UnknownResultStatus, $"E-Faturam panelin tanımadığı bir durum bildirdi; faturanın{number} sonucu bilinmiyor. E-Faturam portalında ve Faturalar sayfasında inceleyin.", lastErrorCode),
             InvoiceStatus.ManualReview when !string.IsNullOrWhiteSpace(externalReference) =>
                 new(DeliveryFailedStatus, $"Fatura kesildi{number} ama pazaryerine iletilmedi; Faturalar sayfasında inceleyin.", lastErrorCode),
             InvoiceStatus.Rejected or InvoiceStatus.ValidationFailed or InvoiceStatus.ManualReview =>

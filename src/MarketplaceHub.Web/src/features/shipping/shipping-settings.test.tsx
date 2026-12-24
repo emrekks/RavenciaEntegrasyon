@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The account's label settings on the server: a PUT is taken only over the version it names (If-Match).
-const server = vi.hoisted(() => ({ settings: { senderName: 'Ravencia' } as Record<string, unknown>, version: 3, puts: [] as Array<string | null> }))
+const server = vi.hoisted(() => ({ settings: { senderName: 'Ravencia' } as Record<string, unknown>, version: 3, puts: [] as Array<string | null>, fail: false }))
 
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
   const hubApi = vi.fn(async (path: string, init?: RequestInit) => {
     if (path !== '/settings/shipping-label') throw new Error(`Test API fixture does not handle ${path}`)
+    if (server.fail && init?.method !== 'PUT') throw new Error('Sunucuya ulaşılamadı.')
     if (init?.method === 'PUT') {
       const ifMatch = new Headers(init.headers).get('If-Match')
       server.puts.push(ifMatch)
@@ -44,6 +45,7 @@ beforeEach(async () => {
   server.settings = { ...normalizeShippingLabelSettings({}), senderName: 'Ravencia' }
   server.version = 3
   server.puts = []
+  server.fail = false
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -88,6 +90,19 @@ describe('useShippingLabelSettings', () => {
     await settle()
     expect(server.settings.senderName).toBe('Benim Tasarımım')
     expect(hook.conflict).toBe(false)
+  })
+
+  it('writes nothing over settings that could not be read, not even when they can be read again (L54-04)', async () => {
+    act(() => root.unmount())
+    root = createRoot(container)
+    server.fail = true
+    client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
+    await settle()
+    expect(hook.isError).toBe(true)
+    server.fail = false
+    await act(async () => { await expect(hook.save(hook.settings)).rejects.toThrow('okunamadı') })
+    expect(server.puts).toEqual([])
   })
 
   it('Güncel Ayarı Yükle drops the draft for the newer settings', async () => {

@@ -282,7 +282,11 @@ public static class WebhookPollingPolicy
 // recovers. A refusal of the credentials themselves is not retried; the seller has to change them.
 public static class ConnectionRetestPolicy
 {
+    // The retest's payload names its trigger, so the worker can skip it once a test by hand has taken the connection out of DRAFT.
+    public const string PayloadTrigger = "draft-retest";
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+
+    public static bool IsRetestPayload(string? payloadJson) => ConnectionAutoRecoveryPolicy.HasTrigger(payloadJson, PayloadTrigger);
 
     public static bool IsTransient(string? errorCode) =>
         errorCode is not null && (errorCode.EndsWith("_GATEWAY_BLOCKED", StringComparison.Ordinal)
@@ -378,7 +382,9 @@ public static class ConnectionAutoRecoveryPolicy
     public static DateTimeOffset? Latest(DateTimeOffset? first, DateTimeOffset? second) =>
         first is null ? second : second is null ? first : first > second ? first : second;
 
-    public static bool IsRecoveryPayload(string? payloadJson)
+    public static bool IsRecoveryPayload(string? payloadJson) => HasTrigger(payloadJson, PayloadTrigger);
+
+    internal static bool HasTrigger(string? payloadJson, string name)
     {
         if (string.IsNullOrWhiteSpace(payloadJson)) return false;
         try
@@ -387,7 +393,7 @@ public static class ConnectionAutoRecoveryPolicy
             return document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("trigger", out var trigger)
                 && trigger.ValueKind == JsonValueKind.String
-                && string.Equals(trigger.GetString(), PayloadTrigger, StringComparison.Ordinal);
+                && string.Equals(trigger.GetString(), name, StringComparison.Ordinal);
         }
         catch (JsonException) { return false; }
     }

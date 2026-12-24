@@ -143,6 +143,29 @@ public sealed class TrendyolDeletedProductPostgreSqlTests(PostgreSqlTenantIsolat
         await using (var db = fixture.CreateContext()) Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId && x.Status == JobStatus.Pending));
     }
 
+    // 27-1: the send's result expired unread; Trendyol lists the product late. The first "not found" does not call it unpublished
+    // (it would be sent a second time); after a day it does.
+    [PostgreSqlTheory]
+    [InlineData(1, ProductBatchResultPolicy.ResultUnknownStatus)]
+    [InlineData(25, "UNKNOWN")]
+    public async Task ACardWhoseSendResultIsUnknown_KeepsItInItsFirstDay(int hours, string expected)
+    {
+        var seed = await SeedAsync("td-unknown", ProductBatchResultPolicy.ResultUnknownStatus);
+        await using (var db = fixture.CreateContext()) await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        var jobId = Guid.CreateVersion7();
+        var started = fixture.TimeProvider.GetUtcNow().AddHours(-hours);
+        var check = await AddJobAsync(seed, MarketplaceJobTypes.ProductApprovalReconcile, $"product-approval:{seed.ConnectionId:N}:{seed.ProfileId:N}:{Hash}",
+            JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, seed.ProductId, seed.ProfileId, Hash, started, started.AddDays(7))), JobStatus.Pending, started, jobId);
+
+        var result = await CheckAsync(seed, check, new Port(_ => "NOT_FOUND"));
+
+        Assert.Equal(hours < 24, result.Kind == JobCompletionKind.Retry);
+        await using (var db = fixture.CreateContext())
+            Assert.All(await db.ChannelListingVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync(), listing => Assert.Equal(expected, listing.ActualStatus));
+        // The next look finds the card as the first one left it, so it is not reset then either.
+        if (hours < 24) Assert.Equal(JobCompletionKind.Retry, (await CheckAsync(seed, check, new Port(_ => "NOT_FOUND"))).Kind);
+    }
+
     [PostgreSqlFact]
     public async Task ACardOfWhichTrendyolLostOneVariant_StaysLive_WithThatVariantMissing()
     {

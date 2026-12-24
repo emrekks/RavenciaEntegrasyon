@@ -10,10 +10,11 @@ using State = MarketplaceHub.Application.InvoiceProblemNoticePolicy.State;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The API marks every request with it (Program.cs): a person waits for its answer on screen.
+// The API marks every request with it (Program.cs): a person waits for its answer on screen, until gone says the browser's
+// connection closed (the tab is shut while the server finishes the invoice on its own budget, InlineExecutionBudget).
 public static class InvoiceProblemNoticeScope
 {
-    public static IDisposable UserWatching() => InvoiceProblemNotices.UserWatching();
+    public static IDisposable UserWatching(CancellationToken gone = default) => InvoiceProblemNotices.UserWatching(gone);
 }
 
 // The bell's invoice problem notices (InvoiceProblemNoticePolicy). AppDbContext.SaveChanges captures, before the save, every
@@ -28,25 +29,17 @@ internal static class InvoiceProblemNotices
 {
     private const string Savepoint = "invoice_problem_notice";
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
-    private static readonly AsyncLocal<int> Watching = new();
+    private static readonly AsyncLocal<Scope?> Watching = new();
 
     // A person waits for the outcome on screen (an API request, the invoice dialog's inline run): an invoice refused there is
     // shown to them at once and is not announced again. Every other problem still is (the server owns the follow-up).
-    internal static IDisposable UserWatching()
-    {
-        Watching.Value++;
-        return new Scope();
-    }
+    // Once the person is gone nobody saw the refusal, so it is announced.
+    internal static IDisposable UserWatching(CancellationToken gone = default) => Watching.Value = new Scope(Watching.Value, gone);
 
-    private sealed class Scope : IDisposable
+    private sealed class Scope(Scope? outer, CancellationToken gone) : IDisposable
     {
-        private bool disposed;
-        public void Dispose()
-        {
-            if (disposed) return;
-            disposed = true;
-            Watching.Value = Math.Max(0, Watching.Value - 1);
-        }
+        internal bool StillThere => !gone.IsCancellationRequested;
+        public void Dispose() => Watching.Value = outer;
     }
 
     // EnteredProblem: the invoice moved into a problem state (a new occurrence, even when no notice is raised because the
@@ -79,7 +72,7 @@ internal static class InvoiceProblemNotices
     internal static List<Change>? Capture(ChangeTracker tracker)
     {
         List<Change>? changes = null;
-        var watching = Watching.Value > 0;
+        var watching = Watching.Value is { StillThere: true };
         foreach (var entry in tracker.Entries<Invoice>())
         {
             if (entry.State != EntityState.Modified) continue;

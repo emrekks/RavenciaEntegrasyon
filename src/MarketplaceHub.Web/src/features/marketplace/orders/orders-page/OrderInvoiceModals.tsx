@@ -260,7 +260,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
     onSuccess: async result => {
       // 200: every package had already confirmed the document, nothing was queued (the answer says so).
       const notice = !('queuedPackageCount' in result) ? result.message : result.inspectionOnlyPackageCount > 0
-        ? uncertainManualDeliveryNote(item.platformCode)
+        ? uncertainManualDeliveryNote(item.platformCode, item.derivedStatus?.trim().toUpperCase() === 'CANCELLED')
         : `${result.queuedPackageCount} paket için manuel fatura iletimi kuyruğa alındı.`
       setMessage(notice)
       onFeedback(notice, 'info')

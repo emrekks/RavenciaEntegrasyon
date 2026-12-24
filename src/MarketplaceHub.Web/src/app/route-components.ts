@@ -11,7 +11,7 @@ export const Dashboard = page(() => import('../features/dashboard/DashboardPage'
 export const SystemSettingsPage = page(() => import('../features/settings/SystemSettingsPage').then(module => ({ default: module.SystemSettingsPage })))
 export const GoogleDriveCallbackPage = page(() => import('../features/settings/GoogleDriveCallbackPage').then(module => ({ default: module.GoogleDriveCallbackPage })))
 
-// Catalog: product list, product editor, imports.
+// Catalog: product list, product editor.
 export const NewProductPage = page(() => import('../features/catalog/product-editor/ProductEditorPages').then(module => ({ default: module.NewProductPage })))
 export const ProductDetailPage = page(() => import('../features/catalog/product-editor/ProductEditorPages').then(module => ({ default: module.ProductDetailPage })))
 export const ProductsPage = page(() => import('../features/catalog/products/ProductsPage').then(module => ({ default: module.ProductsPage })), 'products')
