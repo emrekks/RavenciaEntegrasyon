@@ -293,6 +293,8 @@ describe('a read that crosses a password change', () => {
     expect(waiting).toHaveLength(0)
     expect(handler).toHaveBeenCalledTimes(2)
     release()
+  })
+})
 
 describe('a request that gets no answer', () => {
   // Answers only when the request is given up.
