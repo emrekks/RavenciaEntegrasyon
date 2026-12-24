@@ -34,9 +34,9 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         var platform = connectionState?.PlatformCode;
         if (!ActiveIntegrationScope.Contains(platform)) return JobExecutionResult.Blocked("CONNECTION_OUT_OF_SCOPE", "Connection is not active in the current integration scope.");
         // An automatic recovery test runs only while the connection still qualifies: one the seller disabled, hid or
-        // deleted meanwhile, or one a test has already cleared, is not tested on its own.
-        if (IsConnectionTestJob(jobType) && ConnectionAutoRecoveryPolicy.IsRecoveryPayload(payloadJson)
-            && !ConnectionAutoRecoveryPolicy.IsEligible(connectionState?.Status, connectionState?.LastErrorCode))
+        // deleted meanwhile, or one a test has already cleared, is not tested on its own. A draft's own retest needs a draft (VLU-1).
+        if (IsConnectionTestJob(jobType) && (ConnectionRetestPolicy.IsRetestPayload(payloadJson) ? connectionState?.Status != "DRAFT"
+            : ConnectionAutoRecoveryPolicy.IsRecoveryPayload(payloadJson) && !ConnectionAutoRecoveryPolicy.IsEligible(connectionState?.Status, connectionState?.LastErrorCode)))
             return JobExecutionResult.SuccessWithNote("CONNECTION_RECOVERY_NOT_NEEDED", "Bağlantı artık otomatik yeniden test kapsamında değil; test çalıştırılmadı.");
         var currentJobIsBootstrap = jobId is { } currentJobId
             && await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == currentJobId).Select(x => x.JobDedupKey).AnyAsync(x => x.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix), cancellationToken);
