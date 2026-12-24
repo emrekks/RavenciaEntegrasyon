@@ -42,6 +42,7 @@ export type UiIconName =
   | 'listSortAscending'
   | 'lock'
   | 'mail'
+  | 'news'
   | 'loader'
   | 'moreVertical'
   | 'paragraph'
@@ -269,6 +270,7 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   search: <><circle cx="10.8" cy="10.8" r="6.3" /><path d="m16 16 4 4" /></>,
   shield: <><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-5" /></>,
   slidersHorizontal: <><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></>,
+  news: <path d="M20 20H4a2 2 0 0 1-2-2V4h16v14a2 2 0 0 0 4 0V9h-4M6 8h8M6 12h2v4H6zM12 12h2M12 16h2" />,
   sparkle: <path d="m12 3 1.5 6.5L20 12l-6.5 1.5L12 20l-1.5-6.5L4 12l6.5-2.5L12 3Z" />,
   packing: g_packagePen,
   sync: <><path d="M20 7v5h-5" /><path d="M4 17v-5h5" /><path d="M6.2 9A7 7 0 0 1 18.5 7M17.8 15A7 7 0 0 1 5.5 17" /></>,
