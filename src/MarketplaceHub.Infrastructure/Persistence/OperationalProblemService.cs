@@ -15,11 +15,15 @@ public static class OperationalProblems
     // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
     public const string OtherKind = "OTHER";
 
+    // C-05: the notice of a run that found listings missing (one per connection) names no product; each of its variants has its own
+    // "İlan Bulunamadı" record, which closes when the listing is back, so the notice is not listed beside them.
+    private const string MissingListingsNotice = "LISTING_NOT_FOUND";
+
     public static IQueryable<OperationalIssue> Others(AppDbContext db, Guid tenantId)
     {
         var offerPrefix = PriceInventoryOfferIssues.KeyPrefix;
         return db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Kind == null && !x.DedupeKey.StartsWith(offerPrefix)
+            .Where(x => x.TenantId == tenantId && x.Kind == null && x.Code != MissingListingsNotice && !x.DedupeKey.StartsWith(offerPrefix)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
     }
 

@@ -84,7 +84,11 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         var plain = Other($"trendyol-sale-status:{trendyol.Id:N}:8690000000001");
         var other = Other($"order-import:{n11.Id}:2001");
         var unnamed = Other($"package-transition:{Guid.NewGuid()}:Picking");
-        await SeedAsync([tenant], [trendyol, n11], [dashed, plain, other, unnamed]);
+        // C-05: the run's notice of missing listings names no variant; each one has its own "İlan Bulunamadı" row, so it is not
+        // listed a second time here.
+        var missing = Other($"listing-not-found:{trendyol.Id}");
+        missing.Code = "LISTING_NOT_FOUND";
+        await SeedAsync([tenant], [trendyol, n11], [dashed, plain, other, unnamed, missing]);
         await using var db = fixture.CreateContext();
 
         var service = new OperationalProblemService(db);
