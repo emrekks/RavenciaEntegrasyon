@@ -764,6 +764,24 @@ describe('the key file of the Google Drive setup', () => {
       expect(document.querySelector('#ss-offsite-confirm')).toBeNull()
     } finally { Object.assign(offsiteView, saved) }
   })
+
+  it('a new key cannot be used until its file is saved (F3-6)', async () => {
+    vi.mocked(downloadText).mockRejectedValueOnce(new Error('Dosya kaydedilemedi.'))
+    await renderPage('/settings?tab=offsite')
+    click(container.querySelector<HTMLElement>('[aria-label="Şifreleme Anahtarı Değiştir"]')!)
+    click(button('Şifreleme Anahtarı Oluştur'))
+    await settle()
+    const stored = () => document.querySelector<HTMLInputElement>('.ss-modal input[type="checkbox"]')!
+    click(button('Özel Anahtarı İndir'))
+    await settle()
+    expect(document.querySelector('.ss-modal .ss-ferr')?.textContent).toContain('Dosya kaydedilemedi.')
+    expect([stored().disabled, button('Açık Anahtarı Kullan').disabled]).toEqual([true, true])
+    click(button('Özel Anahtarı İndir'))
+    await settle()
+    expect(document.querySelector('.ss-modal .ss-ferr')).toBeNull()
+    click(stored())
+    expect(button('Açık Anahtarı Kullan').disabled).toBe(false)
+  })
 })
 
 describe('SystemSettingsPage › data types before their counts', () => {
