@@ -991,7 +991,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   seçim görselleri bir mağazaya götürüyorsa (Görseller, Hepsiburada paketi, onay bekleyen Trendyol kartına herhangi bir ürün
   bilgisi), rengine ait görseli olmayan varyantı bulunan kart o mağazaya gönderilmez, ne ürün bilgisi ne fiyat-stok işi; diğer
   mağazalara gider. Penceredeki listede "Görseli eşlenmemiş: N varyant" diye en üstte durur. Denetim için her model bir kez okunur
-  (`use-bulk-update-checks.ts` › `useBulkUpdateChecks`; kural `variant-pictures.ts` › `savedVariantsWithoutPicture`). Filtre
+  (`use-bulk-update-checks.ts` › `useBulkUpdateChecks`; okunamayan kartlar pencerede **Yeniden Dene** ile yeniden okunur; kural `variant-pictures.ts` › `savedVariantsWithoutPicture`). Filtre
   kapsamında Gönder önce sayıyla sorar ("Filtredeki 223 modelin seçili bilgileri 6 mağazaya gönderilecek.", görseli eşlenmemiş
   ürünler model koduyla ve tutulanlar ayrı satırda; `bulk-platform-update.ts` › `bulkUpdateConfirmation`); sonuç bildirimi görsel
   yüzünden gönderilmeyenleri de yazar.
