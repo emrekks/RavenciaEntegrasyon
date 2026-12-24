@@ -88,6 +88,13 @@ describe('Hepsiburada marketplace workspace support', () => {
       expect(supportsSyncPolicy(platformCode, 'MANUAL_WRITE')).toBe(false)
   })
 
+  it('shows no package or return write for PttAVM, which takes neither', () => {
+    for (const resource of ['SHIPMENT_WRITE', 'RETURN_WRITE']) {
+      expect(supportsSyncPolicy('PTTAVM', resource)).toBe(false)
+      expect(supportsSyncPolicy('PAZARAMA', resource)).toBe(true)
+    }
+  })
+
   it('does not offer immediate runs for read-only sync policies', () => {
     const intervals: Array<[number, string]> = [[0, 'Anında'], [30, '30 saniye'], [60, '1 dakika']]
 
