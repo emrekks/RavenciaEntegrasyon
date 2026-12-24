@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { hubApi, hubPoll } from '../../shared/api'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { queryKeys } from '../../shared/api/query-keys'
+import { problemCountsQuery } from './problem-counts'
 import { StatusBadge, useConfirmDialog } from '../../shared/components'
 import { formatDateTime } from '../../shared/format-date'
 import { newIdempotencyKey } from '../../shared/idempotency'
@@ -95,6 +96,9 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   const query = useQuery({
     queryKey: queryKeys.operationalIssues('list', tab, platform, kind, connectionId ?? '', page),
     placeholderData: keepPreviousData,
+    // Read as often as the menu badge (problem-counts.ts), so the list and the number beside it tell the same.
+    refetchInterval: problemCountsQuery.refetchInterval,
+    refetchOnWindowFocus: true,
     queryFn: ({ signal }) => hubPoll<ProblemsPage>(`/operational-issues?${qs({ tab, platform, kind, connectionId: connectionId ?? '', page, pageSize: PAGE_SIZE })}`, { signal })
   })
   const data = query.data

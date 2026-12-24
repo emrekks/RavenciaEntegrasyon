@@ -86,6 +86,17 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(hubApi.mock.calls[1][0]).toBe('/operational-issues/i1/acknowledge')
   })
 
+  it('reads the open list again every minute, as the menu badge does', async () => {
+    hubPoll.mockResolvedValue(page([]))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await mount(<ProblemsView />, 'OWNER')
+      hubPoll.mockResolvedValue(page([problem({})]))
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000) })
+      expect(document.body.querySelectorAll('.md-tbl tbody tr')).toHaveLength(1)
+    } finally { vi.useRealTimers() }
+  })
+
   it('keeps Geri Al until the undo went through, and the error line speaks of the last action only', async () => {
     hubPoll.mockResolvedValue(page([problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', linkHealth: 'NOT_FOUND', lastJobId: null })]))
     hubApi.mockResolvedValue({})
