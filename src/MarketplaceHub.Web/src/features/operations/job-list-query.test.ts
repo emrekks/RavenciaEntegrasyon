@@ -114,10 +114,17 @@ describe('a list with older pages loaded', () => {
   it('polls only its first page and puts it in front of the older ones', () => {
     expect(jobListHeadPollInterval(1)).toBe(false)
     expect(jobListHeadPollInterval(2)).toBe(30_000)
-    const loaded = { pages: ['old-1', 'old-2', 'old-3'], pageParams: [null, 'a', 'b'] }
-    expect(withFreshFirstPage(loaded, 'new-1')).toEqual({ pages: ['new-1', 'old-2', 'old-3'], pageParams: [null, 'a', 'b'] })
-    expect(withFreshFirstPage({ pages: ['only'], pageParams: [null] }, 'new')).toEqual({ pages: ['only'], pageParams: [null] })
-    expect(withFreshFirstPage(undefined, 'new')).toBeUndefined()
+    const page = (hasMore: boolean, ...minutes: number[]) => ({ hasMore, items: minutes.map(minute => ({ id: `j${minute}`, createdAt: `2026-12-01T10:${String(minute).padStart(2, '0')}:00Z` })) })
+    const ids = (current: { pages: Array<{ items: Array<{ id: string }> }> } | undefined) => current?.pages.map(item => item.items.map(job => job.id))
+    const loaded = { pages: [page(true, 30, 29, 28), page(true, 27, 26, 25)], pageParams: [null, 'after-28'] }
+    // L52-1: two new jobs push 29 and 28 out of the first page; the second page still starts after 28, so they stay in the list.
+    expect(ids(withFreshFirstPage(loaded, page(true, 32, 31, 30)))).toEqual([['j32', 'j31', 'j30', 'j29', 'j28'], ['j27', 'j26', 'j25']])
+    // 29 is not among the fresh rows although 28 is: it no longer matches the filter.
+    expect(ids(withFreshFirstPage(loaded, page(true, 31, 30, 28)))).toEqual([['j31', 'j30', 'j28'], ['j27', 'j26', 'j25']])
+    // More new jobs than a page holds: what lies between is not known, so the older pages are read again after the fresh one.
+    expect(withFreshFirstPage(loaded, page(true, 40, 39, 38))).toEqual({ pages: [page(true, 40, 39, 38)], pageParams: [null] })
+    expect(withFreshFirstPage({ pages: [page(true, 30)], pageParams: [null] }, page(true, 31))).toEqual({ pages: [page(true, 30)], pageParams: [null] })
+    expect(withFreshFirstPage(undefined, page(true, 31))).toBeUndefined()
   })
 
   it('reads server pages towards a ?sayfa=N link until the page has rows, within a bound', () => {

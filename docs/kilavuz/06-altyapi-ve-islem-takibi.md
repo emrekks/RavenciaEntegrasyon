@@ -577,6 +577,9 @@ _Son doğrulama: 9 Aralık 2026._
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
   Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir. Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
+  yeni gelen işlerin ilk sayfadan aşağı ittiği satırlar listede kalır, arada bir sayfadan çok iş geldiyse eski sayfalar baştan okunur
+  (`job-list-query.ts` › `withFreshFirstPage`).
 - **Sorunlar satırının metni** (sahip kararı 22 Ara 2026): bir satır iki kısa cümledir: ne oldu (kaç varyant, ortak neden bir kez),
   altında ne yapılacağı ya da "Varyant varyant nedenler İşi Aç'ta." Varyantlar nedenlerine göre gruplanır, en çok iki neden ve
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
