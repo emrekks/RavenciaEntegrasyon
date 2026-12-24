@@ -7,5 +7,5 @@ Genel Bakış'taki ana rakamlar artık öteki ekranlardaki gibi sıfırdan yüks
 Ayrıntı:
 Genel Bakış'taki operasyon kartlarının sayıları, hakediş tutarı ve Performans rakamları sıfırdan yükselir.
 
-- Dönemi değiştirdiğinde Performans rakamı eski değerinden yenisine sayar.
+- Dönemi değiştirdiğinde Performans rakamları yeniden sıfırdan sayar.
 - Kartların yanındaki küçük ikinci sayılar (ürün adedi, yaklaşan fatura) eskisi gibi durur.
