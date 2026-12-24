@@ -188,6 +188,18 @@ public sealed class N11ContractTests
         Assert.Equal(401, result.Error.HttpStatus);
     }
 
+    // L30-4: the SOAP call after a 401 may be answered by a page in an older Turkish page set; the check still ends with its answer.
+    [Fact]
+    public async Task ARejectedKeyBesideAnOldTurkishPageIsStillAnswered()
+    {
+        var http = new CannedHttp(HttpStatusCode.Unauthorized, "", configure: response => response.Content = CannedHttp.OldTurkishPage("<html>Hizmet geçici olarak kapalı</html>"));
+
+        var result = await Client(http).TestAsync(Account(), CancellationToken.None);
+
+        Assert.Equal((AdapterErrorClass.Authentication, 401), (result.Error!.Class, result.Error.HttpStatus));
+        Assert.Equal(2, http.Requests);
+    }
+
     private static N11HttpClient Client(CannedHttp http) =>
         new(http, null!, Options.Create(new N11Options()), TimeProvider.System, NullLogger<N11HttpClient>.Instance, new ConfigurationBuilder().Build());
 

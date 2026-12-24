@@ -171,6 +171,18 @@ public sealed class PazaramaContractTests
         answer.AssertMatches(name, result.Error);
     }
 
+    // L30-4: the sign-in's error page in an older Turkish page set keeps its status.
+    [Fact]
+    public async Task AnOldTurkishPageFromTheSignInIsARemoteFailure()
+    {
+        var http = new CannedHttp(HttpStatusCode.BadGateway, "", configure: response => response.Content = CannedHttp.OldTurkishPage("<html>Hizmet geçici olarak kapalı</html>"));
+        var client = new PazaramaHttpClient(http, null!, new PazaramaTokenCache(TimeProvider.System), Options.Create(new PazaramaOptions()), TimeProvider.System, NullLogger<PazaramaHttpClient>.Instance, new ConfigurationBuilder().Build());
+
+        var result = await client.TestAsync(Account(), CancellationToken.None);
+
+        Assert.Equal((AdapterErrorClass.Remote5xx, 502), (result.Error!.Class, result.Error.HttpStatus));
+    }
+
     private static PazaramaRequestContext Account() => new(
         new PlatformConnection { PlatformCode = "PAZARAMA", Environment = "PRODUCTION", Status = "ACTIVE", DisplayName = "Pazarama", ExternalStoreId = "fake-seller", ApiVersion = "v1" },
         Guid.Parse("00000000-0000-4000-8000-000000000999"), "fake-client-id", "fake-client-secret");

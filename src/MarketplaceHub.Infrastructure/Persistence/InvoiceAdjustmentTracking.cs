@@ -255,6 +255,8 @@ internal static class InvoiceAdjustmentTracking
             await UpsertIssueAsync(db, invoice.TenantId, LinkRevocationIssueKey(invoice.Id), LinkRevocationRequiredCode,
                 $"{invoice.InvoiceNumber ?? "Fatura"} sağlayıcıda iptal edildi ancak pazaryerine iletilen fatura bağlantısı duruyor. Fatura detayındaki “Pazaryeri Fatura Linkleri” bölümünden kaldırın veya oradaki adımları izleyin; kaldırılmadan yeni fatura iletilemez.", now, cancellationToken);
         await ResolveIssueAsync(db, invoice.TenantId, AdjustmentIssueKey(invoice.Id), now, cancellationToken);
+        // A cancelled invoice needs no return document either, and the scan no longer looks at it to close the note.
+        await ResolveIssueAsync(db, invoice.TenantId, ReturnDocumentIssueKey(invoice.Id), now, cancellationToken);
         return states.Count;
     }
 
