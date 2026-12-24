@@ -59,7 +59,7 @@ export const personalStorageKeyPrefixes = [
 export const deviceStorageKeyPrefixes = [
   'ravencia.sidebarPinned', 'ravencia.rememberedEmail', 'ravencia.rememberMe', 'ravencia.visualTheme',
   'ravencia.shippingLabelSettings', 'ravencia.shippingLabelTemplates', 'ravencia.printedShippingLabels',
-  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-height:',
+  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-height:', 'rv-full-stock:',
   // The last sort picked on each list page, per person (tenant and user in the key): it outlasts sign-out on purpose.
   'rv-sort:', 'rv-page-size:',
   // "Gizle" on the two-factor reminder strip, per user (the user id in the key): the owner's choice outlasts sign-out.

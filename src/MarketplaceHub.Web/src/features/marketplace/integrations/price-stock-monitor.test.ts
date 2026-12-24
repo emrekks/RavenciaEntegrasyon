@@ -101,5 +101,7 @@ describe('price/stock monitor helpers', () => {
   it('warns that changes made while writes were off are not sent', () => {
     expect(automaticWritesBaselineMessage('N11’e')).toContain(automaticWritesBaselineWarning)
     expect(automaticWritesBaselineWarning).toBe('Açıldığı anda hiçbir şey gönderilmez. Kapalıyken değişen fiyatlar kendiliğinden gönderilmez; bir bedenin geçerli fiyatı, açıldıktan sonraki ilk stok hareketinde stokla birlikte gider.')
+    // The master switch does not open the closed automatic writes, so it promises no automatic send.
+    expect(automaticWritesBaselineMessage('N11’e', true)).toBe('Açıldığı anda hiçbir şey gönderilmez. Otomatik Dış Yazmalar kapalı kalır; siz onu açana kadar fiyat ve stok değişiklikleri N11’e kendiliğinden gönderilmez.')
   })
 })

@@ -16,6 +16,9 @@ export function useMappingNotificationConnection(connectionId: string) {
   return current
 }
 
+// Asked before the × of a panel value (attribute window and value editor) takes it off the panel.
+export const removeValueQuestion = (value: string) => ({ title: 'Değer Kaldırılsın mı?', message: `“${value}” panel değerlerinden kaldırılacak.`, confirmLabel: 'Kaldır', destructive: true })
+
 export function MappingDeleteIcon() {
   return <UiIcon name="close" className="mapping-delete-icon" />
 }
@@ -118,7 +121,7 @@ export function SearchableSelect({
           }
             keepKeyboard
             onChange={
-            event => { setQuery(event.target.value); if (value) onChange('') }
+            event => setQuery(event.target.value)
           }
             onBlur={
             () => window.setTimeout(() => setOpen(false), 120)
