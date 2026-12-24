@@ -395,6 +395,9 @@ _Son doğrulama: 9 Aralık 2026._
   numarası, vergi dairesi, adres, e-posta, telefon; faturaya yazılacak hâliyle) onaylanandan farklıysa kesim durur
   ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez. Denetim her kesim yolunda aynıdır: ilk kesim, otomatik
   yeniden deneme, fatura detayındaki **E-Faturam'a Gönder** ve İşlem Takibi'ndeki yeniden deneme.
+- **Alıcının ülkesi**: adreste ülke kodu varsa odur; adres Türkiye diyorsa ya da ülke yazmıyorsa Türkiye. Shopify ülkeyi yalnız adıyla bildirir;
+  adres başka bir ülke adı taşıyorsa fatura Türkiye yazılarak kesilmez, durur (`EFATURAM_RECIPIENT_COUNTRY_UNKNOWN`;
+  `TrendyolEFaturamRecipientReader.cs` › `CountryCode`).
 - **Alıcısı ya da tutarı değişmiş, henüz kesilmemiş fatura** yeniden onaylanınca güncel siparişten baştan kurulur. Önceki gönderimin sonucu
   kesin değilse (belirsiz sonuç, kontör yetersizliği) kendiliğinden baştan kurulmaz ve eski hâliyle de gönderilmez; onay da son kontrol de
   durur ve yolu söyler (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`; `InvoicePreIssueCheck.cs` ›

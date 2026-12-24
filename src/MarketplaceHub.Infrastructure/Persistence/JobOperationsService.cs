@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 
@@ -589,6 +590,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 "EFATURAM_RECIPIENT_TAX_ID_REQUIRED" => "Alıcı için gerekli vergi kimlik numarası bulunamadı. Bireysel e-Arşiv alıcılarında 11111111111 kullanılır; kurumsal alıcı için şirket VKN'si, e-Fatura alıcısı için gerçek TCKN gerekir. Eksik şirket veya alıcı bilgisi pazaryeri fatura adresine girilip sipariş eşitlendikten sonra yeniden deneyin. Bu fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientKindUnknownCode => InvoiceIssuePolicy.RecipientKindUnknown.Message + " Fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode => InvoiceIssuePolicy.RecipientPlaceholderForCorporate.Message + " Fatura kesilmiş sayılmaz.",
+                TrendyolEFaturamRecipientReader.CountryUnknownCode => "Fatura adresi Türkiye dışında bir ülkede; fatura Türkiye yazılarak kesilmedi. Bu fatura kesilmiş sayılmaz.",
                 "EFATURAM_RECIPIENT_TAX_ID_PLACEHOLDER_NOT_ALLOWED" => "Bu eski denemede 11111111111 nedeniyle fatura gönderilmedi. Bireysel e-Arşiv alıcılarında bu değer kullanılır; kurumsal ve e-Fatura alıcılarında gerçek VKN/TCKN gerekir. Sipariş bilgilerini güncelleyip fatura denemesini yeniden kuyruğa alın. Fatura kesilmiş sayılmaz.",
                 _ => "E-Faturam isteği kabul etmedi. Bu kayıt fatura olarak kesilmiş sayılmaz; hata ayrıntısındaki alıcı/fatura bilgileri düzeltilip güvenli yeniden deneme yapılmalıdır."
             };
