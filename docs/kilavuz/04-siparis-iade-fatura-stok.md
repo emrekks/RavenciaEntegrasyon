@@ -581,7 +581,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
   iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
-  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
+  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. Sahibin **Çözüldü Olarak İşaretle**diği "İade Belgesi Gerekli", eski kaydı
+  silindikten sonra da aynı iade için yeniden açılmaz; yeni bir iade açar (`InvoiceAdjustmentTracking.cs` › `NoteReturnedPartAsync`). İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
   (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
   **Okunamayan bilinmiyor kalır**: sipariş "İnceleme Gerekli"deyse, iade talebi ya da satırı panelin tanımadığı bir durumdaysa veya onaylanmış iadenin adedi ya da ürünü
   saklanamadıysa tarama, sipariş okuması ve iletim işi faturayı olduğu gibi bırakır: "Fatura Düzeltme Gerekli" kalkmaz, not kapanmaz ya da değişmez, pazaryerinden
