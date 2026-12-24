@@ -290,7 +290,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `TakesPriceWithoutStock`). Gönderim aynı yazma anahtarlarından ve otomatik fiyat-stok yazmasından geçer; kapalı mağaza atlanır.
 - **Tablo**: her mağaza için Varyant, Pazaryerinde Şu An (pazaryerinin bilinen son değeri ve tarihi), Gönderilecek (panel) ve Durum
   ("Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"). Bilinen değer, pazaryerinin onayladığı son gönderim, gece okuması ya da
-  Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); hiç okunmadıysa Bilinmiyor yazar, 0
+  Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); okumanın tarihi başladığı andır, okuma sürerken
+  onaylanan gönderim ondan yenidir. Hiç okunmadıysa Bilinmiyor yazar, 0
   sayılmaz. Yalnız Değişecekler süzgeci, Gönder'in üstündeki satır da kaç satırın gerçekten değişeceğini sayar.
 
 **Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara, Hepsiburada, N11 ve Shopify 18 Ara 2026; Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify; `SaleStatusEndpoints.cs` ›

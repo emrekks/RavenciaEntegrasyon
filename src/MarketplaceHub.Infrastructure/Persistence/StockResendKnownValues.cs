@@ -11,6 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - a send the marketplace confirmed (the offer write model's lane in CONFIRMED, or OBSERVED: a read confirmed it), with its time;
 // - the nightly reconciliation's read (offer_write_states.Observed*, OfferWriteModel.RecordObservedAsync);
 // - the owner's Pazaryeri Karşılaştırması (a completed manual run's compared row; those keep their "same" rows too).
+// A read counts from when it began: a value it saw is at least that old, so a send the marketplace confirmed while the read
+// was still running (minutes for a whole list) is the newer one, not the value the read saw before it.
 // The panel's own send marks (ChannelOffer.LastSent*) are never used: the baseline of 30 Nov 2026 marked offers as sent
 // without a request, and a LEGACY lane is seeded from them. Nothing found is unknown (null), never 0. Read only.
 internal static class StockResendKnownValues
@@ -61,17 +63,25 @@ internal static class StockResendKnownValues
                 x.PriceConfirmedAt,
                 x.ObservedStock,
                 x.ObservedSale,
-                x.ObservedAt
+                x.ObservedAt,
+                x.ObservedRunId
             })
             .ToListAsync(cancellationToken);
+        var observedRuns = states.Select(x => x.ObservedRunId).OfType<Guid>().Distinct().ToArray();
+        var readBegan = observedRuns.Length == 0 ? [] : await (from run in db.FullStockReconcileRuns.AsNoTracking()
+                                                               join read in db.MarketplaceComparisonRuns.AsNoTracking() on new { run.TenantId, Id = run.ReadComparisonRunId } equals new { read.TenantId, Id = (Guid?)read.Id }
+                                                               where run.TenantId == tenantId && observedRuns.Contains(run.Id)
+                                                               select new { run.Id, At = read.StartedAt ?? read.CreatedAt }).ToDictionaryAsync(x => x.Id, x => x.At, cancellationToken);
         foreach (var state in states)
         {
             // CONFIRMED: the marketplace confirmed a send of the value; OBSERVED: a read saw it. NONE, UNKNOWN, AMBIGUOUS and
             // LEGACY (the panel's own marks) say nothing of what the marketplace holds.
             if (Seen(state.StockConfirmedState) is { } stockSource) Offer(stock, state.VariantId, state.StockConfirmed, state.StockConfirmedAt, stockSource);
             if (Seen(state.PriceConfirmedState) is { } priceSource) Offer(price, state.VariantId, state.PriceConfirmedSale, state.PriceConfirmedAt, priceSource);
-            Offer(stock, state.VariantId, state.ObservedStock, state.ObservedAt, StockResendKnownSources.Read);
-            Offer(price, state.VariantId, state.ObservedSale, state.ObservedAt, StockResendKnownSources.Read);
+            // A read the retention removed keeps the time its values were stored.
+            var observedAt = state.ObservedRunId is { } observed && readBegan.TryGetValue(observed, out var began) ? began : state.ObservedAt;
+            Offer(stock, state.VariantId, state.ObservedStock, observedAt, StockResendKnownSources.Read);
+            Offer(price, state.VariantId, state.ObservedSale, observedAt, StockResendKnownSources.Read);
         }
         var compared = await (from row in db.MarketplaceComparisonRows.AsNoTracking()
                               join run in db.MarketplaceComparisonRuns.AsNoTracking() on new { row.TenantId, Id = row.RunId } equals new { run.TenantId, run.Id }
@@ -79,7 +89,7 @@ internal static class StockResendKnownValues
                                   && (run.Purpose == null || run.Purpose == MarketplaceComparisonPurposes.Manual)
                                   && row.VariantId != null && ids.Contains(row.VariantId.Value)
                                   && (row.Outcome == MarketplaceComparisonOutcomes.Same || row.Outcome == MarketplaceComparisonOutcomes.Different)
-                              select new { VariantId = row.VariantId!.Value, row.Field, row.MarketplaceValue, row.Cells, At = run.CompletedAt ?? run.CreatedAt })
+                              select new { VariantId = row.VariantId!.Value, row.Field, row.MarketplaceValue, row.Cells, At = run.StartedAt ?? run.CreatedAt })
             .ToListAsync(cancellationToken);
         foreach (var row in compared)
         {
