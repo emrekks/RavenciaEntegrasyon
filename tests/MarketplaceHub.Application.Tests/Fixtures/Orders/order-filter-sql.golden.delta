@@ -212,7 +212,7 @@
 +      "        WHERE p1.\"TenantId\" = @p0 AND p1.\"Id\" = i1.\"ProviderConnectionId\" AND p1.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM billing.invoices AS i2",
-+      "        WHERE i2.\"TenantId\" = @p0 AND i2.\"OrderId\" = i1.\"OrderId\" AND i2.\"OriginalInvoiceId\" IS NULL AND ((i2.\"SequencePurpose\" <> 'REPLACED' AND i1.\"SequencePurpose\" = 'REPLACED') OR ((i2.\"SequencePurpose\" = 'REPLACED') = (i1.\"SequencePurpose\" = 'REPLACED') AND i2.\"CreatedAt\" > i1.\"CreatedAt\")) AND (i1.\"PackageId\" IS NULL OR i2.\"PackageId\" = i1.\"PackageId\") AND EXISTS (",
++      "        WHERE i2.\"TenantId\" = @p0 AND i2.\"OrderId\" = i1.\"OrderId\" AND i2.\"OriginalInvoiceId\" IS NULL AND ((i2.\"SequencePurpose\" <> 'REPLACED' AND i1.\"SequencePurpose\" = 'REPLACED') OR ((i2.\"SequencePurpose\" = 'REPLACED') = (i1.\"SequencePurpose\" = 'REPLACED') AND i2.\"CreatedAt\" > i1.\"CreatedAt\" AND (i1.\"PackageId\" IS NULL OR i2.\"PackageId\" = i1.\"PackageId\"))) AND EXISTS (",
 +      "            SELECT 1",
 +      "            FROM integration.platform_connections AS p2",
 +      "            WHERE p2.\"TenantId\" = @p0 AND p2.\"Id\" = i2.\"ProviderConnectionId\" AND p2.\"Status\" IN ('ACTIVE', 'VERIFIED'))) AND i1.\"OrderId\" = o.\"Id\" AND i1.\"Status\" IN ('Rejected', 'ValidationFailed', 'ManualReview')) OR EXISTS (",
@@ -250,7 +250,7 @@
 =4
 ~      "        WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED')) AND NOT EXISTS (",
 =2
-~      "        WHERE i0.\"TenantId\" = @p0 AND i0.\"OrderId\" = i.\"OrderId\" AND i0.\"OriginalInvoiceId\" IS NULL AND ((i0.\"SequencePurpose\" <> 'REPLACED' AND i.\"SequencePurpose\" = 'REPLACED') OR ((i0.\"SequencePurpose\" = 'REPLACED') = (i.\"SequencePurpose\" = 'REPLACED') AND i0.\"CreatedAt\" > i.\"CreatedAt\")) AND (i.\"PackageId\" IS NULL OR i0.\"PackageId\" = i.\"PackageId\") AND EXISTS (",
+~      "        WHERE i0.\"TenantId\" = @p0 AND i0.\"OrderId\" = i.\"OrderId\" AND i0.\"OriginalInvoiceId\" IS NULL AND ((i0.\"SequencePurpose\" <> 'REPLACED' AND i.\"SequencePurpose\" = 'REPLACED') OR ((i0.\"SequencePurpose\" = 'REPLACED') = (i.\"SequencePurpose\" = 'REPLACED') AND i0.\"CreatedAt\" > i.\"CreatedAt\" AND (i.\"PackageId\" IS NULL OR i0.\"PackageId\" = i.\"PackageId\"))) AND EXISTS (",
 =2
 ~      "            WHERE p0.\"TenantId\" = @p0 AND p0.\"Id\" = i0.\"ProviderConnectionId\" AND p0.\"Status\" IN ('ACTIVE', 'VERIFIED'))) AND i.\"OrderId\" = o.\"Id\" AND i.\"Status\" IN ('Cancelled', 'CancelledLocal'))"
 -      ")"

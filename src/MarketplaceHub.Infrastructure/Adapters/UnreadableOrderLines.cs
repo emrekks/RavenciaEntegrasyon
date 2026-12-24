@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Adapters;
@@ -37,6 +38,10 @@ internal static class UnreadableOrderLines
 
     public static string OrderIssueSummary(string? platformCode, string orderNumber, int count) =>
         $"{MarketplaceName(platformCode)} siparişi {orderNumber}: {count} ürün satırı okunamadı. Sipariş bu satır olmadan alındı, satır bilinmiyor; satırın stoğu düşmedi ve sipariş yeniden okunuyor.";
+
+    // The count OrderIssueSummary wrote; a text it cannot be read from counts one line, so the issue is not closed for nothing.
+    public static int OrderIssueCount(string summary) =>
+        Regex.Match(summary, @": (\d+) ürün satırı okunamadı") is { Success: true } match && int.TryParse(match.Groups[1].Value, out var count) ? count : 1;
 
     public static string MarketplaceName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
 }

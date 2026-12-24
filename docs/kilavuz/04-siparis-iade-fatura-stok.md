@@ -38,7 +38,8 @@ hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderI
 
 **Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
 siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Satır gelene kadar
-Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı ancak eksik satırı getirirse ya da satırın iptal edildiğini bildirirse kapatır. Paketi olmayan siparişte Sorunlar'a kayıt
+Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı en çok yeni getirdiği ve iptal edildiğini bildirdiği satır sayısı kadar
+düşürür, adını vermediği satır eksik sayılmaya devam eder. Paketi olmayan siparişte Sorunlar'a kayıt
 düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
@@ -399,7 +400,7 @@ _Son doğrulama: 9 Aralık 2026._
   satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,
   `InvoiceWorkspaceLabels.cs` › `WorkspaceInvoiceStatus`).
   Siparişler'in İnceleme Gerekli, Fatura Oluşturulamadı ve Fatura İptal süzgeçleri satırdaki faturaya bakar: siparişin kendi
-  faturası varken yerine yenisi açılmış eski kayıt sayılmaz (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
+  faturası varken yerine yenisi açılmış kayıt, hangi pakette olursa olsun, ne satırda görünür ne sayılır (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
 - **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
   Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
   AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin

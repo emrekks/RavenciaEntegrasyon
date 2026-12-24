@@ -44,8 +44,10 @@ internal sealed partial class OrderQueryService
             .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
         var displayPackage = SelectDisplayPackage(packages, connection?.PlatformCode);
-        var invoice = packages.Select(x => invoices.FirstOrDefault(invoice => invoice.PackageId == x.Id)).FirstOrDefault(x => x is not null)
-            ?? invoices.FirstOrDefault(x => x.PackageId == null)
+        // The order's own invoice stands before a replaced record, whichever package each is on (LoadOrderListRelatedAsync).
+        var shown = invoices.Where(x => (x.SequencePurpose == "REPLACED") == (invoices[0].SequencePurpose == "REPLACED")).ToList();
+        var invoice = packages.Select(x => shown.FirstOrDefault(invoice => invoice.PackageId == x.Id)).FirstOrDefault(x => x is not null)
+            ?? shown.FirstOrDefault(x => x.PackageId == null)
             ?? invoices.FirstOrDefault();
         var invoiceTargetPackages = invoice?.PackageId is { } invoicePackageId
             ? packages.Where(package => package.Id == invoicePackageId && package.Status != ShipmentPackageStatus.Cancelled).ToArray()
