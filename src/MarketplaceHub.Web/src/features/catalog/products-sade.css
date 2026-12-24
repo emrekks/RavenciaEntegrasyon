@@ -198,7 +198,7 @@
 /* Opened above its row when the list's scroll box has no room below (placeVariantTip in ProductsPage.tsx). */
 :is(main .rr.rr-products, .rr-layer) .rr-vhover[data-up] > .rr-vtip { top: auto; bottom: calc(100% + 6px); }
 /* compact variant stock table: colours down, sizes across */
-:is(main .rr.rr-products, .rr-layer) .rr-vtip { width: max-content; min-width: 0; max-width: 400px; max-height: 360px; overflow: hidden; padding: 0 10px 8px; gap: 0; }
+:is(main .rr.rr-products, .rr-layer) .rr-vtip { width: max-content; min-width: 0; max-width: min(720px, calc(100vw - 32px)); max-height: 360px; overflow: hidden; padding: 0 10px 8px; gap: 0; }
 @layer features { /* The model code heads the table, beside Kaydet and close. */
 :is(main .rr.rr-products, .rr-layer) .rr-vt-model { color: var(--rr-muted); font-size: 12px; white-space: nowrap; text-align: left; } }
 :is(main .rr.rr-products, .rr-layer) .rr-vt-model b { color: var(--rr-ink); font-weight: 700; }

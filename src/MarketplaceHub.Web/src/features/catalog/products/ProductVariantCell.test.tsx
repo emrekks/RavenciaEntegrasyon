@@ -183,6 +183,16 @@ describe('the variant stock window of a products row', () => {
 })
 
 describe('saving from the variant stock window', () => {
+  it('the window is as wide as its sizes need, and stays inside the screen', async () => {
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
+    const css = fs.readFileSync('src/features/catalog/products-sade.css', 'utf8')
+    expect(css).toMatch(/\.rr-vtip \{ width: max-content;[^}]*max-width: min\(720px, calc\(100vw - 32px\)\);/)
+    Object.defineProperty(tip(), 'offsetWidth', { configurable: true, value: 600 })
+    cell().parentElement!.getBoundingClientRect = () => ({ left: window.innerWidth - 50, top: 100, bottom: 136, right: window.innerWidth, width: 50, height: 36, x: 0, y: 100, toJSON: () => ({}) })
+    await press(cell())
+    expect(tip().style.left).toBe(`${window.innerWidth - 600 - 8}px`)
+  })
+
   it('Kaydet asks first, in the head, with the quick edit\'s words; Vazgeç writes nothing and keeps the count', async () => {
     await press(cell())
     await change('Bordo L', '7')
