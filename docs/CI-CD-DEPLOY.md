@@ -688,8 +688,9 @@ Nasıl çalışır:
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;
   Drive kotası şişmesin), başka dosyaya dokunulmaz. Silme yalnız o çalışmanın kopyası Drive'a çıktıktan sonra yapılır.
 - **Hata:** geçici hatada (ağ, Drive 5xx, kota) artan bekleme ile tekrar (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 sa; sıradaki
-  zaman hiç atlanmaz). Google yetkisi geçersizse (`invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim
-  durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
+  zaman hiç atlanmaz). Google'ın bir saatlik oturum anahtarı gönderim sürerken bitmeden yenilenir (`GoogleAccessTokens.cs`),
+  yani bir saati aşan gönderim kesilmez; Drive'ın bu anahtarı reddetmesi (401) de geçici hatadır. Google yetkisi geçersizse
+  (yalnız Google'ın anahtar ucu söyler: `invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
   gider (Alarm Bildirimleri hesabıyla); 3 art arda başarısız denemede de tek e-posta. İlk başarılı gönderimde
   "düzeldi" bildirimi ve e-postası gelir.
 - **OAuth izin ekranı "Üretimde" olmalı:** "Testing" durumundaki External uygulamada Google refresh token'ı 7 günde
