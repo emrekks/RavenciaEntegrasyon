@@ -420,6 +420,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 2. **Dış Yazma Ana Anahtarı** (bağlantı başına). Kapatılınca bağlı otomatik akışlar da kapanır ve bekleyen fiyat-stok
    işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`). Pazaryerinin aldığı, yalnız sonucu
    beklenen fiyat-stok işi iptal edilmez: sonucu okunur, reddedilen satırlar bildirilir (`SentPriceStockJobs.cs` › `AwaitsAnswer`).
+   PttAVM'nin yanıtı ürünün bütün olarak yeniden gönderilmesini gerektiriyorsa bu gönderim kuyruğa girmez; bildirim, gönderim açılınca
+   **Stok ve Fiyatı Yeniden Gönder** ile gönderilmesini söyler (`PttAvmWholeResend.cs` › `PttAvmWholeResend`).
 3. İşin türüne göre izin: otomatik fiyat/stok için **Fiyat Gönderimleri ve Stok Gönderimleri** birlikte
    (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
