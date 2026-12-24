@@ -56,7 +56,7 @@
 +        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_listing_states catalog.channel_listing_profiles catalog.channel_listing_variants catalog.marketplace_variant_links inventory.inventory_items",
 +        "SELECT catalog.channel_listing_profiles catalog.channel_listing_variants",
 +        "SELECT inventory.channel_offers catalog.product_variants catalog.marketplace_variant_links inventory.inventory_items",
-+        "SELECT catalog.products",
++        "SELECT catalog.products catalog.product_models",
 +        "SELECT ops.operational_issues",
 +        "UPDATE inventory.channel_offers"
 +      ],
@@ -525,8 +525,8 @@
 +          "TitleOverride": null,
 +          "TrendyolWebColorValueId": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        }

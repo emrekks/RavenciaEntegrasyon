@@ -8,18 +8,16 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 
 // The branches of the INVOICE_MARKETPLACE_DELIVERY job the first characterization left out, pinned before the delivery leaves
 // InvoicingJobProcessor (slice I-f, 16 Dec 2026): a package reopened after a cancelled invoice, a state keyed by its payload's
-// hash, the one-time Hepsiburada delivery (what authorizes it, what refuses it, how its send may end), the exchange re-send, the
+// hash, the exchange re-send, the
 // refusals, retries and resends of the marketplaces other than Trendyol, a run that ends with its own note before the invoice's
 // second package, two workers on one delivery, unreadable requests, and the link of a delivery recorded before links were kept.
 // Same world, same scripted ports, same summary as the other scenarios; written by the code before the move, must not change.
 public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 {
-    private const string OneTimeOrder = OneTimeInvoiceDeliveryPolicy.TargetOrderNumber;
-
     private static readonly string[] BranchScenarioNames =
     [
-        "n11-reopened-package", "pazarama-reopened-package", "pttavm-reopened-package", "trendyol-payload-hash-state", "hepsiburada-one-time-states", "hepsiburada-one-time-refusals",
-        "hepsiburada-one-time-stage-document", "trendyol-hepsiburada-only-requests", "hepsiburada-exchange-resend", "hepsiburada-exchange-stops", "n11-send-outcomes",
+        "n11-reopened-package", "pazarama-reopened-package", "pttavm-reopened-package", "trendyol-payload-hash-state",
+        "trendyol-hepsiburada-only-requests", "hepsiburada-exchange-resend", "hepsiburada-exchange-stops", "n11-send-outcomes",
         "pazarama-uncertain-resend", "pttavm-send-outcomes", "hepsiburada-send-outcomes", "shopify-send-outcomes", "n11-note-ends-the-run", "trendyol-two-workers",
         "trendyol-unreadable-requests", "trendyol-other-invoice-statuses", "hepsiburada-provider-link-missing", "shopify-provider-link-missing"
     ];
@@ -41,9 +39,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         "pazarama-reopened-package" => PazaramaReopenedPackage(),
         "pttavm-reopened-package" => PttAvmReopenedPackage(),
         "trendyol-payload-hash-state" => TrendyolPayloadHashState(),
-        "hepsiburada-one-time-states" => HepsiburadaOneTimeStates(),
-        "hepsiburada-one-time-refusals" => HepsiburadaOneTimeRefusals(),
-        "hepsiburada-one-time-stage-document" => HepsiburadaOneTimeStageDocument(),
         "trendyol-hepsiburada-only-requests" => TrendyolHepsiburadaOnlyRequests(),
         "hepsiburada-exchange-resend" => HepsiburadaExchangeResend(),
         "hepsiburada-exchange-stops" => HepsiburadaExchangeStops(),
@@ -118,46 +113,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         w.Run.Known[state.Id] = $"cancelled-state-{code}";
         db.MarketplaceDeliveryStates.Add(state);
     });
-
-    // The delivery job whose failure the one-time delivery answers.
-    private static async Task<Guid> SourceJob(World w, string code, string? lastError = OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode, JobStatus status = JobStatus.Blocked,
-        string jobType = InvoicingJobTypes.MarketplaceDelivery, string? payload = null, Guid? connectionId = null, string? earlierAttempt = null)
-    {
-        var id = w.Run.NewId();
-        w.Run.Known[id] = $"source-job-{code}";
-        await w.EditAsync(db =>
-        {
-            db.IntegrationJobs.Add(new IntegrationJob
-            {
-                Id = id,
-                TenantId = w.TenantId,
-                ConnectionId = connectionId ?? w.ConnectionId,
-                JobType = jobType,
-                PayloadJson = payload ?? w.Payload(code),
-                PayloadVersion = 1,
-                PayloadHash = "h",
-                JobDedupKey = $"golden-source:{code}",
-                EffectIdempotencyKey = $"golden-source:{code}",
-                Status = status,
-                AvailableAt = Start,
-                CorrelationId = "golden",
-                CreatedAt = Start,
-                Version = 1,
-                LastErrorCode = lastError
-            }.Stamped());
-            if (earlierAttempt is not null)
-            {
-                var attempt = new JobAttempt { Id = w.Run.NewId(), TenantId = w.TenantId, JobId = id, AttemptNumber = 1, StartedAt = Start, CompletedAt = Start, Succeeded = false, ErrorCode = earlierAttempt };
-                w.Run.Known[attempt.Id] = $"source-attempt-{code}";
-                db.JobAttempts.Add(attempt);
-            }
-            return Task.CompletedTask;
-        });
-        return id;
-    }
-
-    private static string OneTimeRequest(Guid sourceJobId, string order = OneTimeOrder) =>
-        $"\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"{order}\",\"sourceJobId\":\"{sourceJobId}\"}}";
 
     // A return claim of the case's order, as the exchange re-send finds it; when asked, with the panel's own approval of it.
     private static async Task<Guid> Claim(World w, string code, string label, string? resolvedWith = ReturnCustomerRequestPolicy.Change, string? panelApproval = null)
@@ -296,104 +251,11 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         return w;
     }
 
-    // ---- the one-time Hepsiburada delivery ----
-
-    // What the delivery state says to a one-time delivery the owner authorized, and how its one send may end.
-    private async Task<World> HepsiburadaOneTimeStates()
-    {
-        static Spec Case(string code, string? state = null, string? error = null, string? reference = null) =>
-            new(code) { OrderNumber = OneTimeOrder, InvoiceStatus = InvoiceStatus.MarketplaceFailed, State = state, StateError = error, StateReference = reference };
-        static Spec Review(string code) =>
-            new(code) { OrderNumber = OneTimeOrder, InvoiceStatus = InvoiceStatus.ManualReview, InvoiceLastErrorCode = InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure };
-        var w = await World.CreateAsync(fixture, "HEPSIBURADA", [
-            Case("a1"), Review("a2"), Case("a3", "FAILED", OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode), Case("a4", "FAILED", "HEPSIBURADA_INVOICE_REFUSED"),
-            Case("a5", "FAILED", OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode, "PKG-a5"), Case("a6", "STARTED"), Case("a7", "UNKNOWN"),
-            Case("a8", "UNKNOWN", InvoiceDeliveryRecoveryPolicy.HepsiburadaAcceptedButReadbackMissingErrorCode, "PKG-a8"), Case("a9", "SUBMITTED", reference: "PKG-a9"),
-            Case("a10", "CONFIRMATION_RETRYABLE", reference: "PKG-a10"), Case("a11", "CONFIRMED", reference: "PKG-a11"), Case("a12", "RETRYABLE_FAILURE"),
-            Case("b1"), Case("b2"), Case("b3"), Case("b4"), Case("b5"), Review("b6")]);
-        async Task Step(string label, string code, GoldenInvoicePorts ports) => await w.StepAsync(label, w.Payload(code, extra: OneTimeRequest(await SourceJob(w, code))), ports);
-        await Step("authorized", "a1", SendOnce());
-        await Step("authorized-out-of-review", "a2", SendOnce());
-        await Step("after-a-failure-that-wrote-nothing", "a3", SendOnce());
-        await Step("after-another-failure", "a4", Ports());
-        await Step("after-a-failure-with-a-reference", "a5", Ports());
-        await Step("already-started", "a6", Ports());
-        await Step("uncertain-and-none-shown", "a7", Ports([Fresh]));
-        await Step("accepted-and-now-shown", "a8", Ports([Read("Invoiced")]));
-        await Step("already-submitted", "a9", Ports());
-        await Step("confirmation-repeated", "a10", Ports([Proof()]));
-        await Step("already-confirmed", "a11", Ports());
-        await Step("retryable-failure-is-no-ground", "a12", Ports());
-        await Step("refused", "b1", Ports([Fresh], [SendFails(AdapterErrorClass.Validation, "HEPSIBURADA_INVOICE_REFUSED")]));
-        await Step("rate-limited-is-not-retried", "b2", Ports([Fresh], [SendFails(AdapterErrorClass.RateLimit, "HEPSIBURADA_RATE_LIMITED")]));
-        await Step("uncertain-goes-to-review", "b3", Ports([Fresh], [SendFails(AdapterErrorClass.Remote5xx, "HEPSIBURADA_REMOTE_ERROR")]));
-        await Step("precheck-fails", "b4", Ports([ReadFails(AdapterErrorClass.Remote5xx, "HB_5XX")]));
-        await Step("an-invoice-is-already-there", "b5", Ports([Read("Invoiced")]));
-        await Step("in-review-and-proven", "b6", Ports([Read("Invoiced", true, w.Cases["b6"].InvoiceNumber)]));
-        return w;
-    }
-
-    // What does not authorize a one-time delivery: nothing is read, sent or written. Two are authorized: a source job that ended
-    // DELIVERY_ALREADY_FAILED after an attempt that wrote nothing is sent; one with an earlier uncertain attempt is read back, not sent.
-    private async Task<World> HepsiburadaOneTimeRefusals()
-    {
-        static Spec Case(string code, InvoiceStatus status = InvoiceStatus.MarketplaceFailed, int attempts = 0, int packages = 1) =>
-            new(code) { OrderNumber = OneTimeOrder, InvoiceStatus = status, RemoteErrorAttempts = attempts, Packages = packages };
-        var w = await World.CreateAsync(fixture, "HEPSIBURADA", [
-            Case("r1"), Case("r2"), Case("r3"), Case("r4"), Case("r5"), Case("r6"), Case("r7"), Case("r8"), Case("r9"), Case("r10", InvoiceStatus.MarketplacePending),
-            Case("r11", attempts: 1), Case("r12", packages: 2), Case("r13")]);
-        async Task Step(string label, string code, Guid source, GoldenInvoicePorts? ports = null) => await w.StepAsync(label, w.Payload(code, extra: OneTimeRequest(source)), ports ?? Ports());
-        await w.StepAsync("another-authorized-order", w.Payload("r1", extra: OneTimeRequest(await SourceJob(w, "r1"), "4030000001")), Ports());
-        await Step("source-job-does-not-exist", "r2", w.ConnectionId);
-        await Step("source-job-of-another-type", "r3", await SourceJob(w, "r3", jobType: InvoicingJobTypes.InvoiceReconcile));
-        await Step("source-job-did-not-fail", "r4", await SourceJob(w, "r4", status: JobStatus.Succeeded));
-        await Step("source-job-failed-otherwise", "r5", await SourceJob(w, "r5", "HEPSIBURADA_REMOTE_ERROR"));
-        await Step("already-failed-without-the-earlier-attempt", "r6", await SourceJob(w, "r6", OneTimeInvoiceDeliveryPolicy.DeliveryAlreadyFailedErrorCode));
-        await Step("already-failed-after-an-attempt-that-wrote-nothing", "r7",
-            await SourceJob(w, "r7", OneTimeInvoiceDeliveryPolicy.DeliveryAlreadyFailedErrorCode, JobStatus.Dead, earlierAttempt: OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode), SendOnce());
-        await Step("source-job-of-another-invoice", "r8", await SourceJob(w, "r8", payload: w.Payload("r1")));
-        await Step("source-job-without-an-invoice", "r9", await SourceJob(w, "r9", payload: "{}"));
-        await Step("invoice-waits-for-the-marketplace", "r10", await SourceJob(w, "r10"));
-        await Step("an-earlier-uncertain-attempt-becomes-the-state", "r11", await SourceJob(w, "r11"), Ports([Fresh]));
-        await w.StepAsync("two-packages-and-none-named", w.PayloadWithoutPackage("r12", OneTimeRequest(await SourceJob(w, "r12"))), Ports());
-        await Step("source-job-of-another-connection", "r13", await SourceJob(w, "r13", connectionId: w.ProviderId));
-        return w;
-    }
-
-    // The other fixed stage invoice: read back while uncertain though it waits for the marketplace, then sent under its own
-    // identity over a failure recorded under another, with the panel's link; another stage invoice of that order number is not it.
-    private async Task<World> HepsiburadaOneTimeStageDocument()
-    {
-        var w = await World.CreateAsync(fixture, "HEPSIBURADA", [
-            new Spec("sd1")
-            {
-                OrderNumber = OneTimeOrder,
-                InvoiceId = Guid.Parse("01a121b0-28bf-7bc7-9e3e-0c1ca397c0ae"),
-                State = "UNKNOWN",
-                StateError = InvoiceDeliveryRecoveryPolicy.HepsiburadaAcceptedButReadbackMissingErrorCode,
-                StateReference = "PKG-sd1",
-                StateOtherIdentity = true
-            },
-            new Spec("sd2") { OrderNumber = OneTimeOrder, InvoiceStatus = InvoiceStatus.MarketplaceFailed }], providerEnvironment: "STAGE");
-        var request = w.Payload("sd1", extra: OneTimeRequest(await SourceJob(w, "sd1")));
-        await w.StepAsync("uncertain-nothing-clear", request, Ports([Read("Unknown")]));
-        await w.StepAsync("failed-under-another-identity", request, SendOnce(), setup: () => w.EditAsync(async db =>
-        {
-            await db.MarketplaceDeliveryStates.Where(x => x.TenantId == w.TenantId && x.InvoiceId == w.Cases["sd1"].InvoiceId).ExecuteUpdateAsync(set => set
-                .SetProperty(x => x.Status, "FAILED").SetProperty(x => x.ErrorCode, OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode).SetProperty(x => x.ExternalReference, (string?)null));
-            await db.Invoices.Where(x => x.TenantId == w.TenantId && x.Id == w.Cases["sd1"].InvoiceId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, InvoiceStatus.MarketplaceFailed));
-        }));
-        await w.StepAsync("another-stage-invoice", w.Payload("sd2", extra: OneTimeRequest(await SourceJob(w, "sd2"))), Ports([Fresh]));
-        return w;
-    }
-
     private async Task<World> TrendyolHepsiburadaOnlyRequests()
     {
         var w = await World.CreateAsync(fixture, "TRENDYOL", [
-            new Spec("t1") { OrderNumber = OneTimeOrder, InvoiceStatus = InvoiceStatus.MarketplaceFailed },
             new Spec("t2") { InvoiceStatus = InvoiceStatus.Completed, State = "CONFIRMED", StateReference = "PKG-t2", StateLink = ProviderUrl("t2") }]);
         SetInvoiceDeliveryWrites(w, open: true);
-        await w.StepAsync("one-time-delivery", w.Payload("t1", extra: OneTimeRequest(await SourceJob(w, "t1"))), Ports());
         await w.StepAsync("exchange-resend", w.Payload("t2", extra: ExchangeRequest(await Claim(w, "t2", "t2"))), Ports());
         return w;
     }
@@ -626,9 +488,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.StepAsync("not-an-object", "[]", Ports(), expectThrow: true);
         await w.StepAsync("no-invoice-id", "{}", Ports());
         await w.StepAsync("invoice-id-not-an-id", "{\"invoiceId\":\"seven\"}", Ports());
-        await w.StepAsync("one-time-not-an-object", $"{{\"invoiceId\":\"{invoice}\",\"oneTimeInvoiceDelivery\":7}}", Ports());
-        await w.StepAsync("one-time-without-a-source-job", $"{{\"invoiceId\":\"{invoice}\",\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"{OneTimeOrder}\"}}}}", Ports());
-        await w.StepAsync("one-time-source-job-not-an-id", $"{{\"invoiceId\":\"{invoice}\",\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"{OneTimeOrder}\",\"sourceJobId\":\"seven\"}}}}", Ports());
+        // A job left from the removed one-time delivery (L16-8) sends nothing, whatever it names.
+        await w.StepAsync("one-time-request-is-gone", $"{{\"invoiceId\":\"{invoice}\",\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"1\",\"sourceJobId\":\"{invoice}\"}}}}", Ports());
         await w.StepAsync("package-id-not-an-id-takes-the-order-s-packages", $"{{\"invoiceId\":\"{invoice}\",\"packageId\":\"seven\"}}", SendOnce());
         await w.StepAsync("no-live-package", w.PayloadWithoutPackage("q2"), Ports(), setup: () => w.EditAsync(async db =>
             await db.ShipmentPackages.Where(x => x.TenantId == w.TenantId && x.Id == w.Cases["q2"].PackageIds[0]).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ShipmentPackageStatus.Cancelled))));

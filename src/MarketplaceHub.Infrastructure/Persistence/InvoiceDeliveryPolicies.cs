@@ -108,6 +108,11 @@ internal static class InvoiceDeliveryPolicies
         return new(externalPackageId, cargoProviderExternalId, statusOccurredAt);
     }
 
+    // The order's invoice record may go out, or be drafted again, on a new approval: the provider never created it. A draft whose own check
+    // failed (ValidationFailed) never left the panel, and checking it again reads the same frozen data, so it is always drafted again.
+    internal static bool TakesNewApproval(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
+        status == InvoiceStatus.ValidationFailed && string.IsNullOrWhiteSpace(externalReference) || CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+
     internal static bool CanRetryPreProviderFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
         string.IsNullOrWhiteSpace(externalReference)
         && (CanRetryLocalPayloadFailure(status, lastErrorCode, externalReference)

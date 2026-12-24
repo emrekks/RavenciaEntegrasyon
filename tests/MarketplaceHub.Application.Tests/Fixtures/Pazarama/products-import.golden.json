@@ -38,7 +38,7 @@
       "SalePrice": 40.0000,
       "ListPrice": 45.0000,
       "Currency": "TRY",
-      "VatRate": 10.0000,
+      "VatRate": 20.0000,
       "Status": "ACTIVE"
     },
     {

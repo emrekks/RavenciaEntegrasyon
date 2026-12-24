@@ -267,7 +267,7 @@ public static class TrendyolEFaturamCanonicalPayload
     /// <summary>
     /// The E-Faturam payment means of a Shopify order from its payment gateway names: cash on delivery ON_DELIVERY, a bank
     /// transfer EFT, a card gateway (Shopify Payments, iyzico, PayTR, Stripe, a "card" gateway) CREDIT_CARD, anything else
-    /// (a manual payment, gateways that disagree) OTHER. Null when the order names no gateway.
+    /// (a gift card, store credit, a manual payment, gateways that disagree) OTHER. Null when the order names no gateway.
     /// </summary>
     public static string? ShopifyPaymentMeans(IReadOnlyCollection<string> gatewayNames)
     {
@@ -278,6 +278,9 @@ public static class TrendyolEFaturamCanonicalPayload
                 || value.Contains("kapıda", StringComparison.Ordinal) || value.Contains("kapida", StringComparison.Ordinal)) return "ON_DELIVERY";
             if (value.Contains("bank deposit", StringComparison.Ordinal) || value.Contains("bank transfer", StringComparison.Ordinal)
                 || value.Contains("havale", StringComparison.Ordinal) || value.Contains("eft", StringComparison.Ordinal)) return "EFT";
+            // Neither is a credit card, whatever its name holds ("card", "credit").
+            if (value.Contains("gift", StringComparison.Ordinal) || value.Contains("store credit", StringComparison.Ordinal)
+                || value.Contains("hediye", StringComparison.Ordinal) || value.Contains("mağaza kredisi", StringComparison.Ordinal)) return "OTHER";
             if (value.Contains("shopify payments", StringComparison.Ordinal) || value.Contains("iyzico", StringComparison.Ordinal) || value.Contains("paytr", StringComparison.Ordinal)
                 || value.Contains("stripe", StringComparison.Ordinal) || value.Contains("credit", StringComparison.Ordinal) || value.Contains("card", StringComparison.Ordinal)
                 || value.Contains("kredi", StringComparison.Ordinal) || value.Contains("kart", StringComparison.Ordinal)) return "CREDIT_CARD";

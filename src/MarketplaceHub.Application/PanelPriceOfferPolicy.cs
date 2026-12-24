@@ -52,6 +52,8 @@ public static class PanelPriceOfferPolicy
         return (decimal.Round(list, 2, MidpointRounding.AwayFromZero), decimal.Round(sale, 2, MidpointRounding.AwayFromZero));
     }
 
+    // Beside it: an offer kept without VAT whose model has no KDV rate, so what to add is unknown.
+    public const string PriceVatUnknownNote = "Fiyat gönderilmedi: bu mağazadaki fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş; yalnız stok gitti. Ürünü açıp KDV Oranı seçip kaydedin.";
     public const string PriceNotSentNote = "Fiyat gönderilmedi: geçerli panel fiyatı yok (boş, 0 ya da liste fiyatı satış fiyatından küçük); yalnız stok gitti.";
 
     // Whether an offer's stored price is pulled to the panel price when a panel price is saved (owner decision of 18 Nov

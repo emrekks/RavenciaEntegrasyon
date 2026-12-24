@@ -57,7 +57,7 @@ const fixture = vi.hoisted(() => {
   )
   const product = () => ({
     id: 'p1', version: state.version, title: 'Ürün', description: '', brandId: 'b1', categoryId: 'c1', warrantyMonths: 0, status: 'ACTIVE', updatedAt: '2026-11-06T15:00:00Z',
-    variants: [variant()], primaryImageUrl: state.productMedia[0] ?? null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],
+    variants: [variant()], vatRate: 20, vatInclusion: 'INCLUDED', primaryImageUrl: state.productMedia[0] ?? null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],
     mediaUrls: [...new Set([...state.productMedia, ...state.variantMedia])],
     familyMediaUrls: [...state.productMedia],
     familyMediaItems: state.productMedia.map((url, index) => ({ url, mediaIds: [`m${index + 1}`], sourceProductTitles: ['Ürün'] })),

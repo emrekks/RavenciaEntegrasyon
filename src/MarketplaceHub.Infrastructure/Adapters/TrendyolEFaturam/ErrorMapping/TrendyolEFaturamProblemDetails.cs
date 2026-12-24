@@ -40,6 +40,8 @@ internal static class TrendyolEFaturamProblemDetails
 
             limited.Position = 0;
             using var document = await JsonDocument.ParseAsync(limited, cancellationToken: cancellationToken);
+            // An answer that is no JSON object (a list, a text) names no problem: the HTTP status alone decides, never an exception.
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             if (document.RootElement.TryGetProperty("instance", out var instance) && instance.ValueKind == JsonValueKind.String)
             {
                 var normalized = Normalize(instance.GetString());
@@ -200,13 +202,14 @@ internal static class TrendyolEFaturamProblemDetails
 
     private static bool TryGetProperty(JsonElement parent, string name, out JsonElement value)
     {
+        value = default;
+        if (parent.ValueKind != JsonValueKind.Object) return false;
         foreach (var property in parent.EnumerateObject())
             if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 value = property.Value;
                 return true;
             }
-        value = default;
         return false;
     }
 
