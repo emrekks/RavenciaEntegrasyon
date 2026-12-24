@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cardCountText } from '../../shared/metric-value'
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { lazyPage } from '../../shared/lazy-page'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { hubPoll } from '../../shared/api'
@@ -67,13 +67,12 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
   const [platformTab, setPlatformTab] = useState('ALL')
   const [quotaTab, setQuotaTab] = useState('ALL')
   const [laneTab, setLaneTab] = useState('ALL')
-  const since = useMemo(() => windowSince(hours), [hours])
   const options = { placeholderData: keepPreviousData, refetchInterval: pollMs } as const
   const lanes = useQuery({ queryKey: queryKeys.queueQuota('lanes', hours), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsLanes'>>(`/jobs/metrics/lanes?hours=${hours}`, { signal }), ...options })
   const metrics = useQuery({ queryKey: queryKeys.queueQuota('metrics', hours), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetrics'>>(`/jobs/metrics?hours=${hours}`, { signal }), ...options })
   const quota = useQuery({ queryKey: queryKeys.queueQuota('quota'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsQuota'>>('/jobs/metrics/quota', { signal }), ...options })
   const latency = useQuery({ queryKey: queryKeys.queueQuota('order-latency'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsMetricsOrderLatency'>>('/jobs/metrics/order-latency', { signal }), ...options })
-  const counts = useQuery({ queryKey: queryKeys.queueQuota('counts', since), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsCounts'>>(`/jobs/counts?dateFrom=${encodeURIComponent(since)}`, { signal }), ...options })
+  const counts = useQuery({ queryKey: queryKeys.queueQuota('counts', hours), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsCounts'>>(`/jobs/counts?dateFrom=${encodeURIComponent(windowSince(hours))}`, { signal }), ...options })
   const refresh = () => { void lanes.refetch(); void metrics.refetch(); void quota.refetch(); void latency.refetch(); void counts.refetch() }
   const fetching = lanes.isFetching || metrics.isFetching || quota.isFetching || latency.isFetching || counts.isFetching
   const quotaRows = quota.data ?? []
@@ -252,7 +251,7 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
 
     <section className="qq-section" aria-labelledby="qq-states">
       <h2 id="qq-states">Duruma Göre İşler</h2>
-      {counts.isLoading ? <Busy text="Sayılar yükleniyor…" /> : states.length === 0 ? <EmptyState icon="jobs" title="İş Yok">Bu aralıkta iş yok.</EmptyState> : <ul className="qq-states">
+      {counts.isLoading ? <Busy text="Sayılar yükleniyor…" /> : counts.isError && !counts.data ? <p role="alert" className="qq-error">Duruma göre iş sayıları alınamadı.</p> : states.length === 0 ? <EmptyState icon="jobs" title="İş Yok">Bu aralıkta iş yok.</EmptyState> : <ul className="qq-states">
         {states.map(state => <li key={state.status} className={`is-${state.status.toLowerCase()}`}><span>{state.label}</span><strong>{state.count.toLocaleString('tr-TR')}</strong></li>)}
       </ul>}
     </section>
