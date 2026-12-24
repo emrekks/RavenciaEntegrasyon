@@ -17,7 +17,8 @@ public sealed partial class PublicationGapCatalogTests
     [
         "ProductPublicationComposer.cs", "HepsiburadaProductPublicationComposer.cs", "N11ProductPublicationComposer.cs", "PazaramaProductPublicationComposer.cs",
         "PttAvmProductPublicationComposer.cs", "ShopifyProductPublicationComposer.cs", "ProductUpdateComposer.cs", "AttributeFieldConflict.cs", "BrandMappingRequirement.cs",
-        "CategoryMappingRequirement.cs", "ProductWarranty.cs", "PublicationOfferPlan.cs", "PublicationUnsentVariants.cs", "PublicationValueRefusal.cs"
+        "CategoryMappingRequirement.cs", "ProductWarranty.cs", "PublicationOfferPlan.cs", "PublicationUnsentVariants.cs", "PublicationValueRefusal.cs",
+        "ShopifyMovedAddress.cs"
     ];
 
     // A code is written as Fail("CODE", Refuse("CODE", new("CODE", ... or as a constant named …Code.
@@ -87,6 +88,7 @@ public sealed partial class PublicationGapCatalogTests
     [InlineData("LISTING_PROFILE_REQUIRED")]
     [InlineData("LISTING_PROFILE_DISABLED")]
     [InlineData("SHOPIFY_PRODUCT_NOT_PANEL_OWNED")]
+    [InlineData("SHOPIFY_PRODUCT_ADDRESS_CHANGED")]
     [InlineData("PRODUCT_APPROVAL_CONTENT_SPLIT")]
     public void ARefusalOfTheCardItselfIsNotTheStores(string code) =>
         Assert.Equal(PublicationGapScopes.Product, PublicationGapCatalog.Of(new(code, "x", 409), null, null).Scope);

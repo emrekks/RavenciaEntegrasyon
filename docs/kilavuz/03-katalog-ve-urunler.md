@@ -834,6 +834,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü
     pazaryerinde başka kategoriye ya da markaya taşımaz. Uyarı eski ve yeni adı ve nereden eskisine döndürüleceğini yazar
     (`ListingMappingConflict.cs` › `ListingMappingConflict`; Trendyol, Hepsiburada, N11, Pazarama, PttAVM).
+  - **Shopify'da yayındaki modelin markası ya da model kodu değişmişse** Yayınla da Güncelle de durur
+    (`SHOPIFY_PRODUCT_ADDRESS_CHANGED`): ürünün Shopify adresi bu ikisinden üretilir, gönderilse ikinci ürün açılırdı. Marka ve model kodu
+    eskisine döndürülünce ya da eski ürün Shopify'dan silinip Bulunamadı olunca yine gider (`ShopifyMovedAddress.cs` › `ShopifyMovedAddress`).
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
     sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).

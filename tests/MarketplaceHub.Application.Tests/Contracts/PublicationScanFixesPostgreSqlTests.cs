@@ -505,4 +505,34 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.NotEqual(sent, update.Value!.JobId);
         Assert.Equal(JobStatus.Pending, (await run.JobAsync(update.Value.JobId)).Status);
     }
+
+    // L23-2: the model code changed after the card went live on Shopify. Neither send may go: the update would take the product for
+    // deleted, the publication would open a second one. Once Shopify no longer has the old product, the card is published again.
+    [PostgreSqlFact]
+    public async Task L232_AModelCodeChangedAfterTheShopifyPublicationStopsBothSends()
+    {
+        var (run, card, _) = await LiveOnShopifyAsync();
+        await using (var db = fixture.CreateContext())
+            await db.ProductVariants.Where(x => x.TenantId == run.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "L23B"));
+
+        var update = await UpdateAsync(run, card, "update");
+        var publish = await run.PublishAsync(card, "publish");
+
+        Assert.Equal(("SHOPIFY_PRODUCT_ADDRESS_CHANGED", 409), (update.Error?.Code, update.Error?.Status));
+        Assert.Equal("SHOPIFY_PRODUCT_ADDRESS_CHANGED", publish.Error?.Code);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate));
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+        }
+        var afterDeletion = await run.PublishAsync(card, "after");
+        Assert.True(afterDeletion.Succeeded, afterDeletion.Error?.Message);
+
+        // The product under the new address is written: the family's sends go on, whatever the old links say.
+        await FinishAsync(run, card, afterDeletion.Value, "LIVE", Start.AddHours(-1));
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, (string?)null));
+        var next = await UpdateAsync(run, card, "next");
+        Assert.True(next.Succeeded, next.Error?.Message);
+    }
 }

@@ -133,7 +133,7 @@ public static class PublicationGapCatalog
         Add(product, "brandId", "Marka", inForm, "BRAND_REQUIRED");
         Add(product, "title", "Ürün Adı", inForm, "PRODUCT_TITLE_INVALID");
         Add(product, "description", "Açıklama", inForm, "PRODUCT_DESCRIPTION_INVALID");
-        Add(product, "modelCode", "Model Kodu", inForm, "MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_MISMATCH", "PTTAVM_PARENT_BARCODE_MISMATCH");
+        Add(product, "modelCode", "Model Kodu", inForm, "SHOPIFY_PRODUCT_ADDRESS_CHANGED", "MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_MISMATCH", "PTTAVM_PARENT_BARCODE_MISMATCH");
         Add(product, "category", "Kategori", inForm, "PTTAVM_FAMILY_CATEGORY_MISMATCH");
         Add(product, "origin", "Menşei", none, "ORIGIN_INVALID");
         Add(product, "deliveryDays", "Teslimat Süresi", inForm, "N11_PREPARING_DAY_INVALID");
