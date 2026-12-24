@@ -333,6 +333,26 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.True(await Registered(token));
     }
 
+    // A session past its time that nobody ended still stands in the list: "Diğer Tüm Oturumları Kapat" ends it by hand, so its phone goes.
+    [PostgreSqlFact]
+    public async Task EndingTheOtherSessionsRemovesThePhoneOfOneThatHadExpired()
+    {
+        var user = await NewUser(MembershipRole.ReadOnly);
+        var (phone, phoneCsrf) = await SignIn(user);
+        var (client, csrf) = await SignIn(user);
+        using var _ = phone;
+        using var __ = client;
+        var token = PushDevicePostgreSqlTests.NewToken();
+        await NoContent(await Send(phone, HttpMethod.Put, "/device", phoneCsrf, Device(token)));
+        var expired = await CurrentSession(phone);
+        var past = DateTimeOffset.UtcNow.AddDays(-1);
+        await InScope(db => db.UserSessions.Where(x => x.Id == expired).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExpiresAt, past).SetProperty(x => x.AbsoluteExpiresAt, past)));
+        Assert.True(await Registered(token));
+
+        await NoContent(await EndOthers(client, csrf));
+        Assert.False(await Registered(token));
+    }
+
     // The registration came first and holds its session: ending the session waits for it and then removes the phone.
     [PostgreSqlTheory]
     [InlineData(false)]

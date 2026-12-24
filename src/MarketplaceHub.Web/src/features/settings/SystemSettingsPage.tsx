@@ -320,7 +320,7 @@ export function SystemSettingsPage() {
   }
 
   const sessionConfirmationCopy = sessionConfirmation?.action === 'revoke'
-    ? { title: 'Oturumu Sonlandır', description: 'Bu cihazın bağlantısı sonlandırılacak. Devam etmek istiyor musunuz?', confirm: 'Oturumu Sonlandır' }
+    ? { title: 'Oturumu Sonlandır', description: 'Bu cihazın bağlantısı sonlandırılacak; bu oturumdan kayıtlı telefona bildirim de gitmez. Devam etmek istiyor musunuz?', confirm: 'Oturumu Sonlandır' }
     : sessionConfirmation?.action === 'revoke-others'
       ? { title: 'Diğer Oturumları Kapat', description: `${activeOtherSessions.length} aktif oturum sonlandırılacak. Devam etmek istiyor musunuz?`, confirm: 'Oturumları Kapat' }
       : sessionConfirmation?.action === 'delete'
