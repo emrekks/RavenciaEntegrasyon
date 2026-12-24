@@ -307,6 +307,27 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Contains("Hepsiburada onayı sonuçlanmadı", link.HealthReason, StringComparison.Ordinal);
     }
 
+    // L03-1: a line in "Görev açılmış" waits, and the check's variant row names the state and what Hepsiburada asks for.
+    [PostgreSqlFact]
+    public async Task AWaitingVariant_SaysWhatHepsiburadaAsksFor()
+    {
+        var seed = await SeedCardAsync("hb-task");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "WAITING")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+        port.Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "GOREV_ACILMIS", ["Hepsiburada'daki durumu: Görev açılmış", "Görsel eksik"])]);
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal(JobCompletionKind.Retry, result.Kind);
+        await using var after = fixture.CreateContext();
+        Assert.Equal("APPROVAL_PENDING", (await after.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.NewVariantId)).ActualStatus);
+        var row = await after.JobVariantResults.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobId == approvalId && x.VariantId == seed.NewVariantId);
+        Assert.Equal((JobVariantResultPolicy.Pending, "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik"), (row.Status, row.Reason));
+    }
+
     // Review of 1 Dec 2026: a line still PROCESSING (Retryable) reaching the approval check is not an answer: it waits,
     // never refused (a refusal would invite a second create) and never linked; a FAILED line there is refused with its reason.
     [PostgreSqlTheory]
