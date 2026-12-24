@@ -156,29 +156,6 @@ internal sealed partial class PriceStockService(
         db.OperationalIssues.Local.First(x => x.TenantId == tenantId && x.DedupeKey == key).Subject ??= line.OfferId.ToString("D");
     }
 
-    // One read for the whole answer: the open "not sent" records close for the codes whose stock went through, and for the
-    // offers this answer carried under another code than the record's (review of 8 Dec 2026: a changed barcode).
-    private async Task ResolveNotSentIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<string> barcodes, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
-    {
-        if (lines.Count == 0 && barcodes.Count == 0) return;
-        var keys = barcodes.Distinct(StringComparer.Ordinal).Select(barcode => NotSentIssueKey(connectionId, barcode)).ToArray();
-        var carried = lines.GroupBy(line => line.OfferId.ToString("D"), StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(line => NotSentIssueKey(connectionId, line.Barcode)).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
-        var offers = carried.Keys.ToArray();
-        var open = (await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == NotSentRowCode && x.Status != IssueStatus.Resolved
-                    && (keys.Contains(x.DedupeKey) || x.Subject != null && offers.Contains(x.Subject)))
-                .ToListAsync(cancellationToken))
-            .Where(issue => keys.Contains(issue.DedupeKey) || issue.Subject is { } offer && carried.TryGetValue(offer, out var sentKeys) && !sentKeys.Contains(issue.DedupeKey))
-            .ToList();
-        if (open.Count == 0) return;
-        // The clock is read only when a record closes (a golden run's clock moves on every read).
-        var now = timeProvider.GetUtcNow();
-        foreach (var issue in open)
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
-    }
     internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
 
     // The rows an unclear last attempt left (CV-2) are replaced by the send that writes the job's rows next (the same answer
@@ -289,6 +266,7 @@ internal sealed partial class PriceStockService(
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, PlatformCodes.Pazarama, movedMarks, cancellationToken);
+        await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => confirmedOffers.Contains(line.OfferId) && !verdicts.ContainsKey(line.OfferId)), payload.SubmittedAt, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
@@ -616,6 +594,7 @@ internal sealed partial class PriceStockService(
         var build = await composer.BuildAsync(tenantId, connectionId, new() { Automatic = true, PttAvmPartialAllowed = [], HoldFirstPrices = true }, cancellationToken);
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         await NotifyFirstPricesHeldAsync(tenantId, connectionId, composer.FirstPricesHeld, cancellationToken);
+        await PriceStockLineIssues.CloseEqualNotSentAsync(db, timeProvider, tenantId, connectionId, build.Value?.Lines ?? [], cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;
