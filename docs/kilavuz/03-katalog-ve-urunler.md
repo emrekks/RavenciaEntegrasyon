@@ -302,7 +302,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `PlatformSaleMark.tsx`), satırın İşlemler ›
   **Satış Durumunu Güncelle** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
-  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
+  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır; o da yalnız Sahip ve Yönetici'nindir,
+  diğer rollerde düğmeleri kapalıdır ve nedenini yazar (`PlatformSendPanels.tsx` › `PazaramaSaleStatusPanel`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı

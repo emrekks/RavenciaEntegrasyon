@@ -197,6 +197,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Stok ve Fiyat Kontrolü writes every panel stock of a connection to its marketplace: owner and administrators only.
             case "connections" when IsFullStockReconcile(segments):
                 return ElevatedRoles;
+            // Opening and closing products for sale on one marketplace is the owner's and administrators', wherever it is asked from.
+            case "products" or "connections" when IsSaleStatusChange(segments):
+                return ElevatedRoles;
             case "connections":
                 // Creating a connection stores the store's credentials, as rotating them does.
                 if (segments.Length == 3) return ElevatedRoles;
@@ -221,9 +224,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return ElevatedRoles;
             // "Stok ve Fiyatı Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
-            // Opening and closing products for sale on one marketplace (products/sale-status, its preview too) is theirs as well.
-            case "products" when segments.Length is 4 or 5
-                && (segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase) || segments[3].Equals("sale-status", StringComparison.OrdinalIgnoreCase)):
+            case "products" when segments.Length is 4 or 5 && segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase):
                 return ElevatedRoles;
             // Where the off-site backup goes (the age key, the Google account and OAuth client, the folder) decides who can
             // read a copy of the whole database and its encryption keys: the owner's alone. Testing the connection and
@@ -245,6 +246,13 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return ElevatedRoles;
         }
     }
+
+    // The products page (products/sale-status, its preview too) and the barcode panel on the Pazarama connection's page
+    // (connections/{id}/sale-status-jobs): both queue the same job.
+    private static bool IsSaleStatusChange(string[] segments) =>
+        segments[2].Equals("products", StringComparison.OrdinalIgnoreCase)
+            ? segments.Length is 4 or 5 && segments[3].Equals("sale-status", StringComparison.OrdinalIgnoreCase)
+            : segments.Length == 5 && segments[4].Equals("sale-status-jobs", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsFullStockReconcile(string[] segments) =>
         segments.Skip(3)

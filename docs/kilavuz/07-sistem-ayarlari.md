@@ -325,7 +325,7 @@ _Son doğrulama: 9 Aralık 2026._
 | İadeler'de **Değişim Onaylandı Olarak İşaretle** ve **İşareti Kaldır** | Sahip, Yönetici. Yalnız panelde bir işarettir, pazaryerine bir şey gitmez | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog` |
 | Siparişler › Yeniden Gönderimler'de **Kargoya Verildi Olarak İşaretle** ve **İşareti Kaldır** (değişim paketi ve elle eklenen kayıt); elle yeniden gönderim ekleme ve kaldırma | Sahip, Yönetici. Yalnız panelde bir kayıttır; listeyi herkes okur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ExchangeResendShipDialog.tsx`; `ManualResendShipDialog.tsx`; `ManualResendDialog.tsx` |
 | Toplu Değer Ata | Sahip, Yönetici. Tek kategori özelliğini modele yazma da (3.8) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Ürünler sayfasından tek pazaryerinde satışa açma, kapatma | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Tek pazaryerinde satışa açma, kapatma (Ürünler sayfası ve Pazarama bağlantısındaki satış durumu paneli) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
 | Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
 | Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
