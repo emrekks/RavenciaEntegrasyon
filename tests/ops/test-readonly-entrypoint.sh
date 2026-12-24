@@ -439,6 +439,13 @@ for request in 'errors --grep boom' 'errors --since 1h --tail 5' 'errors --max 5
   assert_contains "$out" "does not take --" "and says so"
   assert_eq "" "$(calls)" "and nothing was asked"
 done
+for request in 'status --grep x' 'status --since 1h' 'images --since 1h' 'top-queries --since 1h' 'top-queries 5 --grep x' 'errors api'; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  prod_logs $request
+  assert_eq "2" "$status" "refused: $request"
+  assert_contains "$out" "usage: run.sh" "and shows what the requests take"
+  assert_eq "" "$(calls)" "and nothing was asked"
+done
 prod_logs logs api --since 1h --tail 50 --grep boom --max 5
 assert_eq "0" "$status" "logs takes every option ($out)"
 assert_contains "$(calls)" "--since 1h --tail 50 marketplacehub-api-1" "and passes them on"
