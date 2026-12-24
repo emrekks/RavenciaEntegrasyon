@@ -6,13 +6,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
-const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, extraPolicies: [] as unknown[], overrides: {} as Record<string, Record<string, unknown>>, refused: [] as string[], calls: [] as Array<{ path: string; method: string; body?: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
-  const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_MEDIUM', true), policy('ORDER_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true), ...apiState.extraPolicies]
+  const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_MEDIUM', true), policy('ORDER_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true), ...apiState.extraPolicies].map(item => ({ ...(item as Record<string, unknown>), ...apiState.overrides[(item as { resourceType: string }).resourceType] }))
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
@@ -28,6 +28,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     }
     if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: apiState.fullRun, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
+    if (apiState.refused.some(resourceType => path.endsWith(`/sync-policies/${resourceType}`))) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti.', 409, 'CONCURRENCY_CONFLICT')
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
     if (path.endsWith('/instant-notifications')) return { state: 'OFF', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
     return []
@@ -60,6 +61,8 @@ beforeEach(() => {
   apiState.groupConflict = false
   apiState.fullRun = null
   apiState.extraPolicies = []
+  apiState.overrides = {}
+  apiState.refused = []
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
   document.body.append(container)
@@ -364,5 +367,69 @@ describe('integration settings parity', () => {
     openSection('Veri Eşitleme')
     const chip = Array.from(container.querySelectorAll('.cs-chip')).find(button => button.textContent?.startsWith('Dikkat'))!
     expect(chip.querySelector('b')!.textContent).toBe('1')
+  })
+
+  const groupButton = (group: string) => Array.from(container.querySelectorAll('.cs-fgroup')).find(row => row.querySelector('b')?.textContent === group)!.querySelector('button')!
+  const flowSaves = () => apiState.calls.filter(call => call.method === 'PUT').map(call => call.path.split('/').at(-1)).sort()
+
+  // L47-4, L48-04: one refused flow used to leave the others switched and the notice without a name.
+  it('names the flow Tümünü Kapat could not close and closes the others', async () => {
+    apiState.refused = ['ORDER_RECONCILE_DAILY']
+    await renderFor('TRENDYOL')
+    await openVeriEsitleme(true)
+    expect(groupButton('Kontrol Akışları').textContent).toBe('Tümünü Kapat')
+    await act(async () => { groupButton('Kontrol Akışları').click() })
+    await settle()
+    expect(flowSaves()).toEqual(['ORDER_RECONCILE_DAILY', 'ORDER_RECONCILE_SHORT', 'RETURN_RECONCILE_DAILY', 'STOCK_RECONCILE_SHORT', 'schedule'])
+    expect(document.body.textContent).toContain('Bazı Akışlar Kapatılamadı')
+    expect(document.body.textContent).toContain('Kapatılamayan akışlar: Geniş Sipariş Kontrolü: Kayıt başka bir oturumda değişti.')
+    expect(document.body.textContent).not.toContain('Güncel Sipariş Kontrolü:')
+  })
+
+  it('leaves out of Tümünü Aç what cannot open while external writes are off, and saves only what changes', async () => {
+    apiState.externalWritesEnabled = false
+    apiState.overrides = { STOCK_RECONCILE_SHORT: { enabled: false, requiresExternalWrites: true }, ORDER_RECONCILE_SHORT: { enabled: false } }
+    await renderFor('TRENDYOL')
+    await openVeriEsitleme(true)
+    expect(groupButton('Kontrol Akışları').textContent).toBe('Tümünü Aç')
+    await act(async () => { groupButton('Kontrol Akışları').click() })
+    await settle()
+    expect(flowSaves()).toEqual(['ORDER_RECONCILE_SHORT'])
+    expect(document.body.textContent).toContain('Kontrol Akışları Açıldı')
+  })
+
+  // L47-11: the switch of a half open group asked for opening, which is refused here, so it was disabled.
+  it('closes a half open write group while external writes are off', async () => {
+    apiState.externalWritesEnabled = false
+    apiState.overrides = { PRICE_WRITE: { enabled: true } }
+    await renderFor('SHOPIFY')
+    openSection('Pazaryerine Yazma')
+    const toggle = container.querySelector<HTMLInputElement>('[data-external-write-group="automatic-external-writes"] input[type="checkbox"]')!
+    expect(toggle.disabled).toBe(false)
+    await act(async () => { toggle.click() })
+    await settle()
+    const saves = apiState.calls.filter(call => call.method === 'PUT')
+    expect(saves).toHaveLength(1)
+    expect(JSON.parse(saves[0].body!)).toMatchObject({ enabled: false, policies: [{ resourceType: 'PRICE_WRITE' }, { resourceType: 'STOCK_WRITE' }] })
+  })
+
+  // L48-10, L48-19: the nightly link check keeps its own window whatever its stored interval is.
+  it('offers no cadence for Yayın Kontrolü, and still offers one for the other flows', async () => {
+    apiState.extraPolicies = [lifecycle('LISTING_VERIFY', 'HEALTHY')]
+    await renderFor('TRENDYOL')
+    await openVeriEsitleme()
+    const open = async (name: string) => act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('.cs-fname')).find(button => button.textContent?.includes(name))!.click() })
+    await open('Yayın Kontrolü')
+    expect(document.querySelector('.sync-policy-modal')!.textContent).toContain('Otomatik Çalışma')
+    expect(document.querySelector('.sync-policy-modal')!.textContent).not.toMatch(/Kontrol Sıklığı|Tekrar Payı/)
+    await act(async () => { document.querySelector<HTMLButtonElement>('.sync-policy-modal .rr-icon-btn')!.click() })
+    await open('Sipariş Çekimi')
+    expect(document.querySelector('.sync-policy-modal')!.textContent).toContain('Kontrol Sıklığı')
+  })
+
+  it('shows no Diğer Akışlar row for the package and return writes PttAVM does not have', async () => {
+    await renderFor('PTTAVM')
+    await openVeriEsitleme()
+    expect(container.textContent).not.toMatch(/Kargo ve Etiket İşlemleri|İade Kararları/)
   })
 })

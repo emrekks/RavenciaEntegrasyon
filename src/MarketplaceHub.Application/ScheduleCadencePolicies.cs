@@ -350,7 +350,8 @@ public static class SyncCadencePolicy
             (_, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT" or "STOCK_RECONCILE_SHORT") => new(900, 21_600, "Sipariş ve iadelerde son 24 saati baştan okur; bekleyen stok ve fiyat gönderiminde gönderilemeyenleri yeniden gönderir."),
             (_, "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM" or "STOCK_RECONCILE_MEDIUM") => new(3600, 86_400, "Orta kontrol son günleri baştan okur."),
             (_, "ORDER_RECONCILE_DAILY" or "RETURN_RECONCILE_DAILY" or "STOCK_RECONCILE_DAILY") => new(21_600, 259_200, "Geniş kontrol son 90 günü baştan okur."),
-            (_, "REFERENCE_DATA") => new(21_600, 259_200, "Kategori ağacı ve marka listesi büyüktür; varsayılan günde bir okumadır, 6 saat ile 3 gün arasında seçilebilir."),
+            // Never below a day: the read has one slot a day (ReferenceReadSchedulePolicy), a shorter interval changed nothing.
+            (_, "REFERENCE_DATA") => new(86_400, 259_200, "Kategori ağacı ve marka listesi büyüktür; en sık günde bir, 06:00–10:00 arasında okunur."),
             (_, "FINANCE") => new(3600, 259_200, "Cari hesap hareketleri gün içinde birkaç kez değişir."),
             _ => new(60, 259_200, "Uygulama sınırı.")
         };

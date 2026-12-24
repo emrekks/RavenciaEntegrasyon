@@ -159,13 +159,16 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Tümü / Dikkat / Bekleyen / Kapalı, grup başına "Tümünü Aç/Kapat" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Akışın adına
   tıklayınca sıklık penceresi açılır: **Otomatik Çalışma**, **Kontrol Sıklığı**, **Tekrar Payı**, **Seyrekleşme /
   Seyrek Sıklık**, imleç bilgileri, "Son 24 Saatte Deneme Limiti Dolan" iş sayısı ve **Şimdi Çalıştır** (`IntegrationPages.tsx` › `SyncPolicyEditorModal`).
+  Yayın Kontrolü'nde Kontrol Sıklığı ve Tekrar Payı yoktur: her gece kendi saatinde bir kez çalışır. Tümünü Aç / Kapat'ta kaydedilemeyen akış
+  olursa ekran her birini adı ve nedeniyle söyler; dış yazma kapalıyken açılamayan akış Tümünü Aç'ta atlanır.
   Pencere bağlantıya özgü sabit **başlangıç payını** (jitter) da yazar ("Yük dağılsın diye bu bağlantının çalışma anı sabit
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**
   paneli de vardır (`IntegrationPages.tsx` › `InstantNotificationsPanel`).
 - **Pazaryerine Yazma**: **Dış Yazma Ana Anahtarı** ve altında **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok
   Gönderimleri) ile **Manuel Dış Yazmalar** (Kargo ve Etiket İşlemleri + İade Kararları; PttAVM'de kendi **Manuel Dış
-  Yazmalar** akışı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). E-Faturam'da bu sekme "E-Faturam'a Dış Yazma" anahtarıdır:
+  Yazmalar** akışı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Yarısı açık kalan grup, açmak engelliyken de anahtarından
+  kapatılır (`external-write-group-state.ts` › `externalWriteGroupState`). E-Faturam'da bu sekme "E-Faturam'a Dış Yazma" anahtarıdır:
   kapalıyken fatura kesilmez. Pazaryeri bağlantılarında sekmenin altında salt okunur **Yazma Durumu** kartı durur: dokuz satırın
   (Fiyat ve Stok · Anlık Gönderim, · Bekleyen Gönderim Taraması, · Saatlik Kontrol, · Gece Kontrolü, · Platformlarda Güncelle;
   Ürün Yayını; Fatura Linki; Kargo İşlemleri; İade Kararları) her biri o yazmanın şu an gidip gitmeyeceğini söyler: **Açık** yalnız
@@ -287,7 +290,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Güncel / Geniş İade Kontrolü (son 24 saat / son 90 gün) | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraf Çekimi | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
-| Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
+| Kategori ve Marka Listeleri (1 – 3 gün arası seçilebilir, günde birden sık okunmaz; `ScheduleCadencePolicies.cs` › `SyncCadencePolicy`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
 | Bekleyen Stok ve Fiyat Gönderimi | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Bekleyen Stok ve Fiyat Gönderimi) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Bekleyen Stok ve Fiyat Gönderimi satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.PolicyCatalog.cs` › `StockRetryEnabled`) |||||
 | Yayın Kontrolü (gece çalışır) | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
@@ -429,6 +432,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 
 - (canlı, 2 Ara 2026) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri açık; ana anahtar açık.
 - Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
+  Zamanlanmış Stok ve Fiyat Kontrolü bu fiyatları göndermez, sahibin onayını bekler. Ana anahtar kapatılınca otomatik gönderim de kapanır
+  (Shopify hariç); ana anahtarı açmak onu açmaz.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
   `PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`).
 - **Teklifsiz bağlı beden — panel fiyatı** (sahip kuralı, 18 Kas 2026: "teklif kaydı yoksa panel fiyatı ve stoğuyla
