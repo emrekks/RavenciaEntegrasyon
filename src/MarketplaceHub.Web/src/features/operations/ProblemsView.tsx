@@ -26,6 +26,9 @@ const TABS: Array<{ value: ProblemTab; label: string }> = [{ value: 'open', labe
 
 function useProblemActions(onUnlinked: (connectionId: string, variantId: string) => void) {
   const client = useQueryClient()
+  // The line above the list speaks of the last action only: the next one starts without it.
+  const [error, setError] = useState<unknown>(null)
+  const lastAction = { onMutate: () => setError(null), onError: setError }
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.operationalIssues() }), client.invalidateQueries({ queryKey: queryKeys.priceStockMonitor() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
   const ack = useMutation({
     mutationFn: ({
@@ -38,14 +41,17 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
       `/operational-issues/${id}/acknowledge${clear ? '/clear' : ''}`,
       { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'issue-ack-clear' : 'issue-ack') }, body: '{}' }
     ),
+    ...lastAction,
     onSuccess: refresh
   })
   const resolve = useMutation({
+    ...lastAction,
     mutationFn: (id: string) => hubApi<ApiAnswer<'postOperationalIssuesByIssueIdResolve'>>(`/operational-issues/${id}/resolve`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('issue-resolve') }, body: '{}' }),
     onSuccess: refresh
   })
   // "Sorun Yok" on an unsendable offer: only the panel's record closes; it comes back once the offer's values change.
   const noProblem = useMutation({
+    ...lastAction,
     mutationFn: ({
       connectionId,
       variantId
@@ -59,6 +65,7 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
     onSuccess: refresh
   })
   const unlink = useMutation({
+    ...lastAction,
     mutationFn: ({
       connectionId,
       variantId,
@@ -73,7 +80,7 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
     ),
     onSuccess: (_, { connectionId, variantId, undo }) => { if (!undo) onUnlinked(connectionId, variantId); return refresh() }
   })
-  return { ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error: ack.error ?? resolve.error ?? unlink.error ?? noProblem.error }
+  return { ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error }
 }
 
 const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü: ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
@@ -156,7 +163,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     {actions.error && <p className="rr-lead md-error" role="alert">{actions.error instanceof Error ? actions.error.message : 'İşlem yapılamadı.'}</p>}
     {
       canAct && undo && <p className="rr-lead md-undo"
-        role="status">Eşleştirme kaldırıldı; bu varyanta gönderim yapılmaz. <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={() => { actions.unlink.mutate({ ...undo, undo: true }); setUndo(null) }}>Geri Al</button>
+        role="status">Eşleştirme kaldırıldı; bu varyanta gönderim yapılmaz. <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={() => actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) })}>Geri Al</button>
       </p>
     }
     <Body query={query} empty={!data?.items.length}>{data && <>

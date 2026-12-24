@@ -585,6 +585,8 @@ _Son doğrulama: 9 Aralık 2026._
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
+- **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
+  işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
 - **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
   durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
   ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
@@ -677,7 +679,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;
   zilden temizlenenler "Zilden Kaldırıldı" etiketiyle, hesap geneli uyarılar "Herkese" etiketiyle kalır. Yeniden eskiye, sayfada
   50 kayıt; kategori, önem, tarih, durum (Okunmuş/Okunmamış) ve arama süzgeçleri vardır; ilk sayfa 30 sn'de bir yenilenir.
-  Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
+  Okundu işareti kaydedilemezse liste üstünde yazar, bildirim zilde de okunmamış kalır. Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı

@@ -86,6 +86,33 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(hubApi.mock.calls[1][0]).toBe('/operational-issues/i1/acknowledge')
   })
 
+  it('keeps Geri Al until the undo went through, and the error line speaks of the last action only', async () => {
+    hubPoll.mockResolvedValue(page([problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', linkHealth: 'NOT_FOUND', lastJobId: null })]))
+    hubApi.mockResolvedValue({})
+    await mount(<ProblemsView />, 'OWNER')
+    const press = async (label: string) => {
+      const pressed = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === label).at(-1)!
+      await act(async () => { pressed.click(); await new Promise(resolve => setTimeout(resolve, 0)) })
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    }
+    await press('Eşleştirmeyi Kaldır')
+    await press('Eşleştirmeyi Kaldır')
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/lost-links/unlink')
+    const undo = () => document.body.querySelector('.md-undo button')
+    const error = () => document.body.querySelector('.md-error')?.textContent
+    expect(undo()).not.toBeNull()
+    hubApi.mockRejectedValueOnce(new Error('Bağlantı kurulamadı.'))
+    await press('Geri Al')
+    expect(error()).toBe('Bağlantı kurulamadı.')
+    expect(undo()).not.toBeNull()
+    hubApi.mockRejectedValueOnce(new Error('Sunucu meşgul.'))
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(error()).toBe('Sunucu meşgul.')
+    await press('Geri Al')
+    expect(error()).toBeUndefined()
+    expect(undo()).toBeNull()
+  })
+
   it('hides every action button from a role the server refuses and keeps the links', async () => {
     hubPoll.mockResolvedValue(page([problem({ kind: 'JOB_PARTIAL', canResolve: true }), problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', lastJobId: null })]))
     await mount(<ProblemsView />, 'OPERATIONS')

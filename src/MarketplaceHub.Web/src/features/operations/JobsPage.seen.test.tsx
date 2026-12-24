@@ -51,7 +51,7 @@ vi.mock('../../shared/api', () => {
       for (const item of server.jobs) if (failed.has(item.status as string) && !item.acknowledgedAt) { item.acknowledgedAt = '2026-12-21T01:00:00Z'; item.acknowledgedBy = 'Ravencia Admin'; marked++ }
       return { marked, more: false }
     }
-    if (server.failLookup && path.includes('lookup=')) throw new Error('offline')
+    if (server.failLookup && path.includes('search=')) throw new Error('offline')
     if (path.startsWith('/jobs/counts') || path.startsWith('/jobs/page?')) await server.holdReads
     if (path.startsWith('/jobs/counts')) {
       const counts = new Map<string, { status: string; jobType: string; count: number; acknowledged: boolean }>()
@@ -130,6 +130,30 @@ describe('İşlem Takibi › İşler, an empty list', () => {
     await settle()
     expect(rowOf('ok')).toBeDefined()
     expect(container.querySelector('.jobs-reference-status-summary [aria-pressed="true"]')).toBeNull()
+  })
+})
+
+describe('İşlem Takibi › İşler, reads that wait or fail', () => {
+  it('shows the last İptal count while the counts are read, like the other chips', async () => {
+    server.jobs = [job('c1', 'CANCELLED', 10), job('c2', 'CANCELLED', 12)]
+    const cancelled = () => container.querySelector('.jobs-reference-status-summary [aria-pressed]:nth-child(5) strong')!.textContent
+    await open()
+    expect(cancelled()).toBe('2')
+    act(() => root.unmount())
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    root = createRoot(container)
+    let answer = () => {}
+    server.holdReads = new Promise<void>(resolve => { answer = resolve })
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/jobs']}><JobsPage me={me} /></MemoryRouter></QueryClientProvider>) })
+    expect(cancelled()).toBe('2')
+    await act(async () => { answer() })
+    await settle()
+  })
+
+  it('says that the number could not be looked up instead of "no match"', async () => {
+    server.failLookup = true
+    await open('/jobs?ara=0f3c1f7e-5f0a-4a53-9d5e-6c4f0d2b7a11')
+    expect(container.querySelector('.jobs-reference-empty')!.textContent).toContain('aranamadı')
   })
 })
 
