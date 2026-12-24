@@ -453,9 +453,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tbl td.rr-empty-row { grid-column: 1 / -1; } } }
 @media (max-width: 1024px) { :is(main .rr.rr, .rr-layer.rr-layer) .rr-filters .rr-sheet-only { display: grid; } }
 
-@media (max-width: 760px) {
-}
-
 @media (max-width: 1024px) { :is(main .rr.rr, .rr-layer.rr-layer) .rr-filters,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-filters.rr-has-sort { grid-template-columns: 1fr 1fr; } }
 @layer legacy { @media (max-width: 1024px) { :is(main .rr.rr, .rr-layer.rr-layer) .rr-filters .rr-search { grid-column: 1 / -1; }
@@ -1082,8 +1079,7 @@ main .rr.rr-returns .rr-tblwrap.rr-tblwrap { overflow: visible; padding-top: 12p
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-anchor.rr-dropdown > .rr-anchor-scrim { background: transparent; }
 }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-anchor-scrim { display: none; }
-@layer legacy { /* narrow desktops: the return invoice column keeps room for its one-line state, taken from the order and product columns */ }
-
+/* narrow desktops: the return invoice column keeps room for its one-line state, taken from the order and product columns */
 @media (min-width: 1025px) and (max-width: 1366px) { main .rr.rr-returns .rr-tbl.rr-tbl col.rr-c-inv { width: 136px; } }
 @layer legacy { @media (min-width: 1025px) and (max-width: 1366px) { main .rr.rr-returns .rr-tbl.rr-tbl col.rr-c-order { width: 152px; } } }
 @media (min-width: 1025px) and (max-width: 1366px) { main .rr.rr-returns .rr-tbl.rr-tbl col.rr-c-prod { width: 16%; } }
@@ -1414,8 +1410,7 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white
 @layer legacy { @media (max-width: 760px) { /* less than 24 hours left: the warning colour (late stays red) */
   html body main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell > div > small.rr-due.is-soon, html body main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell > div > small.rr-due.is-soon b { color: var(--rr-warn); } } }
 
-@layer legacy { /* the narrowest phones: the number a size smaller and tighter gaps, so number, copy icon and tag still share the line */ }
-
+/* the narrowest phones: the number a size smaller and tighter gaps, so number, copy icon and tag still share the line */
 @layer legacy { @media (max-width: 380px) { html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell { gap: 8px; }
   html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell > div { column-gap: 6px; }
   html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell > div > .rr-on-no { column-gap: 2px; font-size: 13px; } } }

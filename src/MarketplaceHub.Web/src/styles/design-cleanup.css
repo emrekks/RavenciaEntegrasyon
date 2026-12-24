@@ -1,6 +1,6 @@
 /*
  * Design cleanup (last pass): one table head, one primary button, 80 px metric cards, 32 px segments and one checkbox
- * on the pages the earlier steps left behind. Loaded last; the :root chain lifts it over the per-page rules.
+ * on the pages the earlier steps left behind. The :root chain lifts it over the per-page rules, also over the ones loaded later.
  */
 
 /* List tables: head 37 px, 12px/500, muted, no uppercase (row-card layouts up to 1024 px keep their own head). */

@@ -1,6 +1,6 @@
 /*
  * Design step 2 (filters): one search input, one field label, the Ürün Soruları filter card, and filter fields wide
- * enough at 1280 px. Kept in its own file so the page stylesheets stay as they are; it is the last import of app.css.
+ * enough at 1280 px. Kept in its own file so the page stylesheets stay as they are; app.css sets its place in the order.
  *
  * Reference: the filter card of Siparişler / İadeler (rr-fcard): padding 16, labels 13px/500 muted, controls 36px on the
  * surface colour with the strong border and radius 7, Temizle (secondary) left of Filtrele (primary) at the right.
