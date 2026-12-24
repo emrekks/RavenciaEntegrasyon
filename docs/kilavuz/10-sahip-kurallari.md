@@ -55,6 +55,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 9. Diğer yürürlükteki kararlar (ilgili bölümde ayrıntılı):
    - Rezervasyon tutulmaz; sipariş okununca stok düşer, eksik adet yalnız bilgi amaçlıdır (30 Eki; 4.5).
    - İade faturası panelde kesilmez; kısmi iade faturayı yerinde bırakır, tam iade düzeltme bekletir (6 Kas; 4.4).
+     "Fatura Düzeltme Gerekli" ve "İade Belgesi Gerekli" sorunları iş bitene kadar açık kalır (24 Ara; 7.4).
    - Fatura kesme, iptal ve iletim yalnız Sahip ve Yönetici (6 Kas; 7.5).
    - Hepsiburada iadesinde Para İadesi / Değişim seçimi zorunlu; değişimde aynı link yeniden iletilir (4.3).
    - Bilinmeyen bilinmeyen kalır: eksik alan durum çıkarmaz (fatura linki yok ≠ faturasız) (2.4).

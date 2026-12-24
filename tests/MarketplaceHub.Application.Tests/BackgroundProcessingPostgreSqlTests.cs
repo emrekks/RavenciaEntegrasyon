@@ -510,6 +510,30 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
+    // Owner, 24 Dec 2026: the two invoice jobs that wait for him stay open however old they are; one he closed is deleted as any other.
+    [PostgreSqlTheory]
+    [InlineData("INVOICE_ADJUSTMENT_REQUIRED")]
+    [InlineData("INVOICE_RETURN_DOCUMENT_REQUIRED")]
+    public async Task AnInvoiceJobThatWaitsForTheOwnerIsNotClosedByAge(string code)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = NewTenant("bg-owner-work");
+        OperationalIssue Issue(IssueStatus status) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = $"bg-owner-{Guid.NewGuid():N}", Code = code, Summary = "x", Status = status, FirstSeenAt = now.AddDays(-60), LastSeenAt = now.AddDays(-40), OccurrenceCount = 1 };
+        var waiting = Issue(IssueStatus.Open);
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        db.OperationalIssues.AddRange(waiting, Issue(IssueStatus.Resolved));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var issues = new OperationalIssueRetentionService(db, fixture.TimeProvider);
+        await issues.ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        await issues.DeleteResolvedAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        var kept = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal((waiting.Id, IssueStatus.Open), (kept.Id, kept.Status));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task TheSweepRevivesAVerificationBlockedByThePassiveConnectionAndSettlesAClosedReturnDecision()
     {
