@@ -35,8 +35,10 @@ import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCa
 function listAddressText(address: OrderAddress | null | undefined, platformCode = 'TRENDYOL') { return addressDataText((address ?? {}) as Record<string, unknown>, platformCode, '\n') }
 
 export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item: Order; items?: Order[]; onClose: () => void; onConfirmed: (shipments: Shipment[]) => void }) {
+  // The packages Trendyol already took, or whose answer it still owes: İşlemi Yap after a refusal sends only the refused ones.
+  const [sent, setSent] = useState<string[]>([])
   // Packages of other marketplaces are left out before anything is sent.
-  const targets = (items?.length ? items : [item]).filter(canChangeOrderCargo).flatMap(order => { const shipment = orderDisplayShipment(order); return shipment ? [{ order, shipment }] : [] })
+  const targets = (items?.length ? items : [item]).filter(canChangeOrderCargo).flatMap(order => { const shipment = orderDisplayShipment(order); return shipment && !sent.includes(shipment.id) ? [{ order, shipment }] : [] })
   const shipment = orderDisplayShipment(item)
   const currentCarrier = cargoCarriers.find(carrier => cargoMatches(shipment?.cargoProviderName ?? item.cargoProviderName, carrier))?.label ?? cargoCarriers[0].label
   const [selectedCarrier, setSelectedCarrier] = useState<string>(currentCarrier)
@@ -72,9 +74,10 @@ export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item
           }))
           updatedShipments.push(updatedShipment)
         } catch (err) {
-          if (isPendingAction(err)) pending.push(err.message)
-          else failed.push({ orderNumber: displayOrderNumber(target.order.orderNumber), message: err instanceof Error ? err.message : 'Bilinmeyen hata.' })
+          if (!isPendingAction(err)) { failed.push({ orderNumber: displayOrderNumber(target.order.orderNumber), message: err instanceof Error ? err.message : 'Bilinmeyen hata.' }); continue }
+          pending.push(err.message)
         }
+        setSent(current => [...current, target.shipment.id])
       }
       if (updatedShipments.length) onConfirmed(updatedShipments)
       void client.invalidateQueries({ queryKey: queryKeys.orders() })
@@ -93,7 +96,7 @@ export function CourierChangeModal({ item, items, onClose, onConfirmed }: { item
 
   const currentLabel = cargoCarriers.find(carrier => cargoMatches(shipment?.cargoProviderName ?? item.cargoProviderName, carrier))?.label
   return <RrModal crumb={
-    targets.length > 1 ? `${targets.length} seçili paket` : displayOrderNumber(item.orderNumber)
+    targets.length > 1 ? `${targets.length} seçili paket` : displayOrderNumber((targets[0]?.order ?? item).orderNumber)
   }
     title="Paketi Hangi Firma ile Göndermek İstiyorsunuz?"
     hint="İstek doğrudan Trendyol’a gönderilir; onay gelirse panel anında güncellenir."
@@ -147,13 +150,12 @@ export function ShippingLabelModal({
 }: {
   item: Order;
   settings: ShippingLabelSettings;
-  format?: ShippingLabelFormat;
+  format: ShippingLabelFormat;
   onClose: () => void;
   onPrinted?: () => void;
   inline?: boolean;
   detail?: OrderLabelDetail
 }) {
-  format = format === 'sticker' ? 'sticker' : settings.defaultFormat
   const client = useQueryClient()
   const [overflowing, setOverflowing] = useState<string[]>([])
   const { print, printNotice } = usePrint()
