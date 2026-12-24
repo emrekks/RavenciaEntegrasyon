@@ -609,6 +609,13 @@ kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığ�
 ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
 (`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
 kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
+Eşleşmeler yalnız alındıkları pazaryerinin sekmesine yüklenir; Marka Eşleme'nin yedeğinde de böyledir. Pazaryeri dosyada
+yazar; yazmayan eski dosyada eşleşmelerin bağlantısından bulunur. Başka pazaryerininse hiçbir şey yazılmadan reddedilir, hiçbiri
+söylemiyorsa pencere sorar (`mapping-bundle-import.ts` › `backupFitsPlatform`). Paneldeki farklı eşleme değiştirilmez, adıyla
+bildirilir. Yerine konamayan, çakışan ya da reddedilen kayıt varsa bildirim sarıdır ve pencere açık kalır; hiçbir şey yazılmadan
+hata olduysa kırmızıdır. Yalnız **Eşleşmeler** seçilirse değer eşlemeleri aynı kimliği taşıyan panel değerlerine yazılır.
+
+Panel kategorisi, markası ve özellik değerinin çarpısı kaldırmadan önce sorar.
 
 **Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
 
@@ -666,7 +673,7 @@ yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli.
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
 durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
-ekrandan ayarlanır.
+ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;

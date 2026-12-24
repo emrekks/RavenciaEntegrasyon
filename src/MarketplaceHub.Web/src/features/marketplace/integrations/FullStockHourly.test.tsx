@@ -196,4 +196,18 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(selects.some(label => label.startsWith('Yöntem:'))).toBe(true)
     expect(selects.some(label => label.startsWith('Saatlik Tur Yöntemi:'))).toBe(false)
   })
+
+  // L48-01: Otomatik Çalışma switched on again brings back what this browser closed, the hourly method too.
+  it('opens a closed schedule with the frequency and hourly method it was closed with', async () => {
+    state.schedule = schedule('OFF', 1, 10, 'DIFF', null)
+    localStorage.setItem('rv-full-stock:c1', JSON.stringify({ frequency: 'EVERY_2_HOURS', cycleMode: 'DIFF', version: 1 }))
+    await render()
+    await act(async () => { document.querySelector<HTMLInputElement>('.fsr-window input[role=switch]')!.click() })
+    const labels = [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].map(button => button.getAttribute('aria-label') ?? '')
+    expect(labels.some(label => label.includes('2 Saatte Bir'))).toBe(true)
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
+    await settleWhileBusy(null, 1, 20)
+    expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'EVERY_2_HOURS', mode: 'DIFF', cycleMode: 'DIFF' })
+    localStorage.clear()
+  })
 })

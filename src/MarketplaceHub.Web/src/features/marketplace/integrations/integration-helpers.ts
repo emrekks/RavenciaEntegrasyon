@@ -6,7 +6,9 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 /** Owner decision B: what switching the automatic writes (or the master switch) on means for the changes made while off. */
 export const automaticWritesBaselineWarning = 'Açıldığı anda hiçbir şey gönderilmez. Kapalıyken değişen fiyatlar kendiliğinden gönderilmez; bir bedenin geçerli fiyatı, açıldıktan sonraki ilk stok hareketinde stokla birlikte gider.'
 
-export function automaticWritesBaselineMessage(externalWriteTo: string) {
+// The master switch leaves Otomatik Dış Yazmalar closed when they are closed: nothing goes out by itself then.
+export function automaticWritesBaselineMessage(externalWriteTo: string, automaticClosed = false) {
+  if (automaticClosed) return `Açıldığı anda hiçbir şey gönderilmez. Otomatik Dış Yazmalar kapalı kalır; siz onu açana kadar fiyat ve stok değişiklikleri ${externalWriteTo} kendiliğinden gönderilmez.`
   return `${automaticWritesBaselineWarning} Bundan sonraki stok ve fiyat değişiklikleri ${externalWriteTo} otomatik gönderilir.`
 }
 

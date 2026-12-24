@@ -78,20 +78,22 @@ describe('returns page', () => {
     expect(host.textContent).not.toContain('Faturalanacak Tutar')
   })
 
-  it('reads a real zero on the card for a tab the summary gives no counter for', async () => {
+  // L103-3: the server writes every tab's count and every card's figure, zeros too; one that is missing is not known.
+  it('reads a dash, never 0, on the card and the tab the summary gives no counter for', async () => {
     const saved = summary.tabCounts
     const { ACTION_REQUIRED: _omitted, ...rest } = saved
     ;(summary as { tabCounts: Record<string, number> }).tabCounts = rest
     try {
       const { host } = renderPage()
       await waitFor(() => host.querySelector('.rr-metrics')?.textContent?.includes('Red3'))
-      expect(host.querySelectorAll<HTMLElement>('.rr-metrics article')[0].querySelector('strong')!.textContent).toBe('0')
+      expect(host.querySelectorAll<HTMLElement>('.rr-metrics article')[0].querySelector('strong')!.textContent).toBe('—')
+      expect(byText(host, '.return-reference-tabs [role="tab"]', 'Aksiyon Bekleyen').textContent).toContain('—')
     } finally {
       summary.tabCounts = saved
     }
   })
 
-  it('reads an empty read summary as a real zero on every card (the source exists), all in the neutral ink', async () => {
+  it('reads a dash on every card the read summary has no figure for, all in the neutral ink', async () => {
     const saved = { tabCounts: summary.tabCounts, metrics: summary.metrics }
     const empty = summary as unknown as { tabCounts: Record<string, number>; metrics: unknown }
     empty.tabCounts = {}
@@ -99,9 +101,9 @@ describe('returns page', () => {
     try {
       const { host } = renderPage()
       await waitFor(() => host.querySelector('.rr-metrics')?.textContent?.includes('Aksiyon Bekleyen'))
-      await waitFor(() => host.querySelector('.rr-metrics strong')?.textContent === '0')
+      await waitFor(() => host.querySelector('.rr-metrics strong')?.textContent === '—')
       const cards = [...host.querySelectorAll<HTMLElement>('.rr-metrics article')]
-      expect(cards.map(card => card.querySelector('strong')!.textContent)).toEqual(['0', '0', '0', '0'])
+      expect(cards.map(card => card.querySelector('strong')!.textContent)).toEqual(['—', '—', '—', '—'])
       expect(host.querySelector('.rr-metrics .rr-warn, .rr-metrics .rr-metric-ok, .rr-metrics .rr-metric-bad, .rr-metrics .rr-metric-alarm')).toBeNull()
     } finally {
       empty.tabCounts = saved.tabCounts
@@ -372,7 +374,9 @@ describe('returns page', () => {
       hubApi.mockImplementation(original)
     }
   })
+})
 
+describe('the detail of a return with an earlier decision', () => {
   // Scan row L47-2: a decision whose outcome was never confirmed leaves no hold on the return, so the return says it.
   it('names the earlier decision whose outcome could not be confirmed', async () => {
     const hubApi = (await import('../../../shared/api')).hubApi as unknown as { getMockImplementation(): ((path: string) => Promise<unknown>) | undefined; mockImplementation(fn: (path: string) => Promise<unknown>): void }

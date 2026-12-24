@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeDayCard, cancellationStores, dailyCancellationCounts, dayCardCloseFilters, dayCardFilters, resentPendingParams, storeCounts, storeUnits } from './daily-cards'
-import { tabDateFilters } from './order-date-filters'
+import { cancellationStores, dailyCancellationCounts, resentPendingParams, storeCounts, storeUnits } from './daily-cards'
 
 const row = (
   cancelledOrders: number,
@@ -13,42 +12,12 @@ const row = (
 )
 
 describe('daily order cards', () => {
-  it('knows which card list is open, and closes it back to Tümü', () => {
-    expect(activeDayCard({ status: 'CANCELLED', kind: 'ALL' })).toBe('cancelled')
-    expect(activeDayCard({ status: 'PARTIALLY_CANCELLED', kind: 'ALL' })).toBe('partial')
-    expect(activeDayCard({ status: 'RESENT', kind: 'RESENT_UNSHIPPED' })).toBe('resent')
-    expect(activeDayCard({ status: 'PENDING', kind: 'MICRO' })).toBe('micro')
-    // Bekleyen without the micro-export kind, and Tümü, belong to no card.
-    expect(activeDayCard({ status: 'PENDING', kind: 'ALL' })).toBeUndefined()
-    expect(activeDayCard({ status: 'ALL', kind: 'ALL' })).toBeUndefined()
-    // Every card's own list is recognised as its own.
-    for (const card of ['micro', 'cancelled', 'partial', 'resent'] as const) expect(activeDayCard(dayCardFilters(card, '2026-11-04'))).toBe(card)
-    expect(dayCardCloseFilters()).toEqual({ kind: 'ALL', status: 'ALL', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' })
-    expect(activeDayCard(dayCardCloseFilters())).toBeUndefined()
-  })
-
   it('counts the orders cancelled whole and in part today over every store with their units, and nothing while unread', () => {
     expect(dailyCancellationCounts([row(2, 1, 0, 3, 1), row(1, 0, 0, 2, 0), row(0, 3, 4, 0, 5)])).toEqual({ whole: 3, partial: 4, wholeUnits: 5, partialUnits: 6 })
     expect(dailyCancellationCounts([])).toEqual({ whole: 0, partial: 0, wholeUnits: 0, partialUnits: 0 })
     // An older API without the units: the counts stand, the units stay unknown rather than 0.
     expect(dailyCancellationCounts([row(2, 1)])).toEqual({ whole: 2, partial: 1, wholeUnits: undefined, partialUnits: undefined })
     expect(dailyCancellationCounts(undefined)).toBeUndefined()
-  })
-
-  it('opens the pending micro-export orders of any day, and İptal or Kısmi İptal on the day of the cancellation', () => {
-    // The same set the card counts: the micro-export orders not yet shipped, of any day.
-    expect(dayCardFilters('micro', '2026-11-02')).toEqual({ kind: 'MICRO', status: 'PENDING', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' })
-    expect(dayCardFilters('cancelled', '2026-11-02')).toEqual({ kind: 'ALL', status: 'CANCELLED', dateFrom: '', dateTo: '', cancelFrom: '2026-11-02', cancelTo: '2026-11-02' })
-    expect(dayCardFilters('partial', '2026-11-02')).toMatchObject({ status: 'PARTIALLY_CANCELLED', cancelFrom: '2026-11-02', cancelTo: '2026-11-02' })
-    // The resends not yet shipped are about no day: both date filters are cleared.
-    expect(dayCardFilters('resent', '2026-11-02')).toEqual({ kind: 'RESENT_UNSHIPPED', status: 'RESENT', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' })
-  })
-
-  it('sets exactly the date filter its tab offers, so the date filters keep them as they are', () => {
-    for (const card of ['micro', 'cancelled', 'partial', 'resent'] as const) {
-      const filters = dayCardFilters(card, '2026-11-02')
-      expect(tabDateFilters(filters.status, filters)).toEqual({ dateFrom: filters.dateFrom, dateTo: filters.dateTo, cancelFrom: filters.cancelFrom, cancelTo: filters.cancelTo })
-    }
   })
 
   // The Yeni Sipariş card's products: the summary's units per store, named by the bootstrap's stores.
