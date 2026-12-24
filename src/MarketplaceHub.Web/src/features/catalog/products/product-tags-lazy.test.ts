@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const reload = vi.hoisted(() => ({ reloadForNewBuild: vi.fn(() => true) }))
-vi.mock('../../../shared/lazy-page', async importOriginal => ({ ...await importOriginal<typeof import('../../../shared/lazy-page')>(), reloadForNewBuild: reload.reloadForNewBuild }))
+const reload = vi.hoisted(() => ({ reloadIfBuildReplaced: vi.fn(() => Promise.resolve(true)) }))
+vi.mock('../../../shared/lazy-page', async importOriginal => ({ ...await importOriginal<typeof import('../../../shared/lazy-page')>(), reloadIfBuildReplaced: reload.reloadIfBuildReplaced }))
 
 import { loadedFilter, tagLoadFailedToast, whenOpen } from './product-tags-lazy'
 
@@ -9,7 +9,7 @@ const settled = () => new Promise(resolve => setTimeout(resolve, 0))
 
 // Review L-b: a popover whose code could not be loaded used to do nothing at all (the rejection was swallowed).
 describe('opening a tag popover whose code is not loaded yet', () => {
-  beforeEach(() => reload.reloadForNewBuild.mockClear())
+  beforeEach(() => reload.reloadIfBuildReplaced.mockClear())
 
   it('tells the caller when the load fails, so the press is answered with a toast', async () => {
     const open = vi.fn()
@@ -18,7 +18,7 @@ describe('opening a tag popover whose code is not loaded yet', () => {
     await settled()
     expect(open).not.toHaveBeenCalled()
     expect(failed).toHaveBeenCalledTimes(1)
-    expect(reload.reloadForNewBuild).not.toHaveBeenCalled()
+    expect(reload.reloadIfBuildReplaced).not.toHaveBeenCalled()
     expect(tagLoadFailedToast).toMatchObject({ kind: 'error', title: 'Etiketler Açılamadı' })
     expect(loadedFilter()).toBeNull()
   })
@@ -28,11 +28,11 @@ describe('opening a tag popover whose code is not loaded yet', () => {
     const failed = vi.fn()
     whenOpen('filter', open, failed, () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/ProductTagFilterPop-abc.js')))
     await settled()
-    expect(reload.reloadForNewBuild).toHaveBeenCalledTimes(1)
+    expect(reload.reloadIfBuildReplaced).toHaveBeenCalledTimes(1)
     expect(open).not.toHaveBeenCalled()
     expect(failed).not.toHaveBeenCalled()
     // No reload possible (one was made a moment ago): the caller is told instead.
-    reload.reloadForNewBuild.mockReturnValueOnce(false)
+    reload.reloadIfBuildReplaced.mockResolvedValueOnce(false)
     whenOpen('filter', open, failed, () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/ProductTagFilterPop-abc.js')))
     await settled()
     expect(failed).toHaveBeenCalledTimes(1)

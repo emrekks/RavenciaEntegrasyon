@@ -352,6 +352,7 @@ export const layoutScenarios = [
   {
     name: 'jobs-problems', path: '/jobs?sekme=sorunlar',
     ready: ['.pb-page .md-tbl tbody tr'],
+    act: async page => { await page.getByRole('button', { name: 'Bedenleri Göster' }).click(); await page.locator('.pb-member').first().waitFor() },
     expect: [
       { rule: 'K6', selector: '.pb-page .md-tabs' },
       { rule: 'K6', selector: '.pb-page .md-filters' },

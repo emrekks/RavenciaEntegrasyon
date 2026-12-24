@@ -56,7 +56,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   together still go as one train).
 - A branch with a user-visible change adds its release note under `src/MarketplaceHub.Web/release-notes/` (`yyyy-mm-dd-topic.md`: one to
   three short Turkish lines for the owner and, required for a note dated 26 Dec 2026 or later, `Kategori`, `Tür`, `Başlık` and `Ayrıntı`; rules in its
-  README.md); the "Yeni Sürüm Hazır" card lists the short lines a tab has not seen, the "Sürüm Notları" window shows every note in full.
+  README.md); the "Sürüm Notları" window shows every note in full; the "Yeni Sürüm Hazır" line only offers Yenile.
   Validate's `check:release-note` fails a `codex/*` branch that changes web source the owner sees without a new note; the escape for
   internal refactors is a `Release note: none` line in a commit message.
 - The host runs around the clock (no nightly stop since 27 October 2026) and a validated push deploys at any hour. If the

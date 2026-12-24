@@ -132,7 +132,7 @@ public static class CostProfitVisibility
             Dead = [.. WithoutCapital(view.Dead).OrderByDescending(item => item.Units).ThenBy(item => item.Title, StringComparer.Ordinal).ThenBy(item => item.Key, StringComparer.Ordinal)]
         };
 
-    private static IReadOnlyList<ReportStockGroupView> WithoutCapital(IReadOnlyList<ReportStockGroupView> groups) => [.. groups.Select(group => group with { Capital = 0m })];
+    private static IReadOnlyList<ReportStockGroupView> WithoutCapital(IReadOnlyList<ReportStockGroupView> groups) => [.. groups.Select(group => group with { Capital = 0m, CostedUnits = 0m })];
 
     private static IReadOnlyList<ReportStockItemView> WithoutCapital(IReadOnlyList<ReportStockItemView> items) => [.. items.Select(item => item with { Capital = null })];
 

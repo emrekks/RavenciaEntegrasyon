@@ -1,7 +1,7 @@
 // The Stok, Hakediş and Sipariş Kârlılığı answers for the preview, with figures as large as a real store's, so a strip's
 // labels and figures are measured at their real length (the audit's CLIP and height checks).
 const group = (key, label, units, capital, value, known = true) =>
-  ({ key, label, known, products: 12, variants: 40, units, capital, value, pricedUnits: value === null ? 0 : units, soldUnits: 180, coverDays: 64 })
+  ({ key, label, known, products: 12, variants: 40, units, capital, value, pricedUnits: value === null ? 0 : units, costedUnits: units, soldUnits: 180, coverDays: 64 })
 export const inventory = {
   generatedAt: '2026-11-07T09:00:00Z', from: '2026-10-09', to: '2026-11-07', periodDays: 30, deadDays: 90,
   summary: { units: 4872, availableUnits: 4810, products: 212, stockedProducts: 188, variants: 1460, stockedVariants: 1104, emptyVariants: 356, lowStockProducts: 37, capital: 1638267.4, capitalExVat: 1365222.83,

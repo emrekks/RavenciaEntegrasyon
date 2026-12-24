@@ -1,8 +1,10 @@
 import { act } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '../../test/render'
 import type { ReportGroup, ReportSales } from './report-format'
 import { SalesMap } from './SalesMap'
+import { NoPreviousDataContext } from './reports-page/report-parts'
+import { mapOutlineLoaders } from './sales-map-outlines'
 
 afterEach(cleanup)
 
@@ -26,6 +28,31 @@ describe('the sales map against the previous period', () => {
     const cell = strip(host)
     expect(cell.querySelector('dd')!.textContent).toBe('%0')
     expect(cell.querySelector('small')!.textContent).toMatch(/^Ciro: (.+) → \1$/u)
+  })
+
+  it('compares nothing when the previous period starts before the first order (L53-1)', async () => {
+    const data = {
+      cities: [group('İstanbul', 'İstanbul', 500)],
+      geography: { countries: [], previousCities: [group('İstanbul', 'İstanbul', 100)], previousCountries: [], abroadOrders: 0 }
+    } as unknown as ReportSales
+    const { host } = render(<NoPreviousDataContext.Provider value><SalesMap data={data} /></NoPreviousDataContext.Provider>)
+    await act(async () => { await Promise.resolve() })
+    expect(strip(host).querySelector('dd')!.textContent).toBe('—')
+    expect(strip(host).querySelector('small')!.textContent).toMatch(/^Ciro: — → /u)
+    expect(host.querySelector('.reports-map-list li small')!.textContent).toBe('1 sipariş')
+  })
+
+  it('says that the map could not be loaded, for the map that failed only (L53-12)', async () => {
+    const failing = vi.spyOn(mapOutlineLoaders, 'turkey').mockRejectedValue(new Error('404'))
+    const data = { cities: [group('İstanbul', 'İstanbul', 500)], geography: { countries: [], previousCities: [], previousCountries: [], abroadOrders: 0 } } as unknown as ReportSales
+    const { host } = render(<SalesMap data={data} />)
+    await act(async () => { await Promise.resolve() })
+    const canvas = host.querySelector('.reports-map-canvas')!
+    expect(canvas.textContent).toContain('Harita Yüklenemedi')
+    expect(canvas.textContent).not.toContain('Sipariş Yok')
+    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Dünya'))!.click() })
+    expect(canvas.textContent).not.toContain('Harita Yüklenemedi')
+    failing.mockRestore()
   })
 
   it('leaves Turkey and unknown countries out of both periods on the world view', async () => {

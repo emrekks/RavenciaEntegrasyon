@@ -93,13 +93,13 @@
 
 /* Actions: one row under the row's text; the primary one is a text link, the rest are quiet. */
 .rv-notification-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 0 -8px; min-width: 0; }
-.rv-notification-go, .rv-notification-more, .rv-notification-mark-read { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 32px; min-height: 0; padding: 0 8px; background: none; border: 0; border-radius: 7px;
+.rv-notification-go, .rv-notification-more, .rv-notification-mark-read { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 36px; min-height: 0; padding: 0 8px; background: none; border: 0; border-radius: 7px;
   font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .rv-notification-go { color: var(--rv-color-primary); }
 .rv-notification-history-item.is-error .rv-notification-go { color: var(--rv-color-danger); }
 .rv-notification-history-item.is-read .rv-notification-go { color: var(--rv-color-primary-text); }
 .rv-notification-more { color: var(--rv-color-muted); }
-.rv-notification-mark-read { width: 32px; justify-content: center; margin-left: auto; padding: 0; color: var(--rv-color-muted); }
+.rv-notification-mark-read { width: 36px; justify-content: center; margin-left: auto; padding: 0; color: var(--rv-color-muted); }
 .rv-notification-go:hover, .rv-notification-more:hover, .rv-notification-mark-read:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .rv-notification-go .ui-icon { transition: transform .12s; }
 .rv-notification-go:hover .ui-icon { transform: translateX(2px); }
@@ -138,7 +138,7 @@
 .rv-notification-item-code { flex: none; color: var(--rv-color-subtle); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .rv-notification-item-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .rv-notification-item-chips > span { margin-right: 2px; color: var(--rv-color-subtle); font-size: 11.5px; }
-.rv-notification-item-chips > button { height: 28px; min-height: 0; padding: 0 9px; color: var(--rv-color-primary-text); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.rv-notification-item-chips > button { height: 36px; min-height: 0; padding: 0 9px; color: var(--rv-color-primary-text); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
 .rv-notification-item-chips > button:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); border-color: var(--rv-color-border-strong); }
 .rv-notification-item-chips > button.is-error { color: var(--rv-color-danger); border-color: color-mix(in srgb, var(--rv-color-danger) 45%, var(--rv-color-border)); }
 .rv-notification-item-note { margin: 0; color: var(--rv-color-subtle); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -168,7 +168,7 @@
   .rv-notification-filters { margin-inline: 8px; }
   .rv-notification-filters > button { gap: 4px; padding: 0 4px; font-size: 12.5px; }
   .rv-notification-filters > button > b { min-width: 18px; padding: 0 3px; }
-  .rv-notification-go, .rv-notification-more, .rv-notification-mark-read { height: 44px; }
+  .rv-notification-go, .rv-notification-more, .rv-notification-mark-read, .rv-notification-item-chips > button { height: 44px; }
   .rv-notification-mark-read { width: 44px; opacity: 1; }
   /* The footer stays one line: the action link takes the room that is left and cuts its text with an ellipsis only when
      there is none; "Ayrıntı" and the 44 px mark-read control keep their size and the control stays at the right end. */

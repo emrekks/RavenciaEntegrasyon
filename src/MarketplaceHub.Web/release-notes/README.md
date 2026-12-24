@@ -1,6 +1,6 @@
 # Sürüm notları
 
-Panel sahibinin okuduğu metinler. Kısa satırlar "Yeni Sürüm Hazır" kartında, her şeyiyle not üst çubuktaki "Sürüm Notları" penceresinde görünür. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
+Panel sahibinin okuduğu metinler. Üst çubuktaki "Sürüm Notları" penceresinde görünürler: ilk kısa satır notun satırında, ayrıntı satır açılınca. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
 
 - Ad: `yyyy-mm-dd-konu.md` (küçük harf, tire ile), ör. `2026-12-26-varyant-tablosu.md`. Tarih, notun penceredeki sürümüdür: aynı günün notları tek sürümdür.
 - İçerik, Türkçe ve panel sahibi için ("sen" diye), ekran adlarıyla; teknik terim, dosya adı ve orta nokta (" · ") yok:
@@ -26,6 +26,6 @@ Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılm
 
 Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık` ve `Ayrıntı` zorunludur. Daha eski tarihli not yalnız kısa satırlardan oluşabilir; pencere onu Genel kategorisinde, İyileştirme olarak, ilk satırı başlık yaparak gösterir. Yazılmış bir üst bilgi her tarihte kurala uymalıdır.
 
-Derleme (`scripts/release-notes.mjs`) dosyaları yalnız okur, kurala uymayanda uyarı yazar ve iki dosya üretir: `dist/release-notes.json` (kart: en yeni 100 notun kısa satırları) ve `dist/release-notes-all.json` (pencere: bütün notlar, her şeyiyle). Kuralları Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
+Derleme (`scripts/release-notes.mjs`) dosyaları yalnız okur, kurala uymayanda uyarı yazar ve `dist/release-notes-all.json` dosyasını üretir (bütün notlar, her şeyiyle). Kuralları Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
 
 Validate'teki `check:release-note` denetimi, panelin kaynağında (`src/`) test dışı bir `.ts`, `.tsx` ya da `.css` dosyasını değiştiren her `codex/*` dalından yeni bir not dosyası bekler. Yalnız iç yeniden düzenlemeler ve kimsenin görmediği değişiklikler için dalın bir commit mesajına `Release note: none` satırı yazılır.

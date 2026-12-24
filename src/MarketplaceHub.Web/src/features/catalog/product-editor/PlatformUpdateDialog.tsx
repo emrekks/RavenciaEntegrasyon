@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, type ReactNode } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { createPortal } from 'react-dom'
 import { DialogSurface, TitleHint, UiIcon } from '../../../shared/components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
@@ -59,7 +60,7 @@ export function platformUpdateBlockReason(target: PlatformUpdateTarget) {
 export const manualPriceStockNote = 'Elle gönderim: Otomatik Dış Yazmalar kapalı olsa da seçili fiyat ve stok pazaryerine gider.'
 
 // Loaded with the window's first summary: it stays out of the chunk the editor and the product list share.
-const PlatformUpdatePreview = lazy(() => import('./PlatformUpdatePreview').then(module => ({ default: module.PlatformUpdatePreview })))
+const PlatformUpdatePreview = lazyPage(() => import('./PlatformUpdatePreview').then(module => ({ default: module.PlatformUpdatePreview })))
 
 type ShownGroup = Omit<PlatformUpdateGroup, 'fields'> & { fields: { key: PlatformUpdateField; label: string }[] }
 

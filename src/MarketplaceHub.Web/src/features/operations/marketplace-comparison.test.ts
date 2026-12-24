@@ -96,7 +96,9 @@ describe('marketplace comparison', () => {
     const row = { cells: [cell('STOCK', 'DIFFERENT', '0', '2'), cell('SALE_PRICE', 'DIFFERENT', '120.00', '125.00'), cell('DESI', 'UNREADABLE', '1.50', null)] }
     expect(differingCells(row, true).map(item => item.field)).toEqual(['SALE_PRICE'])
     expect(differingCells(row, false).map(item => item.field)).toEqual(['STOCK', 'SALE_PRICE'])
-    expect([cellText('120.00'), cellText('3'), cellText(null), cellText('Satışta')]).toEqual(['120,00', '3', '—', 'Satışta'])
+    expect([cellText('SALE_PRICE', '120.00'), cellText('STOCK', '3'), cellText('DESI', null), cellText('SALE_STATE', 'Satışta')]).toEqual(['120,00', '3', '—', 'Satışta'])
+    // L52-6: codes made of digits are text: no thousands dots, no lost leading zeros.
+    expect([cellText('BARCODE', '8681234567890'), cellText('STOCK_CODE', '0077'), cellText('TITLE', '1500')]).toEqual(['8681234567890', '0077', '1500'])
   })
 
   it('offers only the marketplaces with a field to compare and no run under way', () => {

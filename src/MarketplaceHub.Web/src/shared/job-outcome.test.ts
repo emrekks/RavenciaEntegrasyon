@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { followJobOutcomes, groupedOutcomeFeedback, jobOutcome, jobOutcomeFeedback, locative, outcomeTarget, reportedRefusal, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from './job-outcome'
 
 describe('many jobs of one press (Toplu Yayın, a store-wide push)', () => {
@@ -36,6 +36,17 @@ describe('many jobs of one press (Toplu Yayın, a store-wide push)', () => {
     expect(round).toBe(2)
     expect(last).toMatchObject({ title: '2 Platforma Aktarıldı', kind: 'success', lines: ['Trendyol: 2 ürün aktarıldı.', 'n11: 2 ürün aktarıldı.'] })
   })
+})
+
+// L37-01: from four jobs on the variants left out were not named and the end read as done.
+it('reads a few ended jobs one by one for the variants left out', async () => {
+  const jobs: FollowedJob[] = ['a', 'b', 'c', 'd'].map(jobId => ({ jobId, platformName: 'Hepsiburada', what: 'ürün bilgisi' }))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('/jobs?ids=') ? jobs.map(job => ({ ...detail('SUCCEEDED').job, id: job.jobId }))
+    : detail('SUCCEEDED', {}, url.endsWith('/jobs/b') ? [variant('RYP1', 'SENT'), variant('RYP2', 'NOT_SENT', 'Desi eksik')] : []))))
+  const last = await followJobOutcomes(jobs, 'Hepsiburada', () => undefined, { sleep: async () => undefined })
+  vi.unstubAllGlobals()
+  expect(last.kind).not.toBe('success')
+  expect(last.lines.join(' ')).toContain('RYP2: Desi eksik')
 })
 
 const trendyol: FollowedJob = { jobId: 'j1', platformName: 'Trendyol', what: 'ürün bilgisi' }

@@ -112,6 +112,8 @@ describe('realtime refresh selection', () => {
   it('keeps a multi-page İşlem Takibi list for its own first-page refresh', () => {
     expect(skipsRealtimeRefetch(['jobs', 'page', 'x'], { pages: [{}, {}] })).toBe(true)
     expect(skipsRealtimeRefetch(['jobs', 'page', 'x'], { pages: [{}] })).toBe(false)
+    expect(skipsRealtimeRefetch(['jobs', 'attention'], [])).toBe(true)
+    expect(skipsRealtimeRefetch(['jobs', 'counts', 'x'], [])).toBe(false)
     expect(skipsRealtimeRefetch(['jobs', 'page-head', 'x'], { items: [] })).toBe(false)
     expect(skipsRealtimeRefetch(['orders'], { pages: [{}, {}] })).toBe(false)
   })

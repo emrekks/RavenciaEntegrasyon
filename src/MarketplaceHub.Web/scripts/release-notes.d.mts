@@ -1,7 +1,6 @@
 import type { Plugin } from 'vite'
 
-export type ReleaseNote = { id: string; date: string; lines: string[] }
-export type ReleaseHistoryNote = ReleaseNote & { category: string; kind: string; title: string; details: string[] }
+export type ReleaseHistoryNote = { id: string; date: string; lines: string[]; category: string; kind: string; title: string; details: string[] }
 export type ReleaseNoteFile = { name: string; text: string }
 export const keptReleaseNotes: number
 export const releaseNoteLineLimit: number
@@ -13,7 +12,6 @@ export function parseReleaseNote(text: string): { category?: string; kind?: stri
 export function collectReleaseHistory(files: ReleaseNoteFile[]): ReleaseHistoryNote[]
 export function characterCount(line: string): number
 export function releaseNoteProblems(files: ReleaseNoteFile[]): string[]
-export function collectReleaseNotes(files: ReleaseNoteFile[]): ReleaseNote[]
+export function newestReleaseNoteIds(files: ReleaseNoteFile[]): string[]
 export function readReleaseNoteFiles(folder?: string): ReleaseNoteFile[]
-export function readReleaseNotes(folder?: string): ReleaseNote[]
 export function releaseNotesPlugin(folder?: string): Plugin

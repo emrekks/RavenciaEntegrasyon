@@ -26,7 +26,10 @@ export function withRememberedCounts<T extends CountedItem>(items: T[], stored: 
 export function useRememberedTabCounts<T extends CountedItem>(scope: string, items: T[]): Array<RememberedCountItem<T>> {
   const key = scopedStorageKey(`rv-tab-counts:${scope}`)
   const stored = useMemo<Record<string, string | number>>(() => {
-    try { return JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string | number> } catch { return {} }
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as unknown
+      return saved && typeof saved === 'object' ? saved as Record<string, string | number> : {}
+    } catch { return {} }
   }, [key])
   const fresh = items.filter(item => remembered(item.count)).map(item => `${item.value}=${String(item.count)}`).join('|')
   useEffect(() => {

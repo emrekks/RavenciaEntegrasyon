@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { optionText, orderProfitQuery, stateText, unknownProfit, type OrderProfit } from './OrderProfitability'
+import { optionText, orderProfitQuery, stateText, unknownProfit, type OrderProfit, summaryKpis } from './OrderProfitability'
 
 
 describe('order profitability', () => {
@@ -25,4 +25,13 @@ describe('order profitability', () => {
     // A commission nobody knows (no rate on the order nor of its store) is not taken as 0.
     expect(unknownProfit({ cost: 160, costs: [cost('commission', null), cost('cargo', 98.34)] } as unknown as OrderProfit)).toBe('Komisyon eksik')
   })
+})
+
+
+// L53-13, V5-1: the card's explanation tells the overview's margin by its real denominator (report-parts.tsx: profit / netRevenue).
+it('explains the overview margin as a share of Net Ciro', () => {
+  const page = { items: [], totalCount: 1, page: 0, pageSize: 50, amount: 100, profit: 10, margin: 10, missingCost: 0, missingCargo: 0, profitAmount: 100, profitOrders: 1 } as unknown as Parameters<typeof summaryKpis>[0]
+  const tip = summaryKpis(page).find(item => item.key === 'margin')!.tip!
+  expect(tip).toContain('Net Ciro\'ya')
+  expect(tip).not.toContain('bütün satışlara')
 })

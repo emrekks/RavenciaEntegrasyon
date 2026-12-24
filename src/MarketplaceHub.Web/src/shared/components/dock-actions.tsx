@@ -28,9 +28,19 @@ export type DockHost = {
   // The registration that owns the task bar now (the newest one).
   topId: string | null
   register: (id: string, hasWarning: boolean) => () => void
+  // Marks <html> (data-rv-bottom-bar) until the returned function is called. The shell hands it over, so the page chunks do not import root-mark.ts.
+  holdBottomBar?: () => () => void
 }
 export const DockContext = createContext<DockHost | null>(null)
 export const useDockHost = () => useContext(DockContext)
+
+/** While a page draws its own buttons at the bottom edge of the screen the "Yeni Sürüm Hazır" line stays away (app/new-build-notice.css). */
+export function useBottomBarMark(drawn: boolean) {
+  const hold = useDockHost()?.holdBottomBar
+  useLayoutEffect(() => drawn ? hold?.() : undefined, [drawn, hold])
+}
+/** The same for buttons a page draws by a condition. */
+export function BottomBarMark() { useBottomBarMark(true); return null }
 
 type Other = { element: HTMLElement; label: string; iconHtml: string; danger: boolean; disabled: boolean }
 // A unit that can leave the bar: one button, or a split button (a role="group" of buttons) that goes as a whole.

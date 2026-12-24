@@ -86,6 +86,44 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(hubApi.mock.calls[1][0]).toBe('/operational-issues/i1/acknowledge')
   })
 
+  it('reads the open list again every minute, as the menu badge does', async () => {
+    hubPoll.mockResolvedValue(page([]))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await mount(<ProblemsView />, 'OWNER')
+      hubPoll.mockResolvedValue(page([problem({})]))
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000) })
+      expect(document.body.querySelectorAll('.md-tbl tbody tr')).toHaveLength(1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('keeps Geri Al until the undo went through, and the error line speaks of the last action only', async () => {
+    hubPoll.mockResolvedValue(page([problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', linkHealth: 'NOT_FOUND', lastJobId: null })]))
+    hubApi.mockResolvedValue({})
+    await mount(<ProblemsView />, 'OWNER')
+    const press = async (label: string) => {
+      const pressed = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === label).at(-1)!
+      await act(async () => { pressed.click(); await new Promise(resolve => setTimeout(resolve, 0)) })
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    }
+    await press('Eşleştirmeyi Kaldır')
+    await press('Eşleştirmeyi Kaldır')
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/lost-links/unlink')
+    const undo = () => document.body.querySelector('.md-undo button')
+    const error = () => document.body.querySelector('.md-error')?.textContent
+    expect(undo()).not.toBeNull()
+    hubApi.mockRejectedValueOnce(new Error('Bağlantı kurulamadı.'))
+    await press('Geri Al')
+    expect(error()).toBe('Bağlantı kurulamadı.')
+    expect(undo()).not.toBeNull()
+    hubApi.mockRejectedValueOnce(new Error('Sunucu meşgul.'))
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(error()).toBe('Sunucu meşgul.')
+    await press('Geri Al')
+    expect(error()).toBeUndefined()
+    expect(undo()).toBeNull()
+  })
+
   it('hides every action button from a role the server refuses and keeps the links', async () => {
     hubPoll.mockResolvedValue(page([problem({ kind: 'JOB_PARTIAL', canResolve: true }), problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', lastJobId: null })]))
     await mount(<ProblemsView />, 'OPERATIONS')
@@ -101,6 +139,35 @@ describe('İşlem Takibi › Sorunlar', () => {
     const row = document.body.querySelector<HTMLTableRowElement>('.md-tbl tbody tr')!
     expect(row.cells[1].textContent).toBe('Diğer')
     expect(row.querySelectorAll('.md-act button, .md-act a')).toHaveLength(0)
+  })
+
+  // Owner, 24 Dec 2026 ("Tek Satırda Toplansın"): MZ048 Siyah's three sizes with one error were three rows.
+  it('joins the sizes of one product with the same error in one row that opens, marked seen by one button', async () => {
+    const size = (id: string, label: string, patch: Record<string, unknown> = {}) => problem({
+      id, kind: 'OFFER_UNSENDABLE', subject: `v-${id}`, productId: 'p1', productTitle: 'MZ048', variantLabel: `Siyah / ${label}`, sku: `MZ048-${label}`, lastJobId: null, errorCode: null,
+      headline: `'MZ048-${label}': Satış fiyatı liste fiyatından yüksek.`, ...patch
+    })
+    hubPoll.mockResolvedValue(page([size('a', '2XL'), size('b', 'L', { firstSeenAt: '2026-11-20T12:00:00Z' }), size('c', 'M', { headline: 'Barkod boş.' }), size('d', 'XL'), size('e', 'S', { connectionId: 'ty', connectionName: 'Trendyol Mağaza' })]))
+    hubApi.mockResolvedValue({})
+    await mount(<ProblemsView />, 'OWNER')
+    const rows = () => Array.from(document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
+    const names = () => rows().map(row => row.querySelector('.pb-what b')?.textContent)
+    // Another error and another store stay on their own.
+    expect(names()).toEqual(['MZ048, Siyah, 3 beden', 'MZ048, Siyah / M, MZ048-M', 'MZ048, Siyah / S, MZ048-S'])
+    expect(rows()[0].querySelector('.pb-what > span')?.textContent).toBe('Satış fiyatı liste fiyatından yüksek.')
+    expect(rows()[0].querySelector('.pb-what small')?.textContent).toMatch(/L, XL, 2XL; 20\.11\.2026 tarihinden beri/)
+    const toggle = () => rows()[0].querySelector<HTMLButtonElement>('button[aria-expanded]')!
+    expect(toggle().textContent).toBe('Bedenleri Göster')
+    act(() => toggle().click())
+    expect(names().slice(1, 4)).toEqual(['MZ048, Siyah / L, MZ048-L', 'MZ048, Siyah / XL, MZ048-XL', 'MZ048, Siyah / 2XL, MZ048-2XL'])
+    expect(rows()[1].textContent).toContain('Sorun Yok')
+    act(() => toggle().click())
+    expect(names()).toHaveLength(3)
+    // One refused size does not hold the others; its reason is said.
+    hubApi.mockRejectedValueOnce(new Error('Bu sorun zaten kapandı.'))
+    await act(async () => { rows()[0].querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click(); await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(hubApi.mock.calls.map(call => call[0])).toEqual(['b', 'd', 'a'].map(id => `/operational-issues/${id}/acknowledge`))
+    expect(document.body.querySelector('.md-error')?.textContent).toBe('3 bedenden 1 tanesi işaretlenemedi: Bu sorun zaten kapandı.')
   })
 
   it('opens a connection\'s window on its own numbers and reads only that connection', async () => {

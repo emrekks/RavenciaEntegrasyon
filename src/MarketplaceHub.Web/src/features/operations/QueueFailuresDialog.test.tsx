@@ -80,6 +80,25 @@ async function mount(onOpenJob?: (jobId: string) => void) {
   await until(() => container.querySelector('td[data-label="Hata"] button'), 'the quota table')
 }
 
+describe('Kuyruk ve Kota › Duruma Göre İşler', () => {
+  it('moves its window with the clock and says that the counts could not be read, never "İş Yok"', async () => {
+    let failing = true
+    hubPoll.mockImplementation((path: string) => path.startsWith('/jobs/counts') ? failing ? Promise.reject(new Error('offline')) : Promise.resolve([{ status: 'SUCCEEDED', jobType: 'X', count: 7 }]) : answer(path))
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') })
+    try {
+      await mount()
+      const states = () => container.querySelector('[aria-labelledby="qq-states"]')!.textContent
+      expect(states()).toContain('Duruma göre iş sayıları alınamadı.')
+      failing = false
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+      expect(states()).toContain('7')
+      const asked = hubPoll.mock.calls.map(call => String(call[0])).filter(path => path.startsWith('/jobs/counts')).map(path => decodeURIComponent(path.split('dateFrom=')[1]))
+      expect(asked[0]).toBe('2026-12-19T10:00:00.000Z')
+      expect(Date.parse(asked.at(-1)!)).toBeGreaterThanOrEqual(Date.parse('2026-12-19T10:01:00Z'))
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('Kuyruk ve Kota › Hata window', () => {
   it('makes a non-zero Hata number a dialog button and keeps zero plain', async () => {
     hubPoll.mockImplementation(answer)
