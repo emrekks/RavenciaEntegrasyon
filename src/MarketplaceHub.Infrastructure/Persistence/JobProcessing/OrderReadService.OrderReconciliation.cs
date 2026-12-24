@@ -28,7 +28,7 @@ internal sealed partial class OrderReadService
     private async Task<SyncCursor?> TierCursorAsync(Guid tenantId, Guid connectionId, string flow, string payloadJson, CancellationToken cancellationToken) =>
         ReconciliationTierPolicy.TierResourceOf(flow, payloadJson) is { } resource ? await Cursor(tenantId, connectionId, resource, cancellationToken) : null;
 
-    private static void MarkCovered(SyncCursor tierCursor, DateTimeOffset coveredThrough) => ReconciliationCoverage.MarkCovered(tierCursor, coveredThrough);
+    private static void MarkCovered(SyncCursor tierCursor, DateTimeOffset coveredThrough, DateTimeOffset windowStart) => ReconciliationCoverage.MarkCovered(tierCursor, coveredThrough, windowStart);
 
     // Trendyol reconciliation re-reads the order stream over the last 1, 3 or 90 days (14-day
     // windows, active storefronts) instead of asking for orders one by one. It works in slices of
@@ -103,7 +103,7 @@ internal sealed partial class OrderReadService
                     SyncCursorWrites.SetCursor(cursor, null);
                     cursor.BumpVersion();
                     // Every window of every storefront was read: the tier is covered up to the pass's anchor.
-                    if (tierCursor is not null) MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), state.AnchorEnd);
+                    if (tierCursor is not null) MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), state.AnchorEnd, oldest);
                     await db.SaveChangesAsync(cancellationToken);
                     return JobExecutionResult.Success();
                 }
@@ -219,7 +219,7 @@ internal sealed partial class OrderReadService
         // A rotation that reached the window's end moves the coverage; reads that failed on the way are counted and shown.
         if (reachesEnd && !cancellationToken.IsCancellationRequested && tierCursor is not null)
         {
-            MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), end);
+            MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), end, rotationStart);
             await db.SaveChangesAsync(cancellationToken);
         }
         return true;

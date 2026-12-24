@@ -560,7 +560,7 @@ internal sealed partial class ReturnReadService
         // Every storefront's list was read to its end: the tier is covered up to the pass's end.
         if (tierResource is not null && !cancellationToken.IsCancellationRequested)
         {
-            ReconciliationCoverage.MarkCovered(await Cursor(tenantId, connectionId, tierResource, cancellationToken), end);
+            ReconciliationCoverage.MarkCovered(await Cursor(tenantId, connectionId, tierResource, cancellationToken), end, start);
             await db.SaveChangesAsync(cancellationToken);
         }
         return true;
