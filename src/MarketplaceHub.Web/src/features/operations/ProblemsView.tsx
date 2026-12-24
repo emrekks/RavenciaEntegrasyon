@@ -267,7 +267,8 @@ function ProblemRow({
       {(listing || offer) && openProduct(problem.productId)}
       {(problem.kind === 'SYNC_FAILING' || problem.kind === 'READ_STALLED') && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
       {problem.kind === 'RECONCILE_OPEN_DIFF' && problem.connectionId && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Teklifleri Gör</Link>}
-      {(problem.kind === 'RECONCILE_STALLED' || problem.kind === 'RECONCILE_CAPPED') && problem.connectionId && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Kontrolü Aç</Link>}
+      {(problem.kind === 'RECONCILE_STALLED' || problem.kind === 'RECONCILE_CAPPED') && problem.connectionId
+        && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Kontrolü Aç</Link>}
       </span>
     </div></td>
   </tr>
