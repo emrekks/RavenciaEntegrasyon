@@ -39,7 +39,8 @@ const largestChunkMaximumBytes = 350 * 1024
 // The recorded baseline moves with --write-baseline, so without a fixed ceiling every re-recording would raise the
 // budget by another 10 %; neither the check nor --write-baseline goes past this number. Raising it is a code change
 // reviewed on its own (split or lazy-load the largest chunks first: ProductEditorPages, MappingPages, ReportsPage, world-map).
-export const totalJsCeilingBytes = 3510 * 1024
+// 24 Dec 2026, 3510 to 3540: the Sürüm Notları window, a lazy chunk (3513.6 KiB measured with it).
+export const totalJsCeilingBytes = 3540 * 1024
 
 export const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 
