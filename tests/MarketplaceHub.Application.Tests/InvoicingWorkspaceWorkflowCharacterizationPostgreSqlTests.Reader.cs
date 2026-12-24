@@ -37,22 +37,6 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // L01-10: the invoice list by status takes the status by its name; one it does not know is refused, not answered with every invoice.
-    [PostgreSqlFact]
-    public async Task InvoiceList_ByStatus_RefusesAWordItDoesNotKnow()
-    {
-        var world = NewWorld("wf-list-status");
-        await WithWorldAsync(world, async () =>
-        {
-            await using var db = fixture.CreateContext();
-            var service = Service(db, world);
-            foreach (var known in new[] { "MANUAL_REVIEW", "MANUALREVIEW" })
-                Assert.Equal("MANUALREVIEW", Assert.Single((await service.ListAsync(world.Tenant.Id, 50, null, known, CancellationToken.None)).Items).Status);
-            Assert.Empty((await service.ListAsync(world.Tenant.Id, 50, null, "DRAFT", CancellationToken.None)).Items);
-            await Assert.ThrowsAsync<ArgumentException>(() => service.ListAsync(world.Tenant.Id, 50, null, "NO_SUCH_STATUS", CancellationToken.None));
-        }, db => db.Invoices.Add(NewInvoice(world, InvoiceStatus.ManualReview, "characterization", issued: false)));
-    }
-
     // L16-6: an order moved to Faturalar › İadeler (and taken back) shows in the counters at once.
     [PostgreSqlFact]
     public async Task Reader_CountersFollowAnOrderMovedToReturns()

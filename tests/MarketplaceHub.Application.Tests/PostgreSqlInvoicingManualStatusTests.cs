@@ -699,7 +699,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
     };
 
     // The invoice list's status filter reads a status NAME only: a number ("13" is Cancelled's value) or a comma list is
-    // unknown text, which leaves the list unfiltered as before, never a filter on a status the caller did not name.
+    // unknown text, which is refused (L01-10): neither every invoice nor a filter on a status the caller did not name.
     [PostgreSqlFact]
     public async Task InvoiceListStatusFilter_ReadsANameOnly()
     {
@@ -715,9 +715,9 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
             Assert.Equal(1, await CountAsync(null));
             Assert.Equal(1, await CountAsync(" completed "));
             Assert.Equal(0, await CountAsync("CANCELLED"));
-            Assert.Equal(1, await CountAsync("LATE"));
-            Assert.Equal(1, await CountAsync("13"));
-            Assert.Equal(1, await CountAsync("Draft, Cancelled"));
+            Assert.Equal(0, await CountAsync("MANUAL_REVIEW"));
+            foreach (var unknown in new[] { "LATE", "13", "Draft, Cancelled" })
+                await Assert.ThrowsAsync<ArgumentException>(() => CountAsync(unknown));
         }
         finally
         {
