@@ -44,8 +44,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         var world = NewWorld("wf-reader-redraft");
         await WithWorldAsync(world, async () =>
         {
-            var row = Assert.Single(await ListAsync(world));
-            Assert.Equal(false, row.Recipient?.FromIssuedInvoice);
+            Assert.Equal(false, (await OrderRowAsync(world)).Recipient?.FromIssuedInvoice);
         }, db => db.Invoices.Add(NewInvoice(world, InvoiceStatus.ValidationFailed, "INVOICE_TOTAL_MISMATCH", issued: false)));
     }
 
