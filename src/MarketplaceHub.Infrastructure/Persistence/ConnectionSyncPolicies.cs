@@ -35,8 +35,12 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         var cursors = await db.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
         var openJobStatuses = new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked };
+        // A job that gave way to a newer one ends cancelled (JobLeaseService.SupersededStopCodes); one blocked before that rule is
+        // not open work either (07-3).
+        var replaced = OpenJobFailures.ReplacedCodes;
         var connectionBacklog = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == id && openJobStatuses.Contains(x.Status))
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == id && openJobStatuses.Contains(x.Status)
+                && !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && replaced.Contains(x.LastErrorCode)))
             .GroupBy(job => new { job.TenantId, job.ConnectionId })
             .Select(group => new
             {

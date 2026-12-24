@@ -161,6 +161,9 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Tümü / Dikkat / Bekleyen / Kapalı, grup başına "Tümünü Aç/Kapat" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Akışın adına
   tıklayınca sıklık penceresi açılır: **Otomatik Çalışma**, **Kontrol Sıklığı**, **Tekrar Payı**, **Seyrekleşme /
   Seyrek Sıklık**, imleç bilgileri, "Son 24 Saatte Deneme Limiti Dolan" iş sayısı ve **Şimdi Çalıştır** (`IntegrationPages.tsx` › `SyncPolicyEditorModal`).
+  **Açık Kuyruk İşi** ve **En Eski Açık İş** bağlantının Bekliyor, Çalışıyor, Yeniden Denenecek ve Engellendi işlerinden çıkar; yerini aynı
+  ürünün daha yeni işine bıraktığı için Engellendi kalmış iş sayılmaz (`ConnectionSyncPolicies.cs` › `SyncPoliciesAsync`; kodlar
+  `JobLeaseService.cs` › `SupersededStopCodes`).
   Yayın Kontrolü'nde Kontrol Sıklığı ve Tekrar Payı yoktur: her gece kendi saatinde bir kez çalışır. Tümünü Aç / Kapat'ta kaydedilemeyen akış
   olursa ekran her birini adı ve nedeniyle söyler; dış yazma kapalıyken açılamayan akış Tümünü Aç'ta atlanır; açılıp kapatılacak akışı olmayan grupta düğme yoktur.
   Pencere bağlantıya özgü sabit **başlangıç payını** (jitter) da yazar ("Yük dağılsın diye bu bağlantının çalışma anı sabit

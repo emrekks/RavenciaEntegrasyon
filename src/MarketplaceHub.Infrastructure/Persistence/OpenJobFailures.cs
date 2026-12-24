@@ -74,8 +74,7 @@ public static class OpenJobFailures
         "INVOICE_CREATION_DISABLED", "HEPSIBURADA_EXCHANGE_INVOICE_DELIVERY_DISABLED"
     ];
 
-    public static readonly string[] ReplacedCodes =
-        ["PRICE_INVENTORY_SUPERSEDED", "PRODUCT_UPDATE_SUPERSEDED", "PRODUCT_ARCHIVE_SUPERSEDED", "PRODUCT_APPROVAL_SUPERSEDED"];
+    public static readonly string[] ReplacedCodes = [.. JobLeaseService.SupersededStopCodes];
 
     public static IQueryable<IntegrationJob> Query(AppDbContext db, Guid tenantId, IReadOnlyCollection<JobStatus>? statuses = null, bool includeAcknowledged = false) =>
         Open(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId), statuses, includeAcknowledged);
