@@ -113,7 +113,7 @@ export function SaleReturnCallout({ scope, note }: { scope: SaleReturnScope; not
 /** The list's refresh failed: the rows are the last ones read. Its own row below the header, which phones hide. */
 export function InvoiceListStale({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
   return <div className="rr invoice-list-stale" role="status">
-    <span>Liste yenilenemedi, son okunan paketler gösteriliyor.</span>
+    <span>Liste yenilenemedi.</span>
     <button type="button" className="rr-btn" disabled={busy} onClick={onRetry}>Tekrar Dene</button>
   </div>
 }
