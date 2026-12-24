@@ -265,7 +265,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                         db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = ReturnIngestionService.ReturnLineQuantityIssueKey(claim.ConnectionId, claim.ExternalClaimId, lines[0].ExternalLineId), Code = "RETURN_LINE_QUANTITY_UNKNOWN", Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
                         break;
                     // V8a-3: a missing line's notice closed only for its age says nothing new; retention keeps that row, and only that one.
-                    case "unstored-line-notice-open": case "unstored-line-notice-closed-for-age": case "unstored-line-notice-closed-by-its-read":
+                    case "unstored-line-notice-open":
+                    case "unstored-line-notice-closed-for-age":
+                    case "unstored-line-notice-closed-by-its-read":
                         var kind = shape.EndsWith("age", StringComparison.Ordinal) ? OperationalIssueKinds.ResolvedStale : shape.EndsWith("read", StringComparison.Ordinal) ? OperationalIssueKinds.ResolvedAuto : null;
                         var seenAt = fixture.Now.AddDays(-70);
                         db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = ReturnIngestionService.ReturnLineUnlinkedIssueKey(claim.ConnectionId, claim.ExternalClaimId, "not-stored"), Code = ReturnIngestionService.ReturnLineUnlinkedCode, Summary = "x", Status = kind is null ? IssueStatus.Open : IssueStatus.Resolved, ResolutionKind = kind, ResolvedAt = kind is null ? null : seenAt, FirstSeenAt = seenAt, LastSeenAt = seenAt, OccurrenceCount = 1 });
