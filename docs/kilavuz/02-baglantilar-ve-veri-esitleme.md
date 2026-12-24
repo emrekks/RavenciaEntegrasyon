@@ -161,6 +161,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   Tümü / Dikkat / Bekleyen / Kapalı, grup başına "Tümünü Aç/Kapat" (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Akışın adına
   tıklayınca sıklık penceresi açılır: **Otomatik Çalışma**, **Kontrol Sıklığı**, **Tekrar Payı**, **Seyrekleşme /
   Seyrek Sıklık**, imleç bilgileri, "Son 24 Saatte Deneme Limiti Dolan" iş sayısı ve **Şimdi Çalıştır** (`IntegrationPages.tsx` › `SyncPolicyEditorModal`).
+  "Açık Kuyruk İşi" ve "En Eski Açık İş" bekleyen, çalışan ve yeniden denenecek işleri sayar; engellenip durmuş iş kuyrukta değildir
+  (`ConnectionSyncPolicies.cs` › `openJobStatuses`).
   Pencere bağlantıya özgü sabit **başlangıç payını** (jitter) da yazar ("Yük dağılsın diye bu bağlantının çalışma anı sabit
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**
