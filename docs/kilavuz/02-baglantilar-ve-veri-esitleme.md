@@ -101,6 +101,12 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
   `write_products`, `write_inventory`; 60 günden eskisi için `read_all_orders`), para birimi, depolar
   (`IntegrationPages.tsx` › `connectionTestHelp`).
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`TrendyolAndConnectionPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
+  E-Faturam bağlantısı da aynı kuralla yeniden test edilir (`ScheduledJobProducer.cs` › `RetestFailedOperationalConnectionsAsync`,
+  `RetestTransientDraftsAsync`): test oturum açar, sonra var olmayan bir faturanın durumunu okur (`TrendyolEFaturamHttpClient.cs` ›
+  `TestConnectionAsync`); hiçbir şey yazmaz, fatura kesilmez ya da gönderilmez. Kendiliğinden yapılan test kullanımdaki
+  E-Faturam bağlantısını devre dışı bırakmaz, yalnız hatayı yazar (`InvoicingJobProcessor.cs` › `TestConnection`). Taslak bağlantı için
+  sıraya giren test, sırası geldiğinde bağlantı artık taslak değilse (ör. elle test edilip Aktif olduysa) test yapmadan biter; pazaryerlerinde de
+  E-Faturam'da da böyledir (`MarketplaceJobProcessor.cs` › `ProcessAsync`, `InvoicingJobProcessor.cs` › `StillNeedsOwnTest`).
 
 **Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi bir iş olarak
 (`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) açar ve işi baştan kendisine kiralı yazar (`JobLeaseService.cs` › `AddLeased`), o anda
@@ -125,7 +131,7 @@ artık **İşlem Takibi**'nde görünmesidir (Bağlantı Testi). Kurallar:
   İşlem Takibi'nde görünür. İşin yükü boştur (`{}`), anahtar, parola ya da token hiçbir iş satırına, olaya ya da denetim kaydına girmez. Sunucu kayıt sırasında ölürse işlenmemiş anahtarlar işlemle birlikte
   gider; kira dolunca Worker işi alıp **kayıtlı** (eski) anahtarlarla testi bir kez daha çalıştırır (okuma, zararsız).
   - **Anahtar maskeleme:** pazaryerinin ret cevabı kendisine gönderilen anahtarı alıntılayabilir. İşin ve deneme kaydının hata metninde (kuyruktaki kopya) formda yazılan ve kayıtlı anahtarların değerleri (4 karakterden kısa olanlar hariç)
-    `***` ile değişir; kullanıcıya dönen cevap metni eskisi gibi pazaryerinin yazdığıdır (`InlineRunSecrets.cs`, `InlineJobRunner.cs` › `RunAsync`). Aynı maskeleme Bağlantıyı Test Et ve İşleme Al'ın işleri için de geçerlidir (kayıtlı anahtarlarla).
+    `***` ile değişir; kullanıcıya dönen cevap metni eskisi gibi pazaryerinin yazdığıdır (`InlineRunSecrets.cs`, `InlineJobRunner.cs` › `RunAsync`). Aynı isteğin tekrarı için 24 saat saklanan cevap da maskelidir (Fatura Kes'in hata taşıyan sonuçları dahil); kayıtlı kimlik okunamazsa cevabın metni saklanmaz, yalnız durum kodu kalır (`JobErrorMask.cs` › `MaskedAnswerAsync`). Aynı maskeleme Bağlantıyı Test Et ve İşleme Al'ın işleri için de geçerlidir (kayıtlı anahtarlarla).
     **Worker'ın kendi koştuğu işler de maskelenir** (zamanlanmış okumalar, otomatik yeniden testler, gönderimler): bir işin her tamamlanışı tek bir yoldan geçer (`JobLeaseService.cs` › `MaskedAsync`, `JobErrorMask.cs` › `MaskedAsync`)
     ve hata metni, iş satırına, deneme kaydına ve onlardan türeyen uyarılara yazılmadan önce bağlantının kayıtlı anahtarlarından arındırılır. Kayıtlı kimlik yalnız hata metni ve bağlantı varsa okunur (sağlıklı bir kuyruk bu yüzden bedelsizdir);
     çözülmüş anahtar önbelleğe alınmaz, yalnız o çağrı boyunca yaşar. Bağlantısı olmayan iş ya da kayıtlı kimliği hiç olmayan bağlantı için maskelenecek bir şey yoktur, metin olduğu gibi yazılır.
@@ -233,7 +239,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
   N11/Pazarama/PttAVM fiyat-stok gönderim paneli (**Değişen Tüm Ürünleri Gönder**; bağlantı etkin ve dış yazma ana anahtarı açık değilken,
-  N11'de ayrıca fiyat ya da stok gönderimi kapalıyken düğme kapalıdır ve nedenini yazar), Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
+  N11'de ayrıca fiyat ya da stok gönderimi kapalıyken düğme kapalıdır ve nedenini yazar), Pazarama satış durumu paneli (yalnız Sahip ve Yönetici; 3.4), Hepsiburada SIT fiyat-stok, **Test
   Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı; Hepsiburada'da ikisi de yalnız yazma anahtarları açıkken gider) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 
 **Akış grupları** (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`):
@@ -250,7 +256,10 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 
 Yazma izinleri (`PRICE_WRITE`, `STOCK_WRITE`, `SHIPMENT_WRITE`, `RETURN_WRITE`, `MANUAL_WRITE`) bu tabloda görünmez;
 Pazaryerine Yazma sekmesindedir. Birini açmak ya da kapatmak denetim kaydına kimin, ne zaman yaptığıyla yazılır
-(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`).
+(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`). Bağlantının kendi değişiklikleri de aynı kayda
+yazılır (`ConnectionAuditTrail.cs`): API bilgilerinin değişmesi (`CONNECTION_CREDENTIAL_CHANGED`; anahtarın değeri yazılmaz,
+reddedilip kaydedilmeyen anahtar satır bırakmaz), dış yazma ana anahtarı, fatura oluşturma, ad ve N11 ayarları eski ve yeni
+değeriyle (`CONNECTION_SETTINGS_CHANGED`), etkinleştirme ve pasife alma (`CONNECTION_ACTIVATED`, `CONNECTION_DEACTIVATED`).
 
 ## 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._
@@ -434,6 +443,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
    beklenen fiyat-stok işi iptal edilmez: sonucu okunur, reddedilen satırlar bildirilir (`SentPriceStockJobs.cs` › `AwaitsAnswer`).
    PttAVM'nin yanıtı ürünün bütün olarak yeniden gönderilmesini gerektiriyorsa bu gönderim kuyruğa girmez; bildirim, gönderim açılınca
    **Stok ve Fiyatı Yeniden Gönder** ile gönderilmesini söyler (`PttAvmWholeResend.cs` › `PttAvmWholeResend`).
+   Ad, fatura ya da N11 ayarını kaydetmek bu anahtara dokunmaz, sunucu genel yazma bayrağı kapalıyken de
+   (`MarketplaceConnectionService.cs` › `UpdateAsync`).
 3. İşin türüne göre izin: otomatik fiyat/stok için **Fiyat Gönderimleri ve Stok Gönderimleri** birlikte
    (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
@@ -742,7 +753,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
 | Ürünler | Yalnız bu bağlantıdan içe aktarılıp başka bağlantıda kullanılmayanlar; ortak ya da panelde oluşturulan ürün kalır, yalnız bağı gider | Bağlantının ürünleri; başka bağlantıda da bağı olan ürün kalır (`OperationalDataMaintenanceService.cs` › `DeleteProductsAsync`) |
 | Kimlik bilgileri, akış ayarları, fatura/konum/stok ayarları, kargo eşleşmeleri, webhook aboneliği | **Korunur** | Silinir; bağlantı listeden kalkar |
 | Stok | Siparişlerin düşürdüğü stok geri eklenmez; yeniden çekilen sipariş ikinci kez düşürmez | Silinen siparişlerin stoğu geri eklenmez |
-| Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa not gösterilir (2.6); başka yazma yok |
+| Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa ya da yarım kalmış bir webhook açma isteği varsa not gösterilir (2.6); başka yazma yok |
 | Açık sorunlar | Bağlantıya/siparişe/faturaya ait açık sorunlar "Çözüldü" yapılır; bekleyen webhook kapatma/açma kayıtları (saatlik bakımın iş listesi) kalır (`OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | — |
 
 - Tam Sıfırlama sonrası: "Otomatik eşitleme açıksa kayıtlar yeniden çekilir" (`ConnectionFullResetPanel.tsx` › `fullResetFinishedFeedback`). Eski

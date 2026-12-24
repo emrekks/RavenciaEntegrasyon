@@ -115,7 +115,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "DELETE /api/v1/connections/{connectionId:guid}/promotion-offers/{kind} Operations",
         "POST   /api/v1/connections/{connectionId:guid}/reference-sync-jobs Operations",
         "POST   /api/v1/connections/{connectionId:guid}/return-sync-jobs Operations",
-        "POST   /api/v1/connections/{connectionId:guid}/sale-status-jobs Operations",
+        "POST   /api/v1/connections/{connectionId:guid}/sale-status-jobs Elevated",
         "POST   /api/v1/connections/{connectionId:guid}/stage-test-order-jobs Elevated",
         "GET    /api/v1/connections/{id:guid} SignedIn",
         "PATCH  /api/v1/connections/{id:guid} Operations",

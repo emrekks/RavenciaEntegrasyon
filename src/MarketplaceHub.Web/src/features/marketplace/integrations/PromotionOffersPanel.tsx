@@ -150,7 +150,8 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Dosya silinemedi.' })
   })
   const choose = (file: File | undefined) => {
-    if (!file) return
+    // One file at a time: a second one dropped meanwhile would go up beside it.
+    if (!file || upload.isPending) return
     if (!file.name.toLowerCase().endsWith('.xlsx')) { setMessage({ kind: 'error', text: 'Yalnız Trendyol’dan indirilen .xlsx dosyası yüklenebilir.' }); return }
     setMessage(null)
     upload.mutate(file)

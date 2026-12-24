@@ -522,6 +522,24 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         finally { await DeleteAsync(watched.TenantId); await DeleteAsync(background.TenantId); }
     }
 
+    // The tab was closed while the server went on issuing: nobody saw the refusal, so the bell tells.
+    [PostgreSqlFact]
+    public async Task ACreationRefusalAfterTheTabIsClosedIsAnnounced()
+    {
+        var seed = await SeedAsync("IPN-G", InvoiceStatus.Submitting, reference: null);
+        try
+        {
+            using var tab = new CancellationTokenSource();
+            using (InvoiceProblemNoticeScope.UserWatching(tab.Token))
+            {
+                await tab.CancelAsync();
+                await UpdateAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.Rejected; invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; });
+            }
+            Assert.Equal("Fatura Oluşturulamadı", Assert.Single(await NoticesAsync(seed.TenantId)).Title);
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
     // The save that plans the last automatic attempt is not its outcome; the save that stores that attempt's failure is.
     [PostgreSqlFact]
     public async Task TheAttemptsStoppedNoticeComesWithTheLastAttemptsFailureNotItsPlanning()

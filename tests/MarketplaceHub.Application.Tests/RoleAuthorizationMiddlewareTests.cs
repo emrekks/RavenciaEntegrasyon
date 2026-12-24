@@ -237,6 +237,24 @@ public sealed class RoleAuthorizationMiddlewareTests
         if (!reachable) Assert.Equal(StatusCodes.Status403Forbidden, status);
     }
 
+    // Opening and closing for sale on one marketplace: the same roles from the products page and from the Pazarama connection's page.
+    [Theory]
+    [InlineData("OWNER", true)]
+    [InlineData("ADMINISTRATOR", true)]
+    [InlineData("OPERATIONS", false)]
+    [InlineData("ACCOUNTING", false)]
+    [InlineData("READONLY", false)]
+    public async Task SaleStatusChanges_AreTheOwnersAndAdministratorsFromBothPages(string role, bool reachable)
+    {
+        foreach (var path in new[] { "products/sale-status", "products/sale-status/preview", "connections/11111111-1111-1111-1111-111111111111/sale-status-jobs", "connections/11111111-1111-1111-1111-111111111111//sale-status-jobs/" })
+        {
+            var (called, status) = await Invoke(role, "POST", "/api/v1/" + path);
+
+            Assert.Equal(reachable, called);
+            if (!reachable) Assert.Equal(StatusCodes.Status403Forbidden, status);
+        }
+    }
+
     [Fact]
     public async Task AdministratorRole_ReachesCredentialRoute()
     {

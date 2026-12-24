@@ -34,7 +34,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     // The request a stage works on: its HTTP context, the request's database context and its tenant.
     private sealed record HeldRequest(HttpContext Context, AppDbContext Db, TenantContext Tenant);
 
-    public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContextAccessor tenants, TimeProvider timeProvider, TokenHasher hasher)
+    public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContextAccessor tenants, TimeProvider timeProvider, TokenHasher hasher, JobErrorMask errorMask)
     {
         var isMutation = HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPut(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method);
         var isApiMutation = isMutation && context.Request.Path.StartsWithSegments("/api/v1") && !context.Request.Path.StartsWithSegments("/api/v1/auth");
@@ -81,7 +81,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
 
         var reserved = await ReserveAsync(held, request, now);
         if (reserved.Stops) return;
-        await RunAndCaptureAsync(held, timeProvider, reserved.Value, request.SecretResponse);
+        await RunAndCaptureAsync(held, timeProvider, reserved.Value, request.SecretResponse, errorMask, requestBytes);
     }
 
     // Reads the body once (a body over the limit is refused) and works out the route, digest and key the request is held under.
@@ -267,9 +267,10 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     }
 
     // Runs the endpoint into a buffer, settles the record from its answer and hands the answer on.
-    private async Task RunAndCaptureAsync(HeldRequest held, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse)
+    private async Task RunAndCaptureAsync(HeldRequest held, TimeProvider timeProvider, ApiIdempotencyRecord record, bool secretResponse,
+        JobErrorMask errorMask, MemoryStream requestBytes)
     {
-        var (context, db, _) = held;
+        var (context, db, tenant) = held;
         var originalResponseBody = context.Response.Body;
         await using var responseBuffer = new MemoryStream();
         context.Response.Body = responseBuffer;
@@ -279,7 +280,6 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             responseBuffer.Position = 0;
             if (context.Response.StatusCode < 500)
             {
-                Reattach(db, record);
                 record.State = "COMPLETED";
                 // The IN_PROGRESS lease ends here; the answer is replayed for the full window from now on.
                 record.ExpiresAt = timeProvider.GetUtcNow().Add(ReplayWindow);
@@ -290,12 +290,18 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                     responseBuffer.Position = 0;
                     using var reader = new StreamReader(responseBuffer, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
                     body = await reader.ReadToEndAsync(context.RequestAborted);
+                    // A marketplace's refusal can quote the keys it was sent; the kept copy never holds one (72-2).
+                    if (IdempotentAnswerSecrets.MayQuote(context.Response.StatusCode, body))
+                    {
+                        var (connectionId, typed) = IdempotentAnswerSecrets.Of(record.RouteTemplate, requestBytes.ToArray());
+                        body = await errorMask.MaskedAnswerAsync(db, tenant.TenantId, connectionId, typed, body, CancellationToken.None);
+                    }
                 }
                 IdempotentResponse.Capture(record, context.Response, body);
                 // A refused request (4xx) may have changed tracked entities before it refused; only the idempotency
                 // record is saved, so a "nothing was saved" answer stays true.
                 if (context.Response.StatusCode >= 400) DetachAllBut(db, record);
-                await db.SaveChangesAsync(CancellationToken.None);
+                await ApiIdempotencyRecordSave.SaveAsync(db, record);
             }
             else
             {
@@ -319,13 +325,6 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             await MarkUnknownAsync(db, record, timeProvider.GetUtcNow());
             throw;
         }
-    }
-
-    // An endpoint that cleared the change tracker (the invoice confirmation does, between its invoices) let go of the record too: its answer
-    // would be saved nowhere and the key would stay "in progress".
-    private static void Reattach(DbContext db, ApiIdempotencyRecord record)
-    {
-        if (db.Entry(record).State == EntityState.Detached) db.Attach(record);
     }
 
     private static void DetachAllBut(DbContext db, ApiIdempotencyRecord record)
@@ -354,7 +353,6 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         // throwing. Persist only the idempotency state so this recovery marker
         // cannot accidentally commit unrelated work from the failed request.
         DetachAllBut(db, record);
-        Reattach(db, record);
 
         record.State = "UNKNOWN";
         record.ResponseStatus = null;
@@ -365,13 +363,17 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         record.ExpiresAt = now.AddDays(7);
         try
         {
-            await db.SaveChangesAsync(CancellationToken.None);
+            await ApiIdempotencyRecordSave.SaveAsync(db, record);
         }
         catch (DbUpdateException)
         {
             // Preserve the endpoint's original response/exception. The row
             // remains IN_PROGRESS when this durable recovery marker itself
             // cannot be written and will be retried by the expiry sweep.
+        }
+        catch (System.Data.Common.DbException)
+        {
+            // As above: the row written by its id (ApiIdempotencyRecordSave) fails with the database's own exception.
         }
     }
 }

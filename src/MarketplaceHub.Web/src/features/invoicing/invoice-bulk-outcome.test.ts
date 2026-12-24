@@ -67,6 +67,18 @@ describe('reading the invoice and job states', () => {
     expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', false).state).toBe('failed')
   })
 
+  // L102-1: a state of E-Faturam the panel does not know says neither "kesildi" nor "kesilemedi".
+  it('reads an unrecognised E-Faturam state as unknown, with or without a provider reference', () => {
+    for (const issued of [true, false]) expect(invoiceReadState('MANUAL_REVIEW', 'Tanınmadı.', issued, 'REMOTE_STATUS_MAPPING_REQUIRED')).toEqual({ state: 'unknown', reason: 'Tanınmadı.' })
+  })
+
+  it('counts an unrecognised one apart from the cut and the refused ones', () => {
+    const unknown = [{ label: '#3', reason: 'Tanınmadı.' }]
+    expect(bulkInvoiceNotice(2, 1, [], 0, [], unknown)).toEqual({ title: 'Toplu Faturada Sonucu Bilinmeyen Var', text: '1 kesildi; 1 sonucu bilinmiyor — #3: Tanınmadı.', kind: 'info' })
+    expect(bulkInvoiceNotice(2, 0, [{ label: '#1' }], 0, [], unknown)).toMatchObject({ text: '1 kesilemedi — #1; 1 sonucu bilinmiyor — #3: Tanınmadı.', kind: 'error' })
+    expect(bulkInvoiceNotice(3, 1, [], 1, [], unknown).text).toBe('3 siparişin faturası: 1 kesildi, 1 sonucu bilinmiyor, 1 devam ediyor; sonuç gelince burada güncellenecek.')
+  })
+
   it('counts an undelivered invoice as cut, apart from the ones that could not be cut', () => {
     expect(bulkInvoiceNotice(3, 1, [{ label: '#1', reason: 'E-Faturam isteği reddetti.' }], 0, [{ label: '#2', reason: 'Pazaryeri faturayı reddetti.' }])).toEqual({
       title: 'Toplu Fatura Kısmen Kesildi', text: '2 kesildi, 1 kesilemedi — #1: E-Faturam isteği reddetti.; 1 kesildi ama pazaryerine iletilemedi — #2: Pazaryeri faturayı reddetti.', kind: 'error'
