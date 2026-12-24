@@ -35,13 +35,13 @@ export function bulkPublishChunks(productIds: readonly string[], records: readon
   return chunks
 }
 
-// How many selected records have no KDV Oranı on their product card and no marketplace offer to take one from: the
-// server refuses them (VAT_RATE_REQUIRED) unless the store has a default VAT. A record the list does not hold is not
+// How many selected records have no KDV Oranı on their product model: the server refuses them (VAT_RATE_REQUIRED), whatever
+// their marketplace offers hold. A record the list does not hold is not
 // counted; its card is unknown here.
 export function bulkPublishMissingVat(records: ReadonlyArray<Pick<Product, 'variants' | 'vatRate'> | null> | null) {
   let missing = 0
   for (const record of records ?? []) {
-    if (record && record.vatRate == null && record.variants.length && record.variants.every(variant => !variant.offerId)) missing++
+    if (record && record.vatRate == null && record.variants.length) missing++
   }
   return missing
 }

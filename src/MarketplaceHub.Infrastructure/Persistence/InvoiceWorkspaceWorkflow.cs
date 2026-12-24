@@ -227,7 +227,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         }
         // An invoice already issued or past redrafting is not shown as a draft: its recipient and figures are the ones it froze, not
         // the order recalculated now (review, 18 Dec 2026), so the draft blocks stay empty for it.
-        var issued = existing is not null && !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference);
+        var issued = !TakesNewApproval(existing);
         var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null) : PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
@@ -281,8 +281,13 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
     // The E-Arşiv internet sale info a new invoice carries when the option is on (TrendyolEFaturamCanonicalPayload.Create:
     // paymentInfo, paid on the order date); null when it is off, the invoice is not an e-Archive or one is already on the order.
+    // No invoice yet, or a draft that never reached the provider: this approval decides what it carries (InvoiceWorkspaceConfirmedIssue), the
+    // internet sale choice too, so it is checked and shown like a new one.
+    private static bool TakesNewApproval([System.Diagnostics.CodeAnalysis.NotNullWhen(false)] Invoice? existing) =>
+        existing is null || InvoiceDeliveryPolicies.TakesNewApproval(existing.Status, existing.LastErrorCode, existing.ExternalReference);
+
     private static InvoiceWorkspacePreviewInternetSale? PreviewInternetSale(Invoice? existing, bool includeInternetSalesInfo, string invoiceType, PlatformConnection marketplace, Order order) =>
-        existing is null && includeInternetSalesInfo && invoiceType == EInvoiceRecipientPolicy.EArchiveType
+        TakesNewApproval(existing) && includeInternetSalesInfo && invoiceType == EInvoiceRecipientPolicy.EArchiveType
             && TrendyolEFaturamCanonicalPayload.InternetSalePayment(marketplace.PlatformCode, order.CustomerSnapshotJson, order.OrderedAt, out _) is { } payment
             ? new(payment.PurchaseUrl, payment.PaymentAgentName, payment.PaymentMeans, payment.PaymentDate)
             : null;
@@ -422,7 +427,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     {
         // A new invoice, or an unsent one that may be drafted again, takes the type the taxpayer lookup gives (cached
         // here; the issuing request asks again). A type that changed redrafts an unsent invoice (UnsentDraftDriftAsync).
-        var recipient = existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)
+        var recipient = TakesNewApproval(existing)
             ? await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,
                 new AdapterContext(tenantId, provider.Id, "invoice-preview", $"invoice-preview:{order.Id:N}", timeProvider.GetUtcNow().AddMinutes(1)),
                 marketplace.PlatformCode, order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, fresh: false, cancellationToken)
@@ -476,7 +481,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     internal static string? InternetSalesInfoBlockedReason(Invoice? existing, string invoiceType, string? deliveryBlockedReason, PlatformConnection marketplace, Order order)
     {
         string? internetSalesInfoBlockedReason = null;
-        if (existing is null && invoiceType == "EARSIVFATURA")
+        if (TakesNewApproval(existing) && invoiceType == "EARSIVFATURA")
         {
             if (deliveryBlockedReason is not null)
                 internetSalesInfoBlockedReason = "Taşıyıcı henüz belli değil (PttAVM'de takip numarası, Shopify'da gönderim gelmeden bulunamaz); internet satış bilgisi gönderimden sonra eklenebilir.";
@@ -505,7 +510,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             .OrderByDescending(item => item.CreatedAt)
             .Select(item => new { item.Id, item.DocumentType, item.DocumentUrl, item.InvoiceNumber, item.IssuedAt })
             .FirstOrDefaultAsync(cancellationToken);
-        var creationSwitchOff = (existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference))
+        var creationSwitchOff = TakesNewApproval(existing)
             && !MarketplaceInvoiceCreationPolicy.IsEnabled(marketplace.PlatformCode, marketplace.SettingsJson); // a resend is a submission too (the switch, §4.4)
         var canCreate = !remoteInvoicePresent && !manuallyUploaded && !legacyInvoiceConflict && manualDocument is null && deliveryBlockedReason is null
             && !creationSwitchOff && InvoiceDeliveryEnvironmentPolicy.IsCompatible(provider.Environment, marketplace.Environment);
@@ -522,12 +527,12 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             canCreate = false;
             blockedReason = issueRefusal.Message;
         }
-        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && unreadableLine)
+        else if (TakesNewApproval(existing) && unreadableLine)
         {
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.OrderLineUnreadableFor(marketplace.PlatformCode).Message;
         }
-        else if ((existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference)) && !vatRateKnown)
+        else if (TakesNewApproval(existing) && !vatRateKnown)
         {
             canCreate = false;
             blockedReason = InvoiceIssuePolicy.LineVatRateUnknownFor(marketplace.PlatformCode).Message;
@@ -607,8 +612,8 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
                     item.MarketplaceInvoiceStatus,
                     item.MarketplaceInvoiceNumber,
                     item.MarketplaceInvoiceUrl,
-                    item.MarketplaceInvoiceSourceUpdatedAt,
-                    item.MarketplaceInvoiceObservedAt
+                    // Not when the panel last looked (MarketplaceInvoiceObservedAt): a check that found the same changes nothing the owner approved.
+                    item.MarketplaceInvoiceSourceUpdatedAt
                 }),
             Marketplace = new { marketplace.PlatformCode, marketplace.Environment, marketplace.SettingsJson },
             Provider = new { provider.PlatformCode, provider.Environment },
@@ -641,7 +646,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     {
         _ when InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode) => "DELIVERY_ONLY",
         InvoiceStatus.Completed => "NONE",
-        _ when InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference) => "SUBMIT_RETRY",
+        _ when InvoiceDeliveryPolicies.TakesNewApproval(status, lastErrorCode, externalReference) => "SUBMIT_RETRY",
         InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.Submitted or InvoiceStatus.MarketplacePending => "WAIT",
         _ => "REVIEW"
     };

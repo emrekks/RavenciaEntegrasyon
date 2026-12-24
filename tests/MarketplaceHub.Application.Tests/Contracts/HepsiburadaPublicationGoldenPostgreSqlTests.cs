@@ -308,7 +308,7 @@ public sealed class HepsiburadaPublicationGoldenPostgreSqlTests(PostgreSqlTenant
         await Build("price inactive", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.Status, "INACTIVE")));
         await Build("no MAIN stock row", () => db.InventoryItems.Where(x => x.VariantId == blackLarge.Id).ExecuteDeleteAsync());
         await Build("price in another currency", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.Currency, "EUR")));
-        await Build("vat rate with a fraction", () => db.ChannelOffers.Where(x => x.Id == firstOffer.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.VatRate, 10.5m)));
+        await Build("vat rate with a fraction", () => db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(m => m.VatRate, 10.5m)));
         await Build("stock under the safety stock", () => db.InventoryItems.Where(x => x.VariantId == blackLarge.Id).ExecuteUpdateAsync(x => x.SetProperty(i => i.Available, 1m).SetProperty(i => i.OnHand, 1m)));
         await Build("title override with the brand in front", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.TitleOverride, " RAVENCİA Özel Bluz ")));
         await Build("title too long", () => db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.TitleOverride, new string('a', 195))));

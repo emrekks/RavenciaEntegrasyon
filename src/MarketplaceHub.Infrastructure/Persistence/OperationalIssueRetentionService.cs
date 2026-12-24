@@ -116,7 +116,9 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         // index); a key that does not parse keeps nothing, as before.
         var expired = db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync")
             .Where(issue => issue.Status == IssueStatus.Resolved && issue.LastSeenAt < cutoff && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode
-                && (issue.ResolvedAt ?? issue.LastSeenAt) < cutoff);
+                && (issue.ResolvedAt ?? issue.LastSeenAt) < cutoff
+                // Closed for its age, a return line the panel could not read is still unread: the invoice check goes by this row (InvoiceSaleMeasure).
+                && !(issue.ResolutionKind == OperationalIssueKinds.ResolvedStale && ReturnIngestionService.UnreadReturnLineCodes.Contains(issue.Code)));
         var marked = (await expired
                 .Where(issue => issue.TenantId != null && issue.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix) && issue.Summary.Contains(OfferIssueNoProblem.MarkStart))
                 .Select(issue => new { issue.Id, TenantId = issue.TenantId!.Value, issue.DedupeKey })

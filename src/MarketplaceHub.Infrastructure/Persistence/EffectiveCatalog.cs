@@ -167,6 +167,12 @@ public static class EffectiveCatalog
         return result;
     }
 
+    // The model VAT rate of the given variants (null: the model holds none), for the profit estimates.
+    public static async Task<Dictionary<Guid, decimal?>> VatRatesOfVariantsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
+        await (from variant in db.ProductVariants.AsNoTracking()
+               join card in Products(db) on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
+               where variant.TenantId == tenantId && variantIds.Contains(variant.Id)
+               select new { variant.Id, card.VatRate }).ToDictionaryAsync(x => x.Id, x => x.VatRate, cancellationToken);
 
     // The effective desi of the given variants (their model's, else their own), for a writer that holds tracked rows.
     public static async Task<Dictionary<Guid, decimal?>> DesiOfAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> variantIds, CancellationToken cancellationToken)

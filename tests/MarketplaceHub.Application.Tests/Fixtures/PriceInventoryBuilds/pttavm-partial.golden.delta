@@ -93,7 +93,7 @@
 +        "SELECT catalog.marketplace_product_links",
 +        "SELECT catalog.marketplace_product_links catalog.product_variants",
 +        "SELECT catalog.products catalog.product_models",
-+        "SELECT catalog.products"
++        "SELECT catalog.products catalog.product_models"
 +      ],
 +      "ClockReads": 1
 +    },
@@ -581,8 +581,8 @@
 +          "TitleOverride": null,
 +          "TrendyolWebColorValueId": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },

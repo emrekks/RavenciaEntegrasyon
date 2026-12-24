@@ -26,6 +26,7 @@ public sealed class DropPushApnsCredentialsPostgreSqlTests(PostgreSqlTenantIsola
         }
         try
         {
+            await MigrationWayBack.FillUnknownOfferVatAsync(fixture);
             await MigrateAsync(Previous);
             Assert.Equal("KeyId varchar 10,ProtectedPrivateKey varchar 4096,TeamId varchar 10,TenantId uuid 0,UpdatedAt timestamptz 0", await ColumnsAsync());
             await using (var db = fixture.CreateContext())
@@ -42,6 +43,34 @@ public sealed class DropPushApnsCredentialsPostgreSqlTests(PostgreSqlTenantIsola
         }
         finally
         {
+            await MigrateAsync(null);
+        }
+    }
+
+    // The step above it, MakeChannelOfferVatNullable: an offer of unknown VAT stops the way back, and nothing is changed.
+    [PostgreSqlFact]
+    public async Task AnOfferOfUnknownVatStopsTheWayBack()
+    {
+        var seeded = await Contracts.ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+        var offerId = Guid.Empty;
+        await MigrationWayBack.FillUnknownOfferVatAsync(fixture);
+        await using (var db = fixture.CreateContext())
+        {
+            offerId = await db.ChannelOffers.Where(x => x.TenantId == seeded.Tenant.Id).Select(x => x.Id).FirstAsync();
+            await db.ChannelOffers.Where(x => x.Id == offerId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        }
+        try
+        {
+            var stopped = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => MigrateAsync("20261222163240_DropPushApnsCredentials"));
+            Assert.Contains("holds 1 offer(s)", stopped.MessageText, StringComparison.Ordinal);
+            Assert.Contains("RUNBOOK-GERI-ALMA.md", stopped.Hint, StringComparison.Ordinal);
+            await using var db = fixture.CreateContext();
+            Assert.Null(await db.ChannelOffers.Where(x => x.Id == offerId).Select(x => x.VatRate).SingleAsync());
+        }
+        finally
+        {
+            await using var db = fixture.CreateContext();
+            await db.ChannelOffers.Where(x => x.Id == offerId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 10m));
             await MigrateAsync(null);
         }
     }

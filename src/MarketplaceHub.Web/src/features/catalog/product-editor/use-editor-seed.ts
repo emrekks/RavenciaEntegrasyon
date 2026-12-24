@@ -145,7 +145,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
       salePrice: priceFieldText(initialSalePrice),
       costPrice: priceFieldText(primary?.costPrice),
       currency: primary?.currency ?? 'TRY',
-      ...editorVat(product, primary),
+      ...editorVat(product),
       initialStock: trNumberInput(primary?.onHand ?? 0),
       safetyStock: trNumberInput(primary?.safetyStock ?? 0),
       mediaUrls: savedMediaUrls.join('\n'),

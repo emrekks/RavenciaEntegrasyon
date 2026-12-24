@@ -19,7 +19,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // A narrow pick: its fields without the category, attributes, price and stock the whole package needs.
         var create = sections.HepsiburadaNarrow is { } narrow
             ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildNarrowAsync(tenantId, productId, connectionId, narrow, cancellationToken)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, gaps: gaps);
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, gaps: gaps, vatRequired: sections.Hepsiburada);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         // The package goes only with every required attribute; the dispatch time (an upload of its own) needs none of them.
         ProductUpdateHeld? held = null;

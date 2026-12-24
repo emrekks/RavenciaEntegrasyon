@@ -36,8 +36,18 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
                 LastSeenAt = now,
                 OccurrenceCount = 1
             });
-            else { issue.LastSeenAt = now; issue.OccurrenceCount++; }
+            else
+            {
+                if (issue.Status == IssueStatus.Resolved) IssueRecorder.Reopen(issue, now);
+                issue.LastSeenAt = now;
+                issue.OccurrenceCount++;
+            }
         }
+        // Issued, cancelled or given more time since: the warning goes with its reason, not a month later.
+        var dueKeys = due.Select(invoiceId => $"invoice-due:{invoiceId:N}").ToArray();
+        foreach (var settled in await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == "INVOICE_DUE_REVIEW" && x.Status != IssueStatus.Resolved
+                     && x.DedupeKey.StartsWith("invoice-due:") && !dueKeys.Contains(x.DedupeKey)).ToListAsync(cancellationToken))
+            IssueRecorder.Close(settled, now);
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
         await QueueLinksDueAgain(tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
