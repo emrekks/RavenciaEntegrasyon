@@ -432,7 +432,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 
 - (canlı, 2 Ara 2026) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri açık; ana anahtar açık.
 - Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
-  Zamanlanmış Stok ve Fiyat Kontrolü bu fiyatları göndermez, sahibin onayını bekler. Ana anahtar kapatılınca otomatik gönderim de kapanır
+  Açılışta pazaryerinin onayladığı fiyat kaydı silinir (`AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`), bu yüzden zamanlanmış
+  Stok ve Fiyat Kontrolü açılıştan sonra hiç gitmemiş fiyatı, kapalıyken değişmiş olsun olmasın, ilk kez gidecek fiyat sayar: kendiliğinden göndermez,
+  onayı bekler (stok yalnız gider; PttAVM'de ürün dışarıda kalır). Fiyat bir kez gidince olağan kural ve fiyat koruması işler
+  (`FullStockReconcileRuns.cs` › `ScheduledPriceHolds`). Ana anahtar kapatılınca otomatik gönderim de kapanır
   (Shopify hariç); ana anahtarı açmak onu açmaz.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts` › `automaticWritesBaselineWarning`;
   `PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`).
