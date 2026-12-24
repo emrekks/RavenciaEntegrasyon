@@ -1,10 +1,21 @@
 import { isValidElement, type ReactElement } from 'react'
-import { describe, expect, it } from 'vitest'
-import { unknownCount, withRememberedCounts } from './tab-counts'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render } from '../test/render'
+import { scopedStorageKey } from './storage-scope'
+import { unknownCount, useRememberedTabCounts, withRememberedCounts } from './tab-counts'
+
+afterEach(cleanup)
 
 const stored = { ALL: '1.204', WAITING: 7 }
 
 describe('remembered tab counts', () => {
+  it.each(['null', '5', '"x"'])('opens the tabs when the stored record is broken (%s, 38-1)', broken => {
+    localStorage.setItem(scopedStorageKey('rv-tab-counts:broken'), broken)
+    const Tabs = () => createElement('p', null, useRememberedTabCounts('broken', [{ value: 'ALL', count: undefined }]).length)
+    expect(render(createElement(Tabs)).host.textContent).toBe('1')
+  })
+
   it('shows a remembered count only while the fresh one loads, dimmed and titled as being updated', () => {
     const [all] = withRememberedCounts([{ value: 'ALL', count: undefined }], stored)
     expect(isValidElement(all.count)).toBe(true)
