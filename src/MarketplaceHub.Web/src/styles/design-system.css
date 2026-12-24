@@ -1106,8 +1106,6 @@
 
   /* Orders stay as one continuous desktop surface. Returns keep their own scroll
      because they carry an additional status column. */
-  .mapping-local-manager > summary > .ui-icon { width: 18px; height: 18px; flex: 0 0 18px; color: var(--rv-color-primary); }
-  .mapping-local-manager > summary > .ui-icon:last-child { color: var(--rv-color-muted); transition: transform .16s ease; }
   .mapping-saved-card > header { flex-direction: column; align-items: stretch; }
   .mapping-advanced-modal { width: min(1040px, 100%); }
   .mapping-advanced-modal-body { padding-top: var(--rv-space-5); scrollbar-gutter: stable; }
@@ -1488,9 +1486,6 @@
 .app-shell.stitch-shell.sidebar-collapsed > aside :is(nav a, .settings-nav > a, .settings-nav > .logout-link) .nav-icon { margin-inline: auto; }
 .appearance-color-theme-label { display: inline-flex; height: 36px; min-height: 36px; align-items: center; }
 .mapping-category-builder { padding: var(--rv-space-4); }
-.mapping-category-builder .mapping-local-manager > summary { width: max-content; min-height: 36px; padding: 0 var(--rv-space-2); color: var(--rv-color-primary); background: transparent; border-color: transparent; }
-.mapping-category-builder .mapping-local-manager > summary small { display: none; }
-.mapping-category-builder .mapping-local-manager > summary:hover { color: var(--rv-color-ink); background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 7%, transparent)); border-color: var(--rv-color-border-strong); }
 .brand-library-create > label { display: grid; gap: var(--rv-space-2); }
 .brand-mapping-pair-grid { align-items: stretch; }
 .brand-mapping-pair-grid > .mapping-link-rail { align-self: stretch; }
@@ -1582,7 +1577,7 @@
   h1 { font-weight: 600; }
   h2, h3, h4, strong, b { font-weight: 600; }
   th { font-weight: 500; }
-  .tag, .badge, .jobs-reference-status, .mapping-local-manager > summary, .mapping-table-status, .rv-topbar-theme, .rv-auth-system-status, .rv-auth-login-top, .rv-auth-login-header p, .rv-auth-choice button, .integration-detail-write-status { font-weight: 500; }
+  .tag, .badge, .jobs-reference-status, .mapping-table-status, .rv-topbar-theme, .rv-auth-system-status, .rv-auth-login-top, .rv-auth-login-header p, .rv-auth-choice button, .integration-detail-write-status { font-weight: 500; }
   .invoice-reference-head,
   .variant-table-head { font-weight: 500; }
   .mapping-side-head > span,
@@ -1710,8 +1705,6 @@ button,
 
 /* Workspace refinement: preserve horizontal controls and give long forms a clear action hierarchy. */
 .mapping-reference-heading-actions > span { display: inline-flex; min-height: 28px; align-items: center; padding: 0 10px; color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border: 1px solid color-mix(in srgb, var(--rv-color-primary) 38%, var(--rv-color-border)); border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.mapping-category-builder .mapping-local-manager { display: none; }
-.mapping-category-builder .mapping-local-manager { grid-column: 1 / -1; grid-row: 1; }
 .mapping-category-builder .mapping-reference-local > label { grid-column: 1; grid-row: 2; }
 .mapping-category-builder .mapping-reference-target { grid-column: 2; grid-row: 2; }
 .mapping-category-platform-tabs > button { min-height: 34px; }
@@ -1748,7 +1741,6 @@ button,
   .mapping-reference-connection-select { flex-basis: 100%; white-space: normal; }
   .mapping-reference-connection-select select { width: 100%; max-width: none; }
   .mapping-reference-refresh-row > button { width: 100%; justify-content: center; }
-  .mapping-category-builder .mapping-local-manager,
   .mapping-category-builder .mapping-reference-local > label,
   .mapping-category-builder .mapping-reference-target { grid-column: auto; grid-row: auto; }
   .mapping-category-builder .mapping-reference-local > label { display: grid; }
