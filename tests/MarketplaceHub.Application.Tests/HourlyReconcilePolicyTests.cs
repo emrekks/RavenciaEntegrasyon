@@ -56,6 +56,25 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(Local(5, 12, 15).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_2_HOURS", 0, 1, null, Local(5, 13, 0), 15));
     }
 
+    // L31-6: the day's deep run of an hourly schedule keeps the daily two hours of grace although the next hour's slot has come: a
+    // worker down at that hour still starts it, once, before the hourly slot. A schedule saved then starts neither of them.
+    [Fact]
+    public void Hourly_TheDeepRunMissedForAnHour_StillStartsWithinTheDailyGrace()
+    {
+        var (deep, hourly) = (Local(5, 2, 10).ToUniversalTime(), Local(5, 3, 10).ToUniversalTime());
+        Assert.Equal(deep, FullStockReconcilePolicy.DueSlot("HOURLY", 2, 1, Local(5, 1, 10), Local(5, 3, 20), 10));
+        Assert.Null(FullStockReconcileCycles.ForSlot("HOURLY", 2, deep));
+        Assert.Equal(hourly, FullStockReconcilePolicy.DueSlot("HOURLY", 2, 1, deep, Local(5, 3, 20), 10));
+        Assert.Null(FullStockReconcilePolicy.DueSlot("HOURLY", 2, 1, hourly, Local(5, 3, 20), 10));
+        Assert.Equal(deep, FullStockReconcilePolicy.DueSlot("HOURLY", 2, 1, Local(5, 1, 10), Local(5, 4, 9), 10));
+        Assert.Equal(Local(5, 4, 10).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("HOURLY", 2, 1, Local(5, 1, 10), Local(5, 4, 11), 10));
+
+        Assert.Equal(hourly, FullStockReconcilePolicy.NewestPassedSlot("HOURLY", 2, 1, Local(5, 3, 20), 10));
+        Assert.Equal(deep, FullStockReconcilePolicy.NewestPassedSlot("HOURLY", 2, 1, Local(5, 3, 50), 10));
+        Assert.Null(FullStockReconcilePolicy.NewestPassedSlot("HOURLY", 2, 1, Local(5, 5, 50), 10));
+        Assert.Equal(deep, FullStockReconcilePolicy.NewestPassedSlot(FullStockReconcilePolicy.Daily, 2, 1, Local(5, 3, 20), 10));
+    }
+
     // A DAILY or WEEKLY slot is always the deep run (its behaviour is unchanged).
     [Fact]
     public void DailyAndWeekly_AreAlwaysTheDeepRun()

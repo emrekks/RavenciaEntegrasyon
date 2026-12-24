@@ -564,7 +564,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
   (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
-  da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; PttAVM'de stoğu
+  da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; derin kontrol
+  saatinde başlayamazsa (worker kapalıysa) iki saat içinde yine başlar (`FullStockReconcileContracts.cs` › `DueSlot`). PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
   hattından gönderir, ayrı kanıt okuması yapmaz. Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
