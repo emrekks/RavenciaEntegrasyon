@@ -763,7 +763,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 **İçe aktarma** (.xlsx ya da .csv, en çok 10 MiB, 20.000 satır):
 
-- **Panele Aktarılacak Alanlar** (kolon profilleri); varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
+- **Panele Aktarılacak Alanlar**; varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
   **Açıklama**, **Marka**, Barkod, Model Kodu), Fiyat ve Vergi (Panel Fiyatı, KDV Oranı), Stok ve Lojistik (Stok — ana depoya
   `MANUAL_ADJUSTMENT` "Excel"; Desi), Maliyet, Mağaza Fiyatları.
 - **Rol** (SEC-003, 6 Ara 2026): Stok, Mağaza Fiyatları, Panel Fiyatı ve Marka pazaryerine ulaşan alanlardır; bunları içeren
@@ -814,7 +814,6 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
   Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;
   dosya Özel Fiyat'ı açmaz (`PanelPriceOfferPolicy.cs` › `InForce`).
-- Kolon profilleri bir **işleyiş ayarıdır**, hiçbir sıfırlamada silinmez (10).
 
 ## 3.13 Yayınlama ve güncelleme
 
