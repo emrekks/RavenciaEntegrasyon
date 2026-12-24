@@ -123,7 +123,9 @@ internal static partial class HepsiburadaJsonMapper
                 var succeeded = normalizedProductStatus is "SUCCESS" or "ACCEPTED" or "APPROVED" or "APPROVAL_PENDING" or "WAITING_APPROVAL" or "IN_REVIEW" or "PRODUCT_CREATED"
                     or "WAITING" or "INCELENECEK" or "GOREV_ACILMIS" or "KATALOG_SURECINDE" or "MATCHED" or "ESLESEN" or "PRE_MATCHED" or "MATCHED_WITH_STAGED" or "ON_KATALOG_ESLESEN" or "CREATED" or "SATISA_HAZIR" or "SALE_READY";
                 var rejected = normalizedProductStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED" or "FAILED" or "INVALID";
-                if (!succeeded && !rejected) throw new JsonException("Hepsiburada ürün durum satırında tanınmayan ürün durumu var.");
+                // A status the panel does not know is no answer for that line (asked again, then the approval check follows it);
+                // the file's other lines keep theirs.
+                if (!succeeded && !rejected) { lines.Add(new(merchantSku.Trim(), false, Text(item, "hbSku", "HBSku"), null, true, normalizedProductStatus)); continue; }
                 var errorCode = succeeded ? null : ProductImportErrorCode(item);
                 lines.Add(new(merchantSku.Trim(), succeeded, Text(item, "hbSku", "HBSku"), errorCode, false, normalizedProductStatus, ApprovedFields: ApprovedUpdateFields(item)));
             }
