@@ -12,7 +12,10 @@ const server = vi.hoisted(() => ({
   calls: [] as string[],
   jobs: [] as Array<Record<string, unknown>>,
   // A mark's answer waits for this, so the test sees the screen before the server answers.
-  hold: null as Promise<void> | null
+  hold: null as Promise<void> | null,
+  // The list's and the counts' answers wait for this.
+  holdReads: null as Promise<void> | null,
+  failLookup: false
 }))
 
 function job(id: string, status: string, minutes: number, acknowledgedAt: string | null = null) {
@@ -48,6 +51,8 @@ vi.mock('../../shared/api', () => {
       for (const item of server.jobs) if (failed.has(item.status as string) && !item.acknowledgedAt) { item.acknowledgedAt = '2026-12-21T01:00:00Z'; item.acknowledgedBy = 'Ravencia Admin'; marked++ }
       return { marked, more: false }
     }
+    if (server.failLookup && path.includes('lookup=')) throw new Error('offline')
+    if (path.startsWith('/jobs/counts') || path.startsWith('/jobs/page?')) await server.holdReads
     if (path.startsWith('/jobs/counts')) {
       const counts = new Map<string, { status: string; jobType: string; count: number; acknowledged: boolean }>()
       for (const item of server.jobs) {
@@ -93,6 +98,8 @@ async function open(entry = '/jobs') {
 beforeEach(() => {
   server.calls.length = 0
   server.hold = null
+  server.holdReads = null
+  server.failLookup = false
   server.jobs = [job('blocked', 'BLOCKED', 5), job('seen', 'BLOCKED', 10, '2026-12-21T00:30:00Z'), job('ok', 'SUCCEEDED', 15)]
   container = document.createElement('div')
   document.body.append(container)
@@ -103,6 +110,27 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+})
+
+describe('İşlem Takibi › İşler, an empty list', () => {
+  it('takes the status chip and Görülenleri Gizle off with the empty list\'s Temizle', async () => {
+    server.jobs = [job('seen', 'BLOCKED', 10, '2026-12-21T00:30:00Z')]
+    await open('/jobs?gorulen=gizle')
+    expect(rows()).toHaveLength(0)
+    expect(container.querySelector('.jobs-reference-empty')!.textContent).toContain('İşlem Bulunamadı')
+    await act(async () => { container.querySelector<HTMLButtonElement>('.jobs-reference-empty .rv-empty-state-clear')!.click() })
+    await settle()
+    expect(rowOf('seen')).toBeDefined()
+
+    server.jobs = [job('ok', 'SUCCEEDED', 15)]
+    await act(async () => { container.querySelector<HTMLElement>('.jobs-reference-status-summary [aria-pressed]:nth-child(4)')!.click() })
+    await settle()
+    expect(rowOf('ok')).toBeUndefined()
+    await act(async () => { container.querySelector<HTMLButtonElement>('.jobs-reference-empty .rv-empty-state-clear')!.click() })
+    await settle()
+    expect(rowOf('ok')).toBeDefined()
+    expect(container.querySelector('.jobs-reference-status-summary [aria-pressed="true"]')).toBeNull()
+  })
 })
 
 describe('İşlem Takibi › Görüldü', () => {
