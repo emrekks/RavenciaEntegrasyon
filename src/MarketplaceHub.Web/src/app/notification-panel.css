@@ -168,7 +168,7 @@
   .rv-notification-filters { margin-inline: 8px; }
   .rv-notification-filters > button { gap: 4px; padding: 0 4px; font-size: 12.5px; }
   .rv-notification-filters > button > b { min-width: 18px; padding: 0 3px; }
-  .rv-notification-go, .rv-notification-more, .rv-notification-mark-read { height: 44px; }
+  .rv-notification-go, .rv-notification-more, .rv-notification-mark-read, .rv-notification-item-chips > button { height: 44px; }
   .rv-notification-mark-read { width: 44px; opacity: 1; }
   /* The footer stays one line: the action link takes the room that is left and cuts its text with an ellipsis only when
      there is none; "Ayrıntı" and the 44 px mark-read control keep their size and the control stays at the right end. */
