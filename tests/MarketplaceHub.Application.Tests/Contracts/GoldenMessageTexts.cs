@@ -28,6 +28,7 @@ internal static class GoldenMessageTexts
         ["EXTERNAL_EFFECT_AMBIGUOUS#6"] = "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi.",
         ["EXTERNAL_EFFECT_NOT_APPLIED"] = "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.",
         ["EXTERNAL_EFFECT_UNRESOLVED"] = "Önceki paket aksiyonunun sonucu doğrulanamadan kapatıldı; tekrar gönderilmedi. Pazaryeri panelinden kontrol edin.",
+        ["EXTERNAL_EFFECT_UNRESOLVED#2"] = "Pazaryerine gönderilen işlemin sonucu tekrarlanan doğrulamada kesinleşmedi; pazaryeri panelinden kontrol edin.",
         ["EXTERNAL_WRITES_DISABLED"] = "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.",
         ["EXTERNAL_WRITES_DISABLED#2"] = "Dış yazma kapalı olduğu için test siparişi oluşturulmadı.",
         ["EXTERNAL_WRITES_DISABLED#3"] = "Dış yazma kapalı olduğu için etiket yazma testi çalıştırılmadı.",

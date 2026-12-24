@@ -23,7 +23,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
     public static TheoryData<string> Scenarios => new()
     {
         "payload-invalid", "already-completed", "owner-open",
-        "picking-applied", "picking-not-applied", "picking-unclear",
+        "picking-applied", "picking-not-applied", "picking-unclear", "picking-unresolved",
         "cargo-change-applied", "create-package-applied", "create-package-not-applied",
         "return-approve-applied", "return-reject-not-applied", "return-reject-claim-in-transit", "return-unclear"
     };
@@ -102,6 +102,8 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
             CompletedAt = scenario == "already-completed" ? Start.AddMinutes(-5) : null,
             Outcome = scenario == "already-completed" ? "APPLIED" : null
         };
+        // Four unclear reads over 30 minutes of verification already happened; the next one closes the record.
+        if (scenario == "picking-unresolved") (effect.UnclearChecks, effect.VerificationSeconds, effect.LastCheckedAt) = (4, 30 * 60, Start.AddMinutes(-1));
         run.Known[effect.Id] = "effect";
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
@@ -134,6 +136,7 @@ public sealed class EffectReconcileGoldenPostgreSqlTests(PostgreSqlTenantIsolati
                 port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(Order("Created"));
                 break;
             case "picking-unclear":
+            case "picking-unresolved":
                 port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Remote5xx, "REMOTE_5XX", 503));
                 break;
             case "cargo-change-applied":

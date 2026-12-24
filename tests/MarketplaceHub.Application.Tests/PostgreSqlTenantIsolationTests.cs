@@ -8271,7 +8271,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                     processorDb, null!, null!, null!, null!, null!, null!, null!, new UnreadableReturnTestPort(), null!, null!,
                     new ConfigurationBuilder().Build(), TimeProvider.System);
                 var result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ExternalEffectReconcile, $$"""{"effectId":"{{effect.Id}}"}""", "unresolved-return-effect", CancellationToken.None);
-                Assert.True(result.Succeeded, result.ErrorSummary);
+                Assert.Equal((JobCompletionKind.ManualReview, "EXTERNAL_EFFECT_UNRESOLVED"), (result.Kind, result.ErrorCode));
             }
 
             await using var verificationDb = fixture.CreateContext();
@@ -8286,6 +8286,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             {
                 await cleanupDb.ExternalEffectRecords.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
                 await cleanupDb.ReturnDecisions.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+                await cleanupDb.PanelNotifications.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
             }
             await DeleteReturnLifecycleTestTenantAsync(tenant.Id);
         }

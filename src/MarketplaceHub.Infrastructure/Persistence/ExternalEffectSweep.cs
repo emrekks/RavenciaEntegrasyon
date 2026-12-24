@@ -126,6 +126,7 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
             .ToArray();
         if (dueIds.Length == 0) return changed;
         var open = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").Where(x => dueIds.Contains(x.Id)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
+        var unresolved = new List<ExternalEffectRecord>();
         foreach (var effect in open)
         {
             if (effect.ConnectionId is not null && effect.Action is not null)
@@ -145,22 +146,30 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
                 }
                 else if (decision.Close)
                 {
-                    await CloseUnresolvedAsync(effect, now, $"{effect.EffectType} işleminin sonucu {MaximumVerificationJobs} doğrulama denemesinde kesinleşmedi ve kapatıldı; pazaryeri panelinden kontrol edin.", cancellationToken);
+                    if (await CloseUnresolvedAsync(effect, now,
+                            $"{effect.EffectType} işleminin sonucu {MaximumVerificationJobs} doğrulama denemesinde kesinleşmedi ve kapatıldı; pazaryeri panelinden kontrol edin.",
+                            cancellationToken)) unresolved.Add(effect);
                     changed++;
                 }
                 else if (decision.Wait)
                 {
-                    await CloseUnresolvedAsync(effect, now, $"{effect.EffectType} işleminin sonucu bağlantı uzun süre pasif kaldığı için doğrulanamadı ve kapatıldı; pazaryeri panelinden kontrol edin.", cancellationToken);
+                    if (await CloseUnresolvedAsync(effect, now,
+                            $"{effect.EffectType} işleminin sonucu bağlantı uzun süre pasif kaldığı için doğrulanamadı ve kapatıldı; pazaryeri panelinden kontrol edin.",
+                            cancellationToken)) unresolved.Add(effect);
                     changed++;
                 }
             }
             else if (now - effect.CreatedAt >= ExternalEffectReconcilePolicy.LegacyCloseAfter)
             {
-                await CloseUnresolvedAsync(effect, now, $"{effect.EffectType} işleminin sonucu kesinleşmeden kaldı ve kapatıldı; pazaryeri panelinden kontrol edin.", cancellationToken);
+                if (await CloseUnresolvedAsync(effect, now,
+                        $"{effect.EffectType} işleminin sonucu kesinleşmeden kaldı ve kapatıldı; pazaryeri panelinden kontrol edin.",
+                        cancellationToken)) unresolved.Add(effect);
                 changed++;
             }
         }
         if (changed > 0) await db.SaveChangesAsync(cancellationToken);
+        // No check is left to say it: the bell tells each action closed without an outcome.
+        foreach (var effect in unresolved) await ExternalEffectUnresolvedNotice.RaiseAsync(db, effect, now, cancellationToken);
         return changed;
     }
 
@@ -174,7 +183,8 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
         return true;
     }
 
-    private async Task CloseUnresolvedAsync(ExternalEffectRecord effect, DateTimeOffset now, string summary, CancellationToken cancellationToken)
+    // True when the record closed without an outcome, false when its decision was confirmed meanwhile.
+    private async Task<bool> CloseUnresolvedAsync(ExternalEffectRecord effect, DateTimeOffset now, string summary, CancellationToken cancellationToken)
     {
         // A return action's decision must not stay "in progress" forever: it fails with the code the next claim
         // read can still upgrade to success, as when the verification job closes the record.
@@ -189,7 +199,7 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
             {
                 effect.CompletedAt = now;
                 effect.Outcome = ExternalEffectReconcilePolicy.AppliedOutcome;
-                return;
+                return false;
             }
             if (decision is not null && !ExternalEffectJudgement.IsSettled(decision))
             { decision.Status = "FAILED"; decision.ErrorCode = ReturnPendingStockPolicy.UnresolvedCode; decision.CompletedAt = now; }
@@ -213,12 +223,13 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
                 OccurrenceCount = 1,
                 Subject = ExternalEffectIssues.Subject(effect)
             });
-            return;
+            return true;
         }
         issue.Code = "EXTERNAL_EFFECT_UNRESOLVED";
         issue.Summary = summary;
         issue.Status = IssueStatus.Open;
         issue.LastSeenAt = now;
         issue.OccurrenceCount++;
+        return true;
     }
 }

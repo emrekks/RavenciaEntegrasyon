@@ -60,7 +60,8 @@ internal sealed class ExternalEffectReconcileService(
             return JobExecutionResult.Blocked("EFFECT_RECONCILE_PAYLOAD_INVALID", "Doğrulanacak işlem kaydı belirtilmemiş.");
         }
         var effect = await db.ExternalEffectRecords.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == effectId, cancellationToken);
-        if (effect is null || effect.CompletedAt is not null) return JobExecutionResult.Success();
+        if (effect is null) return JobExecutionResult.Success();
+        if (effect.CompletedAt is not null) return await ExternalEffectUnresolvedNotice.AgainAsync(db, effect, timeProvider.GetUtcNow(), cancellationToken);
         // The job that wrote the record was queued again or leased after this check was queued: a read now could come
         // before its request goes out. It settles the record itself; the check reads after it.
         if (await ExternalEffectSweep.OwnerJobOpenAsync(db, effect, cancellationToken))
@@ -116,10 +117,11 @@ internal sealed class ExternalEffectReconcileService(
                 // The decision must not stay "in progress" forever: it fails
                 // with a code the next claim read can still upgrade to success.
                 if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
-                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode,
-                    "Pazaryerine gönderilen işlemin sonucu tekrarlanan doğrulamada kesinleşmedi; pazaryeri panelinden kontrol edin.", cancellationToken);
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode, ExternalEffectUnresolvedNotice.Summary, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.Success();
+                // Nobody knows whether the action took effect: the check waits for review and the bell tells the owner.
+                await ExternalEffectUnresolvedNotice.RaiseAsync(db, effect, now, cancellationToken);
+                return ExternalEffectUnresolvedNotice.Review();
             default:
                 // The read count and verification time are kept for the next read.
                 await db.SaveChangesAsync(cancellationToken);
