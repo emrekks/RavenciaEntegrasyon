@@ -247,7 +247,7 @@ describe('saving from the variant stock window', () => {
     const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
     const css = fs.readFileSync('src/features/catalog/products-sade.css', 'utf8')
     expect(css).toMatch(/\.rr-vtab \.rr-vt-in \{[^}]*position: absolute;/)
-    expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w \{ min-width: 52px; \}/)
+    expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w \{ width: 52px;/)
   })
 
   it('while a save runs nothing is edited and nothing closes the window, and no question is put', async () => {

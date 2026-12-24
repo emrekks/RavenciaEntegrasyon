@@ -237,7 +237,8 @@
   .rr-vt-n.rr-draft { border-color: var(--rv-color-accent, #7c5cff); background-color: color-mix(in srgb, var(--rv-color-accent, #7c5cff) 10%, transparent); }
   .rr-vt-n.rr-bad { border-color: var(--rr-bad); }
   /* A number's column is wide enough for the box from the start (four digits), and the box takes no room of its own. */
-  .rr-vt-n, .rr-vt-w { min-width: 52px; }
+  /* A width, not a min-width: the list table's unlayered `td > * { min-width: 0 }` reaches these cells too. */
+  .rr-vt-n, .rr-vt-w { width: 52px; margin-inline: auto; }
   .rr-vt-edit { position: relative; display: block; }
   .rr-vt-edit > .rr-vt-w { visibility: hidden; }
   /* It reaches over the cell's own side padding, so four digits fit inside the field's padding. */
