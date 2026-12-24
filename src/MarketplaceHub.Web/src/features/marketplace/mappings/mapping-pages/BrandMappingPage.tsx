@@ -6,7 +6,8 @@ import { ApiRequestError, hubApi, loadAllPages } from '../../../../shared/api'
 import { ErrorBox, TitleHint, UiIcon, useConfirmDialog } from '../../../../shared/components'
 import { RrModal } from '../../../../shared/ui/rr-components'
 import { isStaleMappingError, mappingSaveErrorMessage, refreshLocalBrands, refreshMappingConflicts } from '../mapping-refresh'
-import { brandMappingImportMessage, importBrandMappingItems, type BrandImportFailure } from '../brand-mapping-import'
+import { brandMappingImportSummary, importBrandMappingItems, type BrandImportFailure } from '../brand-mapping-import'
+import { backupFitsPlatform, mappingImportStep } from '../mapping-bundle-import'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { MessageToast } from '../../../../shared/components/NoticeToast'
 import { saveText } from '../../../../shared/save-file'
@@ -29,7 +30,7 @@ import { notPersonalField } from '../../../../shared/not-personal-field'
 
 type LocalBrand = ApiAnswer<'getCatalogBrands'>['items'][number]
 
-type BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE'; version: 1; exportedAt: string; brands: LocalBrand[]; mappings: CatalogMapping[] }
+type BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE'; version: 1; exportedAt: string; platformCode?: string; brands: LocalBrand[]; mappings: CatalogMapping[] }
 
 const autoQueuedBrandSyncs = new Set<string>()
 
@@ -175,7 +176,7 @@ export function BrandMappingPage() {
     if (!savedConnectionId) { setNotice(`Aktarım için önce ${savedBrandPlatformLabel} bağlantısı seçin.`, 'error'); return }
     setBrandTransferBusy(true)
     try {
-      const bundle: BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), brands: activeLocalBrands, mappings: savedBrandMappings }
+      const bundle: BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), platformCode: savedBrandPlatformCode, brands: activeLocalBrands, mappings: savedBrandMappings }
       await saveText(JSON.stringify(bundle, null, 2), 'ravencia-marka-eslestirme-yedegi.json', 'application/json;charset=utf-8')
       setNotice(`${bundle.brands.length} marka ve ${bundle.mappings.length} marka eşleştirmesi dışa aktarıldı.`, 'success')
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setBrandTransferBusy(false) }
@@ -186,12 +187,14 @@ export function BrandMappingPage() {
     if (brandTransferSelection.mappings && !savedReferences.data) { setNotice(`Marka eşlemelerini aktarmak için güncel ${savedBrandPlatformLabel} marka listesini eşitleyin.`, 'error'); return }
     setBrandTransferBusy(true)
     try {
+      const source = { platformCode: brandTransferBundle.platformCode, mappings: brandTransferBundle.mappings, connections: connections.data?.items ?? [] }
+      if (brandTransferSelection.mappings && !await backupFitsPlatform({ ...source, target: savedBrandPlatformCode, confirm })) return
       const allLocalBrands = localBrands.data?.items ?? []
       const brandIdMap = new Map<string, string>()
       let created = 0
       // A brand or a mapping refused on the way no longer stops the rest (WEB-SAYFALAR-7): each is counted and named.
       const brandFailures: BrandImportFailure[] = []
-      let result: Awaited<ReturnType<typeof importBrandMappingItems>> = { mapped: 0, skipped: 0, failures: [] }
+      let result: Awaited<ReturnType<typeof importBrandMappingItems>> = { mapped: 0, skipped: 0, unchanged: 0, conflicts: [], failures: [] }
       for (const source of brandTransferBundle.brands) {
         const normalizedName = source.name.trim().toLocaleLowerCase('tr-TR')
         const existing = allLocalBrands.find(item => item.id === source.id || item.name.trim().toLocaleLowerCase('tr-TR') === normalizedName)
@@ -215,16 +218,20 @@ export function BrandMappingPage() {
         // The backup names no brand: each one is sent with the name the current list gives it just now.
         const currentNames = new Map((await lookupBrandReferences(savedConnectionId, brandTransferBundle.mappings.map(item => item.externalId))).map(brand => [brand.externalId, brand.name]))
         const brandNames = new Map(brandTransferBundle.brands.map(brand => [brand.id, brand.name.trim()]))
+        const snapshotId = savedReferences.data!.snapshotId
+        const held = new Map((await hubApi<CatalogMapping[]>(`/mappings/brands?connectionId=${encodeURIComponent(savedConnectionId)}`)).map(item => [item.localId, item]))
         result = await importBrandMappingItems(brandTransferBundle.mappings, {
           target: item => { const targetLocalId = brandIdMap.get(item.localId) ?? allLocalBrands.find(brand => brand.id === item.localId)?.id; return targetLocalId && currentNames.has(item.externalId) ? targetLocalId : null },
+          step: (item, targetLocalId) => mappingImportStep(held.get(targetLocalId), item.externalId, snapshotId),
           nameOf: item => brandNames.get(item.localId) ?? item.externalId,
-          send: (item, targetLocalId) => hubApi<CatalogMapping>(`/mappings/brands/${targetLocalId}`, { method: 'PUT', body: JSON.stringify({ connectionId: savedConnectionId, snapshotId: savedReferences.data?.snapshotId, externalId: item.externalId, externalName: currentNames.get(item.externalId), status: 'VERIFIED' }) })
+          send: (item, targetLocalId, ifMatch) => hubApi<CatalogMapping>(`/mappings/brands/${targetLocalId}`, { method: 'PUT', headers: ifMatch ? { 'If-Match': ifMatch } : {},
+            body: JSON.stringify({ connectionId: savedConnectionId, snapshotId, externalId: item.externalId, externalName: currentNames.get(item.externalId), status: 'VERIFIED' }) })
         })
       }
-      const message = brandMappingImportMessage({ created, brandFailures, ...result })
-      // A clean import closes the window; one with refusals keeps it open beside its message.
-      if (!brandFailures.length && !result.failures.length) { setBrandTransferOpen(false); setBrandTransferBundle(null) }
-      setNotice(message, brandFailures.length || result.failures.length ? (result.mapped || created ? 'warning' : 'error') : 'success')
+      const summary = brandMappingImportSummary({ created, brandFailures, ...result })
+      // A clean import closes the window; one with refusals or skipped mappings keeps it open beside its message.
+      if (summary.kind === 'success') { setBrandTransferOpen(false); setBrandTransferBundle(null) }
+      setNotice(summary.message, summary.kind)
     } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı uygulanamadı.', 'error') } finally {
       // What was written before a stop is on the server: the lists are read again whatever happened.
       await Promise.all([refreshLocalBrands(client), client.invalidateQueries({ queryKey: queryKeys.brandMapping() }), client.invalidateQueries({ queryKey: queryKeys.brandMappings(savedConnectionId) })]).catch(() => undefined)
@@ -239,7 +246,7 @@ export function BrandMappingPage() {
       const parsed = JSON.parse(text) as Partial<BrandMappingTransferBundle>
       if (parsed.format !== 'RAVENCIA_BRAND_MAPPING_BUNDLE' || parsed.version !== 1 || !Array.isArray(parsed.brands) || !Array.isArray(parsed.mappings)) throw new Error('Geçerli bir Ravencia marka eşleştirme yedeği seçin.')
       setBrandTransferSelection({ brands: true, mappings: true })
-      setBrandTransferBundle({ format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: parsed.exportedAt ?? new Date().toISOString(), brands: parsed.brands, mappings: parsed.mappings })
+      setBrandTransferBundle({ format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: parsed.exportedAt ?? new Date().toISOString(), platformCode: parsed.platformCode, brands: parsed.brands, mappings: parsed.mappings })
       setBrandTransferOpen(true)
     }).catch(reason => setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme yedeği okunamadı.', 'error'))
   }
@@ -263,6 +270,6 @@ export function BrandMappingPage() {
     </>}
     <article className="mapping-reference-card mapping-saved-card brand-mapping-saved-card"><header><h2>3. Kayıtlı Marka Eşleştirmeleri</h2>{savedBrandPlatformTabs}<div><span className="mapping-record-count">{savedMappingCount} kayıt</span></div></header><div className="mapping-saved-table is-brand"><table><thead><tr><th scope="col">Panel Markası</th><th scope="col">Platform</th><th scope="col">{savedBrandPlatformLabel} Markası</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead><tbody>{!savedConnectionId ? <tr><td className="mapping-empty-table-cell" colSpan={5}><EmptyState icon="tag" title="Henüz Eşleştirme Yok">Bu platformda kayıtlı marka eşleştirmesi yok.</EmptyState></td></tr> : savedMappingsPending ? <tr className="brand-mapping-skeleton-row" aria-busy="true" aria-label="Kayıtlı marka eşleştirmeleri yükleniyor">{[0, 1, 2, 3, 4].map(cell => <td key={cell}><span className="brand-reference-skeleton is-cell" aria-hidden="true" /></td>)}</tr> : brandMappings.isError ? <tr><td className="mapping-empty-table-cell" colSpan={5}><EmptyState icon="alert" title="Eşleştirmeler Alınamadı">Kayıtlı marka eşleştirmeleri alınamadı.</EmptyState></td></tr> : savedBrandMappings.length ? savedBrandMappings.map(item => <tr key={item.id} className={editingBrandMappingId === item.id ? 'is-editing' : ''}><td>{localBrandById.get(item.localId)?.name ?? item.localId}</td><td><span className="ms-platform">{platformLogoSource(savedBrandPlatformCode) && <img className={platformLogoClass(savedBrandPlatformCode)} src={platformLogoSource(savedBrandPlatformCode)!} alt="" aria-hidden="true" />}{savedBrandPlatformLabel}</span></td><td className="brand-mapping-inline-editor">{editingBrandMappingId === item.id ? <BrandReferenceSelect label="" platformLabel={savedBrandPlatformLabel} connectionId={savedConnectionId} snapshot={savedReferences.data} value={editingExternalId} selectedName={editingExternalName} placeholder={`${savedBrandPlatformLabel} markası ara`} disabled={!savedReferences.data} onChange={(id, brand) => { setEditingExternalId(id); setEditingPickedBrand(brand) }} /> : savedBrandName(item.externalId) ?? (savedNamesLoading ? <span className="brand-reference-skeleton is-name" aria-label="Yükleniyor" /> : item.externalId)}</td><td><span className={`mapping-table-status ${item.status === 'VERIFIED' || item.status === 'ACTIVE' ? 'active' : 'error'}`}><MappingStateGlyph state={item.status === 'VERIFIED' || item.status === 'ACTIVE' ? 'done' : 'partial'} />{mappingStatusLabel(item.status)}</span></td><td><div className="mapping-row-actions">{editingBrandMappingId === item.id ? <><button type="button" className="mapping-icon-button" aria-label="Marka eşleştirmesini kaydet" disabled={!editingExternalId || !savedReferences.data || save.isPending} onClick={() => saveEditedBrandMapping(item)}><UiIcon name="check" /></button><button type="button" className="mapping-icon-button" aria-label="Marka düzenlemeyi iptal et" onClick={() => setEditingBrandMappingId('')}><UiIcon name="close" /></button></> : <><button type="button" className="mapping-icon-button" aria-label="Marka eşleştirmesini düzenle" onClick={() => { setEditingExternalId(item.externalId); setEditingBrandMappingId(item.id); setNotice('', 'info') }}><UiIcon name="edit" /></button><button type="button" className="mapping-icon-button mapping-delete-button" aria-label="Eşleştirmeyi sil" disabled={removeMapping.isPending} onClick={() => void confirm({ title: 'Marka Eşleştirmesi Kaldırılsın mı?', message: 'Bu marka eşleştirmesi kaldırılacak.', confirmLabel: 'Kaldır', destructive: true }).then(accepted => { if (accepted) removeMapping.mutate(item) })}><MappingDeleteIcon /></button></>}</div></td></tr>) : <tr><td className="mapping-empty-table-cell" colSpan={5}><EmptyState icon="tag" title="Henüz Eşleştirme Yok">Henüz kaydedilmiş marka eşleştirmesi bulunmuyor.</EmptyState></td></tr>}</tbody></table></div><footer><span>Toplam {savedMappingCount} eşleştirme</span></footer></article>
     {brandTransferOpen && brandTransferBundle && <RrModal crumb="Marka Yedeği" title="İçe Aktarma Alanlarını Seçin" hint={<>Mevcut kayıtlar silinmez; aynı adlı markalar güncellenir, eksikler eklenir. Güncel {savedBrandPlatformLabel} marka listesinde olmayan eşleştirmeler atlanır.</>} desc={`${brandTransferBundle.brands.length} marka, ${brandTransferBundle.mappings.length} eşleştirme`} size="md" flush locked={brandTransferBusy} modalClass="mapping-transfer-import" onClose={() => { setBrandTransferOpen(false); setBrandTransferBundle(null) }}
-      foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={() => { setBrandTransferOpen(false); setBrandTransferBundle(null) }} disabled={brandTransferBusy}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void importBrandMappings()} disabled={brandTransferBusy}>{brandTransferBusy ? 'İçe Aktarılıyor…' : 'Seçilenleri Güncelle'}</button></>}><div className="mapping-transfer-options"><label><input type="checkbox" checked={brandTransferSelection.brands} onChange={event => setBrandTransferSelection(current => ({ ...current, brands: event.target.checked }))} /><span><strong>Panel Markaları</strong><small>Eksik markaları ekler, pasif markaları yeniden etkinleştirir.</small></span></label><label><input type="checkbox" checked={brandTransferSelection.mappings} onChange={event => setBrandTransferSelection(current => ({ ...current, mappings: event.target.checked }))} /><span><strong>Marka Eşleştirmeleri</strong><small>Mevcut {savedBrandPlatformLabel} marka referanslarıyla eşleştirmeleri günceller.</small></span></label></div></RrModal>}
+      foot={<><span className="rr-note" /><button type="button" className="rr-btn" onClick={() => { setBrandTransferOpen(false); setBrandTransferBundle(null) }} disabled={brandTransferBusy}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void importBrandMappings()} disabled={brandTransferBusy}>{brandTransferBusy ? 'İçe Aktarılıyor…' : 'Seçilenleri Güncelle'}</button></>}><div className="mapping-transfer-options"><label><input type="checkbox" checked={brandTransferSelection.brands} onChange={event => setBrandTransferSelection(current => ({ ...current, brands: event.target.checked }))} /><span><strong>Panel Markaları</strong><small>Eksik markaları ekler, pasif markaları yeniden etkinleştirir.</small></span></label><label><input type="checkbox" checked={brandTransferSelection.mappings} onChange={event => setBrandTransferSelection(current => ({ ...current, mappings: event.target.checked }))} /><span><strong>Marka Eşleştirmeleri</strong><small>Eksik eşleştirmeleri ekler, farklı olanı değiştirmez.</small></span></label></div></RrModal>}
   </section>
 }
