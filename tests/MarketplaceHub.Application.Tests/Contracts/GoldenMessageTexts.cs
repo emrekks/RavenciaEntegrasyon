@@ -171,7 +171,6 @@ internal static class GoldenMessageTexts
         ["DELIVERY_RESULT_UNKNOWN"] = "Belirsiz fatura gönderiminden sonra siparişin güncel fatura durumu bekleniyor; yeni dış istek yapılmadı.",
         ["DELIVERY_RESULT_UNKNOWN#2"] = "Fatura bağlantısı sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı.",
         ["DELIVERY_RESULT_UNKNOWN#3"] = "Pazaryerindeki fatura durumu okunana kadar yeniden denenecek; her denemeden önce sipariş durumu doğrulanır.",
-        ["DELIVERY_RESULT_UNKNOWN#4"] = "Tek seferlik fatura gönderiminin sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı.",
         ["DELIVERY_RESULT_UNKNOWN#5"] = "Değişim için fatura Hepsiburada'ya yeniden gönderilirken sonuç alınamadı; otomatik tekrar gönderilmedi (sipariş x5, fatura DAP2030000000005, paket PKG-x5).",
         ["DELIVERY_RESULT_UNKNOWN#6"] = "Değişim için fatura Hepsiburada'ya yeniden gönderilirken sonuç alınamadı; otomatik tekrar gönderilmedi (sipariş x6, fatura DAP2030000000006, paket PKG-x6).",
         ["DELIVERY_RETRY_PAYLOAD_CHANGED"] = "Bu paket için daha önce başka bir fatura numarası veya paketle teslim kaydı var; fatura bağlantısı gönderilmedi. Pazaryeri panelinde kontrol edip faturadan Tekrar Dene ile gönderebilirsiniz.",
