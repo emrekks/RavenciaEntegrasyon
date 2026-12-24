@@ -424,7 +424,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 1. **Sunucu genel yazma bayrağı** (`FeatureFlags:ExternalWrites`; ekranda yok, kapalıysa kart "Salt-okunur" der,
    `MarketplaceConnectionService.cs` › `WritesEnabled`).
 2. **Dış Yazma Ana Anahtarı** (bağlantı başına). Kapatılınca bağlı otomatik akışlar da kapanır ve bekleyen fiyat-stok
-   işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`).
+   işleri iptal edilir (`MarketplaceConnectionService.cs` › `DisableExternalWriteAutomationAsync`). Ad, fatura ya da N11 ayarını kaydetmek
+   bu anahtara dokunmaz, sunucu genel yazma bayrağı kapalıyken de (`MarketplaceConnectionService.cs` › `UpdateAsync`).
 3. İşin türüne göre izin: otomatik fiyat/stok için **Fiyat Gönderimleri ve Stok Gönderimleri** birlikte
    (`PriceStockSendPolicies.cs` › `AutomaticPriceStockWriteGate`); kargo/etiket için **Kargo ve Etiket İşlemleri**, iade kararı için **İade
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
