@@ -30,7 +30,6 @@ export type UiIconName =
   | 'externalLink'
   | 'filter'
   | 'grid'
-  | 'help'
   | 'image'
   | 'info'
   | 'infoCircle'
@@ -72,12 +71,6 @@ export type UiIconName =
   | 'mappings'
   | 'logout'
   | 'pin'
-  | 'pendingOrders'
-  | 'lateOrders'
-  | 'todayOrders'
-  | 'monthOrders'
-  | 'pendingReturns'
-  | 'invoiceDue'
   | 'invoicePending'
   | 'stock'
   | 'bag'
@@ -92,24 +85,15 @@ export type UiIconName =
   | 'clock'
   | 'users'
   | 'spark'
-  | 'bolt'
   | 'globe'
-  | 'chevrons'
   | 'menu'
   | 'moon'
   | 'sun'
   | 'monitor'
   | 'card'
-  | 'cart'
   | 'shirt'
-  | 'shoe'
-  | 'watch'
-  | 'headphones'
-  | 'coffee'
   | 'play'
-  | 'pause'
   | 'target'
-  | 'warehouse'
   | 'equal'
   | 'promotion'
   | 'cancel'
@@ -118,7 +102,6 @@ export type UiIconName =
   | 'packageCheck'
   | 'packageX'
   | 'packageReturn'
-  | 'fileText'
   | 'fileClock'
   | 'fileCheck'
   | 'calendarClock'
@@ -126,7 +109,6 @@ export type UiIconName =
   | 'shirtX'
   | 'lira'
   | 'wallet'
-  | 'ordersOff'
   | 'send'
   | 'banknote'
   | 'percent'
@@ -239,14 +221,9 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   externalLink: <><path d="M14 5h5v5m0-5-8 8" /><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></>,
   filter: <path d="M4 6h16M7 12h10m-7 6h4" />,
   grid: <><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></>,
-  // "?" and "i" (owner, 9 Nov 2026, variant 11): a half-transparent ring with a solid glyph, no disc and no mask.
-  help: <>
-    <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="2" />
-    <path d="M9.2 9.3a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4.1" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="12" cy="17.4" r="1.6" fill="currentColor" stroke="none" />
-  </>,
   image: <><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9" cy="10" r="1.2" /><path d="m5 17 4.5-4 3 2.5 2.5-2 4 3.5" /></>,
   info: <path d="M12 10.5v5.25M12 7.25h.01" />,
+  // "i" (owner, 9 Nov 2026, variant 11): a half-transparent ring with a solid glyph, no disc and no mask.
   infoCircle: <>
     <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="2" />
     <path d="M12 11.2v6.2" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -296,12 +273,6 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   mappings: <><circle cx="6" cy="6" r="3" /><circle cx="18" cy="18" r="3" /><path d="m8.5 8.5 7 7M18 9V6h-3" /></>,
   logout: <><path d="M9 3.5H5.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2H9M15 16l4-4-4-4M19 12H9" /></>,
   pin: <><path d="M8 3.5h8M9 3.5v5l-3 3v2h12v-2l-3-3v-5M12 13.5v7" /></>,
-  pendingOrders: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01" /></>,
-  lateOrders: g_clock,
-  todayOrders: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h5" /></>,
-  monthOrders: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M8 14h8M8 17h5" /></>,
-  pendingReturns: g_packageReturn,
-  invoiceDue: g_calendarClock,
   invoicePending: g_fileClock,
   stock: g_warehouse,
   bag: g_bag,
@@ -324,24 +295,15 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   clock: g_clock,
   users: g_users,
   spark: <path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z" />,
-  bolt: <path d="m13 2-9 12h7l-1 8 10-13h-8l1-7Z" />,
   globe: g_globe,
-  chevrons: <path d="m8 8 4-4 4 4M8 16l4 4 4-4" />,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   moon: <path d="M20 15a9 9 0 0 1-11-12 9 9 0 1 0 11 12Z" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" /></>,
   monitor: <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4" /></>,
   card: <><rect x="2" y="4" width="20" height="16" rx="3" /><path d="M2 9h20M6 15h4" /></>,
-  cart: <path d="M6.29977 5H21L19 12H7.37671M20 16H8L6 3H3M9 20C9 20.5523 8.55228 21 8 21C7.44772 21 7 20.5523 7 20C7 19.4477 7.44772 19 8 19C8.55228 19 9 19.4477 9 20ZM20 20C20 20.5523 19.5523 21 19 21C18.4477 21 18 20.5523 18 20C18 19.4477 18.4477 19 19 19C19.5523 19 20 19.4477 20 20Z" />,
   shirt: g_shirt,
-  shoe: <><path d="M3 9v9h18v-4l-8-3-3-6-3 4H3ZM3 18v3h18v-3M13 11l-1 3m4-2-1 3" /></>,
-  watch: <><rect x="6" y="6" width="12" height="12" rx="4" /><path d="M9 6V2h6v4M9 18v4h6v-4M12 9v3l2 1" /></>,
-  headphones: <path d="M3 14v-3a9 9 0 0 1 18 0v3M3 12h4v8H3v-8Zm14 0h4v8h-4v-8Z" />,
-  coffee: <><path d="M4 8h12v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8Zm12 1h2a3 3 0 0 1 0 6h-2M7 2v3m5-3v3" /></>,
   play: <path d="m8 4 12 8-12 8V4Z" />,
-  pause: <path d="M8 4v16M16 4v16" />,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
-  warehouse: g_warehouse,
   equal: <><line x1="5" x2="19" y1="9" y2="9" /><line x1="5" x2="19" y1="15" y2="15" /></>,
   // The same lucide-style geometry as the rest: cancelled / blocked, a parcel that is gone, sent, money, rate, credential, pulse, label.
   package: g_package,
@@ -349,7 +311,6 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   packageCheck: g_packageCheck,
   packageX: g_packageX,
   packageReturn: g_packageReturn,
-  fileText: g_fileText,
   fileClock: g_fileClock,
   fileCheck: g_fileCheck,
   calendarClock: g_calendarClock,
@@ -358,13 +319,6 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   lira: g_lira,
   wallet: g_wallet,
   cancel: <><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></>,
-  ordersOff: <>
-    <path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14" />
-    <path d="m7.5 4.27 9 5.15" />
-    <path d="m3.29 7 8.71 5 8.71-5" />
-    <path d="M12 22V12" />
-    <path d="m17 13 5 5m-5 0 5-5" />
-  </>,
   send: <><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></>,
   banknote: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></>,
   percent: g_percent,

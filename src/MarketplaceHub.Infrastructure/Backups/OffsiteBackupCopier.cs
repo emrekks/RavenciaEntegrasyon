@@ -47,7 +47,8 @@ public sealed class OffsiteBackupCopier(
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null,
+            state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         if (context is null || next is null) return (OffsiteBackupRunResult.NotConfigured, null);
         if (next > now) return (OffsiteBackupRunResult.NotDue, null);
         // The midnight copy carries that evening's set: while the 20:30 UTC backup is still being written (or late) the
@@ -82,7 +83,7 @@ public sealed class OffsiteBackupCopier(
         try
         {
             var accessToken = await google.RefreshAccessTokenAsync(context.Client, context.RefreshToken, timeout.Token);
-            var folderId = await settingsService.ResolveFolderAsync(context, accessToken, timeout.Token);
+            var folderId = await settingsService.ResolveFolderAsync(context, accessToken, timeout.Token, fullCopy: true);
             var remote = (await google.ListAsync(accessToken, folderId, timeout.Token)).ToList();
             var (set, notes) = await sets.OpenNewestVerifiedAsync(timeout.Token);
             if (set is null)
@@ -96,7 +97,8 @@ public sealed class OffsiteBackupCopier(
                 // alike (age encryption differs on every run, so only the recorded copy can be checked).
                 var (_, state) = await settingsService.LoadAsync(tenantId, timeout.Token);
                 var extras = set.ExtrasFingerprint;
-                var present = PresentCopy(remote, objectName, state, extras);
+                var present = PresentCopy(remote, objectName, state, extras, context.AgeRecipient);
+                var otherKeyCopy = state.OtherKeyCopyId;
                 long size;
                 string? md5;
                 if (present is not null)
@@ -105,7 +107,10 @@ public sealed class OffsiteBackupCopier(
                 }
                 else
                 {
-                    var stale = remote.Where(item => item.Name == objectName).ToList();
+                    // The good copy of this set under the key used before is kept beside the new one: only that key opens it, and
+                    // the new key may be a wrong one.
+                    otherKeyCopy = (KeyChanged(state, context.AgeRecipient) ? PresentCopy(remote, objectName, state)?.Id : null) ?? otherKeyCopy;
+                    var stale = remote.Where(item => item.Name == objectName && item.Id != otherKeyCopy).ToList();
                     var uploaded = await google.UploadAsync(accessToken, folderId, objectName,
                         (output, token) => encryptor.EncryptAsync(context.AgeRecipient, (plain, inner) => set.WriteTarAsync(plain, inner), output, token), timeout.Token);
                     if (uploaded.Size <= 0) throw new GoogleDriveException("DRIVE_UPLOAD_EMPTY", "Drive'a yüklenen kopya boş görünüyor.");
@@ -142,7 +147,7 @@ public sealed class OffsiteBackupCopier(
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
                 // the set's copy count as failed (and be sent again).
-                await SucceededAsync(context, set.Name, size, md5, copies, extras, WalShippedAt(set), PartBytes(set));
+                await SucceededAsync(context, set.Name, size, md5, copies, extras, (present is null ? context.AgeRecipient : state.LastRecipient, otherKeyCopy), WalShippedAt(set), PartBytes(set));
                 try
                 {
                     await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
@@ -150,7 +155,7 @@ public sealed class OffsiteBackupCopier(
                 catch (Exception exception) when (exception is not OperationCanceledException && exception is not GoogleDriveException { Authorization: true })
                 {
                     logger.LogWarning(exception, "Off-site backup of the archived pictures failed; the set's copy stands, the next run goes on");
-                    await RecordMediaErrorAsync(context.TenantId, exception.Message);
+                    await RecordMediaErrorAsync(context.TenantId, MediaFailure(exception));
                 }
                 await RecordDriveQuotaAsync(context.TenantId, accessToken, timeout.Token);
                 return result;
@@ -204,7 +209,15 @@ public sealed class OffsiteBackupCopier(
     // and sent once; objects no set copy on Drive can list any more go. A failure here never fails the set's copy: it is
     // logged and kept in the state (mediaLastError), and the next run tries again. An invalid Google authorization still ends
     // the run as such.
-    private async Task RecordMediaErrorAsync(Guid tenantId, string message)
+    private static string MediaFailure(Exception exception) => exception switch
+    {
+        GoogleDriveException drive => drive.Message,
+        HttpRequestException => "Google'a ulaşılamadı.",
+        OperationCanceledException => "Süre yetmedi; kalanlar sonraki gönderimde gider.",
+        _ => exception.Message
+    };
+
+    private async Task RecordMediaErrorAsync(Guid tenantId, string? message)
     {
         try
         {
@@ -212,7 +225,7 @@ public sealed class OffsiteBackupCopier(
             await settingsService.MutateStateAsync(tenantId, state =>
             {
                 state.MediaLastRunAt = now;
-                state.MediaLastError = message.Length <= 300 ? message : message[..300];
+                state.MediaLastError = message is { Length: > 300 } ? message[..300] : message;
                 return true;
             }, CancellationToken.None);
         }
@@ -238,7 +251,12 @@ public sealed class OffsiteBackupCopier(
         if (OffsiteMediaArchive.ParseManifest(manifestLines).Count == 0)
         {
             var (_, current) = await settingsService.LoadAsync(context.TenantId, cancellationToken);
-            if (current.MediaTombstones is not { Count: > 0 } && current.MediaOnDrive is not > 0) return;
+            if (current.MediaTombstones is not { Count: > 0 } && current.MediaOnDrive is not > 0)
+            {
+                // No picture to send any more: an old failure is not left on the settings page.
+                if (current.MediaLastError is not null) await RecordMediaErrorAsync(context.TenantId, null);
+                return;
+            }
         }
         var mediaFolderId = await google.FindChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken)
             ?? await google.CreateChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken);
@@ -319,7 +337,8 @@ public sealed class OffsiteBackupCopier(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
         {
-            error = exception.Message.Length <= 300 ? exception.Message : exception.Message[..300];
+            error = MediaFailure(exception);
+            if (error.Length > 300) error = error[..300];
             logger.LogWarning(exception, "Off-site backup of the archived pictures stopped; the next run goes on");
         }
         pending += Math.Max(0, listed - onDrive - refused - pending);
@@ -340,13 +359,17 @@ public sealed class OffsiteBackupCopier(
     }
 
     // The same-named Drive copy that is the one recorded as sent last (name, set, size and MD5 agree), or null. It is not
-    // present either when the host's extras changed since it was sent (a state from before the extras were recorded keeps
-    // its copy).
-    internal static DriveObject? PresentCopy(IEnumerable<DriveObject> remote, string objectName, OffsiteBackupSettingsService.State state, string? extras = null) =>
+    // present either when the host's extras or the owner's age key changed since it was sent (a state from before those were
+    // recorded keeps its copy).
+    internal static DriveObject? PresentCopy(IEnumerable<DriveObject> remote, string objectName, OffsiteBackupSettingsService.State state, string? extras = null, string? recipient = null) =>
         state.LastMd5 is not { Length: > 0 } md5 || state.LastSet is null || OffsiteBackupRules.ObjectName(state.LastSet) != objectName
+        || KeyChanged(state, recipient)
         || extras is not null && state.LastExtras is { } sentExtras && !string.Equals(sentExtras, extras, StringComparison.Ordinal)
             ? null
             : remote.FirstOrDefault(item => item.Name == objectName && item.Size > 0 && item.Size == state.LastSize && string.Equals(item.Md5, md5, StringComparison.OrdinalIgnoreCase));
+
+    private static bool KeyChanged(OffsiteBackupSettingsService.State state, string? recipient) =>
+        recipient is not null && state.LastRecipient is { } sentTo && !string.Equals(sentTo, recipient, StringComparison.Ordinal);
 
     // The write time of the WAL archive part the set carries (wal-archive.sh ship copies it into place after it encrypted the
     // archive, while it holds the WAL lock), or null without one.
@@ -394,7 +417,8 @@ public sealed class OffsiteBackupCopier(
         }
     }
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras,
+        (string? Recipient, string? OtherKeyCopy) key, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;
@@ -408,6 +432,7 @@ public sealed class OffsiteBackupCopier(
             OffsiteBackupSettingsService.RecordSetSize(state, setName, size, parts, now);
             state.LastMd5 = md5;
             state.LastExtras = extras;
+            (state.LastRecipient, state.OtherKeyCopyId) = key;
             state.LastError = null;
             state.LastErrorAt = null;
             state.ConsecutiveFailures = 0;

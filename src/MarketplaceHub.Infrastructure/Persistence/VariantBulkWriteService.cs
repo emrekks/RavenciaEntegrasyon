@@ -309,6 +309,7 @@ internal sealed class VariantBulkWriteService(IServiceScopeFactory scopes, TimeP
         catch (ArgumentException exception)
         {
             // The code and words the old endpoint's single writes answered (RequestArgumentError, the group's argument answer).
+            if (!RequestArgumentError.IsRequestCheck(exception)) logger.LogError(exception, "Variant bulk write {Id} refused an argument", id);
             var (code, message) = RequestArgumentError.From(exception);
             return new(id, 400, code, message, null);
         }

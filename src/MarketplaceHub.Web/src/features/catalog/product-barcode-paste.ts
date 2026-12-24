@@ -1,3 +1,5 @@
+import { variantCodeMatchKey } from './platform-code-rules'
+
 export function parseBarcodeClipboardValues(text: string): string[] {
   const lines = text.replace(/\r\n?/gu, '\n').split('\n')
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
@@ -9,9 +11,9 @@ export function barcodeClipboardIssue(values: readonly string[], expectedCount: 
   if (values.length !== expectedCount) return `Panoda ${values.length} ${label} satırı var; hedef için tam ${expectedCount} satır gerekli.`
   if (values.some(value => !value.trim())) return `Panoda boş ${label} hücresi var. Boş hücreleri kaldırıp tekrar kopyalayın.`
 
-  const seen = new Set(reservedValues.map(value => value.trim().toLocaleUpperCase('tr-TR')).filter(Boolean))
+  const seen = new Set(reservedValues.map(variantCodeMatchKey).filter(Boolean))
   for (const value of values) {
-    const normalized = value.trim().toLocaleUpperCase('tr-TR')
+    const normalized = variantCodeMatchKey(value)
     if (seen.has(normalized)) return `Tekrar eden ${label} bulundu; hiçbir satır değiştirilmedi.`
     seen.add(normalized)
   }

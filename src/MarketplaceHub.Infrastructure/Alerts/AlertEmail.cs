@@ -23,6 +23,7 @@ public static partial class AlertEmailRules
 {
     public const int MaximumRecipients = 5;
     public const string TestMessage = "Ravencia alarm testi — e-posta kanalı çalışıyor";
+    public const string SomeRefusedCode = "ALERT_EMAIL_SOME_RECIPIENTS_REFUSED";
 
     [GeneratedRegex(@"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")]
     private static partial Regex AddressPattern();
@@ -99,6 +100,8 @@ public static partial class AlertEmailRules
 
 public interface IAlertEmailSender
 {
+    // An address the mail server refuses does not hold the others back: they get the message, and the exception thrown afterwards
+    // (AlertEmailRules.SomeRefusedCode) names the refused ones.
     Task SendAsync(AlertEmailCredentials credentials, string message, CancellationToken cancellationToken);
 }
 
@@ -153,13 +156,20 @@ public static class SmtpDialogue
         var plain = Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0{credentials.SenderAddress}\0{credentials.AppPassword}"));
         await Command(stream, reader, $"AUTH PLAIN {plain}", 235, "ALERT_EMAIL_AUTH_FAILED", cancellationToken, logLine: "AUTH PLAIN");
         await Command(stream, reader, $"MAIL FROM:<{credentials.SenderAddress}>", 250, "ALERT_EMAIL_REJECTED", cancellationToken);
+        List<(string Recipient, AlertEmailException Reason)> refused = [];
         foreach (var recipient in credentials.Recipients)
-            await Command(stream, reader, $"RCPT TO:<{recipient}>", 250, "ALERT_EMAIL_RECIPIENT_REJECTED", cancellationToken, alsoAccepted: 251);
+        {
+            try { await Command(stream, reader, $"RCPT TO:<{recipient}>", 250, "ALERT_EMAIL_RECIPIENT_REJECTED", cancellationToken, alsoAccepted: 251); }
+            catch (AlertEmailException reason) when (reason.Code == "ALERT_EMAIL_RECIPIENT_REJECTED") { refused.Add((recipient, reason)); }
+        }
+        if (refused.Count > 0 && refused.Count == credentials.Recipients.Count) throw refused[0].Reason;
         await Command(stream, reader, "DATA", 354, "ALERT_EMAIL_REJECTED", cancellationToken);
         // Dot-stuffing: a line that starts with "." gets a second one.
         var stuffed = string.Join("\r\n", message.TrimEnd('\r', '\n').Split("\r\n").Select(line => line.StartsWith('.') ? "." + line : line));
         await Command(stream, reader, stuffed + "\r\n.", 250, "ALERT_EMAIL_REJECTED", cancellationToken);
         await Write(stream, "QUIT", cancellationToken);
+        if (refused.Count > 0)
+            throw new AlertEmailException(AlertEmailRules.SomeRefusedCode, $"E-posta öteki alıcılara gitti, şu adrese gitmedi: {string.Join(", ", refused.Select(item => item.Recipient))}. {refused[0].Reason.Message}");
     }
 
     private static async Task Command(Stream stream, StreamReader reader, string line, int expected, string code, CancellationToken cancellationToken, int? alsoAccepted = null, string? logLine = null)

@@ -127,7 +127,7 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
     {
         var wanted = string.IsNullOrWhiteSpace(attemptClass) ? null
             : ApiHealthSignalPolicy.Classes.FirstOrDefault(x => string.Equals(x, attemptClass.Trim(), StringComparison.OrdinalIgnoreCase))
-              ?? throw new ArgumentException($"class {string.Join(", ", ApiHealthSignalPolicy.Classes)} değerlerinden biri olmalıdır.");
+              ?? throw new RequestArgumentException($"class {string.Join(", ", ApiHealthSignalPolicy.Classes)} değerlerinden biri olmalıdır.");
         var shown = await db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode), cancellationToken);
         if (!shown) return ServiceResult<ApiHealthAttemptsView>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);

@@ -126,6 +126,29 @@ describe('Ürün Bilgilerini Güncelle over a selection', () => {
     await until(() => stateOf('Ürün c') === 'Zorunlu eksik: Desi' && !button('Gönder')?.disabled)
   }
 
+  // L44-8: a passing fault left the cards "okunamadı, gönderilmez" until the window was closed and opened again.
+  it('reads again, with Yeniden Dene, only the cards that could not be read', async () => {
+    await openSelection(vi.fn())
+    act(() => root.unmount())
+    root = createRoot(container)
+    const working = hubApi.getMockImplementation()!
+    const asked: string[][] = []
+    let down = true
+    hubApi.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/products/update-readiness') { asked.push(JSON.parse(String(init?.body)).productIds); if (down) throw new Error('Bağlantı koptu.') }
+      return working(path, init)
+    })
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><BulkPlatformUpdateDialog productIds={['a', 'b', 'c']} cardCount={3} connections={connections} products={cards} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    })
+    await until(() => stateOf('Ürün a') === 'Ürün okunamadı, gönderilmez')
+    down = false
+    await act(async () => { button('Yeniden Dene')!.click() })
+    await until(() => stateOf('Ürün a') === 'Görseli eşlenmemiş: 1 varyant')
+    expect(asked).toEqual([['a', 'b', 'c'], ['a', 'b', 'c']])
+    expect(button('Yeniden Dene')).toBeUndefined()
+  })
+
   it('a double click on Gönder queues the jobs once', async () => {
     const onDone = vi.fn()
     await openSelection(onDone)

@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The push notification tables of schema ops (AppDbContext.OnModelCreating): phones, each user's kind switches, the notices the
-// sender has claimed with their deliveries, and the tenant's APNs key.
+// The push notification tables of schema ops (AppDbContext.OnModelCreating): phones, each user's kind switches, and the
+// notices the sender has claimed with their deliveries. The APNs key is the installation's (a server file), not a table's.
 internal static class PushModelConfiguration
 {
     public static void ConfigurePushModels(this ModelBuilder builder)

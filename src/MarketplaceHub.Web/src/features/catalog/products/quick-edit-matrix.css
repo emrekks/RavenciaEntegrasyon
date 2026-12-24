@@ -48,10 +48,6 @@
 }
 /* Stable window: the scrollbar's lane is always kept (it never appears and shifts the boxes). The save result sits in the window's foot (fixed height). */
 :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { scrollbar-gutter: stable; }
-/* The editor window's step 2 with both prices: the two fields side by side (two halves on a phone), as in the list window's row. */
-:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline { display: flex; flex-wrap: wrap; gap: 8px 12px; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: 120px; }
-@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-row.rr-qe-inline .rr-fld { width: calc(50% - 6px); } }
 /* The variant cards of the quick edit windows (QuickEditCards): the value picker, one line of pills, then one card a colour. A card is a head (the
    colour's tick and name, the value's column titles) and one row a size (tick, size, barcode, the box or boxes). The cards share one width
    (--pc-min, from their widest content) and sit side by side as far as they fit, at most --pc-max; one card fills the width. */

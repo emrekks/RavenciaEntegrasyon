@@ -18,7 +18,7 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
         {
             null or "" or "open" => false,
             "history" => true,
-            _ => throw new ArgumentException("state open ya da history olmalıdır.")
+            _ => throw new RequestArgumentException("state open ya da history olmalıdır.")
         };
         if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED", cancellationToken))
             return ServiceResult<OperationalIssuesView>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);

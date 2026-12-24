@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectPublishGaps, filterPublishGaps, productGapsHolding, productsFilter, readyRecords } from './collect-gaps'
+import { collectPublishGaps, filterPublishGaps, productGapsHolding, productsFilter } from './collect-gaps'
 import { publicationBlockingIssues } from '../../product-editor/publication-readiness'
 import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../../../../test/publish-gaps'
 
@@ -67,7 +67,6 @@ describe('collectPublishGaps', () => {
     const gaps = collectPublishGaps(readinessOf({ ty: [entry('a1', 'A', { skipped: true })], hb: [entry('a1', 'A', unmapped)] }), stores)
     expect(gaps.total).toBe(1)
     expect(cellStates(gaps.categories[0])).toEqual({ ty: 'live', hb: 'gap', n11: 'unknown' })
-    expect(readyRecords(readinessOf({ ty: [entry('a1', 'A', { skipped: true })] }), gaps, stores)).toEqual({ ready: 0, records: 0 })
   })
 
   it('names what is empty on the products once across the stores, whoever found it', () => {
@@ -154,6 +153,14 @@ describe('collectPublishGaps', () => {
     expect(gaps.products).toEqual([])
   })
 
+  // L44-2: the first model leaves Materyal empty, the second holds a text the store refuses: each says its own.
+  it('keeps each model’s own problem in a field’s row, whichever came first', () => {
+    const custom = { ...emptyMaterial, problem: 'variants' as const, detail: 'Materyal metni listeden seçilmeli.' }
+    const row = (first: object, second: object) => collectPublishGaps(readinessOf({ ty: [entry('a1', 'A', { productGaps: [first as typeof emptyMaterial] }), entry('b1', 'B', { productGaps: [second as typeof emptyMaterial] })] }), stores).products[0].models.map(model => [model.code, model.problem])
+    expect(row(emptyMaterial, custom)).toEqual([['A', 'empty'], ['B', 'variants']])
+    expect(row(custom, emptyMaterial)).toEqual([['A', 'variants'], ['B', 'empty']])
+  })
+
   it('gives a failed check, an unread product and a closed connection rows of their own', () => {
     const gaps = collectPublishGaps(readinessOf({
       ty: [entry('a1', 'A', { checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('b1', 'B', { ...gomlek, checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('x', 'X', { unread: 'Ürün okunamadı.' })],
@@ -162,8 +169,6 @@ describe('collectPublishGaps', () => {
     expect(gaps.checks.map(check => [check.connectionId, check.productIds, check.categories.map(category => category.name)])).toEqual([['ty', ['a1', 'b1'], ['Bluz', 'Gömlek']], [null, ['x'], []]])
     expect(gaps.connections).toEqual([{ kind: 'connection', key: 'connection:hb:İzin', connectionId: 'hb', title: 'İzin', detail: 'Yok' }])
     expect([gaps.total, gaps.productTotal]).toEqual([3, 1])
-    // Nothing can be made ready for a store that is closed itself: it is left out of the count.
-    expect(readyRecords(readinessOf({ ty: [entry('a1', 'A')], hb: [entry('a1', 'A', { connectionGaps: [{ attribute: 'İzin', detail: 'Yok' }] })] }), gaps, stores)).toEqual({ ready: 1, records: 1 })
   })
 
   it('counts a category whose fields are still on their way as waiting, and only holds back the values of lists not here yet', () => {

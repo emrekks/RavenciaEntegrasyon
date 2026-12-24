@@ -62,7 +62,7 @@ public static class JobEndpoints
         api.MapGet("/metrics/failures", async (HttpContext http, IJobOperationsService service, string? jobType, int? hours, string? platforms, int? page, int? pageSize) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (string.IsNullOrWhiteSpace(jobType)) throw new ArgumentException("jobType zorunludur.");
+            if (string.IsNullOrWhiteSpace(jobType)) throw new RequestArgumentException("jobType zorunludur.");
             var request = NumberedPageRequest.From(page, pageSize);
             return Results.Ok(await service.FailuresAsync(tenant.TenantId, jobType, TimeSpan.FromHours(Math.Clamp(hours ?? 24, 1, 168)), Platforms(null, platforms), request.Page, request.PageSize, http.RequestAborted));
         }).Produces<JobTypeFailuresView>();

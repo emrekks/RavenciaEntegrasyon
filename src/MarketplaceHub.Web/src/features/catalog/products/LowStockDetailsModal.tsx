@@ -295,7 +295,7 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
       mode
     }
       onChange={
-      value => { setMode(value as typeof mode); closeOpen() }
+      value => { setMode(value as typeof mode); setSearchValue(''); setCategoryValue(''); closeOpen() }
     }
       items={
       [{ value: 'LOW', label: 'Düşük Stok Renkleri' }, { value: 'GAP', label: 'Tükenen Varyantlar' }]
@@ -308,7 +308,7 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
       } /> : !indexed.length ? <EmptyState icon="stock"
         title={
         low ? 'Düşük Stok Ürün Yok' : 'Tükenen Varyant Yok'
-      }>Tüm ürünlerin stoğu yeterli.</EmptyState> : <>
+      }>Bu listeye giren model yok. Stoğu tamamen biten modeller burada gösterilmez.</EmptyState> : <>
       <div className="rr-low-tools">
         <span style={
           { position: 'relative' }

@@ -93,6 +93,7 @@ public static partial class CatalogEndpoints
         }
         catch (ArgumentException exception)
         {
+            if (!RequestArgumentError.IsRequestCheck(exception)) logger.LogError(exception, "Quick edit price write {Id} refused an argument", id);
             var (code, message) = RequestArgumentError.From(exception);
             return new(id, StatusCodes.Status400BadRequest, code, message, null);
         }

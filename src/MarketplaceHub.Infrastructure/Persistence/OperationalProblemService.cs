@@ -67,11 +67,11 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             null or "" or "open" => "open",
             "seen" => "seen",
             "history" => "history",
-            _ => throw new ArgumentException("tab open, seen ya da history olmalıdır.")
+            _ => throw new RequestArgumentException("tab open, seen ya da history olmalıdır.")
         };
         var kind = request.Kind?.Trim().ToUpperInvariant();
         var other = kind == OperationalProblems.OtherKind;
-        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new ArgumentException("Bilinmeyen sorun türü.");
+        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new RequestArgumentException("Bilinmeyen sorun türü.");
         var platform = request.Platform?.Trim().ToUpperInvariant();
         var query = other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
         query = tab switch
