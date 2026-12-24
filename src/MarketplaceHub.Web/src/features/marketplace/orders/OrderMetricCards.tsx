@@ -13,13 +13,12 @@
 // re-shipment by marketplace and order number (owner, 23 Nov 2026); it is then one of the rows the card counts. A count
 // typed with the old gear shows beside the figure as "Eski Hatırlatma: N" until cleared and is not added to it.
 // Geciken, İptal and Yeniden Gönderim list their stores on hover while they count any.
-// The cancellation, micro-export and resend cards open the list on what they counted; the card whose list is open shows
-// as selected and tapping it again closes the list (back to Tümü).
-import { useId, useRef } from 'react'
+// No card opens a list (owner, 5 Nov 2026): the (i) beside a title lists the stores or countries, and nothing else on a card
+// looks or acts like a button, but for the Yeniden Gönderim gear.
+import { useId } from 'react'
 import { CardBackgroundIcon, CountUp, UiIcon, type CardIconName, type CardTone } from '../../../shared/components'
-import { MetricStoreTip as StoreTip, MetricTipMark, MetricTipSlot } from '../../../shared/ui/metric-store-tip'
+import { MetricStoreTip as StoreTip, MetricTipMark } from '../../../shared/ui/metric-store-tip'
 import { countryName, Flag } from './order-row-marks'
-import type { DayCard } from './daily-cards'
 import { type OrderCargoCount } from './order-summary'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import './order-metrics.css'
@@ -70,7 +69,7 @@ function Packages({ packages, units, reminder }: { packages: Metric; units: numb
 // re-shipment by marketplace and order number (ManualResendDialog); it no longer keeps a typed count.
 export function ResendRecordsGear({ onOpen }: { onOpen: () => void }) {
   return <div className="rr-reminder">
-    <button type="button" className="rr-reminder-gear" aria-label="Yeniden Gönderim Ekle" title="Yeniden Gönderim Ekle" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); onOpen() }}><UiIcon name="settings" size={16} /></button>
+    <button type="button" className="rr-reminder-gear" aria-label="Yeniden Gönderim Ekle" title="Yeniden Gönderim Ekle" aria-haspopup="dialog" onClick={onOpen}><UiIcon name="settings" size={16} /></button>
   </div>
 }
 
@@ -106,9 +105,6 @@ export function resentTipText(row: { packages: number; exchanges?: number }) {
   return exchanges >= row.packages ? `${count(row.packages)} paket (değişim, kargoya verilmesi bekleniyor)` : `${count(row.packages)} paket, ${count(exchanges)} değişim`
 }
 
-// Touch screens: a tap on a card shows its stores (the shared tap handler opens the breakdown) and never switches the
-// list's tab; a computer opens the card's list as before.
-
 export function OrderMetricCards({
   newOrders,
   newUnits,
@@ -129,9 +125,7 @@ export function OrderMetricCards({
   resent,
   resentRows,
   resentReminder = 0,
-  onOpenResentRecords,
-  onOpenDay,
-  activeCard
+  onOpenResentRecords
 }: {
   newOrders: Metric;
   newUnits?: number;
@@ -154,15 +148,10 @@ export function OrderMetricCards({
   resent: Metric;
   resentRows?: PackageRow[];
   resentReminder?: number;
-  onOpenResentRecords?: () => void;
-  onOpenDay: (card: DayCard) => void;
-  activeCard?: DayCard
+  onOpenResentRecords?: () => void
 }) {
-  // The cards no longer switch the list to their orders (owner, 5 Nov 2026): a click shows the stores, as Yeni Sipariş does.
-  const openOnPointer = (_card: DayCard) => { void _card; void onOpenDay }
-  // Each list opens from the (i) beside its title; a card that is one button (it names a list) carries the mark over a slot at the end of its title.
+  // Each list opens from the (i) beside its title.
   const lateTip = useId(), microTip = useId(), cancelTip = useId(), resentTip = useId()
-  const microSlot = useRef<HTMLElement>(null), cancelSlot = useRef<HTMLElement>(null), resentSlot = useRef<HTMLElement>(null)
   // The partly cancelled orders are a chip beside the cancelled count only while there are any.
   const partial = partiallyCancelled.loading ? 0 : partiallyCancelled.value ?? 0
   // A warning card is plain at 0 and warns only above it: Geciken with a softly pulsing red box, İptal with its number.
@@ -175,12 +164,6 @@ export function OrderMetricCards({
   // The card counts the rows Yeniden Gönderimler lists as not handed to the carrier, hand-added ones included (one rule on
   // the server); an old typed count is only named beside it ("Eski Hatırlatma: N").
   const resentStores = stores(resent, resentRows)
-  // A card that counts a known zero has nothing to open: no pointer, no highlight, the button disabled. A card that is
-  // the open list stays enabled so the owner can still turn its filter off.
-  const idle = (metric: Metric, on: boolean) => known(metric) && metric.value === 0 && !on
-  const microIdle = idle(microExport, activeCard === 'micro')
-  const cancelIdle = idle(cancelled, activeCard === 'cancelled' || activeCard === 'partial') && partial === 0
-  const resentIdle = idle(resent, activeCard === 'resent')
   return <div className="rr-metrics rr-metrics-6">
     <UnitsCard title="Yeni Sipariş" icon="orders" tone="warn" packages={newOrders} units={newUnits} rows={newRows} cargo={newCargo} />
     <UnitsCard title="İşleme Alınan" icon="packagePen" tone="warn" packages={processing} units={processingUnits} rows={processingRows} cargo={processingCargo} />
@@ -189,26 +172,12 @@ export function OrderMetricCards({
       <small>Geciken{lateStores.length > 0 && <MetricTipMark label="Geciken" tipId={lateTip} />}</small><Packages packages={late} units={undefined} />
       {<StoreTip id={lateTip} rows={packageTip(lateStores)} />}
     </article>
-    <article className={tipped('rr-metric-link rr-metric-tipped', microIdle && 'rr-metric-idle', activeCard === 'micro' && 'rr-metric-on')}>
+    <article className="rr-metric-link rr-metric-tipped" title={countries.length > 0 ? undefined : 'Kargoya verilmemiş mikro ihracat siparişleri'}>
       <CardBackgroundIcon name="globe" />
-      <button type="button"
-        className="rr-metric-open"
-        title={
-        countries.length > 0 ? undefined : 'Kargoya verilmemiş mikro ihracat siparişleri'
-      }
-        aria-pressed={
-        activeCard === 'micro'
-      }
-        disabled={
-        microIdle
-      }
-        onClick={
-        () => openOnPointer('micro')
-      }>
-        <small>Mikro İhracat Sipariş{countries.length > 0 && <MetricTipSlot slot={microSlot} />}</small>
+      <div className="rr-metric-open">
+        <small>Mikro İhracat Sipariş{countries.length > 0 && <MetricTipMark label="Mikro İhracat Sipariş" tipId={microTip} />}</small>
         <Packages packages={microExport} units={undefined} />
-      </button>
-      {countries.length > 0 && <MetricTipMark label="Mikro İhracat Sipariş" tipId={microTip} slot={microSlot} />}
+      </div>
       {
         countries.length > 0 && <div className="rr-metric-tip"
           role="tooltip" id={microTip}>
@@ -228,66 +197,30 @@ export function OrderMetricCards({
         </div>
       }
     </article>
-    <article className={tipped(positive(cancelled) && 'rr-bad', 'rr-metric-link', partial > 0 && 'rr-metric-chipped', 'rr-metric-tipped', cancelIdle && 'rr-metric-idle', (activeCard === 'cancelled' || activeCard === 'partial') && 'rr-metric-on')}>
+    <article className={tipped(positive(cancelled) && 'rr-bad', 'rr-metric-link', partial > 0 && 'rr-metric-chipped', 'rr-metric-tipped')} title={cancelStores.length > 0 ? undefined : 'Bugün iptal edilen siparişler'}>
       <CardBackgroundIcon name="packageX" tone={positive(cancelled) ? 'bad' : undefined} />
-      <button type="button"
-        className="rr-metric-open"
-        title={
-        cancelStores.length > 0 ? undefined : 'Bugün iptal edilen siparişler'
-      }
-        aria-pressed={
-        activeCard === 'cancelled'
-      }
-        disabled={
-        cancelIdle
-      }
-        onClick={
-        () => openOnPointer('cancelled')
-      }>
-        <small>İptal{cancelStores.length > 0 && <MetricTipSlot slot={cancelSlot} />}</small>
+      <div className="rr-metric-open">
+        <small>İptal{cancelStores.length > 0 && <MetricTipMark label="İptal" tipId={cancelTip} />}</small>
         <Packages packages={cancelled} units={undefined} />
-      </button>
+      </div>
       {
-        partial > 0 && <button type="button"
-          className={
-          tipped('rr-metric-chip rr-metric-chip-alert', activeCard === 'partial' && 'rr-metric-on')
-        }
-          aria-pressed={
-          activeCard === 'partial'
-        }
+        partial > 0 && <div className="rr-metric-chip rr-metric-chip-alert"
           title={
           cancelStores.length > 0 ? (partialUnits !== undefined ? `${count(partialUnits)} adet ürün` : undefined) : `Bugün kısmen iptal edilen ${count(partial)} sipariş${partialUnits !== undefined ? `, ${count(partialUnits)} adet ürün` : ''}`
-        }
-          onClick={
-          () => openOnPointer('partial')
         }>
           <b>{count(partial)}</b> Kısmi İptal{partialUnits !== undefined && <span className="rr-metric-adet">{' '}<span className="rr-metric-sep" aria-hidden="true">|</span>{' '}<b>{count(partialUnits)}</b> Adet Ürün</span>}
-        </button>
+        </div>
       }
-      {cancelStores.length > 0 && <MetricTipMark label="İptal" tipId={cancelTip} slot={cancelSlot} />}
       {<StoreTip id={cancelTip} rows={cancelStores.map(row => ({ ...row, value: cancelRowText(row) }))} />}
     </article>
-    <article className={tipped(positive(resent) && 'rr-warn', 'rr-metric-link', 'rr-metric-tipped', resentIdle && 'rr-metric-idle', activeCard === 'resent' && 'rr-metric-on')}>
+    <article className={tipped(positive(resent) && 'rr-warn', 'rr-metric-link', 'rr-metric-tipped')}
+      title={resentStores.length > 0 ? undefined : 'Kargoya verilmemiş yeniden gönderimler; sağ üstteki ayar simgesiyle sipariş numarasıyla elle eklenir'}>
       <CardBackgroundIcon name="refresh" />
-      <button type="button"
-        className="rr-metric-open"
-        title={
-        resentStores.length > 0 ? undefined : 'Kargoya verilmemiş yeniden gönderimler; sağ üstteki ayar simgesiyle sipariş numarasıyla elle eklenir'
-      }
-        aria-pressed={
-        activeCard === 'resent'
-      }
-        disabled={
-        resentIdle
-      }
-        onClick={
-        () => openOnPointer('resent')
-      }>
-        <small>Yeniden Gönderim{resentStores.length > 0 && <MetricTipSlot slot={resentSlot} />}</small>
+      <div className="rr-metric-open">
+        <small>Yeniden Gönderim{resentStores.length > 0 && <MetricTipMark label="Yeniden Gönderim" tipId={resentTip} />}</small>
         <Packages packages={resent} units={undefined} reminder={resentReminder} />
-      </button>
+      </div>
       {onOpenResentRecords && <ResendRecordsGear onOpen={onOpenResentRecords} />}
-      {resentStores.length > 0 && <MetricTipMark label="Yeniden Gönderim" tipId={resentTip} slot={resentSlot} />}
       {<StoreTip id={resentTip} rows={resentStores.map(row => ({ ...row, value: resentTipText(row) }))} />}
     </article>
   </div>

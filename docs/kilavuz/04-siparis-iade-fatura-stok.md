@@ -92,10 +92,10 @@ edilemeyip dönen Trendyol paketinde **İade Döndü**) ya da **İade Yolda** de
 Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify durum penceresinde **aynı adla** yazılır: Askıda,
 İnceleme Gerekli, Ödeme Bekleniyor, Doğrulanmadı (`order-status-tabs.ts` › `orderStateNames`).
 
-**Özet kartları** (hepsi "N Paket" sayar; `OrderMetricCards.tsx` › `OrderMetricCards`):
+**Özet kartları** (hepsi "N Paket" sayar, hiçbiri liste açmaz; mağaza ya da ülke dökümü başlığın yanındaki (i) ile açılır; `OrderMetricCards.tsx` › `OrderMetricCards`):
 
 - **Yeni Sipariş** "N Paket | M Adet Ürün" (adet = sipariş − iptal); üzerine gelince mağazalar ve kargo firmaları.
-- **İşleme Alınan**; **Geciken** (sayı varsa kırmızı ve yanıp söner; bu sayfada tıklanmaz).
+- **İşleme Alınan**; **Geciken** (sayı varsa kırmızı ve yanıp söner).
 - **Mikro İhracat Sipariş**: İstanbul günüyle bugün gelen ve kargoya verilmemiş mikro ihracat siparişleri.
 - **İptal**: bugün tamamen ya da kısmen iptal edilenler; kısmi varsa ek rozet "N Kısmi İptal | M Adet Ürün".
 - **Yeniden Gönderim**: kargoya verilmemiş yeniden gönderimler; panelin bulduğu paketler ile sahibin elle eklediği
