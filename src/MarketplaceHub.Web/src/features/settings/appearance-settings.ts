@@ -126,11 +126,12 @@ export const grafitAppearanceColorTheme: AppearanceColorThemeProfile = {
 export const builtInAppearanceColorThemes: AppearanceColorThemeProfile[] = [defaultAppearanceColorTheme, grafitAppearanceColorTheme]
 const builtInThemeProfiles = () => builtInAppearanceColorThemes.map(theme => ({ ...theme, palette: { ...theme.palette } }))
 
-// The theme whose palette is the account's current dark palette; a hand-edited palette falls back to the default.
-export function matchingColorThemeId(settings: AppearanceSettings) {
-  const dark = settings.colors.dark
-  const same = (palette: AppearancePalette) => (Object.keys(palette) as AppearanceColorToken[]).every(key => palette[key].toLowerCase() === dark[key].toLowerCase())
-  return settings.colorThemes.find(theme => same(theme.palette))?.id ?? defaultAppearanceColorTheme.id
+// The theme whose palette is the account's current one (the dark palette unless asked for the light one); a hand-edited
+// palette falls back to the default.
+export function matchingColorThemeId({ colors, colorThemes }: Pick<AppearanceSettings, 'colors' | 'colorThemes'>, mode: AppearanceColorTheme = 'dark') {
+  const current = colors[mode]
+  const same = (palette: AppearancePalette) => (Object.keys(palette) as AppearanceColorToken[]).every(key => palette[key].toLowerCase() === current[key].toLowerCase())
+  return colorThemes.find(theme => same(theme.palette))?.id ?? `default-${mode}`
 }
 
 export const defaultAppearanceSettings: AppearanceSettings = {
@@ -178,17 +179,13 @@ export const appearanceFontFamilyOptions: Array<{ value: AppearanceFontFamily; l
   { value: 'arial', label: 'Arial' }
 ]
 
-export const appearanceFontSizeOptions: Array<{ value: AppearanceFontSize; label: string; description: string }> = [
-  { value: 'xs', label: 'Çok Küçük', description: 'En fazla içerik için en sıkı görünüm' },
-  { value: 'sm', label: 'Küçük', description: 'Normalden biraz daha sıkı görünüm' },
-  { value: 'md', label: 'Normal', description: 'Varsayılan çalışma görünümü' },
-  { value: 'lg', label: 'Büyük', description: 'Normalden biraz daha rahat okuma' },
-  { value: 'xl', label: 'Çok Büyük', description: 'Yüksek okunabilirlik için ferah görünüm' },
-  { value: 'xxl', label: 'Ekstra Büyük', description: 'Maksimum okunabilirlik ve daha belirgin metinler' }
-]
-
-export const appearanceThemeModeOptions: Array<{ value: AppearanceThemeMode; label: string; description: string }> = [
-  { value: 'dark', label: 'Ravencia — Grafit', description: 'Çalışma alanının varsayılan koyu teması' }
+export const appearanceFontSizeOptions: Array<{ value: AppearanceFontSize; label: string }> = [
+  { value: 'xs', label: 'Çok Küçük' },
+  { value: 'sm', label: 'Küçük' },
+  { value: 'md', label: 'Normal' },
+  { value: 'lg', label: 'Büyük' },
+  { value: 'xl', label: 'Çok Büyük' },
+  { value: 'xxl', label: 'Ekstra Büyük' }
 ]
 
 export const appearanceFontFamilyCss: Record<AppearanceFontFamily, string> = {
@@ -217,7 +214,6 @@ function normalizeFontSize(value: unknown): AppearanceFontSize {
 
 const fontFamilies = new Set<AppearanceFontFamily>(appearanceFontFamilyOptions.map(option => option.value))
 const fontSizes = new Set<AppearanceFontSize>(appearanceFontSizeOptions.map(option => option.value))
-const themeModes = new Set<AppearanceThemeMode>(appearanceThemeModeOptions.map(option => option.value))
 const colorTokens: AppearanceColorToken[] = appearanceColorTokenOptions.map(option => option.key)
 const hexColor = /^#[0-9a-f]{6}$/i
 
@@ -277,7 +273,7 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
   return {
     fontFamily: typeof candidate.fontFamily === 'string' && fontFamilies.has(candidate.fontFamily as AppearanceFontFamily) ? candidate.fontFamily as AppearanceFontFamily : defaultAppearanceSettings.fontFamily,
     fontSize: normalizeFontSize(candidate.fontSize),
-    themeMode: typeof candidate.themeMode === 'string' && themeModes.has(candidate.themeMode as AppearanceThemeMode) ? candidate.themeMode as AppearanceThemeMode : defaultAppearanceSettings.themeMode,
+    themeMode: 'dark',
     colors: normalizeColors(candidate.colors, !(Array.isArray(candidate.colorThemes) && candidate.colorThemes.some(theme => (theme as Partial<AppearanceColorThemeProfile> | null)?.id === grafitAppearanceColorTheme.id))),
     colorThemes: normalizeColorThemes(candidate.colorThemes)
   }
@@ -319,7 +315,8 @@ export function useAppearanceSettings() {
   // newer settings read later replace only a draft equal to it; an edited draft is kept and the newer copy waits as a
   // conflict (acceptServer, overwrite).
   const { draft, setDraft, base, conflict, acceptServer, commit } = useServerDraft<AppearanceSettings>({
-    server: { value: settings, version: serverVersion },
+    // Nothing read yet is no copy: a draft made on the defaults gives way to the saved settings once they are read.
+    server: query.data ? { value: settings, version: serverVersion } : null,
     onServerChange: 'keep-edits',
     toDraft: value => value,
     initialDraft: () => settings
@@ -327,13 +324,13 @@ export function useAppearanceSettings() {
 
   async function save(next: AppearanceSettings, overVersion?: number, keptDraft?: AppearanceSettings) {
     const normalized = normalizeAppearanceSettings(next)
-    // D9: a stored setting is written only over the version read (If-Match); one not read yet is read first. The version
-    // is the one the draft was made from, so a draft kept over newer settings is refused, not written over them.
-    const current = client.getQueryData<AppearanceSettingsEnvelope>(appearanceSettingsQueryKey)
-      ?? await client.fetchQuery({ queryKey: appearanceSettingsQueryKey, queryFn: ({ signal }: { signal: AbortSignal }) => hubApi<AppearanceSettingsEnvelope>('/settings/appearance', { signal }).then(envelope => rememberAppearance(envelope)) })
+    // D9: a stored setting is written only over the version read (If-Match). The version is the one the draft was made
+    // from, so a draft kept over newer settings is refused, not written over them. Settings that could not be read are
+    // not written at all (L54-04): the draft stands on the defaults and would replace them.
+    if (!base) throw new Error('Kayıtlı görünüm okunamadı.')
     let saved: AppearanceSettingsEnvelope
     try {
-      saved = await hubApi<AppearanceSettingsEnvelope>('/settings/appearance', { method: 'PUT', headers: settingsIfMatch(overVersion ?? base?.version ?? current?.version), body: JSON.stringify(normalized) })
+      saved = await hubApi<AppearanceSettingsEnvelope>('/settings/appearance', { method: 'PUT', headers: settingsIfMatch(overVersion ?? base.version), body: JSON.stringify(normalized) })
     } catch (error) {
       // changed elsewhere meanwhile: read the current settings; the draft stays and the newer copy waits as a conflict
       if (error instanceof ApiRequestError && (error.status === 412 || error.status === 428)) void client.invalidateQueries({ queryKey: appearanceSettingsQueryKey })

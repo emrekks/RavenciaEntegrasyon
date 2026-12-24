@@ -226,9 +226,11 @@ _Son doğrulama: 9 Aralık 2026._
 
 - **Okunabilirlik ve Tema**: Font Tipi (Inter, Sistem Yazı Tipi, Segoe UI, Arial); Yazı Boyutu (Çok Küçük … Ekstra Büyük);
   Tema (Ravencia — Aydınlık, Ravencia — Grafit, kayıtlı temalar). Değişiklikler önce **önizleme**dir; **Görünüm Ayarlarını
-  Kaydet** gerekir, kaydetmeden çıkılırsa eski görünüm döner.
+  Kaydet** gerekir, kaydetmeden çıkılırsa eski görünüm döner. Kayıtlı görünüm sunucudan okunamadıysa kaydetme sunulmaz.
 - **Renk Paleti**: 20 renk değişkeni; düzenlenen palet o an seçili temanınkidir.
 - **Kayıtlı Temalar**: ad (en çok 60 karakter) + **Renk Temasını Kaydet** — **anında** hesaba yazılır. Varsayılan tema silinemez.
+  Zemini yazısından açık olan tema açık temanın, ötekiler koyu temanın renklerine uygulanır (`AppearanceSection.tsx` › `paletteTheme`).
+  Önizlenen tema silinince kayıtlı renkler geri gelir; silinen tema kayıtlı görünümün kendisiyse varsayılan renkler gelir.
 - **Bildirimler**: Başarılı, Bekliyor, Başarısız örnekleri; bu örnekler geçmişe yazılmaz.
 - Font, boyut, renkler ve kayıtlı temalar **hesap düzeyindedir**; açık/koyu tema seçimi **tarayıcı başınadır**.
 
