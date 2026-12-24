@@ -1528,6 +1528,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (`long-lines`), 200 satır ve üstü yöntemler (`method`), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
   (`class`) ve onların partial dosya sayısı (`class-files`), 800 satırı aşan dosyalar (`file`). Kayıtlı bir sayı artamaz, yeni bir
   kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
+  Ret iletisi yeri (uzun satırın numarası ve uzunluğu, yöntemin ilk satırı, sınıfın dosyaları ve her birindeki satır sayısı), kaç satır
+  eksileceğini ve ne yapılacağını yazar. Göndermeden önce yerelde koşulur: `dotnet test tests/MarketplaceHub.Application.Tests --filter CodeSizeRatchet`;
+  test `src/`'yi diskten okur, yani testler bir kez derlendikten sonra `--no-build` ile yeniden derlemeden saniyeler içinde yanıt verir.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
   `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
