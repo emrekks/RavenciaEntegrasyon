@@ -910,14 +910,14 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.
 - **Onay bekleyen kart kontrolsüz kalmaz** (22 Ara 2026; `ApprovalCheckQueue.cs` › `ApprovalCheckQueue`): her gönderimin ardından kendi onay
   kontrolü gelir; aynı içerik ikinci kez gönderilse de (önceki kontrol bitmişse anahtarını bırakır, sürüyorsa o kontrol geçerlidir).
-- **Hepsiburada görev açtıysa ya da ürünü eşleştirdiyse** varyant yine **Bekliyor** görünür; onay kontrolü işinin **Varyant Sonuçları** tablosunda
-  Neden sütunu Hepsiburada'nın yazdığı durumu ve istediğini söyler (ör. "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik";
-  `HepsiburadaWaitingLine.cs` › `HepsiburadaWaitingLine`).
   Ayrıca zamanlayıcının beş dakikalık bakım geçişi, panelden gönderilip "Onay Bekliyor"da duran ve ne gönderimi ne kontrolü açık olan
   kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Kartın kendisi başka bir durumda olsa da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
   aktarılmış kart, panelden güncellendiyse gönderim başına bir kez kontrol edilir; hiç gönderimi yoksa durumunu katalog okumaları yazar:
   Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`).
+- **Hepsiburada görev açtıysa ya da ürünü eşleştirdiyse** varyant yine **Bekliyor** görünür; onay kontrolü işinin **Varyant Sonuçları** tablosunda
+  Neden sütunu Hepsiburada'nın yazdığı durumu ve istediğini söyler (ör. "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik";
+  `HepsiburadaWaitingLine.cs` › `HepsiburadaWaitingLine`).
 - **Trendyol'da artık olmayan onaylı ürün** (22 Ara 2026; `ApprovedListingAnswers.cs` › `ApprovedListingAnswers`): onay kontrolü daha önce onaylanmış bir
   varyantı Trendyol'un onaylı, onaysız ve arşiv listelerinin hiçbirinde bulamazsa 15 dakika sonra bir kez daha sorar; ikinci kez de yoksa bağı
   **Bulunamadı** olur, kart listede "Trendyol: Pazaryerinde Bulunamadı" (kırmızı) yazar ve bildirim kalır. Fiyat ve stok ilk "bulunamadı"
