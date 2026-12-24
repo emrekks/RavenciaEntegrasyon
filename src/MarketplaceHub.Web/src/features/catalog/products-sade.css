@@ -252,7 +252,8 @@
   .rr-empty > .rr-vt-tot { color: var(--rr-bad); }
   .rr-vt-n:focus-visible, .rr-vt-r:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
   @media (max-width: 760px) { .rr-vtab .rr-vt-sum { box-shadow: -1px 0 0 var(--rv-color-border); } }
-  @media (hover: none) { .rr-vtab { --vt-row: 44px; } }
+  /* A phone types in 16 px: the box reaches 2 px further on each side for four digits. */
+  @media (hover: none) { .rr-vtab { --vt-row: 44px; } .rr-vtab .rr-vt-in { left: -8px; min-width: calc(100% + 16px); max-width: calc(100% + 16px); } }
   /* The size heading row stays pinned on top of the scrolling rows and the colour name column on the left, the corner cell above both, so a figure far down a long list
      still says which size and colour it is. Opaque grounds and a hair line under the heading keep the rows from showing through. */
   .rr-vtab :is(thead th, tbody th) { background-color: var(--rr-surface) !important; }
