@@ -14,6 +14,7 @@ import { ProductQuickEditModal } from './ProductQuickEditModal'
 import type { Product, Variant } from '../shared'
 import { testProduct, testVariant, testVariantPlatformStatus } from '../../../test/product'
 import { answerBulkWrites, bulkWritesPath } from '../../../test/bulk-writes'
+import { until } from '../../../test/render'
 
 function variant(id: string, color: string, size: string): Variant {
   return testVariant({ id, sku: `SKU-${id}`, modelCode: 'M1', optionSignature: `Renk:${color}|Beden:${size}`, onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', options: { Renk: color, Beden: size } })
@@ -46,8 +47,12 @@ const stateOf = (box: HTMLInputElement) => box.checked ? 'on' : box.indeterminat
 const note = () => document.body.querySelector('.rr-qe-bar:not(.is-idle) .rr-qe-scope, .rr-qe-none')?.textContent ?? ''
 const bar = () => document.body.querySelector('.rr-qe-bar:not(.is-idle)')
 // Design F: the value boxes and Uygula are in the floating bar, shown while something is selected; "Tümü" selects every variant.
-const selectAllVariants = async () => { await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!); await vi.waitFor(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()) }
-async function click(element: HTMLElement) { await act(async () => { element.click() }) }
+const selectAllVariants = () => click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!)
+// The bar is a chunk of its own, loaded on the first selection: a click that selects something waits for it.
+async function click(element: HTMLElement) {
+  await act(async () => { element.click() })
+  await until(() => !document.body.querySelector('.rr-pc-row.rr-on') || document.body.querySelector('.rr-qe-bar, .rr-qe-none'), 'the floating bar')
+}
 const valueTrigger = () => document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!
 const valueOptions = () => Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
 // Opens the "Düzenlenen Değer" list and picks a row: 'Stok', or a marketplace group and the row under it ('Satış' / 'Liste' / none for a single row).
@@ -183,7 +188,7 @@ describe('ProductQuickEditModal variant selection', () => {
     await click(bar()!.querySelector<HTMLButtonElement>('button[aria-label="Seçimi Temizle"]')!)
     expect(document.body.querySelectorAll('.rr-pc-row.rr-on')).toHaveLength(0)
     expect(groupBox('Bej').checked).toBe(false)
-    await vi.waitFor(() => expect(bar()).toBeNull())
+    await until(() => !bar(), 'the floating bar to close')
   })
 
   it('"Tümü" is the command chip that selects every variant', async () => {

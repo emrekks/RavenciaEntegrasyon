@@ -64,7 +64,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         if (item is null) return NotFound<InventoryItemView>();
         var target = decimal.Round(command.OnHand, 4, MidpointRounding.ToEven);
         var sku = await db.ProductVariants.Where(x => x.TenantId == tenantId && x.Id == item.VariantId).Select(x => x.Sku).SingleAsync(cancellationToken);
-        if (item.OnHand == target)
+        if (ManualStockSets.AlreadyThere(command, item.OnHand))
         {
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<InventoryItemView>.Ok(Map(item, sku));
@@ -179,6 +179,9 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         var variantIds = (command.VariantIds ?? []).Distinct().ToArray();
         if (variantIds.Length == 0) return Invalid<ChannelOfferPanelFollowView>("variantIds", "En az bir varyant seçilmelidir.");
         if (variantIds.Length > MaxPanelFollowVariants) return Invalid<ChannelOfferPanelFollowView>("variantIds", $"Tek seferde en fazla {MaxPanelFollowVariants} varyant seçilebilir.");
+        // Özel Fiyat is turned on only with its amount, by the offer writes that carry the price (owner, 23 Dec 2026): the
+        // choice alone would make the price the store held so far its own price, unseen. Turning it off asks for no amount.
+        if (!command.FollowsPanelPrice) return Invalid<ChannelOfferPanelFollowView>("salePrice", "Özel Fiyat açmak için tutar yazın.");
         if (!await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == command.ConnectionId, cancellationToken))
             return Invalid<ChannelOfferPanelFollowView>("connectionId", "Bağlantı bulunamadı.");
         // Only the choice is stored: prices, versions and the send marks stay as they are, so nothing is queued.

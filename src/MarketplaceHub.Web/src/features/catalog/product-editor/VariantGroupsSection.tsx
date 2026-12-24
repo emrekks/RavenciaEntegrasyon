@@ -2,7 +2,8 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { useStuckHead } from '../../../shared/hooks/useStuckHead'
 import { TrNumberInput } from './TrNumberInput'
-import { TitleHint, UiIcon } from '../../../shared/components'
+import { TitleHint, UiIcon, useConfirmDialog } from '../../../shared/components'
+import { variantClearConfirmText } from '../variant-row-removal'
 import { type VariantBulkEditField } from '../variant-bulk-edit'
 import { variantMediaHint, VariantImageIcon } from './variant-media-options'
 import { variantCodeFieldIssueText, variantCodeFieldKey } from '../platform-code-rules'
@@ -27,13 +28,31 @@ export function VariantGroupsSection({ editor }: { editor: EditorContext }) {
   // READONLY is not given the unit cost by the server (CostVisibility): the Maliyet column is left out. Its head and row
   // cells stay as hidden placeholders so the other cells keep their child positions; `is-cost-hidden` takes its track away.
   const costHidden = useIsReadOnlyRole()
+  const { removedVariantRows, restoreRemovedVariants, productToEdit } = editor
+  const [confirm, confirmDialog] = useConfirmDialog()
+  // Saved variants are asked about before the table is emptied; rows the form made itself just go.
+  async function askAndClear() {
+    const savedIds = new Set(productToEdit.data?.variants.map(variant => variant.id) ?? [])
+    const saved = variantRows.filter(row => savedIds.has(row.key))
+    if (saved.length && !await confirm({ title: 'Varyantlar Temizlensin mi?', message: variantClearConfirmText(saved), confirmLabel: 'Varyantları Temizle', destructive: true })) return
+    clearVariants()
+  }
   return <>
+      {confirmDialog}
       <div className="product-variant-groups-section">
         <div className="editor-section-title"><span>7</span><div><h2>Ürün Seçenek Grupları<TitleHint label="Ürün Seçenek Grupları">İşaretlediğiniz özellik değerlerinin tüm kombinasyonları varyant satırı olur.</TitleHint></h2></div></div>
         {(fieldErrors.variants || fieldErrors.stock || fieldErrors.attributes) && <div className="product-field-error-list" role="alert">{[fieldErrors.variants, fieldErrors.stock, fieldErrors.attributes].filter(Boolean).map(message => <p key={message}>{message}</p>)}</div>}
+        {removedVariantRows.length > 0 && <div className="variant-code-rule-notice" role="status">
+          <span className="variant-code-rule-notice-icon" aria-hidden="true"><UiIcon name="trash" size={16} /></span>
+          <div className="variant-code-rule-notice-text">
+            <strong>{removedVariantRows.length.toLocaleString('tr-TR')} Kayıtlı Varyant Kaydet’te Silinecek</strong>
+            <small>Stokları ve pazaryeri bağlantıları da silinir. Kaydet’e kadar geri alabilirsiniz.</small>
+          </div>
+          <button type="button" className="secondary variant-code-rule-notice-action" onClick={restoreRemovedVariants}>Geri Getir</button>
+        </div>}
         {variantRows.length > 0 && <>
             {trendyolMixedColours.length > 0 && <p className="family-field-note trendyol-picture-note" role="note">Trendyol uyarısı: {trendyolMixedColours.join(', ')} bedenleri farklı görsellerle gidiyor. Trendyol'da bir rengin bedenleri tek içerik altında tek görsel listesi taşır; böyle bir rengin güncellemesi reddedilir. Aynı görselleri o rengin tüm bedenlerine atayın.</p>}
-            <div className="variant-table-toolbar"><div className="variant-table-toolbar-actions"><button type="button" className="secondary is-danger variant-clear-button" onClick={clearVariants}><UiIcon name="trash" /> Oluşan Varyantları Temizle</button>{editProductId && <button type="button" className="secondary variant-marketplace-codes-button" onClick={() => setMarketplaceCodesOpen(true)} title="Hepsiburada ve Shopify varyant kodlarını göster"><UiIcon name="externalLink" /> Pazaryeri Kodları</button>}<button type="button" className="secondary variant-quick-edit-button" onClick={() => setQuickEditOpen(true)} disabled={!variantRows.length} title={`${costHidden ? 'Stok ve fiyatları' : 'Stok, maliyet ve fiyatları'} toplu düzenle; Kaydet’e basılana kadar hiçbir şey kaydedilmez`}><UiIcon name="edit" /> Toplu Düzenle</button><button type="button" className="secondary variant-media-bulk-button" onClick={openBulkVariantMediaPicker} title="Seçenek değerine görsel ata"><VariantImageIcon /> Seçeneklere Görsel Ata</button></div></div>
+            <div className="variant-table-toolbar"><div className="variant-table-toolbar-actions"><button type="button" className="secondary is-danger variant-clear-button" onClick={() => void askAndClear()}><UiIcon name="trash" /> Oluşan Varyantları Temizle</button>{editProductId && <button type="button" className="secondary variant-marketplace-codes-button" onClick={() => setMarketplaceCodesOpen(true)} title="Hepsiburada ve Shopify varyant kodlarını göster"><UiIcon name="externalLink" /> Pazaryeri Kodları</button>}<button type="button" className="secondary variant-quick-edit-button" onClick={() => setQuickEditOpen(true)} disabled={!variantRows.length} title={`${costHidden ? 'Stok ve fiyatları' : 'Stok, maliyet ve fiyatları'} toplu düzenle; Kaydet’e basılana kadar hiçbir şey kaydedilmez`}><UiIcon name="edit" /> Toplu Düzenle</button><button type="button" className="secondary variant-media-bulk-button" onClick={openBulkVariantMediaPicker} title="Seçenek değerine görsel ata"><VariantImageIcon /> Seçeneklere Görsel Ata</button></div></div>
         </>}
             {variantRows.length > 0 && <div className="variant-mobile-groups" role="tablist" aria-label="Görünen varyant alanları">{([['codes', 'Kodlar'], ['stock', costHidden ? 'Stok' : 'Stok / Maliyet'], ['price', 'Fiyat'], ['actions', 'İşlemler']] as const).map(([group, label]) => <button key={group} type="button" role="tab" aria-selected={variantMobileGroup === group} className={variantMobileGroup === group ? 'is-on' : undefined} onClick={() => setVariantMobileGroup(group)}>{label}</button>)}</div>}
             {variantCodeIssueSummary && <div className="variant-code-rule-notice" role="status">

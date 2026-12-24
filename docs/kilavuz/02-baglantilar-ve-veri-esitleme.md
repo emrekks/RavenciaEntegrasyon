@@ -225,7 +225,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   yenilenince bağlantı taslağa döner (pasif ya da verisi gizli bağlantı öyle kalır); test ve etkinleştirme yeniden gerekir (`MarketplaceConnectionService.cs` › `RotateCredentialAsync`).
   E-Faturam'da belge türü bilgisi: kurumsal ve e-Fatura mükellefi TEMELFATURA, diğerleri EARSIVFATURA.
 - **Araçlar** (yalnız N11, Pazarama, PttAVM ve test bağlantıları): N11 yayın ayarları (gönderim şablonu, hazırlık günü),
-  N11/Pazarama/PttAVM fiyat-stok gönderim paneli, Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
+  N11/Pazarama/PttAVM fiyat-stok gönderim paneli (**Değişen Tüm Ürünleri Gönder**; bağlantı etkin ve dış yazma ana anahtarı açık değilken,
+  N11'de ayrıca fiyat ya da stok gönderimi kapalıyken düğme kapalıdır ve nedenini yazar), Pazarama satış durumu paneli, Hepsiburada SIT fiyat-stok, **Test
   Siparişi Oluştur** (yalnız Trendyol ve Hepsiburada test bağlantısı; Hepsiburada'da ikisi de yalnız yazma anahtarları açıkken gider) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`).
 
 **Akış grupları** (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`):
@@ -406,6 +407,8 @@ Ortak kurallar:
 
 **Trendyol E-Faturam** (fatura sağlayıcı; `.claude/skills/marketplace-docs/efaturam.md`): pazaryeri değildir; okuma akışı, Veri Eşitleme ve Tam
 Sıfırlama yok. Kalan kontör okunamaz; yetersiz bakiye yalnız fatura oluştururken hata olarak görünür (`.claude/skills/marketplace-docs/efaturam.md` › "Remaining credit").
+Bağlantı testi yalnız kimlik reddedilirse bağlantıyı **Test Edilmedi**'ye düşürür; ağ, zaman aşımı, sunucu ya da istek sınırı hatası son hata
+olarak yazılır, bağlantı çalışmaya devam eder (`InvoicingJobProcessor.cs` › `TestConnection`).
 
 ## 2.5 Pazaryerine yazma: kapılar
 _Son doğrulama: 10 Aralık 2026._
@@ -554,7 +557,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
   alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da bütün teklifleri okuyup açık fark
   bulmayan saatlik tur kaydı kapatır; farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
-  kaç gece sürerse sürsün; 30 günlük gece satırları silindiyse de kanıt yok diye kapanmaz (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur, gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
+  kaç gece sürerse sürsün. Gece satırları 30 gün saklanır: satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
+  kapansa bile hiç okunamayan başka varyant varken kayıt açık kalabilir (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur,
+  gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
   (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya

@@ -67,20 +67,18 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
         if (optionValidation is not null) return ServiceResult<ProductView>.Fail(optionValidation.Code, optionValidation.Message, optionValidation.Status, optionValidation.FieldErrors);
         if (command.CategoryId is Guid categoryId && !draft)
         {
-            var requiredAttributeIds = await db.CategoryAttributeRequirements.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired)
-                .Select(x => x.AttributeId)
-                .ToListAsync(cancellationToken);
+            var required = await references.RequiredAttributesAsync(tenantId, categoryId, withOptions: true, cancellationToken);
             var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
             for (var index = 0; index < command.Variants.Count; index++)
             {
                 var supplied = globalIds.Concat((command.Variants[index].Attributes ?? []).Select(x => x.AttributeId)).ToHashSet();
-                if (requiredAttributeIds.Any(id => !supplied.Contains(id)))
-                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik.", 422,
-                        new Dictionary<string, string[]> { ["variants"] = [$"{index + 1}. varyant için tüm zorunlu özellikleri seçin."] });
+                if (ProductSaveReferences.MissingNames(required, supplied) is { } missing)
+                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik: {missing}.", 422,
+                        new Dictionary<string, string[]> { ["variants"] = [$"{index + 1}. varyant için zorunlu özellikleri seçin: {missing}."] });
             }
         }
 
+        if (CodeTooLong(command.Variants.Select(x => ((string?)x.Sku, x.Barcode))) is { } longCode) return CatalogResults.Invalid<ProductView>("variants", longCode);
         // KATALOG-1: the model code is the model's, one value on every row of the card.
         if (MixedModelCodes<ProductView>(command.Variants.Select(x => x.ModelCode)) is { } createMixed) return createMixed;
         // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds. Checked

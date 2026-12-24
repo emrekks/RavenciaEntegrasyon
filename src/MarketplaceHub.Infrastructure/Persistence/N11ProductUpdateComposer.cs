@@ -26,6 +26,7 @@ internal sealed record N11UpdatePicks(bool Description, bool Attributes, bool Va
 // - DESCRIPTION: the listing's description override, else the product description.
 // - ATTRIBUTES: the attribute list a create would send (N11ProductPublicationComposer), because n11 asks for every
 //   attribute its category marks mandatory whenever attributes are sent. Brand and colour/size ride along unchanged.
+//   With a mandatory one empty the list stays behind and the other picked fields go (RequiredAttributeGaps).
 // - VAT_RATE: the product model's VAT rate (OfferModelVat).
 // - DELIVERY: the product card's Teslimat Süresi (else the connection's preparing day) and the connection's shipment
 //   template, the same pair a create sends.
@@ -98,9 +99,10 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         N11ProductPublicationComposer.AttributeContext? attributeContext = null;
         IReadOnlyList<N11ProductPublicationComposer.OptionRow> optionRows = [];
         var create = new N11ProductPublicationComposer(db, configuration);
+        var gaps = new RequiredAttributeGaps();
         if (picks.Attributes)
         {
-            var loaded = await create.LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken);
+            var loaded = await create.LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken, gaps: gaps);
             if (!loaded.Succeeded) return N11ProductPublicationComposer.Relay<N11ProductPublicationComposer.AttributeContext, ProductUpdateDraft>(loaded);
             attributeContext = loaded.Value!;
             optionRows = await create.LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
@@ -122,19 +124,25 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
             IReadOnlyList<N11SkuAttribute>? attributes = null;
             if (attributeContext is not null)
             {
-                var composed = await create.VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken);
+                var composed = await create.VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken, gaps);
                 if (!composed.Succeeded) return N11ProductPublicationComposer.Relay<IReadOnlyList<N11SkuAttribute>, ProductUpdateDraft>(composed);
                 attributes = composed.Value!;
             }
             skus.Add(new(stockCode, description, vatRate, preparingDay, shipmentTemplate, attributes));
         }
 
+        if (gaps.Any && picks is { Description: false, VatRate: false, Delivery: false })
+            return gaps.Refusal(ListingVerificationPolicy.PlatformName(PlatformCodes.N11), whole: false);
+        if (gaps.Any) skus = [.. skus.Select(sku => sku with { Attributes = null })];
         var payloadJson = Payload(N11PriceInventoryRules.Integrator, skus);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         // The job runs it as the content phase of an approved product: one task, the variant and delivery phases empty.
         var publication = new ProductUpdatePublication(productId, "APPROVED", hash, "{}", payloadJson, EmptyItems, EmptyItems);
         var draftVariants = listings.Select(x => new PublicationVariantDraft(x.Variant.Id, x.Listing.ExternalSku ?? x.Variant.Sku, x.Listing.ExternalBarcode ?? "")).ToList();
-        return ServiceResult<ProductUpdateDraft>.Ok(new(profile.Id, publication, draftVariants));
+        return ServiceResult<ProductUpdateDraft>.Ok(new(profile.Id, publication, draftVariants)
+        {
+            Held = gaps.Any ? gaps.HeldAttributes() : null
+        });
     }
 
     // No list (an older client) is every field n11 takes; otherwise the picked ones n11 takes.

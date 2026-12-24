@@ -34,9 +34,13 @@ public static class PushKinds
         return Starts(OrderQuarantinePolicy.KeyPrefix) ? OrderQuarantine : null;
     }
 
-    /// <summary>JOB_ERRORS and INVOICE_ERRORS need ERROR; the others take any severity.</summary>
-    public static bool Qualifies(string kind, string severity) => kind switch
+    /// <summary>
+    /// JOB_ERRORS and INVOICE_ERRORS need ERROR; the others take any severity. "Fatura Sonucu Belirsiz" is a warning in the bell and
+    /// goes to the phone all the same (owner's rule), while it is open: once settled it is no news for a phone.
+    /// </summary>
+    public static bool Qualifies(string kind, string severity, string clientKey) => kind switch
     {
+        InvoiceErrors when InvoiceProblemNoticePolicy.IsResultUnknownKey(clientKey) => InvoiceProblemNoticePolicy.OpenSeverities.Contains(severity),
         JobErrors or InvoiceErrors => severity == PanelNotificationSeverities.Error,
         NewOrders or CancelledOrders or OrderQuarantine => true,
         _ => false

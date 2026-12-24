@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
+import { statusLookupMessage } from './status-lookup-message'
+import { updateExistingHint, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
 
 describe('product import price and stock choices', () => {
   it('writes the started toast as sentences, never a chain of fragments', () => {
@@ -37,14 +38,24 @@ describe('Mevcut Ürünleri Güncelle choices (owner, 12 Nov 2026)', () => {
     expect(productImportNeedsChoice({ ...base, ...none, method: 'SINGLE' })).toBe(false)
   })
 
+  // L45-01, VG4-1: a filled name, description, brand or category of an existing model never changes on an import.
+  it('says what stays and what changes on an existing product', () => {
+    expect(updateExistingHint(true)).toContain('Ürün adı, açıklama, marka, kategori, KDV ve desi değişmez, yalnız boş olan doldurulur.')
+    expect(updateExistingHint(false)).toContain('değişmez')
+    expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).toContain("Paneldeki özellik, seçenek, varyant kodu ve görseller Trendyol'dakiyle değişebilir")
+    expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).toContain("Trendyol'da olup panelde olmayan beden ve renkler eklenebilir.")
+    expect(statusLookupMessage('TRENDYOL', 'Trendyol', 'MZ001')).not.toContain('Ürün bilgileri değiştirilmez')
+    expect(statusLookupMessage('N11', 'n11', 'MZ001')).toBe('n11 mağazasında MZ001 aranıyor; bulunursa varyantlar eşleştirilir ve durum güncellenir. Ürün bilgileri değiştirilmez.')
+  })
+
   it('says in one line what the run will change', () => {
     expect(productImportChoiceSummary('BULK', none)).toBe('En az bir seçenek işaretleyin')
     expect(productImportChoiceSummary('BULK', { ...none, updateStock: true })).toBe('Sadece stok güncellenecek')
     expect(productImportChoiceSummary('BULK', { ...none, updatePrices: true })).toBe('Sadece fiyat güncellenecek')
     expect(productImportChoiceSummary('BULK', { ...none, updatePrices: true, updateStock: true })).toBe('Fiyat ve stok güncellenecek')
-    expect(productImportChoiceSummary('BULK', { ...none, updateExisting: true })).toBe('Tüm ürün bilgileri, yeni varyantlar güncellenecek; fiyat ve stok korunacak')
-    expect(productImportChoiceSummary('BULK', { updateExisting: true, updatePrices: true, updateStock: true })).toBe('Tüm ürün bilgileri, yeni varyantlar, fiyat ve stok güncellenecek')
-    expect(productImportChoiceSummary('BULK', { updateExisting: true, updatePrices: false, updateStock: true })).toBe('Tüm ürün bilgileri, yeni varyantlar ve stok güncellenecek')
+    expect(productImportChoiceSummary('BULK', { ...none, updateExisting: true })).toBe('Özellikler, seçenekler, kodlar, görseller, yeni varyantlar güncellenecek; fiyat ve stok korunacak')
+    expect(productImportChoiceSummary('BULK', { updateExisting: true, updatePrices: true, updateStock: true })).toBe('Özellikler, seçenekler, kodlar, görseller, yeni varyantlar, fiyat ve stok güncellenecek')
+    expect(productImportChoiceSummary('BULK', { updateExisting: true, updatePrices: false, updateStock: true })).toBe('Özellikler, seçenekler, kodlar, görseller, yeni varyantlar ve stok güncellenecek')
     expect(productImportChoiceSummary('SINGLE', none)).toBe('Ürün panelde yoksa eklenir; panelde varsa değişmez')
   })
 })

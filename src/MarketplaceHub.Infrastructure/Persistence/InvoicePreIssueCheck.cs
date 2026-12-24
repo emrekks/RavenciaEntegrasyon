@@ -1,5 +1,6 @@
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -9,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// draft gates are applied again to the order as it is now. The order or a line cancelled, units returned since the
 /// approval (every unit, or some: the invoice then covers fewer units, owner's rule of 6 Nov 2026), a package
 /// undelivered or waiting for payment, the line VAT unknown, a product line that could not be read, or the amounts the order gives now differing from the
-/// approved draft (its lines, quantities, prices, VAT and totals) all stop the issue: the invoice goes back to wait
+/// approved draft (its lines, quantities, prices, VAT and totals), or another receiver than the approved one, all stop the issue: the invoice goes back to wait
 /// for the owner's approval with the reason, and is never issued with an amount recomputed on its own.
 /// </summary>
 internal static class InvoicePreIssueCheck
@@ -88,6 +89,42 @@ internal static class InvoicePreIssueCheck
         return await CompareAsync(db, invoice, order, platformCode, activeLines, returned, totals, cancellationToken);
     }
 
+    /// <summary>
+    /// The receiver the draft froze against the order as it is now, both read as the E-Faturam request writes them: a buyer
+    /// corrected since the approval stops the issue, whichever path sends it (the first run, an automatic retry, a retry by hand).
+    /// </summary>
+    public static async Task<InvoiceIssueRefusal?> CheckReceiverAsync(AppDbContext db, Invoice invoice, string approvedCustomerJson, string approvedAddressJson, CancellationToken cancellationToken)
+    {
+        var now = await db.Orders.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.Id == invoice.OrderId)
+            .Select(x => new { x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson }).SingleOrDefaultAsync(cancellationToken);
+        if (now is null) return Changed("Sipariş kaydı okunamadı.");
+        if (DescribeReceiver(invoice.InvoiceType, approvedCustomerJson, approvedAddressJson, now.CustomerSnapshotJson, now.InvoiceAddressSnapshotJson) is not { } difference) return null;
+        // A new approval drafts a never sent invoice again with the new receiver; one that may be at the provider it refuses
+        // (InvoiceWorkspaceConfirmedIssue, the same rule), so the text says that instead of asking for the approval.
+        return await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken) ? ReceiverUncertain(difference) : Changed(difference);
+    }
+
+    // What differs between the approved receiver and the order's now, by field name only (the text is kept in the job's log, so it
+    // never holds the buyer's data); null when the invoice would carry the same receiver.
+    internal static string? DescribeReceiver(string invoiceType, string approvedCustomerJson, string approvedAddressJson, string customerJson, string addressJson)
+    {
+        if (approvedCustomerJson == customerJson && approvedAddressJson == addressJson) return null;
+        var approved = TrendyolEFaturamRecipientReader.ReadRecipient(approvedCustomerJson, approvedAddressJson, invoiceType);
+        var current = TrendyolEFaturamRecipientReader.ReadRecipient(customerJson, addressJson, invoiceType);
+        if (approved == current) return null;
+        if (approved is null || current is null) return "Fatura alıcısının bilgileri onaylanandan farklı.";
+        var (was, now) = (approved.Recipient, current.Recipient);
+        var changed = new List<string>();
+        if (approved.IsCorporate != current.IsCorporate) changed.Add("türü (bireysel ya da kurumsal)");
+        if (was.Name != now.Name || was.Surname != now.Surname) changed.Add("adı");
+        if (was.TaxId != now.TaxId) changed.Add("vergi ya da T.C. kimlik numarası");
+        if (was.TaxOffice != now.TaxOffice) changed.Add("vergi dairesi");
+        if ((was.Address, was.District, was.City, was.PostalCode, was.CountryCode) != (now.Address, now.District, now.City, now.PostalCode, now.CountryCode)) changed.Add("adresi");
+        if (was.Email != now.Email) changed.Add("e-posta adresi");
+        if (was.Phone != now.Phone) changed.Add("telefonu");
+        return changed.Count == 0 ? "Fatura alıcısının bilgileri onaylanandan farklı." : $"Fatura alıcısının {string.Join(", ", changed)} onaylanandan farklı.";
+    }
+
     // The amounts the order gives now for these lines, against the approved draft: null when they are the same.
     private static async Task<InvoiceIssueRefusal?> CompareAsync(AppDbContext db, Invoice invoice, Order order, string? platformCode, IReadOnlyList<OrderLine> activeLines,
         IReadOnlyDictionary<Guid, decimal> returned, InvoiceOrderTotals totals, CancellationToken cancellationToken)
@@ -142,6 +179,9 @@ internal static class InvoicePreIssueCheck
 
     private static InvoiceIssueRefusal Changed(string detail) => new(InvoiceIssuePolicy.PreIssueChangedCode,
         $"Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş: {detail} Fatura kesilmedi ve yeniden onayınızı bekliyor; güncel önizlemeyi açıp kontrol edin.");
+
+    private static InvoiceIssueRefusal ReceiverUncertain(string detail) => new(InvoiceIssuePolicy.PreIssueReceiverUncertainCode,
+        $"{detail} Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.");
 
     private static string OrderStatusText(string? status) => status?.Trim().ToUpperInvariant() switch
     {

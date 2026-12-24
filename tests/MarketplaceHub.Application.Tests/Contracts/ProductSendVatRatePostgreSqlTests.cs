@@ -99,15 +99,15 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
 
         var whole = await UpdateAsync();
         Assert.True(whole.Succeeded, whole.Error?.Message);
-        Assert.Null(whole.Value!.HeldForVat);
+        Assert.Null(whole.Value!.Held?.Message);
         Assert.Contains("kdv", System.Text.Json.JsonSerializer.Serialize(whole.Value.Publication), StringComparison.Ordinal);
 
         await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
         var held = await UpdateAsync();
         Assert.True(held.Succeeded, held.Error?.Message);
-        Assert.Equal(OfferModelVat.HeldPackageMessage, held.Value!.HeldForVat);
+        Assert.Equal(OfferModelVat.HeldPackageMessage, held.Value!.Held?.Message);
         Assert.DoesNotContain("kdv", System.Text.Json.JsonSerializer.Serialize(held.Value.Publication), StringComparison.Ordinal);
-        Assert.Equal(whole.Value.Publication.DeliveryPayloadJson, held.Value.Publication.DeliveryPayloadJson);
+        Assert.Equal(whole.Value.Publication.ApprovedDeliveryPayloadJson, held.Value.Publication.ApprovedDeliveryPayloadJson);
         Assert.Equal("VAT_RATE_REQUIRED", (await UpdateAsync(delivery: false)).Error?.Code);
 
         await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DeliveryDays, (int?)null));

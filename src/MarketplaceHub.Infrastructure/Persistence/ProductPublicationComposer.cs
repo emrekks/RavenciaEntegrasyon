@@ -47,8 +47,9 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     // without a usable offer or stock row then goes without them and the update composer decides (SalesDataIssue). Live
     // 10.11.2026 (MZ052BOD, 7 colours): an images-only send refused two colours for variants without a price.
     // vatRequired false: a Hepsiburada update that sends the dispatch time alone.
+    // gaps: the update, which notes the required attributes it cannot fill and decides by what it sends (RequiredAttributeGaps).
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, bool contentSplitAllowed = false, bool desiRequired = true, bool salesDataOptional = false,
-        PublicationDryRun? run = null, bool vatRequired = true)
+        PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null, bool vatRequired = true)
     {
         readValueMappings.Clear(); // kept for one build only
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
@@ -62,7 +63,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage(ListingVerificationPolicy.PlatformName(platformCode)));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
         if (platformCode == PlatformCodes.Hepsiburada)
-            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, vatRequired);
+            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, gaps, vatRequired);
         if (platformCode == PlatformCodes.N11)
             return await new N11ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         if (platformCode == PlatformCodes.Pazarama)
@@ -70,7 +71,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (platformCode == PlatformCodes.PttAvm)
             return await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         // Trendyol: the stages below run in this order, each stopping the build with its refusal.
-        var state = new TrendyolDraftState(tenantId, productId, connectionId, product, profile, onlyUnsentVariants, contentSplitAllowed, desiRequired, salesDataOptional) { Run = run };
+        var state = new TrendyolDraftState(tenantId, productId, connectionId, product, profile, onlyUnsentVariants, contentSplitAllowed, desiRequired, salesDataOptional) { Run = run, Gaps = gaps };
         if (await CheckTrendyolMappingsAsync(state, cancellationToken) is { } mappingFailure) return mappingFailure;
         if (await SelectTrendyolVariantsAsync(state, cancellationToken) is { } variantFailure) return variantFailure;
         if (await LoadTrendyolSalesDataAsync(state, cancellationToken) is { } salesFailure) return salesFailure;
@@ -95,6 +96,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         public bool DesiRequired { get; } = desiRequired;
         public bool SalesDataOptional { get; } = salesDataOptional;
         public PublicationDryRun? Run { get; init; }
+        public RequiredAttributeGaps? Gaps { get; init; }
         public CategoryMapping CategoryMapping { get; set; } = null!;
         public BrandMapping BrandMapping { get; set; } = null!;
         public long ExternalCategoryId { get; set; }
@@ -188,7 +190,8 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken);
         foreach (var remote in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
         {
-            if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Trendyol özelliği '{remote.Name}' eşlenmemiş.")) is { } refusal) return refusal;
+            if (state.Gaps is { } gaps) gaps.Unmapped(remote.Name);
+            else if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Trendyol özelliği '{remote.Name}' eşlenmemiş.")) is { } refusal) return refusal;
         }
 
         // A panel attribute the marketplace category has no field for (Cep on Hepsiburada Bluz) is not sent: only mapped
@@ -606,6 +609,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (requiredExternalIds.Any(id => !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredRemoteId) || !emittedRemoteAttributeIds.Contains(requiredRemoteId)))
         {
             var missingRequired = requiredExternalIds.Where(id => !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredRemoteId) || !emittedRemoteAttributeIds.Contains(requiredRemoteId)).Select(id => remoteAttributes.FirstOrDefault(item => item.ExternalId == id)?.Name ?? id).Distinct().ToList();
+            if (state.Gaps is { } gaps) { gaps.Empty(missingRequired); return null; }
             return Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Trendyol'un zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
         }
         return null;

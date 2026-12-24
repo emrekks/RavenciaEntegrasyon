@@ -26,7 +26,17 @@ cat > "$work/bin/chown" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_CHOWN_LOG"
 STUB
-chmod +x "$work/bin/sudo" "$work/bin/chown"
+# The secrets escrow's unit: the call is recorded with whether the deploy lock is free by then.
+cat > "$work/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+if flock -n "$RAVENCIA_DEPLOY_LOCK" true; then lock=free; else lock=held; fi
+echo "$* $lock" >> "$STUB_SYSTEMCTL_LOG"
+[[ -z "${STUB_SYSTEMCTL_SLEEPS:-}" ]] || exec sleep "$STUB_SYSTEMCTL_SLEEPS"
+exit "${STUB_SYSTEMCTL_EXIT:-0}"
+STUB
+chmod +x "$work/bin/sudo" "$work/bin/chown" "$work/bin/systemctl"
+export STUB_SYSTEMCTL_LOG="$work/systemctl.log"
+: > "$STUB_SYSTEMCTL_LOG"
 export STUB_CHOWN_LOG="$work/chown.log"
 export RAVENCIA_DEPLOY_LOCK="$work/.lock"
 if ! command -v flock >/dev/null; then
@@ -76,9 +86,14 @@ for arguments in "" "$work/first.p8" "--unknown A B" "--remove now"; do
   run $arguments >/dev/null || status=$?
   assert_eq "2" "$status" "arguments '${arguments##*/}' are a usage error"
 done
-status=0; output="$(STUB_SUDO_REFUSES=1 run "$work/first.p8" ABCDE12345 TEAM567890)" || status=$?
-assert_eq "1" "$status" "a user without passwordless sudo is refused"
-assert_contains "$output" "cannot use sudo without a password" "the refusal names sudo, not production.env"
+if ((EUID == 0)); then
+  # lib.sh takes no sudo for root, so there is nothing to refuse.
+  echo "  skip (root) a user without passwordless sudo is refused"
+else
+  status=0; output="$(STUB_SUDO_REFUSES=1 run "$work/first.p8" ABCDE12345 TEAM567890)" || status=$?
+  assert_eq "1" "$status" "a user without passwordless sudo is refused"
+  assert_contains "$output" "cannot use sudo without a password" "the refusal names sudo, not production.env"
+fi
 hold_lock
 for arguments in "$work//first.p8 ABCDE12345 TEAM567890" --remove; do
   status=0
@@ -124,6 +139,25 @@ assert_eq "removed" "$(run --remove)" "a second --remove finds nothing"
 assert_eq "not-configured" "$(cat "$secrets/apns_key.txt")" "the key file holds the placeholder"
 assert_not_contains "$(cat "$secrets/production.env")" "APNS" "the ids and the fingerprint are gone"
 assert_contains "$(cat "$secrets/production.env")" "$kept_line" "the other lines stay"
+
+# The secrets escrow holds production.env: once switched on, a change makes it anew.
+start_line="start ravencia-secrets-escrow.service free"
+assert_eq "" "$(cat "$STUB_SYSTEMCTL_LOG")" "the escrow is left alone while it is switched off"
+: > "$secrets/secrets_escrow.enabled"
+assert_eq "installed ABCDE12345|secrets escrow is up to date" "$(run "$work/first.p8" ABCDE12345 TEAM567890 | paste -sd'|' -)" "an installation refreshes the escrow"
+assert_eq "$start_line" "$(cat "$STUB_SYSTEMCTL_LOG")" "through its unit, the deploy lock released"
+status=0; output="$(STUB_SYSTEMCTL_EXIT=1 run "$work/second.p8" ABCDE12345 TEAM567890)" || status=$?
+assert_eq "0" "$status" "a failed refresh does not fail the installation"
+assert_contains "$output" "WARNING: the secrets escrow was not refreshed" "it warns"
+assert_eq "$(cat "$work/second.p8")" "$(cat "$secrets/apns_key.txt")" "and the key is installed"
+status=0; output="$(STUB_SYSTEMCTL_SLEEPS=30 RAVENCIA_ESCROW_WAIT_SECONDS=1 run "$work/second.p8" ABCDE12345 TEAM567890)" || status=$?
+assert_eq "0" "$status" "a refresh that hangs does not hold the installation"
+assert_contains "$output" "WARNING: the secrets escrow was not refreshed" "it warns too"
+: > "$STUB_SYSTEMCTL_LOG"
+assert_eq "removed ABCDE12345|secrets escrow is up to date" "$(run --remove | paste -sd'|' -)" "a removal refreshes the escrow"
+assert_eq "$start_line" "$(cat "$STUB_SYSTEMCTL_LOG")" "through the same unit"
+assert_contains "$(cat "$repository_root/deploy/backup/secrets-escrow.sh")" "dp_certificate_password.txt production.env)" "production.env is one of the escrow's files"
+rm -f -- "$secrets/secrets_escrow.enabled"
 
 # A deploy on a server without a key makes the placeholder and leaves an installed key alone.
 rm -f -- "$secrets/apns_key.txt"

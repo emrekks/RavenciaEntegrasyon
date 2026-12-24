@@ -1,4 +1,8 @@
 // The variant table's rows: generating, clearing, removing, editing, bulk values and picture assignment.
+import { useEffect, useRef } from 'react'
+import { readMoneyField } from './seeded-fields'
+import { priceFieldText } from '../quick-price-edit'
+import { restoreRemovedVariantRows } from '../variant-row-removal'
 import { applyVariantBulkModes, variantBulkEditIssue, type VariantBulkEditField, type VariantBulkInputs, type VariantBulkMode } from '../variant-bulk-edit'
 import { generatedRowsReplacePlaceholder, mergeGeneratedVariantRows } from '../variant-generation'
 import { filterVariantsByOptions } from '../variant-filtering'
@@ -38,6 +42,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     variantBulkEdit,
     setVariantBulkEdit,
     setRemovedVariantIds,
+    removedVariantRows,
     setRemovedVariantRows,
     variantDeleteConfirmation,
     setVariantDeleteConfirmation,
@@ -58,8 +63,34 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
     variantsWithoutMediaCount,
     platformCards,
     setFeedback,
-    setWizardStep
+    setWizardStep,
+    updateField
   } = c
+  // One variant: a price changed in its row (typed, Toplu Düzenle, Toplu Değiştir) shows in section 2 too, so the page never
+  // shows two prices for the one thing sold (L40-1). What is typed in section 2 reaches the row there (EditorPricingSection).
+  const only = variantRows.length === 1 ? variantRows[0] : null
+  // Section 2's own prices while a removed variant can still come back: Geri Getir makes them the first price of new rows again,
+  // unless section 2 was typed in meanwhile.
+  const sectionPrices = useRef<{ before: { listPrice: string; salePrice: string }; carried: { listPrice: string; salePrice: string } } | null>(null)
+  const removedCount = removedVariantRows.length
+  useEffect(() => {
+    if (!only) {
+      const kept = sectionPrices.current
+      if (!variantRows.length || !kept) return
+      sectionPrices.current = null
+      if (removedCount === 0) for (const field of ['listPrice', 'salePrice'] as const) if (form[field] === kept.carried[field]) updateField(field, kept.before[field])
+      return
+    }
+    // What was carried here last: a price typed in section 2 since is not it, and stays.
+    const carried = { ...(sectionPrices.current?.carried ?? { listPrice: form.listPrice, salePrice: form.salePrice }) }
+    for (const field of ['listPrice', 'salePrice'] as const) if (!Object.is(readMoneyField(field, form[field]), only[field])) {
+      carried[field] = Number.isFinite(only[field]) ? priceFieldText(only[field]) : ''
+      updateField(field, carried[field])
+    }
+    sectionPrices.current = removedCount ? { before: sectionPrices.current?.before ?? { listPrice: form.listPrice, salePrice: form.salePrice }, carried } : null
+  // Only a price that changed is carried over; the text being typed in section 2 already reads as the row's price.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [only?.key, only?.listPrice, only?.salePrice, variantRows.length, removedCount])
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
       if (automaticBarcodeGeneration && !form.modelCode.trim()) {
@@ -71,18 +102,29 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
         const message = 'Önce varyant olacak özellikleri ve bu özelliklerin değerlerini seçin.'; setNotice(message); showFeedback('Varyant Özelliği Seçilmedi', message, 'error')
         return false
       }
+      // A saved variant taken off the table comes back as itself (id, stock, codes, marketplace links) when its options are
+      // generated again: a new row in its place would delete it on Kaydet and open at stock 0 (L40-2).
+      const tableKeys = new Set(variantRows.map(row => variantSignatureKey(row.optionSignature)))
+      const generatedKeys = new Set(generated.map(row => variantSignatureKey(row.optionSignature)))
+      const returning = removedVariantRows.filter(({ row }) => generatedKeys.has(variantSignatureKey(row.optionSignature)) && !tableKeys.has(variantSignatureKey(row.optionSignature)))
+      const returningIds = new Set(returning.map(item => item.row.key))
+      if (returning.length) {
+        setRemovedVariantIds(ids => ids.filter(id => !returningIds.has(id)))
+        setRemovedVariantRows(items => items.filter(item => !returningIds.has(item.row.key)))
+      }
       const replacesPlaceholder = generatedRowsReplacePlaceholder(variantRows, generated)
       const persistedIds = new Set(productToEdit.data?.variants.map(variant => variant.id) ?? [])
       const replacedSavedPlaceholderIds = replacesPlaceholder ? variantRows.filter(row => persistedIds.has(row.key)).map(row => row.key) : []
       if (replacedSavedPlaceholderIds.length) setReplacedPlaceholderIds(current => [...new Set([...current, ...replacedSavedPlaceholderIds])])
-      setVariantRows(current => {
+      setVariantRows(tableRows => {
+        const current = restoreRemovedVariantRows(tableRows, returning)
         // The option-less "Tek Ürün" row gives way to the generated rows instead of staying beside them.
         if (
-          generatedRowsReplacePlaceholder(current, generated)
+          generatedRowsReplacePlaceholder(tableRows, generated)
         ) return mergeGeneratedVariantRows(
-          [],
+          restoreRemovedVariantRows([], returning),
           generated,
-          { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: false, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }
+          { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: returning.length > 0, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }
         )
         if (current.length === 1 && current[0].optionSignature.trim().toLocaleLowerCase('tr-TR') === 'tek ürün' && generated.length === 1) {
           const existing = current[0]
@@ -123,12 +165,13 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
           mediaStrip
         )
       })
-      const heldKeys = new Set(variantRows.map(row => variantSignatureKey(row.optionSignature)))
+      const heldKeys = new Set([...variantRows, ...returning.map(item => item.row)].map(row => variantSignatureKey(row.optionSignature)))
+      const returnedText = returning.length ? ` ${returning.length} kayıtlı varyant stoğu ve bağlantılarıyla geri geldi.` : ''
       const addedCount = editProductId ? new Set(generated.map(row => variantSignatureKey(row.optionSignature)).filter(key => !heldKeys.has(key))).size : generated.length
       const message = replacesPlaceholder
         ? `${generated.length} varyant satırı hazırlandı; “Tek Ürün” satırı bu varyantlarla değiştirildi.${replacedSavedPlaceholderIds.length ? ' Kayıtlı “Tek Ürün” varyantı Kaydet ile kaldırılır.' : ''}`
         : editProductId ? `${addedCount} yeni varyant satırı eklendi; kayıtlı satırlar değişmedi.` : `${generated.length} varyant satırı hazırlandı.`
-      setNotice(message); showFeedback('Varyantlar Hazırlandı', message, 'success')
+      setNotice(`${message}${returnedText}`); showFeedback('Varyantlar Hazırlandı', `${message}${returnedText}`, 'success')
       return true
     } catch (reason) { const message = reason instanceof Error ? reason.message : 'Varyantlar oluşturulamadı.'; setNotice(message); showFeedback('Varyantlar Oluşturulamadı', message, 'error'); return false }
   }
@@ -142,6 +185,15 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
       ? `Varyant satırları temizlendi. Kaydedince ${clearedSavedIds.length} kayıtlı varyant panelden silinir; pazaryerlerindeki ilanlara dokunulmaz.`
       : 'Oluşan varyant satırları temizlendi.'
     setNotice(message); showFeedback('Varyantlar Temizlendi', message, 'success')
+  }
+  // Every saved variant taken off the table goes back where it stood; a row the form made meanwhile for the same options gives way.
+  function restoreRemovedVariants() {
+    const removedKeys = new Set(removedVariantRows.map(item => variantSignatureKey(item.row.optionSignature)))
+    const persistedIds = new Set(productToEdit.data?.variants.map(variant => variant.id) ?? [])
+    setVariantRows(rows => restoreRemovedVariantRows(rows.filter(row => persistedIds.has(row.key) || !removedKeys.has(variantSignatureKey(row.optionSignature))), removedVariantRows))
+    setRemovedVariantIds([]); setRemovedVariantRows([])
+    const message = `${removedVariantRows.length} kayıtlı varyant stoğu ve bağlantılarıyla geri geldi; Kaydet’te silinmeyecek.`
+    setNotice(message); showFeedback('Varyantlar Geri Getirildi', message, 'success')
   }
   // The row's trash button: a row the form made itself just leaves the table; a saved variant asks first and is deleted
   // on the server by the next Kaydet (variantIdsToDelete).
@@ -264,6 +316,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
   return {
     generateVariants,
     clearVariants,
+    restoreRemovedVariants,
     requestVariantRowRemoval,
     confirmVariantRowRemoval,
     updateVariantRow,

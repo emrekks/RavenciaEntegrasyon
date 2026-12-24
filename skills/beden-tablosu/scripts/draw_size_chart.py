@@ -92,6 +92,23 @@ def centered(draw, box, text, font, fill):
     draw.text((x, y), text, font=font, fill=fill)
 
 
+def name_lines(draw, name, max_width):
+    """A name too wide for one line as two lines no wider than max_width, and their font.
+
+    Breaks at a space where one does; a name without a usable space breaks between letters.
+    """
+    spaces = [index for index, letter in enumerate(name) if letter == " "]
+    for cuts, minimum in ((spaces, 16), (range(1, len(name)), 12)):
+        for size in range(24, minimum - 1, -2):
+            font = load_font(size)
+            pairs = [(name[:cut].rstrip(), name[cut:].lstrip()) for cut in cuts]
+            if pairs:
+                lines = min(pairs, key=lambda pair: max(text_width(draw, line, font) for line in pair))
+                if all(text_width(draw, line, font) <= max_width for line in lines):
+                    return lines, font
+    raise ChartError("Ürün adı görsele sığmıyor.")
+
+
 def read_input(path):
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
@@ -131,7 +148,12 @@ def draw_chart(chart):
     y += 100
     if chart["productName"]:
         product_font = fit_font(draw, [chart["productName"]], WIDTH - 2 * MARGIN, 38, 22)
-        centered(draw, (0, y, WIDTH, y + 50), chart["productName"], product_font, MUTED)
+        if text_width(draw, chart["productName"], product_font) <= WIDTH - 2 * MARGIN:
+            centered(draw, (0, y, WIDTH, y + 50), chart["productName"], product_font, MUTED)
+        else:  # two lines in the same 60 px, so the table stays where it is
+            lines, product_font = name_lines(draw, chart["productName"], WIDTH - 2 * MARGIN)
+            for offset, line in zip((-2, 28), lines):
+                centered(draw, (0, y + offset, WIDTH, y + offset + 28), line, product_font, MUTED)
         y += 60
     unit_font = load_font(30)
     centered(draw, (0, y, WIDTH, y + 40), f"Tüm ölçüler {chart['unit']} cinsindendir.", unit_font, MUTED)

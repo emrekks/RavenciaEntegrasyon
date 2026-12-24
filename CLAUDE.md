@@ -112,7 +112,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 
 ## UI
 - Controls 36 px high; radii 7 / 12 / 14 px; labels in Title Case.
-- The global `button` rule sets `min-height: 44px`; reset it (`min-height: 0`) on compact controls.
+- `.app-shell.stitch-shell main :where(button…)` (`design-system.css`) sets `min-height: 44px`, 36 px from 769 px up
+  (a few classes excluded; nothing outside `main`); reset it (`min-height: 0`) on compact controls.
 - Check UI in your own browser tab and close it afterwards; never type credentials or passwords into a form.
 - Owner's shared rules (8 Nov 2026), on every screen:
   - One line when it fits: filter fields with Temizle/Filtrele, button groups and card sub-lines do not wrap while

@@ -19,6 +19,16 @@ public sealed class OfferIssueNoProblemTextTests
         Assert.Equal(shown, OperationalIssueService.View(issue).Summary);
     }
 
+    // A mark stored before 23 Dec 2026 has a middle dot before it.
+    [Theory]
+    [InlineData("Teklif gönderilemedi. · Sorun Yok olarak işaretlendi [değerler: v2:0123456789abcdef]")]
+    [InlineData("Teklif gönderilemedi · Sorun Yok olarak işaretlendi [değerler: 0123456789abcdef]")]
+    public void AnOlderMark_IsShownWithoutItsMiddleDot(string stored)
+    {
+        Assert.NotNull(OfferIssueNoProblem.FingerprintOf(stored));
+        Assert.Equal("Teklif gönderilemedi. Sorun Yok olarak işaretlendi.", OfferIssueNoProblem.Shown(stored));
+    }
+
     [Fact]
     public void AnUnmarkedIssue_IsShownAsItIs() => Assert.Equal("Teklif gönderilemedi.", OfferIssueNoProblem.Shown("Teklif gönderilemedi."));
 }

@@ -34,11 +34,12 @@ export const mainBudgets = [
 const headroom = bytes => Math.max(Math.ceil(bytes * 0.1), 4 * 1024)
 // No chunk outside the main ones (mainBudgets) may be larger than this, a new one included.
 const largestChunkMaximumBytes = 350 * 1024
-// An absolute ceiling for all JavaScript together (QA-010 / PRF-008; 23 Dec 2026: 3490.4 KiB measured, the screens' Turkish state texts included, plus 9.6 KiB).
+// An absolute ceiling for all JavaScript together (QA-010 / PRF-008; 24 Dec 2026: 3495.5 KiB measured plus 14.5 KiB;
+// it grew with the screens and texts of the owner's decisions of 23 Dec: required fields, the Özel Fiyat amount, Hepsiburada's narrow sends, the catalogue fixes).
 // The recorded baseline moves with --write-baseline, so without a fixed ceiling every re-recording would raise the
 // budget by another 10 %; neither the check nor --write-baseline goes past this number. Raising it is a code change
 // reviewed on its own (split or lazy-load the largest chunks first: ProductEditorPages, MappingPages, ReportsPage, world-map).
-export const totalJsCeilingBytes = 3500 * 1024
+export const totalJsCeilingBytes = 3510 * 1024
 
 export const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 

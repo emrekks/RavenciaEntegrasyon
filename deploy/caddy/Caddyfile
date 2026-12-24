@@ -115,6 +115,7 @@ http://127.0.0.1:8081 {
         request>headers>X-Csrf-Token delete
         request>headers>Idempotency-Key delete
         request>headers>X-Idempotency-Key delete
+        request>headers>X-Ravencia-Host-Token delete
         request>uri regexp \?.*$ ?redacted
       }
     }

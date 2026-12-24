@@ -100,6 +100,12 @@ export function baselineWithWebColor(baseline: DirtyFields, webColor: EditorWebC
   return { ...baseline, webColor: [webColor.autoEnabled, webColor.manualValueId] }
 }
 
+// A price typed for a marketplace that the save did not write (refused, a draft, an update without prices) is kept over the refill:
+// the baseline holds the saved prices, so it reads as the unsaved change it is.
+export function baselineWithSavedPrices(baseline: DirtyFields, saved: Record<string, ChannelPricingDraft>): DirtyFields {
+  return { ...baseline, channelPricing: sortedPricing(saved), variantChannelPricing: [] }
+}
+
 // The editor's own picture write (a saved picture removed, picture assignments saved on their own) over a form with
 // other unsaved edits: the baseline moves for the pictures that write saved and nothing else, so those edits stay
 // unsaved and taking them back leaves the form clean (W1, scan 2026-11-15).

@@ -13,9 +13,9 @@ export const bulkUpdateChunkSize = 50
 const chunkConcurrency = 2
 export const bulkUpdatePath = '/products/bulk-update-jobs'
 
-type ItemAnswer = { status?: number; code?: string | null; message?: string | null; jobId?: string | null; skippedVariants?: ProductUpdateSkippedVariant[] | null; leftOutValues?: string[] | null }
+type ItemAnswer = { status?: number; code?: string | null; message?: string | null; jobId?: string | null; skippedVariants?: ProductUpdateSkippedVariant[] | null; leftOutValues?: string[] | null; held?: { message: string; fields: string[] } | null }
 export type BulkUpdateOutcome =
-  | { request: BulkUpdateRequest; ok: true; jobId: string | null; skippedVariants: ProductUpdateSkippedVariant[]; leftOutValues: string[] }
+  | { request: BulkUpdateRequest; ok: true; jobId: string | null; skippedVariants: ProductUpdateSkippedVariant[]; leftOutValues: string[]; held?: { message: string; fields: string[] } }
   | { request: BulkUpdateRequest; ok: false; message: string }
 
 const failedText = 'Güncelleme işi oluşturulamadı.'
@@ -44,7 +44,7 @@ export async function sendBulkUpdates(requests: readonly BulkUpdateRequest[], he
       chunk.forEach((request, at) => {
         const item = items[at]
         outcomes[start + at] = item && typeof item === 'object' && typeof item.status === 'number' && item.status >= 200 && item.status < 300
-          ? { request, ok: true, jobId: item.jobId ?? null, skippedVariants: item.skippedVariants ?? [], leftOutValues: item.leftOutValues ?? [] }
+          ? { request, ok: true, jobId: item.jobId ?? null, skippedVariants: item.skippedVariants ?? [], leftOutValues: item.leftOutValues ?? [], ...(item.held ? { held: item.held } : {}) }
           : { request, ok: false, message: item?.message?.trim() || failedText }
       })
     } catch (error) {

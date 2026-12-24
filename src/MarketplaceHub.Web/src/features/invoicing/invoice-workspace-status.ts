@@ -11,6 +11,11 @@ export type InvoiceWorkspaceStatusInput = {
   invoiceProblem?: string | null
 }
 
+// Delivered, but waiting for the owner's review: the server's label (InvoiceWorkspaceLabels.WorkspaceInvoiceStatus), the orders page's too.
+export function isDeliveredInvoiceInReview(item: Pick<InvoiceWorkspaceStatusInput, 'invoiceStatus'>) {
+  return item.invoiceStatus === 'FATURA_INCELEME_GEREKLI'
+}
+
 // "Fatura İşleniyor (Otomatik Yeniden Denenecek)": a submission a job retries by itself (sign-in, rate limit).
 export const selfRetriedSubmissionStatus = 'FATURA_YENIDEN_DENENECEK'
 
@@ -38,6 +43,8 @@ export function isInvoiceFailureStatus(value: string | null | undefined) {
  */
 export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { value: string; tone: InvoiceWorkspaceStatusTone } {
   if (item.invoiceStatus === adjustmentRequiredStatus) return { value: item.invoiceStatus, tone: 'warning' }
+  // Before the marketplace's own "invoiced": it waits for the owner whatever the marketplace shows.
+  if (isDeliveredInvoiceInReview(item)) return { value: item.invoiceStatus, tone: 'warning' }
   // Display only, as the server's status filter (InvoiceWorkspaceLabels.IsAcceptedInTransit): an accepted invoice with no
   // error is on its way, not "İletilemedi"; the row's actions still read the label itself.
   if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }

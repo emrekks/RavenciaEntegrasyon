@@ -18,10 +18,10 @@ internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublicati
     public IReadOnlyList<ProductUpdateSkippedVariant>? SkippedVariants { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? SkippedVariantIds { get; init; }
-    // Why the rest of the pick stays behind for want of the model's KDV rate (Hepsiburada's package beside the dispatch time); null: all goes.
-    [System.Text.Json.Serialization.JsonIgnore] public string? HeldForVat { get; init; }
     // The optional field values the attribute list goes without (no current value mapping, never sent there before): a warning.
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue>? LeftOutValues { get; init; }
+    // The picked fields that stay behind because the marketplace takes them only with every required attribute (RequiredAttributeGaps).
+    [System.Text.Json.Serialization.JsonIgnore] public ProductUpdateHeld? Held { get; init; }
 }
 
 internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration configuration, TimeProvider? timeProvider = null)
@@ -60,7 +60,10 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         // stopped on a missing desi although the owner had not picked Desi).
         // The price offers and stock rows are checked the same way: only the whole card of an unapproved product and a VAT
         // pick send them (live 10.11.2026: MZ052BOD, Görseller alone, refused two colours for variants without a price).
-        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run);
+        // An empty required attribute stops only what carries the attributes: the whole card of an unapproved product and the
+        // attribute list (owner, 23 Dec 2026). The publish check (run) lists it as Yayınla would.
+        var gaps = run is null ? new RequiredAttributeGaps() : null;
+        var create = await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, contentSplitAllowed: true, desiRequired: false, salesDataOptional: true, run: run, gaps: gaps);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
         var draft = create.Value!;
         var productLink = await db.MarketplaceProductLinks.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == productId, cancellationToken);
@@ -76,6 +79,17 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
             && await db.MarketplaceVariantLinks.AsNoTracking()
                 .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)
                     && !heldVariantIds.Contains(x.VariantId), cancellationToken);
+        ProductUpdateHeld? stays = null;
+        if (gaps is { Any: true })
+        {
+            var unapproved = contentId is null && !splitContents;
+            var others = sections with { ContentParts = sections.ContentFields with { Attributes = false } };
+            var nothingElse = !others.ContentFields.Any && !others.Variants && !others.Delivery;
+            if (unapproved || sections.ContentFields.Attributes && nothingElse)
+                return gaps.Refusal("Trendyol", whole: unapproved);
+            if (sections.ContentFields.Attributes) (sections, stays) = (others, gaps.HeldAttributes());
+            draft = draft with { PayloadJson = WithoutAttributes(draft.PayloadJson) };
+        }
         if (SalesDataIssue(draft, sections) is { } salesDataIssue)
             return ServiceResult<ProductUpdateDraft>.Fail(salesDataIssue.Code, salesDataIssue.Message, salesDataIssue.Status, salesDataIssue.FieldErrors);
         // The attribute list goes without an optional field's unmapped value (a warning, LeftOutValues) unless Trendyol may hold it.
@@ -85,8 +99,10 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         if (DesiMissingSku(draft, sections, unapproved: contentId is null && !splitContents) is { } missingDesiSku)
             return ServiceResult<ProductUpdateDraft>.Fail("DESI_REQUIRED", ProductPublicationComposer.DesiMissingMessage(missingDesiSku), 422);
         var publication = Split(productId, contentId, draft.PayloadJson, sections, splitContents);
+        // The attribute list stayed behind and the rest has nothing to send: both reasons are the answer.
+        if (stays is not null && publication.Error?.Code == NothingToSendCode) return gaps!.Refusal("Trendyol", whole: false, publication.Error.Message);
         if (!publication.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(publication.Error!.Code, publication.Error.Message, publication.Error.Status);
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, publication.Value!, draft.Variants) { LeftOutValues = leftOut.Count > 0 ? leftOut : null });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, publication.Value!, draft.Variants) { LeftOutValues = leftOut.Count > 0 ? leftOut : null, Held = stays });
     }
 
     // Why the update cannot go when it sends a VAT rate: VAT Oranı picked and a variant without a usable offer. The
@@ -157,6 +173,17 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
         return root.ToJsonString();
     }
 
+    // The job keeps the create payload beside its requests: an incomplete attribute list is not kept there either, so it can
+    // never be sent nor read as a list Trendyol was sent (PublicationLeftOutHistory).
+    private static string WithoutAttributes(string createPayloadJson)
+    {
+        var root = JsonNode.Parse(createPayloadJson)!;
+        foreach (var item in root["items"]!.AsArray().OfType<JsonObject>()) item.Remove("attributes");
+        return root.ToJsonString();
+    }
+
+    internal const string NothingToSendCode = "PRODUCT_UPDATE_NOTHING_TO_SEND";
+
     internal static ServiceResult<ProductUpdatePublication> Split(Guid productId, string? contentIdText, string createPayloadJson, ProductUpdateSections sections, bool splitContents = false)
     {
         var mode = contentIdText is null && !splitContents ? "UNAPPROVED" : "APPROVED";
@@ -216,8 +243,8 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
 
         // A pick with nothing behind it (the delivery alone on a product with no delivery time) makes no job.
         if (mode == "APPROVED" && contentItems.Count == 0 && variantItems.Count == 0 && deliveryItems.Count == 0)
-            return ServiceResult<ProductUpdatePublication>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", sections.Delivery && !sections.ContentFields.Any && !sections.VariantFields.Any
-                ? "Teslimat Süresi gönderilemedi: ürün kartında teslimat süresi yok. Ürün kartına teslimat süresini girip tekrar deneyin."
+            return ServiceResult<ProductUpdatePublication>.Fail(NothingToSendCode, sections.Delivery && !sections.ContentFields.Any && !sections.VariantFields.Any
+                ? RequiredAttributeGaps.DeliveryEmptyMessage
                 : "Seçilen ürün bilgileri için Trendyol'a gönderilecek değer yok.", 422);
         var contentPayload = JsonSerializer.Serialize(new Dictionary<string, object?> { ["items"] = contentItems }, JsonOptions);
         var variantPayload = JsonSerializer.Serialize(new Dictionary<string, object?> { ["items"] = variantItems }, JsonOptions);

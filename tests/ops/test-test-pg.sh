@@ -117,6 +117,45 @@ STUB_STATUS=3
 run FooTests
 assert_eq 3 "$status" "a build failure (no results) keeps dotnet's exit code"
 
+# Interrupted while the cluster is being made or started: the server is stopped and the folder deleted all the same. The stubs
+# signal the script itself; pg_ctl start leaves a "server" (its pid file) behind, as an interrupted start does.
+mkdir -p "$work/cut-bin" "$work/cut-tmp"
+cp "$stubs"/* "$work/cut-bin/"
+cat > "$work/cut-bin/initdb" <<'SH'
+#!/usr/bin/env bash
+mkdir -p "$2"; echo 18 > "$2/PG_VERSION"
+[[ "$STUB_CUT" != initdb ]] || kill -s "$STUB_SIGNAL" "$PPID"
+SH
+cat > "$work/cut-bin/pg_ctl" <<'SH'
+#!/usr/bin/env bash
+echo "pg_ctl ${*: -1}" >> "$STUB_PG_LOG"
+if [[ "${*: -1}" == start ]]; then echo 1 > "$2/postmaster.pid"; kill -s "$STUB_SIGNAL" "$PPID"; else rm -f "$2/postmaster.pid"; fi
+SH
+chmod +x "$work/cut-bin"/*
+export STUB_PG_LOG="$work/pg.log"
+cut_run() { # <initdb | start> <signal>
+  : > "$STUB_PG_LOG"
+  rm -f -- "$work/args"
+  status=0
+  out="$(cd "$repository_root" && PATH="$work/cut-bin:$PATH" PG_BIN="$work/cut-bin" STUB_ARGS="$work/args" STUB_CUT="$1" STUB_SIGNAL="$2" \
+    TMPDIR="$work/cut-tmp" bash "$tool" FooTests 2>&1)" || status=$?
+}
+if ! command -v cygpath >/dev/null 2>&1; then # the stubs' arguments are Windows paths there
+  cut_run initdb TERM
+  assert_eq "143 " "$status $(ls -A "$work/cut-tmp")" "interrupted in initdb: the folder is deleted, exit 143"
+  assert_eq "" "$(cat "$STUB_PG_LOG")" "and nothing was started"
+  for signal in TERM HUP; do
+    cut_run start "$signal"
+    assert_eq "pg_ctl start pg_ctl stop" "$(tr '\n' ' ' < "$STUB_PG_LOG" | sed 's/ $//')" "interrupted ($signal) in pg_ctl start: the server is stopped"
+    assert_eq "" "$(ls -A "$work/cut-tmp")" "and the folder is deleted"
+    assert_eq "no" "$([[ -e "$work/args" ]] && echo yes || echo no)" "dotnet test is not reached"
+  done
+  PG_KEEP=1 cut_run start TERM
+  assert_contains "$(cat "$STUB_PG_LOG")" "pg_ctl stop" "PG_KEEP=1, interrupted in the start: the server is stopped"
+  assert_eq 1 "$(grep -c "Cluster kept (stopped) in $work/cut-tmp/marketplacehub-pg\." <<<"$out")" "the folder is kept and named once"
+  assert_eq 1 "$(find "$work/cut-tmp" -maxdepth 1 -name 'marketplacehub-pg.*' | wc -l | tr -d ' ')" "(it is there)"
+fi
+
 # As root the cluster's commands run as the postgres user (initdb refuses root); an ordinary user runs them directly.
 STUB_TRX="$(trx one Ns.FooTests.A)"
 STUB_STATUS=0

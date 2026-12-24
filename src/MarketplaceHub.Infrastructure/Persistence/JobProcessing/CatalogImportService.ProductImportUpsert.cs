@@ -569,8 +569,9 @@ internal sealed partial class CatalogImportService
             return false;
         }
         // "Ekli Olmayan Ürünler" brings what the panel lacks and never rewrites a card's own fields: the attributes
-        // common to the new sizes alone are not the card's.
-        if (categoryContext is not null && importedVariants.Count > 0 && !onlyNewVariants)
+        // common to the new sizes alone are not the card's. An observe-only read (n11, Pazarama, Hepsiburada, PTT AVM) writes no
+        // attribute of an existing card, so it settles none either: only the card it opened takes the listing's shared ones.
+        if (categoryContext is not null && importedVariants.Count > 0 && !onlyNewVariants && (!observeOnly || isNewProduct))
             await PromoteCommonImportedAttributes(tenantId, product, importedVariants, categoryContext, cancellationToken);
 
         if (!onlyNewVariants)

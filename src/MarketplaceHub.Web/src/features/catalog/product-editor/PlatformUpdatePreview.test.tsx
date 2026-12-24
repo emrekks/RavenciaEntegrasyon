@@ -122,7 +122,7 @@ describe('platform update preview', () => {
     await answered()
     const [path, init] = hubApi.mock.calls[0]
     expect(path).toBe('/products/update-preview')
-    expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'] })
+    expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'], bulk: false })
     expect(text()).toContain('Trendyol MağazaPazaryerinde Okunan, 17.11.2026, Son Gönderilen, 18.11.2026')
     expect(text()).not.toContain('Kaydedilmemiş değişiklikler')
     expect(text()).toContain('Ürün Adı2 Renk Değişecek, 1 Renk Bilinmiyor')
@@ -152,6 +152,17 @@ describe('platform update preview', () => {
     await answered()
     expect(host!.querySelector('.platform-update-preview-note.is-left-out')!.textContent).toBe("MZ048 Siyah Trendyol'a gönderilmeyecek (eşlenmemiş): Ürün Detayı: Yıkamalı, Koleksiyon: Düğün/Nikah")
     expect(host!.querySelector('.platform-update-preview-note.is-error')).toBeNull()
+    expect(text()).not.toContain('özet hazırlanamadı')
+  })
+
+  // An empty required attribute (owner, 23 Dec 2026): red when the card's change needs it, yellow when only the attribute list stays behind.
+  it('shows what an empty required attribute holds back', async () => {
+    const problem = (code: string, message: string) => ({ productId: 'p1', label: 'MZ048 Siyah', code, message })
+    hubApi.mockResolvedValue({ maxProducts: 50, connections: [{ ...trendyol, problems: [problem('REQUIRED_ATTRIBUTE_MISSING', 'Menşei zorunlu ve boş.'), problem('REQUIRED_ATTRIBUTES_HELD', 'Kategori Özellikleri gönderilmedi.')] }] })
+    await render([{ connectionId: 'ty', productIds: ['p1'] }])
+    await answered()
+    expect(host!.querySelector('.platform-update-preview-note.is-error')!.textContent).toBe('MZ048 Siyah Menşei zorunlu ve boş. Bu kart güncellenmez.')
+    expect(host!.querySelector('.platform-update-preview-note.is-left-out')!.textContent).toBe('MZ048 Siyah Kategori Özellikleri gönderilmedi.')
     expect(text()).not.toContain('özet hazırlanamadı')
   })
 

@@ -15,7 +15,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { EMPTY_EDITOR_FORM } from './editor-form'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
-import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites, type OfferWritesInput } from './submit-offer-writes'
+import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, typedOwnPriceConnectionIds, runPanelFollowChoiceWrites, type OfferWritesInput } from './submit-offer-writes'
 import type { Product, VariantPlatformStatus } from '../shared'
 import type { VariantDraft } from './editor-types'
 import { resetSeededFields, seedChannelFields, seedField } from './seeded-fields'
@@ -78,6 +78,19 @@ describe('runOfferWrites', () => {
       { method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ variantId: 'v1', listPrice: 180, salePrice: 140, followsPanelPrice: false }) },
       { method: 'PATCH', path: '/channel-offers/o-v2', ifMatch: '"v5"', body: expect.objectContaining({ variantId: 'v2', listPrice: 200, salePrice: 160, followsPanelPrice: false }) }
     ])
+  })
+  // L41-1: a save that sends to no marketplace still writes the own prices typed, and nothing else.
+  it('writes for a marketplace not sent to only the variants an own price was typed for', async () => {
+    const rows = [row('v1', { platformStatuses: [status('ty')] }), row('v2', { salePrice: 70, platformStatuses: [status('ty', { offerId: 'o-v2' })] })]
+    const typed = { connections, channelPricing: { ty: { listPrice: '0', salePrice: '0' } }, variantChannelPricing: { 'v1:ty': { listPrice: 180, salePrice: 140 } }, channelPriceEdited: () => false }
+    expect(typedOwnPriceConnectionIds(typed)).toEqual(['ty'])
+    await runOfferWrites(input({ product: product(['v1', 'v2']), rows, ...typed, typedOnly: new Set(['ty']) }))
+    expect(api.calls.map(call => [call.path, call.body?.salePrice, call.body?.followsPanelPrice])).toEqual([['/channel-offers/o-ty', 140, false]])
+  })
+  it('counts a card price as typed only when the person changed it', () => {
+    const own = { connections, channelPricing: { ty: { listPrice: '130', salePrice: '111' } }, variantChannelPricing: {} }
+    expect(typedOwnPriceConnectionIds({ ...own, channelPriceEdited: () => false })).toEqual([])
+    expect(typedOwnPriceConnectionIds({ ...own, channelPriceEdited: () => true })).toEqual(['ty'])
   })
   it('creates a missing offer (POST) and writes a marketplace’s own card price', async () => {
     await runOfferWrites(input({ rows: [row('v1')], channelPricing: { ty: { listPrice: '130', salePrice: '111' } }, channelPriceDraft: () => ({ listPrice: '130', salePrice: '111' }), channelPriceEdited: () => true }))
@@ -234,9 +247,18 @@ describe('offerConnectionIdsFor', () => {
 })
 
 describe('runPanelFollowChoiceWrites', () => {
-  it('stores a switched "Özel Fiyat" choice on the card’s offers there and returns the new choice', async () => {
+  // Owner, 23 Dec 2026: switched on, the choice goes only with its amount, in the offer write (runOfferWrites).
+  it('sends no choice of its own for an "Özel Fiyat" switched on, and returns it as on', async () => {
     const custom = await runPanelFollowChoiceWrites({ connections, channelPricing: { ty: { listPrice: '1', salePrice: '1' } }, initialCustomChannelIds: new Set(), rows: [row('v1', { platformStatuses: [status('ty')] })] })
-    expect(api.calls).toEqual([{ method: 'PUT', path: '/channel-offers/panel-price-follow', ifMatch: null, body: { connectionId: 'ty', variantIds: ['v1'], followsPanelPrice: false } }])
+    expect(api.calls).toEqual([])
     expect([...custom]).toEqual(['ty'])
+  })
+
+  it('does not store a choice switched on where this save writes no price; one switched off is stored', async () => {
+    const own = { listPrice: '150', salePrice: '150' }
+    const rows = [row('v1', { platformStatuses: [status('ty'), status('n11', { platformCode: 'N11', followsPanelPrice: false })] })]
+    const custom = await runPanelFollowChoiceWrites({ connections, channelPricing: { ty: own }, initialCustomChannelIds: new Set(['n11']), rows, unwritten: new Set(['ty', 'n11']) })
+    expect(api.calls.map(call => call.body)).toEqual([{ connectionId: 'n11', variantIds: ['v1'], followsPanelPrice: true }])
+    expect([...custom]).toEqual([])
   })
 })

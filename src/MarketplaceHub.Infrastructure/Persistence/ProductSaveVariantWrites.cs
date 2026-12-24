@@ -155,9 +155,11 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             var updatedRows = productOptionUpdates.Select(update => existingVariants.Single(variant => variant.Id == update.Id)).ToList();
             var updatedIds = updatedRows.Select(variant => variant.Id).ToArray();
             var currentOptions = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && updatedIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
-            db.VariantOptionValues.RemoveRange(currentOptions);
             var optionCommands = productOptionUpdates.Select(update => new CreateVariantCommand(update.Sku, update.Barcode, update.ModelCode, update.Options, Attributes: update.Attributes)).ToList();
-            await references.PersistVariantOptionsAsync(tenantId, productOptionUpdates.Key, updatedRows, optionCommands, cancellationToken);
+            var written = await references.PersistVariantOptionsAsync(tenantId, productOptionUpdates.Key, updatedRows, optionCommands, cancellationToken);
+            // Removed only after the write: a row marked for deletion first was found again by its option, given its value and
+            // still deleted, which left the variant without its colour and size.
+            db.VariantOptionValues.RemoveRange(currentOptions.Where(row => !written.Contains(row)));
         }
     }
 
@@ -256,24 +258,24 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         return null;
     }
 
-    // The category's required attributes each new row has (its own or the card's).
+    // The category's required attributes each new row has (its own or the card's): its options (Renk, Beden) always, the others
+    // only when a draft goes on sale (ProductSaveChecks: a card already out of draft saves without them).
     private async Task<ServiceResult<ProductView>?> CheckRequiredAttributesOfNewVariants(ProductSave save, CancellationToken cancellationToken)
     {
-        var (tenantId, id, command) = (save.TenantId, save.Id, save.Command);
+        var (tenantId, id, command, leavesDraft) = (save.TenantId, save.Id, save.Command, save.LeavesDraft);
         var variantsToCreate = save.VariantsToCreate;
         var globalAssignments = command.Attributes ?? await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == id && x.VariantId == null)
             .Select(x => new ProductAttributeCommand(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder)).ToListAsync(cancellationToken);
         if (command.CategoryId is Guid categoryId)
         {
-            var requiredAttributeIds = await db.CategoryAttributeRequirements.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.CategoryId == categoryId && (x.IsPanelScoped || x.Role == "OPTION") && x.IsRequired).Select(x => x.AttributeId).ToListAsync(cancellationToken);
+            var required = (await references.RequiredAttributesAsync(tenantId, categoryId, withOptions: true, cancellationToken)).Where(attribute => leavesDraft || attribute.IsOption).ToList();
             var globalIds = globalAssignments.Select(x => x.AttributeId).ToHashSet();
             for (var index = 0; index < variantsToCreate.Count; index++)
             {
                 var supplied = globalIds.Concat((variantsToCreate[index].Attributes ?? []).Select(x => x.AttributeId)).ToHashSet();
-                if (requiredAttributeIds.Any(requiredId => !supplied.Contains(requiredId)))
-                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik.", 422,
-                        new Dictionary<string, string[]> { ["variantsToCreate"] = [$"{index + 1}. varyant için tüm zorunlu özellikleri seçin."] });
+                if (ProductSaveReferences.MissingNames(required, supplied) is { } missing)
+                    return ServiceResult<ProductView>.Fail("REQUIRED_ATTRIBUTE_MISSING", $"{index + 1}. varyant için kategori zorunlu özellikleri eksik: {missing}.", 422,
+                        new Dictionary<string, string[]> { ["variantsToCreate"] = [$"{index + 1}. varyant için zorunlu özellikleri seçin: {missing}."] });
             }
         }
         save.GlobalAssignments = globalAssignments;
@@ -386,6 +388,12 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         if (variantIdsToDelete.Count > 0)
         {
             if (await RefuseDeleteUnderLock(save, cancellationToken) is { } refused) return refused;
+            // The stock history again, inside the purge's transaction: an order that took one of the rows since the check keeps it.
+            if (await _deletes.VariantDeleteBlockAsync<ProductView>(save.TenantId, save.ExplicitDeleteCards, save.ExplicitDeletes, variantIdsToDelete, cancellationToken) is { } blocked)
+            {
+                db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+                return blocked;
+            }
             await DeleteVariantRows(save, cancellationToken);
             RecordVariantDeletes(save);
         }
@@ -533,11 +541,17 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
         if (command.Status != null)
         {
             product.Status = productStatus;
+            product.ArchivedAt = ArchivedAtAfter(product, productStatus, statusChanged, product.UpdatedAt);
             foreach (var variant in existingVariants.Where(variant => statusChanged && variant.Status != productStatus && (variant.ProductId == id || familyStatusProductIds.Contains(variant.ProductId))))
             { variant.Status = productStatus; variant.UpdatedAt = product.UpdatedAt; variant.BumpVersion(); }
         }
         (save.OpenedValues, save.ChangedAt) = (openedValues, changedAt);
     }
+
+    // When the card was closed, as Toplu Satışa Aç / Kapat writes it: a card that is not closed holds no closing time (one left
+    // behind kept its variants out of Eksik Teklifleri Aç); a card already closed keeps what it has.
+    private static DateTimeOffset? ArchivedAtAfter(Product card, ProductStatus status, bool statusChanged, DateTimeOffset now) =>
+        status != ProductStatus.Archived ? null : statusChanged ? card.ArchivedAt ?? now : card.ArchivedAt;
 
     // The card's attributes are the ones the save sends.
     internal async Task ReplaceCardAttributes(ProductSave save, CancellationToken cancellationToken)
@@ -564,7 +578,7 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             {
                 var siblingStatusBefore = sibling.Status;
                 if (emptiedFamilyProductIds.Contains(sibling.Id)) { sibling.Status = ProductStatus.Archived; sibling.ArchivedAt ??= product.UpdatedAt; }
-                else if (familyStatusProductIds.Contains(sibling.Id)) sibling.Status = productStatus;
+                else if (familyStatusProductIds.Contains(sibling.Id)) { sibling.Status = productStatus; sibling.ArchivedAt = ArchivedAtAfter(sibling, productStatus, statusChanged: true, product.UpdatedAt); }
                 if (ProductChangeLog.Status(tenantId, sibling.Id, null, siblingStatusBefore, sibling.Status, ProductChangeSources.Editor, actorUserId, null, correlation, changedAt,
                         emptiedFamilyProductIds.Contains(sibling.Id) ? "Tüm varyantları silindi" : "Aynı model kodlu ürünle birlikte") is { } siblingChange)
                     db.ProductChangeEntries.Add(siblingChange);

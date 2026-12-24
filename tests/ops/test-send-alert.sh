@@ -106,6 +106,8 @@ unset FAKE_CURL_EXIT
 assert_eq 1 "$exit_code" "failed delivery: exit 1"
 assert_not_contains "$output" "$password" "failed delivery: password not printed"
 
+assert_not_contains "$output" "Alert delivered to" "failed delivery on every channel: nothing claimed"
+
 rm -f -- "$smtp"
 run_alert "Webhook only"
 assert_eq 0 "$exit_code" "webhook only: exit 0"
@@ -113,6 +115,11 @@ assert_eq 1 "$call_count" "webhook only: one curl call"
 assert_contains "$(cat "$calls/0/argv")" "https://hooks.slack.com/services/T000/B000/XXXX" "webhook only: webhook URL"
 
 printf 'not-an-address\nowner@example.com\n%s\n' "$password" > "$smtp"
+rm -f -- "$webhook"
+printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+run_alert "One of two"
+assert_eq 1 "$exit_code" "one channel failed: exit 1"
+assert_contains "$output" "Alert delivered to 1 of 2 channel(s)." "one channel failed: says how many took it"
 rm -f -- "$webhook"
 run_alert "Broken file"
 assert_eq 1 "$exit_code" "malformed alert_smtp.txt: exit 1"

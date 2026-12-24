@@ -23,6 +23,8 @@ describe('invoice delivery retry copy', () => {
     expect(invoiceDeliveryRetryText({ state: 'MANUAL_ONLY', attempts: 0, maxAttempts: 5, nextAttemptAt: null, lastErrorCode: 'REMOTE_INVOICE_REJECTED', need: 'DELIVER' }))
       .toBe('Pazaryerine iletilmedi — Tekrar Gönder ile gönderin')
     expect(invoiceFailureReason('INVOICE_PRE_ISSUE_ORDER_CHANGED')).toContain('yeniden onayınızı bekliyor')
+    expect(invoiceFailureReason('INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN')).toContain('sonucu kesinleşmediği için')
+    expect(invoiceFailureGuidance('INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN')).toContain('yeniden onaylamak bu faturayı kesmez')
     expect(invoiceFailureReason('HEPSIBURADA_INVOICE_INFO_MISSING')).toContain('fatura bilgisi')
     expect(invoiceFailureReason('ORDER_LINE_VAT_RATE_UNKNOWN')).toContain('KDV Oranı Bilinmiyor')
     expect(invoiceFailureReason('ORDER_LINE_UNREADABLE')).toContain('Okunamayan Ürün Satırı')

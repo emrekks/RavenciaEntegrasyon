@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { settleUntilQuiet } from '../../../test/render'
+import { settleUntilQuiet, until } from '../../../test/render'
 import { ToastStackContext, type ToastStackApi } from '../../../shared/components/toast-stack-context'
 
 // WEB-SAYFALAR-10 (scan 2026-11-15): pins what Kaydet / Ürünü Oluştur / Taslak / Yayınla send, written against the
@@ -34,6 +34,9 @@ const fixture = vi.hoisted(() => {
     refuseOfferPrefix: null as string | null,
     // Answers the next PATCH with 412 without changing the product (a version raised by nothing the form shows).
     bumpVersionSilently: false,
+    // What POST /products/p1/update-jobs answers: its refusal, or the fields that stayed behind.
+    refuseUpdate: null as string | null,
+    heldUpdate: null as { message: string; fields: string[] } | null,
     failUpload: false,
     // O2: values stored with more precision than a person may type (prices and costs keep four decimals, a stock may be fractional).
     precise: false,
@@ -42,7 +45,11 @@ const fixture = vi.hoisted(() => {
     // (c) Trendyol on its own price (Özel Fiyat) stored with three decimals (631.104) on every variant.
     ownPrice631: false,
     log: [] as Array<Record<string, unknown>>,
-    toasts: [] as Array<Record<string, unknown>>
+    toasts: [] as Array<Record<string, unknown>>,
+    // How long the toast of each title stays (ms), null: until it is closed.
+    stays: {} as Record<string, number | null>,
+    // The slot of each toast by its title: a later toast in the same slot takes its place.
+    slots: {} as Record<string, string | undefined>
   })
   const state = initial()
   const statusFor = (connectionId: string, platformCode: string, offerId: string, price: number) => ({ connectionId, platformCode, platform: platformCode === 'N11' ? 'N11' : 'Trendyol', isLinked: state.liveTy && platformCode !== 'N11', isMatched: state.liveTy && platformCode !== 'N11', status: 'ACTIVE', offerId, offerVersion: 3, listPrice: price, salePrice: price, currency: 'TRY', vatRate: 20, vatInclusion: 'INCLUDED', roundingMode: 'HALF_EVEN', safetyStock: 0, offerStatus: 'ACTIVE', followsPanelPrice: true })
@@ -135,6 +142,10 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/products/p1/publication-status/')) return path.endsWith('/ty') && state.liveTy ? { actualStatus: 'ACTIVE', lastJobStatus: 'SUCCEEDED', profileId: null } : { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
     if (path.startsWith('/products/p1/listing-profiles/') && method === 'GET') return null
     if (path.startsWith('/products/p1/listing-profiles/')) return { version: 1 }
+    if (path === '/products/p1/update-jobs') {
+      if (state.refuseUpdate) throw new original.ApiRequestError(state.refuseUpdate, 422, 'REQUIRED_ATTRIBUTE_MISSING')
+      return { jobId: 'j-update', notices: [], skippedVariants: [], leftOutValues: null, held: state.heldUpdate }
+    }
     if (path.startsWith('/products/p1/publication-jobs')) {
       if (state.refusePublishFor && (body as { connectionId?: string } | null)?.connectionId === state.refusePublishFor) throw new original.ApiRequestError('Kategori eşleşmesi eksik.', 422, 'PUBLICATION_REFUSED')
       return { jobId: `j-${(body as { connectionId?: string } | null)?.connectionId ?? 'x'}`, status: 'PENDING' }
@@ -166,12 +177,13 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
+
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const toastStack: ToastStackApi = {
-  show: input => { fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
+  show: input => { fixture.state.stays[input.title ?? ''] = input.durationMs ?? null; fixture.state.slots[input.title ?? ''] = input.key; fixture.state.toasts.push({ kind: input.kind, title: input.title ?? null, message: input.message, ...(input.lines?.length ? { lines: [...input.lines] } : {}) }) },
   dismiss: () => undefined,
   dismissKey: key => { fixture.state.toasts.push({ dismissed: key }) },
   dismissWhere: () => undefined
@@ -380,6 +392,11 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     await settle()
     expect(document.querySelector('.channel-pricing-modal')).toBeNull()
     await submit('save')
+    // Özel Fiyat keeps the marketplace's own price (owner, 18 Nov 2026) and Kaydet is what stores it (L41-1, L100-1: the
+    // snapshot once pinned a save that dropped the amounts and still said saved).
+    const offerWrites = fixture.state.log.filter(entry => JSON.stringify(entry).includes('/channel-offers') && !JSON.stringify(entry).includes('panel-price-follow'))
+    expect(offerWrites.length).toBeGreaterThan(0)
+    for (const write of offerWrites) expect(JSON.stringify(write)).toMatch(/"listPrice":130,"salePrice":111,"followsPanelPrice":false/)
     expect(outcome()).toMatchSnapshot()
   })
 
@@ -485,7 +502,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(inputs[1].getAttribute('aria-invalid')).toBe('true')
     await submit('save')
     expect(fixture.state.log.filter(entry => entry.method !== 'GET')).toEqual([])
-    expect(JSON.stringify(fixture.state.toasts)).toContain("Trendyol Mağaza Özel Fiyat: Satış fiyatını girin ya da Özel Fiyat'ı kapatın.")
+    expect(JSON.stringify(fixture.state.toasts)).toContain("Trendyol Mağaza Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın.")
   })
 
   // (c) review 23 Nov: an Özel Fiyat price stored with three decimals (631.104) counted as changed, so an untouched
@@ -609,5 +626,255 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(result, JSON.stringify(fixture.state.toasts)).toMatchObject({ kind: 'error' })
     expect((result!.lines as string[]).find(line => line.startsWith('N11:'))).toBe('N11: fiyat yazılamadığı için bu platforma gönderilmedi. RYP006-SY-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-SY-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin.')
     expect((result!.lines as string[]).some(line => line.startsWith('Trendyol:'))).toBe(true)
+  })
+})
+
+describe('a marketplace price waiting for Kaydet', () => {
+  // Review of L41-1: a variant price waiting from Toplu Düzenle outlived the switch turned off after it, so Kaydet wrote it and
+  // turned Özel Fiyat back on.
+  const button = (label: string, within = 'body') => need([...document.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(item => item.textContent?.trim() === label), label)
+  const pricePatches = () => fixture.state.log.filter(entry => entry.method === 'PATCH' && String(entry.path).startsWith('/channel-offers/'))
+  const choiceWrites = () => fixture.state.log.filter(entry => entry.path === '/channel-offers/panel-price-follow')
+  async function stageVariantPrice(price: string, cells = Infinity) {
+    await click(button('Toplu Düzenle'))
+    await settle()
+    // The window's code loads on its first open.
+    await until(() => document.querySelector('.rr-qe-modal button[aria-label^="Düzenlenen Değer"]'), 'the window', 3000)
+    await click(q('.rr-qe-modal button[aria-label^="Düzenlenen Değer"]'))
+    await click(need([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.startsWith('Trendyol')), 'Trendyol option'))
+    const toggle = q<HTMLInputElement>('.rr-qe-modal input[role="switch"]')
+    if (!toggle.checked) await click(toggle)
+    const prices = [...document.querySelectorAll<HTMLInputElement>('.rr-qe-modal input')].filter(input => / Trendyol.* satış fiyatı$/u.test(input.getAttribute('aria-label') ?? ''))
+    need(prices[0], 'price cell')
+    for (const cell of prices.slice(0, cells)) setValue(cell, price)
+    await click(button('Varyantlara Uygula'))
+    await until(() => !document.querySelector('.rr-qe-modal'), 'the window to close', 1500).catch(() => { throw new Error(document.querySelector('.rr-qe-modal')?.textContent ?? '') })
+    await settle()
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryeri Fiyatları Hazırlandı')
+  }
+  const ownPriceSwitch = 'input[aria-label="Trendyol Mağaza için özel fiyat"]'
+
+  it('a variant price waiting for Kaydet goes with the Özel Fiyat switched off after it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(ownPriceSwitch)); await click(button('Uygula', '.channel-pricing-modal')); await settle()
+    await submit('save')
+    expect(pricePatches()).toEqual([])
+    expect(JSON.stringify(fixture.state.log)).not.toContain('"followsPanelPrice":false')
+  })
+
+  it('Vazgeç after the switch off keeps the waiting variant price, and Kaydet writes it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(ownPriceSwitch)); await click(button('Vazgeç', '.channel-pricing-modal')); await settle()
+    await submit('save')
+    expect(pricePatches().map(entry => (entry.body as { salePrice: number; followsPanelPrice: boolean })).map(body => [body.salePrice, body.followsPanelPrice])).toEqual(Array(4).fill([80, false]))
+  })
+
+  it('Hızlı Güncelle that sends no price writes none; the typed own price stays unsaved in the form and Kaydet stores it', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields: ['TITLE'], openGroups: ['product'], connectionIds: ['ty'] } }) })
+    await stageVariantPrice('80')
+    fixture.state.log.length = 0
+    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
+    expect(fixture.state.log.length).toBeGreaterThan(0)
+    expect(pricePatches()).toEqual([])
+    expect(choiceWrites()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain('yazdığınız özel fiyat kaydedilmedi')
+    const leave = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leave)
+    expect(leave.defaultPrevented).toBe(true)
+    await submit('save')
+    // The choice goes with each price, never on its own.
+    expect(pricePatches().map(entry => entry.body)).toMatchObject(Array(4).fill({ salePrice: 80, followsPanelPrice: false }))
+    expect(choiceWrites()).toEqual([])
+  })
+
+  it('a saved draft stores neither the typed own price nor its Özel Fiyat choice', async ({ expect }) => {
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    await stageVariantPrice('80')
+    await submit('draft')
+    expect(fixture.state.log.length).toBeGreaterThan(0)
+    expect(pricePatches()).toEqual([])
+    expect(choiceWrites()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi')
+  })
+
+  // Owner, 23 Dec 2026 ("Tutar Zorunlu Olsun"): the old price of the variants left without an amount is not taken for them.
+  it('Kaydet stops while a store switched on in Toplu Düzenle has an amount for some variants only', async ({ expect }) => {
+    await renderAt('/products/p1')
+    await stageVariantPrice('80', 1)
+    fixture.state.log.length = 0
+    await submit('save')
+    expect(fixture.state.log.filter(entry => entry.method !== 'GET')).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain(amountMissing)
+  })
+})
+
+const amountMissing = "Trendyol Mağaza Özel Fiyat: Tutar yazın ya da Özel Fiyat'ı kapatın."
+
+// Owner, 23 Dec 2026 ("Tutar Zorunlu Olsun"): Özel Fiyat on without an amount is a half-made choice; the old price of the store
+// used to become its own price unseen. Every save waits for the amount; a draft keeps neither and says so.
+describe('Özel Fiyat switched on without its amount', () => {
+  const card = 'fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"]'
+  const toggle = 'input[aria-label="Trendyol Mağaza için özel fiyat"]'
+  const press = (label: string) => click(need([...document.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal button')].find(item => item.textContent?.trim() === label), label))
+  const marks = () => [...document.querySelectorAll<HTMLInputElement>(`${card} input[inputmode="decimal"]`)].map(input => input.getAttribute('aria-invalid'))
+  const writes = () => fixture.state.log.filter(entry => entry.method !== 'GET')
+  const line = () => document.querySelector('.marketplace-pricing-openrow + .product-field-error')?.textContent ?? ''
+  async function switchOnEmpty() {
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields: ['TITLE'], openGroups: ['product'], connectionIds: ['ty'] } }) })
+    await click(q('button.marketplace-pricing-open')); await settle()
+    await click(q(toggle)); await press('Uygula'); await settle()
+    fixture.state.log.length = 0
+  }
+
+  it('Taslak Olarak Kaydet goes through, stores no choice and says the Özel Fiyat was not kept', async ({ expect }) => {
+    fixture.state.status = 'DRAFT'
+    await switchOnEmpty()
+    await submit('draft'); await settle()
+    expect(writes().length).toBeGreaterThan(0)
+    expect(JSON.stringify(writes())).not.toContain('channel-offers')
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi')
+    expect(JSON.stringify(fixture.state.toasts)).not.toContain(amountMissing)
+  })
+
+  for (const [name, status, save] of [
+    ['Kaydet', 'ACTIVE', () => submit('save')],
+    ['Kaydet on a draft going on sale', 'DRAFT', () => submit('save')],
+    ['Hızlı Güncelle', 'ACTIVE', () => click(q('button[aria-label="Hızlı Güncelle"]'))]
+  ] as const) it(`${name} sends nothing, opens the window on the marked boxes and says to type the amount`, async ({ expect }) => {
+    fixture.state.status = status
+    await switchOnEmpty()
+    expect(line()).toBe('')
+    await save(); await settle()
+    expect(writes()).toEqual([])
+    expect(JSON.stringify(fixture.state.toasts)).toContain(amountMissing)
+    expect(line()).toBe(amountMissing)
+    expect(marks()).toEqual(['true', 'true'])
+    expect(q(`${card} .product-field-error`).textContent).toBe("Tutar yazın ya da Özel Fiyat'ı kapatın.")
+  })
+
+  it('switching it off again asks for no amount and Kaydet goes through', async ({ expect }) => {
+    await switchOnEmpty()
+    await submit('save')
+    await click(q(toggle)); await press('Uygula'); await settle()
+    expect(line()).toBe('')
+    setValue(titleInput(), 'Yeni Ad'); await settle()
+    await submit('save')
+    expect(writes().map(entry => [entry.method, entry.path])).toEqual([['PATCH', '/products/p1']])
+  })
+
+  it('a price the store already keeps as its own is not asked again', async ({ expect }) => {
+    fixture.state.ownPrice631 = true
+    await renderAt('/products/p1')
+    setValue(titleInput(), 'Yeni Ad'); await settle()
+    await submit('save')
+    expect(writes().map(entry => [entry.method, entry.path])).toEqual([['PATCH', '/products/p1']])
+  })
+})
+
+describe('a publication one store refused', () => {
+  // What was not sent stays on screen when the other store's jobs end: their result has a slot of its own.
+  it('publish: the N11 refusal stays named beside the result of the Trendyol send', async ({ expect }) => {
+    fixture.state.liveTy = false
+    fixture.state.refusePublishFor = 'n11'
+    await renderAt('/products/p1', undefined, <NewProductPage editProductId="p1" publishOnly />)
+    for (const head of [...document.querySelectorAll<HTMLButtonElement>('button.publish-platform-card-head')]) if (!head.disabled) await click(head)
+    await settle()
+    fixture.state.toasts.length = 0
+    fixture.state.slots = {}
+    await click(q<HTMLButtonElement>('.publish-selection-footer button[type="submit"]'))
+    await until(() => fixture.state.toasts.some(toast => toast.title === 'Trendyol’a Aktarıldı'), 'the result of the Trendyol send')
+    const partial = fixture.state.toasts.find(toast => toast.title === 'Yayın Kısmen Başlatıldı')
+    expect(partial).toMatchObject({ kind: 'warning' })
+    expect((partial!.lines as string[]).join(' ')).toContain('N11: gönderilmedi — Kategori eşleşmesi eksik.')
+    expect(fixture.state.stays['Yayın Kısmen Başlatıldı']).toBeNull()
+    expect(fixture.state.slots['Trendyol’a Aktarıldı']).toBe(`${fixture.state.slots['Yayın Kısmen Başlatıldı']}-result`)
+  })
+})
+
+// Owner, 23 Dec 2026: an empty required attribute stops only what needs it; the change is saved and the attribute named.
+describe('a card on sale with an empty required attribute', () => {
+  const toasts = () => JSON.stringify(fixture.state.toasts)
+  const sent = () => fixture.state.log.filter(entry => entry.method !== 'GET').map(entry => `${String(entry.method)} ${String(entry.path)}`)
+  const updateJobs = 'POST /products/p1/update-jobs'
+  const priceJobs = 'POST /products/p1/connections/ty/price-inventory-sync-jobs'
+  async function quickUpdate(fields: string[], attributes: unknown[] = []) {
+    fixture.state.attributes = attributes
+    await renderAt('/products/p1')
+    await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields, openGroups: ['product'], connectionIds: ['ty'] } }) })
+    setValue(titleInput(), 'Yonca Desen Midi Elbise')
+    fixture.state.log.length = 0
+    fixture.state.toasts.length = 0
+    await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
+  }
+
+  it('Kaydet saves the title and names the attribute, beside its field too', async ({ expect }) => {
+    fixture.state.attributes = []
+    await renderAt('/products/p1')
+    // A row of its own under the control; the list then keeps that row in every field (the controls stay on one line).
+    const field = q('[data-attribute-id="a-kumas"]')
+    expect(field.lastElementChild?.textContent).toBe('Zorunlu ve boş')
+    expect(field.querySelector('.category-attribute-field-head')!.textContent).not.toContain('Zorunlu ve boş')
+    expect(field.parentElement!.classList.contains('has-missing')).toBe(true)
+    setValue(titleInput(), 'Yonca Desen Midi Elbise')
+    await submit('save')
+    expect(sent()).toContain('PATCH /products/p1')
+    expect(fixture.state.toasts.at(-1)).toMatchObject({ kind: 'warning', title: 'Ürün Kaydedildi' })
+    expect(fixture.state.stays['Ürün Kaydedildi']).toBe(12_000)
+    expect(toasts()).toContain('Kumaş zorunlu ve boş.')
+  })
+
+  it('Hızlı Güncelle saves and sends', async ({ expect }) => {
+    await quickUpdate(['TITLE'])
+    expect(sent()).toEqual(expect.arrayContaining(['PATCH /products/p1', updateJobs]))
+    expect(toasts()).toContain('Kumaş zorunlu ve boş.')
+  })
+
+  it('the price still goes when the store refuses the product information for it', async ({ expect }) => {
+    fixture.state.refuseUpdate = 'Trendyol bu değişikliği ürünün bütün bilgileriyle alır; Kumaş zorunlu ve boş olduğu için gönderilmedi.'
+    await quickUpdate(['TITLE', 'PRICE'])
+    expect(sent()).toEqual(expect.arrayContaining([updateJobs, priceJobs]))
+    expect(toasts()).toContain('Kumaş zorunlu ve boş olduğu için gönderilmedi')
+    expect(toasts()).toContain('Aktarım Kısmen Başladı')
+    expect(toasts()).not.toContain('ürün adı gönderiliyor')
+    // The refusal must be read: the hint beside it does not make the toast close by itself.
+    expect(fixture.state.stays['Aktarım Kısmen Başladı']).toBeNull()
+  })
+
+  it('names the picked fields that stayed behind and calls the rest by what went', async ({ expect }) => {
+    fixture.state.heldUpdate = { message: 'Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş olduğu için liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor.', fields: ['ATTRIBUTES'] }
+    fixture.state.stays = {}
+    await quickUpdate(['TITLE', 'ATTRIBUTES'])
+    expect(toasts()).toContain('Kategori Özellikleri gönderilmedi, Kumaş zorunlu ve boş')
+    expect(toasts()).toContain('ürün adı gönderiliyor')
+    expect(fixture.state.stays['Aktarım Kısmen Başladı']).toBeNull()
+  })
+
+  // The store asks for a field the panel does not: no hint, and the jobs' result must not write over what stayed behind.
+  it('keeps what stayed behind beside the jobs\' result when there is no hint', async ({ expect }) => {
+    fixture.state.heldUpdate = { message: 'Kategori Özellikleri gönderilmedi, Menşei zorunlu ve eşlenmemiş olduğu için liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor.', fields: ['ATTRIBUTES'] }
+    fixture.state.slots = {}
+    await quickUpdate(['TITLE', 'ATTRIBUTES'], [{ attributeId: 'a-kumas', valueId: 'k-pamuk', textValue: null, numberValue: null }])
+    expect(toasts()).not.toContain('Kumaş zorunlu ve boş')
+    const shown = fixture.state.slots['Aktarım Kısmen Başladı']
+    expect(shown).toBeTruthy()
+    await until(() => Object.values(fixture.state.slots).includes(`${shown}-result`) || fixture.state.toasts.at(-1)?.title !== 'Aktarım Kısmen Başladı', 'the result of the jobs')
+    expect(Object.entries(fixture.state.slots).filter(([, slot]) => slot === shown).map(([title]) => title).at(-1)).toBe('Aktarım Kısmen Başladı')
+    expect(fixture.state.slots[String(fixture.state.toasts.at(-1)?.title)]).toBe(`${shown}-result`)
+  })
+
+  it('a draft going on sale is still stopped by name', async ({ expect }) => {
+    fixture.state.attributes = []
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    await submit('save')
+    expect(sent()).toEqual([])
+    expect(toasts()).toContain('Kumaş zorunludur.')
   })
 })

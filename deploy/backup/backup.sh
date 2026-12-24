@@ -245,8 +245,10 @@ share_media_store() {
 #     one before and one after 12:00 UTC;
 #   - the newest set of each ISO week, older than the daily window, for
 #     BACKUP_KEEP_WEEKLY weeks (default 4);
-#   - the newest set of each calendar month, older than the weekly window, for
-#     BACKUP_KEEP_MONTHLY months (default 6);
+#   - the newest set of each calendar month, older than the daily window, for
+#     BACKUP_KEEP_MONTHLY months (default 6). It holds its place from the day it leaves the
+#     daily window: were it taken from the weekly window's end only, the four-week limit would
+#     have removed it before it got that old;
 #   - always the newest set, whatever its age.
 #   - never a set named in BACKUP_PROTECT_SETS (space separated; the deploy scripts pass the set the Google Drive copy last
 #     uploaded, from the worker's upload record): the off-site record check compares that set with its Drive copy, and a
@@ -260,8 +262,8 @@ share_media_store() {
 # ".incomplete-*" leftovers of a run that died are removed after 6 hours.
 # Disk guard (before a new set is written): if the filesystem holding /backup
 # would pass BACKUP_DISK_LIMIT_PERCENT (default 85) once a set the size of the
-# newest one is added, the oldest weekly sets are removed first; if it is still
-# above, a "DISK_GUARD_WARNING:" line is printed (the host-side caller turns it
+# newest one is added, the oldest weekly sets are removed first, then the monthly
+# ones (the newest set of their month); if it is still above, a "DISK_GUARD_WARNING:" line is printed (the host-side caller turns it
 # into an operator alert). Above BACKUP_DISK_HARD_LIMIT_PERCENT (default 95) the
 # backup is refused, so a dump can never fill the disk under PostgreSQL.
 
@@ -275,6 +277,17 @@ retention_cutoffs() {
   daily_cutoff="$((now - keep_daily * 86400))"
   weekly_cutoff="$((now - (keep_daily + keep_weekly * 7 + 7) * 86400))"
   monthly_cutoff="$((weekly_cutoff - keep_monthly * 31 * 86400))"
+}
+
+# True when no newer complete set of the same calendar month exists: this set is its month's copy.
+backup_set_newest_of_month() {
+  month_prefix="$(printf '%s' "${1##*/}" | cut -c1-6)"
+  for month_path in $(list_backup_sets -r); do
+    case "${month_path##*/}" in "$month_prefix"*) ;; *) continue ;; esac
+    if test "$month_path" = "$1"; then return 0; fi
+    if test -n "$(backup_set_epoch "${month_path##*/}")" && backup_set_complete "$month_path"; then return 1; fi
+  done
+  return 0
 }
 
 # True for a set named in BACKUP_PROTECT_SETS.
@@ -369,16 +382,20 @@ prune_expired_backups() {
         *" $half_day_key "*) ;;
         *) keep="true" ;;
       esac
-    elif test "$backup_time" -ge "$weekly_cutoff" && test "$weeks_kept" -lt "$keep_weekly"; then
-      case "$seen_weeks" in
-        *" $week_key "*) ;;
-        *) keep="true"; weeks_kept="$((weeks_kept + 1))" ;;
-      esac
-    elif test "$backup_time" -lt "$weekly_cutoff" && test "$backup_time" -ge "$monthly_cutoff" && test "$months_kept" -lt "$keep_monthly"; then
-      case "$seen_months" in
-        *" $month_key "*) ;;
-        *) keep="true"; months_kept="$((months_kept + 1))" ;;
-      esac
+    else
+      # One set can be both its week's and its month's copy, so both rules look at it.
+      if test "$backup_time" -ge "$weekly_cutoff" && test "$weeks_kept" -lt "$keep_weekly"; then
+        case "$seen_weeks" in
+          *" $week_key "*) ;;
+          *) keep="true"; weeks_kept="$((weeks_kept + 1))" ;;
+        esac
+      fi
+      if test "$backup_time" -ge "$monthly_cutoff" && test "$months_kept" -lt "$keep_monthly"; then
+        case "$seen_months" in
+          *" $month_key "*) ;;
+          *) keep="true"; months_kept="$((months_kept + 1))" ;;
+        esac
+      fi
     fi
 
     if test "$keep" = true; then
@@ -413,7 +430,7 @@ guard_disk_space() {
 
   # Only sets older than the daily window and the last 72 hours are given up for
   # space; daily and recent sets stay. Weekly sets go first (oldest first), the
-  # monthly ones (older than the weekly window) only when that was not enough:
+  # monthly ones (the newest set of their month) only when that was not enough:
   # they are the only copies of their months.
   for guard_pass in weekly monthly; do
     test "$projected" -gt "$limit" || break
@@ -424,7 +441,7 @@ guard_disk_space() {
       test -n "$backup_time" || continue
       if backup_set_protected "${path##*/}"; then continue; fi
       if test "$backup_time" -ge "$daily_cutoff" || test "$backup_time" -ge "$recent_cutoff"; then continue; fi
-      if test "$guard_pass" = weekly && test "$backup_time" -lt "$weekly_cutoff"; then continue; fi
+      if test "$guard_pass" = weekly && backup_set_newest_of_month "$path"; then continue; fi
       rm -rf -- "$path"
       projected="$(projected_disk_percent "$estimate_kib")"
       echo "Disk guard removed $guard_pass backup set ${path##*/}; projected disk use now ${projected}%."

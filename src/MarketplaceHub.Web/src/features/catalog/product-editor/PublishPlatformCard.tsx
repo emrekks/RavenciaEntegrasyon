@@ -28,6 +28,7 @@ import { attributeMappingPlatform, mappingFocusItems } from '../../marketplace/m
 import { PublicationJobDialog } from './PublicationJobDialog'
 import { publishCardVariantPresence } from './publish-card-variants'
 import { offSaleSummary } from '../sale-state'
+import { statusLookupMessage } from '../status-lookup-message'
 import { isApprovalDeadlineExpired, isPttAvmChecking, isPttAvmFamilyRetryable, isPublicationLive, isPublicationSelectionDisabled, isPublicationStatusJobRunning, publicationStatusLabel, publicationStatusNote, publicationStatusTone, pttAvmRetryLabel, shouldCheckPublicationAttributes } from '../publication-status'
 import { publicationJobPollInterval } from '../publication-job-poll'
 import { isRefreshJobRunning, publicationJobInline } from '../publication-job-inline'
@@ -197,7 +198,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const lookupProduct = useMutation({
     mutationFn: () => hubApi<AcceptedJob>(`/connections/${card.connection.id}/product-sync-jobs?${new URLSearchParams({ lookup: lookupKey ?? '', includeArchived: 'true' }).toString()}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' }),
     onSuccess: async accepted => {
-      onFeedback({ title: 'Ürün Pazaryerinde Aranıyor', message: `${platformName} mağazasında ${lookupKey} aranıyor; bulunursa varyantlar eşleştirilir ve durum güncellenir. Ürün bilgileri değiştirilmez.`, kind: 'info' })
+      onFeedback({ title: 'Ürün Pazaryerinde Aranıyor', message: statusLookupMessage(card.connection.platformCode, platformName, lookupKey), kind: 'info' })
       setRefreshJobId(accepted?.jobId ?? null)
       await client.invalidateQueries({ queryKey: statusKey })
     },

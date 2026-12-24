@@ -189,7 +189,7 @@ _Son doğrulama: 9 Aralık 2026._
   değişirse eski anahtarla yüklenen beceriler unutulur; **Beceriyi Yükle** ile yeniden yüklenmeli.
 - **Varsayılan Model** (fiyat 1 milyon token başına girdi / çıktı): Claude Sonnet 5.5 (varsayılan) 2 $ / 10 $; Claude Opus 5.5
   4 $ / 20 $; Claude Haiku 5.5 0,10 $ / 0,50 $ (`ClaudeService.cs` › `ClaudePricing`). Her özellik bu tek modeli kullanır. (canlı:
-  `claude-sonnet-5-5`.)
+  `claude-sonnet-5-5`.) Fiyatı bilinmeyen model, listedeki en pahalı fiyatla (10 $ / 50 $) sayılır.
 - **Bağlantıyı Sına**: kayıtlı anahtar ve modelle küçük bir istek gönderir.
 - **Beceriler** (Claude'a yüklenen talimat paketi): şimdilik yalnız **Beden Tablosu** (3.7). **Beceriyi Yükle** / **Beceriyi
   Güncelle** (`.skill` ya da `.zip`, en çok 10 MB); **Panelle Gelen Sürümü Yükle** yalnız hiç yükleme yapılmadıysa. Panelle

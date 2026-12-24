@@ -79,7 +79,7 @@ internal static class HookBypassInventory
             "Reconciles a card's media rows (sort order, removed rows) in bulk.",
             "The reconcile's tracked part saves through SaveChanges; the card's model media family is synced by ProductModelLinks.SyncMediaFamiliesAsync."),
         new(P + "ProductModelLinks.cs", ["PropagateCodeChangesAsync", "ReconcileCoreAsync", "DeleteCardlessModelsAsync", "ResolveWarningsOfMissingModelsAsync",
-            "LinkOwnModelsAsync", "SyncOwnModelBrandsAsync", "SyncMediaFamiliesAsync", "DeleteModelsWithoutCardsAsync", "RecordLinkFailureAsync", "ResolveAmbiguityAsync"],
+            "LinkOwnModelsAsync", "SyncOwnModelBrandsAsync", "SyncMediaFamiliesAsync", "DeleteModelsWithoutCardsAsync", "RecordLinkFailureAsync", "ResolveLinkFailureAsync", "ResolveAmbiguityAsync"],
             "The model component's own writes (links, models, their values, warnings): it is the step, not something it skips.",
             "The model scan (nightly, and when a model's warning is open) recomputes links and values; every save of a card goes through the model steps."),
         new(P + "ReturnCardColumns.cs", ["RefreshAsync"],

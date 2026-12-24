@@ -186,6 +186,53 @@ describe('the editor window with marketplace prices', () => {
     expect(toggle).toHaveBeenCalledTimes(1)
   })
 
+  // Owner, 23 Dec 2026: newly on, the price the marketplace held so far is not shown as the own price, so it is never kept unseen.
+  describe('Özel Fiyat newly on', () => {
+    const following = { channelPrice: (key: string) => key === 's-s' ? null : { list: '200', sale: '200', follows: true, values: { list: 200, sale: 200 } } }
+    const box = (size: string, side = 'satış') => document.body.querySelector<HTMLInputElement>(`input[aria-label="Bej ${size} Trendyol ${side} fiyatı"]`)!
+    const hand = () => click(Array.from(document.body.querySelectorAll<HTMLButtonElement>('button[type="submit"]')).find(item => item.textContent === 'Varyantlara Uygula')!)
+    async function turnOn() {
+      const applied = await mount({ channels: channels(false), ...following })
+      await pickValue('Trendyol')
+      await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Trendyol özel fiyat"]')!)
+      return applied
+    }
+
+    it('opens the cells empty and marked, and takes the old price when it is typed', async () => {
+      const applied = await turnOn()
+      expect([box('S').value, box('S', 'liste').value, box('XL').value]).toEqual(['', '', ''])
+      expect(box('S').getAttribute('aria-invalid')).toBe('true')
+      await type(box('S'), '200')
+      expect(box('S').getAttribute('aria-invalid')).toBeNull()
+      await hand()
+      expect(applied).toHaveBeenCalledWith([{ rowKey: 'b-s', connectionId: 'c-ty', listPrice: 200, salePrice: 200 }])
+    })
+
+    it('does not take a list price alone, typed in a cell or for all', async () => {
+      const applied = await turnOn()
+      await type(box('S', 'liste'), '480')
+      await hand()
+      expect(applied).not.toHaveBeenCalled()
+      expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('satış fiyatı')
+      await type(box('S', 'liste'), '')
+      await type(field('Liste Fiyatı (₺)'), '480')
+      await hand()
+      expect(applied).not.toHaveBeenCalled()
+      expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('satış fiyatını da yazın')
+    })
+
+    it('also when the switch was turned on in the editor before the window opened; an untouched mixed store stays as it is', async () => {
+      await mount({ channels: channels(true), ...following })
+      await pickValue('Trendyol')
+      expect(box('S').value).toBe('')
+      act(() => root.unmount())
+      await mount({ channels: channels(true), channelPrice: key => ({ list: '200', sale: '200', follows: key !== 'b-s' }) })
+      await pickValue('Trendyol')
+      expect(box('S').value).toBe('200,00')
+      expect(box('XL')).toBeNull()
+    })
+  })
+
   it('hands a typed marketplace price to the editor as a draft and sends nothing itself', async () => {
     const onApplyChannelPrices = await mount({ channels: channels(true) })
     await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!.click() })

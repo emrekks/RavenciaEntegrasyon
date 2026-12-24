@@ -65,6 +65,7 @@ export function invoiceFailureReason(code: string | null) {
     ORDER_LINE_VAT_RATE_UNKNOWN: 'KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.',
     ORDER_LINE_UNREADABLE: 'Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.',
+    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Fatura alıcısının bilgileri onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor.',
     // InvoiceNoInvoiceDuePolicy (owner, 1 Dec 2026): every unit returned or cancelled before an invoice was issued.
     INVOICE_ORDER_FULLY_RETURNED: 'Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.',
     INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi. Yine de fatura kesmek için uyarıyı onaylamanız gerekir.',
@@ -133,6 +134,7 @@ export function invoiceFailureGuidance(code: string | null) {
     ORDER_LINE_VAT_RATE_UNKNOWN: 'Ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.',
     ORDER_LINE_UNREADABLE: 'Sipariş pazaryerinden yeniden okunuyor; satır gelince önizlemeyi yeniden açın. Gelmezse faturayı E-Faturam portalında düzenleyip siparişe manuel belge olarak ekleyin.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Güncel önizlemeyi açın, değişikliği kontrol edin ve faturayı yeniden onaylayın.',
+    INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN: 'Faturanın E-Faturam portalındaki durumunu kontrol edin; yeniden onaylamak bu faturayı kesmez.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada satıcı panelinde siparişin faturasını kontrol edin; fatura yoksa Tekrar Gönder ile yeniden gönderin.',
     INVOICE_RETURN_DOCUMENT_REQUIRED: 'Fatura iptal edilmez ve pazaryerine iletilir; iade edilen ürünler için iade belgesini (gider pusulası veya iade faturası) düzenleyin.',
     INVOICE_EXPORT_FLOW_REQUIRED: 'İhracat faturasını E-Faturam portalında düzenleyip belgeyi siparişe manuel olarak ekleyin.',

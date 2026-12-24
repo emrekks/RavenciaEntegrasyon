@@ -6,15 +6,18 @@ import { bulkWriteError, sendVariantBulkRows } from './variant-bulk-write'
 // Stock edits never send a difference computed against a number the screen loaded earlier: the new on-hand value
 // goes out as an absolute value together with the value it replaces, and the server refuses it (409 STOCK_CHANGED)
 // when an order, a return or another tab changed the stock in the meantime.
-export type VariantStockSet = { variantId: string; sku: string; onHand: number; expectedOnHand: number }
-export type VariantStockFailure = { variantId: string; sku: string; message: string; stale: boolean }
+// relative: onHand was counted as an amount added to or taken from expectedOnHand. The server then refuses it whenever the stock
+// moved, also when it moved to that very number (5, take 1, an order sold 1: 4 is not "already done").
+export type VariantStockSet = { variantId: string; sku: string; onHand: number; expectedOnHand: number; relative?: true }
+// unanswered: no clear answer came back (a lost connection, a server error), so the stock may have been written all the same.
+export type VariantStockFailure = { variantId: string; sku: string; message: string; stale: boolean; unanswered?: true }
 
 export function setVariantOnHand(update: VariantStockSet, reason: string) {
   const sourceEventId = newIdempotencyKey()
   return hubApi(`/inventory/${update.variantId}/on-hand`, {
     method: 'PUT',
     headers: { 'Idempotency-Key': newIdempotencyKey() },
-    body: JSON.stringify({ onHand: update.onHand, expectedOnHand: update.expectedOnHand, reason, sourceEventId })
+    body: JSON.stringify({ onHand: update.onHand, expectedOnHand: update.expectedOnHand, relative: update.relative, reason, sourceEventId })
   })
 }
 
@@ -41,11 +44,19 @@ export function stockErrorMessage(error: unknown) {
   return error instanceof Error && error.message ? error.message : 'Stok kaydedilemedi.'
 }
 
+// The whole request was refused before anything ran (signed out, no permission, too many requests, a bad body): nothing was written.
+// A timeout, a key whose first request is still running or whose answer was not kept, or a refusal of the client's own resend
+// (the first attempt may have been written) tells nothing about the stock.
+function requestRefused(error: unknown) {
+  return error instanceof ApiRequestError && !error.resent && error.status >= 400 && error.status < 500 && error.status !== 408
+    && !['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_RESULT_UNKNOWN', 'IDEMPOTENCY_RESPONSE_WITHHELD'].includes(error.code ?? '')
+}
+
 // The same writes as rows of the bulk write (POST /variants/bulk-writes): a thousand variants a request instead of one
 // request each (owner report 19 Dec 2026), each row still the compare-and-set above, answered on its own.
 export async function saveVariantStockSets(updates: VariantStockSet[], reason: string, onProgress?: (done: number, total: number) => void) {
   const changed = updates.filter(update => update.onHand !== update.expectedOnHand)
-  const outcomes = await sendVariantBulkRows(changed.map(update => ({ variantId: update.variantId, stock: { onHand: update.onHand, expectedOnHand: update.expectedOnHand } })), reason, onProgress)
+  const outcomes = await sendVariantBulkRows(changed.map(update => ({ variantId: update.variantId, stock: { onHand: update.onHand, expectedOnHand: update.expectedOnHand, relative: update.relative } })), reason, onProgress)
   const saved: VariantStockSet[] = []
   const failed: VariantStockFailure[] = []
   changed.forEach((update, index) => {
@@ -53,7 +64,8 @@ export async function saveVariantStockSets(updates: VariantStockSet[], reason: s
     const answer = outcome?.ok ? outcome.result.stock : undefined
     if (answer?.status === 200) { saved.push(update); return }
     const error = answer ? bulkWriteError(answer) : outcome && !outcome.ok ? outcome.error : undefined
-    failed.push({ variantId: update.variantId, sku: update.sku, message: stockErrorMessage(error), stale: isStaleStockError(error) })
+    const unanswered = answer ? answer.status >= 500 : !requestRefused(error)
+    failed.push({ variantId: update.variantId, sku: update.sku, message: stockErrorMessage(error), stale: !unanswered && isStaleStockError(error), ...(unanswered ? { unanswered } : {}) })
   })
   return { saved, failed }
 }

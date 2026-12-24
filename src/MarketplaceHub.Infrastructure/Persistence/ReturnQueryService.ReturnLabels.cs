@@ -75,7 +75,7 @@ internal sealed partial class ReturnQueryService
                         ? (invoice.ExternalReference == null || Regex.IsMatch(invoice.ExternalReference, BlankTextPattern)) && invoice.LastErrorCode != null && refusals.Contains(invoice.LastErrorCode) ? "FATURA_REDDEDILDI" : "FATURA_ISLENIYOR"
                     : invoice.Status == InvoiceStatus.UnknownResult ? "FATURA_BELIRSIZ"
                     : invoice.Status == InvoiceStatus.AdjustmentRequired ? InvoiceWorkspaceLabels.AdjustmentRequiredLabel
-                    : invoice.Status == InvoiceStatus.ManualReview && invoice.ExternalReference != null && invoice.ExternalReference != "" ? InvoiceNeedsReviewLabel
+                    : invoice.Status == InvoiceStatus.ManualReview && (invoice.ExternalReference != null && invoice.ExternalReference != "" || invoice.InvoiceNumber != null && invoice.InvoiceNumber != "") ? InvoiceNeedsReviewLabel
                     : invoice.Status == InvoiceStatus.MarketplaceFailed
                         || (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending) && invoice.LastErrorCode != null ? "FATURA_PLATFORMA_AKTARILMADI"
                     : invoice.Status == InvoiceStatus.Rejected || invoice.Status == InvoiceStatus.ValidationFailed || invoice.Status == InvoiceStatus.ManualReview ? "FATURA_REDDEDILDI"

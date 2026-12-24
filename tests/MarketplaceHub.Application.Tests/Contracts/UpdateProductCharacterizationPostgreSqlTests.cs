@@ -128,6 +128,7 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
         await w.CreateCard("A", "Elbise Siyah", "Siyah", "ELB-SY", category: w.StrictCategory, attributes: true);
         ProductAttributeCommand Fabric(Guid value) => new(w.Fabric, value, null, null, null, 0);
         await w.Update("replace-attributes", "A", v => Card(v) with { Attributes = [Fabric(w.Linen)] });
+        // Owner, 23 Dec 2026: a card already out of draft saves without a required attribute (below: a new size of it too); a draft going on sale does not.
         await w.Update("required-missing", "A", v => Card(v) with { Attributes = [] });
         await w.Update("unknown-attribute", "A", v => Card(v) with { Attributes = [new(Guid.CreateVersion7(), null, "x", null, null, 0)] });
         await w.Update("value-of-another-attribute", "A", v => Card(v) with { Attributes = [Fabric(w.WebColorValue)] });
@@ -142,6 +143,11 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
         await w.Update("draft-keeps-missing-attributes", "D", v => Card(v, status: "DRAFT") with { Attributes = [] });
         await w.Update("draft-sent-values-checked", "D", v => Card(v, status: "DRAFT") with { Attributes = [new(w.Fabric, Guid.CreateVersion7(), null, null, null, 0)] });
         await w.Update("draft-to-active-attributes-missing", "D", v => Card(v, status: "ACTIVE") with { Attributes = [] });
+        await w.Update("new-size-of-a-card-without-it", "A", v => Card(v) with
+        {
+            Attributes = [],
+            VariantsToCreate = [NewRow("ELB-SY-XL", "Siyah", "XL", modelCode: v.Variants[0].ModelCode!) with { Attributes = [new(w.Renk, null, "Siyah", null, null, 0), new(w.Beden, null, "XL", null, null, 1)] }]
+        });
     }
 
     private static ProductVariantView By(ProductView view, string sku) => view.Variants.Single(x => x.Sku == sku);

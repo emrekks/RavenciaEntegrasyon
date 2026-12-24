@@ -3775,6 +3775,7 @@ export type ProductBulkUpdateResult = {
   jobId?: null | string
   skippedVariants?: null | ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductBulkUpdateView = {
@@ -4102,6 +4103,11 @@ export type ProductTransferSummaryView = {
   missingDesiCount: number
 }
 
+export type ProductUpdateHeld = {
+  message: string
+  fields: string[]
+}
+
 export type ProductUpdatePreviewChange = {
   label: string
   before: string
@@ -4147,6 +4153,7 @@ export type ProductUpdatePreviewProblem = {
 export type ProductUpdatePreviewRequest = {
   targets?: null | ProductUpdatePreviewTarget[]
   fields?: null | string[]
+  bulk?: boolean
 }
 
 export type ProductUpdatePreviewTarget = {
@@ -4164,6 +4171,7 @@ export type ProductUpdateQueuedView = {
   notices: string[]
   skippedVariants: ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductUpdateReadinessItem = {
@@ -5879,6 +5887,7 @@ export type StockSetCommand = {
   expectedOnHand: number | string
   reason: string
   sourceEventId: string
+  relative?: boolean
 }
 
 export type Stream = string
@@ -6174,6 +6183,7 @@ export type VariantBulkRowResult = {
 export type VariantBulkStock = {
   onHand: number | string
   expectedOnHand: number | string
+  relative?: boolean
 }
 
 export type VariantBulkWriteCommand = {

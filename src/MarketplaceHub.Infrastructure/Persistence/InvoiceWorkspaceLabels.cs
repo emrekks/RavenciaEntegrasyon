@@ -30,6 +30,8 @@ internal static class InvoiceWorkspaceLabels
     internal static string WorkspaceInvoiceDisplayStatus(WorkspaceCandidate candidate)
     {
         if (candidate.InvoiceStatus == AdjustmentRequiredLabel) return candidate.InvoiceStatus;
+        // It waits for the owner whatever the marketplace shows.
+        if (candidate.InvoiceStatus == InvoiceLabelPolicy.InvoiceNeedsReviewLabel) return candidate.InvoiceStatus;
         // Display only (review 29 Nov 2026): an accepted invoice with no error is on its way, not "İletilemedi"; its label
         // (and so every action the row offers) stays as it was.
         if (IsAcceptedInTransit(candidate.InvoiceStatus, candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode)) return "FATURA_ISLENIYOR";
@@ -85,6 +87,11 @@ internal static class InvoiceWorkspaceLabels
                 connection.PlatformCode,
                 invoice?.HasConfirmedMarketplaceDelivery == true);
         }
+
+        // Delivered, but waiting for the owner's review: "İnceleme Gerekli", the orders page's name for it (one rule, InvoiceLabelPolicy).
+        // One the marketplace does not have yet stays a delivery problem below.
+        if (invoice.HasConfirmedMarketplaceDelivery && InvoiceLabelPolicy.IsIssuedInvoiceNeedsReview(invoice.Status, invoice.ExternalReference, invoice.InvoiceNumber))
+            return InvoiceLabelPolicy.InvoiceNeedsReviewLabel;
 
         if (invoice.Status is InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.Submitted
             || invoice.Status == InvoiceStatus.ManualReview && !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))

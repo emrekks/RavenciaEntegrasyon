@@ -44,7 +44,7 @@ internal sealed partial class CatalogAttributeService
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         IDictionary<string, CategoryAttributeContext> cache,
         string correlationId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool keepPanelRequirements = false)
     {
         var externalCategoryId = Short(snapshot.CategoryExternalId, 256);
         if (string.IsNullOrWhiteSpace(externalCategoryId)) return null;
@@ -111,7 +111,7 @@ internal sealed partial class CatalogAttributeService
         foreach (var remoteAttribute in candidateRemoteAttributes.Where(x => valuesByAttribute.ContainsKey(x.ExternalId)))
         {
             var values = valuesByAttribute[remoteAttribute.ExternalId];
-            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken);
+            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken, keepPanelRequirements: keepPanelRequirements);
             attributes[NormalizeCatalogKey(remoteAttribute.Name, 320)] = localAttribute;
             attributes.TryAdd(NormalizeCatalogKey(localAttribute.Definition.Name, 320), localAttribute);
         }
@@ -119,13 +119,14 @@ internal sealed partial class CatalogAttributeService
         // Hide stale requirements created by older importer versions when the
         // marketplace no longer provides any values for the mapped attribute.
         // Keep the row for audit/recovery, but remove it from the product
-        // editor and required-attribute validation until values return.
+        // editor and required-attribute validation until values return. An observe-only read
+        // (keepPanelRequirements) leaves the category's rule as it is, this part included.
         var importedAttributeIds = await db.AttributeMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED")
             .Select(x => x.LocalId)
             .ToListAsync(cancellationToken);
         var visibleAttributeIds = attributes.Values.Select(x => x.Definition.Id).ToHashSet();
-        if (importedAttributeIds.Count > 0)
+        if (importedAttributeIds.Count > 0 && !keepPanelRequirements)
         {
             var staleRequirements = await db.CategoryAttributeRequirements
                 .Where(x => x.TenantId == tenantId && x.CategoryId == localCategory.Id && importedAttributeIds.Contains(x.AttributeId) && !visibleAttributeIds.Contains(x.AttributeId))

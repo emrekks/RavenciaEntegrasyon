@@ -103,7 +103,7 @@ export function editorVariantDesiUpdate(desi: number, edited: boolean, loadedDes
 }
 
 // Field messages the server attached to a refused save (422 fieldErrors), keyed the way the editor shows them.
-export type EditorFieldErrors = Partial<Record<'title' | 'description' | 'categoryId' | 'brandId' | 'prices' | 'variants' | 'attributes' | 'stock' | 'vatRate' | 'modelCode', string>>
+export type EditorFieldErrors = Partial<Record<'title' | 'description' | 'categoryId' | 'brandId' | 'prices' | 'variants' | 'attributes' | 'stock' | 'vatRate' | 'modelCode' | 'ownPrice', string>>
 const serverFieldToEditorField: Record<string, keyof EditorFieldErrors> = {
   title: 'title',
   modelcode: 'modelCode',

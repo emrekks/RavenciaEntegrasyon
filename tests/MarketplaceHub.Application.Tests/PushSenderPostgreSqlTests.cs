@@ -145,6 +145,58 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Empty(world.Apns.Calls);
     }
 
+    // The keys and severities the panel itself writes (JobFailureAlertPolicy, CancelledOrderNoticePolicy, InvoiceProblemNoticePolicy).
+    [PostgreSqlFact]
+    public async Task ErrorsCancellationsAndAnUnknownInvoiceResultReachThePhone()
+    {
+        var (tenant, _, phone) = await world.OwnerWithPhoneAsync();
+        async Task<(string Text, string Href)> TellAsync(string key, string severity, string category, string href)
+        {
+            var before = world.Apns.Calls.Count;
+            await world.WriteAsync(new(tenant, key, severity, category, "Başlık", "99887 siparişi", href, PlatformCode: "TRENDYOL", StoreName: "Ravencia", At: world.Clock.Now));
+            Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
+            var call = Assert.Single(world.Apns.Calls.Skip(before));
+            Assert.Equal(phone.DeviceToken, call.DeviceToken);
+            return (call.Text, call.Payload.GetProperty("href").GetString()!);
+        }
+        string Invoice(InvoiceProblemNoticePolicy.State state) => InvoiceProblemNoticePolicy.KeyStem(Guid.NewGuid(), state) + "1";
+        string Severity(InvoiceProblemNoticePolicy.State state) => InvoiceProblemNoticePolicy.Severity(state, null);
+        var dead = JobFailureAlertPolicy.Severity(JobFailureAlertPolicy.Kind.Dead);
+
+        Assert.Equal(("Trendyol Ravencia: Sipariş İptal Edildi", "/orders?search=99887"),
+            await TellAsync(CancelledOrderNoticePolicy.ClientKey(Guid.NewGuid(), Guid.NewGuid()), PanelNotificationSeverities.Info, "ORDER", "/orders?search=99887"));
+        Assert.Equal(("Trendyol Ravencia: İşlem Hatası", "/jobs?ara=1"),
+            await TellAsync(JobFailureAlertPolicy.ClientKey(Guid.NewGuid(), "TRENDYOL_ORDER_SYNC", "X", world.Clock.Now), dead, "JOB", "/jobs?ara=1"));
+        Assert.Equal(("Trendyol Ravencia: Fatura Hatası", "/jobs?ara=2"),
+            await TellAsync(JobFailureAlertPolicy.ClientKey(Guid.NewGuid(), InvoicingJobTypes.InvoiceSubmit, "X", world.Clock.Now, Guid.NewGuid()), dead, "JOB", "/jobs?ara=2"));
+        Assert.Equal(("Trendyol Ravencia: Fatura Hatası", "/invoices?q=1"),
+            await TellAsync(Invoice(InvoiceProblemNoticePolicy.State.RetriesStopped), Severity(InvoiceProblemNoticePolicy.State.RetriesStopped), "INVOICE", "/invoices?q=1"));
+        Assert.Equal(("Trendyol Ravencia: Fatura Sonucu Belirsiz", "/invoices?q=2"),
+            await TellAsync(Invoice(InvoiceProblemNoticePolicy.State.ResultUnknown), Severity(InvoiceProblemNoticePolicy.State.ResultUnknown), "INVOICE", "/invoices?q=2"));
+
+        // Settled before a pass saw it, or a warning that is no unknown result: looked at, not told.
+        await world.WriteAsync(new(tenant, Invoice(InvoiceProblemNoticePolicy.State.ResultUnknown), PanelNotificationSeverities.Success, "INVOICE", "Fatura Sorunu Çözüldü", "Çözüldü", At: world.Clock.Now));
+        await world.WriteAsync(new(tenant, Invoice(InvoiceProblemNoticePolicy.State.ReviewRequired), Severity(InvoiceProblemNoticePolicy.State.ReviewRequired), "INVOICE", "Fatura", "İnceleme", At: world.Clock.Now));
+        Assert.Equal(new PushPassResult(2, 0, 0, 0), await world.PassAsync());
+    }
+
+    // Four unknown results of one store are one push of that name; with an error among them the push says error.
+    [PostgreSqlTheory]
+    [InlineData(false, "Trendyol Ravencia: Fatura Sonucu Belirsiz")]
+    [InlineData(true, "Trendyol Ravencia: Fatura Hatası")]
+    public async Task ABurstOfInvoiceProblemsNamesWhatAllOfThemAre(bool withAnError, string text)
+    {
+        var (tenant, _, _) = await world.OwnerWithPhoneAsync();
+        for (var index = 0; index < 4; index++)
+        {
+            var state = withAnError && index == 0 ? InvoiceProblemNoticePolicy.State.CreationRefused : InvoiceProblemNoticePolicy.State.ResultUnknown;
+            await world.WriteAsync(new(tenant, InvoiceProblemNoticePolicy.KeyStem(Guid.NewGuid(), state) + "1", InvoiceProblemNoticePolicy.Severity(state, null), "INVOICE", "Fatura", "Fatura",
+                PlatformCode: "TRENDYOL", StoreName: "Ravencia", At: world.Clock.Now));
+        }
+        Assert.Equal(new PushPassResult(4, 1, 1, 0), await world.PassAsync());
+        Assert.Equal((text, "/invoices"), Assert.Single(world.Apns.Calls.Select(x => (x.Text, x.Payload.GetProperty("href").GetString()!))));
+    }
+
     [PostgreSqlFact]
     public async Task QuarantineReachesOnlyOwnersAndAdministrators()
     {
