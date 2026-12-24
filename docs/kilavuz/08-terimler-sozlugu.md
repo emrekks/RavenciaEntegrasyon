@@ -45,7 +45,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Bağlantıyı Sil** | Bağlantının verisini, ardından ayarlarını, anahtarlarını ve satırını kaldırır; kesilmiş mali fatura varsa reddedilir | "sıfırla" |
 | **Veritabanı Temizliği** | Sistem Ayarları › Veri'deki kategori bazlı silme | "veri sıfırlama" |
 | **Paneli Tamamen Sıfırla** | 19 kategorinin hepsini silen tek iş (`PANEL_FACTORY_RESET`) | "fabrika ayarı", "Tam Sıfırlama" |
-| İşleyiş ayarı | Stok kuralları, depo ve depo eşleşmeleri, kargo eşleşmeleri, eşitleme kuralları, fatura kuralları, Excel kolon profilleri; hiçbir sıfırlamada silinmez | "veri" demek; Kalanlar listesinde aramak |
+| İşleyiş ayarı | Stok kuralları, depo ve depo eşleşmeleri, kargo eşleşmeleri, eşitleme kuralları, fatura kuralları; hiçbir sıfırlamada silinmez | "veri" demek; Kalanlar listesinde aramak |
 
 **Katalog**
 

@@ -38,6 +38,8 @@ public sealed record OffsiteBackupView(
     DateTimeOffset? RunningSince,
     DateTimeOffset? NextRunAt,
     int? RemoteCopies,
+    // Why the product pictures of the last copy did not all reach Drive; the set itself did (OffsiteBackupCopier.SyncMediaAsync).
+    string? MediaLastError,
     DateTimeOffset? UpdatedAt,
     long Version);
 
@@ -97,6 +99,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("authError")] public string? AuthError { get; set; }
         [JsonPropertyName("folderId")] public string? FolderId { get; set; }
         [JsonPropertyName("folderKey")] public string? FolderKey { get; set; }
+        // Since when the recorded folder is known to be gone: told once (OFFSITE_BACKUP_FOLDER_GONE), not by every 15-minute turn.
+        [JsonPropertyName("folderGoneAt")] public DateTimeOffset? FolderGoneAt { get; set; }
         [JsonPropertyName("pendingStateHash")] public string? PendingStateHash { get; set; }
         [JsonPropertyName("pendingVerifierProtected")] public string? PendingVerifierProtected { get; set; }
         [JsonPropertyName("pendingUserId")] public Guid? PendingUserId { get; set; }
@@ -110,6 +114,10 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("lastMd5")] public string? LastMd5 { get; set; }
         // VerifiedBackupSet.ExtrasFingerprint of the last copy sent: changed extras send the same set again.
         [JsonPropertyName("lastExtras")] public string? LastExtras { get; set; }
+        // The age public key the last copy was encrypted to: under another key the same set is sent again, and the copy the old
+        // key opens stays. Null for a copy from before the key was recorded.
+        [JsonPropertyName("lastRecipient")] public string? LastRecipient { get; set; }
+        [JsonPropertyName("otherKeyCopyId")] public string? OtherKeyCopyId { get; set; }
         // The picture archive's Drive objects (OffsiteMediaArchive): what the last run found and did, and the objects no longer
         // in the newest set's manifest with the time they were first missing (they go once no kept set copy can list them).
         [JsonPropertyName("mediaListed")] public int? MediaListed { get; set; }
@@ -504,6 +512,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         var (settings, state) = await LoadAsync(tenantId, cancellationToken);
         var (context, problem) = RunContext(tenantId, settings, state);
         if (context is null) return new("OFFSITE_BACKUP_NOT_READY", problem!, 409);
+        // Switched off, nothing is sent (CheckDueAsync): a kept request would only start a copy when it is switched on later.
+        if (settings!.Enabled != true) return new("OFFSITE_BACKUP_OFF", "Google Drive yedeği kapalı; önce Otomatik Gönderim'i açıp kaydedin.", 409);
         if (state.AuthInvalidAt is not null) return new("GOOGLE_AUTH_INVALID", "Google yetkisi geçersiz; önce Google ile yeniden bağlanın.", 409);
         if (await HostTenantAsync(cancellationToken) != tenantId) return new("OFFSITE_BACKUP_NOT_HOST", "Bu sunucunun yedeğini başka bir hesap gönderiyor.", 409);
         var now = timeProvider.GetUtcNow();
@@ -516,15 +526,32 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     // ── shared with the worker ────────────────────────────────────────────────────────────────────────────────────
 
     // NAME: the app's own folder of that name, found or created (and its id kept); ID: the given folder, which must exist
-    // and be reachable with drive.file.
-    public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken)
+    // and be reachable with drive.file. A kept id is asked for again every time: a folder the owner deleted or moved to Drive's
+    // trash is not the backup's folder any more, so the copies go to a new one (NAME) or the run says why (ID).
+    // fullCopy: the caller is the full copy itself. For any other caller (a WAL delta turn, Bağlantıyı Test Et) a replaced folder
+    // asks for one, or the new folder would hold only deltas, which nothing opens without a set, until midnight.
+    public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken, bool fullCopy = false)
     {
-        if (context.FolderId is { Length: > 0 } known) return known;
+        var replaced = context.FolderId is { Length: > 0 };
+        var (settings, state) = await LoadAsync(context.TenantId, cancellationToken);
+        var askCopy = replaced && !fullCopy && settings?.Enabled == true;
+        if (replaced)
+        {
+            if (await google.FolderExistsAsync(accessToken, context.FolderId!, cancellationToken))
+            {
+                // Taken back out of the trash.
+                if (state.FolderGoneAt is not null) await MutateStateAsync(context.TenantId, value => { value.FolderGoneAt = null; return true; }, cancellationToken);
+                return context.FolderId!;
+            }
+            await FolderGoneAsync(context, askCopy && context.FolderMode == OffsiteBackupRules.FolderModeId, cancellationToken);
+        }
         string folderId;
         if (context.FolderMode == OffsiteBackupRules.FolderModeId)
         {
             if (!await google.FolderExistsAsync(accessToken, context.FolderValue, cancellationToken))
-                throw new GoogleDriveException("DRIVE_FOLDER_UNREACHABLE", "Girilen klasör ID'sine erişilemiyor: drive.file yalnız uygulamanın kendi oluşturduğu klasörleri görür. Klasör adı seçeneğini kullanın.");
+                throw new GoogleDriveException("DRIVE_FOLDER_UNREACHABLE", replaced
+                    ? "Drive'daki yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda). Klasör ve Saklama'dan yeniden seçin: Uygulama Klasörü yeni bir klasör açar."
+                    : "Girilen klasör ID'sine erişilemiyor: drive.file yalnız uygulamanın kendi oluşturduğu klasörleri görür. Klasör adı seçeneğini kullanın.");
             folderId = context.FolderValue;
         }
         else
@@ -532,14 +559,35 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             folderId = await google.FindFolderAsync(accessToken, context.FolderValue, cancellationToken) ?? await google.CreateFolderAsync(accessToken, context.FolderValue, cancellationToken);
         }
         var key = $"{context.ConnectionId:N}|{context.FolderMode}|{context.FolderValue}";
+        var now = timeProvider.GetUtcNow();
         await MutateStateAsync(context.TenantId, value =>
         {
             if (value.ConnectionId != context.ConnectionId) return false;
             value.FolderId = folderId;
             value.FolderKey = key;
+            value.FolderGoneAt = null;
+            if (askCopy) value.RequestedAt = now;
             return true;
         }, cancellationToken);
         return folderId;
+    }
+
+    // The first caller that finds the folder gone records it. askCopy (a folder given by its ID, which only the owner can replace):
+    // the full copy runs now and fails on it, so the settings page says so within a minute, not at midnight.
+    private async Task FolderGoneAsync(OffsiteBackupRunContext context, bool askCopy, CancellationToken cancellationToken)
+    {
+        var first = false;
+        var now = timeProvider.GetUtcNow();
+        await MutateStateAsync(context.TenantId, value =>
+        {
+            if (value.ConnectionId != context.ConnectionId || value.FolderGoneAt is not null) return first = false;
+            value.FolderGoneAt = now;
+            if (askCopy) value.RequestedAt = now;
+            return first = true;
+        }, cancellationToken);
+        if (!first) return;
+        Audit(context.TenantId, null, $"offsite-folder:{context.TenantId:N}", "OFFSITE_BACKUP_FOLDER_GONE", "Kayıtlı Drive yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda).");
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // Stops every run until the owner reconnects; returns whether this was the change (the first time).
@@ -614,6 +662,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         state.AuthError = null;
         state.FolderId = null;
         state.FolderKey = null;
+        state.FolderGoneAt = null;
         state.PendingStateHash = null;
         state.PendingVerifierProtected = null;
         state.PendingUserId = null;
@@ -641,7 +690,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         var connected = !string.IsNullOrEmpty(state.RefreshTokenProtected) && state.ConnectionId is not null && settings?.ClientId is { Length: > 0 } && string.Equals(state.ClientId, settings.ClientId, StringComparison.Ordinal);
         var ready = connected && settings?.AgeRecipient is { Length: > 0 } && !string.IsNullOrEmpty(settings.ClientSecretProtected);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null,
+            state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         return new OffsiteBackupView(
             settings?.Enabled == true,
             settings?.AgeRecipient,
@@ -668,6 +718,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             state.RunningSince is { } running && now - running < TimeSpan.FromHours(2) ? running : null,
             next,
             state.RemoteCopies,
+            state.MediaLastError,
             settingRow?.UpdatedAt,
             settingRow?.Version ?? 0);
     }

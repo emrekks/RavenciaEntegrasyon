@@ -701,6 +701,15 @@ alan değerleri. Zamanlayıcı günde bir çalışır; son 24 saatte alınmış 
 Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Alan ve
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
+**Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste
+kayıtlı olandan en çok 50 kayıt ya da (hangisi büyükse) %20 (en çok 2.000; 100.000'den büyük listede %2) eksik olabilir, boş liste hiç
+uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
+`REFERENCE_LIST_SHRANK` sorunu açılır. Küçülme gerçekse sahip ya da yönetici Kategori Eşleme'de (markada Marka Eşleme'de) **Küçülmeyi
+Onayla** der; onay 48 saat geçerlidir, sonraki okuma bir kez uygular. Ürün çekimi sırasında okunan kısa liste de uygulanmaz, çekim
+kayıtlı listeyle sürer. En çok 50 kaydın eksik gelmesini
+bu koruma yakalamaz; 50 kayıttan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
+türleri mağazanın kendi listesidir, kuralın dışındadır.
+
 ## 3.11 Platformdan Ürün Çek
 
 _Son doğrulama: 9 Aralık 2026._
@@ -792,13 +801,13 @@ _Son doğrulama: 9 Aralık 2026._
 **Dışa aktarma** (**Excel'e Aktar**): kapsam **Tüm Varyantlar**, **Maliyeti Eksik Olanlar**, **Desisi Eksik Olanlar**.
 1 satır = 1 varyant; arşivlenmemiş ürün ve varyantlar. Kolonlar: Ürün Adı, Varyant, Stok Kodu, Barkod, Model Kodu, Marka,
 Kategori, Durum, Panel Satış Fiyatı, Panel Liste Fiyatı, KDV Oranı, Stok (ana depo), Maliyet (₺), Desi, **Açıklama**; her
-mağaza için "<Mağaza> Satış Fiyatı" ve "<Mağaza> Liste Fiyatı" (`ProductTransferService.cs` › `ExportAsync`). Açıklama sütunu modelin
+mağaza için "<Mağaza> Satış Fiyatı" ve "<Mağaza> Liste Fiyatı"; en sonda **İndirilen Stok**, dosya indirilirkenki stok (`ProductTransferService.cs` › `ExportAsync`). Açıklama sütunu modelin
 açıklamasını her satıra yazar; Excel hücresinin sınırını (32.767 karakter) aşan açıklama boş bırakılır ve notlarda modeliyle
 adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceğini anlatan notlardır.
 
 **İçe aktarma** (.xlsx ya da .csv, en çok 10 MiB, 20.000 satır):
 
-- **Panele Aktarılacak Alanlar** (kolon profilleri); varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
+- **Panele Aktarılacak Alanlar**; varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
   **Açıklama**, **Marka**, Barkod, Model Kodu), Fiyat ve Vergi (Panel Fiyatı, KDV Oranı), Stok ve Lojistik (Stok — ana depoya
   `MANUAL_ADJUSTMENT` "Excel"; Desi), Maliyet, Mağaza Fiyatları.
 - **Rol** (SEC-003, 6 Ara 2026): Stok, Mağaza Fiyatları, Panel Fiyatı ve Marka pazaryerine ulaşan alanlardır; bunları içeren
@@ -842,14 +851,19 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   **Değişiklikleri Kaydet (n)** ile hepsi ya da hiçbiri yazılır. Önizlemeden sonra kayıt değiştiyse "…dosyayı yeniden
   yükleyin." Önizleme ilk 200 satırı gösterir; Kaydet hepsini yazar.
 - Ad, barkod ya da model kodu değişirse ürünün pazaryeri bağları "yerel değişiklik" işaretlenir; pazaryerine bir şey gitmez.
+- KDV Oranı değişirse de pazaryerine kendiliğinden bir şey gitmez; sonuç penceresi yeni oranın Ürün Bilgilerini Güncelle ile gideceğini söyler.
 - **Panel Fiyatı** değişen bedenin panel fiyatını izleyen teklifleri (Özel Fiyat kapalı; seçimi kaydedilmemişse bedenin
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
+- **Stok, indirilen stokla karşılaştırılır** (sahip kararı, 24 Ara 2026: "Değişen Satırlar Atlansın";
+  `ProductTransferDownloadedStock.cs` › `Skip`). Stok hücresi İndirilen Stok ile aynıysa stok yazılmaz, satırın öteki alanları yazılır. Hücre
+  değiştirilmiş ve panelin stoğu indirmeden sonra değişmişse satırın tamamı atlanır; önizleme ve sonuç atlanan satırları indirilen, dosyadaki ve
+  şimdiki stokla listeler. İndirilen Stok sütunu olmayan (eski) dosyada ya da bu hücresi boş satırda stok karşılaştırılamaz: dosyadaki sayı
+  yazılır ve önizleme "N satırın stoğu karşılaştırılamadı" diye uyarır.
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
   stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
   Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;
   dosya Özel Fiyat'ı açmaz (`PanelPriceOfferPolicy.cs` › `InForce`).
-- Kolon profilleri bir **işleyiş ayarıdır**, hiçbir sıfırlamada silinmez (10).
 
 ## 3.13 Yayınlama ve güncelleme
 
@@ -957,6 +971,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   ilandır); tarama ve ardından tekil sorgu bulamadıysa bağ **Bulunamadı**, bedenin durumu bilinmiyor olur. Yalnız ilk taramada görülmeyen beden
   olduğu gibi bekler. Reddedilen ve Hepsiburada'nın "incelemede" dediği beden bu yolla değişmez. Bakım geçişi (beş dakikada bir) yalnız
   panelin kendi kaydını okur; Hepsiburada'ya istek atmaz, hiçbir şey göndermez.
+- **Hepsiburada'nın sonucunda adı geçmeyen beden** (`HepsiburadaMissingLines.cs` › `AsWaiting`): Hepsiburada gönderilen bedenlerin bir
+  kısmına yanıt verdiyse yanıtı gelen bedenler sonucunu alır, geri kalan beden **onay bekliyor** kalır ve yeniden sorulur. Hiç satır
+  gelmezse, aynı kod iki kez ya da gönderilmemiş bir kod gelirse kartın tamamı incelemeye düşer.
 - **Hepsiburada'da onayı okunamamış kendi ürünümüz** (sahip, 21 Ara 2026; `OwnCreatedListingLinks.cs` › `OwnCreatedListingLinks`): panelin
   oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa (kontrolü yanıtsız bitip incelemeye düşen beden dahil),
   gece ürün doğrulama taraması mağazanın listesinde tam o stok kodunu tek bir HB SKU ile görünce bağı onay okuması gibi yazar

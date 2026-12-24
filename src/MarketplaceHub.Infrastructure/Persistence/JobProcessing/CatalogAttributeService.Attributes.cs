@@ -23,7 +23,8 @@ internal sealed partial class CatalogAttributeService
         }
         catch (JobProcessingException exception)
         {
-            await RecordIssue(tenantId, $"product-reference-sync:{connectionId}:{resourceType}:{scope}", exception.Result.ErrorCode
+            // A list refused for shrinking raised its own issue (ReferenceListShrink); the stored one is used.
+            if (exception.Result.ErrorCode != ReferenceListShrink.Code) await RecordIssue(tenantId, $"product-reference-sync:{connectionId}:{resourceType}:{scope}", exception.Result.ErrorCode
                 ?? "REFERENCE_SYNC_FAILED", exception.Result.ErrorSummary
                 ?? "Pazar yeri kategori/özellik referansı eşitlenemedi; mevcut panel kayıtları korundu.", cancellationToken);
             return current;

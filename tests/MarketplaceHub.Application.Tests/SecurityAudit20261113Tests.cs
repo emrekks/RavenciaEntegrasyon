@@ -83,7 +83,7 @@ public sealed class SecurityAudit20261113Tests
     }
 
     private static OffsiteBackupView View(string age, string account, DateTimeOffset connectedAt) =>
-        new(true, age, "NAME", "Ravencia Yedek", 14, 12, "x.apps.googleusercontent.com", true, true, account, connectedAt, false, null, null, null, null, null, null, null, null, 0, null, null, null, null, null, 1);
+        new(true, age, "NAME", "Ravencia Yedek", 14, 12, "x.apps.googleusercontent.com", true, true, account, connectedAt, false, null, null, null, null, null, null, null, null, 0, null, null, null, null, null, null, 1);
 }
 
 [Collection("postgres-integration")]

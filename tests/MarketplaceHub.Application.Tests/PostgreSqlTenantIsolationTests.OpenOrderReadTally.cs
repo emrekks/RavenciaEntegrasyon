@@ -335,6 +335,49 @@ public sealed partial class PostgreSqlTenantIsolationTests
         finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
     }
 
+    // 79-2: an order the job's failed attempt could not apply and its next attempt read is read in the job's records; within one
+    // attempt (its slices) a failure stays.
+    [PostgreSqlTheory]
+    [InlineData(2, 0)]
+    [InlineData(1, 1)]
+    public async Task AnOrderTheNextAttemptReads_IsNoLongerFailedInTheJobsRecords(int attempt, int failed)
+    {
+        var (tenant, connection, _, jobId) = await SeedOpenOrderTallyAsync($"tally-reread-{attempt}", "SHOPIFY", 1);
+        var port = new TallyOrderPort(_ => Remote("NOT_FOUND", AdapterErrorClass.NotFound))
+        {
+            Found = id => new RemoteOrder(id, id, fixture.Now.AddDays(-1), fixture.Now, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
+                [new RemoteOrderLine($"{id}-line", "SKU-1", null, "Ürün", 1m, 100m, 20m, "New", "{}")],
+                [new RemotePackage($"tally-reread-{attempt}-package-00", null, "New", fixture.Now, null, null, [new RemotePackageAllocation($"{id}-line", 1m, 0m, 0m, 0m, 0m)], GrossAmount: 100m, NetAmount: 100m)], "{}")
+        };
+        try
+        {
+            await using (var seed = fixture.CreateContext())
+            {
+                await seed.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, attempt));
+                seed.JobReadSummaries.Add(new JobReadSummary
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    JobId = jobId,
+                    Kind = "ORDER",
+                    Received = 1,
+                    Failed = 1,
+                    RecordsJson = JobReadRecorder.Serialize([new($"tally-reread-{attempt}-00", null, null, JobReadOutcomes.Failed, "Pazaryeri kaydı eksik.")]),
+                    UpdatedAt = fixture.Now
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            await RunTallyJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShopifyOrderStatusSync, port, jobId);
+
+            await using var check = fixture.CreateContext();
+            var stored = await check.JobReadSummaries.AsNoTracking().SingleAsync(x => x.JobId == jobId);
+            Assert.Equal([$"tally-reread-{attempt}-00"], port.Requested);
+            Assert.Equal((1, failed), (stored.Received, stored.Failed));
+        }
+        finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
+    }
+
     private static void AssertNoteWithoutCount(string? label)
     {
         Assert.Contains(", bazı siparişler okunamadı", label);
@@ -510,6 +553,9 @@ public sealed partial class PostgreSqlTenantIsolationTests
         {
             await cleanupDb.JobReadSummaries.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
             await cleanupDb.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanupDb.PackageLineAllocations.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanupDb.OrderStatusHistory.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanupDb.OrderLines.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
             await cleanupDb.ShipmentPackages.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
             await cleanupDb.Orders.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         }
@@ -536,11 +582,13 @@ public sealed partial class PostgreSqlTenantIsolationTests
     {
         public int Calls { get; private set; }
         public List<string> Requested { get; } = [];
+        public Func<string, RemoteOrder>? Found { get; init; }
 
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken)
         {
             Calls++;
             Requested.Add(externalOrderId);
+            if (Found?.Invoke(externalOrderId) is { } order) return Task.FromResult(AdapterResult<RemoteOrder>.Success(order));
             return Task.FromResult(AdapterResult<RemoteOrder>.Failure(answer(externalOrderId)));
         }
 

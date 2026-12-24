@@ -1,0 +1,18 @@
+namespace MarketplaceHub.Api.Common;
+
+// The administrative commands of the API's program (Program.cs). One that is misspelt or lacks an argument is refused: falling
+// through would start a second API, which looks like a command still running.
+public static class CommandLine
+{
+    public const int UsageExitCode = 2;
+
+    // What to print instead of starting, or null when the arguments are a command or the server's own settings.
+    public static string? Refusal(string[] args) => args switch
+    {
+        ["identity", "reset-mfa" or "reset-password", { Length: > 0 }, { Length: > 0 }] => null,
+        ["migrate"] or ["bootstrap"] or ["healthcheck"] => null,
+        ["identity", ..] => "Usage: identity reset-password <e-mail> \"<reason>\" | identity reset-mfa <e-mail> \"<reason>\". Nothing was changed.",
+        ["migrate" or "bootstrap" or "healthcheck", ..] => $"Usage: {args[0]} (no arguments). Nothing was changed.",
+        _ => null
+    };
+}

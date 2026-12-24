@@ -663,8 +663,10 @@ Nasıl çalışır:
   doğrulanmamışsa (yedek sürüyor ya da gecikti) zamanlanmış kopya dakikada bir bakarak onu en çok bir saat bekler
   (`OffsiteBackupRules.AwaitsTonightsSet`: set adı 20:30 UTC ya da sonrası); bir saatin sonunda eldeki en yeni seti gönderir
   (düşen yedek kendi alarmını verir). Başarısız bir deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir
-  (ertesi gecenin zamanını geçmeden); panelde
-  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez. Kaçan bir zaman worker açılınca yapılır.
+  (ertesi gecenin zamanını geçmeden); worker gönderim sürerken çökerse deneme, başladıktan 2 saat 5 dakika sonra yeniden yapılır
+  (`OffsiteBackupRules.DeadRunAfter`); panelde
+  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez; şifreleme anahtarı değiştiyse yeni anahtarla yeniden gönderilir,
+  eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →
   `/var/lib/marketplacehub/backups:ro`), dosyaları açıp sağlama toplamlarını doğrular, aynı açık dosyalardan tar →
   `age` (uygulama imajındaki dağıtım paketi, BSD-3) → Drive API'nin sürdürülebilir (resumable) yüklemesiyle akıtır;
@@ -682,15 +684,20 @@ Nasıl çalışır:
   Protection anahtarlarıyla (`dp_keys`), kiracıya bağlı (`BoundSecret`); API yanıtında gizli anahtar ve token hiç yoktur.
   "Bağlantıyı Kes" token'ı Google'da iptal eder ve siler. Paneli sıfırlama bu ayarları tutar (Sistem ayarları).
 - **Klasör:** varsayılan "Uygulama Klasörü" (`Ravencia Yedek`): uygulama Drive kökünde klasörü bulur ya da oluşturur ve
-  ID'sini saklar. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
+  ID'sini saklar. Her gönderim ve **Bağlantıyı Test Et** klasörün hâlâ durduğuna bakar: silinmiş ya da Drive'ın çöp kutusuna
+  atılmışsa aynı adla yeni klasör açılır, kopyalar oraya gider, tam yedek gece 00:00'ı beklemeden bir dakika içinde oraya gönderilir (Otomatik
+  Gönderim açıksa) ve denetim kaydına `OFFSITE_BACKUP_FOLDER_GONE` yazılır; silinen
+  klasördeki eski kopyalar geri gelmez (`OffsiteBackupSettingsService.cs` › `ResolveFolderAsync`). Klasör ID'siyle seçilmişse yenisi açılmaz: tam yedek hemen denenir,
+  "klasör bulunamadı, yeniden seçin" hatası panelde görünür; denetim kaydı kayıp başına bir kez yazılır. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
   da elle açılan klasörü göremez.
 - **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;
   Drive kotası şişmesin), başka dosyaya dokunulmaz. Silme yalnız o çalışmanın kopyası Drive'a çıktıktan sonra yapılır.
   Panel boş Aylık Saklama'yı kaydetmez (0 yazılır); istekte gelmeyen gün ya da ay kayıtlı değerinde kalır (`OffsiteBackupSettingsService.cs` › `SaveAsync`).
 - **Hata:** geçici hatada (ağ, Drive 5xx, kota) artan bekleme ile tekrar (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 sa; sıradaki
-  zaman hiç atlanmaz). Google yetkisi geçersizse (`invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim
-  durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
+  zaman hiç atlanmaz). Google'ın bir saatlik oturum anahtarı gönderim sürerken bitmeden yenilenir (`GoogleAccessTokens.cs`),
+  yani bir saati aşan gönderim kesilmez; Drive'ın bu anahtarı reddetmesi (401) de geçici hatadır. Google yetkisi geçersizse
+  (yalnız Google'ın anahtar ucu söyler: `invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
   gider (Alarm Bildirimleri hesabıyla); 3 art arda başarısız denemede de tek e-posta. İlk başarılı gönderimde
   "düzeldi" bildirimi ve e-postası gelir.
 - **OAuth izin ekranı "Üretimde" olmalı:** "Testing" durumundaki External uygulamada Google refresh token'ı 7 günde
@@ -1249,7 +1256,9 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
    trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
    Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir (yarıda kesilen bir çalışmanınki de: "Leave the queue" adımı,
-   `train.sh drop`). Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
+   `train.sh drop`). Yeşil tren `main`'e itilince taşıdığı yayınların hâlâ bekleyen ya da süren dal Validate'leri de iptal edilir
+   (`train: codex/x is on main; its own validate run … cancelled`): o commit'leri tren doğrulamıştır, koşu yalnız çalıştırıcı tutar; dala
+   sonradan itilen commit'in koşusuna dokunulmaz. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
 5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
    dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
@@ -1454,10 +1463,19 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
   atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
   koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
-  ve değişmedi. `gate` yalnız planın istemediği işin atlanmasını geçmiş sayar; planın istediği (ya da her koşuda zorunlu olan: `ops`,
-  `backup-chain`, `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  (sonraki madde). `gate` yalnız planın istemediği işin atlanmasını geçmiş sayar; planın istediği (ya da zorunlu olan: her koşuda `ops`,
+  aynı sha daha önce geçmediyse `backup-chain` ve `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
+- **Aynı commit iki kez doğrulanmaz** (`plan` › "Look up an earlier green run of this commit", `.github/scripts/prior-validate.sh`): kuyruk
+  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da dalın commit'inin kendisidir. `main`
+  push'undaki koşu bu commit için yeşil bir koşu bulursa yalnız `plan`, `ops`'un anlık adımları (önceki `main`'le karşılaştıran kapılar dahil),
+  `image-mirror`, `nuget-cache` ve `gate` koşar; `backup-chain`, `postgres-boot` ve `ops`'un uzun adımları (kabuk testleri, shellcheck,
+  systemd, Compose) da atlanır. Koşu yine `main`'in kendi yeşil Validate'idir: Deploy aynı sinyali bekler, işaretler ve NuGet önbelleği yine
+  `main`'in önbelleğine yazılır. Önceki koşu ancak şunların hepsi doğruysa sayılır: aynı `head_sha` (dolayısıyla aynı ağaç ve aynı `ci.yml`),
+  bu deponun kendi `push` koşusu (`main` ya da `codex/**`; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
+  Başka sha (birleştirme commit'i, değişen `ci.yml`), kırmızı ya da iptal edilmiş koşu ve üç denemede cevap vermeyen GitHub: her şey koşar.
+  `tests/ops/test-ci-prior-validate.sh` ve `test-ci-gate.sh` sınar.
 - `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
@@ -1529,6 +1547,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (`long-lines`), 200 satır ve üstü yöntemler (`method`), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
   (`class`) ve onların partial dosya sayısı (`class-files`), 800 satırı aşan dosyalar (`file`). Kayıtlı bir sayı artamaz, yeni bir
   kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
+  Ret iletisi yeri (uzun satırın numarası ve uzunluğu, yöntemin ilk satırı, sınıfın dosyaları ve her birindeki satır sayısı), kaç satır
+  eksileceğini ve ne yapılacağını yazar. Göndermeden önce yerelde koşulur: `dotnet test tests/MarketplaceHub.Application.Tests --filter CodeSizeRatchet`;
+  test `src/`'yi diskten okur, yani testler bir kez derlendikten sonra `--no-build` ile yeniden derlemeden saniyeler içinde yanıt verir.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
   `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,

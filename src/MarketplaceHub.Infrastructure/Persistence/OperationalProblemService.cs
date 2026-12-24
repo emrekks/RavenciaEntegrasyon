@@ -15,11 +15,15 @@ public static class OperationalProblems
     // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
     public const string OtherKind = "OTHER";
 
+    // C-05: the notice of a run that found listings missing (one per connection) names no product; each of its variants has its own
+    // "İlan Bulunamadı" record, which closes when the listing is back, so the notice is not listed beside them.
+    private const string MissingListingsNotice = "LISTING_NOT_FOUND";
+
     public static IQueryable<OperationalIssue> Others(AppDbContext db, Guid tenantId)
     {
         var offerPrefix = PriceInventoryOfferIssues.KeyPrefix;
         return db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Kind == null && !x.DedupeKey.StartsWith(offerPrefix)
+            .Where(x => x.TenantId == tenantId && x.Kind == null && x.Code != MissingListingsNotice && !x.DedupeKey.StartsWith(offerPrefix)
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
     }
 
@@ -67,11 +71,11 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             null or "" or "open" => "open",
             "seen" => "seen",
             "history" => "history",
-            _ => throw new ArgumentException("tab open, seen ya da history olmalıdır.")
+            _ => throw new RequestArgumentException("tab open, seen ya da history olmalıdır.")
         };
         var kind = request.Kind?.Trim().ToUpperInvariant();
         var other = kind == OperationalProblems.OtherKind;
-        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new ArgumentException("Bilinmeyen sorun türü.");
+        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new RequestArgumentException("Bilinmeyen sorun türü.");
         var platform = request.Platform?.Trim().ToUpperInvariant();
         var query = other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
         query = tab switch
@@ -81,8 +85,10 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             _ => query.Where(x => x.Status == IssueStatus.Resolved)
         };
         if (!string.IsNullOrEmpty(kind) && !other) query = query.Where(x => x.Kind == kind);
-        if (request.ConnectionId is { } connectionId) query = query.Where(x => x.ConnectionId == connectionId);
-        if (!string.IsNullOrEmpty(platform))
+        if (request.ConnectionId is { } connectionId) query = other ? OtherIssueConnections.Of(query, [connectionId]) : query.Where(x => x.ConnectionId == connectionId);
+        if (!string.IsNullOrEmpty(platform) && other)
+            query = OtherIssueConnections.Of(query, await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.PlatformCode == platform).Select(x => x.Id).ToListAsync(cancellationToken));
+        else if (!string.IsNullOrEmpty(platform))
             query = query.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.PlatformCode == platform));
         var total = await query.CountAsync(cancellationToken);
         var ordered = tab == "history"
@@ -96,7 +102,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
     // The page's rows with their connection, the newest failed job's code and a missing listing's product, in one query each.
     private async Task<List<OperationalProblemView>> DescribeAsync(Guid tenantId, List<OperationalIssue> issues, CancellationToken cancellationToken)
     {
-        var connectionIds = issues.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
+        var stores = await OtherIssueConnections.ReadAsync(db, tenantId, issues, cancellationToken);
+        var connectionIds = stores.Values.Distinct().ToArray();
         var connections = connectionIds.Length == 0 ? [] : await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id))
             .Select(x => new { x.Id, x.PlatformCode, x.DisplayName })
@@ -120,13 +127,13 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             .ToListAsync(cancellationToken);
         return issues.Select(issue =>
         {
-            var connection = issue.ConnectionId is { } id && connections.TryGetValue(id, out var found) ? found : null;
+            var connection = stores.TryGetValue(issue.Id, out var id) && connections.TryGetValue(id, out var found) ? found : null;
             var variant = VariantKind(issue.Kind) && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
             var health = variant is null || issue.Kind != OperationalIssueKinds.ListingMissing ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
             var (headline, nextStep) = Text(issue, code, refusals.GetValueOrDefault(issue.Id));
             return new OperationalProblemView(
-                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, headline, issue.Status.ToString(),
+                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, headline, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
                 issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue),

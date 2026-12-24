@@ -75,7 +75,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             db.ChannelInventoryObservations.Add(new ChannelInventoryObservation { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, VariantId = sold.Id, ExternalLocationId = "MAIN", Quantity = 5m, ObservedAt = Start, Version = 1 });
             db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, Kind = "STATUS", PreviousStatus = "DRAFT", NewStatus = "ACTIVE", Source = "EDITOR", CorrelationId = "k4", OccurredAt = Start });
             db.ChannelMediaOrders.Add(new ChannelMediaOrder { Id = Guid.CreateVersion7(), TenantId = tenantId, ProfileId = profiles.Single(x => x.ProductId == card.Id).Id, MediaId = media.Single(x => x.ProductId == card.Id).Id, SortOrder = 0 });
-            db.DashboardLowStockProjections.Add(new DashboardLowStockProjection { TenantId = tenantId, ProductId = card.Id, Title = card.Title, TotalStock = 1m, UpdatedAt = Start });
         }
         db.ReturnLines.AddRange(returnLines);
         await db.SaveChangesAsync();
@@ -124,7 +123,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["variant_option_values"] = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
             ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.Where(x => x.TenantId == tenantId && (x.EntityType == "PRODUCT" && x.LocalId == productId || x.EntityType == "VARIANT" && variantIds.Contains(x.LocalId))).Select(x => x.Id).ToArrayAsync(),
             ["product_change_entries"] = await db.ProductChangeEntries.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
-            ["low_stock"] = await db.DashboardLowStockProjections.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.ProductId).ToArrayAsync(),
         };
     }
 
@@ -157,7 +155,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["variant_option_values"] = await db.VariantOptionValues.CountAsync(x => rows["variant_option_values"].Contains(x.Id)),
             ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.CountAsync(x => rows["external_identifier_aliases"].Contains(x.Id)),
             ["product_change_entries"] = await db.ProductChangeEntries.CountAsync(x => rows["product_change_entries"].Contains(x.Id)),
-            ["low_stock"] = await db.DashboardLowStockProjections.CountAsync(x => rows["low_stock"].Contains(x.ProductId)),
         };
     }
 
@@ -190,7 +187,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["variant_option_values"] = 1,
         ["external_identifier_aliases"] = 2,
         ["product_change_entries"] = 1,
-        ["low_stock"] = 1,
     };
 
     private static IntegrationJob Job(Guid tenantId, Guid connectionId, string type, JobStatus status, string payload, string dedup) => new IntegrationJob

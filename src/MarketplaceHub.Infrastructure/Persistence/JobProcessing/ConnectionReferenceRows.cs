@@ -60,17 +60,19 @@ internal static class ConnectionReferenceRows
         return current is { } id && await AnyAsync(db, tenantId, id, cancellationToken);
     }
 
-    // The count the brand shrink rule (the owner's 2 % rule, ReferenceSyncService.RefuseUntrustedBrandListAsync) holds a read of the full copy
+    // The count the shrink rule (ReferenceListShrink) holds a read of the full copy
     // against, besides the connection's own rows: its current snapshot's count (a snapshot that keeps no rows of its own reads the store's
     // version, which has this many entries). A connection without a list of its own yet is held against the store's list the read would
     // replace (SharedReferenceHolders.ReplaceableCountAsync) while the store is written: its first read is the list it will read, and a cut
     // one never shrinks the store. Whether the store takes a read the connection's own list took is asked separately
-    // (ReferenceSyncService.StoreTakesBrandListAsync).
-    public static async Task<int> BrandShrinkBaselineAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, DateTimeOffset now,
-        CancellationToken cancellationToken)
+    // (ReferenceListShrink.StoreTakesAsync).
+    public static async Task<int> ShrinkBaselineAsync(AppDbContext db, SharedReferenceStore? store, Guid tenantId, Guid connectionId, string resourceType, string scope,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var own = await CurrentBrandSnapshot(db, tenantId, connectionId).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken);
-        return own > 0 || store is null ? own : await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", now, cancellationToken);
+        var own = await db.ReferenceSnapshots.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == resourceType && x.ScopeExternalId == scope && x.IsCurrent)
+            .OrderByDescending(x => x.FetchedAt).Select(x => x.ItemCount).FirstOrDefaultAsync(cancellationToken);
+        return own > 0 || store is null ? own : await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, resourceType, scope, now, cancellationToken);
     }
 
     // The snapshot's own rows go: the store holds exactly its list now (a copy answered Written or Unchanged), so they are the same entries.

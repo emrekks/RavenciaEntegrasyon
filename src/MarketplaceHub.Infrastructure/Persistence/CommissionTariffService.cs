@@ -492,13 +492,13 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         }
         // Written again from the exported period's rows, each with what its periods' picks resolve to.
         var byBarcode = picks.GroupBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
-        var chosen = new Dictionary<Guid, (decimal Price, decimal Rate)>();
+        var chosen = new Dictionary<Guid, (decimal Price, decimal? Rate)>();
         var choiceDays = new Dictionary<Guid, int>();
         var conflicts = 0;
         foreach (var row in rows)
         {
             if (!byBarcode.TryGetValue(row.Barcode, out var rowPicks) || TrendyolTariffWorkbook.Resolve(rowPicks) is not { } resolved) continue;
-            chosen[row.Id] = (resolved.Price, CommissionTariffBands.BandFor(row, resolved.Price)?.Rate ?? 0m);
+            chosen[row.Id] = TrendyolTariffWorkbook.Chosen(row, resolved.Price);
             if (resolved.Days != tariffDays) choiceDays[row.Id] = resolved.Days;
             if (resolved.Conflict) conflicts++;
         }

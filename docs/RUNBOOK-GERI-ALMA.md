@@ -242,6 +242,8 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım). Bu düzenin geldiği
   deploy sırasında eski worker'ın gönderdiği bir kopyada `media-archive.manifest` yoksa drill bunu yazar, öbür dosyaları
   denetler ve geçer.
+- **Gönderilemeyen görsel:** setin kopyası başarılı sayılır; son hata Sistem Ayarları › Google Drive Yedeği'nde "Ürün görselleri
+  Drive'a gönderilemedi" satırında yazar ve sorunsuz geçen ilk gönderimde kalkar (`OffsiteBackupCopier.cs` › `SyncMediaAsync`).
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
   saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 
@@ -962,9 +964,10 @@ deploy, worker yeniden başlar). Tablo iki yolda da aynı biçimde kalır; geçi
 okuması listeyi bir kez baştan yazar (fark yolundan sonra sıra numaraları ardışık değildir), sonrası eskisi gibidir.
 
 **Küçülme kuralı:** bir okuma güncel listeden en çok `max(50 kayıt, 100.000'e kadar: min(%20, 2.000 kayıt), daha büyük
-listelerde %2)` eksik olabilir (`ReferenceSyncService.AllowedBrandListDrop`; Trendyol ~820 bin markada ~16 bin, Pazarama
+listelerde %2)` eksik olabilir (`ReferenceListShrink.AllowedDrop`; Trendyol ~820 bin markada ~16 bin, Pazarama
 ~103 bin markada ~2 bin). Fazlası güvenilmez okumadır: hiçbir şey yazılmaz ve silinmez, iş `Blocked REFERENCE_LIST_SHRANK`
-olur, `reference-list-shrank:<bağlantı>:BRANDS` anahtarlı sorun açılır.
+olur, `reference-list-shrank:<bağlantı>:BRANDS` anahtarlı sorun açılır. Aynı kural kategori, özellik ve değer listelerinde de geçerlidir
+(anahtar `reference-list-shrank:<bağlantı>:<liste türü>[:<kapsam>]`); onları onaylama yeri Eşleştirmeler › Kategori Eşleme'dir.
 
 **Gerçek büyük küçülme (sahibin adımı, sürüm gerekmez):** önce pazaryerinin panelinde marka sayısının gerçekten düştüğünü
 doğrulayın. Gerçekse Eşleştirmeler › Marka Eşleme'de o platformun kartındaki uyarıda **Küçülmeyi Onayla** (yalnız sahip ve

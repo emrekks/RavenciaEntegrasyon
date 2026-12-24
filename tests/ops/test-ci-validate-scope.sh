@@ -131,7 +131,7 @@ assert_contains "$plan" 'base="$(git merge-base HEAD origin/main)"' "a codex bra
 # shellcheck disable=SC2016 # the literal lines of ci.yml
 assert_contains "$plan" 'base="$BEFORE_SHA"' "a main push is compared with the previous main"
 # shellcheck disable=SC2016 # the literal lines of ci.yml
-assert_contains "$plan" 'head_sha=$GITHUB_SHA&status=success' "a main push reuses only a green run of the very same sha"
+assert_contains "$plan" 'prior-validate.sh "$GITHUB_SHA"' "a main push reuses only a green run of the very same sha (test-ci-prior-validate.sh)"
 gate="$(awk '/^  gate:/ { inside = 1 } inside { print }' "$ci")"
 assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job (a skipped one the plan asked for: test-ci-gate.sh)"
 for job in backend-format backend-build backend backend-postgres image-app; do

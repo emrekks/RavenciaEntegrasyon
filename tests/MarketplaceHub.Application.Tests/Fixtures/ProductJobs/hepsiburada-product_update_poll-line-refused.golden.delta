@@ -706,15 +706,18 @@
 ~          "Id": "id85",
 =13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-HEPSIBURADA",
-=3  Tables[SyncCursor].Rows[0].Id
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id86",
 ~          "LastAttemptAt": "T+00:06:17",
 =3  Tables[SyncCursor].Rows[0].LastError
-~          "LastError": "PRODUCT_UPDATE_PARTIAL_FAILURE",
-~          "LastErrorAt": "T+00:06:22",
-~          "LastFailedCount": 1,
-=7  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": "T+00:04:16",
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:06:22",
 =5  Tables[SyncCursor].Rows[0].Version
 ~          "Version": 9
 =14
