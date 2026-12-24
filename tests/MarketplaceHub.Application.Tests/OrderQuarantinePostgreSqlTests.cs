@@ -115,6 +115,93 @@ public sealed class OrderQuarantinePostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal(OrderQuarantinePolicy.Resolved, (await verification.OrderQuarantine.AsNoTracking().SingleAsync(x => x.Id == id)).Status);
     }
 
+    public static TheoryData<string, bool> StoredOrderReads
+    {
+        get
+        {
+            var rows = new TheoryData<string, bool>();
+            foreach (var platform in new[] { "SHOPIFY", "N11", "PAZARAMA", "TRENDYOL", "PTTAVM" })
+            {
+                rows.Add(platform, false);
+                rows.Add(platform, true);
+            }
+            return rows;
+        }
+    }
+
+    // A page refusal of an order the panel has (no quarantine row: the order is not lost) stays while the marketplace's record
+    // is unreadable and closes with the read that takes the order again, from a page or by its number.
+    [PostgreSqlTheory]
+    [MemberData(nameof(StoredOrderReads))]
+    public async Task APageRefusalOfAStoredOrderClosesWithTheNextGoodRead(string platform, bool byNumber)
+    {
+        var (tenant, connection) = await SeedAsync(platform);
+        var number = $"QRN-{platform}-{Guid.NewGuid():N}"[..40];
+        // n11 and Trendyol name the package, the others the order.
+        var identity = platform is "N11" or "TRENDYOL" ? $"{number}-P1" : number;
+        var refusal = new AdapterPageIssue("ORDER_PACKAGE_INVALID", identity, $"Sipariş {number} içeri alınmadı.", number);
+        AdapterPageResult<RemoteOrder>? page = null;
+        var answered = false;
+        // One page an answer: a read that walks several windows sees the order in the first.
+        var port = new AnswerPort(_ => Complete(number), () =>
+        {
+            if (answered || page is null) return new AdapterPageResult<RemoteOrder>([], null, false);
+            answered = true;
+            return page;
+        });
+        async Task<OperationalIssue> ReadAsync(string? externalOrderId, AdapterPageResult<RemoteOrder>? next)
+        {
+            (page, answered) = (next, false);
+            await using (var db = fixture.CreateContext())
+                await Processor(db, port).ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.OrderSync),
+                    externalOrderId is null ? JsonSerializer.Serialize(new { connectionId = connection.Id }) : JsonSerializer.Serialize(new { connectionId = connection.Id, externalOrderId }),
+                    $"refusal-{Guid.NewGuid():N}", CancellationToken.None);
+            Assert.Equal(next is not null, answered);
+            await using var verification = fixture.CreateContext();
+            return (await verification.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.Id && x.Code == "ORDER_PACKAGE_INVALID"))!;
+        }
+
+        Assert.Null(await ReadAsync(number, null));
+        port.Answer = _ => Broken(number);
+        Assert.Equal(IssueStatus.Open, (await ReadAsync(null, new([], null, false, Issues: [refusal]))).Status);
+        // The page takes the order and refuses a part of it again: still open.
+        Assert.Equal(IssueStatus.Open, (await ReadAsync(null, new([Complete(number)], null, false, Issues: [refusal]))).Status);
+
+        if (byNumber) port.Answer = _ => Complete(number);
+        var closed = byNumber ? await ReadAsync(number, null) : await ReadAsync(null, new([Complete(number)], null, false));
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (closed.Status, closed.ResolutionKind));
+        Assert.NotNull(closed.ResolvedAt);
+    }
+
+    // Hepsiburada's paid-order page has a body of its own, but its orders are stored by the same step: a package status without
+    // lines, or an order rebuilt from a return claim, is no read of what was refused; the order's own read closes it.
+    [PostgreSqlFact]
+    public async Task AHepsiburadaRefusalClosesOnlyWithARealReadOfTheOrder()
+    {
+        var (tenant, connection) = await SeedAsync("HEPSIBURADA");
+        var number = $"QRN-HB-{Guid.NewGuid():N}"[..30];
+        async Task<IssueStatus> StoreAsync(RemoteOrder order)
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await new OrderIngestionService(db, new IssueRecorder(db), new SyncCursorStore(db), fixture.TimeProvider, null, new JobRunContext()).UpsertOrder(tenant.Id, connection.Id, order, CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            await using var verification = fixture.CreateContext();
+            return await verification.OperationalIssues.Where(x => x.TenantId == tenant.Id && x.Code == "ORDER_PACKAGE_INVALID").Select(x => x.Status).SingleOrDefaultAsync();
+        }
+        var good = Complete(number);
+        await StoreAsync(good);
+        await using (var db = fixture.CreateContext())
+        {
+            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = $"order-contract:{connection.Id}:{number}:ORDER_PACKAGE_INVALID", Code = "ORDER_PACKAGE_INVALID", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(IssueStatus.Open, await StoreAsync(good with { Lines = [], Packages = [good.Packages[0] with { IsStatusObservation = true }] }));
+        Assert.Equal(IssueStatus.Open, await StoreAsync(good with { CustomerSnapshotJson = """{"_ravenciaReadModelSource":"RETURN_CLAIM"}""" }));
+        Assert.Equal(IssueStatus.Resolved, await StoreAsync(good));
+    }
+
     // A row whose order another path stored counts as resolved at once, and the next order read writes it so.
     [PostgreSqlFact]
     public async Task ARowWhoseOrderIsStoredByAnotherPathIsResolved()

@@ -449,6 +449,29 @@ public sealed partial class PostgreSqlTenantIsolationTests
         finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
     }
 
+    // An open order that could not be read once and is then answered "not found": the first issue is over, the marketplace's
+    // answer keeps its own (Hepsiburada records none).
+    [PostgreSqlTheory]
+    [InlineData("N11", MarketplaceJobTypes.OrderStatusSync, true)]
+    [InlineData("HEPSIBURADA", MarketplaceJobTypes.HepsiburadaOrderStatusSync, false)]
+    public async Task AnOpenOrderAnsweredNotFoundClosesItsEarlierReadFailure(string platform, string jobType, bool namesMissing)
+    {
+        var (tenant, connection, _, jobId) = await SeedOpenOrderTallyAsync($"tally-closed-{platform.ToLowerInvariant()}", platform, 1);
+        try
+        {
+            await RunTallyJobAsync(tenant.Id, connection.Id, jobType, new TallyOrderPort(_ => Remote("ORDER_READ_BROKEN", AdapterErrorClass.ContractViolation)), jobId, new EmptyCancelledListPort());
+            await using (var db = fixture.CreateContext())
+                Assert.True(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.DedupeKey.StartsWith("order-lifecycle:") && x.Status != IssueStatus.Resolved));
+
+            await RunTallyJobAsync(tenant.Id, connection.Id, jobType, new TallyOrderPort(_ => Remote("NOT_FOUND", AdapterErrorClass.NotFound)), jobId, new EmptyCancelledListPort());
+
+            await using var check = fixture.CreateContext();
+            Assert.Equal(IssueStatus.Resolved, (await check.OperationalIssues.SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey.StartsWith("order-lifecycle:"))).Status);
+            Assert.Equal(namesMissing, await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.Code == "ORDER_NOT_FOUND_AT_MARKETPLACE" && x.Status != IssueStatus.Resolved));
+        }
+        finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
+    }
+
     // Answers an order read with "not found"; a package status pass read also runs what the test does meanwhile.
     private sealed class ShrinkingReconcilePort(List<string> reconciled, Func<string, Task> whileReconciling) : IOrderPort
     {

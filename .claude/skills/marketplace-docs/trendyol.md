@@ -55,7 +55,8 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   `size` (≤ 200). **Unverified:** 1 month back, ≤ 14 days per request, ≤ 10,000 records per query. An orderNumber
   that finds nothing is retried quoted.
 - Package lookup by status time: ±6 days, 3-month cutoff. A package without a status time is looked for ±6 days
-  around its order's last change, else its order date (`TrendyolHttpClient.PackageStreamWindow`, since 16 Nov 2026);
+  around its order's last change, else its order date (`TrendyolHttpClient.PackageStreamWindow`, since 16 Nov 2026; an
+  order built from its return claim has no change time, so its order date is used);
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
@@ -349,7 +350,9 @@ purpose (`TurkeyTime.cs`).
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.
 - Claims read: Created, WaitingInAction, WaitingFraudCheck (accepted as a request parameter: **unverified**),
   Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
-  starts waiting.
+  starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
+  (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
+  (0 of 377 live claims, Dec 2026).
 - Invoice: NotInvoiced, Received, Rejected, Invoiced.
 
 ## Quirks
@@ -501,7 +504,10 @@ purpose (`TurkeyTime.cs`).
   Source: `MarketplaceJobProcessor.ImportBrandId`, `ImportedBrandRule`.
 - Product and reference pages: no `content` is empty only while the page counts nothing; a page that counts elements
   (totalElements > 0) without the list, or a `content` that is not a list, is a contract error (before 6 Nov 2026 it
-  ended the catalog scan). Finance pages the same (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.Page`).
+  ended the catalog scan). Finance pages (records, payouts, cargo invoice lines) are
+  stricter: without `content` they are empty only when `totalElements` (or `totalPages`) says 0, no count is a contract
+  error too. The webhook list must be a JSON list (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.RequireEmpty`,
+  `TrendyolWebhookList.Read`).
 - Brand and value list paging (incident 18 Dec 2026, `TrendyolReferencePaging`): the nightly brand read asked
   `product/brands?page=0&size=2000` and got **200** brands on page 0 (live `integration.sync_cursors` REFERENCE_DATA:
   LastRequestCount 1, LastReceivedCount 200, 8.8 s; job 01a2873f-8821, BLOCKED REFERENCE_LIST_SHRANK). The rule "a

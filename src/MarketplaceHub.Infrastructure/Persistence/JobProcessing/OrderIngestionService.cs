@@ -19,6 +19,8 @@ internal sealed partial class OrderIngestionService(
     JobRunContext run)
 {
     public JobRunContext Run => run;
+    private readonly OrderRefusalNotes refusalNotes = new(db, timeProvider);
+    private readonly UnreadableOrderLineTracker unreadableLines = new(db, issues, timeProvider, run);
     private readonly DroppedInvoiceLinks droppedLinks = new(db, timeProvider, invoiceBilling);
 
     // ISLEYICI-9 stage 3b: what the moved order ingestion used from the processor: its issue, cursor and text helpers (the

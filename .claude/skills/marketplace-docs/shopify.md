@@ -56,8 +56,13 @@ UTC, ISO with Z.
 - Queries: `orders`, `order`, `products`, `productVariants`, `productByIdentifier`, `locations`, `publications`,
   `return`.
 - Mutations: `productSet` (synchronous), `productVariantsBulkUpdate` (price), `inventorySetQuantities` (needs an
-  `@idempotent` key since 2026-04), `publishablePublish`, `metafieldsSet`, `fulfillmentTrackingInfoUpdate`,
+  `@idempotent` key since 2026-04; see below), `publishablePublish`, `metafieldsSet`, `fulfillmentTrackingInfoUpdate`,
   `returnApproveRequest`, `returnDeclineRequest`, `webhookSubscriptionCreate` / `Delete`.
+- Idempotency key: Shopify's fingerprint of a key covers **all input fields** unless the mutation's description names an
+  exception (`inventorySetQuantities` names none), and the same key with any other value is refused with the user error
+  `IDEMPOTENCY_KEY_PARAMETER_MISMATCH`. So the stock write's key also names `changeFromQuantity`
+  (`ShopifyHttpClient.InventoryKeySource`). Source: shopify.dev "Implementing idempotency"
+  (docs/apps/build/apis/graphql-admin/implementing-idempotency), read 23 Dec 2026; not observed on live.
 - Categories are the store's own product types (`productTypes` query, read_products; a flat list read from the
   store's products, so a store without products answers an empty list). Publication sends the product type the panel
   category is mapped to on Eşleştirmeler › Kategori Eşleme › Shopify as `productType`; without that mapping the
@@ -73,7 +78,7 @@ UTC, ISO with Z.
   and ARCHIVED are closed. ACTIVE only lets a channel show it ("For products to be visible in a channel, they must have an
   active ProductStatus", publishablePublish ~58285). Since 19 Dec 2026 the catalog read asks
   `publishedOnPublication(publicationId:<Online Store>)` (the publication the panel publishes to, read_publications):
-  ACTIVE + listed there = ON_SALE; ACTIVE not listed there, or the publications unreadable (one miss waits 1 h), stays
+  ACTIVE + listed there = ON_SALE; ACTIVE not listed there, or the publications unreadable (a lasting refusal waits 1 h, a throttle, network or 5xx fault is asked again), stays
   unknown, since another channel may still sell it. Code: `ShopifyCatalogSaleState`. A comparison read (hourly Stok ve
   Fiyat Kontrolü) records it on the links (`PlatformProfile.ListsVariantSaleState`). Live before: 2,892 links, all
   ACTIVE, none with a state (19 Dec 08:30Z).
@@ -93,7 +98,10 @@ UTC, ISO with Z.
 - Price and stock writes do not touch the status: they keep flowing to a draft. productSet sends `"status":"ACTIVE"`, so
   a product closed from the panel is published without `status` ("Any omitted fields will remain unchanged", offline
   "productSet" ~48148; `ShopifySaleStatus.KeepSaleState`) and the answer may then show DRAFT (`WrittenAsAsked`).
-- **Unverified on live**: whether `publishablePublish` of a Yayınla on a draft answers without userErrors.
+- Online Store visibility (owner, 23 Dec 2026): `publishablePublish` runs only in the send that creates the product, or a send after one
+  that stopped at its publication and was never finished (`PublishOnlyKey`, `FinishPublicationKey`, `ShopifyPublicationHistory`). A product already in Shopify keeps its visibility on Yayınla and Güncelle, and the
+  status check only tells it is hidden (`publishedOnPublication` false → `RemotePublicationStatus.Hidden`, job note `SHOPIFY_PRODUCT_HIDDEN`).
+  A create whose answer was lost finds the product already there, so it is not published by the next send either.
 
 ## Statuses
 - Fulfillment: CANCELLED → CANCELLED; OPEN/PENDING/IN_PROGRESS → PROCESSING; SUCCESS/FULFILLED → SHIPPED;
@@ -172,7 +180,7 @@ UTC, ISO with Z.
   digits with a decimal point and refuses a row with more cells than the header (`ShopifyOrderCsvParser`); the documented header is a fixture in `ShopifyOrderCsvParserTests`. The
   file's amounts are written once, on import; every later API read writes its own, a real 0 included.
 - Order amounts (`currentTotalPriceSet`, `currentTotalDiscountsSet`, `totalDiscountsSet`, `totalRefundedSet`): one that came without
-  a readable `amount` refuses the order (`ORDER_PACKAGE_INVALID` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
+  a readable `amount` refuses the order (`ORDER_TOTAL_UNREADABLE`, `ORDER_DISCOUNT_UNREADABLE` or `ORDER_REFUND_UNREADABLE` in a page, `SHOPIFY_ORDER_CONTRACT_INVALID` in a read by id),
   never 0; a line without a readable `originalUnitPriceSet` is left out and counted on its package
   (`ShopifyHttpClient.MoneyAmount`, `IsReadableOrderLine`).
 

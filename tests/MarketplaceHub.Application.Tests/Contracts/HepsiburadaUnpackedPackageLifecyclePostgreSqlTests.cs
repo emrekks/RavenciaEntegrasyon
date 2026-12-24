@@ -116,4 +116,23 @@ public sealed class HepsiburadaUnpackedPackageLifecyclePostgreSqlTests(PostgreSq
         var line = await db.OrderLines.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id);
         Assert.Equal((2m, 2m), (line.OrderedQuantity, line.CancelledQuantity));
     }
+
+    // The package read itself says Unpacked (no notice came): the order waits for its new package in its last status, and
+    // the buyer's cancellation of the whole order still cancels it.
+    [PostgreSqlFact]
+    public async Task AnOrderWhoseOnlyPackageIsReadUnpackedKeepsItsStatusUntilItIsCancelled()
+    {
+        var run = await PackedOrderAsync();
+        await StoreAsync(run, Remote(TimeSpan.FromHours(3), cancelled: false, Package("Unpacked", TimeSpan.FromHours(3))));
+        var (order, broken, _) = await StoredAsync(run);
+        Assert.Equal((ShipmentPackageStatus.Cancelled, "Unpacked", "READY_TO_SHIP"), (broken.Status, broken.RawStatus, order.DerivedStatus));
+
+        await StoreAsync(run, Remote(TimeSpan.FromHours(1), cancelled: true));
+
+        var (cancelled, package, _) = await StoredAsync(run);
+        Assert.Equal("CANCELLED", cancelled.DerivedStatus);
+        Assert.Equal((ShipmentPackageStatus.Cancelled, "Unpacked"), (package.Status, package.RawStatus));
+        await using var db = fixture.CreateContext();
+        Assert.Equal(2m, (await db.OrderLines.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).CancelledQuantity);
+    }
 }

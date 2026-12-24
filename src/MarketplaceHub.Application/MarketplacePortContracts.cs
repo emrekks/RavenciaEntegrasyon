@@ -155,7 +155,15 @@ public sealed record RemoteMarketplaceQuestion(
     string? ProductSku, string? ProductBarcode, string? ProductModelCode, string? CustomerName,
     string? OrderNumber, DateTimeOffset? CreatedAt, DateTimeOffset? ExpiresAt,
     DateTimeOffset? LastModifiedAt, IReadOnlyList<RemoteQuestionConversation> Conversations, string? ProductUrl = null, string? CustomerKey = null, string? ProductExternalId = null, string? Subject = null);
-public sealed record MarketplaceQuestionPage(IReadOnlyList<RemoteMarketplaceQuestion> Items, int Page, int TotalPages, long TotalElements);
+// Received: the records the marketplace sent when the adapter left some out (one without an id); null: all are in Items.
+public sealed record MarketplaceQuestionPage(IReadOnlyList<RemoteMarketplaceQuestion> Items, int Page, int TotalPages, long TotalElements,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Received = null)
+{
+    // Whether the page is full is judged by what was sent, never by what could be used.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ReceivedCount => Received ?? Items.Count;
+}
+
 public sealed record RemoteQuestionAnswerResult(bool Accepted, bool IsVerified, string? AnswerId);
 
 // Reporting a customer question to the marketplace instead of answering it (advertising, insults, no question).

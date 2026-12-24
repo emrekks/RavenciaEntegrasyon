@@ -3986,7 +3986,6 @@ export type ProductTransferApplyResult = {
   costsUpdated: number
   costsCleared: number
   desiUpdated: number
-  desiCleared: number
   stocksUpdated: number
   pricesUpdated: number
   products: number
@@ -4027,7 +4026,6 @@ export type ProductTransferImportPreview = {
   costUpdates: number
   costClears: number
   desiUpdates: number
-  desiClears: number
   stockUpdates: number
   priceUpdates: number
   unchanged: number
@@ -5359,6 +5357,7 @@ export type ReturnDetailView = {
   exchangeApproved: boolean
   exchangeMarkAvailable: boolean
   exchangeMarkedByOwner: boolean
+  unresolvedDecision?: null | ReturnUnresolvedDecisionView
 }
 
 export type ReturnDispositionCommand = {
@@ -5547,6 +5546,11 @@ export type ReturnSummaryView = {
   invoiceStatusCounts?: null | Record<string, number>
   metrics?: null | ReturnMetricCounts
   actionRequiredPlatforms?: null | Record<string, number>
+}
+
+export type ReturnUnresolvedDecisionView = {
+  action: string
+  sentAt: string
 }
 
 export type RoleRequest = {

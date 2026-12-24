@@ -38,7 +38,7 @@ public sealed class OrderReadStallTests
     {
         Assert.True(OrderReadStallPolicy.IsStalled(Now.AddMinutes(-31), null, Now, Limit));
         Assert.False(OrderReadStallPolicy.IsStalled(Now.AddMinutes(-29), null, Now, Limit));
-        // Never completed: its first import shows its own progress; not judged.
+        // Never completed and no activation import that ended (OrderReadStalls gives its end otherwise): not judged.
         Assert.False(OrderReadStallPolicy.IsStalled(null, null, Now, Limit));
     }
 

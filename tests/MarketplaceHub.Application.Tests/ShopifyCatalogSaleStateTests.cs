@@ -53,7 +53,7 @@ public sealed class ShopifyCatalogSaleStateTests
     }
 
     [Fact]
-    public async Task A_store_whose_publications_cannot_be_read_is_not_asked_again_for_an_hour_but_a_throttle_is()
+    public async Task A_store_whose_publications_cannot_be_read_is_not_asked_again_for_an_hour_but_a_passing_fault_is()
     {
         var clock = new Clock();
         var calls = 0;
@@ -65,9 +65,12 @@ public sealed class ShopifyCatalogSaleStateTests
         clock.Now += ShopifyCatalogSaleState.MissRetry;
         Assert.Equal("gid://shopify/Publication/1", await ShopifyCatalogSaleState.OnlineStorePublicationAsync(shop, () => { calls++; return Task.FromResult(AdapterResult<string>.Success("gid://shopify/Publication/1")); }, clock));
 
-        var throttled = $"shop-{Guid.NewGuid():N}";
-        Assert.Null(await ShopifyCatalogSaleState.OnlineStorePublicationAsync(throttled, () => Task.FromResult(Refused(AdapterErrorClass.RateLimit)), clock));
-        Assert.Equal("p", await ShopifyCatalogSaleState.OnlineStorePublicationAsync(throttled, () => Task.FromResult(AdapterResult<string>.Success("p")), clock));
+        foreach (var passing in new[] { AdapterErrorClass.RateLimit, AdapterErrorClass.TransientNetwork, AdapterErrorClass.Remote5xx })
+        {
+            var faulty = $"shop-{Guid.NewGuid():N}";
+            Assert.Null(await ShopifyCatalogSaleState.OnlineStorePublicationAsync(faulty, () => Task.FromResult(Refused(passing)), clock));
+            Assert.Equal("p", await ShopifyCatalogSaleState.OnlineStorePublicationAsync(faulty, () => Task.FromResult(AdapterResult<string>.Success("p")), clock));
+        }
     }
 
     private sealed class Clock : TimeProvider

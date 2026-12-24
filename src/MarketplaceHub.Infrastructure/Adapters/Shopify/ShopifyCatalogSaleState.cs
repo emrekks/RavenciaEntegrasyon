@@ -34,7 +34,8 @@ internal static class ShopifyCatalogSaleState
     }
 
     // A store whose publications could not be read (no read_publications, not exactly one Online Store) is not asked again for an
-    // hour; its active products stay unknown meanwhile. A throttled answer is not remembered: the next page asks again.
+    // hour; its active products stay unknown meanwhile. A passing fault (throttled, network, 5xx) is not remembered: the next
+    // page asks again.
     internal static readonly TimeSpan MissRetry = TimeSpan.FromHours(1);
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Misses = new(StringComparer.Ordinal);
 
@@ -43,7 +44,7 @@ internal static class ShopifyCatalogSaleState
         if (Misses.TryGetValue(shop, out var missed) && clock.GetUtcNow() - missed < MissRetry) return null;
         var result = await read();
         if (result.IsSuccess) return result.Value;
-        if (result.Error?.Class != AdapterErrorClass.RateLimit) Misses[shop] = clock.GetUtcNow();
+        if (result.Error?.Class is not (AdapterErrorClass.RateLimit or AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx)) Misses[shop] = clock.GetUtcNow();
         return null;
     }
 }

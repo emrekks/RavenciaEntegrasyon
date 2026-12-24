@@ -17,6 +17,7 @@ internal sealed partial class OrderIngestionService
         public Dictionary<Guid, HashSet<string>> EventIdsByOrder { get; } = [];
         public Dictionary<string, PackageLineAllocation> AllocationsByKey { get; } = new(StringComparer.Ordinal);
         public OrderLineVariantCandidates VariantCandidates { get; set; } = OrderLineVariantCandidates.Empty;
+        public IReadOnlyDictionary<string, OperationalIssue>? OpenPageRefusals { get; set; }
         public List<(OrderLine Line, DateTimeOffset ModifiedAt)> ReservationSources { get; } = [];
         // Lines read before that found their variant only now (OrderLineLateMatchStockPolicy).
         public List<OrderLine> LateMatchedLines { get; } = [];
@@ -128,6 +129,7 @@ internal sealed partial class OrderIngestionService
         }
 
         batch.VariantCandidates = await LoadOrderLineVariantCandidates(tenantId, connectionId, OrderLineCodesOf(platformCode, remotes.SelectMany(x => x.Lines)), cancellationToken);
+        batch.OpenPageRefusals = await refusalNotes.OpenPageRefusalsAsync(tenantId, connectionId, platformCode, mergedRemotes, cancellationToken);
         foreach (var remote in mergedRemotes) await UpsertOrder(tenantId, connectionId, remote, cancellationToken, batch, saveChanges: false, persistFinancialObservations: isShopify);
         await AdoptLateMatchedLineStock(tenantId, connectionId, batch.LateMatchedLines, cancellationToken);
         await OrderLineCostSnapshot.TakeAsync(db, tenantId, batch.CostSnapshotLines, cancellationToken);
@@ -163,6 +165,20 @@ internal sealed partial class OrderIngestionService
             .ToArray();
         var gross = lines.Sum(line => line.UnitPrice * line.Quantity);
         var discount = Math.Min(gross, discountSources.Sum(remote => remote.DiscountAmount));
+        // A read that left out a line none of the copies carries keeps the amount it states: the lines at hand are not all of it.
+        var shortRead = matches.FirstOrDefault(remote => (remote.UnreadableLines ?? []).Any(line =>
+            !line.Cancelled && (line.ExternalLineId is null || !seenLines.Contains(line.ExternalLineId))));
+        if (shortRead is not null && shortRead.GrossAmount >= gross)
+            return latest with
+            {
+                LastModifiedAt = matches.Max(remote => remote.LastModifiedAt),
+                GrossAmount = shortRead.GrossAmount,
+                DiscountAmount = shortRead.DiscountAmount,
+                NetAmount = shortRead.NetAmount,
+                Lines = lines,
+                Packages = packages,
+                UnreadableLines = shortRead.UnreadableLines
+            };
         return latest with
         {
             LastModifiedAt = matches.Max(remote => remote.LastModifiedAt),
@@ -218,6 +234,7 @@ internal sealed partial class OrderIngestionService
             if (saveChanges) await droppedLinks.SaveOrderReadAsync(cancellationToken);
             return outcome;
         }
+        await refusalNotes.ClosePageRefusalsAsync(tenantId, connectionId, upsert.PlatformCode, remote, batch?.OpenPageRefusals, cancellationToken);
         await RepairReviewedPackages(upsert, cancellationToken);
         await ProjectOrderHeader(upsert, persistFinancialObservations, cancellationToken);
         await LoadOrderProjection(upsert, cancellationToken);
@@ -225,6 +242,9 @@ internal sealed partial class OrderIngestionService
         upsert.ExternalLineIdsById = upsert.Lines.Values.ToDictionary(line => line.Id, line => line.ExternalLineId);
         foreach (var remotePackage in upsert.Remote.Packages) await UpsertPackage(upsert, remotePackage, cancellationToken);
         CloseAndLinkStoredPackages(upsert);
+        if (upsert.IsHepsiburada)
+            await unreadableLines.TrackUnreadableOrderLines(tenantId, connectionId, upsert.PlatformCode, upsert.Remote, upsert.Order!, upsert.Lines,
+                upsert.PackagesByExternalId, upsert.OrderIsFresh, upsert.Now, cancellationToken);
         ProjectLineQuantities(upsert);
         ProjectHepsiburadaAmounts(upsert);
         ProjectOrderStatus(upsert);
@@ -435,7 +455,7 @@ internal sealed partial class OrderIngestionService
         if (order.StoreFrontCode is null && !string.IsNullOrWhiteSpace(remote.StoreFrontCode)) order.StoreFrontCode = remote.StoreFrontCode;
         var isNewOrder = db.Entry(order).State == EntityState.Added;
         upsert.IsNewOrder = isNewOrder;
-        if (isNewOrder) await ResolveOrderRefusalsAsync(tenantId, connectionId, remote, cancellationToken);
+        if (isNewOrder) await refusalNotes.ResolveForNewOrderAsync(tenantId, connectionId, remote, cancellationToken);
         upsert.PreviousAmounts = (order.GrossAmount, order.DiscountAmount, order.NetAmount);
         if (orderIsFresh)
         {
@@ -656,7 +676,7 @@ internal sealed partial class OrderIngestionService
         var (tenantId, remote, order, isHepsiburada, lines, packagesByExternalId) = (upsert.TenantId, upsert.Remote, upsert.Order!, upsert.IsHepsiburada, upsert.Lines, upsert.PackagesByExternalId);
         // A Hepsiburada order with a product line the panel could not read keeps the amount Hepsiburada stated: its known
         // lines are not all of it, so summing them would understate the order (UnreadableOrderLines).
-        var hasUnreadableLines = isHepsiburada && (remote.Packages.Any(package => package.UnreadableLineCount > 0)
+        var hasUnreadableLines = isHepsiburada && (UnreadableOrderLineTracker.Missing(remote, lines).Count > 0 || remote.Packages.Any(package => package.UnreadableLineCount > 0)
             || packagesByExternalId.Values.Concat(db.ShipmentPackages.Local.Where(x => x.TenantId == tenantId && x.OrderId == order.Id))
                 .Any(package => package.Status != ShipmentPackageStatus.Cancelled && package.UnreadableLineCount > 0));
         if (isHepsiburada && !hasUnreadableLines)
@@ -701,6 +721,11 @@ internal sealed partial class OrderIngestionService
             var derivedStatus = isHepsiburada
                 ? HepsiburadaOrderLifecycleStatusPolicy.AggregatePackages(acceptedStatuses)
                 : ShipmentPackageStatusPolicy.Aggregate(acceptedStatuses);
+            // A Hepsiburada order cancelled without a package stays cancelled: a read older than the order, or one of an order
+            // whose every unit is cancelled (a cancelled quantity never goes back), does not make it a new order again.
+            var staysCancelled = isHepsiburada && acceptedStatuses.Count == 0 && !isNewOrder
+                && string.Equals(order.DerivedStatus, "CANCELLED", StringComparison.Ordinal)
+                && (!orderIsFresh || lines.Count > 0 && lines.Values.All(line => line.CancelledQuantity >= line.OrderedQuantity));
             var lifecycleBaseline = acceptedStatuses.Count == 0
                 ? HepsiburadaOrderLifecycleStatusPolicy.UnpackagedBaseline(order.DerivedStatus)
                 : Wire(derivedStatus);
@@ -712,6 +737,7 @@ internal sealed partial class OrderIngestionService
                     remote.LifecycleStatus,
                     lines.Values.Select(line => line.RawStatus)) is { } hepsiburadaStatus)
                 derivedStatus = hepsiburadaStatus;
+            if (staysCancelled) derivedStatus = ShipmentPackageStatus.Cancelled;
             // Without a package an unknown lifecycle status is reviewed, never left as a new order.
             order.DerivedStatus = isHepsiburada && acceptedStatuses.Count == 0
                 && HepsiburadaOrderLifecycleStatusPolicy.UnknownUnpackagedStatus(order.DerivedStatus, isNewOrder, orderIsFresh, remote.LifecycleStatus) is { } unknownStatus
@@ -726,6 +752,12 @@ internal sealed partial class OrderIngestionService
                     remote.LifecycleStatus))
                 order.DerivedStatus = "UNVERIFIED";
         }
+        else if (isHepsiburada
+            && HepsiburadaOrderLifecycleStatusPolicy.FromRemote(remote.LifecycleStatus) == ShipmentPackageStatus.Cancelled
+            && HepsiburadaOrderLifecycleStatusPolicy.Reconcile(HepsiburadaOrderLifecycleStatusPolicy.UnpackagedBaseline(order.DerivedStatus), remote.LifecycleStatus) is { } cancelledStatus)
+            // Only a broken-up (Unpacked) package is known: no new package will replace it once Hepsiburada says the order
+            // itself is cancelled. Any other lifecycle status leaves the order as it is until the new package is read.
+            order.DerivedStatus = Wire(cancelledStatus);
         if (usesTrendyolPackageStatuses)
         {
             // A stream page carries one sibling package at a time: the totals

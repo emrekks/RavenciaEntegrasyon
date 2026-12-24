@@ -104,6 +104,101 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
         finally { await world.DeleteAsync(); }
     }
 
+    // The owner's "Görüldü" on a note is for the reason it named (SeenMarks): the same reason hour after hour keeps it, another
+    // reason, or the note opening again after it closed, is to be seen again.
+    [PostgreSqlFact]
+    public async Task ASeenNote_IsToBeSeenAgainOnlyWithAnotherReasonOrAfterItClosed()
+    {
+        var world = await OpenedAsync();
+        try
+        {
+            async Task<OperationalIssue> HourAsync()
+            {
+                await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+                return (await world.WritesOffNoteAsync())!;
+            }
+            world.Shop.Subscriptions.RemoveAll(x => x.Topic == "ORDERS_CANCELLED");
+            await world.SwitchAsync(true, false);
+            await HourAsync();
+            await world.MarkSeenAsync();
+            Assert.NotNull((await HourAsync()).AcknowledgedAt);
+
+            await world.SwitchAsync(true, true);
+            world.Shop.RefusesCreation = true;
+            var refused = await HourAsync();
+            Assert.Equal(("WEBHOOK_RESUME_FAILED", (DateTimeOffset?)null, (string?)null, 2), (refused.Code, refused.AcknowledgedAt, refused.AcknowledgedByName, refused.OpenCount));
+            await world.MarkSeenAsync();
+            Assert.NotNull((await HourAsync()).AcknowledgedAt);
+            world.Shop.Refusal = "Topic is not allowed";
+            Assert.Null((await HourAsync()).AcknowledgedAt);
+
+            await world.MarkSeenAsync();
+            world.Shop.RefusesCreation = false;
+            Assert.Equal(IssueStatus.Resolved, (await HourAsync()).Status);
+            // Closed, and later there again: never carrying the old mark.
+            world.Shop.Subscriptions.RemoveAll(x => x.Topic == "ORDERS_CANCELLED");
+            await world.SwitchAsync(true, false);
+            var again = await HourAsync();
+            Assert.Equal((IssueStatus.Open, (DateTimeOffset?)null), (again.Status, again.AcknowledgedAt));
+            Assert.NotNull(again.ReopenedAt);
+        }
+        finally { await world.DeleteAsync(); }
+    }
+
+    // The hourly retry of an opening writes its "in progress" note before it calls: over an open one it would take the reason,
+    // and with it the owner's "Görüldü", away every hour.
+    [PostgreSqlFact]
+    public async Task ASeenResumeNote_StaysSeenWhileTheSameRefusalRepeats()
+    {
+        var world = await OpenedAsync();
+        try
+        {
+            world.Shop.Subscriptions.Clear();
+            world.Shop.RefusesCreation = true;
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            await world.MarkSeenAsync();
+            for (var hour = 0; hour < 2; hour++) await world.RunAsync(service => service.RetryConnectionWebhooksAsync(CancellationToken.None));
+            var note = Assert.Single(await world.OpenNotesAsync());
+            Assert.Equal("WEBHOOK_RESUME_FAILED", note.Code);
+            Assert.NotNull(note.AcknowledgedAt);
+        }
+        finally { await world.DeleteAsync(); }
+    }
+
+    // The hourly check itself breaks off (an error no adapter answer stands for): the note stops blaming the switch, and a
+    // registration the check had closed to open it anew is opened by the next retry.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABrokenCheck_SaysSoOnTheNoteAndTheNextHourRepairs(bool all)
+    {
+        var world = await OpenedAsync();
+        try
+        {
+            world.Shop.Subscriptions.RemoveAll(x => all || x.Topic == "ORDERS_CANCELLED");
+            await world.SwitchAsync(true, false);
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            await world.SwitchAsync(true, true);
+            world.Shop.BreaksOnCreation = true;
+            await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+            var note = Assert.Single(await world.OpenNotesAsync());
+            Assert.Equal("WEBHOOK_RESUME_FAILED", note.Code);
+            Assert.Contains("Neden: panelin denetimi beklenmeyen bir hatayla yarıda kaldı.", note.Summary);
+            Assert.DoesNotContain("dış yazma", note.Summary);
+
+            world.Shop.BreaksOnCreation = false;
+            for (var hour = 0; hour < 2; hour++)
+            {
+                await world.AgeUnclearRegistrationAsync();
+                await world.RunAsync(service => service.ReactivatePassiveAsync(CancellationToken.None));
+                await world.RunAsync(service => service.RetryConnectionWebhooksAsync(CancellationToken.None));
+            }
+            Assert.Empty(await world.OpenNotesAsync());
+            Assert.Equal(ShopifyHttpClient.WebhookTopics.Length, world.Shop.Subscriptions.Count);
+        }
+        finally { await world.DeleteAsync(); }
+    }
+
     // Webhook'u Aç and Webhook'u Kapat are refused as on Trendyol; Bağlantıyı Sil still removes the subscriptions.
     [PostgreSqlTheory]
     [MemberData(nameof(Switches))]
@@ -321,6 +416,22 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             return await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == TenantId && x.DedupeKey.StartsWith("webhook-") && x.Status != IssueStatus.Resolved).ToListAsync();
         }
 
+        // The owner's "Görüldü" on the open webhook notes, as Sorunlar writes it.
+        public async Task MarkSeenAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var notes = await db.OperationalIssues.Where(x => x.TenantId == TenantId && x.DedupeKey.StartsWith("webhook-") && x.Status != IssueStatus.Resolved).ToListAsync();
+            foreach (var note in notes) SeenMarks.Mark(note, DateTimeOffset.UtcNow, Guid.CreateVersion7(), "Sahip");
+            Assert.Equal(1, await db.SaveChangesAsync());
+        }
+
+        // An opening that broke off keeps its row; its age is in its id (PreparedAt), and the upkeep settles it after the grace.
+        public async Task AgeUnclearRegistrationAsync()
+        {
+            await using var db = fixture.CreateContext();
+            await db.Database.ExecuteSqlAsync($"""UPDATE integration.webhook_subscriptions SET "Id" = {Guid.CreateVersion7(DateTimeOffset.UtcNow.AddHours(-1))} WHERE "TenantId" = {TenantId} AND "Status" = 'ACTIVE' AND "ExternalSubscriptionId" IS NULL""");
+        }
+
         public async Task<OperationalIssue?> WritesOffNoteAsync()
         {
             await using var db = fixture.CreateContext();
@@ -365,6 +476,8 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
         public List<Subscription> Subscriptions { get; } = [];
         public int Created { get; private set; }
         public bool RefusesCreation { get; set; }
+        public string Refusal { get; set; } = "Access denied";
+        public bool BreaksOnCreation { get; set; }
         public int Deleted { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -372,8 +485,9 @@ public sealed class ShopifyWebhookWriteGatePostgreSqlTests(PostgreSqlTenantIsola
             var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
             var query = body["query"]!.GetValue<string>();
             JsonObject data;
+            if (BreaksOnCreation && query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal)) throw new InvalidOperationException("broken");
             if (query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal) && RefusesCreation)
-                data = new() { ["webhookSubscriptionCreate"] = new JsonObject { ["webhookSubscription"] = null, ["userErrors"] = new JsonArray(new JsonObject { ["field"] = new JsonArray("topic"), ["message"] = "Access denied" }) } };
+                data = new() { ["webhookSubscriptionCreate"] = new JsonObject { ["webhookSubscription"] = null, ["userErrors"] = new JsonArray(new JsonObject { ["field"] = new JsonArray("topic"), ["message"] = Refusal }) } };
             else if (query.Contains("webhookSubscriptionCreate", StringComparison.Ordinal))
             {
                 var id = (100 + ++Created).ToString(System.Globalization.CultureInfo.InvariantCulture);

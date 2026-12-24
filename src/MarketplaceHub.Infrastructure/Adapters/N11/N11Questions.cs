@@ -30,10 +30,7 @@ public sealed partial class N11HttpClient : IQuestionPort
             var question = N11QuestionMapper.Question(id, summary, detail.Value!.Descendants().FirstOrDefault(x => x.Name.LocalName == "productQuestion"), N11QuestionMapper.N11Status(request.Status));
             if (question is not null) items.Add(question);
         }
-        var paging = listed.Value.Elements().FirstOrDefault(x => x.Name.LocalName == "pagingData");
-        var pageCount = int.TryParse(Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var pages) ? pages : 0;
-        var total = long.TryParse(Child(paging, "totalCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : items.Count;
-        return AdapterResult<MarketplaceQuestionPage>.Success(new(items, request.Page, pageCount, total));
+        return AdapterResult<MarketplaceQuestionPage>.Success(N11QuestionMapper.Page(listed.Value, items, request.Page));
     }
 
     internal static string QuestionListBody(QuestionPollRequest request, DateTimeOffset now)
@@ -91,6 +88,15 @@ public sealed partial class N11HttpClient : IQuestionPort
 
 public static class N11QuestionMapper
 {
+    // Received is every question n11 listed, also one left out for having no id.
+    internal static MarketplaceQuestionPage Page(XElement listed, IReadOnlyList<RemoteMarketplaceQuestion> items, int page)
+    {
+        var paging = listed.Elements().FirstOrDefault(x => x.Name.LocalName == "pagingData");
+        var pageCount = int.TryParse(N11HttpClient.Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var pages) ? pages : 0;
+        var total = long.TryParse(N11HttpClient.Child(paging, "totalCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : items.Count;
+        return new(items, page, pageCount, total, listed.Descendants().Count(x => x.Name.LocalName == "productQuestion"));
+    }
+
     // Panel states → n11 search states; other panel states have no n11 counterpart.
     public static string? N11Status(string? panelStatus) => panelStatus?.Trim().ToUpperInvariant() switch
     {

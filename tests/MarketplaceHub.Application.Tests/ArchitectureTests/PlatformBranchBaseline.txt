@@ -153,7 +153,7 @@ src/MarketplaceHub.Infrastructure/Persistence/ReturnDecisionService.ReplacementS
 src/MarketplaceHub.Infrastructure/Persistence/ReturnMarketplaceAmounts.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnDetail.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnLabels.cs|7
-src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|7
+src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs|17
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|30
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|39

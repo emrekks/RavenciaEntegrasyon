@@ -131,6 +131,11 @@ Turkey time (`HepsiburadaJsonMapper.QueryTime`). Migration `20261019140000_Corre
 | Questions | `api/v1.0/issues[/{id}[/answer|/reject]]` (1 waiting, 2 answered, 3 rejected, 4 expired) |
 | Stage test order | POST `orders/merchantId/{m}` on the stub host |
 
+Order detail (`.../ordernumber/{n}`): whether it carries the order's own change time is **unknown** (not in these notes, not
+checked against the docs or live; the fixtures have none). The code reads `lastStatusUpdateDate`/`lastModifiedAt` when present and
+falls back to `orderDate` (`HepsiburadaJsonMapper.Orders.cs`, `Order`), so on an order whose package has moved a detail read may
+count as older than the order although it was read just now.
+
 ## Sale state (T2-D30, 2026-11-05)
 - Listing API `isSalable` ("Listingin satış durumunu belirtir. True: satışta / False: satışta değil"), with
   `isSuspended`, `isLocked`, `isFrozen`, `deactivationReasons`. Source: offline doc `#### Listing Bilgilerini Çekme`.

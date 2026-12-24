@@ -24,6 +24,20 @@ public sealed class MarketplaceQuestionAdapterTests
         Assert.Equal(["98765432", null, null], page.Items.Select(item => item.CustomerKey));
     }
 
+    // 02-8: only trendyol.com and its own subdomains are taken as the product's page.
+    [Theory]
+    [InlineData("https://www.trendyol.com/x-p-1", true)]
+    [InlineData("https://trendyol.com/x-p-1", true)]
+    [InlineData("https://xtrendyol.com/x-p-1", false)]
+    [InlineData("https://trendyol.com.example.org/x-p-1", false)]
+    [InlineData("http://www.trendyol.com/x-p-1", false)]
+    public void TrendyolQuestionLinksOnlyToTrendyolsOwnPages(string url, bool kept)
+    {
+        var page = TrendyolQuestionMapper.Page($$"""{"content":[{"id":1,"status":"ANSWERED","text":"Soru","webUrl":"{{url}}"}]}""", "PRODUCT");
+
+        Assert.Equal(kept ? url : null, Assert.Single(page.Items).ProductUrl);
+    }
+
     [Fact]
     public void TrendyolQuestionPageMapsAnswerAndRejectedAnswerHistory()
     {

@@ -169,8 +169,8 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Mevcut kart** satışa açık/kapalı kalıyorsa, kaydı bir alanı boş bırakacaksa reddedilir; taslağa düşmez
   (`ProductEditorSaveService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
-- **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
-  olmayan üründe silinemez."; `ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
+- **Excel içe aktarma** taslak olmayan kartın **Model Kodu**'nu ("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez."),
+  hiçbir kartın da **Desi**'sini silemez (`ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
@@ -189,7 +189,8 @@ _Son doğrulama: 9 Aralık 2026._
   '{ürün}' ürününde kullanılıyor. Yeni renk veya beden eklemek için o ürünü düzenleyin." (`MODEL_CODE_IN_USE`,
   `ModelCodeUniquenessPolicy.cs` › `ConflictCode`). Bu denetim markaya bakmaz. Düzenleyici kaydı ya da Excel yüklemesi model kodunu başka
   ürünün koduna çevirirse de reddedilir (`MODEL_CODE_CHANGE_IN_USE`); düzenleyicinin kendi kodu altında satır eklemesi ve
-  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
+  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer; dosyayla
+  tek yeni kod yazıldığında dosyada olmayan renkler de geçer (birden çok kod: 3.12). En çok 160 karakter.
 - **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Stok kodu ve barkod en çok 160 karakterdir; uzunu reddedilir, ileti hangi alan olduğunu ve kodun başını yazar (`ProductEditorRules.cs` › `CodeTooLong`).
@@ -349,6 +350,13 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
   taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
   kalır. Taslak ürün Online Store, POS ve öteki bütün satış kanallarından çekilir.
+- **Shopify'da Online Store'dan gizlenen ürün** (sahip kararı 23 Ara 2026) gizli kalır: panel ürünü yalnız ilk oluşturduğu gönderimde
+  Online Store'da yayınlar. Yayın adımında kalan gönderimi **Yeniden Dene**, Güncelle ya da ailenin başka renk kartının gönderimi
+  tamamlar (`ShopifyPublicationHistory.cs` › `WithUnfinishedPublicationAsync`). Bunun dışında Shopify'da zaten var olan ürünün
+  Yayınla ya da Güncelle ile gönderimi görünürlüğe dokunmaz. Yayın durumu denetimi (gönderim sonrası ve **Durumu Yenile**) gizli ürünü
+  hata saymaz, işin notunda "Online Store'da gizli" yazar (gönderimden sonraki 10 dakika yazmaz, Shopify eski durumu
+  gösterebilir); göstermek Shopify yönetim panelinden yapılır (`ShopifyHttpClient.ProductWrites.cs`
+  › `CreateAsync`, `GetPublicationStatusAsync`).
 - **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
   gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
   yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi
@@ -785,7 +793,13 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
-  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu).
+  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
+  kodları yazıyorsa (ya da birine yeni kod yazıp ötekinin kodunu siliyorsa) modelin arşivde olmayan her rengine yeni kod yazılmalıdır;
+  eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla reddedilir. Bu satırlardan biri hatalıysa (okunamayan
+  hücre, stok, fiyat, barkod …) modelin bütün kod değişiklikleri reddedilir. Yalnız bir taslak rengin kodunu silmek öteki
+  renkleri taşımaz, onlar dosyada istenmez. Kodları ayıran ya da silen dosyada o modelin bu beş alanından hiçbiri değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
+  alanların adıyla reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`,
+  `ProductTransferModelSplit.cs`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
 - **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Tablo
   tutulmaz, metni kalır: hücreler boşlukla, satırlar satır sonuyla ayrılır (`ImportedHtmlSanitizer.cs` › `SeparateTableText`). Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
@@ -793,7 +807,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   zaten tuttuğu böyle bir metin dosyada olduğu gibi geri yüklenirse değişiklik sayılmaz.
 - **Eşleştirme anahtarı**: önce Stok Kodu, yoksa Barkod. Barkod alanı seçiliyse satır **yalnız** stok koduyla eşleşir. Stok
   kodu asla yazılmaz. Kolon sırası önemsizdir.
-- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet, Desi ve Model Kodu'nu siler (taslak olmayan kartta Desi ve Model Kodu silinemez, 3.2). **Maliyet 0 =
+- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet ve Model Kodu'nu siler (taslak olmayan kartta Model Kodu silinemez, 3.2). Desi hiçbir kartta silinemez: "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın." **Maliyet 0 =
   mevcut maliyeti siler** (sahip kararı). Desi 0 olamaz ve en çok 9.999'dur.
 - **Marka** sütunu (başlık "MARKA", Ravencia'nın indirdiği dosyada da var): marka modelindir, yani modelin bütün renk
   kartlarına yazılır ve silinemez; modeli o markaya taşır, o markada aynı kodlu model varsa reddedilir. Ad `PanelBrandByName`
