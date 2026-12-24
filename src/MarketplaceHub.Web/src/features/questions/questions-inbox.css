@@ -47,16 +47,16 @@
 .qi-page .qi-tools { position: relative; display: grid; gap: 8px; padding: 12px; border-bottom: 1px solid var(--rv-color-border); }
 /* The search is one field: the input inside never draws its own hover or focus frame; the label frame answers both. */
 .qi-page .qi-status { position: relative; }
-.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn) { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+.app-shell.stitch-shell main .qi-page .qi-status-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface);
   border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500 !important; text-transform: none; }
-.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn):hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
-.app-shell.stitch-shell main .qi-page :is(.qi-filter-btn, .qi-status-btn).is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
+.app-shell.stitch-shell main .qi-page .qi-status-btn:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
+.app-shell.stitch-shell main .qi-page .qi-status-btn.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent);
   border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .qi-page .qi-status-btn { width: 100%; }
 .qi-page .qi-status-btn b { flex: 1; overflow: hidden; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .qi-page .qi-status-btn > .ui-icon { color: var(--rv-color-muted); transition: transform .15s; }
 .qi-page .qi-status-btn.is-on > .ui-icon { transform: rotate(180deg); }
-.qi-page :is(.qi-status-menu, .qi-popover) { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
+.qi-page .qi-status-menu { position: absolute; z-index: var(--rv-z-dropdown); top: calc(100% + 6px); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 12px;
   box-shadow: var(--rv-shadow-md); }
 .qi-page .qi-status-menu { right: 0; left: 0; display: grid; gap: 2px; padding: 6px; }
 .app-shell.stitch-shell main .qi-page .qi-status-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; min-height: 34px; padding: 0 10px; color: var(--rv-color-ink); background: none;
@@ -64,12 +64,6 @@
 .qi-page .qi-status-menu > button > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
 .app-shell.stitch-shell main .qi-page .qi-status-menu > button:hover { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .qi-page .qi-status-menu > button.is-on { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
-.qi-page .qi-popover { right: 0; display: grid; gap: 14px; width: 320px; padding: 16px; }
-.app-shell.stitch-shell main .qi-page .qi-popover label { display: grid; gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; text-transform: none; }
-.app-shell.stitch-shell main .qi-page .qi-popover select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface);
-  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; }
-.qi-page .qi-popover footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main .qi-page .qi-popover footer > .rv-button { height: 36px; min-height: 36px; }
 .qi-page .qi-list { flex: 1; min-height: 0; overflow-y: auto; }
 .app-shell.stitch-shell main .qi-page .qi-item { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; height: auto; min-height: 0; margin: 0; padding: 12px 14px 12px 12px; color: var(--rv-color-ink);
   text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rv-color-border); border-left: 2px solid transparent; border-radius: 0; box-shadow: none; font-weight: 400 !important; text-transform: none; cursor: pointer; }
@@ -196,7 +190,6 @@
   .qi-page .qi-facts > div:nth-child(n + 3) { border-top: 1px solid var(--rv-color-border); }
   .app-shell.stitch-shell main .qi-page .qi-product { grid-template-columns: 48px minmax(0, 1fr); }
   .qi-page .qi-product .qi-platform { grid-column: 1 / -1; }
-  .qi-page .qi-popover { right: auto; left: 0; width: min(320px, calc(100vw - 56px)); }
   .qi-page .qi-acts { width: 100%; }
 }
 

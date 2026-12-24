@@ -158,11 +158,17 @@ export function SettingsPaneHead({ section, description, actions }: { section: S
   return <header className="ss-head"><div><h2>{item.label}{description ? <TitleHint label={item.label}>{description}</TitleHint> : null}</h2></div>{actions ? <div className="ss-head-actions">{actions}</div> : null}</header>
 }
 
-export function SettingsBar({ title, copy, hint, dirty = false, children }: { title: string; copy?: ReactNode; hint?: ReactNode; dirty?: boolean; children: ReactNode }) {
-  // An unsaved section holds the menu, the links and a closing tab back with a question (UX-010; a tab of this page is the same path and is not asked about).
+// An unsaved section holds the menu and the links back with a question (UX-010). `own`: its form lives in the section alone, so
+// another tab of this page would drop it and asks too (L54-11); the label and appearance drafts outlive their tab.
+export function SettingsLeaveGuard({ title, dirty, own }: { title: string; dirty: boolean; own?: boolean }) {
+  return <UnsavedChangesGuard when={dirty} search={own} title="Kaydedilmemiş Ayarlar" message={`${title} bölümünde kaydedilmemiş değişiklikler var. Çıkarsanız bu değişiklikler kaybolur.`} />
+}
+
+export function SettingsBar({ title, copy, hint, dirty = false, own, children }: { title: string; copy?: ReactNode; hint?: ReactNode; dirty?: boolean; own?: boolean; children: ReactNode }) {
+  // A closing or reloaded tab asks as well.
   useUnsavedChangesGuard(dirty)
   return <>
-    <UnsavedChangesGuard when={dirty} title="Kaydedilmemiş Ayarlar" message={`${title} bölümünde kaydedilmemiş değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur.`} />
+    <SettingsLeaveGuard title={title} dirty={dirty} own={own} />
     <StickyActionBar label={
       title
     }

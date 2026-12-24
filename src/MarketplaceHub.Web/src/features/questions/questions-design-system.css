@@ -25,6 +25,7 @@
 .rv-question-templates { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.2fr); gap: 14px; min-width: 0; }
 .rv-question-template-editor { display: grid; align-content: start; gap: 14px; }
 .rv-question-template-list { display: grid; align-content: start; gap: 10px; }
+.rv-question-template-list:only-child { grid-column: 1 / -1; }
 .rv-question-template-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--rv-color-border); border-radius: 12px; background: var(--rv-color-surface-raised); }
 .rv-question-template-card > div:first-child { min-width: 0; }
 .rv-questions-sync { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; padding: 8px; }

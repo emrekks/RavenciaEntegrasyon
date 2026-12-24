@@ -66,11 +66,12 @@ describe('brand list shrink notice', () => {
     expect(buttons(host)).toEqual(['Onayı Geri Al'])
   })
 
-  it('no button to take back an approval that is not live, nor for a role that may not approve', async () => {
+  it('an expired approval asks for a new one; no button for a role that may not approve', async () => {
     apiState.shrink = { ...baseShrink, approvedAt: hours(-50), approvalExpiresAt: hours(-2) }
     const expired = view()
     await until(() => expired.host.querySelector('.brand-list-shrink'), 'the banner')
-    expect(buttons(expired.host)).toEqual([])
+    expect(buttons(expired.host)).toEqual(['Küçülmeyi Onayla'])
+    expect(expired.host.textContent).not.toContain('Küçülme onaylandı')
     cleanup()
 
     client.setQueryData(queryKeys.me(), { role: 'OPERATIONS' })

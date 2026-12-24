@@ -98,6 +98,8 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
     }))
   })
   const detailsLoading = approving && details.some(detail => detail.isLoading)
+  // A return whose detail could not be read has no stock choice and no known lines: nothing is approved until it is read.
+  const unread = approving ? items.filter((_, index) => details[index]?.isLoadingError) : []
   const groupsFor = (item: BulkDecisionItem, index: number): ProductGroup[] => {
     const lines = (details[index]?.data?.lines ?? []).filter(isActionableReturnLine)
     const byProduct = new Map<string, DetailLine[]>()
@@ -127,7 +129,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   const usableReasons = (reasons.data ?? []).filter(reason => !reason.evidenceRequired)
   const canReject = singlePlatform && reasonId !== '' && explanation.trim().length > 0 && explanation.trim().length <= 500
   // Stock lines are read from the details: nothing is sent before they arrived.
-  const canSubmit = items.length > 0 && !detailsLoading && (approving ? !finalizedMissing : canReject)
+  const canSubmit = items.length > 0 && !detailsLoading && !unread.length && (approving ? !finalizedMissing : canReject)
 
   // One request for every return; the window closes at once and the start is told as one notice. Nothing goes to a
   // marketplace from here: the server's jobs send each decision as the instant decision does.
@@ -197,6 +199,8 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
       {reasons.isError && <div className="rr-callout rr-danger"><RrIcon name="alert" /><span>Ret nedenleri alınamadı. Pencereyi kapatıp tekrar deneyin.</span></div>}
       {reasons.data && usableReasons.length === 0 && <div className="rr-callout rr-danger"><RrIcon name="alert" /><span>Bu iadeler için kanıt dosyası gerektirmeyen bir ret nedeni yok. Bu iadeleri tek tek reddedin.</span></div>}
     </>}
+    {unread.length > 0 && <div className="rr-callout rr-danger" role="alert"><RrIcon name="alert" /><span>{unread.map(item => item.orderNumber).join(', ')} iadesinin ayrıntısı okunamadı; stok seçimi yapılamadığı için onay gönderilmez.{' '}
+      <button type="button" className="rr-btn rr-link" onClick={() => details.forEach(detail => { if (detail.isLoadingError) void detail.refetch() })}>Yeniden Dene</button></span></div>}
     {approving && allGroups.flat().length > 1 && <ReturnStockMasterSwitch eligibleKeys={allGroups.flat().filter(group => group.mapped).map(group => group.key)} onKeys={stockKeys}
       skipped={allGroups.flat().filter(group => !group.mapped).length} disabled={running} onChange={setStockKeys} />}
     {!mixedReject && items.map((item, index) => {

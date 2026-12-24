@@ -237,28 +237,8 @@
 }
 
 @layer features {
-  .mapping-local-manager { position: relative; }
-}
-
-@layer features {
-  .mapping-local-manager > summary { display: inline-flex; min-height: 36px; align-items: center; color: var(--rv-color-primary); font-size: var(--rv-font-size-sm); font-weight: 750; cursor: pointer; }
-}
-
-@layer features {
   .mapping-local-manager-dialog { display: grid; gap: var(--rv-space-4); margin-top: var(--rv-space-3); padding: var(--rv-space-4); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border);
     border-radius: var(--rv-radius-md); }
-}
-
-@layer features {
-  .mapping-local-manager:not([open]) > .mapping-local-manager-dialog { display: none; }
-}
-
-@layer features {
-  .mapping-local-manager-dialog > header > div { display: grid; gap: 2px; }
-}
-
-@layer features {
-  .mapping-local-manager-dialog > header small { color: var(--rv-color-muted); }
 }
 
 @layer features {
@@ -361,31 +341,6 @@
 
 @layer features {
   .panel-attribute-category-list > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-
-@layer features {
-  .mapping-local-manager > summary { display: flex; width: 100%; height: var(--rv-control-height-md); min-height: var(--rv-control-height-md); box-sizing: border-box; align-items: center; justify-content: flex-start; gap: var(--rv-space-3);
-    padding: 0 var(--rv-space-4); color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-md); list-style: none; }
-}
-
-@layer features {
-  .mapping-local-manager > summary::-webkit-details-marker { display: none; }
-}
-
-@layer features {
-  .mapping-local-manager > summary > span { display: grid; min-width: 0; flex: 1 1 auto; gap: 2px; overflow: hidden; }
-}
-
-@layer features {
-  .mapping-local-manager > summary :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-
-@layer features {
-  .mapping-local-manager > summary small { color: var(--rv-color-muted); font-weight: 500; }
-}
-
-@layer features {
-  .mapping-local-manager[open] > summary > .ui-icon:last-child { transform: rotate(180deg); }
 }
 
 @layer features {

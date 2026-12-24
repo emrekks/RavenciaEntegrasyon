@@ -25,12 +25,10 @@ const props = (extra: Partial<Parameters<typeof OrderMetricCards>[
     partiallyCancelled: metric(1),
     partialUnits: 2,
     resent: metric(3),
-    onOpenDay: () => undefined,
     ...extra
   }
 )
 const card = (host: HTMLElement, title: string) => Array.from(host.querySelectorAll('article')).find(item => item.querySelector('small')?.textContent === title)!
-const open = (host: HTMLElement, title: string) => card(host, title).querySelector<HTMLButtonElement>('.rr-metric-open')!.click()
 
 describe('order summary cards', () => {
 
@@ -98,26 +96,23 @@ describe('order summary cards', () => {
     expect(older.querySelector('.rr-metric-chip')!.textContent).toBe('1 Kısmi İptal')
   })
 
-  it('never switches the list: clicking İptal, its chip, Yeniden Gönderim or Mikro İhracat does not open a day list', () => {
-    const openDay = vi.fn()
-    const { host } = render(<OrderMetricCards {...props({ onOpenDay: openDay })} />)
+  // L49-12 (owner, 5 Nov 2026: no card opens a list): Mikro İhracat, İptal and Yeniden Gönderim were buttons that did nothing.
+  it('has nothing to press on a card but its (i) and the gear', () => {
+    const { host } = render(<OrderMetricCards {...props({ onOpenResentRecords: () => undefined })} />)
 
-    open(host, 'İptal')
-    const chip = host.querySelector<HTMLButtonElement>('.rr-metric-chip')!
+    const chip = host.querySelector('.rr-metric-chip')!
     expect(chip.textContent).toBe('1 Kısmi İptal | 2 Adet Ürün')
     // The units are their own span (hidden on a phone, where the chip is one "N Kısmi İptal" line) and sit in the chip's tip too.
     expect(chip.querySelector('.rr-metric-adet')?.textContent).toContain('2 Adet Ürün')
-    chip.click()
-    open(host, 'Yeniden Gönderim')
-    open(host, 'Mikro İhracat Sipariş')
-    expect(openDay).not.toHaveBeenCalled()
+    expect([...host.querySelectorAll('button')].filter(button => !button.matches('.rr-tip-mark')).map(button => button.getAttribute('aria-label'))).toEqual(['Yeniden Gönderim Ekle'])
+    expect(host.querySelector('[aria-pressed], [role="button"], [tabindex]')).toBeNull()
   })
 
   it('keeps the cancelled count and its pulsing chip together, and draws no chip when no order is partly cancelled', () => {
     const { host } = render(<OrderMetricCards {...props()} />)
     const cancelled = card(host, 'İptal')
     expect(cancelled.classList.contains('rr-metric-chipped')).toBe(true)
-    // The decorative background icon comes first, then the open button, the chip and the hover panel.
+    // The decorative background icon comes first, then the title with its figure, the chip and the hover panel.
     expect(Array.from(cancelled.children).map(child => child.className)).toEqual(['rv-card-bg', 'rr-metric-open', 'rr-metric-chip rr-metric-chip-alert'])
     cleanup()
 
@@ -127,17 +122,14 @@ describe('order summary cards', () => {
     expect(plain.querySelectorAll('.rr-metric-open')).toHaveLength(3)
   })
 
-  it('lists the countries of the pending micro-export orders on hover, the biggest first, without opening their list', () => {
-    const openDay = vi.fn()
-    const { host } = render(<OrderMetricCards {...props({ onOpenDay: openDay })} />)
+  it('lists the countries of the pending micro-export orders on hover, the biggest first', () => {
+    const { host } = render(<OrderMetricCards {...props()} />)
 
-    open(host, 'Mikro İhracat Sipariş')
-    expect(openDay).not.toHaveBeenCalled()
     const micro = card(host, 'Mikro İhracat Sipariş')
     // No day heading: the card counts the pending orders, whatever day they were placed.
     expect(micro.querySelector('.rr-metric-tip-h')).toBeNull()
     // The panel says it; a native title would open over it.
-    expect(micro.querySelector('.rr-metric-open')!.getAttribute('title')).toBeNull()
+    expect(micro.getAttribute('title')).toBeNull()
     const rows = Array.from(micro.querySelectorAll('.rr-metric-tip-r')).map(row => [row.querySelector('span')?.textContent, row.querySelector('b')?.textContent, row.querySelector('svg.rr-omark-flag') !== null])
     expect(rows).toEqual([
       ['Suudi Arabistan', '55', true], ['Bulgaristan', '40', true], ['Romanya', '33', true],
@@ -195,7 +187,7 @@ describe('order summary cards', () => {
     cleanup()
     const quiet = render(<OrderMetricCards {...props({ late: metric(0), cancelled: metric(0), partiallyCancelled: metric(0), newRows: [] })} />).host
     expect(classes(quiet)['Geciken']).toBe('rr-metric-tipped')
-    expect(classes(quiet)['İptal']).toBe('rr-metric-link rr-metric-tipped rr-metric-idle')
+    expect(classes(quiet)['İptal']).toBe('rr-metric-link rr-metric-tipped')
     expect(classes(quiet)['Yeni Sipariş']).toBe('rr-warn')
     cleanup()
     // While the summary loads nothing warns.
@@ -212,7 +204,7 @@ describe('order summary cards', () => {
     expect(micro.querySelector('.rr-metric-tip')).toBeNull()
     expect(micro.classList.contains('rr-metric-tipped')).toBe(true)
     // Without countries a native title says what it counts.
-    expect(card(host, 'Mikro İhracat Sipariş').querySelector('.rr-metric-open')!.getAttribute('title')).toBe('Kargoya verilmemiş mikro ihracat siparişleri')
+    expect(micro.getAttribute('title')).toBe('Kargoya verilmemiş mikro ihracat siparişleri')
   })
 
   it('lists the stores of Geciken, İptal and Yeniden Gönderim on hover while they count any', () => {
@@ -227,7 +219,7 @@ describe('order summary cards', () => {
     expect(card(host, 'Geciken').className).toBe('rr-bad rr-alert rr-metric-tipped')
     expect(card(host, 'İptal').className).toBe('rr-bad rr-metric-link rr-metric-chipped rr-metric-tipped')
     // The panel says it; a native title would open over it.
-    expect(card(host, 'İptal').querySelector('.rr-metric-open')!.getAttribute('title')).toBeNull()
+    expect(card(host, 'İptal').getAttribute('title')).toBeNull()
     cleanup()
     // At 0 a card lists no store: the panel is still there with its one empty row.
     const quiet = render(<OrderMetricCards {...props({ late: metric(0), resent: metric(0), cancelled: metric(0), partiallyCancelled: metric(0), lateRows, resentRows, cancelledRows })} />).host
@@ -235,23 +227,6 @@ describe('order summary cards', () => {
       expect(card(quiet, title).querySelector('.rr-metric-tip')).toBeNull()
     }
     expect(card(quiet, 'Geciken').querySelector('.rr-tip-mark')).toBeNull()
-  })
-
-  it('marks the card whose list is open as selected, and clicking it still does not call onOpenDay', () => {
-    const onOpenDay = vi.fn()
-    const { host } = render(<OrderMetricCards {...props({ onOpenDay, activeCard: 'resent' })} />)
-    expect(card(host, 'Yeniden Gönderim').classList.contains('rr-metric-on')).toBe(true)
-    expect(card(host, 'Yeniden Gönderim').querySelector('.rr-metric-open')!.getAttribute('aria-pressed')).toBe('true')
-    expect(card(host, 'İptal').classList.contains('rr-metric-on')).toBe(false)
-    expect(card(host, 'İptal').querySelector('.rr-metric-open')!.getAttribute('aria-pressed')).toBe('false')
-    open(host, 'Yeniden Gönderim')
-    expect(onOpenDay).not.toHaveBeenCalled()
-    cleanup()
-    // The Kısmi İptal list selects its chip and the İptal card it sits on.
-    const partial = render(<OrderMetricCards {...props({ activeCard: 'partial' })} />).host
-    expect(card(partial, 'İptal').classList.contains('rr-metric-on')).toBe(true)
-    expect(partial.querySelector('.rr-metric-chip')!.classList.contains('rr-metric-on')).toBe(true)
-    expect(card(partial, 'İptal').querySelector('.rr-metric-open')!.getAttribute('aria-pressed')).toBe('false')
   })
 
   it('writes an İptal store row with its partly cancelled orders and leaves unknown units out', () => {
@@ -264,16 +239,14 @@ describe('order summary cards', () => {
     const gear = (host: HTMLElement) => card(host, 'Yeniden Gönderim').querySelector<HTMLButtonElement>('button[aria-label="Yeniden Gönderim Ekle"]')
     const figure = (host: HTMLElement) => card(host, 'Yeniden Gönderim').querySelector('.rr-metric-pk')?.textContent
 
-    it('has no gear without a window to open, and opens it without touching the card', () => {
+    it('has no gear without a window to open, and opens it', () => {
       const plain = render(<OrderMetricCards {...props()} />).host
       expect(gear(plain)).toBeNull()
       cleanup()
       const onOpen = vi.fn()
-      const onOpenDay = vi.fn()
-      const { host } = render(<OrderMetricCards {...props({ onOpenResentRecords: onOpen, onOpenDay })} />)
+      const { host } = render(<OrderMetricCards {...props({ onOpenResentRecords: onOpen })} />)
       click(gear(host)!)
       expect(onOpen).toHaveBeenCalledTimes(1)
-      expect(onOpenDay).not.toHaveBeenCalled()
     })
 
     it('counts the listed rows only; an old typed count is named beside the figure, never added to it', () => {
@@ -285,21 +258,6 @@ describe('order summary cards', () => {
       const zero = render(<OrderMetricCards {...props({ resent: metric(0), resentReminder: 0, onOpenResentRecords: () => undefined })} />).host
       expect(figure(zero)).not.toContain('Eski Hatırlatma')
     })
-  })
-
-  it('a card that counts a known zero is not a button to press (disabled, no highlight); above zero or while its list is open it stays pressable', () => {
-    const { host } = render(<OrderMetricCards {...props({ microExport: metric(0), cancelled: metric(0), partiallyCancelled: metric(0), resent: metric(0), onOpenResentRecords: () => undefined })} />)
-    for (const title of ['Mikro İhracat Sipariş', 'İptal', 'Yeniden Gönderim']) {
-      expect(card(host, title).classList.contains('rr-metric-idle')).toBe(true)
-      expect(card(host, title).querySelector<HTMLButtonElement>('.rr-metric-open')!.disabled).toBe(true)
-    }
-    expect(card(host, 'Yeniden Gönderim').querySelector<HTMLButtonElement>('.rr-reminder-gear')!.disabled).toBe(false)
-    const busy = render(<OrderMetricCards {...props()} />)
-    expect(card(busy.host, 'Yeniden Gönderim').classList.contains('rr-metric-idle')).toBe(false)
-    expect(card(busy.host, 'Yeniden Gönderim').classList.contains('rr-warn')).toBe(true)
-    expect(card(busy.host, 'Yeniden Gönderim').querySelector<HTMLButtonElement>('.rr-metric-open')!.disabled).toBe(false)
-    const on = render(<OrderMetricCards {...props({ microExport: metric(0), activeCard: 'micro' })} />)
-    expect(card(on.host, 'Mikro İhracat Sipariş').querySelector<HTMLButtonElement>('.rr-metric-open')!.disabled).toBe(false)
   })
 })
 
