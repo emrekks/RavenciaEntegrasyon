@@ -7,8 +7,8 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// What an observe-only pull (n11, Pazarama) may not take from the panel: an existing card's shared attributes and the category's
-// required-attribute rule stay as they are.
+// What a marketplace import may not take from the panel's attributes: an observe-only pull (n11, Pazarama) leaves an existing card's
+// shared attributes, the category's required-attribute rule and an attribute's name and kind as they are.
 [Collection("postgres-integration")]
 public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -65,6 +65,36 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.True((await check.CategoryAttributeRequirements.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.CategoryId == opened.LocalId)).IsRequired);
     }
 
+    // n11 and Pazarama do not say whether a field takes several values: a multiple choice of the panel stays one, a text attribute stays
+    // text (the listing's value is written as text), and neither is renamed as the marketplace writes it.
+    [PostgreSqlTheory]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public async Task AnObservedPull_KeepsTheNameAndTheKindOfAPanelAttribute(string platform)
+    {
+        var seed = await SeedAsync(platform);
+        var fit = Attribute(seed, "PANEL_FIT", "KALIP");
+        var fabric = Attribute(seed, "PANEL_FABRIC", "KUMAŞ");
+        (fit.DataType, fit.SelectionMode, fabric.DataType, fabric.SelectionMode) = (AttributeDataType.MultiSelect, "MULTI", AttributeDataType.Text, null);
+        await using (var db = fixture.CreateContext())
+        {
+            db.AttributeDefinitions.AddRange(fit, fabric);
+            AddField(db, seed, "2", "Kalıp", required: false, ("21", "Regular"));
+            AddField(db, seed, "3", "Kumaş", required: true, ("31", "Pamuk"));
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, new() { ["Beden"] = "M", ["Kalıp"] = "Regular", ["Kumaş"] = "Pamuk" });
+
+        await using var check = fixture.CreateContext();
+        var attributes = await check.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.Id);
+        Assert.Equal(("KALIP", AttributeDataType.MultiSelect, "MULTI"), (attributes[fit.Id].Name, attributes[fit.Id].DataType, attributes[fit.Id].SelectionMode));
+        Assert.Equal(("KUMAŞ", AttributeDataType.Text, null), (attributes[fabric.Id].Name, attributes[fabric.Id].DataType, attributes[fabric.Id].SelectionMode));
+        var written = await check.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.AttributeId);
+        Assert.Equal((null, "Pamuk"), (written[fabric.Id].ValueId, written[fabric.Id].TextValue));
+        Assert.NotNull(written[fit.Id].ValueId);
+    }
+
     private sealed record Pulled(Seed Seed, Guid ProductId, Guid SharedId, Guid RequiredId, Guid OptionalId, Guid UnlistedId);
 
     private async Task<Pulled> PullOntoAPanelCardAsync(string platform)
@@ -101,10 +131,10 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         return new(seed, productId, sharedId, requiredId, optionalId, unlistedId);
     }
 
-    private async Task PullAsync(Seed seed)
+    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null)
     {
         var listing = new RemoteCatalogProduct("L-1", "GRP-1", "Pazaryeri adı", "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
-            [new("L-1-M", "KEEP-M", "KEEPB1", null, new Dictionary<string, string> { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
+            [new("L-1-M", "KEEP-M", "KEEPB1", null, options ?? new() { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
 
         await using (var db = fixture.CreateContext())
         {

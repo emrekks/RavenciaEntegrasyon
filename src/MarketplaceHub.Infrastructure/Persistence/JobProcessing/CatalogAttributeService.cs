@@ -120,7 +120,7 @@ internal sealed partial class CatalogAttributeService(
         CancellationToken cancellationToken,
         string codePrefix = "TRD", bool keepPanelRequirements = false)
     {
-        var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
+        var attribute = await ImportedAttributeDefinition.EnsureAsync(db, timeProvider, tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, keepPanelRequirements, cancellationToken);
         var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, keepPanelRequirements, cancellationToken);
         await EnsureAttributeMappingAsync(tenantId, connectionId, remoteCategory, attributeSnapshot, remoteAttribute, attribute, cancellationToken);
 
@@ -132,92 +132,10 @@ internal sealed partial class CatalogAttributeService(
         if (IsWebColorOptionKey(remoteAttribute.Name))
             return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
 
-        if (values.Count == 0) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+        // A text (or number) attribute the panel keeps takes no list; its value is written as text (UpsertProductAttributeAssignments).
+        if (values.Count == 0 || role != "OPTION" && !ImportedAttributeDefinition.TakesListValues(attribute)) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
         await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, cancellationToken);
         return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
-    }
-
-    // The panel attribute a marketplace field lands on: the one the import already chose for its name, one of the same name,
-    // one of the same code or of the same option axis, else a new one; a Web Color field retires the legacy ones.
-    private async Task<AttributeDefinition> EnsureAttributeDefinitionAsync(Guid tenantId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
-        IReadOnlyList<ReferenceItem> values, IDictionary<string, AttributeDefinition> importedAttributeLibrary, string codePrefix, CancellationToken cancellationToken)
-    {
-        var optionAxis = VariantOptionAxis(remoteAttribute.Name);
-        var canonicalName = IsWebColorOptionKey(remoteAttribute.Name) ? "Renk" : optionAxis switch
-        {
-            "COLOR" => "Renk",
-            "SIZE" => "Beden",
-            _ => Short(remoteAttribute.Name, 160)
-        };
-        var code = Short($"{codePrefix}_{remoteCategory.ExternalId}_{remoteAttribute.ExternalId}", 96);
-        var dataType = values.Count > 0
-            ? (remoteAttribute.AllowsMultipleValues == true ? AttributeDataType.MultiSelect : AttributeDataType.SingleSelect)
-            : AttributeDataType.Text;
-        var attributeKey = NormalizeCatalogKey(canonicalName, 160);
-        var attribute = importedAttributeLibrary.TryGetValue(attributeKey, out var sharedAttribute)
-            ? sharedAttribute
-            : db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && NormalizeCatalogKey(x.Name, 160) == attributeKey)
-                ?? (await db.AttributeDefinitions
-                    .Where(x => x.TenantId == tenantId && x.IsActive)
-                    .OrderBy(x => x.CreatedAt)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync(cancellationToken))
-                    .FirstOrDefault(x => NormalizeCatalogKey(x.Name, 160) == attributeKey)
-                ?? db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Code == code)
-                ?? await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken);
-        if (values.Count == 0 && attribute is not null && (attribute.DataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect))
-            dataType = attribute.DataType;
-        if (attribute is null && optionAxis is not null)
-        {
-            var existingAttributes = await db.AttributeDefinitions
-                .Where(x => x.TenantId == tenantId && x.IsActive)
-                .OrderBy(x => x.CreatedAt)
-                .ToListAsync(cancellationToken);
-            attribute = db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && VariantOptionAxis(x.Name) == optionAxis)
-                ?? existingAttributes.FirstOrDefault(x => VariantOptionAxis(x.Name) == optionAxis);
-        }
-        if (attribute is null)
-        {
-            attribute = new AttributeDefinition
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                Code = code,
-                Name = canonicalName,
-                DataType = dataType,
-                SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect
-                ? "SINGLE" : null,
-                IsActive = true,
-                CreatedAt = timeProvider.GetUtcNow(),
-                UpdatedAt = timeProvider.GetUtcNow(),
-                Version = 1
-            };
-            db.AttributeDefinitions.Add(attribute);
-        }
-        else
-        {
-            attribute.Name = canonicalName;
-            attribute.DataType = dataType;
-            attribute.SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect ? "SINGLE" : null;
-            attribute.IsActive = true;
-            attribute.UpdatedAt = timeProvider.GetUtcNow();
-            attribute.BumpVersion();
-        }
-        importedAttributeLibrary[attributeKey] = attribute;
-
-        if (IsWebColorOptionKey(remoteAttribute.Name))
-        {
-            var legacyColorAttributes = await db.AttributeDefinitions
-                .Where(x => x.TenantId == tenantId && x.IsActive && x.Id != attribute.Id)
-                .ToListAsync(cancellationToken);
-            foreach (var legacyColorAttribute in legacyColorAttributes.Where(x => IsWebColorOptionKey(x.Name)))
-            {
-                legacyColorAttribute.IsActive = false;
-                legacyColorAttribute.UpdatedAt = timeProvider.GetUtcNow();
-                legacyColorAttribute.BumpVersion();
-            }
-        }
-        return attribute;
     }
 
     // The category's requirement of the attribute, opened or refreshed. Returns its role. With keepPanelRequirements (an

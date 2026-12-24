@@ -177,8 +177,13 @@ internal sealed partial class CatalogAttributeService
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             if (values.Count == 0) continue;
-            mapped.Definition.DataType = AttributeDataType.SingleSelect;
-            mapped.Definition.SelectionMode = "SINGLE";
+            // One value per listing says nothing about how many the attribute takes: a multiple choice stays one, and so does a text
+            // attribute of the panel; only an option (Renk, Beden) needs a value list.
+            if (!ImportedAttributeDefinition.TakesListValues(mapped.Definition))
+            {
+                if (axis is null) continue;
+                (mapped.Definition.DataType, mapped.Definition.SelectionMode) = (AttributeDataType.SingleSelect, "SINGLE");
+            }
             foreach (var valueText in values)
             {
                 var normalized = NormalizeCatalogKey(valueText, 320);
@@ -423,12 +428,13 @@ internal sealed partial class CatalogAttributeService
             string? textValue = null;
             decimal? numberValue = null;
             bool? booleanValue = null;
-            var localValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, pair.Value, cancellationToken);
+            var localValue = !ImportedAttributeDefinition.TakesListValues(mapped.Definition) ? null
+                : await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, pair.Value, cancellationToken);
             if (localValue is not null)
             {
                 valueId = localValue.Id;
             }
-            else if (mapped.Remote.AllowsCustomValue == true)
+            else if (mapped.Remote.AllowsCustomValue == true || mapped.Definition.DataType == AttributeDataType.Text)
             {
                 if (mapped.Definition.DataType == AttributeDataType.Number && RemoteNumberText.DotDecimal(pair.Value) is { } number) numberValue = number;
                 else if (mapped.Definition.DataType == AttributeDataType.Boolean && bool.TryParse(pair.Value, out var boolean)) booleanValue = boolean;

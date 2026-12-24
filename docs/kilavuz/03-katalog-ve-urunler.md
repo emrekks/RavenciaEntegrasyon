@@ -741,6 +741,8 @@ eşler; Shopify dışındaki her pazaryerinde):
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse
   `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer.
 
+  Var olan panel özelliğinin **adı ve türü** de kalır: çok seçimli özellik tek seçimliye dönmez (n11 ve Pazarama kaç değer aldığını
+  bildirmez), metin özelliği metin kalır ve ilanın değeri metin olarak yazılır (`ImportedAttributeDefinition.cs` › `EnsureAsync`).
 ## 3.12 Excel ile içe / dışa aktarma
 
 _Son doğrulama: 9 Aralık 2026._
