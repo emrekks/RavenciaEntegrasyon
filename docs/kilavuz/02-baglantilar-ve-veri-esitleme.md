@@ -595,7 +595,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını
   aşan tur gönderimsiz biter ve ilk duruşta zil ile telefon bir kez haber verir. Kayıt kaç teklifte fark bulunduğunu, tavanı ve yolu yazar: fark
-  gerçekse **Şimdi Çalıştır** ile **Tam Gönderim** başlatılır. Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
+  gerçekse **Şimdi Çalıştır** ile **Yalnız Farkı Gönder** başlatılır (elle başlatılan çalışmada fark sınırı yoktur; ilk kez gidecek fiyat
+  ve fiyat koruması yine onay bekler). Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
   kapatır. 24 saat içinde yeniden açılırsa kayıt açılır, zil çalmaz (`ReconcileCaps.cs` › `JudgeAsync`; `OperationalIssueSync.cs` ›
   `SyncReconcileCapsAsync`; `OperationalIssueAlerts.cs` › `Cooldown`). Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
   kompakt kayıtta tutar (defter, `catalog.marketplace_comparison_same_pages`); ikinci ilan, Pazaryerinde Yok, sayımlar, farkların

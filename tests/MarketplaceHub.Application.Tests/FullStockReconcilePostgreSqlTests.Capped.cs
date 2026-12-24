@@ -44,7 +44,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var (opened, rung) = await IssuePassAsync(seed);
         Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReconcileCapped, seed.Run.Connection.Id, 2, 1), (opened!.Status, opened.Kind, opened.ConnectionId, opened.OccurrenceCount, opened.OpenCount));
         Assert.Equal("Saatlik kontrol fark sınırını aştığı için hiçbir şey göndermedi: 2 teklifte fark bulundu; tavan 1. Sonraki tur yeniden ölçer. "
-            + "Fark gerçekse Veri Eşitleme › Stok ve Fiyat Kontrolü › Şimdi Çalıştır ile Tam Gönderim'i başlatın.", opened.Summary);
+            + "Fark gerçekse Veri Eşitleme › Stok ve Fiyat Kontrolü › Şimdi Çalıştır ile Yalnız Farkı Gönder'i başlatın.", opened.Summary);
         var notice = Assert.Single(rung);
         Assert.Equal((opened.Summary, "Saatlik Kontrol Fark Sınırında Durdu"), (notice.Message, notice.Title));
         Assert.True(PushKinds.Qualifies(PushKinds.Of(notice.ClientKey)!, notice.Severity, notice.ClientKey));
