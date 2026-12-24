@@ -130,7 +130,9 @@ internal sealed partial class OrderQueryService
         var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
         var packagesByOrder = packages.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
         var invoicesByOrder = invoices.Where(x => x.OriginalInvoiceId == null).GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.First());
-        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null).GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
+        // A replaced record on a package gives way to the order's own invoice on another one, or on none.
+        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null && (x.SequencePurpose == "REPLACED") == (invoicesByOrder[x.OrderId].SequencePurpose == "REPLACED"))
+            .GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
         var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var connectionByOrder = orders.ToDictionary(order => order.Id, order => order.ConnectionId);
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => connectionByOrder.TryGetValue(line.OrderId, out var lineConnectionId) ? lineConnectionId : null, cancellationToken);
@@ -349,13 +351,13 @@ internal sealed partial class OrderQueryService
         var needsReviewInvoiceOrderIds = shownInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
         // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one (InvoicesByPackage,
         // InvoicesByOrder), so the filter does not list the order for the old one. A replaced record is neither listed nor
-        // "newer" while the order has an invoice of its own (shownInvoices).
+        // "newer" while the order has an invoice of its own, whichever package each is on (shownInvoices).
         var latestInvoices = db.Invoices.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !db.Invoices.Any(newer => newer.TenantId == tenantId && newer.OrderId == i.OrderId && newer.OriginalInvoiceId == null
-                    && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED" || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt)
-                    && (i.PackageId == null || newer.PackageId == i.PackageId)
+                    && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED"
+                        || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt && (i.PackageId == null || newer.PackageId == i.PackageId))
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == newer.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))));
         return invoice switch
         {
