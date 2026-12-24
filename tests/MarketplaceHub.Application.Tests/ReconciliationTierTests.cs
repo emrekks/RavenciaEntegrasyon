@@ -124,14 +124,30 @@ public sealed class ReconciliationTierTests
     public void The_cap_is_the_daily_window_named_in_the_payload(string payload, int lookbackDays, int capDays) =>
         Assert.Equal(TimeSpan.FromDays(capDays), ReconciliationTierPolicy.MaxLookback(payload, TimeSpan.FromDays(lookbackDays)));
 
+    // L91-2: a pass that read only its usual window after a failure leaves the days before it unread; they are not covered
+    // until a pass reads them. A gap over a week is the daily tier's, so it does not hold the short tier back.
+    [Fact]
+    public void Coverage_does_not_jump_over_days_a_pass_did_not_read()
+    {
+        var cursor = Cursor("RETURN_RECONCILE_SHORT");
+        cursor.CoveredThrough = Now.AddDays(-3);
+        ReconciliationCoverage.MarkCovered(cursor, Now, Now.AddDays(-1));
+        Assert.Equal(Now.AddDays(-3), cursor.CoveredThrough);
+        ReconciliationCoverage.MarkCovered(cursor, Now, Now.AddDays(-3) - ReconciliationTierPolicy.Overlap);
+        Assert.Equal(Now, cursor.CoveredThrough);
+        cursor.CoveredThrough = Now.AddDays(-8);
+        ReconciliationCoverage.MarkCovered(cursor, Now, Now.AddDays(-1));
+        Assert.Equal(Now, cursor.CoveredThrough);
+    }
+
     [Fact]
     public void Coverage_only_moves_forward_and_is_kept_in_utc()
     {
         var cursor = Cursor("ORDER_RECONCILE_SHORT");
-        ReconciliationCoverage.MarkCovered(cursor, new DateTimeOffset(2026, 12, 4, 15, 0, 0, TimeSpan.FromHours(3)));
+        ReconciliationCoverage.MarkCovered(cursor, new DateTimeOffset(2026, 12, 4, 15, 0, 0, TimeSpan.FromHours(3)), Now.AddDays(-1));
         Assert.Equal(TimeSpan.Zero, cursor.CoveredThrough!.Value.Offset);
         Assert.Equal(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero), cursor.CoveredThrough);
-        ReconciliationCoverage.MarkCovered(cursor, Now.AddHours(-2));
+        ReconciliationCoverage.MarkCovered(cursor, Now.AddHours(-2), Now.AddDays(-2));
         Assert.Equal(Now, cursor.CoveredThrough);
     }
 

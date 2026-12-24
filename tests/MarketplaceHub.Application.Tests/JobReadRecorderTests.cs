@@ -82,6 +82,31 @@ public sealed class JobReadRecorderRetryTests
         Assert.Equal(0, omitted);
     }
 
+    // 79-2: a record the failed attempt could not apply and the next one read is read, not "işlenemedi" for ever. The slices of one
+    // attempt keep the failure: the second record of the same order there is another package of it, not a second look at the first.
+    [Theory]
+    [InlineData(true, JobReadOutcomes.Updated, 0)]
+    [InlineData(false, JobReadOutcomes.Failed, 1)]
+    public void A_record_the_retry_read_is_no_longer_failed(bool retry, string expected, int failed)
+    {
+        var first = new JobReadRecorder();
+        first.Add("ORDER", new("1001", null, null, JobReadOutcomes.Failed, "Pazaryeri kaydı eksik."));
+        first.Add("ORDER", new("1002", null, null, JobReadOutcomes.Failed, "Pazaryeri kaydı eksik."));
+        first.Add("ORDER", new("1003", null, "Created", JobReadOutcomes.New));
+        var (firstCounts, firstKept, firstOmitted) = first.MergeWith(JobReadCounts.Zero, [], 0);
+
+        var second = new JobReadRecorder();
+        second.Add("ORDER", new("1001", "P-1", "Created", JobReadOutcomes.Updated));
+        second.Add("ORDER", new("1003", null, "Created", JobReadOutcomes.Unchanged));
+        var (counts, kept, _) = second.MergeWith(firstCounts, firstKept, firstOmitted, retry: retry);
+
+        var read = kept.Single(x => x.Reference == "1001");
+        Assert.Equal((expected, retry ? null : "Pazaryeri kaydı eksik."), (read.Outcome, read.Reason));
+        // The one nobody read again stays failed; what the first attempt added stays new.
+        Assert.Equal(JobReadOutcomes.Failed, kept.Single(x => x.Reference == "1002").Outcome);
+        Assert.Equal(new JobReadCounts(3, 1, 1 - failed, 0, 0, 1 + failed), counts);
+    }
+
     [Theory]
     [InlineData("PRODUCT", "ürün")]
     [InlineData("FINANCE", "finans hareketi")]

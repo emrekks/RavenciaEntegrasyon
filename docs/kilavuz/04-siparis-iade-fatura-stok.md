@@ -281,7 +281,8 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   önceki karar sonuçlanmamış (`RETURN_DECISION_IN_PROGRESS`) (`ReturnDecisionService.Decisions.cs`).
 - **Sonucu doğrulanamayan karar**: pazaryerinin cevabı belirsiz kalır ve doğrulama da kesinleştiremezse Onayla ve Reddet yeniden
   açılır; iadede "Önceki Karar Doğrulanamadı" uyarısı kararın türünü ve gönderildiği zamanı yazar, Sorunlar'da
-  `EXTERNAL_EFFECT_UNRESOLVED` açılır. Uyarı, aynı ürünlere yeni karar verilince ya da ürün artık karar beklemeyince kalkar
+  `EXTERNAL_EFFECT_UNRESOLVED` açılır. Gönderildikten iki dakika sonra uygulanmamış görünen karar (`EXTERNAL_EFFECT_NOT_APPLIED`) da
+  aynı uyarıyı verir: onay sonradan görünebilir. Uyarı, aynı ürünlere yeni karar verilince ya da ürün artık karar beklemeyince kalkar
   (`ReturnDecisionService.Decisions.cs` › `UnresolvedDecisionAsync`).
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
@@ -291,7 +292,11 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 
 1. **Onay penceresi**: ürün başına **Stoğa Ekle** anahtarı ve adet seçimi; pencere "Stoğa Eklenecek: +N adet" yazar (üstte tüm ürünler için **Tümünü Stoğa Ekle**). Ekleme **bekletilir**: pazaryeri onayı
    kesinleşince uygulanır, talep reddedilir ya da iptal olursa düşer
-   (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
+   (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Onayın yanıtı gelmez ve iade iki dakika sonra hâlâ bekliyor
+   görünürse karar "uygulanmamış görünüyor" diye kapanır ve yeniden karar verilebilir; seçim yine bekler: iade sonradan
+   onaylı okunursa karar başarılıya döner ve stok eklenir, aynı satırlar için yeni karar verildiyse yeni kararın seçimi
+   geçerlidir; reddedilen ya da gönderilemeyen yeni karar eskisinin yerini almaz; yeni kararın sonucu belli olana kadar eski seçim bekler,
+   bir satırın adedi iki karardan birden stoğa eklenmez (`ReturnNotAppliedDecisions.cs` › `ReturnNotAppliedDecisions`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
 2. **İade detayında stok kabulü** ("İade Paketi Ürünleri ve Stok Kabulü"): **Satılabilir — Stoğa Ekle** eldeki stoğu
    artırır (`RETURN_PASS`); **Karantina — Stoğa Ekleme**, **Hasarlı — Stoğa Ekleme**, **Teslim Alınmadı** yalnız kayıt
    tutar. Detaydaki "Stok otomatik artmaz…" uyarısı bu yol içindir.

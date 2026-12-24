@@ -22,6 +22,24 @@ Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.c
 | `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
 | `ops.push_kind_preferences` | Süresiz; kullanıcı ayarı |
 
+## Stok ve fiyat işleri
+
+`integration.jobs`: aynı saatlik tur, bitmiş stok ve fiyat işlerini (`STOCK_PROJECTION_DISPATCH`, `PRICE_INVENTORY_SYNC`) **90 gün** sonra
+siler (`Worker:JobRetention:GuardDays`, en az 30 gün). Silinenler, anahtarı bir daha gelmeyecek işlerdir (`JobRetentionService.VersionedGuardKeys`):
+
+| İş anahtarı | İş |
+|---|---|
+| `stock-projection:…:v…` | Stok değişikliğinin gönderim hazırlığı |
+| `price-change:…:p…` | Fiyat değişikliğinin gönderim hazırlığı |
+| `stock-superseded:…:j…` | Geç gelen pazaryeri cevabının düzeltmesi |
+| `price-inventory:…:revision:…` | Fiyat ve stok gönderimi |
+| `stock-resend:…` | Stok ve Fiyatı Yeniden Gönder |
+| `full-stock-reconcile:…:batch:…` | Stok ve Fiyat Kontrolü'nün gönderim partisi |
+
+Üç durumda iş daha erken, **30 gün** sonra silinir (`Worker:JobRetention:FailedDays`): anahtarını aynı değerlerin yeni gönderimine bırakmış iş
+(`price-inventory:…:retired:…`), hiç başlamadan iptal edilen iş ve pazaryerine gitmeden engellenen iş. Bu iki türde başka anahtarlı iş 90 günde
+silinmez. Sorun sayaçlarının hâlâ saydığı hatalı iş, yaşına bakılmadan kalır.
+
 ## Sorun kayıtları
 
 `ops.operational_issues`: aynı saatlik tur 30 gündür yeniden görülmeyen açık kaydı kapatır, kapanalı 30 gün geçen kaydı siler

@@ -41,6 +41,10 @@ dotnet test tests/MarketplaceHub.Application.Tests
 dotnet format MarketplaceHub.sln --verify-no-changes
 ```
 
+Kod boyu kilidi göndermeden önce tek başına koşulabilir: `dotnet test tests/MarketplaceHub.Application.Tests --filter CodeSizeRatchet`.
+Kaynak dosyaları diskten okuduğu için ilk derlemeden sonra `--no-build` yeter (saniyeler sürer); ret iletisi dosyayı, satırı, kaç satır
+eksileceğini ve ne yapılacağını yazar (kurallar: `CI-CD-DEPLOY.md`, "Boyut kontrolleri").
+
 Web (`src/MarketplaceHub.Web` içinde):
 
 `npm run typecheck` TypeScript 7 ile `tsc -b` koşar (`typescript-7` takma adı; eslint ve betikler `typescript` 6'da kalır;

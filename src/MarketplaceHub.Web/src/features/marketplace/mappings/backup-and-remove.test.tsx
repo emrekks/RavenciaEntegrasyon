@@ -14,6 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       state.calls.push({ method: init?.method ?? 'GET', path, ifMatch: new Headers(init?.headers).get('If-Match') })
       if (path.startsWith('/reference-data/brands/unmapped')) return []
       if (path.startsWith('/reference-data/brands/shrink')) return null
+      if (path.startsWith('/reference-data/shrinks')) return []
       if (path.startsWith('/reference-data/')) return { snapshotId: 's2', fetchedAt: '2026-12-20T00:00:00Z', itemCount: 1, items: [{ externalId: '55', name: 'RAVENCIA', path: 'Bluz', isActive: true, isLeaf: true }] }
       if (path.startsWith('/mappings/brands?')) return [state.brandMapping]
       if (path.startsWith('/mappings/brands/')) return state.brandMapping

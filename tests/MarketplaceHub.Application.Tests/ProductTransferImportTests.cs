@@ -319,6 +319,34 @@ public sealed class ProductTransferImportTests
         Assert.Contains("N11", preview.Rows.Single(row => row.RowNumber == 4).Message);
     }
 
+    // L43-5 (owner, 24 Dec 2026): the export's "İndirilen Stok" tells the stock when the file was downloaded.
+    [Fact]
+    public void AStockThatMovedAfterTheDownloadSkipsTheRow_AndAnUntouchedStockCellWritesNone()
+    {
+        var csv = "Stok Kodu;Maliyet;Stok;İndirilen Stok\r\nSATILDI;9;12;10\r\nDOKUNULMADI;9;10;10\r\nAYNI;;12;10\r\nESKI;;8;\r\nZATEN;;7;10\r\n";
+        var file = ProductTransferFileParser.ParseCsv(new MemoryStream(Encoding.UTF8.GetBytes(csv)));
+        var variants = new[] { ("SATILDI", 7m), ("DOKUNULMADI", 7m), ("AYNI", 10m), ("ESKI", 3m), ("ZATEN", 7m) }
+            .Select(item => Candidate(item.Item1, null, cost: 5m, desi: null) with { OnHand = item.Item2 }).ToArray();
+
+        var preview = ProductTransferImportPlanner.Plan("f.csv", file.Rows, variants, [ProductTransferFields.Cost, ProductTransferFields.Stock], [], file.AvailableFields);
+
+        // Sold after the download and edited in the file: nothing of the row is written, and it is listed.
+        var skip = Assert.Single(preview.StockSkips!);
+        Assert.Equal((2, "SATILDI", 10m, 12m, 7m), (skip.RowNumber, skip.Sku, skip.DownloadedStock, skip.FileStock, skip.CurrentStock));
+        Assert.Equal(("SKIPPED", "Stok, dosya indirildikten sonra değişti (indirirken 10, şimdi 7); satır atlandı."),
+            preview.Rows.Where(row => row.RowNumber == 2).Select(row => (row.Outcome, row.Message!)).Single());
+        Guid Of(string sku) => variants.Single(variant => variant.Sku == sku).VariantId;
+        Assert.DoesNotContain(preview.Changes, change => change.VariantId == Of("SATILDI"));
+        // Sold, but the cell was left as downloaded: the cost is written, the stock is not put back to 10.
+        Assert.Equal((true, (ProductTransferStockChange?)null), preview.Changes.Where(change => change.VariantId == Of("DOKUNULMADI")).Select(change => (change.SetCost, change.Stock)).Single());
+        Assert.Equal(new ProductTransferStockChange(10m, 12m), preview.Changes.Single(change => change.VariantId == Of("AYNI")).Stock);
+        // No downloaded stock (an older file): written as before, and counted for the warning.
+        Assert.Equal(new ProductTransferStockChange(3m, 8m), preview.Changes.Single(change => change.VariantId == Of("ESKI")).Stock);
+        Assert.Equal(1, preview.StockUncompared);
+        // The file asks for what the panel already holds: nothing to skip.
+        Assert.Equal("UNCHANGED", preview.Rows.Single(row => row.RowNumber == 6).Outcome);
+    }
+
     [Fact]
     public void AStorePriceBelowItsListPriceIsKept_ButASalePriceAboveTheListPriceIsAnError()
     {
@@ -770,6 +798,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var export = await service.ExportAsync(tenant.Id, ProductTransferExportFilter.All, null, null, CancellationToken.None);
         var table = ImportFileReader.ReadXlsxTable(new MemoryStream(export.Value!), 64 * 1024 * 1024);
         Assert.Contains("N11 Satış Fiyatı", table.Headers);
+        Assert.Equal(("3", "3"), (table.Rows[0].Cells[table.Headers.ToList().IndexOf("Stok")], table.Rows[0].Cells[table.Headers.ToList().IndexOf("İndirilen Stok")]));
         Assert.Equal(400m, decimal.Parse(table.Rows[0].Cells[table.Headers.ToList().IndexOf("N11 Satış Fiyatı")], System.Globalization.CultureInfo.InvariantCulture));
 
         var csv = "Stok Kodu;Maliyet;Stok;N11 Satış Fiyatı;N11 Liste Fiyatı\r\nSTOCK-1;9;8;450;\r\n";
