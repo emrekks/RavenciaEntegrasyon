@@ -9,6 +9,8 @@ export const platformCodeNames: Record<string, string> = platformDisplayNames
 
 // The marketplaces that take a product name of at most 100 characters (Hepsiburada takes 200, N11 255).
 export const shortTitlePlatforms: Readonly<Record<string, string>> = { TRENDYOL: platformDisplayNames.TRENDYOL, PAZARAMA: platformDisplayNames.PAZARAMA }
+// The marketplaces that take a model code of at most 40 characters (ProductPublicationComposer).
+export const shortModelCodePlatforms: Readonly<Record<string, true>> = { TRENDYOL: true }
 // The marketplaces that have a Web Color, sent with the card's product fields.
 export const webColorPlatforms: Readonly<Record<string, true>> = { TRENDYOL: true }
 
