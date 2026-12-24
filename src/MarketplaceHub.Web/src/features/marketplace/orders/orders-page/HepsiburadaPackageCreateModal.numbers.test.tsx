@@ -7,7 +7,7 @@ vi.mock('../../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(async (path: string, init?: RequestInit) => { api.calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) }); return { packageNumber: 'PKG-1' } }) }
 })
 
-import { cleanup, render, waitFor, settleWhileBusy } from '../../../../test/render'
+import { cleanup, render, type, waitFor, settleWhileBusy } from '../../../../test/render'
 import { HepsiburadaPackageCreateModal } from './OrderPlatformModals'
 import type { Order } from '../../shared'
 
@@ -49,5 +49,18 @@ describe('Hepsiburada package numbers', () => {
     await sendWith(values as Record<string, string>)
     expect(api.calls).toEqual([])
     expect(document.body.textContent).toContain(reason)
+  })
+  // L49-7: clearing the quantity unticked the product and took the box away under the typing hand.
+  it('keeps the quantity box while it is empty and sends nothing until a number stands in it', async () => {
+    render(<HepsiburadaPackageCreateModal item={order} onClose={() => undefined} onCreated={() => undefined} />)
+    const box = () => document.querySelector<HTMLInputElement>('input[aria-label="Gömlek paket adedi"]')!
+    const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    type(box(), '')
+    expect(box().value).toBe('')
+    expect(submit().disabled).toBe(true)
+    type(box(), '1')
+    expect(box().value).toBe('1')
+    await act(async () => { submit().click() })
+    expect(api.calls.map(call => call.body.lineItems)).toEqual([[{ orderLineId: 'l1', quantity: 1 }]])
   })
 })

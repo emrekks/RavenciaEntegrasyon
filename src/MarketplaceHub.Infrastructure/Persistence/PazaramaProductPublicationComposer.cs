@@ -119,7 +119,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         }
         else if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
         {
-            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409)) is { } refusal) return Stop(refusal);
+            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", await ListingMappingConflict.CategoryAsync(db, categoryMapping, profile.ExternalCategoryId, "Pazarama", cancellationToken), status: 409)) is { } refusal) return Stop(refusal);
         }
         else if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"
@@ -140,7 +140,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         }
         else if (!string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId)
         {
-            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki marka, güncel doğrulanmış Pazarama eşlemesiyle çelişiyor.", status: 409)) is { } refusal) return Stop(refusal);
+            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", await ListingMappingConflict.BrandAsync(db, brandMapping, profile.ExternalBrandId, "Pazarama", cancellationToken), status: 409)) is { } refusal) return Stop(refusal);
         }
         if (categoryMapping is null) return StageOutcome.Continue();
 
@@ -245,6 +245,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
+        OfferModelVat.Apply(offers, state.Product.VatRate);
         if (offers.Count != variants.Count)
             if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin Pazarama fiyat teklifi gerekir.")) is { } refusal) return Stop(refusal);
         if (inventories.Count != variants.Count)
@@ -291,12 +292,15 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         {
             var barcode = variant.Barcode!.Trim();
             var offer = offers[variant.Id];
+            // Before the price: without the rate a price kept without VAT is unknown, not wrong.
+            if (offer.VatRate is null && run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return unrated;
             var salePrice = PazaramaPriceInventoryRules.Price(PriceInventoryComposer.OutboundSalePrice(offer));
             var listPrice = PazaramaPriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
-            if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
+            if (!OfferModelVat.PriceUnknown(offer, offer.VatRate) && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice))
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
-            if (offer.VatRate != decimal.Truncate(offer.VatRate) || !VatRates.Contains((int)offer.VatRate))
-                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır."), variant.Sku) is { } refusal) return refusal;
+            var vatRate = offer.VatRate ?? 0m;
+            if (vatRate != decimal.Truncate(vatRate) || !VatRates.Contains((int)vatRate))
+                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Pazarama için 0, 1, 10 veya 20 olmalıdır."), variant.Sku) is { } refusal) return refusal;
             if (variant.Desi is not > 0)
                 if (run.StopsVariant(Fail("DESI_REQUIRED", $"'{variant.Sku}' için Pazarama'nın zorunlu desi değeri girilmemiş."), variant.Sku) is { } refusal) return refusal;
             var desi = (int)Math.Ceiling(variant.Desi ?? 0);
@@ -316,7 +320,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             if (await AddAttributesAsync(state, variant, cancellationToken) is { } unfilled && run.StopsVariant(unfilled, variant.Sku) is { } attributeRefusal) return attributeRefusal;
 
             var quantity = PazaramaPriceInventoryRules.Quantity(inventories[variant.Id].Available - offer.SafetyStock);
-            drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)offer.VatRate, listPrice, salePrice, imageUrls, state.Attributes));
+            drafts.Add(new(title, title, description, remoteBrandId.ToString(), remoteCategoryId.ToString(), groupCode, barcode, variant.Sku.Trim(), desi, quantity, (int)vatRate, listPrice, salePrice, imageUrls, state.Attributes));
             draftVariants.Add(new(variant.Id, variant.Sku.Trim(), barcode));
         }
 

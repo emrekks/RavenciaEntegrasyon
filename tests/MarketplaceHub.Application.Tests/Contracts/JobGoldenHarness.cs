@@ -257,7 +257,6 @@ internal sealed class GoldenMarketplace : IOrderPort, IOrderPackageReadPort, IRe
         var flags = new List<string>();
         if (context.Operation != IntegrationOperation.Manual) flags.Add($"op={context.Operation}");
         if (context.IsStageCapabilityProbe) flags.Add("stageProbe");
-        if (context.IsOneTimeInvoiceDeliveryAuthorized) flags.Add($"oneTimeInvoice={context.OneTimeInvoiceDeliveryOrderNumber}");
         if (context.IsAutomaticInvoiceMarketplaceDelivery) flags.Add("autoInvoiceDelivery");
         if (context.IsExplicitManualInvoiceDelivery) flags.Add("manualInvoiceDelivery");
         if (context.IsExchangeInvoiceResend) flags.Add("exchangeResend");

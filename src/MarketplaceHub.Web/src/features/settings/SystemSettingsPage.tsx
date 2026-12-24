@@ -136,7 +136,7 @@ export function SystemSettingsPage() {
   // How many marketplaces the last visit listed: that many placeholder rows keep the page from jumping when the list arrives.
   const reservedMarketplaceRows = readReservedRows()
   useEffect(() => { if (resetConnections.data) writeReservedRows(resetConnections.data.length) }, [resetConnections.data])
-  const resetMarketplaces: ResetMarketplace[] = (resetConnections.data ?? []).map((item, index) => ({ id: item.id, platformCode: item.platformCode, displayName: item.displayName, passive: item.status !== 'ACTIVE' && item.status !== 'VERIFIED', count: marketplaceResetCount(resetViews[index]?.data) }))
+  const resetMarketplaces: ResetMarketplace[] = (resetConnections.data ?? []).map((item, index) => ({ id: item.id, platformCode: item.platformCode, displayName: item.displayName, passive: item.status !== 'ACTIVE' && item.status !== 'VERIFIED', count: marketplaceResetCount(resetViews[index]?.data), counting: resetViews[index]?.isPending }))
   // Through hubApi: a session that ended shows the sign-in screen instead of an error box.
   const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
   const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }) })
@@ -345,7 +345,7 @@ export function SystemSettingsPage() {
   useEffect(() => revealSelectedTab(sectionTabsRef.current), [section, sessionCount.count])
 
   return <section className="content ss-page">
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <header className="ss-page-head"><span className="ss-crumb">Ayarlar</span><h1>Sistem Ayarları</h1></header>
     <div ref={groupTabsRef} className="ss-gtabs rv-tabs rv-view-tabs" role="tablist" aria-label="Ayar grupları">{settingsSectionGroups.map(group => <button type="button" role="tab" key={group.label} aria-selected={group === activeGroup} className={group === activeGroup ? 'is-on is-active' : undefined} onClick={() => selectSection(group.items[0].key)}><span className="rv-tab-label"><SettingsIcon name={group.icon} /><span className="rv-tab-text" data-text={group.label}>{group.label}</span></span></button>)}</div>
     <div className="ss-card">

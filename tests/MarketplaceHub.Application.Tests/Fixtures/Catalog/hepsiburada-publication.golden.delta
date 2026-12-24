@@ -129,7 +129,7 @@
 =5
 @ 309-316 "no category mapping"→"listing category conflicts"  [listing category conflicts]
 =2
-~    "Refusal": "LISTING_MAPPING_CONFLICT 409: Yayın kaydındaki kategori, güncel doğrulanmış Hepsiburada eşlemesiyle çelişiyor.",
+~    "Refusal": "LISTING_MAPPING_CONFLICT 409: Ürün Hepsiburada mağazasına '60009999' kategorisiyle gönderilmişti, eşleme şimdi 'Bluz' diyor; panel gönderilmiş ürünü başkasına taşımaz, bu yüzden göndermedi. Ürünün kategorisini ya da Eşleştirmeler › Kategori Eşleme › Hepsiburada sekmesindeki eşlemeyi eskisine döndürün.",
 =5
 @ 95-187 "whole again, the JPEG copy already made"→"listing category agrees"  [listing category agrees]
 =93

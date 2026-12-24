@@ -1,10 +1,31 @@
 # Sürüm notları
 
-"Yeni Sürüm Hazır" kartında görünen kısa metinler. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
+Panel sahibinin okuduğu metinler. Üst çubuktaki "Sürüm Notları" penceresinde görünürler: ilk kısa satır notun satırında, ayrıntı satır açılınca. Kullanıcının göreceği bir değişiklik getiren her branch buraya bir dosya ekler:
 
-- Ad: `yyyy-mm-dd-konu.md` (küçük harf, tire ile), ör. `2026-12-18-varyant-tablosu.md`.
-- İçerik: bir ile üç satır, Türkçe, panel sahibi için yazılmış; teknik terim yok, cümle düzeninde, satır başına en çok 90 karakter, orta nokta (" · ") yok.
+- Ad: `yyyy-mm-dd-konu.md` (küçük harf, tire ile), ör. `2026-12-26-varyant-tablosu.md`. Tarih, notun penceredeki sürümüdür: aynı günün notları tek sürümdür.
+- İçerik, Türkçe ve panel sahibi için ("sen" diye), ekran adlarıyla; teknik terim, dosya adı ve orta nokta (" · ") yok:
 
-Derleme (`scripts/release-notes.mjs`) dosyaları `dist/release-notes.json` olarak toplar ve yalnız okur; kurala uymayan dosyada uyarı yazar. Kuralları (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
+```
+Kategori: Faturalar
+Tür: Düzeltme
+Başlık: Yurt Dışı Adresli Siparişte Fatura
+
+Yurt dışı adresli siparişin faturasına Türkiye yazılmaz; fatura durur, nedenini yazar.
+
+Ayrıntı:
+Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılmıyor; fatura durur ve nedenini yazar.
+
+- Gerekirse maddeler "- " ile yazılır.
+```
+
+- `Kategori`, şunlardan biri: Siparişler, İadeler, Faturalar, Ürünler ve Katalog, Stok ve Fiyat, Entegrasyonlar ve Eşleştirmeler, Raporlar ve Hakediş, Sorunlar ve İşlem Takibi, Ayarlar ve Güvenlik, Mobil Uygulama, Genel.
+- `Tür`: Yeni, İyileştirme ya da Düzeltme.
+- `Başlık`: en çok 70 karakter, Her Kelime Büyük Harfle (ve, ile, ya, da, de gibi bağlaçlar küçük kalır).
+- Kısa satırlar: bir ile üç satır, cümle düzeninde, satır başına en çok 90 karakter.
+- `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Metin "Ayrıntı:" ile aynı satırda da başlayabilir. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
+
+Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık` ve `Ayrıntı` zorunludur. Daha eski tarihli not yalnız kısa satırlardan oluşabilir; pencere onu Genel kategorisinde, İyileştirme olarak, ilk satırı başlık yaparak gösterir. Yazılmış bir üst bilgi her tarihte kurala uymalıdır.
+
+Derleme (`scripts/release-notes.mjs`) dosyaları yalnız okur, kurala uymayanda uyarı yazar ve `dist/release-notes-all.json` dosyasını üretir (bütün notlar, her şeyiyle). Kuralları Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
 
 Validate'teki `check:release-note` denetimi, panelin kaynağında (`src/`) test dışı bir `.ts`, `.tsx` ya da `.css` dosyasını değiştiren her `codex/*` dalından yeni bir not dosyası bekler. Yalnız iç yeniden düzenlemeler ve kimsenin görmediği değişiklikler için dalın bir commit mesajına `Release note: none` satırı yazılır.

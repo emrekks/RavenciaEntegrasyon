@@ -11,7 +11,7 @@ public sealed partial class MarketplaceJobProcessor
     internal CatalogImportService CatalogImport => Services.CatalogImport;
 
     // The VAT rate a newly imported offer takes (called by the import VAT tests on the processor).
-    internal Task<decimal> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken) =>
+    internal Task<decimal?> NewImportedOfferVatRateAsync(Guid tenantId, Guid connectionId, Guid variantId, decimal? remoteVatRate, CancellationToken cancellationToken) =>
         CatalogImport.NewImportedOfferVatRateAsync(tenantId, connectionId, variantId, remoteVatRate, cancellationToken);
 
     internal static string Short(string? value, int maximum) => CatalogAttributeService.Short(value, maximum);

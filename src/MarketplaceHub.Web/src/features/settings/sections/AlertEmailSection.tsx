@@ -70,12 +70,12 @@ export function AlertEmailSettingsSection() {
   }
 
   const forbidden = query.error instanceof ApiRequestError && query.error.status === 403
-  const bar = <SettingsBar title="Alarm Bildirimleri" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
+  const bar = <SettingsBar own title="Alarm Bildirimleri" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
     <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null} onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="alerts" description="Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir." />
     <div className="ss-body">
       {

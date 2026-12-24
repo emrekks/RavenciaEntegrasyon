@@ -335,13 +335,15 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             new ManualSpec("l3") { ManualInvoiceStatus = "UPLOADED", State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" },
             new ManualSpec("l4") { State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" },
             new ManualSpec("l5"),
-            new ManualSpec("l6") { PackageInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, ManualInvoiceStatus = "NOT_UPLOADED" }]);
+            new ManualSpec("l6") { PackageInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, ManualInvoiceStatus = "NOT_UPLOADED" },
+            new ManualSpec("l7") { OrderStatus = "CANCELLED", State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" }]);
         await w.StepAsync("an-invoice-is-shown-locally", w.Payload("l1"), Ports([Unverified]));
         await w.StepAsync("an-invoice-is-in-process-locally", w.Payload("l2"), Ports([Unverified]));
         await w.StepAsync("marked-uploaded-by-hand", w.Payload("l3"), Ports([Unverified]));
         await w.StepAsync("plain-read-uncertain-stays-in-review", w.Payload("l4"), Ports([Fresh]));
         await w.StepAsync("plain-read-first-send", w.Payload("l5"), Ports([Fresh, Unverified], [AcceptVerified(w.Cases["l5"])]));
         await w.StepAsync("inspection-asked-is-sent-all-the-same", w.Payload("l6", "\"inspectionOnly\":true"), Ports([Unverified], [AcceptVerified(w.Cases["l6"])]));
+        await w.StepAsync("cancelled-uncertain-is-not-sent-again", w.Payload("l7"), Ports([Unverified]));
         return w;
     }
 

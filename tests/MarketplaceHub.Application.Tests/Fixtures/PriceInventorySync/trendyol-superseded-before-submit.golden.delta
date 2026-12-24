@@ -170,22 +170,15 @@
 ~          "FamilyId": "id1",
 =27  Tables[ProductModel].Rows[0].Id
 ~          "Id": "id1",
-=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
-~          "ConsecutiveFailureCount": 1,
-=2  Tables[SyncCursor].Rows[0].Id
+=72  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id2",
 ~          "LastAttemptAt": "T+00:00:01",
 ~          "LastChangedCount": 0,
-=2  Tables[SyncCursor].Rows[0].LastError
-~          "LastError": "PRICE_INVENTORY_SUPERSEDED",
-~          "LastErrorAt": "T+00:00:02",
-~          "LastFailedCount": 1,
-=3  Tables[SyncCursor].Rows[0].LastReceivedCount
+=8  Tables[SyncCursor].Rows[0].LastReceivedCount
 ~          "LastReceivedCount": 0,
 ~          "LastRequestCount": 0,
-~          "LastRetryCount": 1,
-=1  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": null,
+=2  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:00:02",
 ~          "LastSuccessAt": null,
 =4  Tables[SyncCursor].Rows[0].Version
 ~          "Version": 3

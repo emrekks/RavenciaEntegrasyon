@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { safeFileName, saveFailedMessage, saveFile, saveText } from './save-file'
+import { saveCancelled, safeFileName, saveFailedMessage, saveFile, saveText } from './save-file'
 
 // Node's file system and Buffer without @types/node, as no-middle-dot.test.ts reads files.
 const node = globalThis as unknown as { process: { getBuiltinModule(name: string): unknown }; Buffer: { from(bytes: Uint8Array): { toString(encoding: 'base64'): string } } }
@@ -155,4 +155,10 @@ describe('every download goes through saveFile', () => {
       'features/marketplace/orders/orders-page/OrderReferenceRow.tsx'
     ])
   })
+})
+
+it('tells a closed share sheet from a failure (F2-2)', () => {
+  expect(saveCancelled(new Error(saveFailedMessage, { cause: new Error('Share canceled') }))).toBe(true)
+  expect(saveCancelled(new Error(saveFailedMessage, { cause: new Error('disk full') }))).toBe(false)
+  expect(saveCancelled(null)).toBe(false)
 })

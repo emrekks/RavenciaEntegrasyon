@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace MarketplaceHub.Application;
 
 // How many records a notice tells. Value null: not known (the text then carries no number). AtLeast: the real number may be higher.
-public readonly record struct PushCount(int? Value, bool AtLeast = false)
+// Partial: how many of the records are partial cancellations.
+public readonly record struct PushCount(int? Value, bool AtLeast = false, int Partial = 0)
 {
     public static readonly PushCount Unknown = new(null);
 
@@ -11,7 +12,7 @@ public readonly record struct PushCount(int? Value, bool AtLeast = false)
     public static PushCount Sum(IReadOnlyCollection<PushCount> counts)
     {
         ArgumentNullException.ThrowIfNull(counts);
-        return counts.Count == 1 ? counts.First() : new(counts.Sum(count => count.Value ?? 1), counts.Any(count => count.AtLeast || count.Value is null));
+        return counts.Count == 1 ? counts.First() : new(counts.Sum(count => count.Value ?? 1), counts.Any(count => count.AtLeast || count.Value is null), counts.Sum(count => count.Partial));
     }
 }
 
@@ -30,6 +31,9 @@ public static class PushText
     // Many different notices at once, told as one.
     public static string ManyBody(int notices) => $"{Panel}: {notices} Yeni Bildirim";
 
+    // A line the notice's kind builds from its card's own numbers (ReconcileDigestPolicy.PhoneText).
+    public static string PanelBody(string words) => $"{Panel}: {words}";
+
     // From the notice's own card: "subject" is one record, "items" is a list of them. Anything else is not guessed.
     public static PushCount CountOf(string? payloadJson)
     {
@@ -38,16 +42,20 @@ public static class PushText
         {
             using var document = JsonDocument.Parse(payloadJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return PushCount.Unknown;
-            if (document.RootElement.TryGetProperty("subject", out var subject) && subject.ValueKind == JsonValueKind.Object) return new(1);
+            if (document.RootElement.TryGetProperty("subject", out var subject) && subject.ValueKind == JsonValueKind.Object) return new(1, Partial: IsPartial(subject) ? 1 : 0);
             if (!document.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) return PushCount.Unknown;
             var number = items.GetArrayLength();
-            return number == 0 ? PushCount.Unknown : new(number, number >= FullList);
+            return number == 0 ? PushCount.Unknown : new(number, number >= FullList, items.EnumerateArray().Count(IsPartial));
         }
         catch (JsonException)
         {
             return PushCount.Unknown;
         }
     }
+
+    private static bool IsPartial(JsonElement record) =>
+        record.ValueKind == JsonValueKind.Object && record.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String
+        && label.GetString()!.EndsWith(CancelledOrderNoticePolicy.PartialLabelSuffix, StringComparison.Ordinal);
 
     private static string Source(string? platformCode, string? storeName)
     {
@@ -62,12 +70,21 @@ public static class PushText
     private static string Subject(string kind, PushCount count) => kind switch
     {
         PushKinds.NewOrders => Numbered(count, "Yeni Sipariş"),
-        PushKinds.CancelledOrders => Numbered(count, "Sipariş İptal Edildi"),
+        PushKinds.CancelledOrders => Cancellations(count),
         PushKinds.JobErrors => "İşlem Hatası",
         PushKinds.InvoiceErrors => "Fatura Hatası",
         PushKinds.OrderQuarantine => "Okunamayan Sipariş",
+        PushKinds.StockCheckDigest => ReconcileDigestPolicy.Title,
         _ => "Yeni Bildirim"
     };
+
+    // A partial cancellation is not a cancelled order: it is told as "Kısmi İptal", beside the whole ones.
+    private static string Cancellations(PushCount count)
+    {
+        if (count.Value is not { } number || count.Partial == 0) return Numbered(count, "Sipariş İptal Edildi");
+        var partial = Numbered(count with { Value = count.Partial }, "Kısmi İptal");
+        return count.Partial >= number ? partial : $"{Numbered(count with { Value = number - count.Partial }, "Sipariş İptal Edildi")}, {partial}";
+    }
 
     private static string Numbered(PushCount count, string words) => count.Value is { } number ? $"{number}{(count.AtLeast ? "+" : "")} {words}" : words;
 }

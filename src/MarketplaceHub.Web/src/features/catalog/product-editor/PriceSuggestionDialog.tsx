@@ -2,8 +2,8 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { TitleHint } from '../../../shared/components'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, DEFAULT_VAT_RATE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
-import { cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
+import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
+import { assumptionSource, cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
 import './price-suggestion.css'
 
 const twoDecimals = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -13,6 +13,12 @@ const percent = (value: number | null) => value === null ? '—' : `%${value < 0
 const numberOf = (value: string) => value.trim() === '' ? null : parseTrEntry(value)
 // A rate (commission, target margin, VAT) takes a "%" around it, never a currency (review 23 Nov, i).
 const rateOf = (value: string) => value.trim() === '' ? null : parseTrPercent(value)
+// The service fee: lira, or with a "%" a share of the price (N11 %2, PttAVM %1,5).
+const feeOf = (value: string) => {
+  const share = value.includes('%')
+  const fee = share ? rateOf(value) : numberOf(value)
+  return fee === null ? null : share ? { serviceFee: 0, serviceFeeRate: fee } : { serviceFee: fee }
+}
 // The cost as the window opened with it is the editor's loaded value (O2): read with any number of decimals (12,3456).
 const loadedNumber = (value: string) => value.trim() === '' ? null : parseTrMeasure(value)
 
@@ -45,7 +51,8 @@ function Field({ label, hint, children }: { label: string; hint?: ReactNode; chi
 // The hint's card: the marketplaces' published women's-clothing figures, one row per marketplace.
 function AssumptionHint({ content }: { content: HintContent }) {
   return <span className="price-suggestion-hint">
-    {content.rows.map(row => <span key={row.store} className="price-suggestion-hint-row"><strong>{row.store}</strong> {row.value}</span>)}
+    {content.map(([store, value]) => <span key={store} className="price-suggestion-hint-row"><strong>{store}</strong> {value}</span>)}
+    <span className="price-suggestion-hint-row">{assumptionSource}</span>
   </span>
 }
 
@@ -69,35 +76,31 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
   const [targetAmount, setTargetAmount] = useState('200')
   const [assumptions, setAssumptions] = useState(readAssumptions)
-  const vatRate = rateOf(fields.vatRate) ?? DEFAULT_VAT_RATE
+  // The profit's KDV is the product's own: without one there is no suggestion, never a usual rate in its place.
+  const vatRate = rateOf(fields.vatRate)
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
 
   // Yuvarla: on, the result is carried up to the next price ending in 9,00 and stays so while an input changes.
   const [roundOn, setRoundOn] = useState(false)
-  const calculated = useMemo(() => {
-    const values = {
-      cost: costValue,
-      targetRate: targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate),
-      commissionRate: rateOf(assumptions.commissionRate),
-      cargo: numberOf(assumptions.cargo),
-      serviceFee: numberOf(assumptions.serviceFee)
-    }
-    if (Object.values(values).some(value => value === null)) return null
-    return suggestPrice({ cost: values.cost!, targetRate: values.targetRate!, basis, targetKind, commissionRate: values.commissionRate!, cargo: values.cargo!, serviceFee: values.serviceFee!, vatRate, vatIncluded: fields.vatIncluded })
-  }, [costValue, targetRate, targetAmount, targetKind, assumptions, basis, vatRate, fields.vatIncluded])
+  const target = targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate)
+  const commissionRate = rateOf(assumptions.commissionRate)
+  const cargo = numberOf(assumptions.cargo)
+  const fee = useMemo(() => feeOf(assumptions.serviceFee), [assumptions.serviceFee])
+  const costs = useMemo(() => vatRate === null || costValue === null || commissionRate === null || cargo === null || !fee ? null
+    : { cost: costValue, commissionRate, cargo, ...fee, vatRate, vatIncluded: fields.vatIncluded }, [costValue, commissionRate, cargo, fee, vatRate, fields.vatIncluded])
+  const calculated = useMemo(() => costs && target !== null ? suggestPrice({ ...costs, targetRate: target, basis, targetKind }) : null, [costs, target, basis, targetKind])
   const rounding = useMemo(() => {
-    if (!calculated) return null
-    const rounded = roundSuggestion(calculated, { cost: costValue!, commissionRate: rateOf(assumptions.commissionRate)!, cargo: numberOf(assumptions.cargo)!, serviceFee: numberOf(assumptions.serviceFee)!, vatRate, vatIncluded: fields.vatIncluded })
+    const rounded = calculated && roundSuggestion(calculated, costs!)
     return rounded && { rounded, label: roundLabel(fields.vatIncluded ? rounded.price : rounded.grossPrice) }
-  }, [calculated, costValue, assumptions, vatRate, fields.vatIncluded])
+  }, [calculated, costs, fields.vatIncluded])
   // What the window shows and Fiyatı Uygula writes: the rounded result when Yuvarla is on and the calculated one is not ...9,00 already.
   const suggestion = roundOn && rounding ? rounding.rounded : calculated
 
-  const missing = cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : (
-    targetKind === 'amount' ? numberOf(targetAmount) : rateOf(targetRate)
-  ) === null ? (
+  // The boxes of the costs that are empty or cannot be read, named and marked (VKL-1).
+  const unread = [commissionRate === null && 'Komisyon Oranı', cargo === null && 'Kargo Ücreti', !fee && 'Hizmet Bedeli'].filter(Boolean)
+  const missing = vatRate === null ? 'KDV oranı girilmemiş; önce KDV Oranı seçin.' : cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : target === null ? (
     targetKind === 'amount' ? 'Hedef kâr tutarını girin.' : 'Hedef kâr oranını girin.'
-  ) : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
+  ) : unread.length ? `${unread.join(', ')} boş ya da okunamadı; 12,5 biçiminde yazın.` : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
   const footer = <>
     <span className="rr-note" />
     <button type="button" className="rr-btn" onClick={onClose}>İptal</button>
@@ -119,14 +122,16 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
         hint={
         <AssumptionHint content={commissionHint} />
       }>
-        {id => <input id={id} value={assumptions.commissionRate} onChange={event => updateAssumption('commissionRate', event.target.value)} type="text" inputMode="decimal" />}
+        {id => <input id={id} value={assumptions.commissionRate} aria-invalid={commissionRate === null} onChange={event => updateAssumption('commissionRate', event.target.value)} type="text" inputMode="decimal" />}
       </Field>
-      <Field label="Kargo Ücreti (₺)" hint={<AssumptionHint content={cargoHint} />}>{id => <input id={id} value={assumptions.cargo} onChange={event => updateAssumption('cargo', event.target.value)} type="text" inputMode="decimal" />}</Field>
-      <Field label="Hizmet Bedeli (₺)"
+      <Field label="Kargo Ücreti (₺)" hint={<AssumptionHint content={cargoHint} />}>
+        {id => <input id={id} value={assumptions.cargo} aria-invalid={cargo === null} onChange={event => updateAssumption('cargo', event.target.value)} type="text" inputMode="decimal" />}
+      </Field>
+      <Field label="Hizmet Bedeli (₺ ya da %)"
         hint={
         <AssumptionHint content={serviceFeeHint} />
       }>
-        {id => <input id={id} value={assumptions.serviceFee} onChange={event => updateAssumption('serviceFee', event.target.value)} type="text" inputMode="decimal" />}
+        {id => <input id={id} value={assumptions.serviceFee} aria-invalid={!fee} onChange={event => updateAssumption('serviceFee', event.target.value)} type="text" inputMode="decimal" />}
       </Field>
     </div>
     {suggestion ? <div className={`price-suggestion-result${suggestion.profit < 0 ? ' is-loss' : ''}`} aria-live="polite">

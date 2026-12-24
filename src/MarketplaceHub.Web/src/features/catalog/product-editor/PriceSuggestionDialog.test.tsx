@@ -12,7 +12,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
-import { psychologicalPrice, roundLabel, suggestPrice } from './price-suggestion'
+import { evaluatePrice, psychologicalPrice, roundLabel, suggestPrice } from './price-suggestion'
 import { settleWhileBusy } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -36,11 +36,11 @@ afterEach(() => {
 })
 
 // The pricing card's fields as the editor holds them.
-function Panel({ cost = '200' }: { cost?: string }) {
+function Panel({ cost = '200', vatRate = '20' }: { cost?: string; vatRate?: string }) {
   const [sale, setSale] = useState('')
   const [list, setList] = useState('')
   return <section>
-    <PriceSuggestionLink fields={{ cost, vatRate: '20', vatIncluded: true, listPrice: list }} onApply={prices => { setSale(prices.salePrice); setList(prices.listPrice) }} />
+    <PriceSuggestionLink fields={{ cost, vatRate, vatIncluded: true, listPrice: list }} onApply={prices => { setSale(prices.salePrice); setList(prices.listPrice) }} />
     <label>Liste Fiyatı<input aria-label="Liste Fiyatı" value={list} readOnly /></label>
     <label>Satış Fiyatı<input aria-label="Satış Fiyatı" value={sale} readOnly /></label>
   </section>
@@ -48,8 +48,8 @@ function Panel({ cost = '200' }: { cost?: string }) {
 
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!
 const settle = () => settleWhileBusy(client, 1, 10)
-const open = async (cost?: string) => {
-  act(() => root.render(<QueryClientProvider client={client}><Panel cost={cost} /></QueryClientProvider>))
+const open = async (cost?: string, vatRate?: string) => {
+  act(() => root.render(<QueryClientProvider client={client}><Panel cost={cost} vatRate={vatRate} /></QueryClientProvider>))
   act(() => button('Hesapla').click())
   await settle()
 }
@@ -66,6 +66,13 @@ function hint(label: string) {
 }
 
 describe('PriceSuggestionLink', () => {
+  it('suggests nothing for a product without a KDV rate and says why', async () => {
+    await open('200', '')
+    expect(document.querySelector('[data-testid="price-suggestion-price"]')).toBeNull()
+    expect(document.querySelector('.price-suggestion-empty')?.textContent).toBe('KDV oranı girilmemiş; önce KDV Oranı seçin.')
+    expect(button('Fiyatı Uygula').disabled).toBe(true)
+  })
+
   // O2: the editor's loaded cost may hold four decimals (12,3456); the window reads it as it is, not as an unreadable entry.
   it('reads a loaded four-decimal cost as it is', async () => {
     await open('12,3456')
@@ -107,7 +114,7 @@ describe('PriceSuggestionLink', () => {
     await open()
     expect(apiState.paths).toEqual([])
     // Each input keeps its label's text as its name: the hint sits beside the label, not inside it.
-    for (const label of ['Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺)']) {
+    for (const label of ['Komisyon Oranı (%)', 'Kargo Ücreti (₺)', 'Hizmet Bedeli (₺ ya da %)']) {
       const field = [...document.querySelectorAll('label')].find(item => item.textContent === label)!
       expect(document.getElementById(field.htmlFor)?.tagName).toBe('INPUT')
       expect(document.querySelector(`button.title-hint[aria-label="${label} hakkında"] .ui-icon-infoCircle`)).not.toBeNull()
@@ -120,6 +127,7 @@ describe('PriceSuggestionLink', () => {
     expect(commission).toContain('Pazarama %19')
     expect(commission).toContain('PttAVM %15')
     expect(commission).toContain('Shopify %6,29')
+    expect(commission).toContain('Kadın giyim, Ekim 2026’da yayınlanan değerler; sizinki farklı olabilir.')
 
     const cargo = hint('Kargo Ücreti (₺)')
     expect(cargo).toContain('Trendyol 98,34 ₺')
@@ -129,13 +137,48 @@ describe('PriceSuggestionLink', () => {
     expect(cargo).toContain('PttAVM 81,25 ₺')
     expect(cargo).toContain('Shopify 120 ₺')
 
-    const fee = hint('Hizmet Bedeli (₺)')
+    const fee = hint('Hizmet Bedeli (₺ ya da %)')
     expect(fee).toContain('Trendyol 13,19 ₺')
     expect(fee).toContain('Hepsiburada 13,19 ₺')
     expect(fee).toContain('N11 %2')
     expect(fee).toContain('Pazarama 8,28 ₺')
     expect(fee).toContain('PttAVM %1,5')
     expect(fee).toContain('Shopify 0 ₺')
+  })
+})
+
+describe('PriceSuggestionDialog costs', () => {
+  const box = (label: string) => document.getElementById([...document.querySelectorAll<HTMLLabelElement>('.price-suggestion-modal label')].find(item => item.textContent === label)!.htmlFor) as HTMLInputElement
+  const type = (label: string, value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(label), value)
+    box(label).dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const salePrice = () => container.querySelector<HTMLInputElement>('input[aria-label="Satış Fiyatı"]')!.value
+
+  // L41-10: the hint says N11 %2 and PttAVM %1,5, and the box took lira only.
+  it('takes the service fee as a share of the price', async () => {
+    const base = { cost: 200, targetRate: 65, basis: 'cost', commissionRate: 21.5, cargo: 100, serviceFee: 0, vatRate: 20, vatIncluded: true } as const
+    for (const typed of ['%2', '2%', '% 2']) {
+      await open()
+      type('Hizmet Bedeli (₺ ya da %)', typed)
+      act(() => button('Fiyatı Uygula').click())
+      expect(salePrice()).toBe(String(suggestPrice({ ...base, serviceFeeRate: 2 })!.price).replace('.', ','))
+    }
+    const at1000 = evaluatePrice(1000, { ...base, serviceFeeRate: 2 })
+    expect(at1000).toEqual(evaluatePrice(1000, { ...base, serviceFee: 20 }))
+  })
+
+  // VKL-1: "Bu oran için fiyat bulunamadı" was said of an empty commission.
+  it('names and marks the boxes that are empty or unreadable', async () => {
+    await open()
+    type('Komisyon Oranı (%)', '')
+    const text = () => document.querySelector('.price-suggestion-empty')!.textContent
+    expect(text()).toBe('Komisyon Oranı boş ya da okunamadı; 12,5 biçiminde yazın.')
+    expect(box('Komisyon Oranı (%)').getAttribute('aria-invalid')).toBe('true')
+    type('Hizmet Bedeli (₺ ya da %)', '1.25')
+    expect(text()).toBe('Komisyon Oranı, Hizmet Bedeli boş ya da okunamadı; 12,5 biçiminde yazın.')
+    type('Komisyon Oranı (%)', '99'); type('Hizmet Bedeli (₺ ya da %)', '0')
+    expect(text()).toContain('Bu oran için fiyat bulunamadı')
   })
 })
 
@@ -146,7 +189,7 @@ describe('PriceSuggestionDialog defaults', () => {
     const value = (label: string) => (document.getElementById([...modal.querySelectorAll('label')].find(item => item.textContent === label)!.htmlFor) as HTMLInputElement).value
     expect(value('Komisyon Oranı (%)')).toBe('21,5')
     expect(value('Kargo Ücreti (₺)')).toBe('100')
-    expect(value('Hizmet Bedeli (₺)')).toBe('13,19')
+    expect(value('Hizmet Bedeli (₺ ya da %)')).toBe('13,19')
     expect([...modal.querySelectorAll('input')].every(input => input.type === 'text')).toBe(true)
     expect([...modal.querySelectorAll('input')].some(input => input.value === '65')).toBe(true)
   })

@@ -198,6 +198,18 @@ describe('useShippingLabelTemplates', () => {
     expect(names(hook.templates)).toEqual(['Mağaza'])
   })
 
+  it('never drops a template of the same name that was not agreed to, also one saved elsewhere meanwhile (L54-05)', async () => {
+    server.templates = [template('t1', 'Depo', 'Hesap')]
+    server.version = 1
+    await openOnDevice([])
+    await act(async () => { await expect(hook.saveTemplate(template('t2', 'Depo', 'Yeni'))).rejects.toThrow('Bu adda bir şablon var.') })
+    server.meanwhile = [template('t1', 'Depo', 'Hesap'), template('t9', 'Kapıda', 'Öteki')]
+    await act(async () => { await expect(hook.saveTemplate(template('t3', 'Kapıda', 'Yeni'))).rejects.toThrow('Bu adda bir şablon var.') })
+    expect(names(server.templates as Array<{ name: string }>)).toEqual(['Depo', 'Kapıda'])
+    await act(async () => { await hook.saveTemplate(template('t2', 'Depo', 'Yeni'), 't1') })
+    expect((server.templates as Array<{ id: string }>).map(item => item.id)).toEqual(['t9', 't2'])
+  })
+
   it('a read that left before a save and answers after it does not bring the older list back', async () => {
     server.templates = [template('t1', 'Depo', 'Ravencia')]
     server.version = 1

@@ -62,7 +62,7 @@ public static class JobEndpoints
         api.MapGet("/metrics/failures", async (HttpContext http, IJobOperationsService service, string? jobType, int? hours, string? platforms, int? page, int? pageSize) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (string.IsNullOrWhiteSpace(jobType)) throw new ArgumentException("jobType zorunludur.");
+            if (string.IsNullOrWhiteSpace(jobType)) throw new RequestArgumentException("jobType zorunludur.");
             var request = NumberedPageRequest.From(page, pageSize);
             return Results.Ok(await service.FailuresAsync(tenant.TenantId, jobType, TimeSpan.FromHours(Math.Clamp(hours ?? 24, 1, 168)), Platforms(null, platforms), request.Page, request.PageSize, http.RequestAborted));
         }).Produces<JobTypeFailuresView>();
@@ -118,24 +118,6 @@ public static class JobEndpoints
             Tenant(http) is { } tenant
                 ? RequireIdempotency(http) ?? Result(http, await service.RetryAsync(tenant.TenantId, id, http.RequestAborted))
                 : Unauthorized(http)).RequireIdempotencyKey().Produces<JobDetailView>();
-        api.MapPost("/{id:guid}/invoice-delivery-once", async (Guid id, OneTimeInvoiceDeliveryAction command, HttpContext http, IJobOperationsService service) =>
-        {
-            var tenant = Tenant(http);
-            if (tenant is null) return Unauthorized(http);
-            if (RequireIdempotency(http) is { } idempotencyFailure) return idempotencyFailure;
-            if (!command.Confirmed) return Problem(http, new("EXPLICIT_CONFIRMATION_REQUIRED", "Bu tek seferlik dış fatura iletimi için açık onay zorunludur.", 422));
-            if (!OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(command.OrderNumber)) return Problem(http,
-                new("ONE_TIME_INVOICE_ORDER_NOT_AUTHORIZED",
-                    "Tek seferlik fatura iletimi yalnızca yetkilendirilmiş test siparişleri için yetkilendirildi.", 403));
-            var result = await service.EnqueueOneTimeInvoiceDeliveryAsync(
-                tenant.TenantId,
-                id,
-                command.OrderNumber,
-                http.Request.Headers["Idempotency-Key"].ToString(),
-                http.TraceIdentifier,
-                http.RequestAborted);
-            return Result(http, result);
-        }).RequireIdempotencyKey().Produces<JobDetailView>();
         // "Görüldü Olarak İşaretle" and its "Geri Al" on failed jobs (one, a model group's cards, or the drawer's job): only
         // the owner's mark (JobAcknowledgements). No job is retried, cancelled or removed. The owner and administrators.
         api.MapPost("/acknowledgements", async (HttpContext http, JobAcknowledgementService acknowledgements, JobAcknowledgeCommand command) =>
@@ -202,5 +184,4 @@ public static class JobEndpoints
         return codes.Length == 0 ? null : codes;
     }
 
-    public sealed record OneTimeInvoiceDeliveryAction(bool Confirmed, string OrderNumber);
 }

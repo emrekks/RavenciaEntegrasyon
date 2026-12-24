@@ -4,7 +4,7 @@ import { useTipSlotPlace } from '../../../shared/ui/tip-slot'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
 import { MessageToast } from '../../../shared/components/NoticeToast'
-import { saveFailedMessage } from '../../../shared/save-file'
+import { saveCancelled, saveFailedMessage } from '../../../shared/save-file'
 import { ViewTabsWithMore } from '../../../shared/view-tabs'
 import {
   noValue,
@@ -50,8 +50,8 @@ export function SubTabs<T extends string>({ label, value, items, onChange }: { l
 // previous: the previous period's value, shown under the pointer instead of the generic "Önceki döneme göre".
 export function Delta({ delta, invert = false, previous }: { delta: Change | null | undefined; invert?: boolean; previous?: string }) {
   const noData = useContext(NoPreviousDataContext)
-  // A change pill with nothing to compare reads a flat "%0" (a tab badge or pill is a counter, not a card value).
-  return <ChangePill className="reports-delta" change={delta} invert={invert} noData={noData} title={previous ? `Önceki dönem: ${previous}` : 'Önceki döneme göre değişim'} />
+  // L104-1: a figure that is not known now or was not then (the profit without its costs) reads "—"; "%0" would say it did not change.
+  return <ChangePill className="reports-delta" change={delta} invert={invert} noData={noData || (delta === null && 'İki dönem karşılaştırılamıyor')} title={previous ? `Önceki dönem: ${previous}` : 'Önceki döneme göre değişim'} />
 }
 
 // A panel's explanation shows under its title while the pointer or the focus is on the title, as the overview's rows
@@ -76,17 +76,22 @@ export function RevealPanel({ title, description, actions, className, children }
   return <Panel title={title} description={description} actions={actions} className={className}><div ref={ref} className="reports-reveal-body">{children(shown)}</div></Panel>
 }
 
+// The period the report on screen covers: every CSV's file name carries it, so two months' files do not share a name (L53-14).
+export const ReportPeriodContext = createContext<{ from: string; to: string } | null>(null)
+
 // A panel's "CSV" button: saves what `content` returns at the click, and says so when the file could not be saved.
 export function CsvButton({ name, content, disabled }: { name: string; content: () => string; disabled?: boolean }) {
   const [failed, setFailed] = useState(false)
-  const save = () => { setFailed(false); downloadCsv(name, content()).catch(() => setFailed(true)) }
+  const period = useContext(ReportPeriodContext)
+  const fileName = period ? name.replace(/\.csv$/u, `-${period.from}-${period.to}.csv`) : name
+  const save = () => { setFailed(false); downloadCsv(fileName, content()).catch((reason: unknown) => setFailed(!saveCancelled(reason))) }
   return <>
     <button type="button" className="secondary reports-csv" onClick={save} disabled={disabled}><UiIcon name="download" size={16} />CSV</button>
     {failed && <MessageToast kind="error" message={saveFailedMessage} onClose={() => setFailed(false)} />}
   </>
 }
 
-export type Column<T> = { key: string; header: string; value: (row: T) => number | string | null; render?: (row: T) => ReactNode; numeric?: boolean; csv?: (row: T) => string | number | null }
+export type Column<T> = { key: string; header: string; value: (row: T) => number | string | null; render?: (row: T) => ReactNode; numeric?: boolean; csv?: (row: T) => string | number | null; csvHeader?: string }
 
 // A table with sortable columns, the unknown bucket last and muted, an optional row expansion and its CSV export.
 export function DataTable<T>({ title, description, rows, columns, rowKey, unknown, expand, csvName, empty = 'Bu dönemde kayıt yok.', initialSort, footer, toolbar, tools }: {
@@ -100,7 +105,7 @@ export function DataTable<T>({ title, description, rows, columns, rowKey, unknow
   const isUnknown = unknown ?? (() => false)
   const column = columns.find(item => item.key === sort.key)
   const sorted = column ? sortRows(rows, column.value, sort.direction, isUnknown) : sortRows(rows, () => 0, 'desc', isUnknown)
-  const csv = () => toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.header, value: item.csv ?? item.value })))
+  const csv = () => toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.csvHeader ?? item.header, value: item.csv ?? item.value })))
   return <Panel title={title} description={description} actions={<>{tools}<CsvButton name={`${csvName}.csv`} content={csv} disabled={!rows.length} /></>}>
     {toolbar}
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <div className="reports-table-wrap"><table className="reports-table">
@@ -195,8 +200,10 @@ export function TipText({ title, text }: { title: string; text: string }) {
 const isNothing = (value: string) => /^(₺|%)?0([,.]0+)?$/u.test(value.trim())
 // zero: the figure's own zero ("₺0", "%0"); a sub-line with no data reads zero, only a card's main value is a dash.
 export const previousLine = (value: string | null, zero = '0') => value === null || value === '—' || isNothing(value) ? `Önceki dönem: ${zero}` : `Önceki dönem: ${value}`
-// C-11: a previous period's profit rate that is unknown (it sold, but its profit could not be worked out) reads "—", never
-// "%0"; with nothing sold it is the rate's zero, as above.
+// C-11: a previous period's profit or profit rate that is unknown (it sold, but its profit could not be worked out) reads "—", never
+// "₺0" or "%0"; with nothing sold it is the figure's zero, as above.
+export const previousProfit = (profit: number | null, sold: boolean) =>
+  profit === null && sold ? 'Önceki dönem: —' : previousLine(profit === null ? null : signedTl(profit), '₺0')
 export const previousRate = (rate: number | null | undefined, sold: boolean) =>
   sold && (rate === null || rate === undefined) ? 'Önceki dönem: —' : previousLine(formatPercent(rate), '%0')
 
@@ -236,9 +243,25 @@ export type Money = {
   // every profit figure is marked "Tahmini" with `estimate`, the sentence that says so ('' when nothing is estimated).
   uncosted: number; estimated: number; estimate: string
   profit: number | null; margin: number | null; description: string
-  // What the account could not take off: the commission when none is known, and the platforms whose cargo and fees are
-  // not read (with Trendyol's statement) or, without it, the cost lines read nowhere.
-  gaps: { commission: boolean; platforms: string[]; lines: string[] }
+  // What the account could not take off: the commission ('all' when none is known, 'some' when part of the sales has no rate),
+  // the orders whose cargo could not even be estimated, and the platforms whose cargo and fees are not read (with Trendyol's
+  // statement) or, without it, the cost lines read nowhere.
+  gaps: { commission: 'all' | 'some' | null; cargo: number; platforms: string[]; lines: string[] }
+  // The deductions taken off as estimates, by name (the cargo not billed yet, the other marketplaces' tariffs, a commission from
+  // the order's rate): the profit is then named "Tahmini" (profit-name.ts).
+  guessed: string[]
+}
+
+// The deductions of the account that are estimates, not a marketplace's record. Net KDV is worked out from the other figures, so
+// it is as real as they are and is not named on its own.
+function guessedDeductions(finance: ReportCosts | null, commissionKnown: boolean) {
+  if (!finance) return commissionKnown ? ['Komisyon'] : []
+  const { commission, cargo } = finance
+  return [
+    ...commission && commission.estimatedForUnsettled !== 0 ? ['Komisyon'] : [],
+    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) > 0) ? ['Kargo'] : [],
+    ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && (line.estimated ?? 0) !== 0)).map(fee => fee.label)
+  ]
 }
 
 const deductionTones: Record<string, string> = { returned: 'returned', commission: 'commission', cargo: 'cargo', fees: 'fees' }
@@ -275,7 +298,8 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
   const commissionKnown = flow.steps.some(step => step.key === 'commission' && step.value !== null)
   const coverage = data.cost.coverage
   return {
-    gaps: { commission: !commissionKnown, platforms: unread, lines: finance ? [] : unreadCostLines },
+    gaps: { commission: !commissionKnown ? 'all' : commissionGap(data) ? 'some' : null, cargo: finance?.cargo ? cargoMissing(finance.cargo) : 0, platforms: unread, lines: finance ? [] : unreadCostLines },
+    guessed: guessedDeductions(finance, commissionKnown),
     total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, profit,
     // The margin is over Net Ciro (sales less returns, owner 14 Nov 2026): the profit is earned on the kept sales only.
     margin: profit !== null && now.netRevenue > 0 ? profit / now.netRevenue : null, description: flow.description
@@ -288,11 +312,6 @@ export const profitReason = (money: Money | null, noAmount: boolean) => noAmount
 export const missingCostTip = (money: Money | null) => (money?.uncosted ?? 0) > 0
   ? `Satılan ${formatNumber(money?.uncosted ?? 0)} adedin ürün maliyeti girilmemiş (${formatPercent(money?.costCoverage === null || money?.costCoverage === undefined ? null : 1 - money.costCoverage)}). Kesintiler bütün satışlardan düşüldüğü için eksik maliyetle hesaplanan kâr olduğundan yüksek çıkardı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.`
   : noCostTip
-
-// The profit's title: "Tahmini" when part of its cost is estimated (Money.estimate), as a loss always is.
-export const profitLabel = (money: Money | null) => (money?.profit ?? 0) < 0 ? 'Tahmini Zarar' : money?.estimate ? 'Tahmini Net Kâr' : 'Net Kâr'
-// The estimate's sentence after a profit figure's tip, on a new line ('' when nothing is estimated).
-export const estimateLine = (money: Money | null) => money?.estimate ? `\n${money.estimate}` : ''
 
 export const signedTl = (value: number) => value < 0 ? `− ${formatTl(-value)}` : formatTl(value)
 
@@ -521,12 +540,6 @@ const unlinkedTip = 'Trendyol\'un bir siparişe bağlamadan kestiği reklam, cez
 // The name of that line on Kâr Köprüsü and in Kâr Hesabı (owner, 7 Nov 2026: plain words, no "siparişe bağlı olmayan").
 export const unlinkedTitle = 'Reklam ve Diğer Kesintiler'
 
-// Net Kâr: what every figure that says so means (the owner's approved wording, 9 Nov 2026).
-export const netProfitTip = 'Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı\'nda.'
-// A loss reads as a loss: the title already says Tahmini Zarar, so the sentence must not call it kâr.
-export const lossSentence = 'Tüm kesintiler, ürün maliyeti ve reklam düşülünce satışı aşan tahmini zarar.'
-export const netLossTip = `${lossSentence} Dökümü Kâr Hesabı'nda.`
-
 const noCostTip = 'Ürün maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.'
 
 // Net Ciro: the same sales less what went back (Satış Tutarı − İade Edilen Tutar in Kâr Hesabı); one figure on every tab.
@@ -660,10 +673,12 @@ function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
     : `${billed} Faturası henüz gelmeyen ${unbilled}, mağazanın kargo tarifesiyle tahmin edildi: ${formatTl(trendyolEstimated)}.${missing}${platforms}`
 }
 
-// The cargo or commission the period's figures are short of, said where the figures are.
-function cargoPartial(cargo: NonNullable<ReportCosts['cargo']>) {
-  return (cargo.estimated === null && (cargo.unbilledOrders > 0 || (cargo.unbilledReturns ?? 0) > 0)) || (cargo.unestimatedOrders ?? 0) > 0
+// The orders whose cargo is neither billed nor could be estimated: the period's figures are short of them, said where the
+// figures are.
+function cargoMissing(cargo: NonNullable<ReportCosts['cargo']>) {
+  return Math.max(cargo.unestimatedOrders ?? 0, cargo.estimated === null ? cargo.unbilledOrders || (cargo.unbilledReturns ?? 0) : 0)
 }
+const cargoPartial = (cargo: NonNullable<ReportCosts['cargo']>) => cargoMissing(cargo) > 0
 
 // Platforms with orders in the period whose cargo and fees are not counted: Trendyol when its statement was not read
 // (Hepsiburada, N11, Pazarama, PttAVM and Shopify are costed from their tariffs).

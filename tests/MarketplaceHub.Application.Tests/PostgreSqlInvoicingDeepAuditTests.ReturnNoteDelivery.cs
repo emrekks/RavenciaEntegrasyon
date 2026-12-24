@@ -12,6 +12,31 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     private const string OnItsWay = "faturası iptal edilmedi ve pazaryerine iletilmeye devam ediyor;";
     private const string Delivered = "faturası iptal edilmedi ve pazaryerine iletildi;";
 
+    // The two jobs no longer close by age, so a cancelled invoice closes both itself.
+    [PostgreSqlFact]
+    public async Task ACancelledInvoice_ClosesItsAdjustmentAndItsReturnNote()
+    {
+        var seed = NewSeed("note-cancelled", InvoiceStatus.Cancelled);
+        OperationalIssue Issue(string key, string code) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = key, Code = code, Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
+        await SeedAsync(seed, db => db.OperationalIssues.AddRange(
+            Issue(InvoiceAdjustmentTracking.AdjustmentIssueKey(seed.Invoice.Id), InvoiceAdjustmentTracking.AdjustmentRequiredCode),
+            Issue(InvoiceAdjustmentTracking.ReturnDocumentIssueKey(seed.Invoice.Id), InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode)));
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, await db.Invoices.SingleAsync(item => item.Id == seed.Invoice.Id), fixture.Now, CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(2, await verify.OperationalIssues.CountAsync(issue => issue.TenantId == seed.Tenant.Id && issue.Status == IssueStatus.Resolved));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     [PostgreSqlTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -56,6 +81,16 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             Assert.Equal(InvoiceWorkspaceReader.ReturnDocumentKey(first.Summary), InvoiceWorkspaceReader.ReturnDocumentKey(second.Summary));
             Assert.Equal(markedHandled ? IssueStatus.Resolved : IssueStatus.Open, second.Status);
             if (!markedHandled) Assert.Contains(Delivered, second.Summary, StringComparison.Ordinal);
+
+            // VLT-1: retention deletes the resolved note after a month; the note the owner handled is not written again.
+            if (markedHandled)
+            {
+                await using var db = fixture.CreateContext();
+                await db.OperationalIssues.Where(issue => issue.Id == first.Id).ExecuteDeleteAsync();
+                await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, seed.Tenant.Id, fixture.Now, CancellationToken.None);
+                await db.SaveChangesAsync();
+                Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key));
+            }
         }
         finally
         {

@@ -63,7 +63,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
                 offer.LastStockProjectionVersion = 1;
                 offer.LastSentCode = code;
                 offer.LastSentQuantity = 5m;
-                offer.LastSentSalePrice = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, new Dictionary<Guid, (decimal? Sale, decimal? List)>());
+                offer.LastSentSalePrice = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, new Dictionary<Guid, CardPanelPrice>());
                 offer.LastSentListPrice = offer.LastSentSalePrice;
                 db.ProductVariants.Add(variant);
                 db.InventoryItems.Add(inventory);
@@ -307,6 +307,30 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         await AssertUnsafeFallbackAsync(db, seeded);
     }
 
+    // 94-1: the write switch went off between the send and its answer. The answer is judged, but no whole send is queued that the
+    // switch would block, and nothing says it is on its way.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WritesSwitchedOffBeforeTheAnswer_QueueNoWholeSendAndSaySo(bool unsafeAnswer)
+    {
+        var seeded = await SeedAsync("writes-off");
+        var port = unsafeAnswer ? new PttPort(Shop(Before), Shop(After with { Quantity = 4m })) : new PttPort(Shop(Unexplained), Shop(UnexplainedAfter));
+        var jobId = await QueueAsync(seeded);
+        await RunAsync(seeded, port, jobId);
+        await using var db = fixture.CreateContext();
+        await db.PlatformConnections.Where(x => x.Id == seeded.ConnectionId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, "{\"ExternalWritesEnabled\":false}"));
+
+        var poll = await RunAsync(seeded, port, jobId);
+
+        Assert.Equal(unsafeAnswer ? PttAvmPartialVariantPolicy.UnsafeCode : PttAvmPartialVariantPolicy.UnverifiedCode, poll.ErrorCode);
+        Assert.Equal(jobId, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync)).Id);
+        string[] said = [poll.ErrorSummary!, .. await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seeded.TenantId).Select(x => x.Message).ToListAsync()];
+        Assert.Equal(unsafeAnswer ? 2 : 1, said.Length);
+        Assert.All(said, text => Assert.Contains("yeniden gönderilmedi", text, StringComparison.Ordinal));
+        Assert.All(said, text => Assert.DoesNotContain("yeniden gönderiliyor", text, StringComparison.Ordinal));
+    }
+
     // Owner, 16 Dec 2026: a stock decrease goes ahead of the queue, a sale's ahead of any other (17 Dec 2026). The whole send that
     // follows an unproven partial one carries the same lowered stock, so it keeps that send's place: a sale's, another
     // decrease's, or in the queue for an increase.
@@ -341,7 +365,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.True(whole.ResendRideAlong);
         if (checkItem) AssertWholeItem(Assert.Single(PttAvmPriceInventoryRules.Items(whole.PayloadJson)!));
         var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId);
-        Assert.Equal((PriceStockService.UnsafeNoticeMessage([Model]), (Guid?)null), (notice.Message, notice.UserId));
+        Assert.Equal((PttAvmWholeResend.UnsafeNotice([Model], goes: true), (Guid?)null), (notice.Message, notice.UserId));
         Assert.Contains("tüm varyant listesiyle", notice.Message, StringComparison.Ordinal);
         var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId && x.Code == PttAvmPartialVariantPolicy.UnsafeCode);
         Assert.Equal(IssueStatus.Open, issue.Status);
@@ -403,7 +427,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((2, 0, 1, (Guid?)null), (counters.Verified, counters.Streak, counters.Unproven, counters.CheckJobId));
         Assert.Null((await StateAsync(db, seeded)).LastErrorAt);
         var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId);
-        Assert.Equal(PriceStockService.UnknownNoticeMessage([Model]), notice.Message);
+        Assert.Equal(PttAvmWholeResend.UnknownNotice([Model], goes: true), notice.Message);
     }
 
     // Delta review of 2 Dec 2026: another job sent a variant of the family between the two reads, or the family's stock moved

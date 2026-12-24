@@ -373,12 +373,33 @@ public sealed class HepsiburadaAdapterTests
         Assert.Equal(succeeded, line.Succeeded);
     }
 
-    [Fact]
-    public void ProductImportMapper_RejectsUnknownProductStatusForManualReview()
+    // "Görev açılmış" and the matched states wait like any review, but Hepsiburada says more than "waiting": the line carries
+    // the state as Hepsiburada wrote it and what its open task asks for (taskDetails[].reason).
+    [Theory]
+    [InlineData("Görev açılmış", true)]
+    [InlineData("Eşleşen", true)]
+    [InlineData("İncelenecek", false)]
+    [InlineData("Satışa Hazır", false)]
+    public void ProductImportMapper_KeepsWhatHepsiburadaAsksForOnAWaitingLine(string status, bool named)
     {
-        using var json = JsonDocument.Parse("""{"importStatus":"SUCCESS","data":[{"merchantSku":"SKU-ONE","productStatus":"unseen status"}]}""");
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(new { importStatus = "SUCCESS", data = new[] { new { merchantSku = "SKU-ONE", productStatus = status, taskDetails = new[] { new { reason = "Görsel eksik", url = "https://example.test" } } } } }));
 
-        Assert.Throws<JsonException>(() => HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-unknown"));
+        var line = Assert.Single(HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-task").Lines);
+
+        Assert.True(line.Succeeded);
+        Assert.Equal(named ? [$"Hepsiburada'daki durumu: {status}", "Görsel eksik"] : null, line.Reasons);
+    }
+
+    [Fact]
+    public void ProductImportMapper_AnUnknownProductStatusIsNoAnswerForItsOwnLineOnly()
+    {
+        using var json = JsonDocument.Parse("""{"importStatus":"SUCCESS","data":[{"merchantSku":"SKU-ONE","productStatus":"unseen status"},{"merchantSku":"SKU-TWO","productStatus":"MATCHED"},{"merchantSku":"SKU-THREE","productStatus":"REJECTED"}]}""");
+
+        var lines = HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-unknown").Lines;
+
+        // Neither accepted nor refused: asked again, as a line still in process.
+        Assert.Equal([("SKU-ONE", false, true, null), ("SKU-TWO", true, false, null)], lines.Take(2).Select(line => (line.ExternalKey, line.Succeeded, line.Retryable, line.ErrorCode)));
+        Assert.Equal(("SKU-THREE", false, false), (lines[2].ExternalKey, lines[2].Succeeded, lines[2].Retryable));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ import { newIdempotencyKey } from '../../../shared/idempotency'
 import { mapWithConcurrency, mediaSaveProgressMessage } from './product-media-save'
 import { editorOfferPriceReason, platformUpdateWritesOffers } from './platform-update-fields'
 import { channelTakesListPrice, editorChannelOfferPrices, editorOfferUnchanged, offerHasSalePrice, panelFollowChoiceVariantIds, unpricedOfferWarning } from '../quick-price-edit'
+import { VAT_RATE_REQUIRED_MESSAGE } from '../product-editor-state'
 import { channelOfferWriteConcurrency } from './editor-helpers'
 import { parseEditorNumber } from './editor-number'
 import { channelFieldKey, fieldUntouched, readCountField, readMoneyField } from './seeded-fields'
@@ -158,8 +159,10 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
       salePrice: offerPrices.salePrice,
       followsPanelPrice: offerPrices.followsPanelPrice,
       currency: platform?.currency ?? form.currency ?? 'TRY',
-      vatRate: parseEditorNumber(form.vatRate || platform?.vatRate || 0),
-      vatInclusion: form.vatIncluded || platform?.vatInclusion || 'INCLUDED',
+      // The form's rate, else the one the row holds, else unknown (null): never a guessed 0.
+      vatRate: form.vatRate.trim() ? parseEditorNumber(form.vatRate) : platform?.vatRate ?? null,
+      // KDV Dahil mi of a card without a rate is only the box's opening value: a row keeps its own, or its price would turn from KDV hariç to dahil.
+      vatInclusion: (!form.vatRate.trim() && platform?.vatInclusion) || form.vatIncluded || platform?.vatInclusion || 'INCLUDED',
       roundingMode: platform?.roundingMode ?? 'HALF_EVEN',
       safetyStock: offerSafetyStock(form.safetyStock, platform?.safetyStock),
       status: platform?.offerStatus || 'ACTIVE',
@@ -173,6 +176,8 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
         if (platform.offerVersion == null) throw new Error(`${row.sku}: platform fiyat sürümü eksik; fiyat güncellenmedi.`)
         if (!editorOfferUnchanged(platform, offerCommand, takesListPrice)) await hubApi(`/channel-offers/${platform.offerId}`, { method: 'PATCH', headers: { 'If-Match': `"v${platform.offerVersion}"` }, body: JSON.stringify(offerCommand) })
       } else {
+        // A first offer needs the card's KDV Oranı: with it empty the price waits and the result says so.
+        if (offerCommand.vatRate === null) throw new Error(VAT_RATE_REQUIRED_MESSAGE)
         await hubApi('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify(offerCommand) })
       }
     } catch (reason) {

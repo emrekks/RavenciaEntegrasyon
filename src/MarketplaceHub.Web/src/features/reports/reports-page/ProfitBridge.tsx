@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { EmptyState, Modal, UiIcon } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, type ReportCosts, type ReportSales } from '../report-format'
+import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, profitCost, type ReportCosts, type ReportSales } from '../report-format'
 import { Progress } from '../report-visuals'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import {
@@ -18,7 +18,6 @@ import {
   vatMore,
   unlinkedMeaning,
   unlinkedTitle,
-  lossSentence,
   orderlessLines,
   kurus,
   MoreButton,
@@ -30,10 +29,9 @@ import {
   coveredNote,
   NoAmountNote
 } from './report-parts'
+import { guessedLine, profitLabel, profitSentence } from './profit-name'
 
 const unlinkedNote = 'Trendyol\'un bir siparişe bağlamadan, işlem tarihinde kestiği reklam, ceza ve kesinti faturaları.'
-
-const resultSentence = (value: number) => value < 0 ? lossSentence : 'Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr.'
 
 // Satış Tutarı: the list price less the seller's discount (the marketplace's own discount is the marketplace's to pay).
 const salesTip = 'Satıcı indirimi düşülmüş satış tutarı; iptaller sayılmaz, iadeler henüz düşülmedi.'
@@ -81,10 +79,10 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
   // end, "Maliyet Öncesi Kalan": never "Masraflar Sonrası", the ledger's figure before the VAT (one label, one value).
   const result = money.profit ?? money.left - (money.tax ?? 0) - money.unlinked
   // What the account could not take off is listed under the bridge (EstimateGaps), so the result's note stays short.
-  rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : result < 0 ? 'Tahmini Zarar' : 'Tahmini Net Kâr', from: 0, to: result, kind: 'end',
+  rows.push({ key: 'result', label: money.profit === null ? 'Maliyet Öncesi Kalan' : profitLabel(money), from: 0, to: result, kind: 'end',
     note: money.profit === null
       ? `İade, pazaryeri kesintileri, stopaj, net KDV${money.unlinked !== 0 ? ' ve reklam / diğer kesintiler' : ''} düşüldükten sonra kalan; ürün maliyeti düşülmeden (Kârlılık'taki Masraflar Sonrası KDV'den öncedir). ${money.uncosted > 0 ? `Satılan ${formatNumber(money.uncosted)} adedin ürün maliyeti girilmediği için kâr hesaplanamadı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır.` : 'Ürün maliyeti girilmediği için kâr hesaplanamadı.'}`
-      : `${resultSentence(result)}\nNet marj ${formatPercent(money.margin)}` })
+      : `${profitSentence(money)}${guessedLine(money)}\nNet marj ${formatPercent(money.margin)}` })
   const low = Math.min(0, ...rows.flatMap(row => [row.from, row.to]))
   const span = Math.max(1, Math.max(money.total, ...rows.flatMap(row => [row.from, row.to])) - low)
   // A deduction's breakdown for its window; the result opens the whole account (Kâr Hesabı's lines).
@@ -131,7 +129,7 @@ export function ProfitBridge({ data, money, onMore }: { data: ReportSales; money
 export function EstimateGaps({ money, shown }: { money: Money; shown: boolean }) {
   const { gaps } = money
   const partly = money.cost !== null && (money.costCoverage ?? 1) < 1
-  if (!partly && money.cost !== null && !gaps.platforms.length && !gaps.lines.length && !gaps.commission) return null
+  if (!partly && money.cost !== null && !gaps.platforms.length && !gaps.lines.length && gaps.commission !== 'all') return null
   return <dl className="reports-bridge-gaps" aria-label="Tahminin kapsamı">
     {money.cost === null && <div><dt>Ürün Maliyeti<small>Ürün kartında girilmedi</small></dt><dd><span>Kâr hesaplanamadı</span></dd></div>}
     {partly && <div><dt>Maliyeti Girili<small>{money.uncosted > 0 ? `${formatNumber(money.uncosted)} adet eksik, ${money.profit === null ? 'kâr hesaplanamadı' : 'maliyeti tahmini'}` : 'Satılan adetlerin payı'}</small></dt><dd>
@@ -141,7 +139,7 @@ export function EstimateGaps({ money, shown }: { money: Money; shown: boolean })
       <span className="reports-bridge-chips">{gaps.platforms.map(code => <span key={code}><PlatformSquareMark code={code} name={platformName(code)} />{platformName(code)}</span>)}</span>
     </dd></div>}
     {gaps.lines.length > 0 && <div><dt>Düşülmeyen<small>Cari hesap okunmadı</small></dt><dd><span>{gaps.lines.join(', ')}</span></dd></div>}
-    {gaps.commission && <div><dt>Komisyon<small>Düşülmedi</small></dt><dd><span>Bilinmiyor</span></dd></div>}
+    {gaps.commission === 'all' && <div><dt>Komisyon<small>Düşülmedi</small></dt><dd><span>Bilinmiyor</span></dd></div>}
   </dl>
 }
 
@@ -229,7 +227,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     return { groups: groups(kinds([
       { key: 'sales', label: 'Satışların KDV\'si', value: vat.salesVat, note: 'Yurt içi satışların, iadeler düşülmüş KDV\'si.' },
       { key: 'cost', label: 'Ürün Maliyetinin KDV\'si', value: -vat.productCostVat, note: 'Maliyeti girili satılan ürünlerin alış KDV\'si, maliyet KDV dahil kabul edilerek; düşülür.' },
-      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo, hizmet bedeli ve reklamın KDV\'si; düşülür.' }
+      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo ve hizmet bedelinin KDV\'si; düşülür. Siparişe bağlı olmayan reklamın KDV\'si düşülmez.' }
     ])), facts: [] }
   }
   if (key === 'cost') {
@@ -238,7 +236,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
       facts: [
         { label: 'Maliyeti Girili Adet', value: `${formatCount(cost.costedQuantity)} / ${formatCount(cost.keptQuantity)} (${formatPercent(cost.coverage)})` },
         { label: 'Maliyeti Girili Satış', value: formatTl(cost.costedRevenue) },
-        ...((cost.coverage ?? 1) < 1 ? [{ label: 'Düşülmeyen', value: 'Maliyeti girilmeyen ürünlerin maliyeti' }] : [])
+        ...((cost.coverage ?? 1) < 1 ? [{ label: 'Maliyeti Girilmeyen', value: `Tahminle düşülür: ${formatTl(profitCost(cost).estimated)}` }] : [])
       ] }
   }
   if (key === 'unlinked') {
@@ -312,7 +310,7 @@ export function ProfitLedger({ data, money, notes = {} }: { data: ReportSales; m
     {money.cost !== null && money.profit !== null && row('cost', 'is-minus', 'Ürün Maliyeti', `− ${formatTl(money.cost)}`, `${costMeaning.cost}\n${share(money.cost)}${money.estimate ? ` ${money.estimate}` : notes.cost ? ` ${notes.cost}` : ''}`)}
     {money.unlinked !== 0 && row('unlinked', money.unlinked < 0 ? undefined : 'is-minus', unlinkedTitle, money.unlinked < 0 ? `+ ${formatTl(-money.unlinked)}` : `− ${formatTl(money.unlinked)}`,
       `${unlinkedNote}\n${share(money.unlinked)}`)}
-    {money.profit !== null && row('profit', `is-result is-${money.profit < 0 ? 'bad' : 'good'}`, money.profit < 0 ? 'Tahmini Zarar' : 'Tahmini Net Kâr', amount(money.profit),
-      `${resultSentence(money.profit)}\nNet Ciro'nun ${formatPercent(money.margin === null ? null : Math.abs(money.margin))} kadarı; bu oran net marjdır.`, <small>Net marj {formatPercent(money.margin)}</small>)}
+    {money.profit !== null && row('profit', `is-result is-${money.profit < 0 ? 'bad' : 'good'}`, profitLabel(money), amount(money.profit),
+      `${profitSentence(money)}${guessedLine(money)}\nNet Ciro'nun ${formatPercent(money.margin === null ? null : Math.abs(money.margin))} kadarı; bu oran net marjdır.`, <small>Net marj {formatPercent(money.margin)}</small>)}
   </dl>
 }

@@ -6,7 +6,7 @@ import type { BackTarget } from '../shared/components/back-target'
 import { DockContext, type DockHost } from '../shared/components/dock-actions'
 import { useLayerOpen, useScrollLock } from '../shared/hooks/useScrollLock'
 import { scrollOpenPageToTop } from './page-scroll'
-import { useRootMark, useTextEntryFocusMark } from '../shared/root-mark'
+import { holdRootMark, useRootMark, useTextEntryFocusMark } from '../shared/root-mark'
 
 // The phone's bottom navigation (owner, 24 Nov 2026; bottom-nav.css): one panel, the "Ravencia Dock" (Ana Sayfa,
 // Siparişler, Ara, Ürünler, Menü) and, in its place and shape, the task bar of a page that has actions to offer
@@ -44,6 +44,7 @@ export function phoneMenuLayout(groups: MenuGroup[]): MenuGroup[] {
 }
 export const badgeText = (count: number) => count > 99 ? '99+' : String(count)
 
+const holdBottomBar = () => holdRootMark('data-rv-bottom-bar')
 export function useDockHostState(phone: boolean) {
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null)
   const [stripEl, setStripEl] = useState<HTMLElement | null>(null)
@@ -53,7 +54,7 @@ export function useDockHostState(phone: boolean) {
     return () => setEntries(current => current.filter(entry => entry.id !== id))
   }, [])
   const top = entries[entries.length - 1]
-  const host = useMemo<DockHost>(() => ({ phone, actionsEl, infoEl: stripEl, topId: top?.id ?? null, register }), [phone, actionsEl, stripEl, top?.id, register])
+  const host = useMemo<DockHost>(() => ({ phone, actionsEl, infoEl: stripEl, topId: top?.id ?? null, register, holdBottomBar }), [phone, actionsEl, stripEl, top?.id, register])
   return { host, taskActive: Boolean(top), hasInfo: Boolean(top?.hasInfo), setActionsEl, setStripEl }
 }
 

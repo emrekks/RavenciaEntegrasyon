@@ -20,6 +20,8 @@ export type PriceSuggestionInput = {
   commissionRate: number
   cargo: number
   serviceFee: number
+  // N11 and PttAVM take their service fee as a share (%) of the price the customer pays.
+  serviceFeeRate?: number
   vatRate: number
   // KDV Dahil mi: the price typed in Satış Fiyatı holds the VAT (Evet) or the VAT is added on top of it (Hayır).
   vatIncluded: boolean
@@ -42,7 +44,6 @@ export const DEFAULT_SERVICE_FEE = 13.19
 // No tariff is known for a product not on a store yet; a common marketplace commission the user can change.
 export const DEFAULT_COMMISSION_RATE = 21.5
 export const DEFAULT_CARGO = 100
-export const DEFAULT_VAT_RATE = 20
 
 const grossOf = (price: number, input: Pick<PriceSuggestionInput, 'vatIncluded' | 'vatRate'>) =>
   input.vatIncluded ? kurus(price) : kurus(price * (100 + input.vatRate) / 100)
@@ -52,7 +53,8 @@ export function evaluatePrice(price: number, input: Omit<PriceSuggestionInput, '
   const entered = kurus(price)
   const grossPrice = grossOf(entered, input)
   const commission = kurus(grossPrice * input.commissionRate / 100)
-  const { profit, costs } = unitProfit(grossPrice, commission, input.cost, { cargo: input.cargo, serviceFee: input.serviceFee, vatRate: input.vatRate })
+  const serviceFee = input.serviceFee + kurus(grossPrice * (input.serviceFeeRate ?? 0) / 100)
+  const { profit, costs } = unitProfit(grossPrice, commission, input.cost, { cargo: input.cargo, serviceFee, vatRate: input.vatRate })
   return {
     price: entered, grossPrice, commission, profit, costs,
     onCost: input.cost > 0 ? kurus(profit / input.cost * 100) : null,
@@ -68,7 +70,7 @@ const targetProfit = (input: PriceSuggestionInput, grossPrice: number) =>
 // The price (to the kuruş) whose profit comes closest to the target; null when no price reaches it (the fees take a
 // larger share of every lira than the target leaves, or a cost-based target without a cost).
 export function suggestPrice(input: PriceSuggestionInput): PriceSuggestion | null {
-  const values = [input.cost, input.targetRate, input.commissionRate, input.cargo, input.serviceFee, input.vatRate]
+  const values = [input.cost, input.targetRate, input.commissionRate, input.cargo, input.serviceFee, input.serviceFeeRate ?? 0, input.vatRate]
   if (values.some(value => !Number.isFinite(value) || value < 0) || input.commissionRate >= 100) return null
   if (input.targetKind !== 'amount' && input.basis === 'cost' && input.cost <= 0) return null
   const gap = (price: number) => { const result = evaluatePrice(price, input); return { result, gap: result.profit - targetProfit(input, result.grossPrice) } }

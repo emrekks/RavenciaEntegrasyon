@@ -86,3 +86,11 @@ describe.each(['single', 'batch'] as const)('Yazdır in the %s label window', na
     expect(recordShippingLabelsPrinted).not.toHaveBeenCalled()
   })
 })
+
+// L49-4: with Sticker as the default label, A4 Etiketi Yazdır printed a sticker all the same.
+it.each([['a4', 'A4 Kargo Etiketi'], ['sticker', 'Sticker Kargo Etiketi']] as const)('opens the %s label that was asked for, whatever the default is', async (format, title) => {
+  const defaultFormat = format === 'a4' ? 'sticker' : 'a4'
+  render(<QueryClientProvider client={new QueryClient()}><ShippingLabelModal item={order} settings={{ ...defaultShippingLabelSettings, defaultFormat }} format={format} onClose={() => undefined} /></QueryClientProvider>)
+  await waitFor(() => document.body.textContent?.includes(title))
+  expect(document.querySelector(`.shipping-label-modal.format-${format}`)).not.toBeNull()
+})

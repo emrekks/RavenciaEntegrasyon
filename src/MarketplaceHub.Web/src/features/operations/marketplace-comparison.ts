@@ -52,10 +52,13 @@ export function differingCells(row: Pick<ComparisonRow, 'cells'>, withoutStock: 
   return (row.cells ?? []).filter(cell => cell.outcome === 'DIFFERENT' && !(withoutStock && cell.field === 'STOCK'))
 }
 
-/** "120.00" → "120,00"; a text as it is; "—" when unknown. */
-export function cellText(value: string | null | undefined): string {
+// The fields whose values are numbers; a barcode, a stock code or a name made of digits is text.
+const numberFields: ReadonlySet<string> = new Set(['STOCK', 'SALE_PRICE', 'LIST_PRICE', 'VAT', 'IMAGE_COUNT', 'DESI'])
+
+/** A number field's "120.00" → "120,00"; a text field as it is written ("0077"); "—" when unknown. */
+export function cellText(field: string, value: string | null | undefined): string {
   if (value == null || value === '') return '—'
-  return /^-?\d+(\.\d+)?$/.test(value) ? Number(value).toLocaleString('tr-TR', { minimumFractionDigits: value.includes('.') ? 2 : 0, maximumFractionDigits: 2 }) : value
+  return numberFields.has(field) && /^-?\d+(\.\d+)?$/.test(value) ? Number(value).toLocaleString('tr-TR', { minimumFractionDigits: value.includes('.') ? 2 : 0, maximumFractionDigits: 2 }) : value
 }
 
 const count = (value: number) => value.toLocaleString('tr-TR')

@@ -452,6 +452,64 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_NEW_SIZES_NOT_IMPORTED" && row.Status == IssueStatus.Open));
     }
 
+    // "Mevcut Ürün Bilgilerini Güncelle" writes what the marketplace holds also when the listing itself did not change since
+    // the last pull: over a panel edit (edited), and over a card a plain pull had left as it was while it noted the listing's
+    // new payload (the card's own version never moved, so nothing but the ticked option says it is behind). Only the option the
+    // owner ticked (rewriteUnchanged) does: the publish card's Durumu Yenile and a failed model's own retry read one product with
+    // updateExistingProducts true as well, and leave a panel edit not sent yet as it is while the listing did not change.
+    [PostgreSqlTheory]
+    [InlineData(true, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(false, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true,\"rewriteUnchanged\":true}", true)]
+    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true}", false)]
+    public async Task UpdateExisting_WritesAnUnchangedListingTooWhenTheOwnerTickedIt(bool edited, string payload, bool written)
+    {
+        var seed = await SeedAsync();
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Siyah")])), "{\"full\":true}");
+        var barcode = Barcode(ColourIndex("Siyah"), 1);
+        var latest = edited ? Spec("Siyah") : Spec("Siyah") with { StockCodePrefix = "YENI" };
+        if (edited)
+            await using (var db = fixture.CreateContext())
+            {
+                var variant = await db.ProductVariants.SingleAsync(row => row.TenantId == seed.TenantId && row.Barcode == barcode);
+                (variant.Sku, variant.SkuNormalized) = ("PANEL-M", "PANEL-M");
+                (await db.Products.SingleAsync(row => row.Id == variant.ProductId)).Version++;
+                await db.SaveChangesAsync();
+                await CatalogLocalEdits.MarkLinksDirtyAsync(db, seed.TenantId, [variant.ProductId], CatalogLocalEdits.ProductField, CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+        else
+            await RunAsync(seed, new TrendyolCatalogPort(Read([latest])), "{\"full\":true,\"updateExistingProducts\":false}");
+        async Task<string> SkuAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return (await db.ProductVariants.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.Barcode == barcode)).Sku;
+        }
+        Assert.Equal(edited ? "PANEL-M" : StockCode(ColourIndex("Siyah"), 1), await SkuAsync());
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read([latest])), payload);
+
+        Assert.Equal(!written ? "PANEL-M" : edited ? StockCode(ColourIndex("Siyah"), 1) : $"YENI-{ColourIndex("Siyah") * 10 + 1:00}", await SkuAsync());
+    }
+
+    // Only a request that names the option as ticked carries it as the owner's: Durumu Yenile names none and still updates.
+    [PostgreSqlTheory]
+    [InlineData(null, false, true, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, false)]
+    public async Task AQueuedPull_NamesTheOptionTheOwnerTicked(bool? ticked, bool mappingOnly, bool updates, bool rewrites)
+    {
+        var seed = await SeedAsync();
+        await using var db = fixture.CreateContext();
+        var service = new MarketplaceSalesService(db, null!, new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
+        var queued = await service.EnqueueProductSyncAsync(seed.TenantId, seed.ConnectionId, false, false, false, mappingOnly, false, true, false, false, ticked, false, false, mappingOnly ? null : ModelCode, "pull", CancellationToken.None);
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+
+        using var payload = JsonDocument.Parse((await db.IntegrationJobs.AsNoTracking().SingleAsync(row => row.Id == queued.Value)).PayloadJson);
+        Assert.Equal((updates, rewrites), (payload.RootElement.GetProperty("updateExistingProducts").GetBoolean(), payload.RootElement.GetProperty("rewriteUnchanged").GetBoolean()));
+    }
+
     [PostgreSqlFact]
     public async Task NewOnlyImport_OpensTheNewTrendyolSize_WithoutTouchingTheOwnerEditedCard()
     {
@@ -612,6 +670,29 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
     private const string FocusedPrices = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":true,\"updateStock\":false}";
     private const string FocusedStock = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":false,\"updateStock\":true}";
 
+    // An offer whose rate alone differs from the model's takes the model's: no new price version, no history row, and the sent
+    // mark keeps what it says, a price still due included, so nothing is queued or lost.
+    [PostgreSqlFact]
+    public async Task AnOfferWhoseVatAloneChanges_KeepsItsPriceVersionAndItsMark()
+    {
+        var seed = await SeedAsync();
+        var catalog = Colours.Select(entry => Spec(entry.Colour)).ToList();
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), "{\"full\":true}");
+        await using var db = fixture.CreateContext();
+        var offers = db.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id);
+        var due = await offers.Select(row => row.Id).FirstAsync();
+        await db.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.VatRate, 0m));
+        await db.ChannelOffers.Where(row => row.Id == due).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastPriceHash, "due"));
+        var before = await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync();
+        var history = await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId);
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), FocusedPrices);
+
+        Assert.All(await offers.Select(row => row.VatRate).ToListAsync(), rate => Assert.Equal(10m, rate));
+        Assert.Equal(before, await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync());
+        Assert.Equal(history, await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId));
+    }
+
     // The same Trendyol answer through the full path and the focused path writes the same prices, stock, stock moves and
     // price history, an owner-edited card and a card found by its stock code (variant links lost) included.
     [PostgreSqlFact]
@@ -745,7 +826,8 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
 
         Assert.Equal(0, focusedRun.AttributeReads);
         // 28 Nov 2026 (no timing assertion outside the Load lane): the budget is the commands sent; the time is only reported.
-        Assert.True(focusedRun.Commands <= 30 + Colours.Length * Sizes.Length * 9, $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
+        // One more per colour card: the model's VAT rate, read once per card (CatalogOfferVatRate).
+        Assert.True(focusedRun.Commands <= 30 + Colours.Length * (Sizes.Length * 9 + 1), $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
         Assert.True(focusedRun.Commands * 3 < fullRun.Commands * 2, $"focused {focusedRun.Commands} commands, full {fullRun.Commands}");
     }
 
@@ -906,7 +988,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal((Colours.Length, 0), (job.ProgressProcessed, job.ProgressFailed));
     }
 
-    // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got a %0 offer and an OFFER_VAT_UNKNOWN
+    // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got an offer without it and an OFFER_VAT_UNKNOWN
     // warning saying the card had none, though the model held one (the card's copy is filled from the model only at the
     // save). The offer now takes the model's VAT and nothing is warned.
     [PostgreSqlFact]
@@ -1155,7 +1237,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             var retries = await check.SyncCursors.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.ResourceType == ProductImportRetryPolicy.CursorResource);
             var entry = Assert.Single(ProductImportRetryPolicy.Parse(retries.OpaqueCursor));
             Assert.Equal("MZ999HK", entry.LookupKey);
-            retryJob = await check.IntegrationJobs.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey == ProductImportRetryPolicy.JobDedupKey(seed.ConnectionId, "MZ999HK", 0));
+            retryJob = await check.IntegrationJobs.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey.StartsWith("product-import-retry:"));
             Assert.Equal(MarketplaceJobTypes.ProductSync, retryJob.JobType);
             Assert.Contains("\"productLookup\":\"MZ999HK\"", retryJob.PayloadJson, StringComparison.Ordinal);
             Assert.Contains("\"importRetry\":true", retryJob.PayloadJson, StringComparison.Ordinal);
@@ -1176,6 +1258,37 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             Assert.False(await check.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_IMPORT_FAILED" && row.Status == IssueStatus.Open));
             Assert.Equal(2, (await CardsAsync(check, seed)).Count);
         }
+    }
+
+    // L20-03: a model stored after its failure (by its retry or by a later pull) that fails again gets its tries anew, although the first
+    // try's job is still kept; one that only goes on failing does not.
+    [PostgreSqlTheory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task AModelThatRecoveredAndFailsAgain_IsRetriedAgain(bool recovered, int expectedJobs)
+    {
+        var seed = await SeedAsync();
+        async Task ImportAsync(string colour, bool failing)
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
+            if (failing) options.AddInterceptors(new ConflictOnCardTitled(colour));
+            await using var db = new AppDbContext(options.Options, fixture.TimeProvider);
+            string[] haki = colour == "Haki" ? ["Haki"] : ["Haki", colour];
+            var port = new TrendyolCatalogPort(Read([Spec("Bordo"), .. haki.Select(name => Spec(name) with { MainId = "MZ999HK" })]));
+            var processor = new MarketplaceJobProcessor(db, null!, new RefusingReferencePort(), port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true}", $"trendyol-import-regression-{Guid.NewGuid():N}", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await ImportAsync("Haki", failing: true);
+        if (recovered) await ImportAsync("Haki", failing: false);
+        // The model left the list: stored, or given up.
+        await using (var db = fixture.CreateContext())
+            await db.SyncCursors.Where(row => row.TenantId == seed.TenantId && row.ResourceType == ProductImportRetryPolicy.CursorResource).ExecuteUpdateAsync(set => set.SetProperty(row => row.OpaqueCursor, (string?)null));
+
+        await ImportAsync(recovered ? "Siyah" : "Haki", failing: true);
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(expectedJobs, await check.IntegrationJobs.CountAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey.StartsWith("product-import-retry:")));
     }
 
     // Y5 review (23-24 Nov 2026): a product's import failure is resolved by a later run that writes the product whole, as

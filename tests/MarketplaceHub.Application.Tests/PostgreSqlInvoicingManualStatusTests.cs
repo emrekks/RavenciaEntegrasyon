@@ -172,11 +172,15 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
     }
 
     // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one, and neither the
-    // refused nor the cancelled filter lists the order. The last invoice refused still lists it.
+    // refused nor the cancelled filter lists the order. The last invoice refused still lists it. A replaced record of any other
+    // state is history the same way.
     [PostgreSqlTheory]
     [InlineData(InvoiceStatus.Rejected, "REPLACED", "FATURA_REDDEDILDI")]
     [InlineData(InvoiceStatus.Rejected, "SALE", "FATURA_REDDEDILDI")]
     [InlineData(InvoiceStatus.CancelledLocal, "REPLACED", "FATURA_IPTAL")]
+    [InlineData(InvoiceStatus.UnknownResult, "REPLACED", "FATURA_BELIRSIZ")]
+    [InlineData(InvoiceStatus.Submitting, "REPLACED", "FATURA_ISLENIYOR")]
+    [InlineData(InvoiceStatus.MarketplaceFailed, "REPLACED", "FATURA_PLATFORMA_AKTARILMADI")]
     public async Task AnEndedInvoiceWithANewerOneNoLongerListsItsOrder(InvoiceStatus ended, string purpose, string filter)
     {
         var seed = NewSeed("u6-replaced", "TRENDYOL", null);
@@ -205,6 +209,47 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
                 Assert.Equal("FATURA_KONTROLDE", Assert.Single((await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(), CancellationToken.None)).Items).InvoiceStatus);
                 Assert.Empty((await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items);
             }
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // "Eski Faturayı Kullan" closes the newer record. The order's own invoice stands before it whichever package each is on:
+    // the row, the detail and the filters all follow the own one.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReplacedRecordOnAPackageDoesNotHideTheOrdersOwnInvoiceElsewhere(bool ownOnAnotherPackage)
+    {
+        var seed = NewSeed("replaced-package", "TRENDYOL", null);
+        var other = NewSeed("replaced-other", "TRENDYOL", null).Package;
+        (other.TenantId, other.ConnectionId, other.OrderId, other.StatusOccurredAt) = (seed.Tenant.Id, seed.Marketplace.Id, seed.Order.Id, seed.Package.StatusOccurredAt.AddHours(-1));
+        var own = NewInvoice(seed, InvoiceStatus.Completed);
+        own.PackageId = ownOnAnotherPackage ? other.Id : null;
+        var closed = NewInvoice(seed, InvoiceStatus.CancelledLocal);
+        (closed.SequencePurpose, closed.OrderFiscalGuarded, closed.InvoiceNumber, closed.CreatedAt) = ("REPLACED", false, null, own.CreatedAt.AddHours(1));
+        await SeedAsync(seed, db =>
+        {
+            if (ownOnAnotherPackage) db.ShipmentPackages.Add(other);
+            db.Invoices.AddRange(own, closed);
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var sales = NewSalesService(db);
+            async Task<OrderListView[]> ListedAsync(string? filter) =>
+                [.. (await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items];
+
+            Assert.Empty(await ListedAsync("FATURA_IPTAL"));
+            var row = Assert.Single(await ListedAsync(null));
+            Assert.Equal(("FATURA_KONTROLDE", own.Id), (row.InvoiceStatus, row.InvoiceId));
+            Assert.Equal("FATURA_KONTROLDE", (await sales.OrderAsync(seed.Tenant.Id, seed.Order.Id, CancellationToken.None)).Value!.InvoiceStatus);
+
+            // Without an invoice of its own the closed record is what the row shows, and the filter finds it.
+            await db.Invoices.Where(x => x.Id == own.Id).ExecuteDeleteAsync();
+            Assert.Equal("FATURA_IPTAL", Assert.Single(await ListedAsync("FATURA_IPTAL")).InvoiceStatus);
         }
         finally
         {
@@ -740,7 +785,7 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
     };
 
     // The invoice list's status filter reads a status NAME only: a number ("13" is Cancelled's value) or a comma list is
-    // unknown text, which leaves the list unfiltered as before, never a filter on a status the caller did not name.
+    // unknown text, which is refused (L01-10): neither every invoice nor a filter on a status the caller did not name.
     [PostgreSqlFact]
     public async Task InvoiceListStatusFilter_ReadsANameOnly()
     {
@@ -756,9 +801,9 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
             Assert.Equal(1, await CountAsync(null));
             Assert.Equal(1, await CountAsync(" completed "));
             Assert.Equal(0, await CountAsync("CANCELLED"));
-            Assert.Equal(1, await CountAsync("LATE"));
-            Assert.Equal(1, await CountAsync("13"));
-            Assert.Equal(1, await CountAsync("Draft, Cancelled"));
+            Assert.Equal(0, await CountAsync("MANUAL_REVIEW"));
+            foreach (var unknown in new[] { "LATE", "13", "Draft, Cancelled" })
+                await Assert.ThrowsAsync<ArgumentException>(() => CountAsync(unknown));
         }
         finally
         {

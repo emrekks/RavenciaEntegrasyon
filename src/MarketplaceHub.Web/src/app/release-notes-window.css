@@ -1,0 +1,67 @@
+/* Sürüm Notları (app/ReleaseNotesWindow.tsx): the releases at the left; at the right one line with the search and the two filters, then the
+   chosen release's notes as thin rows that open in place. On wide screens only the two lists scroll; on a phone (a full-height sheet) the
+   sheet's body scrolls. Controls 36 px, rows 36 px (44 px on a phone). A row's height is its content's: the window's button reset
+   (rr-components.css) is unlayered and wins over a height rule on the button itself. */
+@layer features {
+  .rn-wait { padding: 40px 24px; color: var(--rv-color-muted); text-align: center; }
+  .rn-dot { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--rv-color-primary); border-radius: 50%; }
+
+  .rn-release { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .rn-release-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rr-opt[aria-current] > .rn-release > .rn-release-day { color: var(--rv-color-primary-text); }
+  .rn-release-facts { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
+  .rn-release-facts em { color: var(--rv-color-primary-text); font-style: normal; font-weight: 600; }
+  .rn-mark-all { flex: none; margin: 12px 12px 0; }
+
+  .rn-tools { display: grid; gap: 8px; }
+  .rn-tools .pm-select, .rn-tools .pm-anchor { width: 100%; min-width: 0; }
+
+  /* The rows' own 6 px of side padding is the button's; the headings line up with it. */
+  .rn-day, .rn-category > h3 { padding-inline: 6px; }
+  .rn-day { display: flex; align-items: baseline; gap: 10px; }
+  .rn-day > h3 { font-size: 16px; font-weight: 600; }
+  .rn-day > span { color: var(--rv-color-muted); font-size: 13px; }
+  .rn-category > h3 { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; font-size: 14px; font-weight: 600; }
+  .rn-note { border-top: 1px solid var(--rv-color-border); }
+  .rn-note > h4 { font-size: 13.5px; font-weight: 600; }
+  .rn-note > h4 > button { display: block; width: 100%; height: auto; text-align: left; background: none; border: 0; cursor: pointer; }
+  .rn-note > h4 > button:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+  .rn-note > h4 > button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
+  .rn-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 16px; align-items: center; gap: 10px; min-height: 34px; }
+  .rn-row > .ui-icon { color: var(--rv-color-muted); transition: transform .15s; }
+  [aria-expanded="true"] > .rn-row > .ui-icon { transform: rotate(180deg); }
+  /* One line: the short text drops to a hidden second line when less than 140 px is left beside the title. */
+  .rn-row-text { display: flex; flex-wrap: wrap; column-gap: 12px; height: 20px; overflow: hidden; line-height: 20px; }
+  .rn-title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rn-row-text > em { flex: 1 1 140px; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; font-style: normal; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  /* An open row's short text gives way to the details; a title cut in the row stands whole above them. */
+  [aria-expanded="true"] .rn-row-text > em { display: none; }
+  .rn-note-text { display: grid; gap: 8px; max-width: 72ch; padding: 4px 32px 14px 100px; color: var(--rv-color-muted); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .rn-full-title { color: var(--rv-color-ink); font-weight: 600; }
+  .rn-note-text ul { display: grid; gap: 4px; margin: 0; padding: 0 0 0 18px; list-style: disc; }
+  .rn-kind { --rn-tone: var(--rv-color-muted); justify-self: start; height: 20px; padding: 0 7px; color: var(--rn-tone); background: color-mix(in srgb, var(--rn-tone) 13%, transparent); border-radius: 7px;
+    font-size: 11.5px; line-height: 20px; white-space: nowrap; }
+  .rn-kind.is-new { --rn-tone: var(--rv-color-primary-text); }
+  .rn-kind.is-better { --rn-tone: var(--rv-color-info); }
+  .rn-kind.is-fixed { --rn-tone: var(--rv-color-accent); }
+  @media (prefers-reduced-motion: reduce) { .rn-row > .ui-icon { transition: none; } }
+
+  @media (min-width: 761px) {
+    .rn-window > .rr-m-body { position: relative; flex: 1; }
+    .rn-layout { position: absolute; inset: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+    .rn-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rv-color-border); }
+    .rn-releases { display: grid; flex: 1; align-content: start; gap: 2px; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+    .rn-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .rn-tools { flex: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(148px, .6fr); padding: 12px 16px; border-bottom: 1px solid var(--rv-color-border); }
+    .rn-notes { display: grid; flex: 1; align-content: start; gap: 20px; min-height: 0; padding: 14px 10px 20px; overflow-y: auto; overscroll-behavior: contain; }
+  }
+  @media (max-width: 760px) {
+    .rn-layout, .rn-main, .rn-notes { display: grid; gap: 14px; min-width: 0; }
+    .rn-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Nothing found: no release to pick, the search takes the line. */
+    .rn-tools > input:first-child { grid-column: 1 / -1; }
+    .rn-row { min-height: 42px; }
+    .rn-row-text > em { display: none; }
+    .rn-note-text { padding: 4px 6px 14px; }
+  }
+}

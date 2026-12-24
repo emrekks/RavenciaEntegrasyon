@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class AddPushDeviceSessionPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private const string Previous = "20261222163240_DropPushApnsCredentials";
+    private const string Previous = "20261223180545_DropImportsPageTables";
     private const string Added = "20261224122758_AddPushDeviceSession";
 
     [PostgreSqlFact]

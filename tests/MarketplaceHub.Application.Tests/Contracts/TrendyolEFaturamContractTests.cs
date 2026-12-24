@@ -78,6 +78,8 @@ public sealed class TrendyolEFaturamContractTests
         // D11: a 403 HTML page is the gateway's temporary block, as on every other adapter (MarketplaceErrorRules.GatewayBlocked):
         // retried after a quarter hour, never a refusal of the account. The request did not reach E-Faturam.
         { "403 HTML gateway page", new(CannedHttp.GatewayBlocked, AdapterErrorClass.RateLimit, "EFATURAM_GATEWAY_BLOCKED", 403, TimeSpan.FromMinutes(15)) },
+        // L30-4: the same page in an older Turkish page set.
+        { "403 HTML gateway page in windows-1254", new(() => new(HttpStatusCode.Forbidden, "", configure: response => response.Content = CannedHttp.OldTurkishPage("<html>Erişim geçici olarak kapalı</html>")), AdapterErrorClass.RateLimit, "EFATURAM_GATEWAY_BLOCKED", 403, TimeSpan.FromMinutes(15)) },
         { "403 JSON problem", new(() => new CannedHttp(HttpStatusCode.Forbidden, """{"type":"about:blank","title":"Forbidden","status":403}"""), AdapterErrorClass.Authentication, "EFATURAM_OPERATION_FORBIDDEN", 403, null) },
         { "404 documented problem", new(() => CannedHttp.Fixture(HttpStatusCode.NotFound, "EFaturam/problem-earchive-not-found.json"), AdapterErrorClass.NotFound, "EFATURAM_RESOURCE_NOT_FOUND", 404, null) },
         { "400 validation", new(() => new CannedHttp(HttpStatusCode.BadRequest, """{"type":"about:blank","title":"Bad Request","status":400}"""), AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", 400, null) },
@@ -99,6 +101,20 @@ public sealed class TrendyolEFaturamContractTests
         answer.AssertMatches(name, result.Error);
         if (name.StartsWith("404", StringComparison.Ordinal))
             Assert.Equal("problem:/etransformation/gateway/earchive-not-found", result.Error!.RemoteRequestId);
+    }
+
+    // L06-7: "try again at this time" is a wait as "try again in so many seconds" is.
+    [Fact]
+    public async Task ARetryAfterGivenAsATimeIsWaitedFor()
+    {
+        var http = new CannedHttp(HttpStatusCode.TooManyRequests, "", configure: response =>
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(DateTimeOffset.UtcNow.AddMinutes(10)));
+        var options = Options.Create(new TrendyolEFaturamOptions());
+        var client = new TrendyolEFaturamHttpClient(http, null!, new ConfigurationBuilder().Build(), options, new SafeRemoteDocumentDownloader(http, options), TimeProvider.System, NullLogger<TrendyolEFaturamHttpClient>.Instance, new TrendyolEFaturamTokenCache(TimeProvider.System), new TrendyolEFaturamTaxpayerCache(TimeProvider.System));
+
+        var result = await client.SendAuthorized(Account(), "fake-token", HttpMethod.Get, $"api/invoice/documents/earchive/status/{Uuid}", null, CancellationToken.None);
+
+        Assert.InRange(result.Error!.RetryAfter ?? TimeSpan.Zero, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(10));
     }
 
     private static TrendyolEFaturamRequestContext Account() => new(

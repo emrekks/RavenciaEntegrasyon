@@ -25,7 +25,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
 import { productSaveToastKey, PLACEHOLDER_KEPT_MESSAGE, publishPlatformName } from './editor-helpers'
 import { readSubmitIntent } from './submit-intent'
-import { requiredFieldsOutcome } from './validate-editor'
+import { EMPTY_VAT_HINT, deliveryDaysIssue, requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
@@ -109,9 +109,11 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       showFeedback('Model Kodu Kullanılıyor', modelCodeHolder.message, 'error')
       return
     }
-    // KDV Oranı is required on every card (the server refuses a card without one): stop here, on the first step where
-    // the field is, with its message under it. A draft may be saved without it (vatRateIssue: validate-editor.ts).
-    if (vatRateIssue && !saveDraft) {
+    // KDV Oranı is required on every card: a new one, a draft going on sale and Yayınla stop here, on the step where the
+    // field is, with its message under it. A draft, and a card already out of draft that only saves or updates its stores,
+    // go on without it and say so (owner, 24 Dec 2026).
+    const savesWithoutVat = saveDraft || (Boolean(editProductId) && !editingDraft && !form.vatRate.trim() && (saveAndStay || Boolean(platformUpdate)))
+    if (vatRateIssue && !savesWithoutVat) {
       setFieldErrors(current => ({ ...current, vatRate: vatRateIssue }))
       if (!publishOnly) setWizardStep(1)
       setError(new Error(vatRateIssue)); setNotice(vatRateIssue)
@@ -165,13 +167,15 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       let rows: VariantDraft[]
       if (saveDraft) {
         try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = reason instanceof Error ? reason.message : '' }
+        // Empty delivery days are saved as 1, so they are not among what is still missing.
+        if (!form.deliveryDays.trim()) draftMissing = draftMissing.replace(deliveryDaysIssue, '').trim()
         if (vatRateIssue) draftMissing = `${vatRateIssue} ${draftMissing}`.trim()
         rows = rowsForSubmit(false)
         const blocking = draftBlockingIssues(rows)
         if (blocking.length) throw new Error(blocking.join(' '))
       } else {
         rows = rowsForSubmit(requireCompleteCatalog)
-        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes)
+        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes, platformUpdate)
       }
       submittedRows = rows
       // Do not overwrite existing assignments while a newly selected category's requirements are still loading (or
@@ -203,6 +207,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       }
       productCreated = product; const completed: string[] = []; const warnings: string[] = []; const hints: string[] = [] // hints: a save that did what was asked, the toast is a warning
       if (emptyAttributesHint) hints.push(emptyAttributesHint)
+      if (vatRateIssue && !saveDraft) hints.push(EMPTY_VAT_HINT)
       if (placeholderIds.some(id => product.variants.some(variant => variant.id === id))) warnings.push(PLACEHOLDER_KEPT_MESSAGE)
       const publications: MarketplacePublishOutcome[] = []
       const publicationErrors: Array<{ platformName: string; message: string }> = []
@@ -273,7 +278,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
-      warnings.push(...offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly))
+      const priceWarnings = offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly)
       const unwrittenPriceIds = [...connectionsKeepingTypedPrice(offerFailures), ...(typedOnly.size ? [] : unsentTypedIds)]
       channelPricingKeptOnReseed.current = editProductId ? keptChannelPricingDrafts(channelPricing, unwrittenPriceIds) : null
       // A variant price written is the offer's now; kept, a later Kaydet would write it over a price saved meanwhile.
@@ -289,6 +294,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const linkRowsBySku = new Map(withLatestVariantLinks(withLatestVariantLinks(rows, productToEdit.data?.variants), product.variants).map(row => [skuKey(row.sku), row]))
       await sendToMarketplaces({ publicationConnectionIds, connectionPlatformName, platformUpdate, showFeedback, updates, connections, product, productToEdit, linkRowsBySku, followedJobs, form, client, publications, publicationErrors })
       const draftMissingItems = draftMissingSummary(draftMissing)
+      const keptDraftBy = missingRequired.filter(field => field !== 'deliveryDays').map(field => requiredEditorFieldLabels[field])
       const result: ProductSaveFeedback = saveDraft
         ? {
             title: warnings.length ? 'Taslak Kısmen Kaydedildi' : 'Taslak Kaydedildi',
@@ -296,8 +302,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             persistent: autoDraft || draftMissingItems.count > 0 || warnings.length > 0 || hints.length > 0,
             lines: [
               'Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.',
-              ...(autoDraft ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${missingRequired.map(field => requiredEditorFieldLabels[field]).join(', ')}.`] : []),
-              ...warnings, ...hints,
+              ...(autoDraft && keptDraftBy.length ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${keptDraftBy.join(', ')}.`] : []),
+              ...warnings, ...hints, ...(form.deliveryDays.trim() ? [] : [`Teslimat Süresi boştu; 1 gün olarak kaydedildi.${autoDraft && !keptDraftBy.length ? ' Ürün bu yüzden taslak kaldı; süre doğruysa satışa açabilirsiniz.' : ''}`]),
               ...(draftMissingItems.count ? [`Satışa açmadan önce tamamlanacak ${draftMissingItems.count} eksik: ${draftMissingItems.lines.join(' ')}`] : [])
             ]
           }
@@ -306,7 +312,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             productChanged: productChangedAtSubmit,
             savedParts: completed,
             versionRetried: productVersionRetryUsed,
-            saveWarnings: warnings, saveHints: hints,
+            saveWarnings: warnings, priceWarnings, saveHints: hints,
             publishRequested: !saveAndStay && !createOnly,
             publications,
             publicationErrors,

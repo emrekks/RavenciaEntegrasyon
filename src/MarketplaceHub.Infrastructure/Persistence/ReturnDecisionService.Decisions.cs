@@ -230,6 +230,9 @@ internal sealed partial class ReturnDecisionService
                 var inventoryItem = variantId is null ? null : await db.InventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
                 if (inventoryItem is null) return Stop(ServiceResult<ReturnDetailView>.Fail("INVENTORY_MAPPING_REQUIRED", "Seçilen ürünlerden biri yerel varyant ve stok kaydıyla eşleşmiyor; stoğa eklenemez.", 422));
                 if (stockPlan[approvedLine.Id] is { } wantedUnits && wantedUnits > approvedLine.Quantity) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet iade satırı adedini aşamaz."));
+                // Whole pieces only, as the detail's own stock decision asks; a line's whole quantity is taken as it is.
+                if (stockPlan[approvedLine.Id] is { } pieces && pieces != decimal.Truncate(pieces) && pieces != approvedLine.Quantity)
+                    return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet tam sayı olmalıdır."));
                 stockTargets.Add((approvedLine, inventoryItem));
             }
         }
@@ -512,14 +515,16 @@ internal sealed partial class ReturnDecisionService
             && (x.Status == "PENDING" || x.Status == "RETRY_SCHEDULED" || x.Status == "MANUAL_REVIEW"
                 || x.Status == "SUBMITTED" && db.ExternalEffectRecords.Any(effect => effect.TenantId == x.TenantId && effect.IdempotencyKey == x.IdempotencyKey && (sentDecisionHoldsClaim || effect.CompletedAt == null))));
 
-    // Scan row L47-2: the decision last sent for a line that still waits, when its outcome was closed as unresolved. It no
+    // Scan row L47-2: the decision last sent for a line that still waits, when its outcome was closed as unresolved or it only
+    // looked not applied two minutes after it went (the approval may still show, ReturnPendingStockPolicy.NotAppliedCode). It no
     // longer holds the claim (Onayla/Reddet are open), so the return itself says it: the marketplace may have taken it. A
     // decision that clearly failed was never taken and does not cover it; a later one for the same line does.
     internal static async Task<ReturnUnresolvedDecisionView?> UnresolvedDecisionAsync(AppDbContext db, ReturnClaim claim, IReadOnlyCollection<Guid> waitingLineIds, CancellationToken cancellationToken)
     {
         if (claim.Status is not (ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Requested)) return null;
         var sent = await db.ReturnDecisions.AsNoTracking()
-            .Where(x => x.TenantId == claim.TenantId && x.ClaimId == claim.Id && (x.Status != "FAILED" || x.ErrorCode == ReturnBulkActionPolicy.UnresolvedCode))
+            .Where(x => x.TenantId == claim.TenantId && x.ClaimId == claim.Id
+                && (x.Status != "FAILED" || x.ErrorCode == ReturnPendingStockPolicy.UnresolvedCode || x.ErrorCode == ReturnPendingStockPolicy.NotAppliedCode))
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Select(x => new { x.Action, x.Status, x.ReturnLineIds, x.CreatedAt })
             .ToListAsync(cancellationToken);

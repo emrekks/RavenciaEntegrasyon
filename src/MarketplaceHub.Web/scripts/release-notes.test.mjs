@@ -3,30 +3,30 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { characterCount, collectReleaseNotes, keptReleaseNotes, readReleaseNoteFiles, readReleaseNotes, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
+import { characterCount, collectReleaseHistory, keptReleaseNotes, newestReleaseNoteIds, parseReleaseNote, readReleaseNoteFiles, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
 
 const file = (name, text = 'Bir satır') => ({ name, text })
 
 describe('release notes', () => {
   it('collects every file as an entry with its id, date and lines, newest first', () => {
-    const notes = collectReleaseNotes([
+    const notes = collectReleaseHistory([
       file('2026-12-17-eski.md', 'Eski satır\n'),
       file('2026-12-18-b-konu.md', '- Birinci satır\r\n\r\n- İkinci satır\n'),
       file('2026-12-18-a-konu.md'),
       file('README.md', 'Kurallar'),
     ])
-    expect(notes).toEqual([
+    expect(notes.map(({ id, date, lines }) => ({ id, date, lines }))).toEqual([
       { id: '2026-12-18-b-konu', date: '2026-12-18', lines: ['Birinci satır', 'İkinci satır'] },
       { id: '2026-12-18-a-konu', date: '2026-12-18', lines: ['Bir satır'] },
       { id: '2026-12-17-eski', date: '2026-12-17', lines: ['Eski satır'] },
     ])
   })
 
-  it('keeps only the newest entries', () => {
+  it('puts only the newest ids into the bundle', () => {
     const files = Array.from({ length: keptReleaseNotes + 5 }, (_, index) => file(`2026-12-${String(1 + (index % 28)).padStart(2, '0')}-n${index}.md`))
-    const notes = collectReleaseNotes(files)
-    expect(notes).toHaveLength(keptReleaseNotes)
-    expect(notes[0].date).toBe('2026-12-28')
+    const ids = newestReleaseNoteIds(files)
+    expect(ids).toHaveLength(keptReleaseNotes)
+    expect(ids[0]).toMatch(/^2026-12-28/)
   })
 
   // The line that turned nine Validate jobs red on 19 Dec 2026 (run 50488173169): 91 characters.
@@ -55,8 +55,7 @@ describe('release notes', () => {
 
   it('never stops the build: a broken file is read as far as it can be, a misnamed or empty one is left out', () => {
     const broken = [file('notlar.md'), file('2026-12-18-bos.md', '\n'), file('2026-12-19-guncelle-penceresi-sade.md', tooLong), file('2026-12-18-dort.md', 'a\nb\nc\nd')]
-    expect(() => collectReleaseNotes(broken)).not.toThrow()
-    expect(collectReleaseNotes(broken)).toEqual([
+    expect(collectReleaseHistory(broken).map(({ id, date, lines }) => ({ id, date, lines }))).toEqual([
       { id: '2026-12-19-guncelle-penceresi-sade', date: '2026-12-19', lines: [tooLong] },
       { id: '2026-12-18-dort', date: '2026-12-18', lines: ['a', 'b', 'c', 'd'] },
     ])
@@ -76,28 +75,85 @@ describe('release notes', () => {
     }
   })
 
-  it('reads a folder, defines the known ids and emits release-notes.json', () => {
+  it('reads a folder, defines the known ids and emits release-notes-all.json alone', () => {
     const folder = mkdtempSync(join(tmpdir(), 'release-notes-'))
     try {
       writeFileSync(join(folder, '2026-12-18-yeni.md'), 'Yeni satır\n')
       writeFileSync(join(folder, '2026-12-01-eski.md'), 'Eski satır\n')
       writeFileSync(join(folder, 'not-a-note.txt'), 'ignored')
-      expect(readReleaseNotes(folder).map(note => note.id)).toEqual(['2026-12-18-yeni', '2026-12-01-eski'])
       const plugin = releaseNotesPlugin(folder)
       const config = plugin.config()
       expect(JSON.parse(config.define.__RV_RELEASE_NOTE_IDS__)).toEqual(['2026-12-18-yeni', '2026-12-01-eski'])
       const emitted = []
       plugin.generateBundle.call({ emitFile: asset => emitted.push(asset) })
       expect(emitted).toHaveLength(1)
-      expect(emitted[0].fileName).toBe('release-notes.json')
-      expect(JSON.parse(emitted[0].source)[0]).toEqual({ id: '2026-12-18-yeni', date: '2026-12-18', lines: ['Yeni satır'] })
+      expect(emitted[0].fileName).toBe('release-notes-all.json')
+      expect(JSON.parse(emitted[0].source)[1]).toMatchObject({ id: '2026-12-01-eski', category: 'Genel', title: 'Eski satır' })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
   })
 
   it('reads the shipped notes (their rules are check:release-note\'s)', () => {
-    expect(readReleaseNotes().length).toBeGreaterThan(0)
-    expect(readReleaseNoteFiles().length).toBeGreaterThan(readReleaseNotes().length - 1)
+    expect(collectReleaseHistory(readReleaseNoteFiles()).length).toBeGreaterThan(0)
+  })
+
+  const detailed = `Kategori: Faturalar
+Tür: Düzeltme
+Başlık: Yurt Dışı Adresli Siparişte Fatura
+
+Özet bir
+Özet iki
+
+Ayrıntı:
+Birinci paragrafın ilk satırı
+ve devamı.
+
+İkinci paragraf.
+- Madde bir
+- Madde iki
+  devamı
+`
+
+  it('reads the header, the short lines and the details of a detailed note', () => {
+    const parsed = { category: 'Faturalar', kind: 'Düzeltme', title: 'Yurt Dışı Adresli Siparişte Fatura', lines: ['Özet bir', 'Özet iki'],
+      details: ['Birinci paragrafın ilk satırı ve devamı.', 'İkinci paragraf.', '- Madde bir', '- Madde iki devamı'] }
+    expect(parseReleaseNote(detailed)).toEqual(parsed)
+    expect(parseReleaseNote(`\uFEFF${detailed.replaceAll('\n', '\r\n')}`)).toEqual(parsed)
+    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed }])
+  })
+
+  it('falls back for a short note and for a header that is wrong, and keeps "Sorunlar: …" a short line', () => {
+    const fallback = { category: 'Genel', kind: 'İyileştirme', title: 'Sorunlar: kısa', lines: ['Sorunlar: kısa', 'İki'], details: ['Sorunlar: kısa', 'İki'] }
+    expect(collectReleaseHistory([file('2026-12-18-a.md', 'Sorunlar: kısa\nİki\n')])[0]).toMatchObject(fallback)
+    expect(collectReleaseHistory([file('2026-12-18-a.md', 'Kategori: Yok Böyle\nTür:\nBaşlık:\n\nSorunlar: kısa\nİki\n')])[0]).toMatchObject(fallback)
+  })
+
+  it('takes a text written beside "Ayrıntı:" as the first paragraph, whatever the date', () => {
+    const parsed = parseReleaseNote('Kısa satır\n\nAyrıntı: Uzun anlatım\nsürüyor.\n- Madde\n')
+    expect(parsed).toMatchObject({ lines: ['Kısa satır'], details: ['Uzun anlatım sürüyor.', '- Madde'] })
+  })
+
+  it('keeps every note in the history, past the bundle\'s limit', () => {
+    const files = Array.from({ length: keptReleaseNotes + 5 }, (_, index) => file(`2026-12-18-n${index}.md`))
+    expect(collectReleaseHistory(files)).toHaveLength(keptReleaseNotes + 5)
+  })
+
+  it('asks the header and the details of notes from 26 December on, not of earlier ones', () => {
+    expect(releaseNoteProblems([file('2026-12-25-a.md')])).toEqual([])
+    const missing = releaseNoteProblems([file('2026-12-26-a.md')]).join('\n')
+    for (const part of [/Kategori must be/, /Tür must be/, /Başlık is missing/, /at least one paragraph/]) expect(missing).toMatch(part)
+    expect(releaseNoteProblems([file('2026-12-26-a.md', detailed)])).toEqual([])
+    expect(releaseNoteProblems([file('2027-01-02-a.md', detailed.replace(/Ayrıntı:[^]*/, 'Ayrıntı:\n- Yalnız madde\n'))]).join()).toMatch(/at least one paragraph/)
+  })
+
+  it('checks a written header, the title and the details whatever the date', () => {
+    const problems = (from, to) => releaseNoteProblems([file('2026-12-20-a.md', detailed.replace(from, to))]).join('\n')
+    expect(problems('Faturalar', 'Fatura')).toMatch(/Kategori must be one of.*found "Fatura"/)
+    expect(problems('Düzeltme', 'Hata')).toMatch(/Tür must be one of.*found "Hata"/)
+    expect(problems(/Başlık: .*/, `Başlık: ${'A'.repeat(71)}`)).toMatch(/71 characters, at most 70/)
+    expect(problems(/Başlık: .*/, 'Başlık: Yurt dışı Fatura')).toMatch(/Title Case \("dışı"\)/)
+    expect(problems(/Başlık: .*/, 'Başlık: Stok ve Fiyat iPhone’a da Geliyor')).toBe('')
+    expect(problems('İkinci paragraf.', 'İkinci · paragraf.')).toMatch(/middle dot/)
   })
 })

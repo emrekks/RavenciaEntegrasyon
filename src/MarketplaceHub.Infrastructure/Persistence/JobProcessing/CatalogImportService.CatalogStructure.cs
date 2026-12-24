@@ -408,7 +408,7 @@ internal sealed partial class CatalogImportService
         candidates.FirstOrDefault(key => !taken.Contains(key)) ?? NormalizeCatalogKey($"{Guid.CreateVersion7():N} {name}", 160);
 
     // "Bluz (Hepsiburada)"; when that name is taken, add the parent category, then the id.
-    private static string SeparateCategoryName(IReadOnlyList<Category> roots, string leaf, string platformLabel, ReferenceItem remoteCategory)
+    internal static string SeparateCategoryName(IReadOnlyList<Category> roots, string leaf, string platformLabel, ReferenceItem remoteCategory)
     {
         bool Taken(string name) => roots.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
         var name = $"{leaf} ({platformLabel})";
@@ -416,10 +416,10 @@ internal sealed partial class CatalogImportService
         var segments = (remoteCategory.Path ?? "").Split(['>', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (segments.Length > 1)
         {
-            name = $"{leaf} ({platformLabel} · {segments[^2]})";
+            name = $"{leaf} ({platformLabel}, {segments[^2]})";
             if (!Taken(name)) return name;
         }
-        return $"{leaf} ({platformLabel} · {remoteCategory.ExternalId})";
+        return $"{leaf} ({platformLabel}, {remoteCategory.ExternalId})";
     }
 
     private sealed record KnownAttributeSet(string Source, IReadOnlyDictionary<string, string> NamesByKey);

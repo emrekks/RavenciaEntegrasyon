@@ -61,17 +61,12 @@ public static class InvoiceAmounts
         }
 
         var lines = new List<InvoicePackageLineCalculation>(sourceLines.Count);
-        var allocatedGrossDiscount = 0m;
-        // The discount's remainder goes to the last line that has a price: a 0 TL gift line takes none.
-        var remainderIndex = Array.FindLastIndex(grossLines, gross => gross > 0);
+        var discounts = DiscountShares(grossLines, discountGross, grossTotal);
         for (var index = 0; index < sourceLines.Count; index++)
         {
             var source = sourceLines[index];
             var lineGross = grossLines[index];
-            var lineGrossDiscount = index == remainderIndex
-                ? MoneyRounding.Round(discountGross - allocatedGrossDiscount)
-                : grossTotal == 0 ? 0 : MoneyRounding.Round(discountGross * lineGross / grossTotal);
-            allocatedGrossDiscount += lineGrossDiscount;
+            var lineGrossDiscount = discounts[index];
             if (lineGrossDiscount < 0 || lineGrossDiscount > lineGross)
             {
                 error = "Paket indirimi ürün kalemlerine güvenli biçimde dağıtılamadı.";
@@ -129,6 +124,27 @@ public static class InvoiceAmounts
             lines.Sum(line => line.VatAmount),
             payableTotal);
         return true;
+    }
+
+    // The package discount shared out by the lines' amounts; its remainder goes to the last line that has a price (a 0 TL gift
+    // line takes none). Rounded shares can add up past a small discount or short of it (0.03 TL over six equal lines): what the
+    // last line cannot take without going below 0 or above its own amount is evened out on the lines before it, the sum unchanged.
+    private static decimal[] DiscountShares(decimal[] grossLines, decimal discount, decimal grossTotal)
+    {
+        var shares = new decimal[grossLines.Length];
+        var last = Array.FindLastIndex(grossLines, gross => gross > 0);
+        if (last < 0) return shares;
+        for (var index = 0; index < shares.Length; index++)
+            if (index != last && grossTotal != 0) shares[index] = MoneyRounding.Round(discount * grossLines[index] / grossTotal);
+        var remainder = MoneyRounding.Round(discount - shares.Sum());
+        for (var index = last; index >= 0; index--)
+        {
+            var share = Math.Clamp(shares[index] + remainder, 0m, grossLines[index]);
+            remainder -= share - shares[index];
+            shares[index] = share;
+            if (remainder == 0) break;
+        }
+        return shares;
     }
 
     /// <summary>

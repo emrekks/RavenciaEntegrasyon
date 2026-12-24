@@ -2,7 +2,7 @@
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 368 sha 0A35653803B51AA8
+statements 371 sha 82473F2B5A003D42
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -215,7 +215,7 @@ statements 174 sha 9DCAC6F145CEFB58
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 277 sha CF60A605B02D70B5
+statements 278 sha DD24E1C6C33E1969
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -251,7 +251,7 @@ statements 277 sha CF60A605B02D70B5
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 276 sha 724928FD80407847
+statements 277 sha B7FF6D8F57FE19A1
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 783644CAEC187258
@@ -307,7 +307,7 @@ statements 118 sha C8AD1D933DDCFFAD
 "catalog"."product_models" rows 9 sha BE2194FA22FF6DB1
 "catalog"."product_variants" rows 11 sha 0A715A941BC24B7D
 "catalog"."products" rows 9 sha 8ECBD27E19635903
-"integration"."job_read_summaries" rows 9 sha BE062063D73474EF
+"integration"."job_read_summaries" rows 9 sha 2433596F47EFF7F0
 "integration"."jobs" rows 9 sha 565CBE31A42D3386
 "integration"."outbox_events" rows 16 sha 5037BCEA7CBF4B99
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
@@ -344,7 +344,7 @@ statements 173 sha 6C82FF336F647AFA
 "catalog"."product_models" rows 9 sha BE2194FA22FF6DB1
 "catalog"."product_variants" rows 11 sha 0A715A941BC24B7D
 "catalog"."products" rows 9 sha 8ECBD27E19635903
-"integration"."job_read_summaries" rows 10 sha 16EF6654667392CC
+"integration"."job_read_summaries" rows 10 sha 5A017E1740BE9A22
 "integration"."jobs" rows 10 sha BFCFB40A3A8BCE5A
 "integration"."outbox_events" rows 16 sha 5037BCEA7CBF4B99
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
@@ -381,7 +381,7 @@ statements 12 sha CB2C6E7E4759995D
 "catalog"."product_models" rows 9 sha BE2194FA22FF6DB1
 "catalog"."product_variants" rows 11 sha 0A715A941BC24B7D
 "catalog"."products" rows 9 sha 8ECBD27E19635903
-"integration"."job_read_summaries" rows 11 sha 314F26718E2184AC
+"integration"."job_read_summaries" rows 11 sha 2C00A5EA7C4D46AB
 "integration"."jobs" rows 11 sha D05C578EF18566FE
 "integration"."outbox_events" rows 16 sha 5037BCEA7CBF4B99
 "integration"."platform_connections" rows 1 sha AAE166F314F54DEF

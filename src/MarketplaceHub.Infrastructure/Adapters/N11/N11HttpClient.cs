@@ -109,7 +109,7 @@ public sealed partial class N11HttpClient(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(settings.Timeout > TimeSpan.Zero && settings.Timeout < TimeSpan.FromMinutes(2) ? settings.Timeout : TimeSpan.FromSeconds(30));
             using var response = await clients.CreateBoundedClient("N11").SendAsync(request, timeout.Token);
-            return SoapResultStatus(await response.Content.ReadAsStringAsync(timeout.Token));
+            return SoapResultStatus(await response.Content.ReadBoundedStringAsync(timeout.Token));
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {

@@ -85,6 +85,11 @@ public static class ReturnLineStatusPolicy
     public static bool IsActionable(string? rawStatus) =>
         string.IsNullOrWhiteSpace(rawStatus) || MarketplaceReturnStatus.Canonicalize(rawStatus) == ReturnClaimStatus.ActionRequired;
 
+    // Trendyol looks at the return itself before it lets the decision through (InAnalysis, WaitingFraudCheck). The line still
+    // counts as waiting for the seller, but the status says nothing of a decision already sent.
+    public static bool IsUnderMarketplaceReview(string? rawStatus) =>
+        string.Concat((rawStatus ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant() is "INANALYSIS" or "WAITINGFRAUDCHECK";
+
     // The status word of a claim whose marketplace gives only its items' (Trendyol): the first item's that is not cancelled,
     // so one cancelled product does not cancel the others; cancelled only when every item is. No item: empty (unknown).
     public static string ClaimWord(IEnumerable<string> itemWords)
@@ -516,18 +521,22 @@ public enum ReturnPendingStockVerdict { Wait, Apply, Drop }
 
 // What a decision's pending "Stoğa Ekle" does once the marketplace has spoken. Stock comes back exactly when the line
 // is approved (ReturnDecisionLinePolicy.StockDispositionAllowed), whether the approval came from the panel's own call
-// or from the marketplace approving the claim itself; a rejected or cancelled line, or a decision that clearly did not
-// reach the marketplace, drops the choice. Anything else waits for the next read of the claim.
+// or from the marketplace approving the claim itself; a rejected or cancelled line, or a decision the marketplace refused,
+// drops the choice. Anything else waits for the next read of the claim, also a decision that only looked not applied two
+// minutes after it was sent (NotAppliedCode): the approval may still show.
 public static class ReturnPendingStockPolicy
 {
     public const string Pending = "PENDING";
     public const string Applied = "APPLIED";
     public const string Dropped = "DROPPED";
 
+    public const string NotAppliedCode = "EXTERNAL_EFFECT_NOT_APPLIED";
+    public const string UnresolvedCode = "EXTERNAL_EFFECT_UNRESOLVED";
+
     // The decision codes that still let a later claim read confirm the approval (ReconciledReturnDecision).
     public static bool DecisionStillOpen(string decisionStatus, string? errorCode) =>
         decisionStatus is "PENDING" or "SUBMITTED" or "SUCCEEDED" or "MANUAL_REVIEW"
-        || decisionStatus == "FAILED" && errorCode == "EXTERNAL_EFFECT_UNRESOLVED";
+        || decisionStatus == "FAILED" && errorCode is UnresolvedCode or NotAppliedCode;
 
     public static ReturnPendingStockVerdict Settle(string decisionStatus, string? decisionErrorCode, ReturnClaimStatus claimStatus, string? lineRawStatus)
     {

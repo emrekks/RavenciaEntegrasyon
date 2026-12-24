@@ -26,6 +26,9 @@ internal static class PublicationLeftOutHistory
     // A send that finished this long before the read is in what the read showed.
     internal static readonly TimeSpan SendSettle = TimeSpan.FromDays(1);
 
+    // The blocks JobRetentionService.PreSendBlockCodes also names, without those of a newer send: they can stop a job half sent.
+    private static readonly string[] NeverSentCodes = ["CONNECTION_REQUIRED", "CONNECTION_OUT_OF_SCOPE", "CONNECTION_INACTIVE", "CONNECTION_NOT_FOUND", "EXTERNAL_WRITES_DISABLED"];
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     // The left-out values Trendyol may hold; empty when the send deletes nothing.
@@ -52,6 +55,10 @@ internal static class PublicationLeftOutHistory
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && ((x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey.StartsWith(createPrefix))
                     || (x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey.StartsWith(updatePrefix))))
+            // A send that never left the panel carried nothing there: cancelled before its first run, or stopped on that one run
+            // because the connection or its write switch was off. After a second run nothing proves the first did not go out.
+            .Where(x => !(x.Status == JobStatus.Cancelled && x.AttemptCount == 0)
+                && !(x.Status == JobStatus.Blocked && x.AttemptCount <= 1 && x.LastErrorCode != null && NeverSentCodes.Contains(x.LastErrorCode)))
             .Select(x => new { x.JobType, x.Status, x.PayloadJson, x.CompletedAt })
             .ToListAsync(cancellationToken);
         if (CardAttributeReads.IsFresh(profile?.RemoteAttributesReadAt, now) && CardAttributeReads.Parse(profile!.RemoteAttributesJson) is { } read)
@@ -66,7 +73,7 @@ internal static class PublicationLeftOutHistory
         var listDelivered = false;
         foreach (var job in jobs)
         {
-            // Every send that names the card counts for what it carried, whatever became of it; only a succeeded one proves
+            // Every send that left the panel counts for what it carried, whatever became of it; only a succeeded one proves
             // that Trendyol took a list from the panel.
             if (AttributeLists(job.JobType, job.PayloadJson, productId) is not { } lists) continue;
             foreach (var id in lists.SelectMany(FieldIds)) sent.Add(id);

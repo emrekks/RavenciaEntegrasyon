@@ -98,6 +98,7 @@ internal static class TenantFilterShadowKnownPaths
         ["MarketplaceComparisonRun@MarketplaceComparisonRetention.ApplyAsync"] = (AllTenants, "The retention pass removes finished comparison runs and their rows of every tenant, by run id."),
         ["MarketplaceComparisonSamePage@MarketplaceComparisonRetention.ApplyAsync"] = (AllTenants, "The retention pass removes finished comparison runs and their rows of every tenant, by run id."),
         ["MarketplaceVariantLink@ShopifyListingLinkBackfill.EnsureAsync"] = (AllTenants, "A worker backfill over every tenant's live Shopify listings; the link check inside it is correlated to the listing's own tenant."),
+        ["OperationalIssue@ExternalEffectIssues.CloseSettledAsync"] = (AllTenants, "The effect sweep closes the problem records of every tenant whose reason is gone."),
         ["OperationalIssue@InstantNotificationService.ResolveQuietCallsRejectedAsync"] = (AllTenants, "A maintenance pass over every tenant's quiet webhook issues."),
         ["OperationalIssue@OperationalIssueAlerts.RaiseAsync"] = (IdBound, "Issues, connections and notices of the issues in hand, by their ids."),
         ["OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync"] = (AllTenants, "Retention resolves and deletes issues of every tenant."),

@@ -1,5 +1,6 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { Suspense, lazy, useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -27,8 +28,8 @@ import type { BulkScope } from './bulk-actions'
 
 export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean; settledJobIds?: string[] }
 
-const BulkPublishPlatformCard = lazy(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
-const PublishGapsTab = lazy(() => import('./publish-gaps/PublishGapsTab'))
+const BulkPublishPlatformCard = lazyPage(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
+const PublishGapsTab = lazyPage(() => import('./publish-gaps/PublishGapsTab'))
 
 const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 
@@ -76,7 +77,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
     return productIds.map(id => byId.get(id) ?? null)
   }, [productIds, products])
   const modelTips = useMemo(() => new Map(connections.map(connection => [connection.id, selectedRecords?.length ? bulkPublishModelTooltip(summarizeBulkPublishModels(selectedRecords, connection)) : null])), [connections, selectedRecords])
-  // Records with no KDV Oranı on the card and no offer to take one from: the server refuses them, so the popup says so.
+  // Records with no KDV Oranı on the model: the server refuses them, so the popup says so.
   const missingVat = useMemo(() => bulkPublishMissingVat(selectedRecords), [selectedRecords])
   const knownRecords = useMemo(() => (selectedRecords ?? []).filter((record): record is Product => record !== null), [selectedRecords])
   // The editor's publish checks on every selected record; the cards stay masked until all are checked.
@@ -198,7 +199,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
           {error && <div className="publish-platform-warning" role="alert"><UiIcon name="alert" /><div><strong>Yayın İşleri Oluşturulamadı</strong><p>{error}</p></div></div>}
           {missingVat > 0 && !result && <div className="bulk-publish-vat" role="note">
             <UiIcon name="alert" />
-            <small>{missingVat.toLocaleString('tr-TR')} renk kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.</small>
+            <small>{missingVat.toLocaleString('tr-TR')} kaydın ürün modelinde KDV oranı yok; gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.</small>
           </div>}
         </div></div></section></div></div>
         <footer className="bulk-publish-foot">

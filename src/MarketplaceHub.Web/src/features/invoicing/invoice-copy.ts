@@ -18,6 +18,19 @@ export function invoiceAwaitsProviderAnswer(status: string | null | undefined, e
 // "Fatura Durumu Güncelle" sets the status by hand, and "Fatura Bekliyor" reopens a package whose invoice was cancelled.
 export const handSetInvoiceStatusPlatforms: ReadonlySet<string> = new Set(['N11', 'PAZARAMA', 'PTTAVM'])
 
+// A manual document whose earlier delivery is uncertain: these three cannot say for certain what they hold, so the panel sends
+// the same link again there (ManualOrderInvoiceDelivery); the others are only read.
+export function manualDeliveryResendsLink(platformCode: string | null | undefined) {
+  return handSetInvoiceStatusPlatforms.has(platformCode?.trim().toUpperCase() ?? '')
+}
+
+// A cancelled order's link is never sent again. orderCancelled: as far as the screen knows; the note names the rule itself.
+export function uncertainManualDeliveryNote(platformCode: string | null | undefined, orderCancelled = false) {
+  return manualDeliveryResendsLink(platformCode) && !orderCancelled
+    ? 'Önceki iletimin sonucu belirsiz. Bu pazaryeri faturayı aldığını göstermezse aynı fatura linki yeniden gönderilecek (iptal edilmiş siparişte gönderilmez); yeni fatura kesilmez.'
+    : 'Önceki iletimin sonucu belirsiz. Yalnızca pazaryeri durumu okunacak; belge yeniden gönderilmeyecek.'
+}
+
 // "Platformdan Bilgileri Güncelle" reads the order's invoice from the marketplace. Pazarama has no service that reads an
 // invoice link back, so the button stays visible but disabled there, with the reason.
 export function platformInvoiceCheckUnavailableReason(platformCode: string | null | undefined) {

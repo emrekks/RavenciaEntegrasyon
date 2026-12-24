@@ -178,7 +178,14 @@ public sealed record ProductTransferImportPreview(
     // prices change, the largest change as a share of the old price, and whether apply needs ConfirmLargePriceChange.
     bool PriceGuardTripped = false,
     int PriceGuardChanges = 0,
-    double PriceGuardLargestShare = 0);
+    double PriceGuardLargestShare = 0,
+    // L43-5: the rows left out because the panel's stock moved after the file was downloaded, and the number of rows whose
+    // stock is written though it could not be compared (a file without the "İndirilen Stok" column, or an empty cell of it).
+    IReadOnlyList<ProductTransferStockSkip>? StockSkips = null,
+    int StockUncompared = 0);
+
+// A row left out: the stock when the file was downloaded, the one the file asks for and the panel's now.
+public sealed record ProductTransferStockSkip(int RowNumber, string Sku, string ProductTitle, string? VariantLabel, decimal DownloadedStock, decimal FileStock, decimal CurrentStock);
 
 // ConfirmLargePriceChange: the user saw the preview's price guard warning and confirms it (ProductTransferPriceGuard).
 public sealed record ApplyProductTransferCommand(IReadOnlyList<ProductTransferChange>? Changes, IReadOnlyList<ProductTransferProductChange>? ProductChanges = null, bool ConfirmLargePriceChange = false);

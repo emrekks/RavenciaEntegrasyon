@@ -27,7 +27,7 @@ internal static class InvoiceDeliveryPolicies
 
     internal static bool CanRetryLocalPayloadFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
         status == InvoiceStatus.Rejected
-        && lastErrorCode is "EFATURAM_FISCAL_PAYLOAD_INVALID" or "EFATURAM_REQUEST_REJECTED" or "EFATURAM_APPLICATION_NOT_ACTIVE"
+        && lastErrorCode is "EFATURAM_FISCAL_PAYLOAD_INVALID" or InvoiceIssuePolicy.RecipientCountryUnknownCode or "EFATURAM_REQUEST_REJECTED" or "EFATURAM_APPLICATION_NOT_ACTIVE"
             // B14A-04: the provider refused the request for lack of credit; resent only by the owner, under the same UUID.
             or InvoiceSubmissionOutcomePolicy.InsufficientCreditCode
         && string.IsNullOrWhiteSpace(externalReference);
@@ -73,6 +73,7 @@ internal static class InvoiceDeliveryPolicies
     internal static InvoiceIssueRefusal? RecipientIdentityRefusal(string invoiceType, string customerSnapshotJson, string invoiceAddressSnapshotJson) =>
         TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(customerSnapshotJson, invoiceAddressSnapshotJson) ? InvoiceIssuePolicy.RecipientKindUnknown
         : TrendyolEFaturamCanonicalPayload.SendsPlaceholderToCorporateTaxNumber(customerSnapshotJson, invoiceAddressSnapshotJson, invoiceType) ? InvoiceIssuePolicy.RecipientPlaceholderForCorporate
+        : TrendyolEFaturamRecipientReader.NamesAnUnknownCountry(invoiceAddressSnapshotJson) ? InvoiceIssuePolicy.RecipientCountryUnknown
         : null;
 
     internal static bool RecipientTaxIdentityIsValid(string invoiceType, string customerSnapshotJson, string invoiceAddressSnapshotJson)
@@ -108,13 +109,18 @@ internal static class InvoiceDeliveryPolicies
         return new(externalPackageId, cargoProviderExternalId, statusOccurredAt);
     }
 
+    // The order's invoice record may go out, or be drafted again, on a new approval: the provider never created it. A draft whose own check
+    // failed (ValidationFailed) never left the panel, and checking it again reads the same frozen data, so it is always drafted again.
+    internal static bool TakesNewApproval(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
+        status == InvoiceStatus.ValidationFailed && string.IsNullOrWhiteSpace(externalReference) || CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+
     internal static bool CanRetryPreProviderFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
         string.IsNullOrWhiteSpace(externalReference)
         && (CanRetryLocalPayloadFailure(status, lastErrorCode, externalReference)
             || IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
             || (status == InvoiceStatus.ManualReview && lastErrorCode is "MARKETPLACE_INVOICE_PRECHECK_FAILED" or "PLATFORM_INVOICE_STATUS_NOT_CLEAR" or OperatorConfirmedNoRemoteInvoiceCode
                 // The taxpayer lookup right before the request stopped it: nothing reached the provider.
-                or InvoiceIssuePolicy.EInvoiceRecipientReviewCode or InvoiceIssuePolicy.EInvoiceTaxpayerChangedCode
+                or InvoiceIssuePolicy.EInvoiceRecipientReviewCode or InvoiceIssuePolicy.EInvoiceTaxpayerChangedCode or InvoiceIssuePolicy.RecipientCountryUnknownCode
                 // The last check before issuing found the order changed (or a line's VAT rate unknown): nothing reached
                 // the provider and the invoice waits for the owner's new approval.
                 or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.PreIssueReceiverUncertainCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode

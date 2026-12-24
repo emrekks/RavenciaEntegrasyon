@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { UiIcon, DialogSurface } from '../../../shared/components'
+import { UiIcon, DialogSurface, useConfirmDialog } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { filterVariantsByOptions, type VariantOptionFilterSelections } from '../variant-filtering'
 import { refreshedMatrixDrafts, type ChannelPricingDraft, type StagedOfferPrices } from './marketplace-channel-pricing'
@@ -123,6 +123,14 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
     }
     return { ok: true, prices, changes }
   }
+  // Esc, × and Vazgeç ask before typed prices go; a click outside keeps the window open then.
+  const [ask, askDialog] = useConfirmDialog()
+  const close = async () => {
+    if (saving) return
+    const typed = dirtyMatrixDraftKeys.length
+    if (typed && !await ask({ title: 'Yazdığınız Fiyatlar Silinsin mi?', message: `${typed.toLocaleString('tr-TR')} fiyat değişikliği kaydedilmedi.`, confirmLabel: 'Sil ve Kapat', destructive: true })) return
+    onClose()
+  }
   function save() {
     const read = readChanges()
     if (!read.ok) { setSaveError({ message: read.message, cells: read.cells }); return }
@@ -139,8 +147,8 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
   }
   return <>
     <div className="workspace-modal-backdrop variant-platform-pricing-backdrop" role="presentation" onMouseDown={() => !saving && !dirtyMatrixDraftKeys.length && onClose()}>
-      <DialogSurface as="section" onClose={() => !saving && onClose()} className="workspace-modal variant-platform-pricing-modal" aria-label="Platform fiyatları" onMouseDown={event => event.stopPropagation()}>
-        <header><div><p className="eyebrow">Platform Fiyatları</p><p className="variant-platform-pricing-product-context"><strong>{productName || 'Ürün adı belirtilmemiş'}</strong><span>Model kodu: {modelCode || '—'}</span></p></div><button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Fiyat penceresini kapat"><UiIcon name="close" /></button></header>
+      <DialogSurface as="section" onClose={() => void close()} className="workspace-modal variant-platform-pricing-modal" aria-label="Platform fiyatları" onMouseDown={event => event.stopPropagation()}>
+        <header><div><p className="eyebrow">Platform Fiyatları</p><p className="variant-platform-pricing-product-context"><strong>{productName || 'Ürün adı belirtilmemiş'}</strong><span>Model kodu: {modelCode || '—'}</span></p></div><button type="button" className="modal-close" onClick={() => void close()} disabled={saving} aria-label="Fiyat penceresini kapat"><UiIcon name="close" /></button></header>
         <div className="variant-platform-pricing-body">
           <section className="variant-platform-pricing-matrix" aria-label="Platformlara göre varyant fiyat matrisi">
             <div className="variant-platform-pricing-bulk-heading"><strong>Platform Fiyatlarını Toplu Düzenle</strong><span>{matchingRows.length} / {rows.length} varyant eşleşti, Panel ana fiyatı değişmez</span></div>
@@ -160,9 +168,10 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
             </div>
           </section>
         </div>
-        <footer>{saveError && <p className="product-field-error variant-platform-pricing-error" role="alert">{saveError.message}</p>}<button type="button" onClick={save} disabled={saving || !dirtyMatrixDraftKeys.length || !platforms.some(platform => platform.connectionId)}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button><button type="button" className="secondary" onClick={onClose} disabled={saving}>Vazgeç</button></footer>
+        <footer>{saveError && <p className="product-field-error variant-platform-pricing-error" role="alert">{saveError.message}</p>}<button type="button" onClick={save} disabled={saving || !dirtyMatrixDraftKeys.length || !platforms.some(platform => platform.connectionId)}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button><button type="button" className="secondary" onClick={() => void close()} disabled={saving}>Vazgeç</button></footer>
       </DialogSurface>
     </div>
+    {askDialog}
     {confirm && <RrModal role="alertdialog" describedBy="variant-pricing-confirm-description" crumb="Platform Fiyatları" title="Fiyat Değişikliğini Onaylayın" size="md" modalClass="price-jump-confirm-modal" onClose={() => setConfirm(null)}
       foot={<><span className="rr-note" /><button type="button" className="rr-btn" data-autofocus onClick={() => setConfirm(null)}>Geri Dön</button><button type="button" className="rr-btn rr-solid" onClick={() => { const prices = confirm.prices; setConfirm(null); onSave(prices) }}>Onayla ve Kaydet</button></>}>
       <div id="variant-pricing-confirm-description" className="editor-confirm-text"><p>{confirm.count.toLocaleString('tr-TR')} pazaryeri fiyatı hemen pazaryerine yazılacak.</p>{confirm.lines.map(line => <p key={line} className="price-jump-line"><b>{line}</b></p>)}{confirm.lines.length > 0 && <p>Kayıt engellenmez; fiyatlar doğruysa onaylayın. Yanlışsa Geri Dön ile düzeltin.</p>}</div>

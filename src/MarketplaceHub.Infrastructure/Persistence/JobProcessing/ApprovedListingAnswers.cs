@@ -66,6 +66,6 @@ internal static class ApprovedListingAnswers
     internal static JobExecutionResult AskAgain(int asking) => JobExecutionResult.Retry(JobWaitingPolicy.NotFoundRecheckCode,
         $"Trendyol {TurkishNumber.Count(asking)} varyantı hiçbir listesinde göstermedi; bulunamadığı kesinleşsin diye bir kez daha sorulacak. Bu varyantlara fiyat ve stok gönderilmez.", RecheckDelay);
 
-    internal static JobExecutionResult Ended(int missing) => JobExecutionResult.SuccessWithNote("PRODUCT_NOT_FOUND_ON_MARKETPLACE",
+    internal static JobExecutionResult Ended(int missing) => JobExecutionResult.SuccessWithNote(PublicationJobSupersession.NotFoundCode,
         $"{TurkishNumber.Count(missing)} varyant iki ayrı sorguda da Trendyol'da bulunamadı; Bulunamadı olarak işaretlendi, fiyat ve stok gönderilmez.");
 }

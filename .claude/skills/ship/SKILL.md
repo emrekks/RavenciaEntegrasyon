@@ -89,6 +89,9 @@ changes: commit first (English message, no attribution lines).
      `pushed (train: …)` with `sha=` of that commit. The live wait below is for that commit.
    - `train: codex/<other> took this commit along`, `sha=<train commit>`, `pushed (train: …)`: another ship's train took
      this commit to `main`; this ship then waits for the live images of that commit and prints its own `live:` line.
+   - `train: codex/<branch> is on main; its own validate run <id> cancelled` (Ship run): the train that carried the branch is on
+     `main`, so the branch's own Validate, still waiting or running, was stopped. A `cancelled` Validate of a shipped commit is not
+     a failure.
    - `train disbanded (<reason>): every ship goes on alone` (the ship that held the lock) or
      `train disbanded (<reason>): shipping alone` (a ship it took along): the reason is a conflict (`merging <sha>
      conflicts`), `the train failed Validate`, `<branch> stopped`, `main moved outside ship`, `the push to main failed`

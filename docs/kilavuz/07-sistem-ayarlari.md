@@ -19,6 +19,9 @@ Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsE
 oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
 sürüm numarası kendi satırındadır ve her kayıtta bir artar; bu yüzden numaralar burada yazılmaz.
 
+Kaydedilmemiş değişiklik varken sayfadan çıkmak sorar. Alarm Bildirimleri, Google Drive Yedeği ve Yapay Zekâ bölümlerinde başka bir
+ayar sekmesine geçmek de sorar; Kargo Ayarları ve Görünüm taslakları sekme değişince durur, sorulmaz (`settings-ui.tsx` › `SettingsLeaveGuard`).
+
 ## 7.1 Güvenlik ve Oturumlar
 _Son doğrulama: 9 Aralık 2026._
 
@@ -43,7 +46,7 @@ Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiş
 `Security:RequireMfaForElevatedRoles` aynı kuralı panelden bağımsız açar; o zaman kartta "Sunucuda Açık" yazar.
 
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
-arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
+arka planda en az bir dakika kaldıktan sonra dönüldüğünde (`AppLock.swift` › `gracePeriod`) Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
 panel oturumunun kuralları değişmez.
 
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
@@ -55,6 +58,10 @@ geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` 
   önce iki adımlı doğrulama ekranını gösterir.
 - Bütün telefonlarının bildirim kaydı silinir. Değişiklik iPhone uygulamasında yapıldıysa ve bildirimler açıksa o telefon sorulmadan
   yeniden kaydolur; diğer telefonlar yeniden giriş ister.
+
+**Yeni Cihazdan Giriş**: hesabın son 90 günde giriş yapmadığı bir cihaz ya da ağdan tamamlanan giriş kişinin bildirimlerine, Sahip ve
+Yöneticide Alarm Bildirimleri kuruluysa e-postaya da düşer. 90 gündür hiç giriş yapılmadıysa hesabın bütün geçmişine bakılır; hesabın
+ilk girişi bildirilmez (`NewSignInNotice.cs` › `AfterSignInAsync`).
 
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
@@ -88,6 +95,8 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
+- Gmail'in kabul etmediği bir alıcı ötekileri engellemez: panelin gönderdiği e-posta geçerli adreslere gider, test hangi adrese
+  gitmediğini yazar (`AlertEmail.cs` › `SmtpDialogue`).
 
 ## 7.2 Veri › Veritabanı Temizliği
 _Son doğrulama: 9 Aralık 2026._
@@ -101,6 +110,7 @@ seçiliyse **PANELİ SIFIRLA**; Paneli Tamamen Sıfırla'nın kendi onay kelimes
 
 **a) Kategori grupları** (19 kategori, `PanelFactoryResetInventory.cs` › `Groups`). Bağımlılık: Siparişler seçilince Faturalar da
 seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldırılınca ona bağlı olanlar da kalkar.
+Kutular, kayıt sayıları okunana kadar seçilemez.
 
 | Bölüm | Kategori | Silinenler (özet) |
 |---|---|---|
@@ -182,7 +192,6 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
-| Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
 
 İstisna: **silinmiş** bir bağlantının bu ayarları, bağlantıyla birlikte kalkar (Bağlantıyı Sil ve saatlik temizlik; 2.7). Açık
 ve pasif bağlantıların ayarlarına dokunulmaz.
@@ -214,11 +223,12 @@ _Son doğrulama: 9 Aralık 2026._
 - **Etiket Ölçüleri**: Sticker genişlik/yükseklik 40–300 mm; Bloklar Arası Boşluk 0–20 mm; **Müşteri İletişim Alanını Göster**.
 - **Etiket Tasarımı**: sürükle-bırak tasarım alanı. Bloklar: Takip Barkodu, Teslimat Adresi, Paket / Sipariş Bilgileri, Paket
   Barkodu, Gönderici ve Kargo Bilgileri, Özel İçerik Bloğu. Blok ayarları: hizalama, başlık biçimi, satırda 1–3 alan, çerçeve,
-  yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme. Klavye: Tab ile blok seçilir, oklarla taşınır
+  yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme (köşe tutamacıyla derece derece, düğmelerle 90°). Klavye: Tab ile blok seçilir, oklarla taşınır
   (Shift ile 5 kat). **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
   Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır).
 - **Kenar durum**: **Şablon Kaydet** ile kaydedilen tasarım şablonları **hesaba** kaydedilir (hesap başına tek liste,
-  `/settings/shipping-label-templates`); bütün cihazlarda görünür. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
+  `/settings/shipping-label-templates`); bütün cihazlarda görünür. Aynı adda bir şablon varsa pencere bunu yazar ve kayıt ancak
+  **Üzerine Yaz** ile yapılır. Şablon seçmek Gönderici Adı ve Adresi'ni değiştirmez. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
   listesi okunurken bir kez hesaba taşınır (`shipping-label-templates.ts` › `mergeShippingLabelTemplates`). Hesapta kargo ayarı yoksa tarayıcıda kalmış eski kopya bir kez sunucuya aktarılır; Sahip ya da Yönetici değilseniz
   bu aktarma **hiç denenmez**: sunucu reddedeceği için istek gönderilmez, tarayıcıdaki kopya ekranda kalır (`shipping-settings.ts` › `useShippingLabelSettings`).
 
@@ -229,9 +239,11 @@ _Son doğrulama: 9 Aralık 2026._
 
 - **Okunabilirlik ve Tema**: Font Tipi (Inter, Sistem Yazı Tipi, Segoe UI, Arial); Yazı Boyutu (Çok Küçük … Ekstra Büyük);
   Tema (Ravencia — Aydınlık, Ravencia — Grafit, kayıtlı temalar). Değişiklikler önce **önizleme**dir; **Görünüm Ayarlarını
-  Kaydet** gerekir, kaydetmeden çıkılırsa eski görünüm döner.
+  Kaydet** gerekir, kaydetmeden çıkılırsa eski görünüm döner. Kayıtlı görünüm sunucudan okunamadıysa kaydetme sunulmaz.
 - **Renk Paleti**: 20 renk değişkeni; düzenlenen palet o an seçili temanınkidir.
 - **Kayıtlı Temalar**: ad (en çok 60 karakter) + **Renk Temasını Kaydet** — **anında** hesaba yazılır. Varsayılan tema silinemez.
+  Zemini yazısından açık olan tema açık temanın, ötekiler koyu temanın renklerine uygulanır (`AppearanceSection.tsx` › `paletteTheme`).
+  Önizlenen tema silinince kayıtlı renkler geri gelir; silinen tema kayıtlı görünümün kendisiyse varsayılan renkler gelir.
 - **Bildirimler**: Başarılı, Bekliyor, Başarısız örnekleri; bu örnekler geçmişe yazılmaz.
 - Font, boyut, renkler ve kayıtlı temalar **hesap düzeyindedir**; açık/koyu tema seçimi **tarayıcı başınadır**.
 
@@ -252,12 +264,13 @@ _Son doğrulama: 9 Aralık 2026._
 2. **Operasyonel sorunlar** (sunucuda kayıtlı sorunlar; Açık / Kabul Edildi / Çözüldü): zilin kendi geçmişinden ayrıdır; zil her sorunu açıldığında bir kez haber verir
    (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
-   (sipariş aktarılamadı, Trendyol fiyat reddi ve eşitlemenin durumdan türettiği sorunlar hariç);
+   (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
+   ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
-   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
@@ -273,7 +286,8 @@ _Son doğrulama: 9 Aralık 2026._
      simgesindeki sayı, zilde okunmamış ve kaldırılmamış bildirimlerdir (gelen bildirimdeki sayıyla aynı hesap); uygulama açılınca
      ve uygulamaya dönülünce yenilenir.
    - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
-     ona geçer (`native-push-device.ts` › `pushTurnedOn`).
+     ona geçer (`native-push-device.ts` › `pushTurnedOn`). Parola değişince yeniden kayıt sürerken durum yazılmaz
+     (`native-push.ts` › `settledPushTurnedOn`).
    - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Oturumlar'dan
      elle kapatılan oturumun telefonuna da bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
    - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
@@ -328,7 +342,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
 | Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
 | Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
-| Marka listesinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice` |
+| Marka, kategori, özellik ve değer listelerinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici. Onay 48 saat geçerlidir; süresi dolunca ekran yeniden onay ister | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice`, `ReferenceListShrinkNotices` |
 | Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
@@ -341,4 +355,4 @@ _Son doğrulama: 9 Aralık 2026._
 | **Eksik Teklifleri Aç**, PttAVM **REST Okumasını Dene**, Hepsiburada **Sayfa Boyutunu Dene** ve **10'luk Sayfaya Dön** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantının Tam Sıfırlama sayıları ve ilerlemesi | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı ya da fatura oluşturmayı açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say**; işten **Faturayı Bir Kez İlet** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

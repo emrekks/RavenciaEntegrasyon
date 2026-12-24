@@ -15,8 +15,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    için orada iki akış ayrılır: Bekleyen Stok ve Fiyat Gönderimi fiyatı tutmaz, ürün fiyatıyla birlikte gider; zamanlanmış gece turu ise ilk
    fiyatı bekleyen ürünü bütün varyantlarıyla dışarıda bırakır, stoğu da gitmez (2.5;
    `FullStockReconcileContracts.cs` › `FirstPriceHeld`; `PriceStockService.cs` › `NotifyFirstPricesHeldAsync`).
-3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri,
-   fatura kuralları ve Excel kolon profilleri **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
+3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri
+   ile fatura kuralları **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).
 4. **Marka listesi çekimi tam listedir, ad araması yoktur.** Marka listesi Trendyol ve Pazarama'dan bütün olarak indirilir;
    hiçbir pazaryerinde ada göre marka aranmaz (sayfadaki arama indirilmiş listede çalışır). Eşleştirmeler › Marka Eşleme'de otomatik seçim ve öneri yoktur; elle eşlemeyi
@@ -55,6 +55,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 9. Diğer yürürlükteki kararlar (ilgili bölümde ayrıntılı):
    - Rezervasyon tutulmaz; sipariş okununca stok düşer, eksik adet yalnız bilgi amaçlıdır (30 Eki; 4.5).
    - İade faturası panelde kesilmez; kısmi iade faturayı yerinde bırakır, tam iade düzeltme bekletir (6 Kas; 4.4).
+     "Fatura Düzeltme Gerekli" ve "İade Belgesi Gerekli" sorunları iş bitene kadar açık kalır (24 Ara; 7.4).
    - Fatura kesme, iptal ve iletim yalnız Sahip ve Yönetici (6 Kas; 7.5).
    - Hepsiburada iadesinde Para İadesi / Değişim seçimi zorunlu; değişimde aynı link yeniden iletilir (4.3).
    - Bilinmeyen bilinmeyen kalır: eksik alan durum çıkarmaz (fatura linki yok ≠ faturasız) (2.4).
@@ -77,5 +78,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    - **Model = marka + model kodu**; ad, açıklama, KDV, desi, teslimat, garanti, marka ve kategori modelindir, her renk
      modelden alır. Yeni model ilk getirilen karttan değer alır; çekim var olan modeli değiştirmez, yalnız KDV farkı uyarı
      açar; otomatik yollar bu alanları yazmaz (17 Kas; 3.1).
+   - Pazaryerine giden KDV her zaman modelin KDV'sidir. KDV bilinmiyorsa %0 yazılmaz: KDV isteyen gönderim durur, stok gitmeye
+     devam eder (23 Ara; 3.1).
    - Fatura linki: Trendyol, Hepsiburada ve Shopify'a E-Faturam'ın kalıcı linki, N11, Pazarama ve PttAVM'ye panel linki; E-Faturam
      linki yoksa iletim durur, panel linkine geçilmez (17 Kas; 4.4).

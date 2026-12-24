@@ -23,8 +23,8 @@ describe('bulk publish slices', () => {
 describe('bulk publish VAT', () => {
   const withVat = (base: object, vatRate: number | null) => ({ ...base, vatRate }) as never
 
-  it('counts records whose card has no KDV Oranı and no marketplace offer to take one from', () => {
-    expect(bulkPublishMissingVat([withVat(record('a', 'M', [null, null]), null), withVat(record('b', 'M', [null]), 10), withVat(record('c', 'M', ['o1', null]), null), null])).toBe(1)
+  it('counts records whose model has no KDV Oranı, whatever their marketplace offers hold', () => {
+    expect(bulkPublishMissingVat([withVat(record('a', 'M', [null, null]), null), withVat(record('b', 'M', [null]), 10), withVat(record('c', 'M', ['o1', null]), null), null])).toBe(2)
     expect(bulkPublishMissingVat([withVat(record('a', 'M', [null]), 20)])).toBe(0)
     expect(bulkPublishMissingVat(null)).toBe(0)
   })

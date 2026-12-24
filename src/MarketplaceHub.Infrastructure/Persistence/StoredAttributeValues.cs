@@ -65,6 +65,10 @@ internal sealed class StoredAttributeValueMappings
     public AttributeValueMapping? Exact(Guid localId, string? externalId) =>
         rows.SingleOrDefault(x => x.LocalId == localId && string.Equals(x.ExternalId, externalId, StringComparison.Ordinal));
 
+    // Whether the panel value is mapped in the scope to a value of the given (current) list, stored or added in this unit of work.
+    public bool HasChoice(Guid localId, Guid snapshotId) =>
+        rows.Concat(db.AttributeValueMappings.Local).Any(x => x.LocalId == localId && x.SnapshotId == snapshotId && x.Status == "VERIFIED");
+
     // What .OrderBy(LocalId).FirstOrDefault(ExternalId == externalId) returned.
     public AttributeValueMapping? FirstByLocalId(string? externalId) => rows
         .Where(x => string.Equals(x.ExternalId, externalId, StringComparison.Ordinal))

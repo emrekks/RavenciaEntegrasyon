@@ -1,6 +1,6 @@
 // The Varyant cell of a products list row: its variants grouped by colour (sizes and stock under each), or by size or
 // first option when there is no colour, each group's values in size order.
-import { optionValueSortRank, preferredColorOption, variantOptionEntries, type Variant } from '../shared'
+import { normalizeVariantOptionName, optionValueSortRank, preferredColorOption, variantOptionEntries, type Variant } from '../shared'
 
 // ids: the variants the number stands for (one, unless two variants of a colour share a size).
 type VariantDisplayValue = { label: string; quantity: number; ids: string[] }
@@ -19,7 +19,7 @@ export function productVariantDisplayGroups(variants: Variant[]) {
   for (const variant of variants) {
     const options = variantOptionEntries(variant)
     const color = preferredColorOption(options)
-    const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(option.name.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')))
+    const size = options.find(option => ['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(normalizeVariantOptionName(option.name)))
     if (color) {
       add(`color:${color.value.toLocaleLowerCase('tr-TR')}`, color.value, size?.value ?? (options.filter(option => option !== color).map(option => `${option.name}: ${option.value}`).join(', ') || variant.sku), variant, size?.name ?? 'Beden')
     } else if (size) {

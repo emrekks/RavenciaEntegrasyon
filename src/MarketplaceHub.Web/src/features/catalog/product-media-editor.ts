@@ -8,10 +8,6 @@ export function publicProductMediaUrls(urls: string[]): string[] {
   return urls.filter(url => !isStoredProductMediaUrl(url))
 }
 
-export function reorderMediaUrls(urls: string[], sourceIndex: number, targetIndex: number): string[] {
-  return reorderItems(urls, sourceIndex, targetIndex)
-}
-
 export function reorderItems<T>(items: T[], sourceIndex: number, targetIndex: number): T[] {
   if (sourceIndex < 0 || targetIndex < 0 || sourceIndex >= items.length || targetIndex >= items.length || sourceIndex === targetIndex) return items
 

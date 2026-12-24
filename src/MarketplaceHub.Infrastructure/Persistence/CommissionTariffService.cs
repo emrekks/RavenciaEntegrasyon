@@ -492,13 +492,13 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
         }
         // Written again from the exported period's rows, each with what its periods' picks resolve to.
         var byBarcode = picks.GroupBy(x => x.Barcode, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
-        var chosen = new Dictionary<Guid, (decimal Price, decimal Rate)>();
+        var chosen = new Dictionary<Guid, (decimal Price, decimal? Rate)>();
         var choiceDays = new Dictionary<Guid, int>();
         var conflicts = 0;
         foreach (var row in rows)
         {
             if (!byBarcode.TryGetValue(row.Barcode, out var rowPicks) || TrendyolTariffWorkbook.Resolve(rowPicks) is not { } resolved) continue;
-            chosen[row.Id] = (resolved.Price, CommissionTariffBands.BandFor(row, resolved.Price)?.Rate ?? 0m);
+            chosen[row.Id] = TrendyolTariffWorkbook.Chosen(row, resolved.Price);
             if (resolved.Days != tariffDays) choiceDays[row.Id] = resolved.Days;
             if (resolved.Conflict) conflicts++;
         }
@@ -587,7 +587,7 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
     }
 
     // What each row's profit needs, from the panel's variant with the row's barcode (else its seller SKU): its cost and
-    // the VAT rate of its offer on this store, and the store's current cargo tariff (ReportsService.CargoTariffAsync).
+    // the VAT rate of its model, and the store's current cargo tariff (ReportsService.CargoTariffAsync).
     private async Task<Func<CommissionTariffRow, UnitProfitFacts>> ProfitFactsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<CommissionTariffRow> rows, CancellationToken cancellationToken)
     {
         var barcodes = rows.Select(x => x.Barcode).ToArray();
@@ -597,14 +597,13 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             .Select(x => new { x.Id, x.Barcode, x.Sku, x.CostPrice })
             .ToListAsync(cancellationToken);
         var ids = variants.Select(x => x.Id).ToArray();
-        var vats = (await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.VatRate > 0)
-            .Select(x => new { x.VariantId, x.VatRate }).ToListAsync(cancellationToken)).GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => x.First().VatRate);
+        var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, ids, cancellationToken);
         var cargo = (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder;
         var byBarcode = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         var bySku = new Dictionary<string, UnitProfitFacts>(StringComparer.Ordinal);
         foreach (var variant in variants)
         {
-            var fact = new UnitProfitFacts(variant.CostPrice is > 0 ? variant.CostPrice : null, vats.TryGetValue(variant.Id, out var vat) ? vat : null, cargo);
+            var fact = new UnitProfitFacts(variant.CostPrice is > 0 ? variant.CostPrice : null, vats.GetValueOrDefault(variant.Id), cargo);
             if (variant.Barcode is not null) byBarcode.TryAdd(variant.Barcode, fact);
             bySku.TryAdd(variant.Sku, fact);
         }

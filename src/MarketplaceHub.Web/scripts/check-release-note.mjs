@@ -1,12 +1,13 @@
 // Release note check (Validate, frontend job; npm run check:release-note): a codex/* branch that changes what the owner sees in the web
-// panel (a non-test .ts, .tsx or .css file under src/MarketplaceHub.Web/src/) adds a release-notes/*.md file, the short lines the
-// "Yeni Sürüm Hazır" card lists (see release-notes/README.md). Without one the card comes up with nothing new in most releases.
+// panel (a non-test .ts, .tsx or .css file under src/MarketplaceHub.Web/src/) adds a release-notes/*.md file, which the
+// "Sürüm Notları" window shows (see release-notes/README.md).
 //   - The branch is compared with its merge base with origin/main, so what main brought into it does not count.
 //   - Escape for internal refactors and changes nobody sees: a line "Release note: none" in one of the branch's commit messages.
 //   - On main (and any branch not named codex/*), or when no merge base can be found, this part passes.
 // Only the web's source is looked at; the server's owner-facing texts (notices, job texts) are not (they have no single place to read).
 // First, on every branch and on main, every note file must follow the rules of release-notes/README.md (name, one to three lines,
-// at most 90 characters a line, no middle dot: release-notes.mjs `releaseNoteProblems`). The build only reads the notes, so this
+// at most 90 characters a line, no middle dot; from 26 Dec 2026 on also Kategori, Tür, Başlık and Ayrıntı: release-notes.mjs
+// `releaseNoteProblems`). The build only reads the notes, so this
 // step is the one that fails on a broken note.
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -68,7 +69,7 @@ function main() {
   if (verdict.ok) { console.log(`check-release-note: ok (${verdict.reason}).`); return }
   console.error(`check-release-note: ${branch} changes what the owner sees but adds no release note:\n` +
     `${verdict.files.slice(0, 10).map(file => `  ${file}`).join('\n')}${verdict.files.length > 10 ? `\n  ... and ${verdict.files.length - 10} more` : ''}\n`
-    + `Add ${noteFolder}yyyy-mm-dd-konu.md (one to three short Turkish lines, see ${noteFolder}README.md), or, for an internal refactor or a change nobody sees,\n`
+    + `Add ${noteFolder}yyyy-mm-dd-konu.md (Kategori, Tür, Başlık, one to three short Turkish lines, Ayrıntı; see ${noteFolder}README.md), or, for an internal refactor or a change nobody sees,\n`
     + 'put the line "Release note: none" in one of the branch\'s commit messages.')
   process.exit(1)
 }

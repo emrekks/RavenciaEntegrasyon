@@ -10,7 +10,7 @@ import { cursorPageParams } from '../../shared/api/paging'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
 import { thumbnailSrcSet, thumbnailUrl } from '../../shared/product-thumbnail'
 import { marketplaceProductSearchUrl } from './marketplace-product-link'
-import { Button, EmptyState, LoadingState, Tabs, UiIcon, SearchInput } from '../../shared/components'
+import { BottomBarMark, Button, EmptyState, LoadingState, Tabs, UiIcon, SearchInput, useConfirmDialog } from '../../shared/components'
 import { ListEmptyState } from '../../shared/components/EmptyState'
 import { platformLogoClass, platformLogoSource } from '../../shared/platform-logos'
 import { platformDisplayNames, readsQuestions } from '../../shared/platform-names'
@@ -34,6 +34,8 @@ import { PanelSelect } from '../../shared/PanelSelect'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 import { initialSort, rememberSort } from '../../shared/sticky-sort'
 import { notPersonalField } from '../../shared/not-personal-field'
+// The question routes let the same roles write as the mapping routes do (RoleAuthorizationMiddleware.OperationalRoles).
+import { useCanSaveMappings as useCanAnswer } from '../elevated-role'
 const questionSorts = ['NEWEST', 'OLDEST', 'UPDATED'] as const
 
 // NOT_DELIVERED (answerSubmissionStatus): an earlier answer never reached the marketplace; pendingAnswerText is its text, kept as a draft.
@@ -168,6 +170,9 @@ export function syncSummary(item: SyncState, tab: WorkspaceTab) {
 
 export function QuestionsPage() {
   const client = useQueryClient()
+  // Accounting and read-only roles read the questions; the refresh, the answer and the quick replies answer them 403.
+  const canAnswer = useCanAnswer()
+  const [confirm, confirmDialog] = useConfirmDialog()
   const [tab, setTab] = useState<WorkspaceTab>('PRODUCT')
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -307,10 +312,10 @@ export function QuestionsPage() {
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   // Opening the page asks for fresh questions only when a store has not been read for a while.
   useEffect(() => {
-    if (tab === 'TEMPLATES' || requestedSync.current || !connections.isSuccess || !syncStates.isSuccess) return
+    if (!canAnswer || tab === 'TEMPLATES' || requestedSync.current || !connections.isSuccess || !syncStates.isSuccess) return
     requestedSync.current = true
     if (questionSyncIsStale(syncStates.data, Date.now())) startSync({ kind: 'ALL' })
-  }, [tab, kind, connections.isSuccess, syncStates.isSuccess, syncStates.data, startSync])
+  }, [canAnswer, tab, kind, connections.isSuccess, syncStates.isSuccess, syncStates.data, startSync])
 
   useDismissable(statusOpen, [statusRef], () => setStatusOpen(false))
   useMenuFlip(statusOpen, statusRef, '.qi-status-menu')
@@ -348,6 +353,12 @@ export function QuestionsPage() {
   const codesOf = (row: MarketplaceQuestion) => [row.productModelCode && `Model Kodu: ${row.productModelCode}`, row.productSku && `Stok Kodu: ${row.productSku}`, row.productBarcode && `Barkod: ${row.productBarcode}`].filter(Boolean).join(', ') || 'Ürün kodu bilgisi yok'
   const isSeller = (author: string) => author.toLowerCase().includes('merchant') || author.toLowerCase().includes('seller')
   const openQuestion = (id: string) => { setSelectedId(id); setDetailOpen(true) }
+  // A quick reply takes the place of the text: what was typed by hand (not an untouched quick reply) goes only after a yes.
+  const applyTemplate = async (id: string, typed: string, text: string) => {
+    const untouched = !typed.trim() || typed === text || templates.data?.some(item => item.text === typed)
+    if (!untouched && !await confirm({ title: 'Yazdığınız Cevap Silinsin mi?', message: 'Hazır cevap, yazdığınız metnin yerine geçer.', confirmLabel: 'Hazır Cevabı Kullan', destructive: true })) return
+    setAnswerDrafts(current => ({ ...current, [id]: text }))
+  }
   const nextWaiting = (id: string) => { const waiting = rows.filter(item => isAnswerable(item.status, item)); const index = waiting.findIndex(item => item.id === id); return waiting[index + 1] ?? waiting.find(item => item.id !== id) }
 
   const detail = (() => {
@@ -389,10 +400,11 @@ export function QuestionsPage() {
         {previousMessages.length > 0 && <div className="rv-question-conversation" aria-label="Konuşma geçmişi">{previousMessages.map((message, index) => thread(message, `${message.createdAt}-${index}`))}</div>}
         <p className="qi-note"><UiIcon name="info" size={14} />Cevabınız yalnızca soruyu soran müşteri tarafından görüntülenir.</p>
       </div>
-      {waiting ? <div className="qi-composer rv-answer-composer" aria-label={`#${row.externalQuestionId} için cevap`}>
+      {waiting && !canAnswer ? <div className="qi-closed"><StateGlyph state={state.glyph} />Cevabı yalnız sahip, yönetici ya da işletme rolü yazabilir.</div>
+        : waiting ? <div className="qi-composer rv-answer-composer" aria-label={`#${row.externalQuestionId} için cevap`}><BottomBarMark />
         {row.status === 'REJECTED' && <p className="qi-note rv-question-rejection" role="status"><UiIcon name="info" size={14} />Önceki cevabınız pazaryerince reddedildi{rejection ? `: ${rejection}` : ''}. Cevabı düzenleyip yeniden gönderebilirsiniz.</p>}
         {row.answerSubmissionStatus === 'NOT_DELIVERED' && <p className="qi-note" role="status"><UiIcon name="info" size={14} />Önceki cevabınız pazaryerine ulaşmadı; taslağınız geri yüklendi. Kontrol edip yeniden gönderebilirsiniz.</p>}
-        <div className="qi-templates-row"><span>Hazır Cevap</span>{templates.data?.length ? <div className="rv-question-bubbles" aria-label="Hazır cevaplar">{templates.data.map(item => <button type="button" key={item.id} title={item.text} onClick={() => setAnswerDrafts(current => ({ ...current, [row.id]: item.text }))}>{item.title}</button>)}</div> : <small>Kayıtlı hazır cevap yok</small>}<button type="button" className="qi-link" onClick={() => setTemplatesOpen(true)}><UiIcon name="edit" size={14} />Yönet</button></div>
+        <div className="qi-templates-row"><span>Hazır Cevap</span>{templates.data?.length ? <div className="rv-question-bubbles" aria-label="Hazır cevaplar">{templates.data.map(item => <button type="button" key={item.id} title={item.text} onClick={() => void applyTemplate(row.id, draft, item.text)}>{item.title}</button>)}</div> : <small>Kayıtlı hazır cevap yok</small>}<button type="button" className="qi-link" onClick={() => setTemplatesOpen(true)}><UiIcon name="edit" size={14} />Yönet</button></div>
         <textarea rows={2} maxLength={2000} value={draft} onChange={event => setAnswerDrafts(current => ({ ...current, [row.id]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send() } }} placeholder="Cevabınızı yazın" aria-label="Soruya cevap" />
         <div className="qi-composer-foot">{row.platformCode === 'N11' && <span className="rv-answer-bar-meta">N11’de cevap bir kez verilir, değiştirilemez</span>}<div>{next &&<Button variant="secondary" onClick={() => setSelectedId(next.id)}>Sonraki Soru</Button>}<Button onClick={send} loading={sendAnswer.isPending} disabled={length < minLength || length > 2000}>Gönder</Button></div></div>
         {sendAnswer.isError && sendAnswer.variables?.id === row.id && <p className="rv-question-send-error" role="alert">{sendAnswer.error instanceof Error ? sendAnswer.error.message : 'Cevap gönderilemedi.'}</p>}
@@ -402,13 +414,14 @@ export function QuestionsPage() {
 
   return <section className="content rv-questions-page qi-page">
     <UnsavedChangesGuard when={unsentAnswer} title="Gönderilmemiş Cevap" message="Yazdığınız cevap henüz gönderilmedi. Bu sekme açık kaldıkça taslak saklanır; soruya dönünce kaldığınız yerden devam edersiniz, sekmeyi kapatırsanız kaybolur." />
-    <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button><Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button></div></header>
+    <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button>{canAnswer && <Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button>}</div></header>
     <section className="rv-questions-sync qi-sync" aria-label="Soru aktarım durumu" ref={syncHeight.ref} style={syncHeight.style}>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards can read the sync details */}
       {(syncStates.data ?? []).filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => { const summary = syncSummary(item, tab); return <div className="rv-questions-sync-item" tabIndex={0} data-platform={item.platformCode.toLowerCase()} key={item.connectionId} data-detail={[`${summary.records} kayıt`, summary.state, item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError, item.historyStartedAt ? `Aktarım başlangıcı ${formatShortDate(item.historyStartedAt)}` : null].filter(Boolean).join(', ')}><img className={`rv-question-platform-logo ${platformLogoClass(item.platformCode)}`} src={platformLogoSource(item.platformCode) ?? undefined} alt="" aria-hidden="true" /><div><b><span className="qi-sync-name" title={item.storeName}>{item.storeName}</span> <em>{summary.records}<span className="qi-sync-unit"> kayıt</span></em></b><small className={`qi-sync-state is-${summary.glyph}`}><StateGlyph state={summary.glyph} /><span>{summary.state}</span></small><small className="qi-sync-time" title={item.lastSuccessAt ? `Son aktarım ${formatDate(item.lastSuccessAt)}` : item.lastError ?? undefined}>{item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError ?? ''}</small></div></div> })}
       {syncStates.isLoading && Array.from({ length: rememberedSyncCount() }, (_, index) => <div className="rv-questions-sync-item is-placeholder" aria-hidden="true" key={`placeholder-${index}`}><span className="rv-question-platform-logo" /><div><b>&nbsp;</b><small>&nbsp;</small><small className="qi-sync-time">&nbsp;</small></div></div>)}
       {!syncStates.isLoading && !syncStates.data?.length && <span className="qi-sync-empty">Soru geçmişi bağlantılarınızdan arka planda alınır. İlk senkronizasyon sonrası aktarım durumu burada görünür.</span>}
     </section>
+    {confirmDialog}
     {notice && <MessageToast message={notice.message} kind={notice.kind} onClose={() => setNotice(null)} />}
     <form className={`qf-card${filtersOpen ? ' is-open' : ''}`} aria-label="Soru filtreleri" onSubmit={applyFilters}>
       <button type="button" ref={filterToggle} className="qf-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><UiIcon name="filter" size={14} />Filtre</button>
@@ -431,7 +444,7 @@ export function QuestionsPage() {
           </div>
         </div>
         <div className="qi-list">
-          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
+          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError && !questions.data ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
             const state = questionStatus(row.status)
             const deadline = isAnswerable(row.status, row) ? questionDeadline(row.expiresAt, now) : null
             return <div role="button" tabIndex={0} className={`qi-item rv-question-card${selected?.id === row.id ? ' is-on' : ''}`} key={row.id} aria-current={selected?.id === row.id ? 'true' : undefined} onClick={() => openQuestion(row.id)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openQuestion(row.id) } }}>
@@ -443,7 +456,7 @@ export function QuestionsPage() {
             </div>
           })}
         </div>
-        <footer className="qi-foot"><span>{questions.isLoading ? 'Yükleniyor…' : `${totalCount.toLocaleString('tr-TR')} soru`}</span>{totalCount > 50 && <nav className="rv-questions-pagination" aria-label="Soru sayfaları"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</Button><span>Sayfa {page} / {pageCount}</span><Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Sonraki</Button></nav>}</footer>
+        <footer className="qi-foot"><span>{questions.isLoading ? 'Yükleniyor…' : !questions.data ? '— soru' : `${totalCount.toLocaleString('tr-TR')} soru${questions.isError ? ', liste yenilenemedi' : ''}`}</span>{totalCount > 50 && <nav className="rv-questions-pagination" aria-label="Soru sayfaları"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</Button><span>Sayfa {page} / {pageCount}</span><Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Sonraki</Button></nav>}</footer>
       </div>
       <div className="qi-right">{detail}</div>
     </div>
@@ -452,8 +465,8 @@ export function QuestionsPage() {
     </Modal>
     {templatesOpen && <RrModal title="Hazır Cevaplar" overlayCloses={!templateTitle.trim() && !templateText.trim()} desc={`${templates.data?.length ?? 0} kayıtlı cevap`} hint="Hazır cevaplar tüm pazaryerlerinde ortak kullanılır." size="xl" modalClass="qi-templates-modal" onClose={() => { setTemplatesOpen(false); setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }}>
       <section className="rv-question-templates">
-        <div className="rv-question-template-editor"><h3>{editingTemplate ? 'Hazır Cevabı Düzenle' : 'Yeni Hazır Cevap'}</h3><label>Başlık<input {...notPersonalField} value={templateTitle} maxLength={120} onChange={event => setTemplateTitle(event.target.value)} placeholder="Örn. Ürün ölçü tablosu" /></label><label>Cevap Metni<textarea rows={4} maxLength={2000} value={templateText} onChange={event => setTemplateText(event.target.value)} placeholder="Müşteriye gönderilecek cevabı yazın" /><small>{templateText.length}/2000</small></label><div className="rv-question-template-actions"><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }} disabled={!editingTemplate && !templateTitle && !templateText}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => saveTemplate.mutate()} disabled={!templateTitle.trim() || !templateText.trim() || saveTemplate.isPending} aria-busy={saveTemplate.isPending || undefined}>{editingTemplate ? 'Değişiklikleri Kaydet' : 'Hazır Cevabı Oluştur'}</button></div></div>
-        <div className="rv-question-template-list"><header><h3>Kayıtlı Cevaplar</h3><span className="qi-count">{templates.data?.length ?? 0}</span></header>{templates.isLoading ? <LoadingState>Hazır cevaplar yükleniyor…</LoadingState> : templates.data?.length ? templates.data.map(item => <article className="rv-question-template-card" key={item.id}><div><strong>{item.title}</strong><p>{item.text}</p><small>Güncellendi: {formatDate(item.updatedAt)}</small></div><div><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(item); setTemplateTitle(item.title); setTemplateText(item.text) }}>Düzenle</button><button type="button" className="rr-btn rr-danger" onClick={() => setDeletingTemplate(item)} disabled={deleteTemplate.isPending && deleteTemplate.variables?.id === item.id} aria-busy={(deleteTemplate.isPending && deleteTemplate.variables?.id === item.id) || undefined}>Sil</button></div></article>) : <EmptyState>Henüz hazır cevap oluşturulmadı.</EmptyState>}</div>
+        {canAnswer && <div className="rv-question-template-editor"><h3>{editingTemplate ? 'Hazır Cevabı Düzenle' : 'Yeni Hazır Cevap'}</h3><label>Başlık<input {...notPersonalField} value={templateTitle} maxLength={120} onChange={event => setTemplateTitle(event.target.value)} placeholder="Örn. Ürün ölçü tablosu" /></label><label>Cevap Metni<textarea rows={4} maxLength={2000} value={templateText} onChange={event => setTemplateText(event.target.value)} placeholder="Müşteriye gönderilecek cevabı yazın" /><small>{templateText.length}/2000</small></label><div className="rv-question-template-actions"><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }} disabled={!editingTemplate && !templateTitle && !templateText}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => saveTemplate.mutate()} disabled={!templateTitle.trim() || !templateText.trim() || saveTemplate.isPending} aria-busy={saveTemplate.isPending || undefined}>{editingTemplate ? 'Değişiklikleri Kaydet' : 'Hazır Cevabı Oluştur'}</button></div></div>}
+        <div className="rv-question-template-list"><header><h3>Kayıtlı Cevaplar</h3><span className="qi-count">{templates.data?.length ?? 0}</span></header>{templates.isLoading ? <LoadingState>Hazır cevaplar yükleniyor…</LoadingState> : templates.data?.length ? templates.data.map(item => <article className="rv-question-template-card" key={item.id}><div><strong>{item.title}</strong><p>{item.text}</p><small>Güncellendi: {formatDate(item.updatedAt)}</small></div>{canAnswer && <div><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(item); setTemplateTitle(item.title); setTemplateText(item.text) }}>Düzenle</button><button type="button" className="rr-btn rr-danger" onClick={() => setDeletingTemplate(item)} disabled={deleteTemplate.isPending && deleteTemplate.variables?.id === item.id} aria-busy={(deleteTemplate.isPending && deleteTemplate.variables?.id === item.id) || undefined}>Sil</button></div>}</article>) : <EmptyState>Henüz hazır cevap oluşturulmadı.</EmptyState>}</div>
       </section>
     </RrModal>}
     {/* A quick reply is shared by everyone in the store, so it is removed only after a second click. */}

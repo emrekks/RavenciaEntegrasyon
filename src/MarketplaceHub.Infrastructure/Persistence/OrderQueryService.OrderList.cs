@@ -130,7 +130,9 @@ internal sealed partial class OrderQueryService
         var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
         var packagesByOrder = packages.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.ToList());
         var invoicesByOrder = invoices.Where(x => x.OriginalInvoiceId == null).GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.First());
-        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null).GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
+        // A replaced record on a package gives way to the order's own invoice on another one, or on none.
+        var invoicesByPackage = invoices.Where(x => x.OriginalInvoiceId == null && x.PackageId != null && (x.SequencePurpose == "REPLACED") == (invoicesByOrder[x.OrderId].SequencePurpose == "REPLACED"))
+            .GroupBy(x => x.PackageId!.Value).ToDictionary(x => x.Key, x => x.First());
         var connections = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var connectionByOrder = orders.ToDictionary(order => order.Id, order => order.ConnectionId);
         var catalog = await OrderLineCatalog.LoadAsync(db, tenantId, lines, line => connectionByOrder.TryGetValue(line.OrderId, out var lineConnectionId) ? lineConnectionId : null, cancellationToken);
@@ -342,20 +344,20 @@ internal sealed partial class OrderQueryService
         var activeProviderInvoices = db.Invoices.AsNoTracking()
             .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
-        var notOnPlatformInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
         // A replaced record counts only while the order has no invoice of its own: the row then shows it.
         var shownInvoices = activeProviderInvoices.Where(i => i.SequencePurpose != "REPLACED"
             || !activeProviderInvoices.Any(own => own.OrderId == i.OrderId && own.SequencePurpose != "REPLACED"));
+        var notOnPlatformInvoiceOrderIds = shownInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
         var needsReviewInvoiceOrderIds = shownInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
         // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one (InvoicesByPackage,
         // InvoicesByOrder), so the filter does not list the order for the old one. A replaced record is neither listed nor
-        // "newer" while the order has an invoice of its own (shownInvoices).
+        // "newer" while the order has an invoice of its own, whichever package each is on (shownInvoices).
         var latestInvoices = db.Invoices.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !db.Invoices.Any(newer => newer.TenantId == tenantId && newer.OrderId == i.OrderId && newer.OriginalInvoiceId == null
-                    && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED" || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt)
-                    && (i.PackageId == null || newer.PackageId == i.PackageId)
+                    && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED"
+                        || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt && (i.PackageId == null || newer.PackageId == i.PackageId))
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == newer.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))));
         return invoice switch
         {
@@ -374,17 +376,14 @@ internal sealed partial class OrderQueryService
                     && (i.Status == InvoiceStatus.Rejected || i.Status == InvoiceStatus.ValidationFailed || i.Status == InvoiceStatus.ManualReview))
                 || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected))),
             // The provider may hold the invoice: neither rejected nor issued until it is checked.
-            "FATURA_BELIRSIZ" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
-                && i.Status == InvoiceStatus.UnknownResult)),
+            "FATURA_BELIRSIZ" => query.Where(x => shownInvoices.Any(i => i.OrderId == x.Id && i.Status == InvoiceStatus.UnknownResult)),
             "FATURA_IPTAL" => query.Where(x => latestInvoices.Any(i => i.OrderId == x.Id
                 && (i.Status == InvoiceStatus.Cancelled || i.Status == InvoiceStatus.CancelledLocal))),
             "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && (i.Status == InvoiceStatus.Submitted || i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending))),
             "FATURA_BEKLIYOR" => query.Where(InvoiceWaitingRule(currentPackages)),
-            "FATURA_ISLENIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+            "FATURA_ISLENIYOR" => query.Where(x => shownInvoices.Any(i => i.OrderId == x.Id
                 && (i.Status == InvoiceStatus.Draft || i.Status == InvoiceStatus.Validating || i.Status == InvoiceStatus.Ready || i.Status == InvoiceStatus.Submitting || i.Status == InvoiceStatus.Submitted
                     || ((i.Status == InvoiceStatus.Accepted || i.Status == InvoiceStatus.MarketplacePending) && i.LastErrorCode == null)))),
             _ => query.Where(_ => false)

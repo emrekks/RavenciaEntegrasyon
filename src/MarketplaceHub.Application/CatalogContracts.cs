@@ -209,7 +209,11 @@ public sealed record PublicationLineView(Guid VariantId, string Sku, string? Bar
 public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants, IReadOnlyList<string>? LeftOutValues = null,
     ProductUpdateHeld? Held = null);
 /// <summary>The part of a queued update that stayed behind (an empty required attribute): why, naming the attribute, and its field codes.</summary>
-public sealed record ProductUpdateHeld(string Message, IReadOnlyList<string> Fields);
+public sealed record ProductUpdateHeld(string Message, IReadOnlyList<string> Fields)
+{
+    // The refusal a caller answers with when it cannot show what stayed behind; not part of the answer's shape.
+    [System.Text.Json.Serialization.JsonIgnore] public string Code { get; init; } = "REQUIRED_ATTRIBUTE_MISSING";
+}
 /// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
 /// a Hepsiburada variant with no HB code link is not on Hepsiburada yet, so its card's other variants go without it.</summary>
 public sealed record ProductUpdateSkippedVariant(string Sku, string? Options, string Code, string Message);
@@ -339,8 +343,8 @@ public sealed record BulkProductFieldResult(int UpdatedCount, int UnchangedCount
     int LeftFilledModels = 0, int OverwrittenModels = 0);
 // Variant ekleme append-only'dir: envanter veya dış listeye bağlı mevcut satış satırları sessizce silinmez.
 // Product list "Platformlara Yayınla": every selected card to every selected marketplace. A new offer takes its VAT
-// from the product card (Product.VatRate/VatInclusion), then a sibling offer of the same variant, then the connection's
-// DefaultVatRate. VatRate is kept only so older callers still bind: the panel no longer sends it and it is ignored.
+// from the product model (KDV Oranı and KDV Dahil mi), never from a sibling offer or a store default: without it the card is
+// refused (VAT_RATE_REQUIRED). VatRate is kept only so older callers still bind: the panel no longer sends it and it is ignored.
 public sealed record BulkPublicationCommand(IReadOnlyList<Guid> ProductIds, IReadOnlyList<Guid> ConnectionIds, decimal? VatRate = null);
 // Gap: the same reason as the publish window shows it (PublicationReadinessContracts.cs), with where to fix it.
 public sealed record BulkPublicationFailure(Guid ProductId, string ProductTitle, Guid ConnectionId, string Code, string Message, PublicationGap? Gap = null);
@@ -460,13 +464,14 @@ public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason
 // meanwhile (5, take 1, an order sold 1: 4) is a changed stock, not a write already done.
 public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId, bool Relative = false);
 public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
-    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
+    decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
     bool? FollowsPanelPrice = null);
 // FollowsPanelPrice: the "Özel Fiyat" choice stored with the offer (true follows the panel price, false keeps its own);
-// null in a request leaves the stored choice as it is.
+// null in a request leaves the stored choice as it is. VatRate: null is "unknown" (no send reads it, the model's rate goes);
+// an edit without one keeps the stored rate.
 public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
-    decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
-public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
+    decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
+public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal? VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 // Turns "Özel Fiyat" off (FollowsPanelPrice true) on the variants' existing offers of one connection without a price change
 // (a variant without an offer there gets none); nothing is sent to a marketplace. Turning it on (false) is refused here: it
 // needs its amount, so it goes with the offer's own price write.
@@ -542,6 +547,9 @@ public sealed record UpsertCatalogMappingCommand(Guid ConnectionId, Guid Snapsho
 // A refused shrinking brand list read: the current list size, the refusal (its summary names both counts), and whether the owner
 // approved it (ApprovedAt) for the next read, which then applies it once until ApprovalExpiresAt.
 public sealed record BrandListShrinkView(Guid ConnectionId, int CurrentCount, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);
+// The same for a category, field or value list (28-2, 24 Dec 2026): a connection may have several, each named by its issue (Id).
+// ResourceType: CATEGORIES, CATEGORY_ATTRIBUTES or ATTRIBUTE_VALUES; the summary names the category and the field.
+public sealed record ReferenceListShrinkView(Guid Id, string ResourceType, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);
 // "Birebir Eşle" (Shopify): the panel categories mapped (or to be mapped) to the store product type of the same name, how
 // many unmapped ones have no such type, and how many match two of the store's types (left to the user).
 public sealed record ShopifyExactCategoryMatchView(int MatchCount, int WithoutTypeCount, bool Applied, IReadOnlyList<ShopifyExactCategoryMatchItem> Matches);
@@ -606,6 +614,10 @@ public interface IReferenceDataService
     Task<ServiceResult<BrandListShrinkView>> ApproveBrandListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
     // "Onayı Geri Al": that approval taken back before a read used it (the issue Open again); audited, idempotent.
     Task<ServiceResult<BrandListShrinkView>> RevokeBrandListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
+    // The same refusal, approval and its revocation for the connection's category, field and value lists.
+    Task<ServiceResult<IReadOnlyList<ReferenceListShrinkView>>> ListShrinksAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
+    Task<ServiceResult<ReferenceListShrinkView>> ApproveListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<ReferenceListShrinkView>> RevokeListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<CatalogMappingView>>> ListMappingsAsync(Guid tenantId, string mappingType, Guid connectionId, string? scopeExternalId, CancellationToken cancellationToken);
     // The panel values mapped in each field of one marketplace category, by the field's external id: the category
     // window's value progress in one read instead of one list per field.

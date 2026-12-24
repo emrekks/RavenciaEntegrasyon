@@ -88,26 +88,6 @@ public sealed class IntegrationRuntimePolicyTests
         Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, Context(IntegrationOperation.Manual), globalWritesEnabled: true, connectionWritesEnabled: false));
     }
 
-    [Fact]
-    public void OneTimeHepsiburadaInvoiceWriteIsNarrowAndDoesNotOpenGeneralWrites()
-    {
-        var connection = Connection("PRODUCTION", "HEPSIBURADA");
-        var context = Context(IntegrationOperation.Manual) with
-        {
-            ConnectionId = connection.Id,
-            IsOneTimeInvoiceDeliveryAuthorized = true,
-            OneTimeInvoiceDeliveryOrderNumber = OneTimeInvoiceDeliveryPolicy.TargetOrderNumber
-        };
-
-        Assert.False(IntegrationRuntimePolicy.AllowsExternalWrite(connection, context, globalWritesEnabled: false, connectionWritesEnabled: false));
-        Assert.True(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(connection, context, OneTimeInvoiceDeliveryPolicy.TargetOrderNumber));
-        Assert.False(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(connection, context, "OTHER-ORDER"));
-        Assert.False(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(connection, context with { Operation = IntegrationOperation.Automatic }, OneTimeInvoiceDeliveryPolicy.TargetOrderNumber));
-        Assert.False(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(Connection("STAGE", "HEPSIBURADA"), context, OneTimeInvoiceDeliveryPolicy.TargetOrderNumber));
-        Assert.False(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(Connection("PRODUCTION"), context, OneTimeInvoiceDeliveryPolicy.TargetOrderNumber));
-        Assert.False(IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(connection, context with { IsOneTimeInvoiceDeliveryAuthorized = false }, OneTimeInvoiceDeliveryPolicy.TargetOrderNumber));
-    }
-
     [Theory]
     [InlineData("TRENDYOL")]
     [InlineData("HEPSIBURADA")]

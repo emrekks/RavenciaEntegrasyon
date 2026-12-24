@@ -54,9 +54,15 @@ _Son doğrulama: 20 Aralık 2026._
   üst çubuk gizlenir, yukarı kaydırınca gelir (64 px'ten sonra, tek yönde 12 px eşikle; `App.tsx` › `topbarHidden`).
 - **Sayfa değişince** sayfa en üstten açılır (sahip kararı, 12 Kas). Aynı sayfada filtre ya da sekme değişince kaydırma
   korunur (`page-scroll.ts` › `shouldResetScroll`). Açık açılır menüler sayfa değişince kapanır (`App.tsx` › `closeAllDismissables`).
+- **Ekran indirilemezse**: bir ekranın ya da pencerenin kodu inmezse panel 0,5 ve 1,5 saniye sonra yeniden dener. Sunucu artık başka
+  bir sürüm çalıştırıyorsa sayfa bir kez kendiliğinden yenilenir (30 saniyede en çok bir kez); yalnız internet kesildiyse sayfa
+  yenilenmez, o yerde **Tekrar Dene** kutusu çıkar (`lazy-page.ts` › `reloadIfBuildReplaced`). Bildirimler ve Çalışanlar penceresi inmezse
+  hata yalnız o pencerede görünür, panel çalışmayı sürdürür. Sürüm Notları penceresi inmezse sayfa hiç yenilenmez, bildirim "Sürüm Notları
+  Açılamadı" der (`lazy-page.ts` › `loadWithoutReload`).
 - **Hızlı Arama** (Ctrl+K / ⌘K ya da büyüteç): yalnız **sayfaya gitme** listesidir. Listede Genel Bakış, Ürünler,
   Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon, Entegrasyonlar, Eşleştirmeler, İşlem Takibi, Sistem
-  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**.
+  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**. Bir pencere
+  açıkken Ctrl+K çalışmaz.
 - **Liste aramaları** (sayfalardaki arama kutuları; 9 Ara 2026): her yerde aynı kural işler, Türkçe büyük/küçük harf ve aksan ayrımı
   yoktur (I/ı, İ/i, Ç/ç…; şapkalı harfler düz harfe, noktalı birleşik i düz i'ye iner) ve arama terimi 120 karaktere kesilir; sipariş ve
   iadelerde müşteri adı, sipariş kaydındaki saklanmış müşteri adına bakar. Harfi olmayan bir terim (telefon ya da kimlik numarası
@@ -67,8 +73,19 @@ _Son doğrulama: 20 Aralık 2026._
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
 - **Zil** (bildirim geçmişi): 7.4.
-- **Çalışanlar** (zilin sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
-- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın altında çıkar. "Bu sürümde" altında sürümün getirdiği notları (`src/MarketplaceHub.Web/release-notes/`) listeler; yeni not yoksa "Son Değişiklikler" en yeni notları gösterir. **Yenile** sayfayı yeniler (kaydedilmemiş iş varsa önce sorar), **Sonra** kartı daha yeni bir sürüme kadar gizler; sayfayı kendiliğinden yenilemez.
+- **Sürüm Notları** (zilin hemen sağındaki bülten simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Bir sürüm,
+  aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
+  özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
+  - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
+    kategoriye göre ince satırlar: tür (Yeni, İyileştirme, Düzeltme), başlık ve yer kaldıkça kısa özet. Satıra basınca ayrıntılı anlatım altında açılır, yeniden
+    basınca kapanır; birkaç satır birlikte açık kalabilir. Satıra sığmayan başlık "…" ile kesilir, tamamı açılan kısmın başında yazar (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
+  - Üstte tek satırda arama, **Kategori** ve **Tür** listeleri (yanlarında kaç değişiklik olduğu) durur; üçü de bütün sürümlere bakar,
+    listede yalnız sonucu olan sürümler kalır. Aramanın getirdiği sürüm, üstüne tıklanmadıkça görüldü sayılmaz.
+    Aranan söz başlıkta değil ayrıntıdaysa satır açık gelir; arama silinince satırlar eski hâline döner.
+    **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
+  - Telefonda pencere boydan boya bir sayfadır; sürüm de açılır listeden seçilir ve satırlarda yalnız tür ile başlık görünür.
+- **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
+- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken ve ekranın altında sayfanın kendi düğmeleri dururken (kaydetme, toplu seçim, soru cevaplama) görünmez, onlar kapanınca geri gelir. Sürümün getirdikleri Sürüm Notları penceresindedir.
 
 ## 1.4 Oturum ve giriş
 
@@ -90,7 +107,11 @@ _Son doğrulama: 9 Aralık 2026._
 - Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar
   (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
   alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
-  girilirse sayfa baştan yüklenir.
+  girilirse sayfa baştan yüklenir. İkinci adımda telefon yoksa **Kurtarma Kodu Gir** ile kurtarma kodu da geçer.
+- **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
+  (`sign-out.ts` › `takeSignOutFailure`).
+- Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye
+  (`client.ts` › `requestDeadline`, `fileTimeoutMs`, `csrfTimeoutMs`); sonra hata yazılır ve düğme yeniden basılır.
 - Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`).
 - İki adımlı doğrulama, oturum listesi, giriş hız sınırları: 7.1.
 - Başka bir çalışma alanından gelen davet girişten sonra sorulur (7.5).

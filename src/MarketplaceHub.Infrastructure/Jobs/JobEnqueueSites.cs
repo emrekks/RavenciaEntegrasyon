@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   types, but no group at all for invoicing and panel types, so filling one there would serialize them).
 // - Dedup is the site's rule; for CallerChecked sites CallerRule says what the caller checks itself. Unifying those
 //   rules is the owner's decision; they are listed here so it can be made from one place.
-// Today's verdict: auto-fill would change priority at 30 of the 64 sites (and the lock group of invoicing types), so
+// Today's verdict: auto-fill would change priority at 28 of the 62 sites (and the lock group of invoicing types), so
 // the factory keeps taking both from the request; ON CONFLICT and a job event on insert would change how every
 // EF-saved site behaves on a key race and what the outbox carries, so they were not added either.
 public sealed record JobEnqueueSite(
@@ -83,8 +83,6 @@ public static class JobEnqueueSites
             "KeyTakenAsync, then for a delivery AutomaticDeliveryHeldAsync. A submission's status read is added without them when they fail (the unique key decides)."),
         new("InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch", "INVOICE_RECONCILE", 3, false, true, null, CallerChecked,
             "KeyTakenAsync on a key carrying the invoice and the Istanbul day: one status read per replaced refused invoice and day."),
-        new("JobOperationsService.EnqueueOneTimeInvoiceDeliveryAsync", "INVOICE_MARKETPLACE_DELIVERY", -3, true, false, null, CallerChecked,
-            "An existing key, any status, is returned; the only site that writes a job event (AddOutboxEvent)."),
         new("ListingVerificationService.AddListingLookupJobAsync", "LISTING_LOOKUP", 6, false, true, null, ReuseAnyWithKey),
         new("MarketplaceComparisonService.StartAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
             "An open run of the connection refuses the start (409); the key carries the new run id, so it is unique by construction."),
@@ -167,7 +165,6 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceDueScan.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceRejectedReplacementWatch.cs"] = 1,
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ApprovalCheckQueue.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.HepsiburadaLateRead.cs"] = 1,

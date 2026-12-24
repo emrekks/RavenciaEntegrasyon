@@ -190,6 +190,43 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // 78-1: a read that works closes the marker; three failed days after it are told again.
+    // 78-1: a first notice that still stood open closes with the marker, or it would keep the second one from being written.
+    [PostgreSqlTheory]
+    [InlineData(PanelNotificationSeverities.Info)]
+    [InlineData(PanelNotificationSeverities.Warning)]
+    public async Task Watch_AReadThatWorksClosesTheMarker_AndThreeNewFailedDaysAreToldAgain(string firstNotice)
+    {
+        var world = NewWorld($"ic-watch-recovered-{firstNotice}");
+        var invoice = ReplacedRefused(world);
+        var now = WatchLastSecondOfDay;
+        Task<OperationalIssue> MarkerAsync() => ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(item => item.TenantId == world.Tenant.Id && item.Code == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode));
+        async Task DayEndsAsync(JobStatus status) => await ReadAsync(read => read.IntegrationJobs
+            .Where(job => job.TenantId == world.Tenant.Id && job.Status == JobStatus.Pending).ExecuteUpdateAsync(setter => setter.SetProperty(job => job.Status, status)));
+        await WithWorldAsync(world, async () =>
+        {
+            await ScanAsync(world, now);
+            Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto, now), ((await MarkerAsync()).Status, (await MarkerAsync()).ResolutionKind, (await MarkerAsync()).ResolvedAt));
+            Assert.DoesNotContain(Assert.Single(await WatchNoticesAsync(world, invoice.Id)).Severity, InvoiceProblemNoticePolicy.OpenSeverities);
+
+            for (var day = 1; day <= 3; day++)
+            {
+                await DayEndsAsync(JobStatus.Dead);
+                await ScanAsync(world, now.AddDays(day));
+                Assert.Equal(day < 3 ? IssueStatus.Resolved : IssueStatus.Open, (await MarkerAsync()).Status);
+            }
+            Assert.Equal((2, now.AddDays(3)), ((await MarkerAsync()).OccurrenceCount, (await MarkerAsync()).ReopenedAt));
+            Assert.Equal(2, (await WatchNoticesAsync(world, invoice.Id)).Count);
+        }, db =>
+        {
+            db.Invoices.Add(invoice);
+            db.AuditLogs.Add(ReplacedAudit(world.Tenant.Id, invoice.Id, now.AddDays(-5)));
+            db.IntegrationJobs.Add(PastWatchRead(world, invoice.Id, JobStatus.Succeeded, "20261210", now.AddDays(-1)));
+            db.OperationalIssues.Add(WatchMarker(world, invoice.Id, IssueStatus.Open, now.AddDays(-4)));
+            db.PanelNotifications.Add(WatchNotice(world, invoice.Id, firstNotice, now.AddDays(-4)));
+        });
+    }
+
     [PostgreSqlFact]
     public async Task Watch_TwoFailedDaysOrASucceededReadAmongTheLastThreeTellNobody()
     {

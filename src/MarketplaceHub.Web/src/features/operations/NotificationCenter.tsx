@@ -105,6 +105,7 @@ export function NotificationCenter() {
   const [searchText, setSearchText] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [marking, setMarking] = useState(false)
+  const [markFailed, setMarkFailed] = useState(false)
   useEffect(() => {
     const timeout = window.setTimeout(() => setFilters(current => current.search === searchText ? current : { ...current, search: searchText }), searchDelayMs)
     return () => window.clearTimeout(timeout)
@@ -130,18 +131,19 @@ export function NotificationCenter() {
   }, [list.data])
   const filterCount = centerFilterCount({ ...filters, search: searchText })
 
-  const markRead = async (row: CenterNotification) => {
-    markNotificationRead(row.clientKey, { local: true })
-    await markCenterNotificationsRead({ ids: [row.id] }).catch(() => undefined)
+  // The bell follows once the server holds the mark: a mark that failed stays unread in both, and the line above the list says so.
+  const mark = async (selection: Parameters<typeof markCenterNotificationsRead>[0], inBell: () => void) => {
+    setMarkFailed(false)
+    try {
+      await markCenterNotificationsRead(selection)
+      inBell()
+    } catch { setMarkFailed(true) }
     await refresh()
   }
+  const markRead = (row: CenterNotification) => mark({ ids: [row.id] }, () => markNotificationRead(row.clientKey, { local: true }))
   const markAll = async () => {
     setMarking(true)
-    try {
-      markAllNotificationsRead({ local: true })
-      await markCenterNotificationsRead({ all: true })
-      await refresh()
-    } catch { /* the list shows what the server holds after the next refresh */ } finally { setMarking(false) }
+    await mark({ all: true }, () => markAllNotificationsRead({ local: true })).finally(() => setMarking(false))
   }
   // Only a path inside the panel is followed; anything else a row carries is ignored.
   const open = (row: CenterNotification) => (href: string) => {
@@ -195,6 +197,7 @@ export function NotificationCenter() {
         <button type="button" className="jobs-reference-refresh" title="Yenile" aria-label="Bildirimleri yenile" onClick={() => void refresh()}><UiIcon name="refresh" size={16} /></button>
       </div>
     </div>
+    {markFailed && <p role="alert" className="error">Okundu işareti kaydedilemedi. Yeniden deneyin.</p>}
     {
       list.isLoading ? <Busy text="Bildirimler yükleniyor…" /> : list.isError && !list.data ? <div role="alert"
         className="jobs-reference-state jobs-reference-state-error">Bildirimler alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}

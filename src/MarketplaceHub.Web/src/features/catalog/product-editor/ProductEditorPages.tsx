@@ -1,7 +1,8 @@
 // Ürün ekleme ve düzenleme (/products/new, /products/:id).
 import './product-editor-design-system.css'
 import './product-editor-hydration.css'
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import { MarketplaceCodesDialog } from './MarketplaceCodesDialog'
 import { VariantOptionEditDialog } from './VariantOptionEditDialog'
 import { Page, cleanOptionValue, isColorOptionName } from '../shared'
 import { isSizeOptionName, displayVariantOptionSignature, rowMatchesVariantMediaValue } from './editor-helpers'
+import { enterDoesNothing } from './editor-enter'
 import { EditorShell } from './EditorBits'
 import { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 import { CategoryAttributeMappingPanel } from './CategoryAttributeMappingPanel'
@@ -51,7 +53,7 @@ export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingMod
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
 
 // The products list's Toplu Düzenleme window, opened on the editor's unsaved rows (Toplu Düzenle in the variant toolbar).
-const ProductQuickEditModal = lazy(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
+const ProductQuickEditModal = lazyPage(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
 
 export function NewProductPage({ editProductId, publishOnly = false }: { editProductId?: string; publishOnly?: boolean } = {}) {
   const client = useQueryClient();
@@ -264,6 +266,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
         </div>
       </div>
     }
+    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the form only stops the browser's Enter submit; it is not a control itself */}
     <form id="product-creation-form"
       className="product-creation-workspace product-add-workspace"
       data-wizard-step={
@@ -284,7 +287,13 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       onChange={
       dismissProductError
     }
+      onKeyDown={
+      event => { if (event.key === 'Enter' && enterDoesNothing(event.target, event.currentTarget, publishOnly || !editProductId)) event.preventDefault() }
+    }
       noValidate>
+    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5; editor-enter.ts says where it does nothing).
+        The panel's button rule sets a display, which wins over the hidden attribute alone. */}
+    {editProductId && !publishOnly && <button type="submit" name="intent" value={editor.draftSaveAvailable ? 'draft' : 'save'} hidden style={{ display: 'none' }} />}
     {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
     <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
       <EditorBasicsSection editor={editor} />

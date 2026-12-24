@@ -231,7 +231,7 @@ export type ProductPlatformBreakdownCounts = {
   listedActive?: number
 }
 
-// The dot follows the same counts as the tooltip (owner, 15 Nov 2026: MZ056 read green while 6 variants waited for
+// The dot follows the counts of the mark (owner, 15 Nov 2026: MZ056 read green while 6 variants waited for
 // Trendyol and the other cards were being updated). A variant still refused makes it red; a refused variant sent again
 // or a card being updated makes it "processing" (blue) until the marketplace answers; green stays for a family whose
 // every variant is live with nothing on its way.
@@ -240,52 +240,4 @@ export function withProductPlatformWork(state: ProductPlatformDisplayState, coun
   if (state === 'error' || state === 'missing' || state === 'blocked') return state
   if ((counts.resubmitted ?? 0) > 0 || (counts.updating ?? 0) > 0) return 'processing'
   return state
-}
-
-// The list mark's tooltip (owner, 14 Nov 2026: "kaçı aktif kaçı pasifte"): the group's variants on one marketplace by
-// state, only the states that hold any. Aktif: matched and on sale (a stock of 0 is never a closure); a matched variant
-// whose sale state the marketplace has not said is counted as matched with its sale state unknown, never as active.
-// Pasif: neither matched, lost, refused nor waiting there (the marketplace's catalog read did not name it: owner, 14 Nov
-// 2026, MZ059YNC-03 on n11, refused there on 28 Oct and absent from its read). Nothing is inferred beyond the counts.
-export function productPlatformBreakdownLines(counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null): string[] {
-  const active = counts.onSale + counts.offSaleStockZero
-  const closed = Math.max(0, counts.offSale - counts.offSaleStockZero)
-  const unknownSale = unknownSaleCount(counts)
-  const resubmitted = counts.resubmitted ?? 0
-  const review = counts.review ?? 0
-  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review)
-  const reason = rejectionReason?.trim() ? `, ${rejectionReason.trim()}` : ''
-  const lines: Array<[number, string]> = [
-    [active, 'Aktif'],
-    [unknownSale, 'Eşleşti, Satış Durumu Bilinmiyor'],
-    [closed, 'Satışa Kapalı'],
-    // Live there, with the panel's update sent and not yet answered: part of the matched ones, not another state.
-    [counts.updating ?? 0, 'Yayında, Güncelleniyor'],
-    [resubmitted, 'Onaya Gönderildi (Yeniden)'],
-    [counts.pending, 'Onay Bekliyor'],
-    [counts.rejected, `Reddedildi${reason}`],
-    [review, 'İncelemede, Sonuç Kesinleşmedi'],
-    [counts.missing, 'Bulunamadı'],
-    [passive, 'Pasif, Eşleşme Yok']
-  ]
-  return lines.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`)
-}
-
-// The hover card of the list mark: the state's own words first (what the dot's colour means), then the breakdown
-// (owner, 15 Dec 2026: a blue dot with no word saying why). A mark with no breakdown shows the label alone.
-export const productPlatformMarkTip = (label: string, breakdown?: string | null) => breakdown ? `${label}\n${breakdown}` : label
-
-const unknownSaleCount = (counts: ProductPlatformBreakdownCounts) => Math.max(0, counts.matched - counts.onSale - counts.offSale)
-
-export function productPlatformBreakdownTip(platform: string, counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null): string | null {
-  if (counts.variantCount <= 0) return null
-  // Owner, 14 Nov 2026: the head reads "27/33 varyant aktif"; only the variants that are not active get a line.
-  // While the sale state of some matched variants is unknown, an active count would read as "none are active" (n11
-  // MZ050YNC: "0/24 varyant aktif" though all 24 are matched and n11 had not said): the head then counts the matched
-  // ones, and every line (Aktif too) follows.
-  if (unknownSaleCount(counts) > 0)
-    return [`${platform}, ${counts.matched}/${counts.variantCount} varyant eşleşti`, ...productPlatformBreakdownLines(counts, rejectionReason)].join('\n')
-  const active = counts.onSale + counts.offSaleStockZero
-  const rest = productPlatformBreakdownLines(counts, rejectionReason).filter(line => !/^\d+ Aktif$/.test(line))
-  return [`${platform}, ${active}/${counts.variantCount} varyant aktif`, ...rest].join('\n')
 }

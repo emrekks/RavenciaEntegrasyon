@@ -60,6 +60,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .ToListAsync(cancellationToken);
         var lead = members[0];
         var memberIds = members.Select(x => x.Id).ToArray();
+        if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, ShopifyHandle(productId, familyKey), cancellationToken))
+            if (run.Stops(Fail(ShopifyMovedAddress.RefusalCode, ShopifyMovedAddress.Message, 409)) is { } moved) return moved;
         var leadProfile = await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == lead.Id, cancellationToken);
 
@@ -109,6 +111,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && variantIds.Contains(offer.VariantId) && offer.Status == "ACTIVE")
             .ToDictionaryAsync(offer => offer.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
+        var modelVatRates = members.ToDictionary(x => x.Id, x => x.VatRate);
         var inventories = await db.InventoryItems.AsNoTracking()
             .Where(inventory => inventory.TenantId == tenantId && variantIds.Contains(inventory.VariantId) && inventory.LocationCode == "MAIN")
             .ToDictionaryAsync(inventory => inventory.VariantId, cancellationToken);
@@ -154,7 +157,9 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         var draftVariants = new List<PublicationVariantDraft>();
         foreach (var variant in variants)
         {
-            var offer = offers[variant.Id];
+            var offer = OfferModelVat.Of(offers[variant.Id], modelVatRates.GetValueOrDefault(variant.ProductId));
+            // Shopify takes no VAT rate; one is needed only to add the VAT to a price kept without it.
+            if (OfferModelVat.PriceUnknown(offer, offer.VatRate) && run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return unrated;
             if (!IsCurrencyCode(offer.Currency) || offer.SalePrice <= 0 || offer.ListPrice < offer.SalePrice)
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için geçerli para birimi ve listPrice >= salePrice > 0 kuralı gerekir."), variant.Sku) is { } refusal) return refusal;
             if (offer.SalePrice > 999999999999m || offer.ListPrice > 999999999999m)

@@ -285,13 +285,18 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
         connection.SettingsJson = "{\"ExternalWritesEnabled\":true}";
         var write = NewJob(tenant.Id, MarketplaceJobTypes.PriceInventorySync);
         write.ConnectionId = connection.Id;
+        // 94-1: a batch the marketplace already took waits for its answer, writes on or off: its refused lines are still told.
+        var sent = NewJob(tenant.Id, MarketplaceJobTypes.PriceInventorySync);
+        sent.ConnectionId = connection.Id;
+        sent.Status = JobStatus.RetryScheduled;
+        sent.PayloadJson = $$"""{"Phase":"POLL","ExternalOperationId":"batch-1","SubmittedAt":"{{fixture.TimeProvider.GetUtcNow():O}}"}""";
         var price = new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = MarketplaceExternalWritePolicies.Price, IntervalSeconds = 0, Enabled = true };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = writesOn ? "true" : "false" }).Build();
         await using var db = fixture.CreateStrictContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
-        db.IntegrationJobs.Add(write);
+        db.IntegrationJobs.AddRange(write, sent);
         db.ConnectionSyncPolicies.Add(price);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
@@ -300,6 +305,7 @@ public sealed class JobTransitionCharacterizationPostgreSqlTests(PostgreSqlTenan
 
         db.ChangeTracker.Clear();
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == write.Id);
+        Assert.Equal(JobStatus.RetryScheduled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == sent.Id)).Status);
         var policy = await db.ConnectionSyncPolicies.AsNoTracking().SingleAsync(x => x.Id == price.Id);
         var stored = await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == connection.Id);
         if (writesOn)

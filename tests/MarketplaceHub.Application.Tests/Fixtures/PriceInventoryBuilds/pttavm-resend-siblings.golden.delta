@@ -27,7 +27,7 @@
 +        "SELECT catalog.products catalog.product_models",
 +        "SELECT catalog.marketplace_model_links",
 +        "SELECT catalog.marketplace_model_links",
-+        "SELECT catalog.products"
++        "SELECT catalog.products catalog.product_models"
 +      ],
 +      "ClockReads": 1
 +    },
@@ -50,8 +50,9 @@
 +        "SELECT catalog.product_variants",
 +        "SELECT catalog.product_variants",
 =5
-~        "SELECT catalog.products",
-=2
+~        "SELECT catalog.products catalog.product_models",
+~        "SELECT catalog.products"
+=1
 ~      "ClockReads": 0
 =1
 @ 33-72 "draft-sibling"→"ride-along-unconfirmed"  Steps[2]
@@ -389,8 +390,8 @@
 +          "TitleOverride": null,
 +          "TrendyolWebColorValueId": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
@@ -434,8 +435,8 @@
 +          "Title": "Kart R2",
 +          "TitleColor": null,
 +          "UpdatedAt": "T+00:00:00",
-+          "VatInclusion": null,
-+          "VatRate": null,
++          "VatInclusion": "INCLUDED",
++          "VatRate": 20.0000,
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },

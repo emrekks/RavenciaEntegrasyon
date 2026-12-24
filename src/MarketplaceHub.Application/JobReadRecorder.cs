@@ -106,7 +106,9 @@ public sealed class JobReadRecorder
     // a failure). While every earlier record is still listed, a record read again counts once (its strongest outcome),
     // so a retry does not double the counts; past the cap the counts add. The list keeps the problems first, then new
     // and updated records, and holds at most maxRecords (MaxRecords unless given; Cap names a kind's).
-    public (JobReadCounts Counts, IReadOnlyList<JobReadRecord> Kept, int Omitted) MergeWith(JobReadCounts previousCounts, IReadOnlyList<JobReadRecord> previousRecords, int previousOmitted, int maxRecords = MaxRecords)
+    // retry: an attempt before this one failed, so this run reads the same records again: one it could not apply then and read
+    // now is read (79-2). The slices of one attempt read on, never again, and keep the failure.
+    public (JobReadCounts Counts, IReadOnlyList<JobReadRecord> Kept, int Omitted) MergeWith(JobReadCounts previousCounts, IReadOnlyList<JobReadRecord> previousRecords, int previousOmitted, int maxRecords = MaxRecords, bool retry = false)
     {
         List<JobReadRecord> all;
         JobReadCounts counts;
@@ -118,7 +120,7 @@ public sealed class JobReadRecorder
             {
                 if (byReference.TryGetValue(record.Reference, out var existing))
                 {
-                    if (JobReadOutcomes.Rank(record.Outcome) > JobReadOutcomes.Rank(existing.Outcome)) byReference[record.Reference] = record;
+                    if (JobReadOutcomes.Rank(record.Outcome) > JobReadOutcomes.Rank(existing.Outcome) || retry && existing.Outcome == JobReadOutcomes.Failed) byReference[record.Reference] = record;
                     continue;
                 }
                 byReference[record.Reference] = record;

@@ -21,7 +21,7 @@ import '../marketplace/shared' // keeps its stylesheet's place in this page's CS
 import './reports.css'
 import { queryKeys } from '../../shared/api/query-keys'
 import { useIsReadOnlyRole } from '../elevated-role'
-import { MetricSourceContext, NoPreviousDataContext, type OpsSub, type DetailKey, tabLabel, moneyBreakdown, profitSteps } from './reports-page/report-parts'
+import { MetricSourceContext, NoPreviousDataContext, ReportPeriodContext, type OpsSub, type DetailKey, tabLabel, moneyBreakdown, profitSteps } from './reports-page/report-parts'
 import { Overview } from './reports-page/OverviewTab'
 import { Geography, ProductsView, ProfitView, OperationsView, CustomersView } from './reports-page/ReportViews'
 import { StockReport } from './reports-page/StockReport'
@@ -146,7 +146,7 @@ export function ReportsPage() {
     {shown && <>
       <ViewTabsWithMore className="reports-tabs" ariaLabel="Rapor görünümü" value={view} onChange={value => go(value as ViewKey)}
         items={tabs.map(tab => ({ value: tab.value, label: tabLabel(tab.icon, tab.label), count: tab.count, countTone: tab.warn ? 'warn' : undefined }))} />
-      <ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} />
+      <ReportPeriodContext.Provider value={shown}><ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} /></ReportPeriodContext.Provider>
     </>}
   </section></NoPreviousDataContext.Provider></MetricSourceContext.Provider>
 }

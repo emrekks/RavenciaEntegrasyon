@@ -106,12 +106,13 @@ internal sealed class ActionJobService(
         if (!send.Accepted)
         {
             TrackResultFailure(send.Error);
-            if (send.Outcome == ExternalEffectSendOutcome.Uncertain) throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
-                "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId));
-            await effectGuard.ReleaseAsync(effect, cancellationToken);
-            // n11 took some of the package's lines: the order is read now, so the panel shows them before the refusal is reported.
-            if (send.Error.Code == Adapters.N11.N11PackageActionMapper.PartlyRejectedCode)
+            var uncertain = send.Outcome == ExternalEffectSendOutcome.Uncertain;
+            if (!uncertain) await effectGuard.ReleaseAsync(effect, cancellationToken);
+            // The marketplace took some of the package's lines: the order is read now, so the panel shows them before the failure is reported.
+            if (PartlyAccepted(send.Error.Code))
                 await ReadShipmentOrderBackAsync(tenantId, connectionId, package, payload.Action, job.EffectIdempotencyKey, correlationId, "Paket işleminin bir kısmı kabul edildi", cancellationToken);
+            if (uncertain) throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
+                "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId));
             throw JobProcessingException.FromAdapter(send.Error);
         }
         // KUYRUK-2 step 4: a record an effect check removed meanwhile is put back as applied instead of failing the save.
@@ -122,6 +123,10 @@ internal sealed class ActionJobService(
         await ReadShipmentOrderBackAsync(tenantId, connectionId, package, payload.Action, job.EffectIdempotencyKey, correlationId, "Paket aksiyonu kabul edildi", cancellationToken);
         return true;
     }
+
+    // The codes of an action whose marketplace took a part of it (n11 line by line in one answer, Pazarama one request per item).
+    internal static bool PartlyAccepted(string? code) =>
+        code is Adapters.N11.N11PackageActionMapper.PartlyRejectedCode or Adapters.Pazarama.PazaramaPackageActionMapper.PartlyAppliedCode;
 
     // The order read right after a package action, so the panel shows what the marketplace holds now.
     private async Task ReadShipmentOrderBackAsync(Guid tenantId, Guid connectionId, ShipmentPackage package, string action, string? effectIdempotencyKey, string correlationId, string outcome, CancellationToken cancellationToken)
@@ -136,7 +141,7 @@ internal sealed class ActionJobService(
         else
         {
             await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{action}",
-            "SHIPMENT_ACTION_READBACK_PENDING",
+            ExternalEffectIssues.ShipmentReadbackCode,
             $"{outcome} ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -314,7 +319,7 @@ internal sealed class ActionJobService(
             else
             {
                 await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
-                "RETURN_ACTION_READBACK_PENDING",
+                ExternalEffectIssues.ReturnReadbackCode,
                 "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }
@@ -340,7 +345,7 @@ internal sealed class ActionJobService(
             else
             {
                 await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
-                "RETURN_ACTION_READBACK_PENDING",
+                ExternalEffectIssues.ReturnReadbackCode,
                 "İade aksiyonu kabul edildi ancak anlık read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }

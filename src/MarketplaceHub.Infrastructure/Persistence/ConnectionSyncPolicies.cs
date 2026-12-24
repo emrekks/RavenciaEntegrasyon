@@ -34,7 +34,8 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             .OrderBy(x => x.ResourceType).ToListAsync(cancellationToken);
         var cursors = await db.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == id).ToListAsync(cancellationToken);
         var now = timeProvider.GetUtcNow();
-        var openJobStatuses = new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Blocked };
+        // The jobs still on their way: a blocked one has stopped and is listed with the problems, so it neither counts nor dates the queue.
+        var openJobStatuses = new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled };
         var connectionBacklog = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == id && openJobStatuses.Contains(x.Status))
             .GroupBy(job => new { job.TenantId, job.ConnectionId })
@@ -398,14 +399,14 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             policy.BumpVersion();
         }
 
-        var jobs = await db.IntegrationJobs
+        var jobs = (await db.IntegrationJobs
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && (x.JobType == MarketplaceJobTypes.StockReconciliation
                     || x.JobType == MarketplaceJobTypes.PriceInventorySync
                     || x.JobType == MarketplaceJobTypes.StockProjectionDispatch
                     || platformCode == PlatformCodes.Hepsiburada && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate))
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken)).Where(job => !SentPriceStockJobs.AwaitsAnswer(job)).ToList();
         var now = timeProvider.GetUtcNow();
         foreach (var job in jobs)
             Jobs.JobStateMachine.Cancel(db, job, now, code: null, summary: null, Jobs.JobEvent.None);

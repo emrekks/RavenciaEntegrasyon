@@ -307,6 +307,27 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Contains("Hepsiburada onayı sonuçlanmadı", link.HealthReason, StringComparison.Ordinal);
     }
 
+    // L03-1: a line in "Görev açılmış" waits, and the check's variant row names the state and what Hepsiburada asks for.
+    [PostgreSqlFact]
+    public async Task AWaitingVariant_SaysWhatHepsiburadaAsksFor()
+    {
+        var seed = await SeedCardAsync("hb-task");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "WAITING")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+        port.Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "GOREV_ACILMIS", ["Hepsiburada'daki durumu: Görev açılmış", "Görsel eksik"])]);
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal(JobCompletionKind.Retry, result.Kind);
+        await using var after = fixture.CreateContext();
+        Assert.Equal("APPROVAL_PENDING", (await after.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.NewVariantId)).ActualStatus);
+        var row = await after.JobVariantResults.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobId == approvalId && x.VariantId == seed.NewVariantId);
+        Assert.Equal((JobVariantResultPolicy.Pending, "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik"), (row.Status, row.Reason));
+    }
+
     // Review of 1 Dec 2026: a line still PROCESSING (Retryable) reaching the approval check is not an answer: it waits,
     // never refused (a refusal would invite a second create) and never linked; a FAILED line there is refused with its reason.
     [PostgreSqlTheory]
@@ -390,6 +411,36 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
 
         Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
+    }
+
+    // 27-3: an answer without one of the file's sizes sent every size of the card to review.
+    [PostgreSqlFact]
+    public async Task ASizeTheAnswerLeavesOut_WaitsAlone_AndABrokenAnswerStillGoesToReview()
+    {
+        var seed = await SeedCardAsync("hb-left-out");
+        var approvalId = await QueueApprovalAsync(seed, "trk-l", notSent: null, prepare: db =>
+        {
+            db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.KeptVariantId).ExecuteDelete();
+            db.MarketplaceListingStates.Where(x => x.VariantId == seed.KeptVariantId).ExecuteUpdate(set => set.SetProperty(x => x.PayloadHash, "H-NEW"));
+        });
+        RemoteOperationLine Matched(string sku, string hbSku) => new(sku, true, hbSku, null, false, "MATCHED");
+        var port = new Port { Operation = new("trk-l", "COMPLETED", [Matched(seed.NewSku, "HBCV-L-1")]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
+        await using (var db = fixture.CreateContext())
+        {
+            var states = await db.MarketplaceListingStates.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.VariantId, x => x.ActualStatus);
+            Assert.Equal(("LIVE", "APPROVAL_PENDING"), (states[seed.NewVariantId], states[seed.KeptVariantId]));
+            Assert.Null(await db.MarketplaceVariantLinks.AsNoTracking().SingleOrDefaultAsync(x => x.VariantId == seed.KeptVariantId));
+        }
+
+        foreach (var broken in new RemoteOperationLine[][] { [], [Matched("NOT-OURS", "HBCV-X")], [Matched(seed.NewSku, "HBCV-L-1"), Matched(seed.NewSku, "HBCV-L-1")] })
+        {
+            port.Operation = new("trk-l", "COMPLETED", broken);
+            Assert.Equal("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", (await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId)).ErrorCode);
+        }
     }
 
     // Live 1 Dec 2026, finding 3: a size whose stock sends were refused twice (REJECTED, ListingNotFound) before its listing

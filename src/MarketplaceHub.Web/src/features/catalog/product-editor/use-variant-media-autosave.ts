@@ -48,18 +48,21 @@ export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & Edi
     if (!requests.length) return
     const formWasClean = mediaAssignmentFormWasClean.current
     mediaAutoSaveInFlight.current = true
+    const written = new Set<string>()
+    // The baseline moves for the saved variants' pictures only (W1).
+    const moveBaseline = () => {
+      const savedRefs = new Map(variantRows.filter(row => written.has(row.key)).map(row => [row.key, row.mediaRefs]))
+      adjustBaseline(current => baselineWithSavedMedia(current, { rowMediaRefs: (rowKey, references) => savedRefs.get(rowKey) ?? references }))
+    }
     try {
       for (const request of requests) {
         await saveVariantMedia(product, request)
         initialEditVariantMediaRefs.current = { ...initialEditVariantMediaRefs.current, [request.variantId]: request.items.map(item => `url|${item.url}`) }
+        written.add(request.variantId)
       }
-      // A form with no other edits stays clean; other unsaved edits are left for the Kaydet button, the baseline moving
-      // for the saved variants' pictures only (W1).
+      // A form with no other edits stays clean; other unsaved edits are left for the Kaydet button.
       if (formWasClean) requestBaseline()
-      else {
-        const savedRefs = new Map(variantRows.filter(row => requests.some(request => request.variantId === row.key)).map(row => [row.key, row.mediaRefs]))
-        adjustBaseline(current => baselineWithSavedMedia(current, { rowMediaRefs: (rowKey, references) => savedRefs.get(rowKey) ?? references }))
-      }
+      else moveBaseline()
       void client.invalidateQueries({ queryKey: queryKeys.products() })
       // The product the assignments left: a clean form refills from it, one with other unsaved edits stands on it.
       const saved = (await productToEdit.refetch()).data
@@ -67,6 +70,13 @@ export function useVariantMediaAutoSave(c: EditorProps & EditorStateResult & Edi
       adoptOwnProductWrite(saved)
       showFeedback('Görsel Ataması Kaydedildi', `${requests.length} varyantın görsel ataması kaydedildi.${formWasClean ? '' : ' Formdaki diğer değişiklikler henüz kaydedilmedi.'}`, 'success')
     } catch (reason) {
+      // The variants written before the failure moved the product on: Kaydet retries the rest from there, not from a version it lost.
+      if (written.size) {
+        moveBaseline()
+        const left = (await productToEdit.refetch()).data
+        mediaAutoSaveInFlight.current = false
+        adoptOwnProductWrite(left)
+      }
       const message = reason instanceof Error ? reason.message : 'Görsel ataması kaydedilemedi.'
       showFeedback('Görsel Ataması Kaydedilemedi', `Görsel ataması kaydedilemedi: ${message} Atama formda duruyor; ürünü kaydettiğinizde yeniden denenir.`, 'error')
     } finally {

@@ -55,6 +55,10 @@ sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket gün
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
+   Var olan bir kolon boş bırakılabilir yapıldıysa da eski kod boş satırı okuyamaz: `inventory.channel_offers."VatRate"` tek bir
+   boş satır tutuyorsa `20261223171433_MakeChannelOfferVatNullable` öncesi koda **dönülmez** (teklif listesi ve fiyat-stok
+   gönderimi düşer), ileri düzeltilir. Önce say, sonuç 0 değilse dönme:
+   `SELECT count(*) FROM inventory.channel_offers WHERE "VatRate" IS NULL`
    Migration'la koşan bir C# veri onarımı değiştiyse durmaz, `::warning::` yazar: onarımın yazdığı veri kod geri alınınca geri dönmez;
    yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
@@ -238,6 +242,8 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım). Bu düzenin geldiği
   deploy sırasında eski worker'ın gönderdiği bir kopyada `media-archive.manifest` yoksa drill bunu yazar, öbür dosyaları
   denetler ve geçer.
+- **Gönderilemeyen görsel:** setin kopyası başarılı sayılır; son hata Sistem Ayarları › Google Drive Yedeği'nde "Ürün görselleri
+  Drive'a gönderilemedi" satırında yazar ve sorunsuz geçen ilk gönderimde kalkar (`OffsiteBackupCopier.cs` › `SyncMediaAsync`).
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
   saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 
@@ -958,9 +964,10 @@ deploy, worker yeniden başlar). Tablo iki yolda da aynı biçimde kalır; geçi
 okuması listeyi bir kez baştan yazar (fark yolundan sonra sıra numaraları ardışık değildir), sonrası eskisi gibidir.
 
 **Küçülme kuralı:** bir okuma güncel listeden en çok `max(50 kayıt, 100.000'e kadar: min(%20, 2.000 kayıt), daha büyük
-listelerde %2)` eksik olabilir (`ReferenceSyncService.AllowedBrandListDrop`; Trendyol ~820 bin markada ~16 bin, Pazarama
+listelerde %2)` eksik olabilir (`ReferenceListShrink.AllowedDrop`; Trendyol ~820 bin markada ~16 bin, Pazarama
 ~103 bin markada ~2 bin). Fazlası güvenilmez okumadır: hiçbir şey yazılmaz ve silinmez, iş `Blocked REFERENCE_LIST_SHRANK`
-olur, `reference-list-shrank:<bağlantı>:BRANDS` anahtarlı sorun açılır.
+olur, `reference-list-shrank:<bağlantı>:BRANDS` anahtarlı sorun açılır. Aynı kural kategori, özellik ve değer listelerinde de geçerlidir
+(anahtar `reference-list-shrank:<bağlantı>:<liste türü>[:<kapsam>]`); onları onaylama yeri Eşleştirmeler › Kategori Eşleme'dir.
 
 **Gerçek büyük küçülme (sahibin adımı, sürüm gerekmez):** önce pazaryerinin panelinde marka sayısının gerçekten düştüğünü
 doğrulayın. Gerçekse Eşleştirmeler › Marka Eşleme'de o platformun kartındaki uyarıda **Küçülmeyi Onayla** (yalnız sahip ve
@@ -992,7 +999,7 @@ alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varya
 - Kartın altı sütunu (`Description`, `CategoryId`, `VatRate`, `VatInclusion`, `WarrantyMonths`, `DeliveryDays`) EF'de eşlenmez;
   veritabanında durur. Hiçbir kod onları okumaz ya da yazmaz. Yeni kartın `"Description"` sütunu varsayılan `''` alır (NOT NULL
   kalır, önceki sürüm okumaya devam eder). Kart→kategori bağı ve dizini kaldırıldı (eski kopya kategori silmeyi engellemesin).
-- Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk) değeri kart
+- Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, pazaryeri içe aktarımı, yeni renk) değeri kart
   özelliğine değil `AppDbContext.GiveModel*` ile modele verir. Kayıt model satırlarını kimlik sırasıyla kilitler, modeli işlem
   içinde yazar (`ModelMirror.ApplyAsync`), renkler arası fark, pazaryeri bağlarının işaretlenmesi ve Ürün Hareketleri eskisi gibi
   çalışır. Kayıt bir alanı yalnız modelin bugünkü değerinden farklıysa verir. Düzenleyici formun açıldığı andaki değerleri
@@ -1046,6 +1053,15 @@ yoksa içerir.
 **Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, `integration.offer_write_shadow_diffs` ölçüm satırlarıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
+
+**Eski İçe Aktarımlar tabloları (migration `20261223180545_DropImportsPageTables`).** Yedi tabloyu düşürür: `catalog.import_sessions`,
+`catalog.import_column_profiles`, `catalog.import_column_mappings`, `catalog.import_staging_records`, `catalog.import_match_candidates`,
+`catalog.import_decisions`, `catalog.field_provenance`. Birinde satır varsa hiçbir şey düşürmeden durur; `Down` yedisini boş ve aynı
+şemayla yeniden yaratır. Bu tabloları kullanmayı bırakan sürümden ESKİ bir sürüme elle dönülecekse önce tablolar geri kurulur
+(`Down`'un yaptığı; canlı imajlarda `dotnet ef` yoktur, sunucuda elle): o eski kod ürün silmede, beden silmede ve sıfırlamalarda bu
+tablolardan siler, tablolar yokken hata verir. Tabloları kullanmayan sürümler arasında kod geri alma (§2) bunlara dokunmaz.
+Bu migration'ı taşıyan sürümden bir önceki sürüme dönerken `rollback.sh` şema farkında durur; `--allow-schema-drift` ile sürer.
+Yedi tablo açısından bu güvenlidir: bir önceki sürüm de bu tabloları okumaz ve yazmaz, sıfırlamaları yalnız var olan tablolara bakar.
 
 ## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 

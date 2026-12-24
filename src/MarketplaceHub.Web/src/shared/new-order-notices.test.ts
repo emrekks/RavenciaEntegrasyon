@@ -379,4 +379,11 @@ describe('the result of a send in the bell', () => {
     expect(sends[0]).toMatchObject({ kind: 'warning', title: 'Ürün Bilgisi Güncellemesi Kısmen Tamamlandı', href: '/products/p1', actionLabel: 'Ürünü Aç', operation: 'Ürün Bilgisi Güncellemesi', read: false })
     expect(sends[0].items?.[0]).toMatchObject({ kind: 'product', label: 'MZ300', result: 'error', reason: 'Görsel linki geçersiz' })
   })
+
+  // The hourly stock check's morning report ("stock-check-digest:"): each store's figures are rows of its Ayrıntı.
+  it('takes the daily stock check report with a row per store', () => {
+    expect(syncNewOrderNotices([{ ...told, clientKey: 'stock-check-digest:20261223', severity: 'SUCCESS', title: 'Günlük Stok ve Fiyat Özeti', message: 'Dün (23 Aralık) 37 fark gönderildi ve kapandı.', href: '/integrations', platformCode: null, storeName: null,
+      payload: JSON.stringify({ details: [{ label: 'Deneme Mağaza', value: '37 fark gönderildi ve kapandı', tone: 'success' }], digest: { closed: 37, open: 0 } }) }])).toBe(true)
+    expect(readNotificationHistory()[0]).toMatchObject({ kind: 'success', title: 'Günlük Stok ve Fiyat Özeti', details: [{ label: 'Deneme Mağaza', value: '37 fark gönderildi ve kapandı', tone: 'success' }] })
+  })
 })

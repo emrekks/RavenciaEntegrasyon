@@ -79,6 +79,8 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
     public async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        // The problem records of earlier actions whose reason is gone close here, before anything new is judged.
+        var changed = await ExternalEffectIssues.CloseSettledAsync(db, now, cancellationToken);
         var verifyBefore = now - ExternalEffectReconcilePolicy.MinimumAgeForNotApplied;
         // Only records with work left are taken: one whose verification job is still queued or running, or
         // an old record not yet due to be closed, is skipped, so a backlog of those cannot keep newer
@@ -122,9 +124,8 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
             .Take(100)
             .Select(x => x.Id)
             .ToArray();
-        if (dueIds.Length == 0) return 0;
+        if (dueIds.Length == 0) return changed;
         var open = await db.ExternalEffectRecords.AcrossTenants("ExternalEffectRecord@ExternalEffectSweep.SweepAsync").Where(x => dueIds.Contains(x.Id)).OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken);
-        var changed = 0;
         foreach (var effect in open)
         {
             if (effect.ConnectionId is not null && effect.Action is not null)
@@ -175,8 +176,6 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
 
     private async Task CloseUnresolvedAsync(ExternalEffectRecord effect, DateTimeOffset now, string summary, CancellationToken cancellationToken)
     {
-        effect.CompletedAt = now;
-        effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
         // A return action's decision must not stay "in progress" forever: it fails with the code the next claim
         // read can still upgrade to success, as when the verification job closes the record.
         if (effect.Action?.StartsWith("RETURN_", StringComparison.Ordinal) == true)
@@ -185,9 +184,19 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
                 .Where(x => x.TenantId == effect.TenantId && x.IdempotencyKey == effect.IdempotencyKey)
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
-            if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
+            // A decision a claim read confirmed meanwhile stays confirmed: its request was applied and nothing is reported.
+            if (decision?.Status == "SUCCEEDED")
+            {
+                effect.CompletedAt = now;
+                effect.Outcome = ExternalEffectReconcilePolicy.AppliedOutcome;
+                return;
+            }
+            if (decision is not null && !ExternalEffectJudgement.IsSettled(decision))
+            { decision.Status = "FAILED"; decision.ErrorCode = ReturnPendingStockPolicy.UnresolvedCode; decision.CompletedAt = now; }
         }
-        var dedupeKey = $"external-effect:{effect.Id}";
+        effect.CompletedAt = now;
+        effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
+        var dedupeKey = ExternalEffectIssues.Key(effect);
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == effect.TenantId && x.DedupeKey == dedupeKey, cancellationToken);
         if (issue is null)
         {
@@ -201,7 +210,8 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
                 Status = IssueStatus.Open,
                 FirstSeenAt = now,
                 LastSeenAt = now,
-                OccurrenceCount = 1
+                OccurrenceCount = 1,
+                Subject = ExternalEffectIssues.Subject(effect)
             });
             return;
         }

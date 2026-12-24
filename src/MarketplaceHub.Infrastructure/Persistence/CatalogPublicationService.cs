@@ -79,7 +79,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                 var cardLinks = links.Where(link => link.ConnectionId == connectionId && productVariants.Any(variant => variant.Id == link.VariantId)).ToList();
                 var hasMissingVariant = cardLinks.Any(link => ProductListingHealth.CountsAsMissing(link.HealthStatus, product.Status == ProductStatus.Archived, profile?.ActualStatus));
                 // A card the marketplace refused is not on it, though an import linked its variants: it goes again.
-                var refused = profile?.ActualStatus?.Trim().ToUpperInvariant() is "REJECTED" or "PARTIAL_REJECTED";
+                var refused = PublicationResend.Refused(profile?.ActualStatus);
                 // A card whose send or approval check still runs is left too, whatever its status says: a partly refused card
                 // (PARTIAL_FAILURE) still has its accepted variants under review (scan 2 Dec 2026, UK-2).
                 if (IsPlatformUpdateInProgress(profile?.ActualStatus)
@@ -91,7 +91,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                     continue;
                 }
                 // The store's missing price rows, planned as the publish window's check plans them (PublicationOfferPlan).
-                var (newOffers, priceRefusal) = PublicationOfferPlan.Missing(tenantId, connectionId, ConnectionDefaults.VatRate(connections.Single(x => x.Id == connectionId).SettingsJson),
+                var (newOffers, priceRefusal) = PublicationOfferPlan.Missing(tenantId, connectionId,
                     product, productVariants, offers, variant => FamilyOffer(variant, product.BrandId));
                 if (priceRefusal is not null)
                 {
@@ -230,8 +230,11 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // (PTTAVM_FAMILY_VARIANTS_NOT_READ), never sent its variants a second time.
         var isPttAvm = connection!.PlatformCode == PlatformCodes.PttAvm;
         // A card whose variant the marketplace no longer knows goes again even when its payload did not change: the
-        // earlier send succeeded, but what it created is gone.
-        if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: !isPttAvm && !await HasMissingVariantAsync(tenantId, productId, connectionId, cancellationToken), cancellationToken))
+        // earlier send succeeded, but what it created is gone. So does one refused or sent otherwise since (PublicationResend),
+        // and every Shopify update: its adapter compares the content with what Shopify holds and writes only a difference.
+        if (existing is not null && await ReuseOrRetirePublicationJobAsync(existing, dedup, reuseSucceeded: !isPttAvm && !shopifyUpdateOnly
+            && !await HasMissingVariantAsync(tenantId, productId, connectionId, cancellationToken)
+            && await PublicationResend.StillStandsAsync(db, existing, productId, connectionId, cancellationToken), cancellationToken))
         {
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<PublicationEnqueued>.Ok(new(existing.Id, draft.SkippedVariants));
@@ -496,7 +499,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         var draft = build.Value!;
         if (draft.SkippedVariants is { } notListed) skipped?.AddRange(notListed);
         if (draft.LeftOutValues is { } goesWithout) leftOut?.AddRange(goesWithout.Select(PublicationValueRefusal.LeftOutLabel));
-        if (draft.Held is { } stayed && held is null) return ServiceResult<Guid>.Fail("REQUIRED_ATTRIBUTE_MISSING", stayed.Message, 422);
+        if (draft.Held is { } stayed && held is null) return ServiceResult<Guid>.Fail(stayed.Code, stayed.Message, 422);
         if (draft.Held is { } behind) held!.Add(behind);
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductUpdate && x.JobDedupKey == dedup, cancellationToken);
@@ -810,7 +813,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     // manual review, or a succeeded update/archive) gives up its dedup key ("...:retired:{id}") so the same
     // payload can be queued again; before, a Blocked or Cancelled create was returned forever and an update
     // or archive hit the unique (TenantId, JobType, JobDedupKey) index with a 500. A succeeded create is still
-    // reused, so the same product payload is never submitted twice.
+    // reused while it stands (reuseSucceeded), so the marketplace is not sent a payload it already took.
     private async Task<bool> ReuseOrRetirePublicationJobAsync(IntegrationJob job, string dedup, bool reuseSucceeded, CancellationToken cancellationToken)
     {
         if (job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled || reuseSucceeded && job.Status == JobStatus.Succeeded) return true;

@@ -1,11 +1,12 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { useQuery } from '@tanstack/react-query'
 import { hubPoll } from '../../shared/api'
 import { RrLogo, RrModal } from '../../shared/ui/rr-components'
 import { signalCells, signalDetail, type ApiHealthSignals, type SignalKind } from './api-health-signals'
 import { queryKeys } from '../../shared/api/query-keys'
 // The attempts window loads when a Hata Oranı or Hız Sınırı cell is opened.
-const ApiHealthAttemptsDialog = lazy(() => import('./MonitorDetailDialogs').then(module => ({ default: module.ApiHealthAttemptsDialog })))
+const ApiHealthAttemptsDialog = lazyPage(() => import('./MonitorDetailDialogs').then(module => ({ default: module.ApiHealthAttemptsDialog })))
 
 const COLUMNS = ['Anahtar / Yetki', 'Geride Kalma', 'Hata Oranı (24 sa)', 'Hız Sınırı (429)', 'Kuyruk Yaşı', 'Webhook'] as const
 const KINDS: SignalKind[] = ['auth', 'lag', 'errorRate', 'rateLimit', 'queue', 'webhook']

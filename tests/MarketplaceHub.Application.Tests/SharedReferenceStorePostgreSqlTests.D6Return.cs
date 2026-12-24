@@ -35,7 +35,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
             var mapping = await MapBrandAsync(db, tenantB, b, (await CurrentAsync(db, b, "BRANDS")).Id, "V0003");
             foreach (var connection in new[] { b, a })
             {
-                Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
+                Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
                 Assert.True((await ApproveShrinkAsync(db, connection)).Succeeded);
                 Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).Succeeded);
             }

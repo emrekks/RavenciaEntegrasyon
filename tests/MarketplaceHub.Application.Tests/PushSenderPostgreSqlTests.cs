@@ -38,6 +38,18 @@ public sealed class PushSenderPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(await world.DeliveriesAsync(tenant), push => Assert.Equal((PushDeliveryStates.Sent, 1, (string?)null), (push.State, push.AttemptCount, push.LastErrorCode)));
     }
 
+    // The hourly stock check's morning report: a line built from its card's two numbers, never from the message.
+    [PostgreSqlFact]
+    public async Task TheStockCheckDigestTellsItsTwoNumbers()
+    {
+        var (tenant, _, _) = await world.OwnerWithPhoneAsync();
+        await world.WriteAsync(new ServerNotices.Notice(tenant, ReconcileDigestPolicy.ClientKey(new DateOnly(2026, 12, 23)), PanelNotificationSeverities.Success, "JOB", ReconcileDigestPolicy.Title, "Metin",
+            ReconcileDigestPolicy.Href, Payload: """{"digest":{"closed":37,"open":2}}""", At: world.Clock.Now));
+
+        Assert.Equal(new PushPassResult(1, 1, 1, 0), await world.PassAsync());
+        Assert.Equal(("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı", "/integrations"), (Assert.Single(world.Apns.Calls).Text, world.Apns.Calls[0].Payload.GetProperty("href").GetString()));
+    }
+
     [PostgreSqlFact]
     public async Task ARefreshedNoticeIsNotSentAgain()
     {

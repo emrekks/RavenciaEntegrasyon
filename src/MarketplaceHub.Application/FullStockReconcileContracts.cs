@@ -119,6 +119,15 @@ public static class FullStockReconcilePolicy
     public static bool IsDeepSlot(string frequency, int hour, DateTimeOffset slot) =>
         !SubDaily(frequency) || slot.ToOffset(TurkeyClock.Offset).Hour == Math.Clamp(hour, 0, 23);
 
+    // The newest slot that is due or passed within its grace (null: none): a schedule just saved starts none of them. A sub-daily
+    // schedule may have two, the day's deep run and the hourly slot after it.
+    public static DateTimeOffset? NewestPassedSlot(string frequency, int hour, int dayOfWeek, DateTimeOffset now, int minute = 0)
+    {
+        DateTimeOffset? newest = null;
+        while (DueSlot(frequency, hour, dayOfWeek, newest, now, minute) is { } slot) newest = slot;
+        return newest;
+    }
+
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
@@ -144,6 +153,13 @@ public static class FullStockReconcilePolicy
     // Every round has a key of its own; the run holds at most one waiting round (FullStockReconcileRuns.QueueRoundAsync).
     public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
     public static string RoundDedupKey(Guid runId) => $"{RoundPrefix(runId)}{Guid.CreateVersion7():N}";
+
+    // The correlation id of the jobs the schedule and the watchdog queue for a run: one per run, so a job's detail finds the jobs
+    // of its own run. Jobs queued before 24 Dec 2026 carry one fixed id for every run of every connection: it names no run.
+    public const string RunCorrelationPrefix = "full-stock-run:";
+    public static string RunCorrelation(Guid runId) => $"{RunCorrelationPrefix}{runId:N}";
+    public static bool NamesARun(string correlationId) => correlationId.StartsWith(RunCorrelationPrefix, StringComparison.Ordinal);
+    public static bool NamesNoRun(string correlationId) => correlationId is "full-stock-schedule" or "full-stock-watchdog";
 
     // The run a batch's key names; null for any other key.
     public static Guid? RunOfBatchKey(string? key)
@@ -304,13 +320,16 @@ public static class FullStockReconcilePolicy
     private static DateTimeOffset? DueSubDailySlot(int every, int hour, DateTimeOffset? lastStartedAt, DateTimeOffset now, int minute)
     {
         var local = now.ToOffset(TurkeyClock.Offset);
+        // The day's deep run (the slot at the schedule's hour) keeps the daily grace, also past a later hourly slot (L31-6: in an
+        // hourly schedule the next slot took its place after an hour): a worker down at that hour still starts it.
+        var deep = new DateTimeOffset(local.Year, local.Month, local.Day, Math.Clamp(hour, 0, 23), Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
+        if (deep > local) deep = deep.AddDays(-1);
+        if (local - deep <= SlotGrace && !(lastStartedAt >= deep)) return deep.ToUniversalTime();
         var anchor = Math.Clamp(hour, 0, 23) % every;
         var slot = new DateTimeOffset(local.Year, local.Month, local.Day, local.Hour, Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
         slot = slot.AddHours(-(((local.Hour - anchor) % every + every) % every));
         if (slot > local) slot = slot.AddHours(-every);
-        // The day's deep run (the slot at the schedule's hour) keeps the daily grace, so it can wait for an open cycle to end.
-        var grace = slot.Hour == Math.Clamp(hour, 0, 23) ? SlotGrace : TimeSpan.FromMinutes(Math.Min(SlotGrace.TotalMinutes, every * 30));
-        if (local - slot > grace) return null;
+        if (local - slot > TimeSpan.FromMinutes(Math.Min(SlotGrace.TotalMinutes, every * 30))) return null;
         return lastStartedAt is { } last && last >= slot ? null : slot.ToUniversalTime();
     }
 

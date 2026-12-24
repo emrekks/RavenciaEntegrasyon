@@ -10,7 +10,7 @@ import { newIdempotencyKey } from '../../../shared/idempotency'
 import { TitleHint, useConfirmDialog } from '../../../shared/components'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { sanitizeRichText } from '../../../shared/security/sanitizeHtml'
-import { RrModal } from '../../../shared/ui/rr-components'
+import { RrError, RrModal } from '../../../shared/ui/rr-components'
 import type { ChunkRunResult } from '../bulk-status-run'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
 import type { Brand, Category } from '../shared'
@@ -24,7 +24,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import type { BulkScope } from './bulk-actions'
 
 const FIELD_HINTS: Partial<Record<BulkFieldKey, string>> = {
-  vatRate: 'Ürün kartlarının KDV oranı; pazaryerlerindeki ilanların KDV’si ve fiyatı değişmez.',
+  vatRate: 'Ürün modelinin KDV oranı. İlanlara yeni oran bir sonraki KDV gönderiminde gider; fiyat değişmez, kaydetmek tek başına bir şey göndermez.',
   vatInclusion: 'Ürün kartlarının KDV dahil bilgisi; ilanların fiyatı değişmez.',
   desi: 'Her rengin her bedenine yazılır. Ondalık girilebilir (ör. 0,5).',
   warrantyMonths: '0 = garanti yok.',
@@ -54,6 +54,8 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, scope = 'sele
   const value = values[field]
   const brands = useQuery({ queryKey: queryKeys.brands('new-product'), queryFn: ({ signal }) => loadAllPages<Brand>('/catalog/brands', { signal }), enabled: field === 'brandId' })
   const categories = useQuery({ queryKey: queryKeys.categories('new-product'), queryFn: ({ signal }) => loadAllPages<Category>('/catalog/categories', { signal }), enabled: field === 'categoryId' })
+  // The field's own list when it could not be read: the box is empty then, and says why (L43-12).
+  const unreadList = [brands, categories].find(list => list.isError)
   const activeBrands = useMemo(() => (brands.data?.items ?? []).filter(item => item.isActive), [brands.data])
   const leafCategories = useMemo(() => (categories.data?.items ?? []).filter(item => item.isLeaf && item.isActive), [categories.data])
   const canBeEmpty = bulkFieldHasEmptyState(field)
@@ -275,6 +277,7 @@ export function BulkFieldDialog({ groups, cardCount, variantCount, scope = 'sele
       <label className="rr-fld"><small>Atanacak Alan</small><PanelSelect ariaLabel="Atanacak Alan" value={field} disabled={busy} width={200} options={bulkFieldOptions} onChange={next => { setField(next); setOverwrite(false); setError('') }} />
       </label>
       <div className="rr-fld" role="group" aria-label={label}><small>{label}</small>{control}{error ? <em className="rr-err" role="alert">{error}</em> : FIELD_HINTS[field] ? <em>{FIELD_HINTS[field]}</em> : null}</div>
+      {unreadList && <RrError error={unreadList.error} onRetry={() => { void unreadList.refetch() }} />}
       {canBeEmpty && <div className="bf-overwrite">
         <label><input type="checkbox" checked={overwrite} disabled={busy} onChange={event => setOverwrite(event.target.checked)} /><span>Dolu Olanların da Üstüne Yaz</span></label>
         <em role="status" className={overwriting && overwriteCount.state === 'ready' && overwriteCount.count > 0 ? 'is-warn' : undefined}>{bulkFieldOverwriteNote(overwriting, overwriteCount)}</em>

@@ -56,7 +56,8 @@ export function offsiteBackupDraftError(draft: OffsiteBackupDraft, secretSaved: 
   const days = Number(draft.keepDays)
   if (!Number.isInteger(days) || days < 3 || days > 365) return 'Günlük saklama 3–365 gün olmalı.'
   const months = Number(draft.keepMonths)
-  if (!Number.isInteger(months) || months < 0 || months > 120) return 'Aylık saklama 0–120 ay olmalı.'
+  // An empty box is not 0 months: 0 lets the monthly copies on Drive be deleted, so it has to be typed.
+  if (!draft.keepMonths.trim() || !Number.isInteger(months) || months < 0 || months > 120) return 'Aylık saklama 0–120 ay olmalı.'
   if (draft.folderMode === 'ID' && !draft.folderValue.trim()) return 'Klasör ID\'sini girin.'
   return null
 }

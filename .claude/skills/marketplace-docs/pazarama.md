@@ -175,6 +175,9 @@ Turkey time without offset; finance dates sent in Turkey time with milliseconds.
   sample sends `status` and `waitingApproveExp` null (`pazarama-api-son.md:1160-1200`, no value list). The panel reads
   no text as waiting, "red…" (without "bekl…") as REJECTED, "bekl…"/"incele…" as waiting, and any other text as
   UNKNOWN (review), never as waiting (`PazaramaProductWriteMapper.Publication`, report item 13, 5 Nov 2026).
+- Asked for one `Code`, the approved and the unapproved list refuse with "Ürün bulunamadı" (`success: false`) instead of an
+  empty page when they hold no such product: "not on this list", never a failed read, so a one-product import goes on to the
+  unapproved list and a listing lookup ends as not found (`PazaramaListRefusal.Of`, 24 Dec 2026).
 - Product create batch (status 2 done / 3 error) names its failed and, sometimes, its done products. A sent barcode
   it names neither way is no longer taken as created: it is CREATE_RESULT_UNKNOWN at once (the batch will not name it
   later) and the approval check reads it from the lists (`PazaramaProductWriteMapper.BatchStatus`, report item 14).

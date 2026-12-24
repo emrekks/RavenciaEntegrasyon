@@ -16,7 +16,7 @@ const variant = (id: string, code: string, size: string) => ({
   desi: 0.5, listPrice: 120, salePrice: 100, mediaUrls: ['https://cdn.example/a.jpg'], attributes: []
 })
 const card = (id: string, code: string, categoryId: string): Card => ({
-  id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, modelCode: code, familyKey: code,
+  id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, vatRate: 10, modelCode: code, familyKey: code,
   variants: [variant(id, code, 'M'), variant(id, code, 'XL')], mediaUrls: ['https://cdn.example/a.jpg'], primaryImageUrl: null, attributes: []
 })
 
@@ -37,6 +37,8 @@ const fresh = () => ({
   // A panel category whose mapping is refused; models an attribute write leaves, with the reason.
   refuse: null as null | string,
   refusedModels: {} as Record<string, string>,
+  // The products whose read fails.
+  unreadable: new Set<string>(),
   // The stores whose send refuses the brand until it is mapped there (POST /products/publication-readiness).
   brandUnmapped: new Set<string>(),
   // The brand mappings a save wrote.
@@ -100,6 +102,7 @@ function respond(original: ApiModule, path: string, init?: RequestInit) {
   if (brandAnswer !== undefined) return brandAnswer
   world.calls.push(`${method} ${path}`)
   if (method === 'POST') { world.posts.push({ path, body }); return writeAttribute(body) }
+  if (world.unreadable.has(id)) throw new original.ApiRequestError('Sunucu yanıt vermedi.', 503)
   if (/^\/products\/\w+$/.test(url.pathname)) return world.sleeve ? { ...world.products[id], attributes: [...world.products[id].attributes, { attributeId: 'kol', valueId: 'kol-Uzun' }] } : world.products[id]
   if (url.pathname.endsWith('/attribute-requirements')) return [...options, ...(world.material ? [material] : []), ...(world.sleeve ? [sleeve] : [])]
   if (url.pathname.includes('/publication-status/')) return { actualStatus: 'UNKNOWN', lastJobStatus: null }

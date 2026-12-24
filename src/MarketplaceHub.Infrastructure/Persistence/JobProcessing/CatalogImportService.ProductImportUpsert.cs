@@ -411,6 +411,10 @@ internal sealed partial class CatalogImportService
 
     private async Task<bool?> SkipUnchangedListing(CatalogUpsert upsert, CancellationToken cancellationToken)
     {
+        // 25-3: "Mevcut Ürün Bilgilerini Güncelle" writes the marketplace's content whether or not the listing changed: a panel edit, or
+        // what an earlier plain pull left as it was while it noted the listing's new payload, is not "already applied". Only the
+        // owner's tick does: Durumu Yenile and a failed model's own retry overwrite too, but only where the listing changed.
+        if (upsert.OverwriteLocalChanges && run.RewriteUnchangedListings) return null;
         var (tenantId, connectionId, snapshot, categoryContext, inventoryPolicy) = (upsert.TenantId, upsert.ConnectionId, upsert.Snapshot, upsert.CategoryContext, upsert.InventoryPolicy);
         var (saveChanges, onlyNewVariants, observeOnly, preferBarcode, updatePrices) = (upsert.SaveChanges, upsert.OnlyNewVariants, upsert.ObserveOnly, upsert.PreferBarcode, upsert.UpdatePrices);
         var (updateStock, now, remoteHash, isNewProduct, link) = (upsert.UpdateStock, upsert.Now, upsert.RemoteHash, upsert.IsNewProduct, upsert.Link);

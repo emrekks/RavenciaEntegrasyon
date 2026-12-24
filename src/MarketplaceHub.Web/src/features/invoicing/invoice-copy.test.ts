@@ -12,8 +12,10 @@ import {
   invoiceTypeLabel,
   manualDeliveryIdempotencyKey,
   providerAnswerAwaitedStatus,
+  uncertainManualDeliveryNote,
   workspaceInvoiceStatusFilterLabel
 } from './invoice-copy'
+import { manualInvoiceDeliveryActionLabel } from './invoice-workspace-model'
 import { invoiceStatusFilterOptionLabel, reviewReasonLabel, reviewReasonLabels, reviewReasonTable } from './invoice-review-copy'
 import { invoiceWorkspaceStatus } from './invoice-workspace-status'
 import { reviewMarkFeedback } from './InvoiceReviewMark'
@@ -47,6 +49,14 @@ describe('invoice copy', () => {
   it('says per marketplace what "Fatura Bekliyor" does to an order whose invoice was cancelled', () => {
     expect(invoiceReopenNote(['TRENDYOL', 'SHOPIFY'])).toBeNull()
     expect(invoiceReopenNote(['N11'])).toContain('eskisinin yerine geçer')
+    expect(uncertainManualDeliveryNote('N11')).toContain('aynı fatura linki yeniden gönderilecek')
+    expect(uncertainManualDeliveryNote('TRENDYOL')).toContain('belge yeniden gönderilmeyecek')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'PTTAVM')).toBe('Kontrol Et ve Tekrar İlet')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'TRENDYOL')).toBe('Sonucu Denetle')
+    // 73-1: a cancelled order's link is only read back, never sent again.
+    expect(uncertainManualDeliveryNote('N11')).toContain('iptal edilmiş siparişte gönderilmez')
+    expect(uncertainManualDeliveryNote('N11', true)).toContain('belge yeniden gönderilmeyecek')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'PTTAVM', true)).toBe('Sonucu Denetle')
     expect(invoiceReopenNote(['PAZARAMA'])).not.toContain('PttAVM')
     expect(invoiceReopenNote(['PTTAVM'])).toContain('PttAVM satıcı panelinde')
     expect(invoiceReopenNote(['PTTAVM'])).not.toContain('N11 ve Pazarama')
