@@ -1,0 +1,49 @@
+/* Sürüm Notları (app/ReleaseNotesWindow.tsx): the releases at the left, the search, the categories and the chosen release's notes at the
+   right. On wide screens only the two lists scroll, the head, the search and the categories stay; on a phone (a full-height sheet) the
+   sheet's body scrolls under the search and the two menus. Controls 36 px, radii 7 / 12. */
+@layer features {
+  .rn-wait { padding: 40px 24px; color: var(--rv-color-muted); text-align: center; }
+  .rn-tools { display: grid; gap: 10px; }
+  .rn-dot { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--rv-color-primary); border-radius: 50%; }
+
+  .rn-release { display: grid; flex: 1; gap: 2px; min-width: 0; }
+  .rn-release-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rr-opt[aria-current] > .rn-release > .rn-release-day { color: var(--rv-color-primary-text); }
+  .rn-release-facts { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
+  .rn-release-facts em { color: var(--rv-color-primary-text); font-style: normal; font-weight: 600; }
+  .rn-mark-all { flex: none; margin: 12px 12px 0; }
+  .rn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* The chosen chip: rr-btn reads its colours from these. */
+  .rn-chips [aria-pressed="true"] { --rr-ink: var(--rv-color-primary-text); --rr-surface: var(--rv-color-primary-soft); --rr-line-strong: color-mix(in srgb, var(--rv-color-primary) 55%, transparent); }
+
+  .rn-day { display: flex; align-items: baseline; gap: 10px; }
+  .rn-day > h3 { font-size: 16px; font-weight: 600; }
+  .rn-day > span { color: var(--rv-color-muted); font-size: 13px; }
+  .rn-category { display: grid; gap: 10px; }
+  .rn-category > h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .rn-note { display: grid; gap: 8px; padding: 14px 16px; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; }
+  .rn-note-head { display: flex; align-items: flex-start; gap: 10px; line-height: 22px; }
+  .rn-note-head > h4 { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .rn-note-text { display: grid; gap: 8px; color: var(--rv-color-muted); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+  .rn-note-text ul { display: grid; gap: 4px; margin: 0; padding: 0 0 0 18px; list-style: disc; }
+  .rn-kind { --rn-tone: var(--rv-color-muted); flex: none; height: 22px; padding: 0 8px; color: var(--rn-tone); background: color-mix(in srgb, var(--rn-tone) 13%, transparent); border-radius: 7px;
+    font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+  .rn-kind.is-new { --rn-tone: var(--rv-color-primary-text); }
+  .rn-kind.is-better { --rn-tone: var(--rv-color-info); }
+  .rn-kind.is-fixed { --rn-tone: var(--rv-color-accent); }
+
+  @media (min-width: 761px) {
+    .rn-window > .rr-m-body { position: relative; flex: 1; }
+    .rn-layout { position: absolute; inset: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+    .rn-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rv-color-border); }
+    .rn-releases { display: grid; flex: 1; align-content: start; gap: 2px; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; }
+    .rn-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .rn-tools { flex: none; padding: 16px 20px 12px; border-bottom: 1px solid var(--rv-color-border); }
+    .rn-notes { display: grid; flex: 1; align-content: start; gap: 20px; min-height: 0; padding: 16px 20px 24px; overflow-y: auto; overscroll-behavior: contain; }
+  }
+  @media (max-width: 760px) {
+    .rn-layout, .rn-main, .rn-notes { display: grid; gap: 16px; min-width: 0; }
+    .rn-menus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rn-menus > :only-child { grid-column: 1 / -1; }
+  }
+}
