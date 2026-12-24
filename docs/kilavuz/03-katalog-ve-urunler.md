@@ -136,7 +136,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 | **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır ve bildirim söyler. |
 | **Ürünü Oluştur** | yeni kart | Zorunlu alan eksikse kart **kendiliğinden taslak** olur ve eksikler bildirilir; tamsa satışa açık oluşturulur. |
 | **Kaydet** | mevcut kart | Taslakta: eksik varsa taslak kalır, tamsa kartı **satışa açar** (alt şerit "Taslak ürün · Kaydet ile satışa açılır"). Satışa açık/kapalı kartta: eksik alan varsa kayıt **durur**, kart taslağa düşmez. |
-| **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi; hiçbir zaman yayınlamaz. |
+| **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi. Arama kutusunda, onay kutusunda, açık pencerede ve Barkod / Stok Kodu kutusunda (barkod okuyucu) kaydetmez; Toplu Değiştir penceresinde **Uygula** yerine geçer. Yeni kartta kaydetmez, Yayınlama adımını açar. Enter hiçbir yerde yayınlamaz (`editor-enter.ts` › `enterDoesNothing`). |
 | **Yayınlamaya Devam Et** | 3. adım (Ürün Varyantları) | Kaydetmez, göndermez; kod ve zorunlu alan kontrolünden sonra 4. adıma (Yayınlama) geçer. Önceki adımlarda aynı düğme sonraki adımın adını taşır (Kategori Özelliklerine / Varyantlara Devam Et) ve kontrolsüz geçer. |
 | **Hızlı Güncelle** | mevcut, taslak olmayan kart | 3.13 |
 

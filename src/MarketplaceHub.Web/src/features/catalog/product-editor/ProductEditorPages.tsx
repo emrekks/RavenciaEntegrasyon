@@ -13,6 +13,7 @@ import { MarketplaceCodesDialog } from './MarketplaceCodesDialog'
 import { VariantOptionEditDialog } from './VariantOptionEditDialog'
 import { Page, cleanOptionValue, isColorOptionName } from '../shared'
 import { isSizeOptionName, displayVariantOptionSignature, rowMatchesVariantMediaValue } from './editor-helpers'
+import { enterDoesNothing } from './editor-enter'
 import { EditorShell } from './EditorBits'
 import { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 import { CategoryAttributeMappingPanel } from './CategoryAttributeMappingPanel'
@@ -45,7 +46,7 @@ import { EditorDialogs } from './EditorDialogs'
 import { EditorWindows } from './EditorWindows'
 import { EditorOptionsSection } from './EditorOptionsSection'
 import { EditorStepTabs } from './EditorStepTabs'
-import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { ATTRIBUTES_STEP, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
@@ -264,6 +265,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
         </div>
       </div>
     }
+    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the form only stops the browser's Enter submit; it is not a control itself */}
     <form id="product-creation-form"
       className="product-creation-workspace product-add-workspace"
       data-wizard-step={
@@ -284,8 +286,11 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       onChange={
       dismissProductError
     }
+      onKeyDown={
+      event => { if (event.key === 'Enter' && enterDoesNothing(event.target, event.currentTarget, publishOnly || (!editProductId && wizardStep === PUBLISH_STEP))) event.preventDefault() }
+    }
       noValidate>
-    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5). */}
+    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5; editor-enter.ts says where it does nothing). */}
     {editProductId && !publishOnly && <button type="submit" name="intent" value={editor.draftSaveAvailable ? 'draft' : 'save'} hidden />}
     {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
     <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
