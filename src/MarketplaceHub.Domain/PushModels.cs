@@ -14,6 +14,9 @@ public sealed class PushDevice
     public required string DeviceToken { get; set; }
     // PushEnvironments: a token of one APNs environment is unknown to the other.
     public required string Environment { get; set; }
+    // The session that registered it last. Null: registered before sessions were recorded, so no ended session removes it. Not a
+    // foreign key: the record of a closed session may be deleted without touching the phone.
+    public Guid? SessionId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public string? LastErrorCode { get; set; }
