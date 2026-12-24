@@ -520,6 +520,7 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
 
         Assert.Equal(("SHOPIFY_PRODUCT_ADDRESS_CHANGED", 409), (update.Error?.Code, update.Error?.Status));
         Assert.Equal("SHOPIFY_PRODUCT_ADDRESS_CHANGED", publish.Error?.Code);
+        Assert.Contains("başka renkler varsa onu Shopify'dan silmeyin", publish.Error?.Message, StringComparison.Ordinal);
         await using (var db = fixture.CreateContext())
         {
             Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate));
@@ -534,5 +535,50 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, (string?)null));
         var next = await UpdateAsync(run, card, "next");
         Assert.True(next.Succeeded, next.Error?.Message);
+    }
+
+    // L23-2: the colour went to Shopify with its sibling's send, so it has no send of its own. Moved to another model code (a file
+    // may move one colour), it stops too: the product under the old address holds it.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task L232_AColourSentWithItsSiblingAndMovedToAnotherModelCodeIsStopped(bool sentBySibling)
+    {
+        var (run, card, sent) = await LiveOnShopifyAsync();
+        var colour = run.Seeded.Cards[1].Id;
+        await using (var db = fixture.CreateContext())
+        {
+            var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == colour).ToListAsync();
+            Assert.All(variants, variant => Assert.Contains(variant.Sku, db.IntegrationJobs.Single(x => x.Id == sent).PayloadJson, StringComparison.Ordinal));
+            foreach (var variant in variants)
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, VariantId = variant.Id, ExternalId = $"gid://shopify/ProductVariant/{variant.Id:N}", Version = 1 });
+            var family = await db.Products.Where(x => x.Id == colour).Select(x => x.FamilyId).SingleAsync();
+            var moved = await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == family);
+            (moved.Id, moved.ModelCode, moved.ModelCodeKey) = (Guid.CreateVersion7(), "L23B", "L23B");
+            db.ProductModels.Add(moved);
+            await db.SaveChangesAsync();
+            await db.Products.Where(x => x.Id == colour).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FamilyId, moved.Id));
+            await db.ProductVariants.Where(x => x.ProductId == colour).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "L23B"));
+            // The counterpart: a send that never carried the colour says nothing of it.
+            if (!sentBySibling)
+                foreach (var variant in variants)
+                    await db.ProductVariants.Where(x => x.Id == variant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Sku, variant.Sku + "-N").SetProperty(x => x.SkuNormalized, variant.SkuNormalized + "-N"));
+        }
+
+        // The update found nothing under the new address and dropped the links; Yayınla would then open the second product.
+        var update = await UpdateAsync(run, colour, "update");
+
+        Assert.Equal(sentBySibling ? "SHOPIFY_PRODUCT_ADDRESS_CHANGED" : null, update.Error?.Code);
+        if (sentBySibling)
+        {
+            // Yayınla goes past the "not opened by the panel" gate once the card counts as live there.
+            var profile = await run.ProfileAsync(colour);
+            await using (var db = fixture.CreateContext())
+                await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "LIVE"));
+            Assert.Equal("SHOPIFY_PRODUCT_ADDRESS_CHANGED", (await run.PublishAsync(colour, "publish")).Error?.Code);
+        }
+        // The colour that stayed under the old code is not stopped.
+        var stayed = await UpdateAsync(run, card, "stayed");
+        Assert.True(stayed.Succeeded, stayed.Error?.Message);
     }
 }

@@ -850,6 +850,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - **Shopify'da yayındaki modelin markası ya da model kodu değişmişse** Yayınla da Güncelle de durur
     (`SHOPIFY_PRODUCT_ADDRESS_CHANGED`): ürünün Shopify adresi bu ikisinden üretilir, gönderilse ikinci ürün açılırdı. Marka ve model kodu
     eskisine döndürülünce ya da eski ürün Shopify'dan silinip Bulunamadı olunca yine gider (`ShopifyMovedAddress.cs` › `ShopifyMovedAddress`).
+    Eski üründe modelin başka renkleri de duruyorsa o ürün silinmez, kodlar geri alınır. Dosyayla modelin yalnız bir rengini başka model
+    koduna ayırmak da, renk Shopify'da yayındaysa (kendi gönderimiyle ya da kardeş rengin gönderimiyle gitmiş olsun) bu engele takılır.
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
     sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
