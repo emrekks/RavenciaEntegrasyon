@@ -118,6 +118,28 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal("501", (await check.AttributeValueMappings.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).ExternalId);
     }
 
+    // The variant of a listing takes its own size, whichever of the two the list names first.
+    [PostgreSqlTheory]
+    [InlineData("36", true)]
+    [InlineData("36", false)]
+    [InlineData("36\"", true)]
+    [InlineData("36\"", false)]
+    public async Task TwoSizesUnderOneKey_GiveTheVariantTheListingsOwnSize(string size, bool inchLast)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            AddField(db, seed, "5", "Beden", required: true, inchLast ? [("501", "36"), ("502", "36\"")] : [("502", "36\""), ("501", "36")]);
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, new() { ["Beden"] = size });
+
+        await using var check = fixture.CreateContext();
+        var chosen = await check.VariantOptionValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+        Assert.Equal(size, (await check.ProductOptionValues.AsNoTracking().SingleAsync(x => x.Id == chosen.OptionValueId)).Label);
+    }
+
     // The list holds "90+" alone: the panel's 90 is not renamed and not mapped to it. A mapping the owner made stays.
     [PostgreSqlTheory]
     [InlineData(false)]
@@ -183,7 +205,19 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
     [InlineData("%100 Pamuk", "100 Pamuk", true)]
     [InlineData("Pamuk + Keten", "Pamuk Keten", true)]
     [InlineData("65+35 Pamuk", "65/35 Pamuk", true)]
+    [InlineData("Düğme + Fermuar", "Düğme - Fermuar", true)]
+    [InlineData("Recycle+Organik", "Recycle - Organik", true)]
     public void SizeMarks_TellTwoSizesApart_AndNothingElse(string left, string right, bool same) => Assert.Equal(same, SizeMarks.Same(left, right));
+
+    [Theory]
+    [InlineData("36\"", "36\"")]
+    [InlineData(" 36” ", "36”")]
+    [InlineData("\"36\"", "36")]
+    [InlineData("“Mavi”", "Mavi")]
+    [InlineData("Mavi\"", "Mavi")]
+    [InlineData(" \" ", "")]
+    [InlineData(null, "")]
+    public void AListingsValue_LosesTheQuotesAroundIt_AndKeepsItsInchMark(string? listed, string expected) => Assert.Equal(expected, SizeMarks.Unquoted(listed));
 
     private static AttributeValueMapping Mapping(Seed seed, ReferenceItem remote, Guid valueId, DateTimeOffset verifiedAt) =>
         new() { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, SnapshotId = remote.SnapshotId, LocalId = valueId, ScopeExternalId = remote.ParentExternalId!, ExternalId = remote.ExternalId, Status = "VERIFIED", VerifiedAt = verifiedAt, Version = 1 };

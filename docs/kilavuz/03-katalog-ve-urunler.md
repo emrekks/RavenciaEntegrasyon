@@ -719,7 +719,9 @@ eşler; Shopify dışındaki her pazaryerinde):
   değerleri panel değeri olarak eklenmez.
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
     eşlemenin tarihini yenilemez; gönderilen değer sahibin seçtiği kalır (`CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`).
-  - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`). Panel ikisini tek
+  - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`); çekilen varyantın
+    Beden seçeneği de ilandaki bedenin kendisidir, listenin sırası bunu değiştirmez. Kelime arasındaki + beden işareti sayılmaz
+    ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
     değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
     beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir.
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.

@@ -31,6 +31,15 @@ internal static class SizeMarks
 
     public static bool Same(string? left, string? right) => string.Equals(Of(left), Of(right), StringComparison.Ordinal);
 
+    // A listing's value without the quotes around it; the inch mark of a size (36") closes no quote and stays.
+    public static string Unquoted(string? value)
+    {
+        var text = value?.Trim() ?? "";
+        var bare = text.Trim('"', '“', '”').Trim();
+        var inches = bare.Length > 0 && char.IsDigit(bare[^1]) && text.Length > bare.Length && text.StartsWith(bare, StringComparison.Ordinal) && !char.IsWhiteSpace(text[bare.Length]);
+        return inches ? text[..(bare.Length + 1)] : bare;
+    }
+
     // The shared key and the marks: one string for the names that are one value.
     public static string ValueKey(string name) => $"{CatalogKeyNormalizer.Key(name, 320)}\n{Of(name)}";
 }
