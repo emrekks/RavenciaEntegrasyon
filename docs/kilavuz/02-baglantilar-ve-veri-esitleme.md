@@ -160,7 +160,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   tıklayınca sıklık penceresi açılır: **Otomatik Çalışma**, **Kontrol Sıklığı**, **Tekrar Payı**, **Seyrekleşme /
   Seyrek Sıklık**, imleç bilgileri, "Son 24 Saatte Deneme Limiti Dolan" iş sayısı ve **Şimdi Çalıştır** (`IntegrationPages.tsx` › `SyncPolicyEditorModal`).
   Yayın Kontrolü'nde Kontrol Sıklığı ve Tekrar Payı yoktur: her gece kendi saatinde bir kez çalışır. Tümünü Aç / Kapat'ta kaydedilemeyen akış
-  olursa ekran her birini adı ve nedeniyle söyler; dış yazma kapalıyken açılamayan akış Tümünü Aç'ta atlanır.
+  olursa ekran her birini adı ve nedeniyle söyler; dış yazma kapalıyken açılamayan akış Tümünü Aç'ta atlanır; açılıp kapatılacak akışı olmayan grupta düğme yoktur.
   Pencere bağlantıya özgü sabit **başlangıç payını** (jitter) da yazar ("Yük dağılsın diye bu bağlantının çalışma anı sabit
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**

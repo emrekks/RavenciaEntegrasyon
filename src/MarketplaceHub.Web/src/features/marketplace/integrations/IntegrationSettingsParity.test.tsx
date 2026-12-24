@@ -398,6 +398,16 @@ describe('integration settings parity', () => {
     expect(document.body.textContent).toContain('Kontrol Akışları Açıldı')
   })
 
+  // L48-04: a group with nothing to switch offered Tümünü Kapat and said it was closed.
+  it('offers no Tümünü Aç / Kapat for a group none of whose flows can open', async () => {
+    apiState.externalWritesEnabled = false
+    apiState.overrides = Object.fromEntries(['ORDER_RECONCILE_DAILY', 'ORDER_RECONCILE_SHORT', 'RETURN_RECONCILE_DAILY', 'STOCK_RECONCILE_SHORT'].map(type => [type, { enabled: false, requiresExternalWrites: true }]))
+    await renderFor('TRENDYOL')
+    await openVeriEsitleme()
+    const group = Array.from(container.querySelectorAll('.cs-fgroup')).find(row => row.querySelector('b')?.textContent === 'Kontrol Akışları')!
+    expect(group.querySelector('button')).toBeNull()
+  })
+
   // L47-11: the switch of a half open group asked for opening, which is refused here, so it was disabled.
   it('closes a half open write group while external writes are off', async () => {
     apiState.externalWritesEnabled = false
