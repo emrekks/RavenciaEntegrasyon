@@ -29,6 +29,7 @@ import {
   type Kpi,
   KpiStrip,
   wholeLiras,
+  previousProfit,
   previousText,
   percent,
   previousMoney,
@@ -226,9 +227,9 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
       split: split(row => row.ordersWithAmount > 0 ? row.netRevenue : null, formatTl)
       },
     { key: 'profit', label: profitLabel(money), value: empty ? 0 : profit, format: formatTl,
-      delta: change(profit, earlierProfit),
+      delta: change(empty ? 0 : profit, earlierProfit ?? (then.orders === 0 ? 0 : null)),
       note: profit === null ? profitReason(money, noAmount) ?? 'Sipariş başına ₺0' : now.ordersWithAmount === 0 ? 'Sipariş başına ₺0' : `Sipariş başına ${signedTl(profit / now.ordersWithAmount)}`,
-      tip: `${profit === null ? missingCostTip(money) : profit < 0 ? netLossTip : netProfitTip}${estimateLine(money)}\n${previousLine(earlierProfit === null ? null : signedTl(earlierProfit), '₺0')}`,
+      tip: `${profit === null ? missingCostTip(money) : profit < 0 ? netLossTip : netProfitTip}${estimateLine(money)}\n${previousProfit(earlierProfit, then.ordersWithAmount > 0)}`,
       tone: profit === null ? undefined : profit < 0 ? 'bad' : profit > 0 ? 'good' : undefined },
     { key: 'margin', label: 'Kâr Marjı', value: money?.margin ?? null, format: percent, delta: change(money?.margin ?? null, earlier?.margin ?? null, 'rate'),
       // C-11: unknown (the ads or the profit not known) is a dash; "%0" only when nothing was ordered at all.

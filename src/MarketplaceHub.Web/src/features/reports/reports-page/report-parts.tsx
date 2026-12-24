@@ -50,8 +50,8 @@ export function SubTabs<T extends string>({ label, value, items, onChange }: { l
 // previous: the previous period's value, shown under the pointer instead of the generic "Önceki döneme göre".
 export function Delta({ delta, invert = false, previous }: { delta: Change | null | undefined; invert?: boolean; previous?: string }) {
   const noData = useContext(NoPreviousDataContext)
-  // A change pill with nothing to compare reads a flat "%0" (a tab badge or pill is a counter, not a card value).
-  return <ChangePill className="reports-delta" change={delta} invert={invert} noData={noData} title={previous ? `Önceki dönem: ${previous}` : 'Önceki döneme göre değişim'} />
+  // L104-1: a figure that is not known now or was not then (the profit without its costs) reads "—"; "%0" would say it did not change.
+  return <ChangePill className="reports-delta" change={delta} invert={invert} noData={noData || (delta === null && 'İki dönem karşılaştırılamıyor')} title={previous ? `Önceki dönem: ${previous}` : 'Önceki döneme göre değişim'} />
 }
 
 // A panel's explanation shows under its title while the pointer or the focus is on the title, as the overview's rows
@@ -195,8 +195,10 @@ export function TipText({ title, text }: { title: string; text: string }) {
 const isNothing = (value: string) => /^(₺|%)?0([,.]0+)?$/u.test(value.trim())
 // zero: the figure's own zero ("₺0", "%0"); a sub-line with no data reads zero, only a card's main value is a dash.
 export const previousLine = (value: string | null, zero = '0') => value === null || value === '—' || isNothing(value) ? `Önceki dönem: ${zero}` : `Önceki dönem: ${value}`
-// C-11: a previous period's profit rate that is unknown (it sold, but its profit could not be worked out) reads "—", never
-// "%0"; with nothing sold it is the rate's zero, as above.
+// C-11: a previous period's profit or profit rate that is unknown (it sold, but its profit could not be worked out) reads "—", never
+// "₺0" or "%0"; with nothing sold it is the figure's zero, as above.
+export const previousProfit = (profit: number | null, sold: boolean) =>
+  profit === null && sold ? 'Önceki dönem: —' : previousLine(profit === null ? null : signedTl(profit), '₺0')
 export const previousRate = (rate: number | null | undefined, sold: boolean) =>
   sold && (rate === null || rate === undefined) ? 'Önceki dönem: —' : previousLine(formatPercent(rate), '%0')
 

@@ -187,6 +187,7 @@ export function moneyOrMissing(value: number, ordersWithAmount: number) { return
 
 // The change against the previous period. A rate is compared by its difference in percentage points, written as such
 // (13,7 % to 11,8 % is "−1,9 puan"), so it is not read as a relative change; a count or amount as a percentage.
+// Null: one of the two is not known, so they cannot be compared ("—", never "%0").
 export type Change = { text: string; direction: 'up' | 'down' | 'flat' }
 export function change(current: number | null | undefined, previous: number | null | undefined, kind: 'value' | 'rate' = 'value'): Change | null {
   if (current === null || current === undefined || previous === null || previous === undefined) return null
@@ -196,9 +197,9 @@ export function change(current: number | null | undefined, previous: number | nu
     return { text: `${points > 0 ? '+' : '−'}${trNumber(Math.abs(points), { maximumFractionDigits: 1, minimumFractionDigits: 1 })} puan`, direction: points > 0 ? 'up' : 'down' }
   }
   // Something against nothing in the previous period is new ("▲ Yeni", no "+∞%"); nothing against nothing has no
-  // change (the pill's "■ %0").
-  if (previous === 0) return current > 0 ? { text: newChangeText, direction: 'up' } : null
-  const percent = (current - previous) / Math.abs(previous) * 100
+  // change (the pill's "■ %0"), a loss against nothing has no percentage either ("—").
+  if (previous === 0 && current !== 0) return current > 0 ? { text: newChangeText, direction: 'up' } : null
+  const percent = previous === 0 ? 0 : (current - previous) / Math.abs(previous) * 100
   if (Math.abs(percent) < 0.05) return { text: '%0', direction: 'flat' }
   return { text: `${percent > 0 ? '+' : '−'}%${trNumber(Math.abs(percent), { maximumFractionDigits: 1 })}`, direction: percent > 0 ? 'up' : 'down' }
 }

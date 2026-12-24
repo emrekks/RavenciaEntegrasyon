@@ -161,6 +161,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
   stopaj, reklam, ceza düşülmez ve açıklamada yazılır.
 - Masraf Kalemleri (halka) ile Kâr Köprüsü aynı rakamları kullanır; her kategori bir kez sayılır.
 - İki dönemden biri Trendyol cari hesabını okumuş, diğeri okumamışsa kârlar karşılaştırılmaz ("—").
+- Bu dönemin ya da önceki dönemin bir rakamı bilinmiyorsa (ör. önceki dönemde maliyet eksik) değişim rozeti "—" yazar; "%0" yalnız gerçekten
+  değişmeyen rakamdadır (`report-format.ts` › `change`). Bilinmeyen önceki kâr "Önceki dönem: —" yazılır, ₺0 değil (`report-parts.tsx` › `previousProfit`).
 - Önceki dönem seçili mağazaların ilk siparişinden önce başlıyorsa hiçbir kart karşılaştırma yapmaz, "—" yazar; Satış Haritası'nın dört
   rakamı, il listesi ve il ayrıntısı da aynı kurala uyar (`SalesMap.tsx` › `useChange`). Harita çizimi inmezse "Harita Yüklenemedi", Sipariş
   Kârlılığı'nda aranan bulunamazsa "Sonuç Yok" yazar; ikisi "Sipariş Yok" ile karışmaz.
