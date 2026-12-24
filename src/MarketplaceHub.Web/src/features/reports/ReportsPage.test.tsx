@@ -734,7 +734,7 @@ describe('ReportsPage', () => {
     const page = await open('', { ...report, cost: { ...report.cost, keptRevenue: 200 } })
     const figures = page.querySelectorAll('.reports-kpis > div')
     expect(figures[1].querySelector('.reports-kpi-label')?.textContent).toBe('Tahmini Net Kâr')
-    for (const text of ['₺127', 'Düşülemeyen: Kargo Faturası, Hizmet Bedeli, Stopaj, Reklam, Ceza, Net KDV.']) expect(figures[1].textContent).toContain(text)
+    for (const text of ['₺127', 'Tahmin: Komisyon.', 'Düşülemeyen: Komisyon (bir kısmı), Kargo Faturası, Hizmet Bedeli, Stopaj, Reklam, Ceza, Net KDV.']) expect(figures[1].textContent).toContain(text)
     expect(figures[1].textContent).not.toContain('tahmin edilerek')
   })
 

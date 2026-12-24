@@ -23,9 +23,6 @@ import {
   moneyBreakdown,
   profitReason,
   missingCostTip,
-  profitLabel,
-  missingLine,
-  estimateLine,
   signedTl,
   type Kpi,
   KpiStrip,
@@ -38,8 +35,6 @@ import {
   commissionGap,
   cargoGap,
   vatMore,
-  netProfitTip,
-  netLossTip,
   netSalesTip,
   returnRateTip,
   unlinkedDeductions,
@@ -52,6 +47,7 @@ import {
   weightedHours,
   weekdays
 } from './report-parts'
+import { estimateLine, profitLabel, profitTip, profitWord } from './profit-name'
 import { ProfitBridge } from './ProfitBridge'
 import { Deferred } from './Deferred'
 import { fixed, heroEstimate } from './deferred-estimates'
@@ -230,7 +226,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
     { key: 'profit', label: profitLabel(money), value: empty ? 0 : profit, format: formatTl,
       delta: change(empty ? 0 : profit, earlierProfit ?? (then.orders === 0 ? 0 : null)),
       note: profit === null ? profitReason(money, noAmount) ?? 'Sipariş başına ₺0' : now.ordersWithAmount === 0 ? 'Sipariş başına ₺0' : `Sipariş başına ${signedTl(profit / now.ordersWithAmount)}`,
-      tip: `${profit === null ? missingCostTip(money) : profit < 0 ? netLossTip : netProfitTip}${estimateLine(money)}${missingLine(money)}\n${previousProfit(earlierProfit, then.ordersWithAmount > 0)}`,
+      tip: `${!money || profit === null ? missingCostTip(money) : profitTip(money)}\n${previousProfit(earlierProfit, then.ordersWithAmount > 0)}`,
       tone: profit === null ? undefined : profit < 0 ? 'bad' : profit > 0 ? 'good' : undefined },
     { key: 'margin', label: 'Kâr Marjı', value: money?.margin ?? null, format: percent, delta: change(money?.margin ?? null, earlier?.margin ?? null, 'rate'),
       // C-11: unknown (the ads or the profit not known) is a dash; "%0" only when nothing was ordered at all.
@@ -348,7 +344,7 @@ function productMetrics(data: ReportSales, money: Money | null): Metric[] {
   return [
     { key: 'price', label: 'Adet Başına Satış', value: noAmount || now.soldQuantity === 0 ? '—' : formatTl(now.grossSales / now.soldQuantity), note: 'Bir ürünün ortalama satış fiyatı; iadeler düşülmeden.' },
     { key: 'profit', label: 'Adet Başına Kâr', value: profit === null || now.keptQuantity === 0 ? '—' : signedTl(profit / now.keptQuantity), tone: profit !== null && profit < 0 ? 'bad' : undefined,
-      note: `Müşteride kalan her ürüne düşen ortalama tahmini kâr.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
+      note: `Müşteride kalan her ürüne düşen ortalama ${profitWord(money)}.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
     { key: 'discount', label: 'Satıcı İndirimi', value: discountKnown ? formatTl(discount ?? 0) : '—', sub: discountKnown ? `liste fiyatının ${formatPercent((discount ?? 0) / list)} kadarı` : undefined,
       note: `Satıcının liste fiyatından yaptığı indirim; pazaryerinin indirimi sayılmaz. ${discountKnown ? 'Liste fiyatı yalnız Trendyol ve Hepsiburada siparişlerinde okunur.' : 'Bu dönemde liste fiyatı okunmadı; yalnız Trendyol ve Hepsiburada siparişlerinde okunur.'}`
       },
@@ -376,7 +372,7 @@ function orderMetrics(data: ReportSales, money: Money | null): Metric[] {
     { key: 'basket', label: 'Sipariş Başına Satış', value: noAmount ? '—' : formatTl(now.averageOrderValue),
       note: `Bir siparişin ortalama satış tutarı.\n${previousLine(before.ordersWithAmount > 0 ? formatTl(before.averageOrderValue) : null, '₺0')}` },
     { key: 'profit', label: 'Sipariş Başına Kâr', value: profit === null || now.ordersWithAmount === 0 ? '—' : signedTl(profit / now.ordersWithAmount), tone: profit !== null && profit < 0 ? 'bad' : undefined,
-      note: `Bir siparişe düşen ortalama tahmini kâr.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
+      note: `Bir siparişe düşen ortalama ${profitWord(money)}.${profit === null ? profitLater(money) : money?.estimate ? ` ${money.estimate}` : ''}` },
     { key: 'cargo', label: 'Sipariş Başına Kargo', value: finance && cargo && cargoOrders > 0 ? formatTl(cargo.combined / cargoOrders) : '—',
       note: `Bir siparişin ortalama kargo ücreti.${finance && cargo ? '' : ` ${notRead}`}` },
     // The same cargo over the units the customers kept: the denominator of Adet Başına Kâr, so the two compare.

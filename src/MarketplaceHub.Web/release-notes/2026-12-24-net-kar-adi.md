@@ -1,2 +1,3 @@
-Raporlar'da kârın adı artık her yerde aynı: her maliyet ve kesinti belliyse "Net Kâr".
-Bir maliyet ya da kesinti eksikse "Tahmini Net Kâr" yazar, ipucu eksiği söyler.
+Raporlar'da her maliyet ve kesinti gerçek rakamsa "Net Kâr", zararda "Net Zarar" yazar.
+Biri eksik ya da tahminse (örneğin faturası gelmeyen kargo) adı "Tahmini Net Kâr" olur.
+Kartın ipucu neyin tahmin, neyin eksik olduğunu sayar.

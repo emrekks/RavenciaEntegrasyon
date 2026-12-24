@@ -243,9 +243,25 @@ export type Money = {
   // every profit figure is marked "Tahmini" with `estimate`, the sentence that says so ('' when nothing is estimated).
   uncosted: number; estimated: number; estimate: string
   profit: number | null; margin: number | null; description: string
-  // What the account could not take off: the commission when none is known, and the platforms whose cargo and fees are
-  // not read (with Trendyol's statement) or, without it, the cost lines read nowhere.
-  gaps: { commission: boolean; platforms: string[]; lines: string[] }
+  // What the account could not take off: the commission ('all' when none is known, 'some' when part of the sales has no rate),
+  // the orders whose cargo could not even be estimated, and the platforms whose cargo and fees are not read (with Trendyol's
+  // statement) or, without it, the cost lines read nowhere.
+  gaps: { commission: 'all' | 'some' | null; cargo: number; platforms: string[]; lines: string[] }
+  // The deductions taken off as estimates, by name (the cargo not billed yet, the other marketplaces' tariffs, a commission from
+  // the order's rate): the profit is then named "Tahmini" (profit-name.ts).
+  guessed: string[]
+}
+
+// The deductions of the account that are estimates, not a marketplace's record. Net KDV is worked out from the other figures, so
+// it is as real as they are and is not named on its own.
+function guessedDeductions(finance: ReportCosts | null, commissionKnown: boolean) {
+  if (!finance) return commissionKnown ? ['Komisyon'] : []
+  const { commission, cargo } = finance
+  return [
+    ...commission && commission.estimatedForUnsettled !== 0 ? ['Komisyon'] : [],
+    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) > 0) ? ['Kargo'] : [],
+    ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && (line.estimated ?? 0) !== 0)).map(fee => fee.label)
+  ]
 }
 
 const deductionTones: Record<string, string> = { returned: 'returned', commission: 'commission', cargo: 'cargo', fees: 'fees' }
@@ -282,7 +298,8 @@ export function moneyBreakdown(data: ReportSales, flow: ProfitSteps): Money | nu
   const commissionKnown = flow.steps.some(step => step.key === 'commission' && step.value !== null)
   const coverage = data.cost.coverage
   return {
-    gaps: { commission: !commissionKnown, platforms: unread, lines: finance ? [] : unreadCostLines },
+    gaps: { commission: !commissionKnown ? 'all' : commissionGap(data) ? 'some' : null, cargo: finance?.cargo ? cargoMissing(finance.cargo) : 0, platforms: unread, lines: finance ? [] : unreadCostLines },
+    guessed: guessedDeductions(finance, commissionKnown),
     total: now.grossSales, deductions, deducted, left, tax, unlinked, cost, costCoverage: cost === null ? null : coverage, uncosted, estimated, estimate, profit,
     // The margin is over Net Ciro (sales less returns, owner 14 Nov 2026): the profit is earned on the kept sales only.
     margin: profit !== null && now.netRevenue > 0 ? profit / now.netRevenue : null, description: flow.description
@@ -295,19 +312,6 @@ export const profitReason = (money: Money | null, noAmount: boolean) => noAmount
 export const missingCostTip = (money: Money | null) => (money?.uncosted ?? 0) > 0
   ? `Satılan ${formatNumber(money?.uncosted ?? 0)} adedin ürün maliyeti girilmemiş (${formatPercent(money?.costCoverage === null || money?.costCoverage === undefined ? null : 1 - money.costCoverage)}). Kesintiler bütün satışlardan düşüldüğü için eksik maliyetle hesaplanan kâr olduğundan yüksek çıkardı; satılan adetlerin en az %95'inin maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.`
   : noCostTip
-
-// The deductions the profit could not take off (Money.gaps, and the net VAT not read), in words.
-const missingDeductions = ({ gaps, tax }: Money) => [
-  gaps.commission && 'Komisyon', gaps.platforms.length > 0 && `Kargo ve Hizmet Bedeli (${gaps.platforms.map(platformName).join(', ')})`, ...gaps.lines, tax === null && 'Net KDV'
-].filter(Boolean)
-// The profit's title on every card, bridge and account (owner, 24 Dec 2026): "Net Kâr" when every cost and deduction is known,
-// "Tahmini Net Kâr" when a product's cost or a deduction is missing; a loss is always "Tahmini Zarar".
-export const profitLabel = (money: Money | null) => (money?.profit ?? 0) < 0 ? 'Tahmini Zarar'
-  : money && money.profit !== null && (money.estimate || missingDeductions(money).length) ? 'Tahmini Net Kâr' : 'Net Kâr'
-// Which deductions are missing, after the profit card's tip on a new line ('' when none is).
-export const missingLine = (money: Money | null) => money && money.profit !== null && missingDeductions(money).length ? `\nDüşülemeyen: ${missingDeductions(money).join(', ')}.` : ''
-// The estimate's sentence after a profit figure's tip, on a new line ('' when nothing is estimated).
-export const estimateLine = (money: Money | null) => money?.estimate ? `\n${money.estimate}` : ''
 
 export const signedTl = (value: number) => value < 0 ? `− ${formatTl(-value)}` : formatTl(value)
 
@@ -536,12 +540,6 @@ const unlinkedTip = 'Trendyol\'un bir siparişe bağlamadan kestiği reklam, cez
 // The name of that line on Kâr Köprüsü and in Kâr Hesabı (owner, 7 Nov 2026: plain words, no "siparişe bağlı olmayan").
 export const unlinkedTitle = 'Reklam ve Diğer Kesintiler'
 
-// Net Kâr: what every figure that says so means (the owner's approved wording, 9 Nov 2026).
-export const netProfitTip = 'Tüm kesintiler, ürün maliyeti ve reklam düşüldükten sonra kalan tahmini kâr. Dökümü Kâr Hesabı\'nda.'
-// A loss reads as a loss: the title already says Tahmini Zarar, so the sentence must not call it kâr.
-export const lossSentence = 'Tüm kesintiler, ürün maliyeti ve reklam düşülünce satışı aşan tahmini zarar.'
-export const netLossTip = `${lossSentence} Dökümü Kâr Hesabı'nda.`
-
 const noCostTip = 'Ürün maliyeti girilince hesaplanır. Maliyeti ürün kartından girin.'
 
 // Net Ciro: the same sales less what went back (Satış Tutarı − İade Edilen Tutar in Kâr Hesabı); one figure on every tab.
@@ -675,10 +673,12 @@ function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
     : `${billed} Faturası henüz gelmeyen ${unbilled}, mağazanın kargo tarifesiyle tahmin edildi: ${formatTl(trendyolEstimated)}.${missing}${platforms}`
 }
 
-// The cargo or commission the period's figures are short of, said where the figures are.
-function cargoPartial(cargo: NonNullable<ReportCosts['cargo']>) {
-  return (cargo.estimated === null && (cargo.unbilledOrders > 0 || (cargo.unbilledReturns ?? 0) > 0)) || (cargo.unestimatedOrders ?? 0) > 0
+// The orders whose cargo is neither billed nor could be estimated: the period's figures are short of them, said where the
+// figures are.
+function cargoMissing(cargo: NonNullable<ReportCosts['cargo']>) {
+  return Math.max(cargo.unestimatedOrders ?? 0, cargo.estimated === null ? cargo.unbilledOrders || (cargo.unbilledReturns ?? 0) : 0)
 }
+const cargoPartial = (cargo: NonNullable<ReportCosts['cargo']>) => cargoMissing(cargo) > 0
 
 // Platforms with orders in the period whose cargo and fees are not counted: Trendyol when its statement was not read
 // (Hepsiburada, N11, Pazarama, PttAVM and Shopify are costed from their tariffs).
