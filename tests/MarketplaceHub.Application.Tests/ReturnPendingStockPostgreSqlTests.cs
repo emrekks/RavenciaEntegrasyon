@@ -495,6 +495,98 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // L26-1: a claim read arrives while the owner's retry is still on its way. The retry has no outcome yet, so the first choice
+    // waits; the retry is then refused and the first approval, confirmed later, still adds its stock, once.
+    [PostgreSqlFact]
+    public async Task AReadDuringARetry_KeepsTheFirstStockChoice_WhenTheRetryIsRefused()
+    {
+        var seed = await SeedAsync("ps-open");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-open-order", seed.ExternalLineIds);
+        try
+        {
+            await ApproveUnclearAsync(seed, port, "ps-open:first", addToStock: true);
+            await AgeEffectAsync(seed);
+            await RunEffectCheckAsync(seed, port);
+            await RefusedRetryAsync(seed, "ps-open-order", "ps-open:second", new("APPROVE", null, null, [], seed.LineIds, AddToStock: true), retry => ReadClaimAsync(seed, retry));
+            Assert.Equal(("FAILED", ReturnPendingStockPolicy.Pending), await DecisionAsync(seed, "ps-open:first"));
+            port.Accept();
+            await ReadClaimAsync(seed, port);
+            await ReadClaimAsync(seed, port);
+            Assert.Equal(("SUCCEEDED", ReturnPendingStockPolicy.Applied), await DecisionAsync(seed, "ps-open:first"));
+            Assert.Equal(("FAILED", ReturnPendingStockPolicy.Dropped), await DecisionAsync(seed, "ps-open:second"));
+            await using var verify = fixture.CreateContext();
+            Assert.Equal([2m, 2m], await OnHandAsync(verify, seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // The read during the retry already shows the return approved, and the retry is refused for it. Each choice takes one of the
+    // line's two units: whichever decision stocks the line, only one of them does.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnApprovedReadDuringARefusedRetry_StocksTheLineFromOneDecisionOnly(bool retryAddsToStock)
+    {
+        var seed = await SeedAsync("ps-once");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-once-order", seed.ExternalLineIds);
+        ReturnStockLineCommand[] oneEach = [new(seed.LineIds[0], 1m), new(seed.LineIds[1], 1m)];
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Equal("EXTERNAL_EFFECT_VERIFYING", (await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], seed.LineIds, StockLines: oneEach), "ps-once:first", "ps-once", CancellationToken.None)).Error?.Code);
+            await AgeEffectAsync(seed);
+            await RunEffectCheckAsync(seed, port);
+            await RefusedRetryAsync(seed, "ps-once-order", "ps-once:second", new("APPROVE", null, null, [], seed.LineIds, StockLines: retryAddsToStock ? oneEach : null),
+                retry => { retry.Accept(); return ReadClaimAsync(seed, retry); });
+            port.Accept();
+            await ReadClaimAsync(seed, port);
+            await ReadClaimAsync(seed, port);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal([1m, 1m], await OnHandAsync(verify, seed));
+            Assert.Equal(2, await verify.ReturnStockDispositions.CountAsync(x => x.TenantId == seed.TenantId));
+            Assert.Equal(("SUCCEEDED", retryAddsToStock ? ReturnPendingStockPolicy.Dropped : ReturnPendingStockPolicy.Applied), await DecisionAsync(seed, "ps-once:first"));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // The retry's own answer is unclear too: both choices wait, and the read that shows the return approved confirms the retry,
+    // whose choice counts; the first one falls with that same read.
+    [PostgreSqlFact]
+    public async Task AnUnclearRetry_ConfirmedLater_StocksItsOwnChoiceOnly()
+    {
+        var seed = await SeedAsync("ps-both");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-both-order", seed.ExternalLineIds);
+        try
+        {
+            await ApproveUnclearAsync(seed, port, "ps-both:first", addToStock: true);
+            await AgeEffectAsync(seed);
+            await RunEffectCheckAsync(seed, port);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal("EXTERNAL_EFFECT_VERIFYING", (await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], seed.LineIds, StockLines: [new(seed.LineIds[0], 1m)]), "ps-both:second", "ps-both", CancellationToken.None)).Error?.Code);
+            await ReadClaimAsync(seed, port);
+            Assert.Equal(("FAILED", ReturnPendingStockPolicy.Pending), await DecisionAsync(seed, "ps-both:first"));
+            Assert.Equal(("MANUAL_REVIEW", ReturnPendingStockPolicy.Pending), await DecisionAsync(seed, "ps-both:second"));
+            port.Accept();
+            await ReadClaimAsync(seed, port);
+            Assert.Equal(("FAILED", ReturnPendingStockPolicy.Dropped), await DecisionAsync(seed, "ps-both:first"));
+            Assert.Equal(("SUCCEEDED", ReturnPendingStockPolicy.Applied), await DecisionAsync(seed, "ps-both:second"));
+            await using var verify = fixture.CreateContext();
+            Assert.Equal([1m, 0m], await OnHandAsync(verify, seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // VD2-1: the approved return goes to Trendyol's own check first. That read does not say the approval was not applied: the
     // decision keeps waiting with its stock choice and no issue opens.
     [PostgreSqlFact]
@@ -609,6 +701,23 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         var result = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
             new("APPROVE", null, null, [], seed.LineIds, AddToStock: addToStock), key, "pending-stock", CancellationToken.None);
         Assert.Equal("EXTERNAL_EFFECT_VERIFYING", result.Error?.Code);
+    }
+
+    // A second approval the marketplace refuses; duringCall runs while its request is on its way.
+    private async Task RefusedRetryAsync(Seed seed, string orderId, string key, ReturnDecisionCommand command, Func<UnclearReturnPort, Task> duringCall)
+    {
+        UnclearReturnPort? retry = null;
+        retry = new UnclearReturnPort("PS-CLAIM", orderId, seed.ExternalLineIds, duringCall: () => duringCall(retry!)) { RefusesNext = true };
+        await using var db = fixture.CreateContext();
+        var result = await Service(db, retry).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId), command, key, "pending-stock", CancellationToken.None);
+        Assert.Equal("TRENDYOL_VALIDATION", result.Error?.Code);
+    }
+
+    private async Task<(string Status, string? StockStatus)> DecisionAsync(Seed seed, string key)
+    {
+        await using var db = fixture.CreateContext();
+        var decision = await db.ReturnDecisions.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.IdempotencyKey == key);
+        return (decision.Status, decision.StockStatus);
     }
 
     // The request went out ten minutes ago: old enough for "not applied" to be trusted.

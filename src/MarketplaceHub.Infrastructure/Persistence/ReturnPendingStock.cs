@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // later read of the claim (read-back, effect check, sync) shows the lines approved. Each line goes back to stock at
 // most once: its disposition and RETURN_PASS ledger row carry the key "{decision key}:stock:{line}", which is unique,
 // and a line never takes more than its quantity minus what was already put back. A rejected or cancelled line, a decision
-// the marketplace refused, or a newer decision on a line whose first one looked not applied, drops the choice without stock.
+// the marketplace refused, or a newer decision on a line whose first one looked not applied, drops the choice without stock;
+// while that newer decision has no outcome yet, the older choice waits for it.
 internal static class ReturnPendingStock
 {
     public const string ImmediateReason = "İade kabulünde stoğa eklendi";
@@ -97,8 +98,8 @@ internal static class ReturnPendingStock
         var claim = db.ReturnClaims.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == decision.ClaimId)
             ?? await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == decision.ClaimId, cancellationToken);
         if (claim is null) return;
-        var newer = await ReturnNotAppliedDecisions.NewerLineSetsAsync(db, decision, cancellationToken);
-        var plan = Read(decision.StockLinesJson).Where(planned => !newer.Any(lines => ReturnDecisionLinePolicy.Overlaps(lines, [planned.ReturnLineId]))).ToList();
+        var newer = await ReturnNotAppliedDecisions.NewerAsync(db, decision, cancellationToken);
+        var plan = Read(decision.StockLinesJson).Where(planned => !newer.Any(x => !x.Open && ReturnDecisionLinePolicy.Overlaps(x.ReturnLineIds, [planned.ReturnLineId]))).ToList();
         var lineIds = plan.Select(x => x.ReturnLineId).ToArray();
         await LockLinesAsync(db, tenantId, lineIds, cancellationToken);
         // Tracked: a line status set in this unit of work (the instant decision, a claim read) is the one judged.
@@ -113,6 +114,9 @@ internal static class ReturnPendingStock
             var verdict = force ? ReturnPendingStockVerdict.Apply : ReturnPendingStockPolicy.Settle(decision.Status, decision.ErrorCode, claim.Status, line.RawStatus);
             if (verdict == ReturnPendingStockVerdict.Wait) { waiting = true; continue; }
             if (verdict == ReturnPendingStockVerdict.Drop) continue;
+            // An open newer decision on the line settles first: accepted, its choice counts; refused, this one still does.
+            if (newer.Any(x => x.Open && ReturnDecisionLinePolicy.Overlaps(x.ReturnLineIds, [line.Id]))) { waiting = true; continue; }
+            if (!force && await ReturnNotAppliedDecisions.StockedByNewerAsync(db, decision, line.Id, cancellationToken)) continue;
             var (lineApplied, change) = await ApplyLineAsync(db, decision, claim, line, planned.Quantity, force ? ImmediateReason : ConfirmedLaterReason, correlationId, now, cancellationToken);
             applied |= lineApplied;
             if (change is not null) changes.Add(change);

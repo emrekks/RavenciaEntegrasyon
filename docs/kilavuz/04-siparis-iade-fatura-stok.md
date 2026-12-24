@@ -293,7 +293,8 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
    (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Onayın yanıtı gelmez ve iade iki dakika sonra hâlâ bekliyor
    görünürse karar "uygulanmamış görünüyor" diye kapanır ve yeniden karar verilebilir; seçim yine bekler: iade sonradan
    onaylı okunursa karar başarılıya döner ve stok eklenir, aynı satırlar için yeni karar verildiyse yeni kararın seçimi
-   geçerlidir; reddedilen ya da gönderilemeyen yeni karar eskisinin yerini almaz (`ReturnNotAppliedDecisions.cs` › `ReturnNotAppliedDecisions`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
+   geçerlidir; reddedilen ya da gönderilemeyen yeni karar eskisinin yerini almaz; yeni kararın sonucu belli olana kadar eski seçim bekler,
+   bir satırın adedi iki karardan birden stoğa eklenmez (`ReturnNotAppliedDecisions.cs` › `ReturnNotAppliedDecisions`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
 2. **İade detayında stok kabulü** ("İade Paketi Ürünleri ve Stok Kabulü"): **Satılabilir — Stoğa Ekle** eldeki stoğu
    artırır (`RETURN_PASS`); **Karantina — Stoğa Ekleme**, **Hasarlı — Stoğa Ekleme**, **Teslim Alınmadı** yalnız kayıt
    tutar. Detaydaki "Stok otomatik artmaz…" uyarısı bu yol içindir.
