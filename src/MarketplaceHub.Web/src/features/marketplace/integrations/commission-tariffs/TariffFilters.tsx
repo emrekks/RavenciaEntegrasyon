@@ -251,7 +251,8 @@ export function BulkPicker({ bulk, onApply, onClearColumn, onClearAll }: { bulk:
       <button type="button" className="secondary is-danger" onClick={() => void askClear(`Bu tarifede ${column}. Fiyat Aralığı için yapılan bütün seçimler kaldırılacak.`, () => onClearColumn(column))}>Yapılan Seçimleri Kaldır</button>
       </>}
       <hr />
-      <button type="button" className="secondary" onClick={() => void askClear('Bu tarifede yapılan bütün seçimler ve yazılan özel fiyatlar kaldırılacak.', () => { onClearAll(); setColumn(''); setCriterion('rate'); setValue('') })}>Tüm Kolonlardan Seçimleri Kaldır</button>
+      <button type="button" className="secondary"
+        onClick={() => void askClear('Bu tarifede yapılan bütün seçimler ve yazılan özel fiyatlar kaldırılacak.', () => { onClearAll(); setColumn(''); setCriterion('rate'); setValue('') })}>Tüm Kolonlardan Seçimleri Kaldır</button>
     </div>}
   </div>
 }

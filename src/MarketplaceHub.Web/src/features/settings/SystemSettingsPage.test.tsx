@@ -439,25 +439,6 @@ describe('SystemSettingsPage', () => {
     expect(button('Ayarları Kaydet')).toBeTruthy()
   })
 
-  it('offers no label save while the account settings could not be read, but keeps it when only a refresh failed (L54-04)', async () => {
-    const answer = vi.mocked(hubApi).getMockImplementation()!
-    const failing: typeof answer = (path, init) => path === '/settings/shipping-label' ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path, init)
-    try {
-      await renderPage('/settings?tab=sender')
-      vi.mocked(hubApi).mockImplementation(failing)
-      const refresh = client.invalidateQueries({ queryKey: queryKeys.shippingLabelSettings() })
-      await act(async () => { await vi.waitFor(() => { if (client.getQueryState(queryKeys.shippingLabelSettings())?.status !== 'error') throw new Error('pending') }, { timeout: 8000 }); await refresh })
-      expect(button('Ayarları Kaydet').disabled).toBe(true)
-      expect(container.textContent).not.toContain('Hesap kargo ayarları alınamadı')
-      act(() => root.unmount())
-      container.replaceChildren()
-      await renderPage('/settings?tab=sender')
-      await act(async () => { await vi.waitFor(() => { if (!container.textContent?.includes('Hesap kargo ayarları alınamadı')) throw new Error('pending') }, { timeout: 8000 }) })
-      expect(container.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('kaydedilemez')
-      expect(Array.from(container.querySelectorAll('button')).some(item => item.textContent?.includes('Ayarları Kaydet'))).toBe(false)
-    } finally { vi.mocked(hubApi).mockImplementation(answer) }
-  }, 25_000)
-
   it('enables saving the label settings once a switch changes', async () => {
     await renderPage('/settings?tab=sender')
     const save = button('Ayarları Kaydet')
@@ -802,6 +783,27 @@ describe('the key file of the Google Drive setup', () => {
     click(stored())
     expect(button('Açık Anahtarı Kullan').disabled).toBe(false)
   })
+})
+
+describe('SystemSettingsPage › label settings that cannot be read', () => {
+  it('offers no label save while the account settings could not be read, but keeps it when only a refresh failed (L54-04)', async () => {
+    const answer = vi.mocked(hubApi).getMockImplementation()!
+    const failing: typeof answer = (path, init) => path === '/settings/shipping-label' ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path, init)
+    try {
+      await renderPage('/settings?tab=sender')
+      vi.mocked(hubApi).mockImplementation(failing)
+      const refresh = client.invalidateQueries({ queryKey: queryKeys.shippingLabelSettings() })
+      await act(async () => { await vi.waitFor(() => { if (client.getQueryState(queryKeys.shippingLabelSettings())?.status !== 'error') throw new Error('pending') }, { timeout: 8000 }); await refresh })
+      expect(button('Ayarları Kaydet').disabled).toBe(true)
+      expect(container.textContent).not.toContain('Hesap kargo ayarları alınamadı')
+      act(() => root.unmount())
+      container.replaceChildren()
+      await renderPage('/settings?tab=sender')
+      await act(async () => { await vi.waitFor(() => { if (!container.textContent?.includes('Hesap kargo ayarları alınamadı')) throw new Error('pending') }, { timeout: 8000 }) })
+      expect(container.querySelector('.ss-callout[role="alert"]')?.textContent).toContain('kaydedilemez')
+      expect(Array.from(container.querySelectorAll('button')).some(item => item.textContent?.includes('Ayarları Kaydet'))).toBe(false)
+    } finally { vi.mocked(hubApi).mockImplementation(answer) }
+  }, 25_000)
 })
 
 describe('SystemSettingsPage › data types before their counts', () => {

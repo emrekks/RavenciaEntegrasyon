@@ -206,8 +206,12 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
         if (response.items.length > 1) {
           const open = response.items.filter(result => !isSettled(result))
           const failures = response.items.filter(result => notCreatedStatuses.includes(result.status)).map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
-          const unknown: Array<{ label: string; reason?: string }> = response.items.filter(statusUnrecognised).map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
-          const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number, undelivered: ReadonlyArray<{ label: string; reason?: string }>) => { const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending, undelivered, unknown); onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme' }) }
+          const unknown: Array<{ label: string; reason?: string }> = response.items.filter(statusUnrecognised)
+            .map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
+          const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number, undelivered: ReadonlyArray<{ label: string; reason?: string }>) => {
+            const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending, undelivered, unknown)
+            onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme' })
+          }
           say(succeeded, failures, open.length, undeliveredNow)
           // The ones still going are read until they end (status reads only; nothing is submitted again) and the same notice
           // then turns into the final result.

@@ -103,7 +103,9 @@ const issueDetail = (items: ReadonlyArray<BulkInvoiceIssue>) => {
 export function bulkInvoiceNotice(total: number, succeeded: number, failures: ReadonlyArray<BulkInvoiceIssue>, pending: number, undelivered: ReadonlyArray<BulkInvoiceIssue> = [], unknown: ReadonlyArray<BulkInvoiceIssue> = []): BulkInvoiceNotice {
   const cut = succeeded + undelivered.length
   if (pending > 0) {
-    const parts = [cut ? `${cut} kesildi` : '', undelivered.length ? `${undelivered.length} iletilemedi` : '', failures.length ? `${failures.length} kesilemedi` : '', unknown.length ? `${unknown.length} sonucu bilinmiyor` : '', `${pending} devam ediyor`].filter(Boolean)
+    const parts = [
+      cut ? `${cut} kesildi` : '', undelivered.length ? `${undelivered.length} iletilemedi` : '', failures.length ? `${failures.length} kesilemedi` : '', unknown.length ? `${unknown.length} sonucu bilinmiyor` : '', `${pending} devam ediyor`
+    ].filter(Boolean)
     return { title: 'Toplu Fatura Gönderiliyor', text: `${total} siparişin faturası: ${parts.join(', ')}; sonuç gelince burada güncellenecek.`, kind: 'pending' }
   }
   if (!failures.length && !undelivered.length && !unknown.length) return { title: 'Toplu Fatura Kesildi', text: `${total} siparişin faturası kesildi.`, kind: 'success' }
@@ -112,7 +114,11 @@ export function bulkInvoiceNotice(total: number, succeeded: number, failures: Re
     undelivered.length ? `${undelivered.length} kesildi ama pazaryerine iletilemedi — ${issueDetail(undelivered)}` : '',
     unknown.length ? `${unknown.length} sonucu bilinmiyor — ${issueDetail(unknown)}` : ''
   ].filter(Boolean)
-  if (unknown.length) return { title: 'Toplu Faturada Sonucu Bilinmeyen Var', text: [cut ? `${cut} kesildi` : '', ...parts].filter(Boolean).join('; '), kind: failures.length || undelivered.length ? 'error' : 'info' }
+  if (unknown.length) return {
+    title: 'Toplu Faturada Sonucu Bilinmeyen Var',
+    text: [cut ? `${cut} kesildi` : '', ...parts].filter(Boolean).join('; '),
+    kind: failures.length || undelivered.length ? 'error' : 'info'
+  }
   return {
     title: !failures.length ? 'Toplu Fatura Kesildi, Bir Kısmı İletilemedi' : cut ? 'Toplu Fatura Kısmen Kesildi' : 'Toplu Fatura Kesilemedi',
     text: !failures.length ? `${cut} kesildi; ${parts.join('; ')}`

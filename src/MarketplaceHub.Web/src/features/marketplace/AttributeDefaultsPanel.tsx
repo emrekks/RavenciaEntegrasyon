@@ -83,7 +83,12 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
   }
 
   async function remove(item: AttributeDefault) {
-    if (!(await confirm({ title: 'Varsayılan Kaldırılsın mı?', message: `“${item.attributeName}” için kayıtlı “${defaultValueLabel(item)}” değeri kaldırılacak. Bu alanı boş olan ürünlerde ${dative(platformLabel)} artık değer gönderilmez.`, confirmLabel: 'Varsayılanı Kaldır', destructive: true }))) return
+    if (!(await confirm({
+      title: 'Varsayılan Kaldırılsın mı?',
+      message: `“${item.attributeName}” için kayıtlı “${defaultValueLabel(item)}” değeri kaldırılacak. Bu alanı boş olan ürünlerde ${dative(platformLabel)} artık değer gönderilmez.`,
+      confirmLabel: 'Varsayılanı Kaldır',
+      destructive: true
+    }))) return
     setBusy(true)
     try {
       await hubApi(`/connections/${connectionId}/attribute-defaults/${encodeURIComponent(item.externalAttributeId)}`, { method: 'DELETE' })
