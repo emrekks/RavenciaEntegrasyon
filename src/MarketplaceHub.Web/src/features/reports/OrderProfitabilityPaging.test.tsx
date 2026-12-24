@@ -50,6 +50,20 @@ afterEach(() => {
 })
 
 describe('OrderProfitability paging', () => {
+  it('tells a search without a match from a period without orders (L53-12)', async () => {
+    apiState.total = query => query.get('search') ? 0 : 120
+    await render('2026-10-01')
+    expect(container.textContent).toContain('Bu dönemde sipariş yok.')
+    const box = container.querySelector<HTMLInputElement>('.reports-order-search input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'TY-1')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    await settle()
+    expect(container.textContent).toContain('Bu dönemde aramanıza uyan sipariş yok.')
+  })
+
   it('opens another period or platform choice on its first page', async () => {
     await render('2026-10-01')
     await act(async () => { next().click() })

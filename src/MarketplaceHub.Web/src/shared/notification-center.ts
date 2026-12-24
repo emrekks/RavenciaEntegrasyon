@@ -100,7 +100,7 @@ function post(path: string, body: unknown) {
 
 /**
  * The bell's sink into the center (registered once by the signed-in shell): saves, reads and dismissals are batched
- * for a moment and sent in that order. A refusal that a repeat cannot fix (a read-only role) turns the sink off for the
+ * for a moment and sent in that order. A refusal that a repeat cannot fix (a read-only role, not an ended session) turns the sink off for the
  * session; any other failure keeps the batch for the next send. The first time for this person on this browser the
  * bell's current history is sent too (older than a week is not kept by the server).
  */
@@ -128,7 +128,8 @@ export function startNotificationCenterSink(send: (path: string, body: unknown) 
       failures = 0
       if (saves.length + read.length + dismissed.length > 0) window.dispatchEvent(new CustomEvent(centerChangeEvent))
     } catch (error) {
-      if (isPermanentRequestError(error)) { stopped = true; return }
+      // A session that ended (401) comes back with Oturum Doldu: the batch waits for it.
+      if (isPermanentRequestError(error) && (error as { status?: number }).status !== 401) { stopped = true; return }
       failures += 1
       // Newer saves of the same notification win over the ones that failed.
       for (const save of saves) if (!pending.saves.has(save.clientKey)) pending.saves.set(save.clientKey, save)

@@ -156,9 +156,10 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
 })
 
 describe('Pazaryeri Karşılaştırması Durdur', () => {
-  it('locks Durdur at the first press, sends one stop with a fixed key and says the stop was asked for', async () => {
+  it('locks Durdur at the first press, sends one stop, a new one after a failure, and says the stop was asked for', async () => {
     let answer: (value: unknown) => void = () => undefined
-    hubApi.mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    let refuse: (reason: Error) => void = () => undefined
+    hubApi.mockImplementation(() => new Promise((resolve, reject) => { answer = resolve; refuse = reject }))
     await openResult({ ...run, status: 'RUNNING', statusLabel: 'Sürüyor' })
     const stop = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.mpc-result-head button')).find(button => /Durdur/.test(button.textContent ?? ''))!
     await act(async () => { stop().click(); stop().click() })
@@ -168,7 +169,13 @@ describe('Pazaryeri Karşılaştırması Durdur', () => {
     expect(hubApi).toHaveBeenCalledTimes(1)
     const [path, init] = hubApi.mock.calls[0] as [string, RequestInit]
     expect(path).toBe('/marketplace-comparisons/run-1/cancel')
-    expect(new Headers(init.headers).get('Idempotency-Key')).toBe('cancel-comparison:run-1')
+    // L104-4: the server answers 409 for good to a key whose outcome it does not know, so the next press takes another one.
+    const firstKey = new Headers(init.headers).get('Idempotency-Key')
+    await act(async () => { refuse(new Error('Sunucu yanıt vermedi.')) })
+    await until(() => !stop().disabled, 'Durdur open again')
+    await act(async () => { stop().click() })
+    expect(hubApi).toHaveBeenCalledTimes(2)
+    expect(new Headers((hubApi.mock.calls[1] as [string, RequestInit])[1].headers).get('Idempotency-Key')).not.toBe(firstKey)
     await act(async () => { answer({}) })
     await until(() => toastShow.mock.calls.length > 0, 'the stop toast')
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ title: 'Durdurma İstendi' }))

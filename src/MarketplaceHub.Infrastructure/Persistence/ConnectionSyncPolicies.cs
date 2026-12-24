@@ -398,14 +398,14 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             policy.BumpVersion();
         }
 
-        var jobs = await db.IntegrationJobs
+        var jobs = (await db.IntegrationJobs
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
                 && (x.JobType == MarketplaceJobTypes.StockReconciliation
                     || x.JobType == MarketplaceJobTypes.PriceInventorySync
                     || x.JobType == MarketplaceJobTypes.StockProjectionDispatch
                     || platformCode == PlatformCodes.Hepsiburada && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate))
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken)).Where(job => !SentPriceStockJobs.AwaitsAnswer(job)).ToList();
         var now = timeProvider.GetUtcNow();
         foreach (var job in jobs)
             Jobs.JobStateMachine.Cancel(db, job, now, code: null, summary: null, Jobs.JobEvent.None);

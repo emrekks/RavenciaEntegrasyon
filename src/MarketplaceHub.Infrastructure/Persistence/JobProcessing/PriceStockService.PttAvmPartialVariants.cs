@@ -112,19 +112,21 @@ internal sealed partial class PriceStockService
             }
             if (judged.Count == 0) return null;
             var now = timeProvider.GetUtcNow();
+            // The whole send the judgement may ask for goes only where an automatic send does (94-1: the switch may have gone off since).
+            var goes = (await StockProjectionGateAsync(tenantId, connectionId, cancellationToken)).Decision == StockProjectionDispatchDecision.Dispatch;
             if (judged.Any(x => x.Verdict == PttAvmPartialVerdict.Unsafe))
             {
                 var reason = string.Join(" ", judged.Where(x => x.Verdict == PttAvmPartialVerdict.Unsafe).Select(x => x.Reason));
                 await MarkPttAvmPartialUnsafeAsync(tenantId, connectionId, reason, cancellationToken);
                 // An unsafe send casts doubt on every product the same request carried partially: all of them go whole.
                 var codes = applied.Select(product => product.ProductCode).ToList();
-                await RaisePttAvmPartialUnsafeNoticeAsync(tenantId, connectionId, codes, cancellationToken);
-                await RecordIssue(tenantId, $"pttavm-partial-unsafe:{connectionId:N}", PttAvmPartialVariantPolicy.UnsafeCode, Short($"{reason} {UnsafeTail}", 1000), cancellationToken);
+                await RaisePttAvmPartialUnsafeNoticeAsync(tenantId, connectionId, codes, goes, cancellationToken);
+                await RecordIssue(tenantId, $"pttavm-partial-unsafe:{connectionId:N}", PttAvmPartialVariantPolicy.UnsafeCode, Short($"{reason} {PttAvmWholeResend.UnsafeTail(goes)}", 1000), cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId,
+                var fallback = !goes ? "" : await QueuePttAvmWholeFamilyAsync(tenantId, connectionId,
                     applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger
                     ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.TierOf(job.Priority), cancellationToken);
-                return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {UnsafeTail}{fallback}", payload.ExternalOperationId);
+                return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {PttAvmWholeResend.UnsafeTail(goes)}{fallback}", payload.ExternalOperationId);
             }
             var pausedNow = false; var paused = false; var inconclusivePausedNow = false;
             await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
@@ -156,12 +158,10 @@ internal sealed partial class PriceStockService
             // stayed unknown too (review of 2 Dec 2026: never left without evidence; the whole request differs from the partial
             // one and goes at least half an hour after it, past PTT AVM's five-minute window for a repeated request).
             var wholeAgain = unproven.SelectMany(x => x.Product.SentVariantIds).Distinct().ToArray();
-            var fallbackNote = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.TierOf(job.Priority), cancellationToken);
+            var fallbackNote = !goes ? "" : await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, StockDecreaseFirst.TierOf(job.Priority), cancellationToken);
             var unknown = unproven.Where(x => x.Verdict == PttAvmPartialVerdict.Unreadable).Select(x => x.Product.ProductCode).ToList();
-            if (unknown.Count > 0) await RaisePttAvmPartialUnknownNoticeAsync(tenantId, connectionId, unknown, cancellationToken);
-            var notes = string.Join(" ", unproven.Select(x => x.Verdict == PttAvmPartialVerdict.Unreadable
-                ? $"{x.Reason} Sonuç bilinmiyor; ürün ailesi bütün olarak (tüm varyantlar ve fiyatlarıyla) yeniden gönderiliyor."
-                : $"{x.Reason} Ürün ailesi güvenli tarafta kalmak için bütün olarak yeniden gönderiliyor."));
+            if (unknown.Count > 0) await RaisePttAvmPartialUnknownNoticeAsync(tenantId, connectionId, unknown, goes, cancellationToken);
+            var notes = string.Join(" ", unproven.Select(x => $"{x.Reason} {PttAvmWholeResend.UnprovenTail(x.Verdict, goes)}"));
             var inconclusiveNote = "";
             if (inconclusivePausedNow)
             {
@@ -203,14 +203,10 @@ internal sealed partial class PriceStockService
                       select entry.Id).AnyAsync(cancellationToken);
     }
 
-    internal static string UnknownNoticeMessage(IReadOnlyList<string> productCodes) =>
-        $"PttAVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant gönderildi, ancak gönderimden sonra ürün PttAVM'den okunamadı; sonuç bilinmiyor. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
-
     // The bell's notice that a check's result stayed unknown: once per connection, it does not repeat.
-    private Task RaisePttAvmPartialUnknownNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unknown:{connectionId:N}", PanelNotificationSeverities.Warning, "PttAVM Gönderim Sonucu Okunamadı", UnknownNoticeMessage(productCodes), cancellationToken);
-
-    private const string UnsafeTail = "PttAVM'de yalnız değişen varyantı göndermek bu bağlantıda kalıcı olarak kapatıldı; ürünler tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
+    private Task RaisePttAvmPartialUnknownNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, bool goes, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unknown:{connectionId:N}", PanelNotificationSeverities.Warning, "PttAVM Gönderim Sonucu Okunamadı",
+            PttAvmWholeResend.UnknownNotice(productCodes, goes), cancellationToken);
 
     private static bool SameCode(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
@@ -243,17 +239,15 @@ internal sealed partial class PriceStockService
 
     internal const string PausedNoticeMessage = "PttAVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
 
-    internal static string UnsafeNoticeMessage(IReadOnlyList<string> productCodes) =>
-        $"PttAVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant fiyatsız gönderildi ve kontrol, PttAVM'nin gönderilmeyen varyantları veya fiyatları değiştirdiğini gösterdi. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor. Bu bağlantıda PttAVM gönderimleri artık hep tüm varyant listesiyle gidiyor.";
-
     // The bell's notice for a pause, once per pause (its key names the connection and the pause's start).
     private Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken) =>
         RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}",
             PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
 
     // The bell's notice that partial sends were found unsafe: once per connection, as the mark itself is for good.
-    private Task RaisePttAvmPartialUnsafeNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unsafe:{connectionId:N}", PanelNotificationSeverities.Error, "PttAVM Kısmi Gönderim Kapatıldı", UnsafeNoticeMessage(productCodes), cancellationToken);
+    private Task RaisePttAvmPartialUnsafeNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, bool goes, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unsafe:{connectionId:N}", PanelNotificationSeverities.Error, "PttAVM Kısmi Gönderim Kapatıldı",
+            PttAvmWholeResend.UnsafeNotice(productCodes, goes), cancellationToken);
 
     private async Task RaisePttAvmNoticeAsync(Guid tenantId, Guid connectionId, string key, string severity, string title, string message, CancellationToken cancellationToken)
     {

@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ErrorBoundary } from '../shared/components/ErrorBoundary'
+import { lazyPage } from '../shared/lazy-page'
 import { UiIcon } from '../shared/components/UiIcon'
 import { backgroundRunsQuery, runningRuns, runningSendList, runningSendsQuery } from '../shared/background-runs'
 import { useDismissable } from '../shared/hooks/useDismissable'
@@ -11,8 +13,7 @@ import { followNotificationBell } from './notification-history-placement'
 import './running-work-button.css'
 
 // The list inside the popover: its own chunk (with its own stylesheet), loaded ahead when the pointer or focus reaches the button.
-const loadRunningWorkList = () => import('./RunningWorkList')
-const RunningWorkList = lazy(() => loadRunningWorkList().then(module => ({ default: module.RunningWorkList })))
+const RunningWorkList = lazyPage(() => import('./RunningWorkList').then(module => ({ default: module.RunningWorkList })))
 
 // How often the runs and the sends are read: every 15 s while one is going on, otherwise the slow poll realtime announcements
 // replace (a return job's change reads the runs again at once, queryKeys.backgroundRuns is part of the returns' key family; a
@@ -56,7 +57,7 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
     popoverRef.current?.focus({ preventScroll: true })
     return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 760px)').matches ? lockPageScroll(true) : undefined
   }, [open])
-  const preload = () => void loadRunningWorkList()
+  const preload = () => void RunningWorkList.preload()
   return <div ref={wrapRef} className="rv-topbar-notifications rv-topbar-running">
     <button type="button"
       className={`rv-topbar-notification-trigger rv-topbar-running-trigger${running > 0 ? ' is-running' : ''}`}
@@ -79,7 +80,9 @@ export function RunningWorkButton({ onNavigate }: { onNavigate: (href: string) =
       <div className="rv-notification-dim" aria-hidden="true" onClick={() => setOpen(false)} />
       <div ref={popoverRef} id="rv-running-popover" className="rv-notification-history rv-running-popover" role="dialog" aria-label="Çalışanlar" tabIndex={-1}>
         <div className="rv-running-heading"><span className="rv-running-title"><strong>Çalışanlar</strong>{running > 0 && <b aria-label={`${running} çalışan işlem`}>{running}</b>}</span></div>
-        <Suspense fallback={null}><RunningWorkList runs={runList} sends={sendList} loading={runs.isLoading || sends.isLoading} onOpen={href => { setOpen(false); onNavigate(href) }} /></Suspense>
+        <ErrorBoundary title="Çalışanlar Açılamadı">
+          <Suspense fallback={null}><RunningWorkList runs={runList} sends={sendList} loading={runs.isLoading || sends.isLoading} onOpen={href => { setOpen(false); onNavigate(href) }} /></Suspense>
+        </ErrorBoundary>
       </div>
     </>, document.body)}
   </div>

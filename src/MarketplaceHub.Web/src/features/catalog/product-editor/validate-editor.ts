@@ -7,7 +7,7 @@ import { autoWebColorIssues, isOptionRequirement, type CategoryRequirement } fro
 import { isProductDeliveryDays } from './product-delivery-days'
 import { missingRequiredEditorFields, type RequiredEditorField } from './required-fields'
 import { parseProductDesi, productDesiTooLarge, productDesiTooLargeMessage } from '../product-desi'
-import { shortTitlePlatforms, variantCodeMatchKey, webColorPlatforms } from '../platform-code-rules'
+import { shortModelCodePlatforms, shortTitlePlatforms, variantCodeMatchKey, webColorPlatforms } from '../platform-code-rules'
 import { productMediaUrlIssue } from '../product-media-url'
 import { productCopyIdentifierConflicts } from '../product-copy-identifiers'
 import { draftBlockingIssues, unreadableNumberIssues } from '../product-draft'
@@ -212,16 +212,16 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   if (warranty) issues.push(warranty)
   if (!isProductDeliveryDays(form.deliveryDays)) issues.push(deliveryDaysIssue)
   if (requireCompleteCatalog && requirePublicationReadiness && input.selectedChannels.length) {
-    if (!form.brandId) issues.push('Trendyol yayını için marka zorunludur.');
-    if (!form.modelCode.trim() || form.modelCode.trim().length > 40) issues.push('Trendyol yayını için en fazla 40 karakterlik model kodu zorunludur.');
+    if (!form.brandId) issues.push('Yayınlamak için marka zorunludur.');
+    if (!form.modelCode.trim()) issues.push('Yayınlamak için model kodu zorunludur.')
+    if (form.modelCode.trim().length > 40 && input.selectedChannels.some(channel => shortModelCodePlatforms[channel.platformCode])) issues.push('Trendyol için model kodu en fazla 40 karakter olabilir.');
     const shortTitles = [...new Set(input.selectedChannels.flatMap(channel => shortTitlePlatforms[channel.platformCode] ?? []))]
     if (shortTitles.length && form.title.trim().length > 100) issues.push(`${shortTitles.join(' ve ')} için ürün adı en fazla 100 karakter olabilir.`)
     const publicMediaUrls = publicProductMediaUrls(publicationMediaRefs)
     const hasLocalPublicationMedia = input.mediaFileCount > 0 || publicationMediaRefs.some(isStoredProductMediaUrl)
-    if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Trendyol yayını için en az bir ürün görseli ekleyin.')
+    if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Yayınlamak için en az bir ürün görseli ekleyin.')
     if (publicMediaUrls.some(url => !url.startsWith('https://'))) issues.push('Tüm görsel adresleri HTTPS olmalıdır.')
-    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Trendyol yayını için her varyantta geçerli ve benzersiz barkod zorunludur.');
-    if (rows.some(row => row.salePrice <= 0)) issues.push('Trendyol yayını için satış fiyatı sıfırdan büyük olmalıdır.')
+    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Yayınlamak için her varyantta geçerli ve benzersiz barkod zorunludur.')
     for (const channel of input.selectedChannels) {
       const listPrice = readMoneyField(channelFieldKey(channel.id, 'listPrice'), channel.draft.listPrice); const salePrice = readMoneyField(channelFieldKey(channel.id, 'salePrice'), channel.draft.salePrice)
       if (!Number.isFinite(listPrice) || !Number.isFinite(salePrice) || salePrice <= 0 || listPrice < salePrice) issues.push(`${channel.name} için liste fiyatı satış fiyatından küçük olamaz; satış fiyatı sıfırdan büyük olmalıdır.`)

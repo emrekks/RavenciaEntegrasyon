@@ -21,7 +21,7 @@
   /* Groups of blocks */
   :root .app-shell.stitch-shell main :is(.rr-fshell, .invoice-reference-filter-shell, .jobs-reference-canvas, .integration-grid, .invoice-reference-metrics, .rr-metrics, .rr-opgrid, .rr-dsect) { gap: var(--m-gap) !important; }
   :root .app-shell.stitch-shell main :is(.rv-page-head, .rr-ph, .page-heading, .qi-head) { gap: var(--m-gap) !important; }
-  :root .app-shell.stitch-shell main .product-add-page :is(.product-layout-grid, .product-main-stack, .product-side-stack, .attribute-builder-list) { gap: var(--m-gap) !important; row-gap: var(--m-gap) !important; }
+  :root .app-shell.stitch-shell main .product-add-page :is(.product-layout-grid, .product-main-stack, .attribute-builder-list) { gap: var(--m-gap) !important; row-gap: var(--m-gap) !important; }
 
   /* A page heading has no divider and no padding under it, and the page's blocks carry no margin of their own: the one
      gap above is all that separates them (Ürünler, Promosyon, Raporlar, Ürün Soruları used to add 12-69px more). */
@@ -56,7 +56,7 @@
   :root .app-shell.stitch-shell main section.content.rr.rr:is(.rr-products, .rr-orders, .rr-returns) > .rr-panel > .rr-tblwrap { padding: 0 !important; }
 
   /* Framed blocks whose content sits right inside */
-  :root .app-shell.stitch-shell main :is(.invoice-reference-filters, .jobs-reference-toolbar, .qi-tools, .mapping-reference-card, .panel:not(.rr-panel):not(.job-detail-drawer):not(.cm-card)) { padding: var(--m-pad) !important; }
+  :root .app-shell.stitch-shell main :is(.jobs-reference-toolbar, .qi-tools, .mapping-reference-card, .panel:not(.rr-panel):not(.job-detail-drawer):not(.cm-card)) { padding: var(--m-pad) !important; }
   :root .app-shell.stitch-shell main .product-add-page .attribute-variant-action { padding: var(--m-pad) !important; }
   /* The product editor's save bar runs edge to edge (it cancels the page gutter); its content keeps the gutter */
   :root .app-shell.stitch-shell main .product-add-page .product-submit-sticky { padding: 10px var(--m-gutter) !important; }

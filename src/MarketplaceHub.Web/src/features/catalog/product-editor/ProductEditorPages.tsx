@@ -1,7 +1,8 @@
 // Ürün ekleme ve düzenleme (/products/new, /products/:id).
 import './product-editor-design-system.css'
 import './product-editor-hydration.css'
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -52,7 +53,7 @@ export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingMod
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
 
 // The products list's Toplu Düzenleme window, opened on the editor's unsaved rows (Toplu Düzenle in the variant toolbar).
-const ProductQuickEditModal = lazy(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
+const ProductQuickEditModal = lazyPage(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
 
 export function NewProductPage({ editProductId, publishOnly = false }: { editProductId?: string; publishOnly?: boolean } = {}) {
   const client = useQueryClient();

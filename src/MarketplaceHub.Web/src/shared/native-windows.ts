@@ -1,6 +1,6 @@
 import { ApiRequestError, hubFile } from './api/client'
 import { isNativeApp, nativeCall, nativeHas } from './native-app'
-import { saveFailedMessage, saveFile } from './save-file'
+import { saveCancelled, saveFailedMessage, saveFile } from './save-file'
 
 // New windows, links to server files and printing. A browser does all three by itself. The iOS app's web view opens no
 // second window: Capacitor hands every new window to the system browser (WebViewDelegationHandler.swift), which has no
@@ -93,6 +93,7 @@ export function subscribeNativeFailures(listener: FailureListener): () => void {
 
 /** Tells the person that a document did not open. Only the panel's own sentences pass: a foreign error's text is English and may hold the address. */
 export function reportNativeFailure(reason: unknown): void {
+  if (saveCancelled(reason)) return
   const own = reason instanceof ApiRequestError || reason instanceof Error && reason.message === saveFailedMessage
   const message = own ? reason.message : nativeFailureMessage
   failureListeners.forEach(listener => listener(message))

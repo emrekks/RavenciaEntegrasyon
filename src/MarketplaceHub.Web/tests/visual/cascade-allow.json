@@ -312,17 +312,7 @@
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-gtabs > button#218388e8 | src/styles/design-step2-filters.css html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-fie#4bc7e962",
-      "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
-      "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
       "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-gtabs > button#218388e8 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
-      "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
-      "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-itabs button#648fde53 | src/styles/design-step2-filters.css html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-fie#4bc7e962",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
@@ -337,17 +327,7 @@
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg > button#cd13d9cc | src/styles/design-step2-filters.css html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-fie#4bc7e962",
-      "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
-      "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
       "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg > button#cd13d9cc | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
-      "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
-      "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg2 button#d3248ee0 | src/styles/design-step2-filters.css html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-fie#4bc7e962",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
@@ -357,24 +337,9 @@
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg3 button#6d59462b | src/styles/design-step2-filters.css html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-fie#4bc7e962",
-      "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
-      "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
       "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg3 button#6d59462b | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
-      "pair": "padding: src/features/operations/price-stock-send-log.css .app-shell.stitch-shell main .jobs-reference-page .psl-empty#74939c72 | src/styles/phone-sheets.css [@media (max-width: 760px) / @media (max-width: 760px)] :root body [aria-modal=\"true\"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-hi#4d63375c",
-      "reason": "The send log empty row is a table cell on the page; the other side styles an aria-modal window sheet on phones and no window contains this row.",
-      "verified": "Style snapshot of Loglar (empty, error, long list, 1440/1024/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
-      "pair": "padding: src/features/operations/price-stock-send-log.css .app-shell.stitch-shell main .jobs-reference-page .psl-empty#74939c72 | src/styles/phone-sheets.css [@media (max-width: 760px) / @media (max-width: 760px)] :root body [aria-modal=\"true\"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-hi#7d0caaf0",
-      "reason": "The send log empty row is a table cell on the page; the other side styles an aria-modal window sheet on phones and no window contains this row.",
-      "verified": "Style snapshot of Loglar (empty, error, long list, 1440/1024/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
       "pair": "left: src/features/reports/reports.css .app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .re#79b6548a | src/styles/design-system.css [@media (max-width: 480px)] .order-column-filter-popover#31e0d7c2",

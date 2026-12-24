@@ -30,7 +30,7 @@ public static class OperationalIssueAlerts
     public const int DailyCap = JobFailureAlertPolicy.DailyCap;
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
-    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ReconcileStalled,
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ReconcileStalled, OperationalIssueKinds.ReconcileCapped,
         OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing,
         OperationalIssueKinds.ReconcileOpenDiff];
     private const int MaximumPerPass = 500;
@@ -114,6 +114,13 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title("Stok ve Fiyat Kontrolü Durdu", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Warning, platformCode, store));
+                continue;
+            }
+            // An hourly check stopped at its difference cap: an error, so that it reaches the phone too (PushKinds.Qualifies).
+            if (group.Key.Kind == OperationalIssueKinds.ReconcileCapped)
+            {
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Saatlik Kontrol Fark Sınırında Durdu", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Error, platformCode, store));
                 continue;
             }
             // The order invoice check's unreadable orders: one record per connection, rung when it opens and when an order

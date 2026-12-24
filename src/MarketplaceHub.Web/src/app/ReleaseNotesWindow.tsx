@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchReleaseNotes } from '../shared/api/client'
 import { EmptyState } from '../shared/components/EmptyState'
 import { SearchInput } from '../shared/components/SearchInput'
+import { UiIcon } from '../shared/components/UiIcon'
 import { formatIstanbul } from '../shared/format-date'
 import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { PanelSelect } from '../shared/PanelSelect'
@@ -11,8 +12,9 @@ import { RrModal } from '../shared/ui/rr-modal'
 import { matchingKey } from '../shared/value-matching'
 import './release-notes-window.css'
 
-// Sürüm Notları: every release (one day's notes) at the left, the chosen one's changes by category at the right. The search and the
-// category look through every release: the list keeps the ones with a match. On a phone the list and the categories are two menus.
+// Sürüm Notları: every release (one day's notes) at the left, the chosen one's changes at the right, by category, one thin row each that
+// opens in place. The search, the category and the kind look through every release: the list keeps the ones with a match. On a phone the
+// list of releases is a menu too.
 
 /** As scripts/release-notes.mjs writes release-notes-all.json. */
 export type ReleaseHistoryNote = { id: string; date: string; category: string; kind: string; title: string; lines: string[]; details: string[] }
@@ -35,7 +37,7 @@ function isNote(value: unknown): value is ReleaseHistoryNote {
 }
 
 async function readHistory() {
-  const response = await fetchReleaseNotes('-all')
+  const response = await fetchReleaseNotes()
   if (!response.ok) throw new Error(`release notes: ${response.status}`)
   const list: unknown = await response.json()
   if (!Array.isArray(list)) throw new Error('release notes: not a list')
@@ -62,11 +64,66 @@ function Details({ blocks }: { blocks: readonly string[] }) {
   return <>{parts.map((part, index) => Array.isArray(part) ? <ul key={index}>{part.map(item => <li key={item}>{item}</li>)}</ul> : <p key={index}>{part}</p>)}</>
 }
 
-function Note({ note }: { note: ReleaseHistoryNote }) {
+/** One change: its kind, title and, where there is room, its first short line; a press opens the details under it. */
+function Note({ note, open, onToggle }: { note: ReleaseHistoryNote; open: boolean; onToggle: () => void }) {
+  const details = useId()
+  const title = useRef<HTMLSpanElement>(null)
+  const [cut, setCut] = useState(false)
+  // The row is one line at every width: a title that does not fit is read in full at the top of the opened part.
+  useLayoutEffect(() => {
+    const line = title.current
+    if (!open || !line) return
+    const measure = () => setCut(line.scrollWidth > line.clientWidth)
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(line)
+    return () => observer?.disconnect()
+  }, [open])
+  // A short note without a title of its own is titled with its first line: that line is not repeated beside it.
+  const summary = note.lines.find(line => line !== note.title)
   return <article className="rn-note">
-    <div className="rn-note-head"><span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span><h4>{note.title}</h4></div>
-    <div className="rn-note-text"><Details blocks={note.details} /></div>
+    <h4><button type="button" aria-expanded={open} aria-controls={open ? details : undefined} onClick={onToggle}>
+      <span className="rn-row">
+        <span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span>
+        <span className="rn-row-text"><span ref={title} className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
+        <UiIcon name="chevronDown" size={16} />
+      </span>
+    </button></h4>
+    {open && <div id={details} className="rn-note-text">
+      {cut && note.details[0] !== note.title && <p className="rn-full-title" aria-hidden="true">{note.title}</p>}
+      <Details blocks={note.details} />
+    </div>}
   </article>
+}
+
+/**
+ * Which rows are open. A search opens the rows whose match a closed one would hide (in the details, not in the title); what is
+ * pressed during a search counts for that search only, so clearing it brings back the rows as they were.
+ */
+function useOpenRows(words: readonly string[]) {
+  const search = words.join(' ')
+  const [opened, setOpened] = useState<readonly string[]>([])
+  const [pressed, setPressed] = useState<{ search: string; ids: readonly string[] }>({ search: '', ids: [] })
+  const flip = (ids: readonly string[], id: string) => ids.includes(id) ? ids.filter(entry => entry !== id) : [...ids, id]
+  const during = pressed.search === search ? pressed.ids : []
+  const hidesMatch = (note: ReleaseHistoryNote) => {
+    const title = matchingKey(note.title)
+    const details = matchingKey(note.details.join(' '))
+    return words.some(word => !title.includes(word) && details.includes(word))
+  }
+  return {
+    isOpen: (note: ReleaseHistoryNote) => (opened.includes(note.id) || hidesMatch(note)) !== during.includes(note.id),
+    toggle: (id: string) => search ? setPressed({ search, ids: flip(during, id) }) : setOpened(flip(opened, id)),
+  }
+}
+
+const everything = 'ALL'
+/** The rows of a filter's menu with their counts over every release: all, then the ones with a match in the given order (the picked one stays). */
+function filterOptions(all: string, notes: readonly ReleaseHistoryNote[], key: (note: ReleaseHistoryNote) => string, order: readonly string[], picked: string) {
+  const counts = new Map(groupBy(notes, key).map(([name, list]) => [name, list.length]))
+  if (picked && !counts.has(picked)) counts.set(picked, 0)
+  const rank = (name: string) => (order.indexOf(name) + 1) || order.length + 1
+  return [{ value: everything, label: `${all} (${notes.length})` }, ...[...counts].sort(([a], [b]) => rank(a) - rank(b)).map(([name, count]) => ({ value: name, label: `${name} (${count})` }))]
 }
 
 type Counts = Record<string, number>
@@ -114,6 +171,7 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   const [picked, setPicked] = useState<string>()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [kind, setKind] = useState('')
   const pane = useRef<HTMLDivElement>(null)
   const counts = useMemo(() => countReleases(notes.map(note => note.id)), [notes])
   const unseen = useUnseen(counts)
@@ -121,10 +179,13 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   const installed = known.map(id => id.slice(0, 10)).sort().at(-1)
 
   const words = matchingKey(search).split(' ').filter(Boolean)
+  const rows = useOpenRows(words)
   const found = words.length ? notes.filter(note => words.every(word => texts.get(note.id)?.includes(word))) : notes
-  const releases = groupBy(category ? found.filter(note => note.category === category) : found, note => note.date).map(([date, list]): Release => ({ date, notes: list }))
+  const ofCategory = (list: readonly ReleaseHistoryNote[]) => category ? list.filter(note => note.category === category) : list
+  const ofKind = (list: readonly ReleaseHistoryNote[]) => kind ? list.filter(note => note.kind === kind) : list
+  const releases = groupBy(ofKind(ofCategory(found)), note => note.date).map(([date, list]): Release => ({ date, notes: list }))
   const shown = releases.find(release => release.date === picked) ?? releases[0]
-  const filtered = words.length > 0 || category !== ''
+  const filtered = words.length > 0 || category !== '' || kind !== ''
   const newestDay = notes[0]?.date
   const openDay = shown?.date
 
@@ -132,10 +193,9 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   useEffect(() => { if (openDay && (openDay === picked || (!filtered && openDay === newestDay))) markReleasesSeen([openDay], counts) }, [openDay, picked, filtered, newestDay, counts])
   useEffect(() => { pane.current?.scrollTo?.({ top: 0 }) }, [openDay])
 
-  // The categories of every release with a match, so a chip never leads to an empty window.
-  const categories = groupBy(found, note => note.category).map(([name, list]) => ({ name, count: list.length })).sort((a, b) => place(a.name) - place(b.name))
-  if (category && !categories.some(entry => entry.name === category)) categories.push({ name: category, count: 0 })
-  const clear = () => { setSearch(''); setCategory('') }
+  const categories = filterOptions('Tüm Kategoriler', ofKind(found), note => note.category, categoryOrder, category)
+  const kinds = filterOptions('Tüm Türler', ofCategory(found), note => note.kind, Object.keys(kindClass), kind)
+  const clear = () => { setSearch(''); setCategory(''); setKind('') }
   const list: ReleaseListProps = { releases, shown: openDay, installed, unseen, filtered, onPick: setPicked }
 
   return <div className="rn-layout">
@@ -145,26 +205,20 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
     </div>}
     <div className="rn-main">
       <div className="rn-tools">
-        <SearchInput className="rr-in" nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="Değişikliklerde Ara" aria-label="Değişikliklerde Ara" />
-        {phone ? <div className="rn-menus">
-          {releases.length > 0 && <PanelSelect ariaLabel="Sürüm" value={openDay ?? ''} triggerLabel={dayName(openDay ?? '')} onChange={setPicked}
-            options={releases.map(release => ({ value: release.date, text: dayName(release.date), label: <ReleaseLabel {...list} release={release} /> }))} />}
-          <PanelSelect ariaLabel="Kategori" value={category || 'ALL'} onChange={next => setCategory(next === 'ALL' ? '' : next)}
-            options={[{ value: 'ALL', label: 'Tüm Kategoriler' }, ...categories.map(entry => ({ value: entry.name, label: entry.name }))]} />
-        </div> : <div className="rn-chips" role="group" aria-label="Kategori">
-          <button type="button" className="rr-btn" aria-pressed={!category} onClick={() => setCategory('')}>Tümü</button>
-          {categories.map(entry => <button key={entry.name} type="button" className="rr-btn" aria-pressed={entry.name === category}
-            onClick={() => setCategory(entry.name === category ? '' : entry.name)}>{entry.name}<span className="rr-count">{entry.count}</span></button>)}
-        </div>}
+        {phone && releases.length > 0 && <PanelSelect ariaLabel="Sürüm" value={openDay ?? ''} triggerLabel={dayName(openDay ?? '')} onChange={setPicked}
+          options={releases.map(release => ({ value: release.date, text: dayName(release.date), label: <ReleaseLabel {...list} release={release} /> }))} />}
+        <SearchInput className="rr-in" nativeClear value={search} onChange={event => setSearch(event.target.value)} placeholder="Notlarda Ara" aria-label="Değişikliklerde Ara" />
+        <PanelSelect ariaLabel="Kategori" value={category || everything} triggerLabel={category || 'Tüm Kategoriler'} onChange={next => setCategory(next === everything ? '' : next)} options={categories} />
+        <PanelSelect ariaLabel="Tür" value={kind || everything} triggerLabel={kind || 'Tüm Türler'} onChange={next => setKind(next === everything ? '' : next)} options={kinds} />
       </div>
       <div ref={pane} className="rn-notes" role="region" aria-label="Değişiklikler">
         {shown ? <>
           <div className="rn-day"><h3>{dayName(shown.date)}</h3><span>{shown.notes.length} {filtered ? 'sonuç' : 'değişiklik'}</span></div>
           {groupBy(shown.notes, note => note.category).sort(([a], [b]) => place(a) - place(b)).map(([name, list]) => <section key={name} className="rn-category" aria-label={name}>
             <h3>{name}<span className="rr-count">{list.length}</span></h3>
-            {list.map(note => <Note key={note.id} note={note} />)}
+            {list.map(note => <Note key={note.id} note={note} open={rows.isOpen(note)} onToggle={() => rows.toggle(note.id)} />)}
           </section>)}
-        </> : <EmptyState title="Değişiklik Bulunamadı" icon="search" onClearFilters={clear}>Aramana ve seçtiğin kategoriye uyan bir sürüm notu yok.</EmptyState>}
+        </> : <EmptyState title="Değişiklik Bulunamadı" icon="search" onClearFilters={clear}>Aramana ve süzgeçlere uyan bir sürüm notu yok.</EmptyState>}
       </div>
     </div>
   </div>

@@ -41,6 +41,7 @@ export type UiIconName =
   | 'listSortAscending'
   | 'lock'
   | 'mail'
+  | 'news'
   | 'loader'
   | 'moreVertical'
   | 'paragraph'
@@ -156,7 +157,7 @@ const g_packageReturn: ReactNode = <>
   <path d="m17 14-3 3 3 3"/>
   <path d="M14 17h6a2 2 0 0 0 0-4h-1"/>
 </>
-const g_fileText: ReactNode = <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></>
+const g_invoice: ReactNode = <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></>
 const g_fileClock: ReactNode = <><path d="M16 22h2a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><circle cx="8" cy="16" r="6"/><path d="M9.5 17.5 8 16.25V14"/></>
 const g_fileCheck: ReactNode = <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/></>
 const g_calendarClock: ReactNode = <><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4M8 2v4M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></>
@@ -246,6 +247,7 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   search: <><circle cx="10.8" cy="10.8" r="6.3" /><path d="m16 16 4 4" /></>,
   shield: <><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-5" /></>,
   slidersHorizontal: <><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></>,
+  news: <path d="M20 20H4a2 2 0 0 1-2-2V4h16v14a2 2 0 0 0 4 0V9h-4M6 8h8M6 12h2v4H6zM12 12h2M12 16h2" />,
   sparkle: <path d="m12 3 1.5 6.5L20 12l-6.5 1.5L12 20l-1.5-6.5L4 12l6.5-2.5L12 3Z" />,
   packing: g_packagePen,
   sync: <><path d="M20 7v5h-5" /><path d="M4 17v-5h5" /><path d="M6.2 9A7 7 0 0 1 18.5 7M17.8 15A7 7 0 0 1 5.5 17" /></>,
@@ -277,7 +279,7 @@ const paths: Record<UiIconName, ReactNode | ((id: string) => ReactNode)> = {
   box: <><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 5v10l9 5 9-5V8M12 13v10M7.5 5.5l9 5" /></>,
   chart: <path d="M4 4v16h17M8 15l4-5 4 2 5-7" />,
   truck: g_truck,
-  invoice: g_fileText,
+  invoice: g_invoice,
   connect: <>
     <path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" />
     <path d="M17 21v-2" />

@@ -60,6 +60,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .ToListAsync(cancellationToken);
         var lead = members[0];
         var memberIds = members.Select(x => x.Id).ToArray();
+        if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, ShopifyHandle(productId, familyKey), cancellationToken))
+            if (run.Stops(Fail(ShopifyMovedAddress.RefusalCode, ShopifyMovedAddress.Message, 409)) is { } moved) return moved;
         var leadProfile = await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ProductId == lead.Id, cancellationToken);
 

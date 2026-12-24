@@ -2,7 +2,7 @@
    - Every popover / dropdown is the rr-pop shell: radius 12, padding 6, the surface (#17171c), the strong border
      (#383842) and one shadow (--rv-menu-shadow). Option rows are 34px, 13px/400, padded 6px 10px; action menus 36px,
      13px/500. Rows reset the global 44px button height.
-   - A single choice shows a radio dot (rr-radio, pm-mark-radio), a multiple choice a checkbox: square 16px, radius 4,
+   - A single choice shows a radio dot (rr-radio, pm-mark-radio), a multiple choice a checkbox: round 16px,
      filled purple with a white tick when ticked. Switches (role="switch") keep their own look.
    - Table-head sort buttons are 24px.
    The menus listed below come from older page stylesheets loaded after this one, hence the !important on the shell. */
@@ -138,8 +138,6 @@ html body :is(main .rr, .rr-layer) .pf-pop .rr-opt .rr-logo { width: 20px; heigh
 /* Ürün Düzenleyici's attribute values: the mark first (a radio for one value, a checkbox for several), then the name. */
 html body .app-shell.stitch-shell .category-attribute-dropdown-options > button { justify-content: flex-start !important; gap: 10px; }
 html body .app-shell.stitch-shell .category-attribute-dropdown-options > button > :is(.pm-mark-radio, .pm-mark-check) { flex: 0 0 16px; min-width: 16px; overflow: visible; }
-/* Entegrasyon settings: the connection switcher is a panel menu in the head (no longer an 18px/600 select). */
-html body .cs-workspace .cs-switcher.pm-select { display: inline-block; min-width: 220px; max-width: 100%; }
 /* A menu in place of a select fills its field, as the select did, and its label reads like the other field labels. */
 html body .app-shell.stitch-shell main :is(label, .qf-fld, .commission-field) > .pm-select { display: block; width: 100%; }
 html body .app-shell.stitch-shell main .product-add-page.product-add-page label:has(> .pm-select) { color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }

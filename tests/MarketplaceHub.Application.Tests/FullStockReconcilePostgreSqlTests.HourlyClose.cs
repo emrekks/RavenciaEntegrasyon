@@ -73,7 +73,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     // A read that left a candidate unread (no row, no stock in the answer) or failed, and a cycle that found a difference, close
-    // nothing: the record keeps its count and text. Once a cycle reads everything with nothing open, it closes.
+    // nothing: the record keeps its count and text (no night's lines are here to say the unread variant was not counted). Once a cycle reads everything with nothing open, it closes.
     [PostgreSqlFact]
     public async Task AnIncompleteReadAStoppedCycleOrADifference_LeaveTheRecordAsItIs()
     {
@@ -104,6 +104,31 @@ public sealed partial class FullStockReconcilePostgreSqlTests
 
         await HourAsync(seed, EverythingRead);
         Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+    }
+
+    // B13-3: two nights left A-M open. An hourly cycle that cannot read A-M leaves the record; one that reads A-M closed and
+    // cannot read B-S (no stock in the answer), which no night counted, closes it, as the next night would.
+    [PostgreSqlTheory]
+    [InlineData("A-M", false)]
+    [InlineData("B-S", true)]
+    public async Task AnHourlyCycleThatCannotReadAVariant_ClosesOnlyWhenNoNightLeftItOpen(string unread, bool closes)
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        for (var night = 0; night < 2; night++) await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        Assert.Equal((IssueStatus.Open, 1), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.OccurrenceCount));
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        // One minute past the next full hour: the hourly slot has just come.
+        var time = seed.Run.Clock.GetUtcNow();
+        seed.Run.Clock.Advance(TimeSpan.FromHours(1) - TimeSpan.FromTicks(time.Ticks % TimeSpan.TicksPerHour) + TimeSpan.FromMinutes(1));
+
+        var cycle = await HourAsync(seed, [.. new ReadLine[] { new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 3) }.Select(line => line.Key == unread ? line with { MarketStock = null } : line)]);
+
+        Assert.Equal((0, (string?)null), (cycle.DiffCount, cycle.Breaker));
+        var issue = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal(closes ? IssueStatus.Resolved : IssueStatus.Open, issue.Status);
+        if (closes) Assert.EndsWith("okunamayan 1 teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.", issue.Summary, StringComparison.Ordinal);
     }
 
     // An hourly cycle never opens the record, however many differences it finds in a row; only two judged nights do.
@@ -150,11 +175,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         })
         {
             await using var db = fixture.CreateContext();
-            await FullStockReconcileIssues.CloseByHourlyAsync(db, refused, Start, CancellationToken.None);
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, refused, [], Start, CancellationToken.None);
             Assert.Equal(IssueStatus.Open, (await OpenDiffIssueAsync(seed))!.Status);
         }
         await using (var db = fixture.CreateContext())
-            await FullStockReconcileIssues.CloseByHourlyAsync(db, Run(), Start, CancellationToken.None);
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, Run(), [], Start, CancellationToken.None);
         var issue = (await OpenDiffIssueAsync(seed))!;
         Assert.Equal((IssueStatus.Resolved, NightlySummaryText.ClosedByHourly(9, TimeZoneInfo.ConvertTime(Start, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")))), (issue.Status, issue.Summary));
         Assert.Contains("Saatlik kontrolde (1 Ocak 2030 12:00)", issue.Summary, StringComparison.Ordinal);

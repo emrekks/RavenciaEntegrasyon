@@ -184,7 +184,7 @@ internal sealed partial class CatalogImportService
     private async Task<string> PanelOptionValueAsync(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute mapped, string remoteValue, CancellationToken cancellationToken)
     {
         var cleanedRemoteValue = CleanCatalogOptionValue(remoteValue);
-        var remote = mapped.Values.FirstOrDefault(value => NormalizeCatalogKey(value.Name, 320) == NormalizeCatalogKey(cleanedRemoteValue, 320));
+        var remote = mapped.Values.FirstOrDefault(value => NormalizeCatalogKey(value.Name, 320) == NormalizeCatalogKey(cleanedRemoteValue, 320) && SizeMarks.Same(value.Name, cleanedRemoteValue));
         var localValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remote, cleanedRemoteValue, cancellationToken);
         return localValue?.Value ?? cleanedRemoteValue;
     }
@@ -334,7 +334,7 @@ internal sealed partial class CatalogImportService
         .FirstOrDefault();
 
     private static string ProductTitle(string? title, string externalId) => Short(string.IsNullOrWhiteSpace(title) ? $"Pazar yeri ürünü {externalId}" : title.Trim(), 320);
-    private static string CleanCatalogOptionValue(string? value) => string.IsNullOrWhiteSpace(value) ? "" : value.Trim().Trim('"', '“', '”').Trim();
+    private static string CleanCatalogOptionValue(string? value) => SizeMarks.Unquoted(value);
     private static string OptionSignature(IReadOnlyDictionary<string, string> options) => VariantOptionSignature.Build(options);
 
     private static string CategoryLeafName(string? name, string? path) => CatalogAttributeService.CategoryLeafName(name, path);

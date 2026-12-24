@@ -127,6 +127,7 @@ describe('PriceSuggestionLink', () => {
     expect(commission).toContain('Pazarama %19')
     expect(commission).toContain('PttAVM %15')
     expect(commission).toContain('Shopify %6,29')
+    expect(commission).toContain('Kadın giyim, Ekim 2026’da yayınlanan değerler; sizinki farklı olabilir.')
 
     const cargo = hint('Kargo Ücreti (₺)')
     expect(cargo).toContain('Trendyol 98,34 ₺')

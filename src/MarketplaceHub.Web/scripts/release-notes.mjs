@@ -1,18 +1,17 @@
-// Release notes for the "Yeni Sürüm Hazır" card (src/app/NewBuildNotice.tsx). Every branch with a change the owner sees adds one small
+// Release notes for the "Sürüm Notları" window (src/app/ReleaseNotesWindow.tsx). Every branch with a change the owner sees adds one small
 // file, release-notes/<yyyy-mm-dd>-<topic>.md, holding one to three short Turkish lines; one file per change, so parallel branches never
-// conflict. A header (Kategori, Tür, Başlık) and an "Ayrıntı:" part carry what the "Sürüm Notları" window shows. The build writes:
-//   - dist/release-notes.json: the newest 100 notes with their short lines, for the card. Older notes stay out of it: a tab knows
-//     only the newest 100 ids of its build (__RV_RELEASE_NOTE_IDS__), so an older note in this list would come up as new there.
-//   - dist/release-notes-all.json: every note with its category, kind, title and details, read only when the window opens.
+// conflict. A header (Kategori, Tür, Başlık) and an "Ayrıntı:" part carry the rest of what the window shows. The build writes
+// dist/release-notes-all.json, every note, read only when the window opens, and puts the newest 100 ids into the bundle
+// (__RV_RELEASE_NOTE_IDS__) for the button's count of releases not opened yet.
 // The build only reads the notes. Their rules (release-notes/README.md) are checked
 // by check:release-note (scripts/check-release-note.mjs, Validate's frontend job): when the build enforced them, one 91-character
 // line stopped every job that builds the web (nine red jobs, 19 Dec 2026) instead of one step.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-/** The newest notes kept in the list and in the bundle; older ones have long been seen. */
+/** The newest notes whose ids go into the bundle; older ones have long been seen. */
 export const keptReleaseNotes = 100
-/** The longest line in characters, so a note stays one short line on the card. */
+/** The longest line in characters, so a note's short text stays one line. */
 export const releaseNoteLineLimit = 90
 /** The longest title in characters. */
 export const releaseNoteTitleLimit = 70
@@ -140,12 +139,12 @@ export function collectReleaseHistory(files) {
 }
 
 /**
- * The card's notes: the newest keptReleaseNotes, with their short lines alone.
+ * The ids the bundle carries: the newest keptReleaseNotes.
  * @param {{ name: string, text: string }[]} files
- * @returns {{ id: string, date: string, lines: string[] }[]}
+ * @returns {string[]}
  */
-export function collectReleaseNotes(files) {
-  return collectReleaseHistory(files).slice(0, keptReleaseNotes).map(({ id, date, lines }) => ({ id, date, lines }))
+export function newestReleaseNoteIds(files) {
+  return collectReleaseHistory(files).slice(0, keptReleaseNotes).map(note => note.id)
 }
 
 const defaultFolder = () => fileURLToPath(new URL('../release-notes/', import.meta.url))
@@ -156,39 +155,29 @@ export function readReleaseNoteFiles(folder = defaultFolder()) {
   return names.map(name => ({ name, text: readFileSync(`${folder.replace(/[\\/]$/, '')}/${name}`, 'utf8') }))
 }
 
-/** The notes in a folder (release-notes/ next to this script's folder by default). */
-export function readReleaseNotes(folder = defaultFolder()) {
-  return collectReleaseNotes(readReleaseNoteFiles(folder))
-}
-
 /**
- * The Vite plugin: the ids go into the bundle as __RV_RELEASE_NOTE_IDS__, the card's list into dist/release-notes.json and the whole
- * history into dist/release-notes-all.json (the development server answers both). A broken note is only a warning here; check:release-note fails on it.
+ * The Vite plugin: the ids go into the bundle as __RV_RELEASE_NOTE_IDS__, the whole history into
+ * dist/release-notes-all.json (the development server answers it too). A broken note is only a warning here; check:release-note fails on it.
  * @param {string} [folder]
  * @returns {import('vite').Plugin}
  */
 export function releaseNotesPlugin(folder) {
-  let notes = []
   let history = []
   return {
     name: 'release-notes',
     config() {
       const files = readReleaseNoteFiles(folder)
       for (const problem of releaseNoteProblems(files)) console.warn(`release notes (check:release-note fails on it): ${problem}`)
-      notes = collectReleaseNotes(files)
       history = collectReleaseHistory(files)
-      return { define: { __RV_RELEASE_NOTE_IDS__: JSON.stringify(notes.map(note => note.id)) } }
+      return { define: { __RV_RELEASE_NOTE_IDS__: JSON.stringify(newestReleaseNoteIds(files)) } }
     },
     configureServer(server) {
-      const answer = (path, list) => server.middlewares.use(path, (_request, response) => {
+      server.middlewares.use('/release-notes-all.json', (_request, response) => {
         response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify(list()))
+        response.end(JSON.stringify(history))
       })
-      answer('/release-notes.json', () => notes)
-      answer('/release-notes-all.json', () => history)
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'release-notes.json', source: `${JSON.stringify(notes)}\n` })
       this.emitFile({ type: 'asset', fileName: 'release-notes-all.json', source: `${JSON.stringify(history)}\n` })
     },
   }

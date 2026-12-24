@@ -125,7 +125,7 @@ internal static partial class HepsiburadaJsonMapper
                 var rejected = normalizedProductStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED" or "FAILED" or "INVALID";
                 if (!succeeded && !rejected) throw new JsonException("Hepsiburada ürün durum satırında tanınmayan ürün durumu var.");
                 var errorCode = succeeded ? null : ProductImportErrorCode(item);
-                lines.Add(new(merchantSku.Trim(), succeeded, Text(item, "hbSku", "HBSku"), errorCode, false, normalizedProductStatus, ApprovedFields: ApprovedUpdateFields(item)));
+                lines.Add(new(merchantSku.Trim(), succeeded, Text(item, "hbSku", "HBSku"), errorCode, false, normalizedProductStatus, HepsiburadaWaitingLine.Reasons(item, productStatus, normalizedProductStatus), ApprovedUpdateFields(item)));
             }
         }
         else if (items.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))

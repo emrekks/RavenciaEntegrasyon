@@ -1,42 +1,33 @@
-/* "Yeni Sürüm Hazır" (app/NewBuildNotice.tsx, owner 18 Dec 2026): a compact card at the bottom centre of the screen, drawn into the toast
-   column but fixed to the screen, clear of the safe area; on a phone above the dock. A head with the title, Sonra and Yenile; under it,
-   when the notes were read, "Bu sürümde" with up to four lines and "+N Değişiklik Daha" that opens the rest in place. It lies over the
-   page (no layout shift); while a window, sheet or panel is open (html[data-rv-layer]) or the phone's menu, it is not drawn. */
+/* "Yeni Sürüm Hazır" (app/NewBuildNotice.tsx, owner 24 Dec 2026): one thin line, 48 px high and as wide as its content, at the bottom centre
+   of the screen, drawn into the toast column but fixed to the screen, clear of the safe area; on a phone above the dock. It lies over the
+   page (no layout shift). It is not drawn while a window, sheet or panel is open (html[data-rv-layer]) or the phone's menu, nor over a page's
+   own bar of buttons at the bottom edge (save, selection, answer: html[data-rv-bottom-bar]; on a phone the dock's task mode). */
 @layer features {
   .rv-build-card {
     position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; z-index: var(--rv-z-toast);
-    box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); margin: 0; overflow: hidden;
-    color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 14px;
-    box-shadow: 0 12px 32px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 8%); pointer-events: auto;
-    translate: -50% 0; animation: rv-build-rise .32s cubic-bezier(.32, .72, 0, 1);
+    display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 5px 5px 5px 16px;
+    color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 14px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 14%); pointer-events: auto;
+    translate: -50% 0; animation: rv-build-rise .24s ease-out;
   }
-  .rv-build-card.has-notes { width: min(460px, calc(100vw - 32px)); }
-  .rv-build-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; }
-  .rv-build-icon { display: grid; flex: none; width: 28px; height: 28px; place-items: center; color: var(--rv-color-primary-text); background: color-mix(in srgb, var(--rv-color-primary) 14%, transparent); border-radius: 7px; }
-  .rv-build-head > strong { flex: 1 1 auto; min-width: 0; margin-right: 4px; overflow: hidden; font-size: 13.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-  .rv-build-later, .rv-build-reload, .rv-build-more {
-    display: inline-flex; flex: none; align-items: center; justify-content: center; width: auto; height: 36px; min-height: 0; margin: 0; padding: 0 14px;
-    border: 0; border-radius: 7px; box-shadow: none; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  .rv-build-card > .ui-icon { flex: none; color: var(--rv-color-muted); }
+  .rv-build-card > span { min-width: 0; margin-right: 14px; overflow: hidden; font-size: 13.5px; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+  .rv-build-reload {
+    position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: auto; height: 36px; min-height: 0; margin: 0; padding: 0 16px;
+    color: var(--rv-color-primary-text); background: color-mix(in srgb, var(--rv-color-primary) 14%, transparent); border: 0; border-radius: 7px; box-shadow: none;
+    font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
   }
-  .rv-build-later { padding: 0 12px; color: var(--rv-color-muted); background: transparent; font-weight: 500; }
-  .rv-build-later:hover { color: var(--rv-color-ink); background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 8%, transparent)); }
-  .rv-build-reload { color: #fff; background: var(--rv-color-primary-fill); }
-  .rv-build-reload:hover { background: var(--rv-color-primary-fill-hover); }
-  .rv-build-later:focus-visible, .rv-build-reload:focus-visible, .rv-build-more:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
-  .rv-build-notes { display: grid; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--rv-color-border); }
-  .rv-build-label { color: var(--rv-color-muted); font-size: 12px; font-weight: 600; }
-  .rv-build-notes ul { display: grid; gap: 5px; max-height: min(40vh, 260px); margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
-  .rv-build-notes li { position: relative; padding-left: 14px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
-  .rv-build-notes li::before { position: absolute; top: .3em; left: 0; width: 3px; height: .85em; background: var(--rv-color-primary); border-radius: 2px; content: ""; }
-  .rv-build-links { display: flex; flex-wrap: wrap; gap: 0 4px; margin: -4px 0 -8px -10px; }
-  .rv-build-more { height: 36px; padding: 0 10px; color: var(--rv-color-primary-text); background: transparent; font-size: 12.5px; }
-  .rv-build-more:hover { background: var(--rv-hover, color-mix(in srgb, var(--rv-color-ink) 8%, transparent)); }
-  @keyframes rv-build-rise { from { opacity: 0; transform: translateY(12px); } }
+  /* A finger gets 44 px of height; the button is drawn at 36. */
+  .rv-build-reload::after { position: absolute; inset: -4px; content: ""; }
+  .rv-build-reload:hover { background: color-mix(in srgb, var(--rv-color-primary) 24%, transparent); }
+  .rv-build-reload:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+  @keyframes rv-build-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .rv-build-card { animation: none; } }
-  html:is([data-rv-layer], [data-rv-menu]) .rv-build-card { display: none; }
+  html:is([data-rv-layer], [data-rv-menu], [data-rv-bottom-bar], [data-rv-dock-mode="task"]) .rv-build-card { display: none; }
   @media (max-width: 760px) {
-    .rv-build-card, .rv-build-card.has-notes { width: calc(100vw - 32px); bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 74px); }
-    html[data-rv-dock-rows="2"] .rv-build-card { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 108px); }
+    .rv-build-card { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 74px); }
     html[data-rv-typing] .rv-build-card { display: none; }
+    /* The toasts, which also stand above the dock there (bottom-nav.css), move up over the line while it is drawn. */
+    html[data-rv-new-build]:not([data-rv-layer], [data-rv-menu], [data-rv-typing], [data-rv-bottom-bar], [data-rv-dock-mode]) .app-toast-stack { --rv-toast-lift: calc(var(--rv-new-build-space, 48px) + 8px); }
   }
 }

@@ -3,7 +3,7 @@ import { TitleHint } from '../../../shared/components'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
-import { cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
+import { assumptionSource, cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
 import './price-suggestion.css'
 
 const twoDecimals = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -51,7 +51,8 @@ function Field({ label, hint, children }: { label: string; hint?: ReactNode; chi
 // The hint's card: the marketplaces' published women's-clothing figures, one row per marketplace.
 function AssumptionHint({ content }: { content: HintContent }) {
   return <span className="price-suggestion-hint">
-    {content.rows.map(row => <span key={row.store} className="price-suggestion-hint-row"><strong>{row.store}</strong> {row.value}</span>)}
+    {content.map(([store, value]) => <span key={store} className="price-suggestion-hint-row"><strong>{store}</strong> {value}</span>)}
+    <span className="price-suggestion-hint-row">{assumptionSource}</span>
   </span>
 }
 

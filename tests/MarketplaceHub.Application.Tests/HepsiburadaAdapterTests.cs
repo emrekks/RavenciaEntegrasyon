@@ -373,6 +373,23 @@ public sealed class HepsiburadaAdapterTests
         Assert.Equal(succeeded, line.Succeeded);
     }
 
+    // "Görev açılmış" and the matched states wait like any review, but Hepsiburada says more than "waiting": the line carries
+    // the state as Hepsiburada wrote it and what its open task asks for (taskDetails[].reason).
+    [Theory]
+    [InlineData("Görev açılmış", true)]
+    [InlineData("Eşleşen", true)]
+    [InlineData("İncelenecek", false)]
+    [InlineData("Satışa Hazır", false)]
+    public void ProductImportMapper_KeepsWhatHepsiburadaAsksForOnAWaitingLine(string status, bool named)
+    {
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(new { importStatus = "SUCCESS", data = new[] { new { merchantSku = "SKU-ONE", productStatus = status, taskDetails = new[] { new { reason = "Görsel eksik", url = "https://example.test" } } } } }));
+
+        var line = Assert.Single(HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-task").Lines);
+
+        Assert.True(line.Succeeded);
+        Assert.Equal(named ? [$"Hepsiburada'daki durumu: {status}", "Görsel eksik"] : null, line.Reasons);
+    }
+
     [Fact]
     public void ProductImportMapper_RejectsUnknownProductStatusForManualReview()
     {

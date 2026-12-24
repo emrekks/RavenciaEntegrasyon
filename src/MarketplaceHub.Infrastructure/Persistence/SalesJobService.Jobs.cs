@@ -24,7 +24,7 @@ internal sealed partial class SalesJobService
     }
 
     public async Task<ServiceResult<Guid>> EnqueueProductSyncAsync(Guid tenantId, Guid connectionId, bool full, bool newOnly, bool existingOnly,
-        bool mappingOnly, bool optionsOnly, bool includeArchived, bool includeDrafts, bool includePendingApproval, bool updateExistingProducts,
+        bool mappingOnly, bool optionsOnly, bool includeArchived, bool includeDrafts, bool includePendingApproval, bool? updateExistingProducts,
         bool updatePrices, bool updateStock, string? productLookup, string correlationId, CancellationToken cancellationToken)
     {
         var platform = await db.PlatformConnections.AsNoTracking()
@@ -77,7 +77,7 @@ internal sealed partial class SalesJobService
         updateStock = updateStock && priceStockAllowed;
         // "Mevcut Ürünleri Güncelle" on Trendyol with none of its three choices ticked would read the whole catalog to
         // change nothing (owner, 12 Nov 2026): the panel asks for one, and so does the API.
-        if (ProductImportScanPolicy.ExistingUpdateSelectsNothing(platform, existingOnly && !optionsOnly && string.IsNullOrWhiteSpace(productLookup), updateExistingProducts, updatePrices, updateStock))
+        if (ProductImportScanPolicy.ExistingUpdateSelectsNothing(platform, existingOnly && !optionsOnly && string.IsNullOrWhiteSpace(productLookup), updateExistingProducts != false, updatePrices, updateStock))
             return ServiceResult<Guid>.Fail("PRODUCT_SYNC_NOTHING_SELECTED", "En az bir seçenek işaretleyin: Mevcut Ürün Bilgilerini Güncelle, Fiyatları Güncelle veya Stokları Güncelle.", 400);
         var type = MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.ProductSync);
         return await EnqueueRead(tenantId, connectionId, MarketplaceCapabilities.ProductRead, type,
@@ -92,7 +92,9 @@ internal sealed partial class SalesJobService
                 includeArchived,
                 includeDrafts,
                 includePendingApproval,
-                updateExistingProducts,
+                updateExistingProducts = updateExistingProducts != false,
+                // The owner's own tick alone writes over a panel edit where the listing did not change (CatalogImportService.SkipUnchangedListing).
+                rewriteUnchanged = updateExistingProducts == true,
                 updatePrices,
                 updateStock,
                 productLookup

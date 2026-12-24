@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - A judged night that leaves none closes it (AUTO). A difference that night could not read (NightlyReconcileOutcomes.SaysNothing)
 //   is not closed: it stays in the count until a night reads it (UnansweredAsync, B13-1). A night that did not judge (its read fell back, its proof failed, it was
 //   ended in its proof), a manual run and a FULL run leave it as it is; switching the connection to FULL closes it.
-// - A scheduled hourly cycle that read every listing and found nothing open closes it too (CloseByHourlyAsync, 20 Dec 2026), with
+// - A scheduled hourly cycle that found nothing open, and could read every variant the nights left open, closes it too (CloseByHourlyAsync, 20 Dec 2026), with
 //   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
 // - The bell (OperationalIssueAlerts) rings when it opens and when its count grows clearly past the count it last rang for or
 //   was marked "Görüldü" at (at least 5 more and a quarter more): 40 → 38 → 41 rings nothing. The base is kept in Subject (the
@@ -51,11 +51,11 @@ internal static class FullStockReconcileIssues
     private static readonly TimeZoneInfo Istanbul = DashboardReadService.ResolveTimezone("Europe/Istanbul");
 
     // Owner, 20 Dec 2026 ("eski hata sonraki başarıyla düşer"): a scheduled SHADOW or DIFF hourly cycle that tripped no breaker, did
-    // not fall back and read the connection's whole list with nothing open (HourlyReconcilePolicy.ClearsOpenDiff, judged by the caller)
-    // closes the open record (AUTO), its summary saying which check closed it. It never opens one or changes its count. Its own save,
+    // not fall back and found no difference in the connection's whole list (HourlyReconcilePolicy.ClearsOpenDiff, judged by the caller)
+    // closes the open record (AUTO) unless a variant it could not read (unread) is one the nights left open (UnansweredAsync), its summary saying which check closed it. It never opens one or changes its count. Its own save,
     // after the cycle's: an owner's mark at the same moment (xmin) is read again; a record that still cannot be saved stays for the
     // next cycle or night, and the cycle goes on.
-    internal static async Task CloseByHourlyAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task CloseByHourlyAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyCollection<Guid> unread, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (run.Cycle != FullStockReconcileCycles.Hourly || run.Mode == FullStockReconcileModes.Full || run.Trigger != FullStockReconcilePolicy.ScheduledTrigger
             || run.FallbackReason is not null || run.Breaker is not null) return;
@@ -64,8 +64,9 @@ internal static class FullStockReconcileIssues
         {
             var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.DedupeKey == key, cancellationToken);
             if (issue is not { Status: not IssueStatus.Resolved }) return;
+            if (unread.Count > 0 && await UnansweredAsync(db, run, issue, now, cancellationToken, unread) > 0) return;
             IssueRecorder.Close(issue, now);
-            issue.Summary = NightlySummaryText.ClosedByHourly(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul));
+            issue.Summary = NightlySummaryText.ClosedByHourly(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul), unread.Count);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
@@ -155,13 +156,15 @@ internal static class FullStockReconcileIssues
     // night that could read it left it open. The walk goes back past the night that opened the record, however many nights
     // could not read since. The lines go after 30 days: when those of a night since the opening may be gone, what the last night
     // carried unread and no line left explains is carried on (which variants it was is no longer known), as many as are still
-    // unread, so the record never closes for lack of evidence.
-    private static async Task<int> UnansweredAsync(AppDbContext db, FullStockReconcileRun run, OperationalIssue issue, DateTimeOffset now, CancellationToken cancellationToken)
+    // unread, so the record never closes for lack of evidence. hourlyUnread: what an hourly cycle could not read, judged in
+    // place of a night's lines; without a judged night to compare with, all of it counts.
+    private static async Task<int> UnansweredAsync(AppDbContext db, FullStockReconcileRun run, OperationalIssue issue, DateTimeOffset now, CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? hourlyUnread = null)
     {
         var opened = issue.ReopenedAt ?? issue.FirstSeenAt;
         var linesKeptFrom = now - TimeSpan.FromDays(MarketplaceComparisonRetention.ReconcileLinesKeptDays);
         var nights = await EarlierNightsAsync(db, run, opened, cancellationToken);
-        if (nights.Count == 0) return 0;
+        if (nights.Count == 0) return hourlyUnread?.Count ?? 0;
         Guid[] read = [run.Id, .. nights.Select(x => x.Id)];
         string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes, .. NightlyReconcileOutcomes.NotProvenCodes];
         var lines = (await db.FullStockReconcileLines.AsNoTracking()
@@ -172,7 +175,7 @@ internal static class FullStockReconcileIssues
         // The night's unread variants that a line of the nights before it left open, and how many are still unread where the lines end.
         (int Open, int Unexplained) Walk(Guid runId, IEnumerable<EarlierNight> before)
         {
-            var unknown = Unread(runId);
+            var unknown = runId == run.Id && hourlyUnread is not null ? [.. hourlyUnread] : Unread(runId);
             var open = 0;
             foreach (var night in before)
             {
