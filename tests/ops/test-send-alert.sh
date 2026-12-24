@@ -12,9 +12,9 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 bin="$work/bin"
 calls="$work/calls"
-mkdir -p "$bin" "$calls"
+mkdir -p "$bin" "$calls" "$work/tmp"
 
-# Fake curl: each call gets a directory with its argv (one per line), stdin and the --config file it was given.
+# Fake curl: each call gets a directory with its argv (one per line), stdin, what --config held and the files in TMPDIR then.
 cat > "$bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -29,7 +29,11 @@ if printf '%s\n' "$@" | grep -q '/internal/alert-settings'; then
   done
   printf '%s\n' "$*" >> "$FAKE_CURL_DIR/../sync.log"
   if printf '%s\n' "$@" | grep -q '/import$'; then printf '201'; exit 0; fi
-  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then cp -- "$FAKE_PANEL_FILE" "$out"; printf '200'; else printf '204'; fi
+  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then
+    # curl itself exits 23 with the status printed when the answer cannot be written.
+    printf '200'
+    cp -- "$FAKE_PANEL_FILE" "$out" 2>/dev/null || exit 23
+  else printf '204'; fi
   exit 0
 fi
 n=$(find "$FAKE_CURL_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -43,9 +47,10 @@ for arg in "$@"; do
   previous="$arg"
 done
 if [[ -n "$config" ]]; then
-  cp -- "$config" "$dir/config"
-  stat -c '%a' -- "$config" > "$dir/config_mode"
+  if [[ -p "$config" ]]; then echo pipe; else echo file; fi > "$dir/config_kind"
+  cat -- "$config" > "$dir/config"
 fi
+find "${TMPDIR:-/nonexistent}" -mindepth 1 > "$dir/temporary" 2>/dev/null || true
 if printf '%s\n' "$@" | grep -qx -- '--upload-file'; then cat > "$dir/stdin"; fi
 exit "${FAKE_CURL_EXIT:-0}"
 STUB
@@ -58,7 +63,7 @@ password="abcdefghijklmnop"
 run_alert() {
   local status=0
   rm -rf -- "${calls:?}"/*
-  output="$(PATH="$bin:$PATH" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
+  output="$(PATH="${EXTRA_BIN:-$bin}:$bin:$PATH" TMPDIR="${ALERT_TMPDIR:-$work/tmp}" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
     RAVENCIA_ALERT_CACHE_FILE="$work/cache/alert_smtp.txt" RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" \
     RAVENCIA_ALERT_SYNC_URL="https://panel.example.invalid/internal/alert-settings" \
     bash "$script" "$1" 2>&1)" || status=$?
@@ -83,7 +88,8 @@ assert_contains "$argv" "--ssl-reqd" "e-mail: TLS required"
 assert_contains "$argv" "owner@example.com" "e-mail: recipient"
 assert_not_contains "$argv" "$password" "e-mail: password not on the command line"
 assert_contains "$(cat "$calls/0/config")" "user = \"sender@gmail.com:$password\"" "e-mail: credentials in the curl config"
-assert_eq 600 "$(cat "$calls/0/config_mode")" "e-mail: config file is 0600"
+assert_eq pipe "$(cat "$calls/0/config_kind")" "e-mail: the credentials come through a pipe, not a file"
+assert_eq "" "$(cat "$calls/0/temporary")" "e-mail: no temporary file while it is sent"
 mail="$(cat "$calls/0/stdin")"
 assert_contains "$mail" "From: Ravencia <sender@gmail.com>" "e-mail: From header"
 assert_contains "$mail" "To: <owner@example.com>" "e-mail: To header"
@@ -161,5 +167,52 @@ printf 'host@gmail.com\nowner@example.com\n%s\n' "$password" > "$smtp"
 run_alert "API down"
 assert_eq 0 "$exit_code" "API down: exit 0"
 assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "API down: cached panel settings used"
+
+# No temporary file can be written (a full or read-only disk): the panel cannot be asked, the copies still send the alert.
+echo "no temporary file"
+printf '%s\n' "$token" > "$work/alert_sync_token.txt"
+export FAKE_PANEL_FILE="$work/panel.txt"
+rm -f -- "$work/sync.log"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 0 "$exit_code" "cache: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "cache: the alert goes with the cached settings"
+assert_contains "$(cat "$calls/0/config")" "qrstuvwxyzabcdef" "cache: with the credentials"
+rm -f -- "$work/cache/alert_smtp.txt"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 0 "$exit_code" "host file: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "host@gmail.com" "host file: the alert goes with it when there is no cache"
+
+# No copy either: whether a channel exists is unknown, so the alert failed; it is not "no channel configured".
+rm -f -- "$smtp"
+unread() {
+  assert_eq 1 "$exit_code" "$1: exit 1"
+  assert_contains "$output" "The alert e-mail settings could not be read" "$1: says the settings could not be read"
+  assert_not_contains "$output" "No alert channel is configured" "$1: not taken for no channel"
+  assert_not_contains "$output" "Alert sent to" "$1: nothing claimed"
+}
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+unread "no temporary folder"
+# The folder can be made, but every write into it answers ENOSPC: the token's file, then the panel's answer.
+mkdir -p "$work/full-bin"
+for full in curl.conf panel.txt; do
+  cat > "$work/full-bin/mktemp" <<STUB
+#!/usr/bin/env bash
+mkdir -p "$work/full-$full" && ln -sfn /dev/full "$work/full-$full/$full" && echo "$work/full-$full"
+STUB
+  chmod +x "$work/full-bin/mktemp"
+  EXTRA_BIN="$work/full-bin" run_alert "Disk full"
+  unread "$full cannot be written"
+done
+printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 1 "$exit_code" "unread settings and a webhook: exit 1"
+assert_contains "$output" "Alert delivered to 1 of 2 channel(s)." "unread settings and a webhook: the webhook took it"
+rm -f -- "$webhook"
+
+# The panel answers that it has none and there is no host file: really no channel.
+unset FAKE_PANEL_FILE
+run_alert "No channel"
+assert_eq 0 "$exit_code" "panel empty, no host file: exit 0"
+assert_contains "$output" "No alert channel is configured" "panel empty, no host file: no channel"
 
 finish "send-alert"

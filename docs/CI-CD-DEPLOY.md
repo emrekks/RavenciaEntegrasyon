@@ -949,7 +949,8 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     `alert-settings-sync.sh --print` ile önce paneli sorar (`GET /internal/alert-settings`, loopback üzerinden;
     Caddy ve API bunu yalnız sunucunun kendi ağlarına ve `deploy/secrets/alert_sync_token.txt`'teki belirteçle
     açar), cevap gelirse `/var/lib/ravencia-alerts/alert_smtp.txt` önbelleğini yeniler; gelmezse önbelleği, o da yoksa
-    `deploy/secrets/alert_smtp.txt`'i kullanır. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
+    `deploy/secrets/alert_smtp.txt`'i kullanır. Geçici dosya yazılamadığında (dolu ya da salt okunur disk) panel sorulamaz,
+    alarm aynı kopyalarla gider. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
     aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
@@ -959,15 +960,17 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   (virgülle), 16 karakterlik Gmail uygulama şifresi (boşluksuz). Gönderen bir **@gmail.com** adresi
   olmalı (`@ravencia.com` adına gönderim SPF/DMARC yüzünden spama düşer). `curl --ssl-reqd` ile
   `smtps://smtp.gmail.com:465`'e RFC 5322 ileti (From, To, `[Ravencia] <ilk 80 karakter>` konusu, Date, UTF-8
-  gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e 0600 geçici bir config dosyasıyla
-  verilir (`ps`'te görünmez). Test: `tests/ops/test-send-alert.sh` (sahte curl).
+  gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e bir boruyla
+  verilir (`--config <(…)`; `ps`'te görünmez, diske yazılmaz, dolu diskte de çalışır). Test: `tests/ops/test-send-alert.sh` (sahte curl).
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
   için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
 
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
-kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz.
+kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
+sayılmaz (dosya var ama okunamıyor, ya da geçici dosya yazılamıyor ve kopya da yok): `send-alert.sh` `The alert e-mail
+settings could not be read …` yazıp 1 ile çıkar, healthwatch alarmı gönderilmiş saymaz ve sonraki turda yeniden dener.
 
 Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start ravencia-alert@deneme.service` ve
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
