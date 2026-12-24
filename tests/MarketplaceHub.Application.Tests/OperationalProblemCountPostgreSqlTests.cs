@@ -67,6 +67,44 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal(old.Summary, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == old.Id)).Summary);
     }
 
+    // L52-2: the older writers fill no ConnectionId but name the store in the key; "Diğer" with a marketplace chosen listed nothing.
+    [PostgreSqlFact]
+    public async Task Other_issues_are_found_by_the_store_their_key_names()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = NewTenant();
+        var (trendyol, n11) = (Connection(tenant, "TRENDYOL"), Connection(tenant, "N11"));
+        OperationalIssue Other(string key)
+        {
+            var issue = Issue(tenant, null, null, "", now);
+            issue.DedupeKey = key;
+            return issue;
+        }
+        var dashed = Other($"order-import:{trendyol.Id}:1001");
+        var plain = Other($"trendyol-sale-status:{trendyol.Id:N}:8690000000001");
+        var other = Other($"order-import:{n11.Id}:2001");
+        var unnamed = Other($"package-transition:{Guid.NewGuid()}:Picking");
+        // C-05: the run's notice of missing listings names no variant; each one has its own "İlan Bulunamadı" row, so it is not
+        // listed a second time here.
+        var missing = Other($"listing-not-found:{trendyol.Id}");
+        missing.Code = "LISTING_NOT_FOUND";
+        await SeedAsync([tenant], [trendyol, n11], [dashed, plain, other, unnamed, missing]);
+        await using var db = fixture.CreateContext();
+
+        var service = new OperationalProblemService(db);
+        async Task<IReadOnlyList<OperationalProblemView>> ListAsync(string? platform, Guid? connection) =>
+            (await service.ListAsync(tenant.Id, new OperationalProblemQuery("open", platform, OperationalProblems.OtherKind, connection, 1, 50), CancellationToken.None)).Items;
+
+        var filtered = await ListAsync("TRENDYOL", null);
+        Assert.Equal(new[] { dashed.Id, plain.Id }.Order(), filtered.Select(x => x.Id).Order());
+        Assert.All(filtered, item => Assert.Equal(("TRENDYOL", trendyol.DisplayName), (item.PlatformCode, item.ConnectionName)));
+        Assert.Equal([other.Id], (await ListAsync(null, n11.Id)).Select(x => x.Id));
+        // A key that names no store is listed without the filter only, with no store.
+        var all = await ListAsync(null, null);
+        Assert.Equal(4, all.Count);
+        Assert.Null(all.Single(x => x.Id == unnamed.Id).PlatformCode);
+    }
+
     [PostgreSqlFact]
     public async Task Every_counter_reads_the_same_number_from_the_same_data()
     {

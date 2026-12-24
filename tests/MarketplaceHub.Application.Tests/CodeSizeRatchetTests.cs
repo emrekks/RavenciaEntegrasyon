@@ -54,7 +54,7 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
         // The scanner must keep seeing the types: if it stopped recognising declarations, every class would look small.
         Assert.True(scan.TypeCount > 500, $"The scan saw only {scan.TypeCount} types in {scan.FileCount} files; it no longer recognises declarations.");
         Assert.True(scan.TypeLines * 10 >= scan.TotalLines * 8, $"Only {scan.TypeLines} of {scan.TotalLines} code lines lie inside a type the scan recognised; it misses declarations.");
-        var (failures, lowered) = Evaluate(scan.Entries, ReadBaseline(), scan.ClassesInFile);
+        var (failures, lowered) = Evaluate(scan.Entries, ReadBaseline(), scan.ClassesInFile, scan.Places);
         foreach (var line in lowered) output.WriteLine($"Fell, optionally lower it in CodeSizeBaseline.txt (never a failure): {line}");
         Assert.True(failures.Count == 0, $"C# size (code lines; line {MaxLineLength} characters, method under {MaxMethodLines}, class and file "
             + $"{MaxClassLines}; CodeSizeBaseline.txt is never raised to make room):\n" + string.Join("\n", failures));
@@ -112,13 +112,23 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
 
     private static string Kind(string key) => key[..key.IndexOf('|', StringComparison.Ordinal)];
 
-    private static string Remedy(string kind) => kind switch
+    // What to do about it, with how much has to go: "over" is the growth, or what a new entry holds past its limit.
+    private static string Remedy(string kind, int over) => kind switch
     {
-        CodeSizeScan.LongLinesKind => "break the line",
-        CodeSizeScan.MethodKind => $"split the method below {MaxMethodLines} code lines (characterization test first, then a pure move)",
-        CodeSizeScan.ClassKind => "split the class into real classes; another partial file does not make it smaller",
-        CodeSizeScan.ClassFilesKind => "a class is split into real classes, not into more partial files",
-        _ => $"keep a file at {MaxFileLines} code lines or under: split it into real classes",
+        CodeSizeScan.LongLinesKind => $"break {over} of these lines so that each part has at most {MaxLineLength} characters",
+        CodeSizeScan.MethodKind => $"take {over} code lines out: move a block into a method of its own, or shorten or remove lines",
+        CodeSizeScan.ClassKind => $"take {over} code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller",
+        CodeSizeScan.ClassFilesKind => $"put the code of {over} of these files into the others or into a class of its own; a class is split into real classes, not into more partial files",
+        _ => $"take {over} code lines out: move a type into a file of its own, or shorten or remove lines",
+    };
+
+    private static int Limit(string kind) => kind switch
+    {
+        CodeSizeScan.LongLinesKind => 0,
+        CodeSizeScan.MethodKind => MaxMethodLines - 1,
+        CodeSizeScan.ClassKind => MaxClassLines,
+        CodeSizeScan.ClassFilesKind => 1,
+        _ => MaxFileLines,
     };
 
     private static string Unit(string kind) => kind switch
@@ -132,15 +142,16 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
     // main red because the baseline was not lowered with it. A file's growth is not listed when a large class with a part in that
     // file grew or started too: the same lines would fail twice.
     internal static (List<string> Failures, List<string> Lowered) Evaluate(IReadOnlyDictionary<string, int> current, IReadOnlyDictionary<string, int> baseline,
-        IReadOnlyDictionary<string, string[]> classesInFile)
+        IReadOnlyDictionary<string, string[]> classesInFile, IReadOnlyDictionary<string, string>? places = null)
     {
         var failed = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var lowered = new List<string>();
         foreach (var (key, now) in current.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             var kind = Kind(key);
-            if (!baseline.TryGetValue(key, out var was)) failed[key] = $"{key}: new, {now} {Unit(kind)} ({Remedy(kind)})";
-            else if (now > was) failed[key] = $"{key}: grew from {was} to {now} {Unit(kind)} ({Remedy(kind)})";
+            var place = places?.GetValueOrDefault(key) is { } where ? $"\n    where: {where}" : "";
+            if (!baseline.TryGetValue(key, out var was)) failed[key] = $"{key}: new, {now} {Unit(kind)} ({Remedy(kind, now - Limit(kind))}){place}";
+            else if (now > was) failed[key] = $"{key}: grew from {was} to {now} {Unit(kind)} ({Remedy(kind, now - was)}){place}";
             else if (now < was) lowered.Add($"{key}: {was} -> {now}");
         }
         lowered.AddRange(baseline.Where(entry => !current.ContainsKey(entry.Key)).OrderBy(entry => entry.Key, StringComparer.Ordinal)
@@ -188,18 +199,18 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
             ["class|Q|N.A"] = 801,
         }, baseline, NoClasses);
         Assert.Equal([
-            "class-files|P|N.A: grew from 3 to 4 files (a class is split into real classes, not into more partial files)",
-            "class-files|P|N.C: new, 4 files (a class is split into real classes, not into more partial files)",
-            "class|P|N.A: grew from 3000 to 3005 code lines (split the class into real classes; another partial file does not make it smaller)",
-            "class|P|N.C: new, 801 code lines (split the class into real classes; another partial file does not make it smaller)",
+            "class-files|P|N.A: grew from 3 to 4 files (put the code of 1 of these files into the others or into a class of its own; a class is split into real classes, not into more partial files)",
+            "class-files|P|N.C: new, 4 files (put the code of 3 of these files into the others or into a class of its own; a class is split into real classes, not into more partial files)",
+            "class|P|N.A: grew from 3000 to 3005 code lines (take 5 code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller)",
+            "class|P|N.C: new, 801 code lines (take 1 code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller)",
             // The same name in another project is another class.
-            "class|Q|N.A: new, 801 code lines (split the class into real classes; another partial file does not make it smaller)",
-            "file|a.cs: grew from 900 to 901 code lines (keep a file at 800 code lines or under: split it into real classes)",
-            "file|b.cs: new, 801 code lines (keep a file at 800 code lines or under: split it into real classes)",
-            "long-lines|a.cs: grew from 3 to 4 long lines (break the line)",
-            "long-lines|c.cs: new, 1 long lines (break the line)",
-            "method|a.cs|M: grew from 250 to 251 code lines (split the method below 200 code lines (characterization test first, then a pure move))",
-            "method|c.cs|X: new, 200 code lines (split the method below 200 code lines (characterization test first, then a pure move))"], grew.Failures);
+            "class|Q|N.A: new, 801 code lines (take 1 code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller)",
+            "file|a.cs: grew from 900 to 901 code lines (take 1 code lines out: move a type into a file of its own, or shorten or remove lines)",
+            "file|b.cs: new, 801 code lines (take 1 code lines out: move a type into a file of its own, or shorten or remove lines)",
+            "long-lines|a.cs: grew from 3 to 4 long lines (break 1 of these lines so that each part has at most 250 characters)",
+            "long-lines|c.cs: new, 1 long lines (break 1 of these lines so that each part has at most 250 characters)",
+            "method|a.cs|M: grew from 250 to 251 code lines (take 1 code lines out: move a block into a method of its own, or shorten or remove lines)",
+            "method|c.cs|X: new, 200 code lines (take 1 code lines out: move a block into a method of its own, or shorten or remove lines)"], grew.Failures);
     }
 
     [Fact]
@@ -209,10 +220,10 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
         var inFile = new Dictionary<string, string[]>(StringComparer.Ordinal) { ["a.cs"] = ["class|P|N.A"] };
         // Two lines added to the class: its file grew by the same two lines, reported once (19 Dec 2026, run 50470404015: twice).
         var both = Evaluate(new Dictionary<string, int> { ["file|a.cs"] = 902, ["class|P|N.A"] = 882, ["class-files|P|N.A"] = 1 }, baseline, inFile);
-        Assert.Equal(["class|P|N.A: grew from 880 to 882 code lines (split the class into real classes; another partial file does not make it smaller)"], both.Failures);
+        Assert.Equal(["class|P|N.A: grew from 880 to 882 code lines (take 2 code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller)"], both.Failures);
         // A new small type in the same file: the class did not grow, the file did.
         var beside = Evaluate(new Dictionary<string, int> { ["file|a.cs"] = 930, ["class|P|N.A"] = 880, ["class-files|P|N.A"] = 1 }, baseline, inFile);
-        Assert.Equal(["file|a.cs: grew from 900 to 930 code lines (keep a file at 800 code lines or under: split it into real classes)"], beside.Failures);
+        Assert.Equal(["file|a.cs: grew from 900 to 930 code lines (take 30 code lines out: move a type into a file of its own, or shorten or remove lines)"], beside.Failures);
     }
 
     // The faults the four old locks were made for, measured from source and judged by this one lock.
@@ -250,7 +261,7 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
             ["src/P/A.cs"] = $"namespace App;\nclass A\n{{\n    string s = \"{new string('x', MaxLineLength)}\";\n}}\n",
             ["src/P/B.cs"] = $"namespace App;\n// {new string('x', MaxLineLength)}\nclass B\n{{\n}}\n",
         });
-        Assert.Equal(["long-lines|src/P/A.cs: new, 1 long lines (break the line)"], Evaluate(longLine.Entries, empty, longLine.ClassesInFile).Failures);
+        Assert.Equal(["long-lines|src/P/A.cs: new, 1 long lines (break 1 of these lines so that each part has at most 250 characters)"], Evaluate(longLine.Entries, empty, longLine.ClassesInFile).Failures);
 
         // A class in one file over 800 lines that gains a line: its file's growth is not listed again, only the class (and the method
         // the line went into, a measure of its own); the old locks failed CodeSizeTier and ClassSize for it.
@@ -262,6 +273,29 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Equal(2, grew.Count);
         Assert.StartsWith("class|P|App.Big: grew from 811 to 812", grew[0], StringComparison.Ordinal);
         Assert.StartsWith("method|src/P/Big.cs|BigPart805: grew from 808 to 809", grew[1], StringComparison.Ordinal);
+    }
+
+    // A refusal is enough to act on: which file and line, how much has to go, and what to do.
+    [Fact]
+    public void A_refusal_names_the_place_the_amount_and_the_way_out()
+    {
+        static string Part(int statements) => $"namespace App;\n\npublic sealed partial class Job\n{{\n    void M{statements}()\n    {{\n{string.Concat(Enumerable.Repeat("        x++;\n", statements))}    }}\n}}\n";
+        var scan = CodeSizeScan.Measure(new Dictionary<string, string>
+        {
+            ["src/P/Job.cs"] = Part(150),
+            ["src/P/Job.Rest.cs"] = Part(700),
+            ["src/P/Line.cs"] = $"namespace App;\nclass Line\n{{\n    string s = \"{new string('x', MaxLineLength)}\";\n}}\n",
+        });
+        var baseline = new Dictionary<string, int> { ["class|P|App.Job"] = 861, ["class-files|P|App.Job"] = 2, ["method|src/P/Job.Rest.cs|M700"] = 703 };
+
+        Assert.Equal([
+            "class|P|App.Job: grew from 861 to 862 code lines (take 1 code lines out: move a method into another class (a helper, a policy), or shorten or remove lines; another partial file does not make it smaller)"
+                + "\n    where: src/P/Job.Rest.cs (706), src/P/Job.cs (156)",
+            "long-lines|src/P/Line.cs: new, 1 long lines (break 1 of these lines so that each part has at most 250 characters)\n    where: line 4 (268 characters)"],
+            Evaluate(scan.Entries, baseline, scan.ClassesInFile, scan.Places).Failures);
+        baseline.Remove("method|src/P/Job.Rest.cs|M700");
+        Assert.Contains("method|src/P/Job.Rest.cs|M700: new, 703 code lines (take 504 code lines out: move a block into a method of its own, or shorten or remove lines)\n    where: starts at line 5",
+            Evaluate(scan.Entries, baseline, scan.ClassesInFile, scan.Places).Failures);
     }
 
     [Fact]

@@ -24,9 +24,11 @@ internal sealed class ExternalEffectReconcileService(
     ReturnIngestionService returnIngestion,
     JobRunContext run)
 {
+    private const string NotAppliedMessage = "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.";
+
     // What the moved code used from the processor: the same classes and helpers the processor calls.
-    private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
-        issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
+    private Task RecordEffectIssue(ExternalEffectRecord effect, string code, string summary, CancellationToken cancellationToken) =>
+        ExternalEffectIssues.RecordAsync(db, issues, effect, code, summary, timeProvider.GetUtcNow(), cancellationToken);
 
     private Task ResolveIssue(Guid tenantId, string key, CancellationToken cancellationToken) =>
         issues.ResolveAsync(tenantId, key, timeProvider.GetUtcNow(), cancellationToken);
@@ -65,18 +67,21 @@ internal sealed class ExternalEffectReconcileService(
             return JobExecutionResult.Continue("Asıl işlem sürüyor; sonuç ondan sonra okunacak.", TimeSpan.FromSeconds(30));
 
         var now = timeProvider.GetUtcNow();
-        var verdict = effect.Action switch
+        // Every return action (approve, reject, Hepsiburada's send-for-review)
+        // has a decision row that must leave its in-progress state with the effect.
+        var decision = effect.Action?.StartsWith("RETURN_", StringComparison.Ordinal) == true
+            ? await db.ReturnDecisions.Where(x => x.TenantId == tenantId && x.IdempotencyKey == effect.IdempotencyKey).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        // A claim read (the return list, on n11 and Pazarama the only one there is) may have confirmed the decision already:
+        // nothing is left to ask, and an unreadable claim must not turn the confirmed decision into a failed one.
+        var verdict = decision?.Status == "SUCCEEDED" ? EffectVerdict.Applied : effect.Action switch
         {
             "PICKING" or "CHANGE_CARGO_PROVIDER" => await PackageEffectVerdictAsync(tenantId, connectionId, effect, correlationId, cancellationToken),
             "CREATE_PACKAGE" => await PackageCreationVerdictAsync(tenantId, connectionId, effect, correlationId, cancellationToken),
             "RETURN_APPROVE" or "RETURN_REJECT" => await ReturnEffectVerdictAsync(tenantId, connectionId, effect, correlationId, cancellationToken),
             _ => EffectVerdict.Unknown
         };
-        // Every return action (approve, reject, Hepsiburada's send-for-review)
-        // has a decision row that must leave its in-progress state with the effect.
-        var decision = effect.Action?.StartsWith("RETURN_", StringComparison.Ordinal) == true
-            ? await db.ReturnDecisions.Where(x => x.TenantId == tenantId && x.IdempotencyKey == effect.IdempotencyKey).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken)
-            : null;
+        if (decision is not null && ExternalEffectJudgement.IsSettled(decision)) decision = null;
         // Unclear reads are counted with the verification time actually spent (a gap while the worker was
         // stopped does not count), so a single unclear read after a restart cannot close an older action.
         if (verdict == EffectVerdict.Unknown)
@@ -96,19 +101,22 @@ internal sealed class ExternalEffectReconcileService(
                 return JobExecutionResult.Success();
             case ExternalEffectOutcome.NotApplied:
                 db.ExternalEffectRecords.Remove(effect);
-                // The approval did not reach the marketplace: its "Stoğa Ekle" goes with it, no stock.
-                if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_NOT_APPLIED"; decision.CompletedAt = now; ReturnPendingStock.Drop(decision, now); }
-                await RecordIssue(tenantId, $"external-effect:{effect.Id}", "EXTERNAL_EFFECT_NOT_APPLIED",
-                    "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.", cancellationToken);
+                // The owner may decide again. The approval may still show later (ReturnNotAppliedDecisions), so its
+                // "Stoğa Ekle" is kept: the next claim read that shows it approved adds the stock.
+                if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = ReturnPendingStockPolicy.NotAppliedCode; decision.CompletedAt = now; }
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.NotAppliedCode,
+                    NotAppliedMessage, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.Success();
+                // The check did its work, the action did not: the job says so and the bell tells the owner.
+                await ExternalEffectNotAppliedNotice.RaiseAsync(db, effect, now, cancellationToken);
+                return JobExecutionResult.SuccessWithNote(ReturnPendingStockPolicy.NotAppliedCode, NotAppliedMessage);
             case ExternalEffectOutcome.Unresolved:
                 effect.CompletedAt = now;
                 effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
                 // The decision must not stay "in progress" forever: it fails
                 // with a code the next claim read can still upgrade to success.
                 if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
-                await RecordIssue(tenantId, $"external-effect:{effect.Id}", "EXTERNAL_EFFECT_UNRESOLVED",
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode,
                     "Pazaryerine gönderilen işlemin sonucu tekrarlanan doğrulamada kesinleşmedi; pazaryeri panelinden kontrol edin.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
@@ -119,32 +127,31 @@ internal sealed class ExternalEffectReconcileService(
         }
     }
 
-    // Picking moves the package out of New; a cargo provider change leaves the new provider on it.
+    // Judged by the package as this read brought it (ExternalEffectJudgement.Package).
     internal async Task<EffectVerdict> PackageEffectVerdictAsync(Guid tenantId, Guid connectionId, ExternalEffectRecord effect, string correlationId, CancellationToken cancellationToken)
     {
         var target = await db.ShipmentPackages.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id == effect.TargetId)
-            .Select(x => new { x.OrderId })
+            .Select(x => new { x.OrderId, x.ExternalPackageId })
             .SingleOrDefaultAsync(cancellationToken);
         if (target is null) return EffectVerdict.Unknown;
-        if (!await RefreshOrderAsync(tenantId, connectionId, target.OrderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken)) return EffectVerdict.Unknown;
+        if (await RefreshOrderAsync(tenantId, connectionId, target.OrderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is not { } remote) return EffectVerdict.Unknown;
         var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == effect.TargetId, cancellationToken);
-        var applied = effect.Action == "PICKING"
-            ? package.Status is not (ShipmentPackageStatus.New or ShipmentPackageStatus.PaymentPending)
-            : string.Equals(package.CargoProviderExternalId, effect.ExpectedValue, StringComparison.OrdinalIgnoreCase);
-        return applied ? EffectVerdict.Applied : EffectVerdict.NotApplied;
+        var read = remote.Packages.FirstOrDefault(x => string.Equals(x.ExternalPackageId, target.ExternalPackageId, StringComparison.Ordinal));
+        return ExternalEffectJudgement.Package(effect.Action, effect.ExpectedValue, read, package.Status, package.CargoProviderExternalId);
     }
 
     // A package creation shows as more packages on the order than before the request.
     private async Task<EffectVerdict> PackageCreationVerdictAsync(Guid tenantId, Guid connectionId, ExternalEffectRecord effect, string correlationId, CancellationToken cancellationToken)
     {
         if (effect.TargetId is not { } orderId || !int.TryParse(effect.ExpectedValue, out var packagesBefore)) return EffectVerdict.Unknown;
-        if (!await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken)) return EffectVerdict.Unknown;
+        if (await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is null) return EffectVerdict.Unknown;
         var packages = await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == orderId && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken);
         return packages > packagesBefore ? EffectVerdict.Applied : EffectVerdict.NotApplied;
     }
 
-    // A return decision takes the claim out of the state that waited for the seller's action.
+    // A return decision takes the claim out of the state that waited for the seller's action; while the marketplace itself
+    // looks at the return (a fraud check) the read says neither.
     private async Task<EffectVerdict> ReturnEffectVerdictAsync(Guid tenantId, Guid connectionId, ExternalEffectRecord effect, string correlationId, CancellationToken cancellationToken)
     {
         var claim = await db.ReturnClaims.AsNoTracking()
@@ -172,24 +179,25 @@ internal sealed class ExternalEffectReconcileService(
                 .Select(x => x.RawStatus)
                 .ToListAsync(cancellationToken);
             if (lineStatuses.Count == decisionLineIds.Length && lineStatuses.All(status => !string.IsNullOrWhiteSpace(status)))
-                return lineStatuses.Any(ReturnLineStatusPolicy.IsActionable) ? EffectVerdict.NotApplied : EffectVerdict.Applied;
+                return ExternalEffectJudgement.ReturnLines(lineStatuses);
         }
-        var status = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == claim.Id).Select(x => x.Status).SingleAsync(cancellationToken);
-        return status is ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Requested ? EffectVerdict.NotApplied : EffectVerdict.Applied;
+        var stored = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == claim.Id).Select(x => new { x.Status, x.RawStatus }).SingleAsync(cancellationToken);
+        return ExternalEffectJudgement.ReturnClaim(stored.Status, stored.RawStatus);
     }
 
-    private async Task<bool> RefreshOrderAsync(Guid tenantId, Guid connectionId, Guid orderId, string purpose, string correlationId, CancellationToken cancellationToken)
+    // The order as this read brought it, stored; null when it could not be read.
+    private async Task<RemoteOrder?> RefreshOrderAsync(Guid tenantId, Guid connectionId, Guid orderId, string purpose, string correlationId, CancellationToken cancellationToken)
     {
         var order = await db.Orders.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Id == orderId)
             .Select(x => new { x.ExternalOrderId, Hint = new OrderLookupHint(x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode) })
             .SingleOrDefaultAsync(cancellationToken);
-        if (order is null) return false;
+        if (order is null) return null;
         TrackRequest();
         var remote = await orders.GetAsync(Context(tenantId, connectionId, correlationId, purpose), order.ExternalOrderId, order.Hint, cancellationToken);
-        if (!remote.IsSuccess) { TrackResultFailure(remote.Error); return false; }
+        if (!remote.IsSuccess) { TrackResultFailure(remote.Error); return null; }
         TrackReceived();
         await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken);
-        return true;
+        return remote.Value;
     }
 }

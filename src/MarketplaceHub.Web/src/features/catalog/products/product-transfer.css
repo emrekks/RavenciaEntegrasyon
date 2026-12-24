@@ -28,6 +28,7 @@
   .pci-group > .pci-group-all:has(+ .pci-field-list) { border-bottom: 1px solid var(--rv-color-border); }
   .pci-group > .pci-check { padding: 0 12px; }
   .pci-note b { color: var(--rv-color-ink); font-weight: 600; }
+  .pci-skips { max-height: 160px; margin: 6px 0 0; padding-left: 18px; overflow-y: auto; text-align: left; }
   .pci-text { min-width: 180px; overflow-wrap: anywhere; }
   /* The description column says only that it changes and its length (one line, never the HTML). */
   .pci-desc { white-space: nowrap; }

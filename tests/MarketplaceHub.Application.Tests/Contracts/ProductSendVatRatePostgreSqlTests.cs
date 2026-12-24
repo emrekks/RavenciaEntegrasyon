@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // imported with, and a KDV given to the model (editor, Toplu Değer Ata, Excel) never reaches it. A model without a rate stops
 // what needs one and asks for it; the stock goes on.
 [Collection("postgres-integration")]
-public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]
@@ -34,6 +34,51 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Equal(before, await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded));
         }
     }
+
+    // The owner's two ways to change a KDV beside the editor, a file and Toplu Değer Ata: the stores' rows keep the old rate (10; pinned by
+    // ProductTransferApplyCharacterization and the bulk field test) and every create and update request carries the new one.
+    [PostgreSqlTheory]
+    [InlineData("file")]
+    [InlineData("bulk")]
+    public async Task AKdvChangedByAFileOrInBulk_ReachesEverySend_ThoughTheOffersKeepTheOldOne(string way)
+    {
+        var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+        var (tenantId, cardId) = (seeded.Tenant.Id, seeded.Cards[0].Id);
+        async Task<List<(string Send, string[] Rates)>> SentRatesAsync() =>
+            [.. (await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded)).Select(x => (x[..x.IndexOf(':', StringComparison.Ordinal)], SentRate().Matches(x).Select(m => m.Groups[1].Value).Distinct().ToArray())).Where(x => x.Item2.Length > 0)];
+        var before = await SentRatesAsync();
+        // The publication and the update of three colours on the five marketplaces that take a KDV.
+        Assert.Equal(30, before.Count);
+        Assert.All(before, x => Assert.Equal(["10"], x.Rates));
+
+        await using (var db = fixture.CreateContext())
+        {
+            if (way == "file")
+            {
+                var version = await db.Products.Where(x => x.Id == cardId).Select(x => x.Version).SingleAsync();
+                var applied = await new ProductTransferService(db, fixture.TimeProvider).ApplyAsync(tenantId, Guid.CreateVersion7(),
+                    new ApplyProductTransferCommand([], [new ProductTransferProductChange(cardId, version, null, 20m)]), $"vat-send-{Guid.NewGuid():N}", CancellationToken.None);
+                Assert.True(applied.Succeeded, applied.Error?.Message);
+            }
+            else
+            {
+                using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+                var set = await CatalogServiceGraph.Create(db, null!, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider, cache)
+                    .BulkSetFieldAsync(tenantId, new BulkProductFieldCommand([cardId], BulkProductFields.VatRate, "20", Overwrite: true), CancellationToken.None, Guid.CreateVersion7(), "vat-send");
+                Assert.True(set.Succeeded, set.Error?.Message);
+            }
+        }
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal([10m], await check.ChannelOffers.Where(x => x.TenantId == tenantId).Select(x => x.VatRate!.Value).Distinct().ToListAsync());
+        var after = await SentRatesAsync();
+        Assert.Equal(before.Select(x => x.Send), after.Select(x => x.Send));
+        Assert.All(after, x => Assert.Equal(["20"], x.Rates));
+    }
+
+    // The rate as each marketplace names it (vatRate, tax_vat_rate, kdv) in a payload serialized twice.
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:vatRate|vat_rate|kdv)\\u0022:(?:\\u0022)?(\d+)")]
+    private static partial System.Text.RegularExpressions.Regex SentRate();
 
     // Trendyol's and Shopify's updates of other fields need no rate; every send that names the KDV stops and asks for it.
     [PostgreSqlTheory]

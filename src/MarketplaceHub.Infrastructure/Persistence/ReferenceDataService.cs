@@ -245,7 +245,18 @@ public sealed class ReferenceDataService(AppDbContext db, TimeProvider timeProvi
     public async Task<ServiceResult<BrandListShrinkView>> RevokeBrandListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken) =>
         await VisibleConnectionAsync(tenantId, connectionId, cancellationToken) ? await Shrinks.RevokeBrandListShrinkApprovalAsync(tenantId, actorUserId, connectionId, correlationId, cancellationToken) : NotFound<BrandListShrinkView>();
 
-    private BrandListShrinkApprovals Shrinks => new(db, timeProvider);
+    public async Task<ServiceResult<IReadOnlyList<ReferenceListShrinkView>>> ListShrinksAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        await VisibleConnectionAsync(tenantId, connectionId, cancellationToken) ? await Shrinks.ListAsync(tenantId, connectionId, cancellationToken) : NotFound<IReadOnlyList<ReferenceListShrinkView>>();
+
+    public async Task<ServiceResult<ReferenceListShrinkView>> ApproveListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken) =>
+        await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)
+            ? await Shrinks.ApproveListAsync(tenantId, actorUserId, connectionId, issueId, correlationId, cancellationToken) : NotFound<ReferenceListShrinkView>();
+
+    public async Task<ServiceResult<ReferenceListShrinkView>> RevokeListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken) =>
+        await VisibleConnectionAsync(tenantId, connectionId, cancellationToken)
+            ? await Shrinks.RevokeListAsync(tenantId, actorUserId, connectionId, issueId, correlationId, cancellationToken) : NotFound<ReferenceListShrinkView>();
+
+    private ReferenceListShrinkApprovals Shrinks => new(db, timeProvider);
 
     public async Task<ServiceResult<CatalogMappingView>> UpsertMappingAsync(Guid tenantId, string mappingType, Guid localId, long? expectedVersion, UpsertCatalogMappingCommand command, CancellationToken cancellationToken)
     {
