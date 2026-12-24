@@ -441,6 +441,9 @@ _Son doğrulama: 9 Aralık 2026._
   `SearchMissingAsync`; gönderimde `INVOICE_SEARCH_REQUIRED_BEFORE_SEND`). Sonucu belirsiz kalmış faturanın içeriği değişmeden yeniden
   gönderiminde ve kontör reddinden sonraki düz **Tekrar Dene**'de de aynıdır. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
   Okuma eski faturayı bulursa yine durur.
+- **Kesilemeyen faturanın zil bildirimi**: ekranda sonucu beklenen kesimde ret ekranda söylenir, zile ayrıca düşmez. Kesim sürerken
+  sekme kapanırsa sunucu işi bitirir ve ret zile düşer (`InvoiceProblemNotices.cs` › `UserWatching`). Arka planda kesilen faturanın
+  reddi her zaman zile düşer.
 
 **0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
 yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).

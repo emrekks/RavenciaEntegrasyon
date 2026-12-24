@@ -162,9 +162,10 @@ app.Use(async (context, next) =>
     var correlation = CorrelationId.FromRequest(context.Request.Headers["X-Correlation-ID"].FirstOrDefault());
     context.TraceIdentifier = correlation; context.Response.Headers["X-Correlation-ID"] = correlation;
     // A person waits for this answer on screen: an invoice the request (or its dialog's inline run) could not create is
-    // shown to them and not announced in the bell again (InvoiceProblemNoticePolicy). Every other invoice problem still is.
+    // shown to them and not announced in the bell again (InvoiceProblemNoticePolicy). Every other invoice problem still is, and
+    // so is a refusal after the tab was closed (the client's own token, taken before WithServerBudget replaces it).
     using (Serilog.Context.LogContext.PushProperty("CorrelationId", correlation))
-    using (MarketplaceHub.Infrastructure.Persistence.InvoiceProblemNoticeScope.UserWatching()) await next();
+    using (MarketplaceHub.Infrastructure.Persistence.InvoiceProblemNoticeScope.UserWatching(context.RequestAborted)) await next();
 });
 app.UseMiddleware<RequestSecurityMiddleware>();
 // Before the session lookup and the idempotency body buffering: a refused request costs neither.
