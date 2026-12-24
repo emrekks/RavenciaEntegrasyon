@@ -34,13 +34,17 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.operationalIssues() }), client.invalidateQueries({ queryKey: queryKeys.priceStockMonitor() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
   const ack = useMutation({
     // A grouped row marks its sizes one after the other: a refused one does not hold the others, its reason is said at the end.
-    mutationFn: async ({ ids, clear }: { ids: string[]; clear: boolean }) => {
+    mutationFn: async ({ ids, clear, noun }: { ids: string[]; clear: boolean; noun?: ProblemGroup['noun'] }) => {
       const refused: unknown[] = []
       for (const id of ids) {
         await hubApi<ApiAnswer<'postOperationalIssuesByIssueIdAcknowledge'>>(
           `/operational-issues/${id}/acknowledge${clear ? '/clear' : ''}`,
           { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'issue-ack-clear' : 'issue-ack') }, body: '{}' }
         ).catch((reason: unknown) => { refused.push(reason) })
+      }
+      if (refused.length && noun) {
+        const left = `${ids.length.toLocaleString('tr-TR')} ${noun === 'beden' ? 'bedenden' : 'varyanttan'} ${refused.length.toLocaleString('tr-TR')} tanesi`
+        throw new Error(`${left} ${clear ? 'geri alınamadı' : 'işaretlenemedi'}: ${refused[0] instanceof Error ? refused[0].message : 'İşlem yapılamadı.'}`)
       }
       if (refused.length) throw refused[0]
     },
@@ -190,7 +194,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
           return <Fragment key={item.key}>
             <GroupRow group={item} open={open} showStore={!connectionId} canAct={canAct} pending={actions.pending}
               onToggle={() => setOpened(current => open ? current.filter(key => key !== item.key) : [...current, item.key])}
-              onAck={clear => actions.ack.mutate({ ids: item.problems.map(problem => problem.id), clear })} />
+              onAck={clear => actions.ack.mutate({ ids: item.problems.map(problem => problem.id), clear, noun: item.noun })} />
             {open && item.problems.map(problem => row(problem, true))}
           </Fragment>
         })}

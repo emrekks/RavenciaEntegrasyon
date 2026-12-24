@@ -167,7 +167,7 @@ describe('İşlem Takibi › Sorunlar', () => {
     hubApi.mockRejectedValueOnce(new Error('Bu sorun zaten kapandı.'))
     await act(async () => { rows()[0].querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click(); await new Promise(resolve => setTimeout(resolve, 30)) })
     expect(hubApi.mock.calls.map(call => call[0])).toEqual(['b', 'd', 'a'].map(id => `/operational-issues/${id}/acknowledge`))
-    expect(document.body.querySelector('.md-error')?.textContent).toBe('Bu sorun zaten kapandı.')
+    expect(document.body.querySelector('.md-error')?.textContent).toBe('3 bedenden 1 tanesi işaretlenemedi: Bu sorun zaten kapandı.')
   })
 
   it('opens a connection\'s window on its own numbers and reads only that connection', async () => {
