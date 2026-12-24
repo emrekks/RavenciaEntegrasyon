@@ -129,7 +129,7 @@ export function AiSettingsSection() {
     }
   }
 
-  const bar = <SettingsBar title="Yapay Zekâ" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
+  const bar = <SettingsBar own title="Yapay Zekâ" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
     <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !model.trim()} onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 

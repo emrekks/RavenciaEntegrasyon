@@ -19,6 +19,9 @@ Ayarlar **hesap düzeyinde** saklanır (`SettingsEndpoints.cs` › `MapSettingsE
 oturum araya kaydettiyse "Ayarlar başka bir oturumda değişti" (`SettingsEndpoints.cs` › `Precondition`). Her ayarın
 sürüm numarası kendi satırındadır ve her kayıtta bir artar; bu yüzden numaralar burada yazılmaz.
 
+Kaydedilmemiş değişiklik varken sayfadan çıkmak sorar. Alarm Bildirimleri, Google Drive Yedeği ve Yapay Zekâ bölümlerinde başka bir
+ayar sekmesine geçmek de sorar; Kargo Ayarları ve Görünüm taslakları sekme değişince durur, sorulmaz (`settings-ui.tsx` › `SettingsLeaveGuard`).
+
 ## 7.1 Güvenlik ve Oturumlar
 _Son doğrulama: 9 Aralık 2026._
 
