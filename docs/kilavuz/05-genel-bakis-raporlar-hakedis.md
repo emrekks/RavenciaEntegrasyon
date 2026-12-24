@@ -184,6 +184,7 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 - **Masrafların KDV'si** komisyon, kargo ve hizmet bedelinindir; bir siparişe bağlı olmayan reklamın KDV'si Net KDV'den düşülmez.
 - **Stok** sekmesinin Kategori ve Fiyat Bandı tablolarında Marj, yalnız satırdaki bütün adetlerin hem fiyatı hem maliyeti girili ise
   yazılır, yoksa "—"; hiçbir adedinin maliyeti girili değilse Sermaye de "—" olur (`StockReport.tsx` › `stockMargin`; `ReportStock.cs` › `Group`).
+  Geçmiş ayların kâr oranı okunamazsa Tahmini Kâr kartı "Okunamadı" yazar; "Hesaplanamadı" yalnız maliyet eksikliğindedir.
 - İade edilen ürünün maliyeti düşülmez (stoğa döndüğü varsayılır); hasarlı iade için ayrı kalem yok.
 - **Sipariş Kârlılığı** sekmesindeki kart **Sipariş Kâr Marjı** adını taşır: yalnız kârı bilinen siparişlerin kârı ÷ onların
   tutarı, reklam ve cezalar hariç; ipucu Genel Bakış'taki Kâr Marjı'ndan farkını yazar: o, Net Kâr'ı Net Ciro'ya böler (`OrderProfitability.tsx` › `summaryKpis`).

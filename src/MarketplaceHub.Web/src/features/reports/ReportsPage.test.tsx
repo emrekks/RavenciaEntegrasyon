@@ -93,6 +93,8 @@ const withFinance: ReportSales = {
 }
 
 const requests = vi.hoisted(() => [] as string[])
+// The small reads that fail in a test (profit-rate, ad-report).
+const failing = vi.hoisted(() => new Set<string>())
 // The connections the cards' data source reads: undefined (not read) unless a test sets them.
 const connectionsFixture = vi.hoisted(() => ({ items: undefined as Array<{ id: string; platformCode: string; status: string }> | undefined }))
 const fixture = vi.hoisted(() => ({ current: null as ReportSales | null }))
@@ -124,6 +126,8 @@ vi.mock('../../shared/api', () => ({
     if (path.startsWith('/reports/sales?')) return fixture.current
     if (path.startsWith('/reports/stock?')) return inventory
     // The last three whole months' real profit on cost, worked out on the server (1.5875 is this report's own account).
+    if (path.startsWith('/reports/profit-rate') && failing.has('profit-rate')) throw new Error('Sunucu yanıt vermedi.')
+    if (path === '/reports/ad-report' && failing.has('ad-report')) throw new Error('Sunucu yanıt vermedi.')
     if (path.startsWith('/reports/profit-rate')) return { months: [{ from: '2026-08-01', to: '2026-08-31', rate: 1.5875 }, { from: '2026-09-01', to: '2026-09-30', rate: 1.5875 }, { from: '2026-10-01', to: '2026-10-31', rate: 1.5875 }] }
     if (path.startsWith('/reports/payouts/lines?')) return payoutLines
     if (path.startsWith('/reports/payouts?')) return payouts
@@ -171,7 +175,7 @@ const bridgeRows = (page: HTMLElement) => [...page.querySelectorAll('.reports-br
 // midnight on a UTC runner. The tests that need another day set their own.
 const pinnedNow = '2026-11-20T09:30:00+03:00'
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(pinnedNow)) })
-afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null }; vi.useRealTimers() })
+afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; failing.clear(); adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null }; vi.useRealTimers() })
 
 describe('ReportsPage', () => {
   it('asks for the last 30 days and shows the overview: the six figures, the costs, the bridge, the days and the metric cards', async () => {
@@ -488,6 +492,14 @@ describe('ReportsPage', () => {
     // (The map drops a row's leading sign; the result is a loss.)
     expect(bridge.get('Tahmini Zarar')).toBe('₺6.586,06')
     expect(Math.round((350 - 100 - slices + 53.17) * 100) / 100).toBe(-tl(bridge.get('Tahmini Zarar')))
+  })
+
+  it('says that the months\' profit rate could not be read, not that costs are missing (L53-8)', async () => {
+    failing.add('profit-rate')
+    const page = await open('?view=stock')
+    const card = [...page.querySelectorAll('.reports-kpis > div')].find(item => item.textContent?.startsWith('Tahmini Kâr'))!
+    expect(card.textContent).toContain('kâr oranı okunamadı')
+    expect(card.textContent).not.toContain('maliyeti girili')
   })
 
   it('opens each Kâr Köprüsü row in a window whose lines add up to the row\'s figure to the kuruş', async () => {

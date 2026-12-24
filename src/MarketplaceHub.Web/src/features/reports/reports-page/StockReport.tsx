@@ -64,14 +64,14 @@ function monthLabel(from: string) {
 // The real profit on cost of each of the last whole months, as Kârlılık works it out (sales less returns, marketplace
 // deductions, VAT and the product cost; the server's ReportProfitRate, from the same monthly reports), and their plain
 // average over the months that have one. Loading until it is in.
-type MonthlyProfitRate = { loading: boolean; average: number | null; months: Array<{ label: string; rate: number | null }> }
+type MonthlyProfitRate = { loading: boolean; failed: boolean; average: number | null; months: Array<{ label: string; rate: number | null }> }
 function useMonthlyProfitRate(platforms: string[] | null, enabled: boolean): MonthlyProfitRate {
   const query = profitRateQuery(platforms)
   const result = useQuery({ queryKey: queryKeys.reportsProfitRate(query), queryFn: ({ signal }) => hubApi<ReportProfitRate>(`/reports/profit-rate${query ? `?${query}` : ''}`, { signal }), staleTime: 60_000, enabled })
   const rates = (result.data?.months ?? []).map(month => ({ label: monthLabel(month.from), rate: month.rate }))
   const known = rates.flatMap(month => month.rate === null ? [] : [month.rate])
   // The average kept to a millionth, so three equal months average to the same rate on screen (no float tail).
-  return { loading: enabled && result.isPending, average: known.length ? Math.round(known.reduce((sum, rate) => sum + rate, 0) / known.length * 1e6) / 1e6 : null, months: rates }
+  return { loading: enabled && result.isPending, failed: result.isError && !result.data, average: known.length ? Math.round(known.reduce((sum, rate) => sum + rate, 0) / known.length * 1e6) / 1e6 : null, months: rates }
 }
 
 // Tahmini Kâr: the capital in stock at the average real profit on cost of the last whole months.
@@ -81,9 +81,9 @@ function stockProfitKpi(capital: number, rate: MonthlyProfitRate): Kpi {
   const value = rate.average === null || capital <= 0 ? null : capital * rate.average
   return {
     key: 'profit', label: value !== null && value < 0 ? 'Tahmini Zarar' : 'Tahmini Kâr', value, format: formatTl, tone: value === null ? undefined : value < 0 ? 'bad' : 'good',
-    note: value === null ? (rate.loading ? 'Hesaplanıyor' : 'Hesaplanamadı') : undefined,
+    note: value === null ? (rate.loading ? 'Hesaplanıyor' : rate.failed ? 'Okunamadı' : 'Hesaplanamadı') : undefined,
     tip: `Stok, son ayların maliyete göre net kâr oranıyla satılırsa kalacak tahmini kâr.${rate.average === null
-      ? (rate.loading ? ' Aylık kâr oranları alınıyor.' : ' Geçmiş aylarda kâr bilinmiyor: satılan adetlerin %95\'inden azının maliyeti girili.')
+      ? (rate.loading ? ' Aylık kâr oranları alınıyor.' : rate.failed ? ' Geçmiş ayların kâr oranı okunamadı; sayfayı yenileyip yeniden deneyin.' : ' Geçmiş aylarda kâr bilinmiyor: satılan adetlerin %95\'inden azının maliyeti girili.')
       : `\n${span}: ortalama ${formatPercent(rate.average)}`}`
   }
 }
