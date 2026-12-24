@@ -27,8 +27,6 @@ import { JobReadRecords } from './JobReadRecords'
 import { jobHasChanges } from './job-changes-applies'
 import { jobProgressPercent, keepsReadRecords, readProgressCounts, type JobReadSummary } from './job-read-summary'
 import { jobDirections, jobPresentation, jobSubtitle, jobTitle, jobTypeCode, jobTypesForDirection, type JobDirection, type JobTypeIconName } from './job-presentation'
-import { canOfferOneTimeInvoiceDelivery } from './one-time-invoice-delivery-visibility'
-import { oneTimeInvoiceDeliveryIdempotencyKey } from './one-time-invoice-delivery-idempotency'
 import { isJobIdSearch, isJobInTimeRange, jobLookupQueryString, jobLookupTerm, jobTimeRangeOptions, jobCountsQueryString, jobDetailPollInterval, jobListHeadPollInterval, jobListPollInterval, jobListPollMs, jobListServerPageSize, jobListSummary, jobPageQueryString, jobPlatformsFromSearch, jobPlatformOptions, withFreshFirstPage, type JobListTimeRange } from './job-list-query'
 import { jobCategoryMatcher, jobCategoryTabs, jobTypesForCategoryTab, type JobCategory } from './job-categories'
 import { jobPageSizes, jobsMainTab, readJobsViewState, withJobsMainTab, writeJobsViewState, type JobsMainTab, type JobStatusChip, type JobsViewState } from './jobs-url-state'
@@ -275,11 +273,8 @@ function JobFailureReasons({ job, reasons }: { job: JobSummary; reasons: JobFail
 type JobDetailQueryState = { isLoading: boolean; isError: boolean; data: JobDetail | undefined }
 type JobActionVariables = { id: string; verb: 'retry' | 'cancel'; running?: boolean }
 type JobActionState = { isPending: boolean; isError: boolean; variables?: JobActionVariables; mutate: (variables: JobActionVariables) => void }
-type OneTimeInvoiceDeliveryActionState = { isPending: boolean; isError: boolean; mutate: (variables: { id: string; confirmed: boolean; orderNumber: string }) => void }
 
-function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retryable, cancellable, action, ack, oneTimeInvoiceDelivery, onClose, onOpenJob, overDialog = false }: { overDialog?: boolean; selected: JobSummary | undefined; detail: JobDetailQueryState; selectedIsRunning: boolean; elevated: boolean; retryable: boolean | undefined; cancellable: boolean | undefined; action: JobActionState; ack: JobAckActions; oneTimeInvoiceDelivery: OneTimeInvoiceDeliveryActionState; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
-  const [oneTimeDeliveryOpen, setOneTimeDeliveryOpen] = useState(false)
-  const [oneTimeDeliveryConfirmed, setOneTimeDeliveryConfirmed] = useState(false)
+function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retryable, cancellable, action, ack, onClose, onOpenJob, overDialog = false }: { overDialog?: boolean; selected: JobSummary | undefined; detail: JobDetailQueryState; selectedIsRunning: boolean; elevated: boolean; retryable: boolean | undefined; cancellable: boolean | undefined; action: JobActionState; ack: JobAckActions; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
   // Durdur, İptal Et and Manuel Yeniden Dene change a job at once: each one asks first (scan 25 Nov 2026, D-5).
   const [confirm, confirmDialog] = useConfirmDialog()
   async function confirmAction(id: string, verb: 'retry' | 'cancel') {
@@ -305,8 +300,6 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
       const relatedLinks = jobRelatedLinks(detail.data)
       const waiting = isWaitingJob(job)
       const hasError = job.status !== 'SUCCEEDED' && !waiting && Boolean(job.lastErrorCode || job.lastErrorSummary)
-      const invoice = detail.data.invoice
-      const canSendOneTimeInvoice = canOfferOneTimeInvoiceDelivery({ elevated, jobType: job.jobType, jobStatus: job.status, lastErrorCode: job.lastErrorCode, attempts: detail.data.attempts, invoice })
       // A retry or cancel still on its way locks (and a failed one is reported on) the job it was for only.
       const actionOnThisJob = action.variables?.id === job.id
       const actionPending = action.isPending && actionOnThisJob
@@ -323,7 +316,6 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
         {!productDetail && <JobProgressSummary job={job} read={detail.data.read ?? null} />}
         {!productDetail && <JobReadRecords jobId={job.id} read={detail.data.read ?? null} recordsKept={keepsReadRecords(job.jobType)} />}
         <JobFailureReasons job={job} reasons={detail.data.failureReasons ?? null} />
-        {canSendOneTimeInvoice && invoice && <section className="jobs-reference-order-context jobs-reference-one-time-invoice"><div><span className="jobs-reference-section-kicker">Tek Seferlik Dış İşlem</span><h3>Faturayı Hepsiburada’ya İlet<TitleHint label="Faturayı Hepsiburada’ya İlet">Yalnız bu faturayı gönderir; fiyat, stok, sipariş veya iade yazma ayarlarını açmaz.</TitleHint></h3><p>Sipariş #{invoice.orderNumber}, Fatura {invoice.invoiceNumber}{formatPackageLabel(invoice.externalPackageId) && <>, Paket {formatPackageLabel(invoice.externalPackageId)}</>}</p>{!oneTimeDeliveryOpen ? <button type="button" disabled={oneTimeInvoiceDelivery.isPending} onClick={() => setOneTimeDeliveryOpen(true)}>Tek Seferlik Gönderimi Hazırla</button> : <form onSubmit={event => { event.preventDefault(); if (!oneTimeDeliveryConfirmed) return; oneTimeInvoiceDelivery.mutate({ id: job.id, confirmed: true, orderNumber: invoice.orderNumber }) }}><p>Hepsiburada canlı ortamındaki bu siparişe mevcut faturanın PDF bağlantısı iletilecek. Belirsiz bir yanıt olursa sistem otomatik tekrar göndermeyecek.</p><label className="check"><input type="checkbox" checked={oneTimeDeliveryConfirmed} onChange={event => setOneTimeDeliveryConfirmed(event.target.checked)} /> Yalnızca #{invoice.orderNumber} siparişine bu faturanın iletilmesini onaylıyorum.</label><div className="job-detail-actions"><button type="submit" disabled={oneTimeInvoiceDelivery.isPending || !oneTimeDeliveryConfirmed}>{oneTimeInvoiceDelivery.isPending ? 'Kuyruğa Alınıyor…' : 'Faturayı Bir Kez İlet'}</button><button type="button" className="secondary" disabled={oneTimeInvoiceDelivery.isPending} onClick={() => { setOneTimeDeliveryOpen(false); setOneTimeDeliveryConfirmed(false) }}>Vazgeç</button></div></form>}{oneTimeInvoiceDelivery.isError && <div role="alert" className="error">Tek seferlik fatura işlemi başlatılamadı. Hata ayrıntısı için işlemi yeniden yükleyin.</div>}</div></section>}
         {detail.data.scan && <JobScanSummary scan={detail.data.scan} />}
         {job.batchCount > 1 && !isProductLevelJob(job.jobType) ? <section className="jobs-reference-batch-context" aria-labelledby="job-batch-title"><div className="jobs-reference-batch-heading"><div><span className="jobs-reference-section-kicker">Toplu İşlem</span><h3 id="job-batch-title">{job.batchCount} İş, {detail.data.relatedOrders.length} Sipariş</h3></div><span className="jobs-reference-batch-note">Sonuçlar sipariş bazında</span></div><div className="jobs-reference-batch-list">{detail.data.relatedOrders.map(order => <article key={order.orderId}><div><strong>Sipariş #{order.orderNumber}</strong><small>{order.customerName ?? 'Müşteri bilgisi yok'}, {order.lineCount} ürün satırı</small></div><span>{order.cargoProvider ?? 'Kargo bilgisi yok'}</span><b>{statusLabel(order.status)}</b></article>)}{detail.data.relatedOrders.length === 0 && <p>Sipariş bağlantısı bulunamadı.</p>}</div></section> : detail.data.order && <section className="jobs-reference-order-context" aria-labelledby="job-order-context-title"><div><span className="jobs-reference-section-kicker">İlgili Sipariş</span><h3 id="job-order-context-title">Sipariş #{detail.data.order.orderNumber}</h3><p>{detail.data.order.customerName ?? 'Müşteri bilgisi yok'}, {detail.data.order.lineCount} ürün satırı</p></div><div className="jobs-reference-order-facts"><p><small>Dış Sipariş ID</small><strong>{detail.data.order.externalOrderId}</strong></p><p><small>Sipariş Durumu</small><strong>{statusLabel(detail.data.order.status)}</strong></p><p><small>Sipariş Tarihi</small><strong>{formatOptionalJobTime(detail.data.order.orderedAt)}</strong></p><p><small>Sipariş Tutarı</small><strong>{formatMoney(detail.data.order.netAmount, detail.data.order.currency)}</strong></p>{formatPackageLabel(detail.data.order.externalPackageId) && <p><small>Paket No</small><strong>{formatPackageLabel(detail.data.order.externalPackageId)}</strong></p>}{detail.data.order.cargoTrackingNumber && <p><small>Kargo Takip No</small><strong>{detail.data.order.cargoTrackingNumber}</strong></p>}</div></section>}
         <section className="jobs-reference-facts-section" aria-labelledby="job-facts-title"><div className="jobs-reference-section-heading"><div><span className="jobs-reference-section-kicker">Kayıt Ayrıntıları</span><h3 id="job-facts-title">Teknik Bilgiler</h3></div><span>İşlemin kimliği ve yürütme zamanları</span></div><div className="job-detail-facts"><p><small>Pazaryeri</small><strong><PlatformSquareMark code={platformCodeFromName(job.marketplace)} name={job.marketplace} size="sm" /> {job.marketplace}</strong></p><p><small>İşlem</small><strong>{jobTypeCode(job.jobType, job.marketplace)}</strong></p><p><small>Dış Kimlik</small><strong>{job.externalId ?? '—'}</strong></p><p><small>Deneme Sayısı</small><strong>{jobAttemptsText(job)}</strong></p>{(job.waitingChecks ?? 0) > 0 && <p><small>Durum Kontrolü</small><strong>{job.waitingChecks}</strong></p>}<p><small>Oluşturulma</small><strong>{formatOptionalJobTime(job.createdAt)}</strong></p><p><small>İlk Çalışma Başlangıcı</small><strong>{formatOptionalJobTime(job.startedAt)}</strong></p><p><small>Son Deneme Başlangıcı</small><strong>{formatOptionalJobTime(job.lastAttemptStartedAt ?? job.startedAt)}</strong></p>{job.status === 'LEASED' && <p><small>Son Worker Sinyali</small><strong>{formatOptionalJobTime(job.heartbeatAt)}</strong></p>}<p><small>Tamamlanma</small><strong>{formatOptionalJobTime(job.completedAt)}</strong></p><p><small>Son Deneme Süresi</small><strong>{jobAttemptDuration(job)}</strong></p><p><small>İlk Hata</small><strong>{formatOptionalJobTime(job.firstFailedAt)}</strong></p><p><small>Son Hata</small><strong>{formatOptionalJobTime(job.lastFailedAt)}</strong></p><p><small>{waiting ? 'Sonraki Kontrol' : 'Sonraki Deneme'}</small><strong>{formatOptionalJobTime(job.nextRetryAt)}</strong></p><p><small>Korelasyon No</small><strong>{job.correlationId}</strong></p></div></section>
@@ -513,19 +505,6 @@ export function JobsPage({ me }: { me: Me }) {
   // "Görüldü Olarak İşaretle" / "Geri Al" on failed jobs (a row, a model group's cards, the drawer's job) and "Tümü Görüldü".
   const { ackActions, markMatching, confirmBulkDialog } = useJobAcknowledgement({ userName: me.displayName ?? null, allowed: elevated, timeRange, platform, setFeedback,
     matchingQuery: jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform }), rows: () => rawJobs })
-  const oneTimeInvoiceDelivery = useMutation({
-    mutationFn: ({ id, confirmed, orderNumber }: { id: string; confirmed: boolean; orderNumber: string }) => hubApi<ApiAnswer<'postJobsByIdInvoiceDeliveryOnce'>>(`/jobs/${id}/invoice-delivery-once`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': oneTimeInvoiceDeliveryIdempotencyKey(id) },
-      body: JSON.stringify({ confirmed, orderNumber })
-    }),
-    onSuccess: async data => {
-      setSelectedId(data.job.id)
-      setFeedback({ message: 'Seçilen sipariş için tek seferlik fatura iletimi kuyruğa alındı. Genel dış yazma kapıları kapalı kaldı.', tone: 'info' })
-      await Promise.all([client.invalidateQueries({ queryKey: queryKeys.jobs() }), client.invalidateQueries({ queryKey: queryKeys.job(data.job.id) })])
-    },
-    onError: error => setFeedback({ message: error instanceof Error ? error.message : 'Tek seferlik fatura işlemi başlatılamadı.', tone: 'danger' })
-  })
   // A term that can be one identifier is also looked up by the server, so a job is found by its id, correlation id or
   // marketplace id even when it is older than the loaded pages or the selected range (notification links: ?ara=<job id>).
   const lookupTerm = listHidden ? null : jobLookupTerm(search)
@@ -687,7 +666,7 @@ export function JobsPage({ me }: { me: Me }) {
       </>}
       </>}
     </div>
-     {selectedId && <JobDetailDrawer key={selectedId} selected={selected} detail={detail} selectedIsRunning={Boolean(selectedIsRunning)} elevated={elevated} retryable={retryable} cancellable={cancellable} action={action} ack={ackActions} oneTimeInvoiceDelivery={oneTimeInvoiceDelivery} overDialog={jobOverDialog} onClose={() => { setSelectedId(null); setJobOverDialog(false) }} onOpenJob={setSelectedId} />}
+     {selectedId && <JobDetailDrawer key={selectedId} selected={selected} detail={detail} selectedIsRunning={Boolean(selectedIsRunning)} elevated={elevated} retryable={retryable} cancellable={cancellable} action={action} ack={ackActions} overDialog={jobOverDialog} onClose={() => { setSelectedId(null); setJobOverDialog(false) }} onOpenJob={setSelectedId} />}
      {confirmBulkDialog}
      {feedback && <NoticeToast key={`${feedback.tone}:${feedback.message}`} kind={feedback.tone === 'danger' ? 'error' : feedback.tone} title={feedback.context?.title} message={feedback.message} action={feedback.action} onClose={() => setFeedback(null)} durationMs={5500} />}
   </section>
