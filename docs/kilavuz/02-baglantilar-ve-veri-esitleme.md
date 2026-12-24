@@ -566,7 +566,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
-  hattından gönderir, ayrı kanıt okuması yapmaz. Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
+  hattından gönderir, ayrı kanıt okuması yapmaz. Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
+  yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
+  `reopenedSchedule`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
   kompakt kayıtta tutar (defter, `catalog.marketplace_comparison_same_pages`); ikinci ilan, Pazaryerinde Yok, sayımlar, farkların
