@@ -884,12 +884,6 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 .app-shell.stitch-shell main .category-attribute-field-head strong { white-space: normal; }
 
 .variant-header-action-shell > .variant-header-action-menu { display: none !important; }
-.variant-header-action-menu-portal .variant-header-action-menu-title {
-  margin: 2px 4px 4px;
-  color: var(--rv-color-ink);
-  font-size: var(--rv-font-size-sm);
-  font-weight: 800;
-}
 .variant-header-action-menu-portal button strong { font-size: var(--rv-font-size-sm); }
 .publish-platform-fact-publication dd { display: flex; min-width: 0; align-items: center; gap: 5px; }
 .publish-platform-fact-publication .publish-platform-status { max-width: 100%; min-height: 30px; box-sizing: border-box; padding-inline: 8px; font-size: 11px; white-space: normal; line-height: 1.25; padding-block: 4px; text-align: left; }
@@ -1184,11 +1178,6 @@ html body .app-shell .publication-job-modal > footer > :is(a, button) { box-sizi
 .app-shell.stitch-shell main .platform-update-preview-note.is-error { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .platform-update-preview-note:is(.is-unsaved, .is-left-out) { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .platform-update-preview-note > svg { flex: none; }
-
-/* The bulk publish footer's "Tümünü Seç": a quiet outline button beside the purple Yayınla. */
-.app-shell.stitch-shell main .publish-selection-footer > button.publish-select-all { box-sizing: border-box; height: 36px; min-height: 0; padding: 0 14px; color: var(--rv-color-ink); background: var(--rv-color-surface);
-  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; font-weight: 600; }
-.app-shell.stitch-shell main .publish-selection-footer > button.publish-select-all:hover:not(:disabled) { background: var(--rv-color-surface-raised); }
 
 /* The bulk publish window's status pill wraps onto a second line instead of being cut off. */
 .app-shell.stitch-shell main .publish-platform-fact-publication dd > .publish-platform-status { flex: 0 1 auto; min-width: 0; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; text-align: left; }

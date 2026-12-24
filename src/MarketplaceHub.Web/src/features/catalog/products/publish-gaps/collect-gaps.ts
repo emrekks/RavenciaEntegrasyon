@@ -284,15 +284,3 @@ export function productGapsHolding(gaps: PublishGaps, connectionId: string): Pic
   const holds = (gap: { connectionIds: string[] }) => gap.connectionIds.includes(connectionId)
   return { products: gaps.products.filter(holds), images: gaps.images.filter(holds) }
 }
-
-// "x / y kayıt yayına hazır": of the records some store still waits for, those no store misses anything on. A store whose
-// own connection is in the way is left out: no record can be made ready for it.
-export function readyRecords(readiness: Readiness, gaps: Pick<PublishGaps, 'connections'>, stores: readonly Store[]) {
-  const closed = new Set(gaps.connections.filter(gap => !gap.models).map(gap => gap.connectionId))
-  const states = new Map<string, boolean>()
-  for (const store of stores) {
-    if (closed.has(store.id)) continue
-    for (const entry of readiness.get(store.id)?.entries ?? []) if (!entry.skipped) states.set(entry.productId, (states.get(entry.productId) ?? true) && entry.issues.length === 0)
-  }
-  return { ready: [...states.values()].filter(Boolean).length, records: states.size }
-}

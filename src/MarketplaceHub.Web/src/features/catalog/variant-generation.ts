@@ -49,11 +49,6 @@ export function buildSequentialVariantCodes(modelCode: string, variantCount: num
   return Array.from({ length: count }, (_, index) => buildSequentialVariantCode(modelCode, index + 1))
 }
 
-export function applyGeneratedVariantCodes<T extends { barcode: string; sku: string }>(rows: T[], target: VariantCodeTarget, codes: string[]) {
-  if (rows.length !== codes.length) return rows
-  return rows.map((row, index) => ({ ...row, [target]: codes[index] }))
-}
-
 export type VariantCodePlan = { codesByKey: Record<string, string>; skipped: number; highest: number }
 
 // Model-code codes for every row ('all') or the rows whose column is empty ('missing'), keyed by row. Each row first
