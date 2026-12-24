@@ -260,7 +260,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     // An overdue sale invoice that was issued later is no longer seen by the scan, so its record closes with the stale pass; one
     // still not issued is seen again and stays open.
     [PostgreSqlFact]
-    public async Task DueScan_NoLongerSeesAnIssuedInvoice_SoItsOverdueRecordClosesAsStale()
+    public async Task DueScan_ClosesTheOverdueRecordOfAnIssuedInvoice_AndOpensAClosedOneThatIsStillDue()
     {
         var world = NewWorld("due-close");
         var now = ScanNow();
@@ -279,21 +279,17 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using (var db = fixture.CreateContext())
                 await db.Invoices.Where(x => x.Id == issued.Id).ExecuteUpdateAsync(x => x.SetProperty(invoice => invoice.Status, InvoiceStatus.Completed)
                     .SetProperty(invoice => invoice.ExternalReference, $"remote-{issued.Id:N}"));
-            var later = now.AddDays(31);
+            await using (var db = fixture.CreateContext())
+                await db.OperationalIssues.Where(x => x.TenantId == world.Tenant.Id && x.DedupeKey == $"invoice-due:{waiting.Id:N}").ExecuteUpdateAsync(x => x
+                    .SetProperty(issue => issue.Status, IssueStatus.Resolved).SetProperty(issue => issue.ResolutionKind, OperationalIssueKinds.ResolvedAuto));
+            var later = now.AddMinutes(30);
             await DueScanAsync(world, later, WritesOff);
             Task<OperationalIssue> RecordAsync(Invoice invoice) => ReadAsync(read => read.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id && x.DedupeKey == $"invoice-due:{invoice.Id:N}"));
             Assert.Equal((now, 1), ((await RecordAsync(issued)).LastSeenAt, (await RecordAsync(issued)).OccurrenceCount));
-            Assert.Equal((later, 2), ((await RecordAsync(waiting)).LastSeenAt, (await RecordAsync(waiting)).OccurrenceCount));
-
-            // The stale pass runs over every tenant: a transaction taken back keeps the other tests' records as they are.
-            await using var pass = fixture.CreateContext();
-            await using var transaction = await pass.Database.BeginTransactionAsync();
-            await new OperationalIssueRetentionService(pass, new WatchClock(later)).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
-            var closed = await pass.OperationalIssues.AsNoTracking().Where(x => x.TenantId == world.Tenant.Id).ToDictionaryAsync(x => x.DedupeKey);
-            Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale, (DateTimeOffset?)later),
-                (closed[$"invoice-due:{issued.Id:N}"].Status, closed[$"invoice-due:{issued.Id:N}"].ResolutionKind, closed[$"invoice-due:{issued.Id:N}"].ResolvedAt));
-            Assert.Equal(IssueStatus.Open, closed[$"invoice-due:{waiting.Id:N}"].Status);
-            await transaction.RollbackAsync();
+            var closed = await RecordAsync(issued);
+            Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto, (DateTimeOffset?)later), (closed.Status, closed.ResolutionKind, closed.ResolvedAt));
+            var reopened = await RecordAsync(waiting);
+            Assert.Equal((IssueStatus.Open, later, 2, (DateTimeOffset?)later), (reopened.Status, reopened.LastSeenAt, reopened.OccurrenceCount, reopened.ReopenedAt));
         }, db => db.Invoices.AddRange(issued, waiting));
     }
 

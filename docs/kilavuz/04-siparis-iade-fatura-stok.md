@@ -315,7 +315,8 @@ _Son doğrulama: 9 Aralık 2026._
   (`InvoicingEndpoints.cs` › `/marketplace-link-revocations/`) ve İşlem Takibi'ndeki **Faturayı Bir Kez İlet**
   (`JobEndpoints.cs` › `/invoice-delivery-once`). Fatura detayı ise canlı sağlayıcıda gönderme, iletme ve iptal düğmelerini
   "Bu dış mali işlemi açıkça onaylıyorum." kutusu işaretlenene kadar kapalı tutar (`invoicing/pages.tsx` › `InvoiceDetailPage`).
-- Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
+- Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar (fatura kesilince
+  ya da iptal olunca sonraki taramada kapatır, süresi hâlâ geçikse yeniden açar),
   düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
   (`InvoiceDueScan.cs` › `ScanDue`).
 - **Kendiliğinden olanlar** (yeni mali belge üretmez):
