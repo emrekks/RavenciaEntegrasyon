@@ -257,7 +257,7 @@ export type StockResendJobResult = {
 /**
  * One marketplace's job as the window shows it once Gönder was pressed: its state and how many lines the marketplace
  * applied (a value it already held counts as applied), refused, or left unknown (no answer for the line). A line the
- * marketplace took while its stock or price changed again in the panel is applied too; the newer value goes by itself and the label says so.
+ * marketplace took while its stock or price changed again in the panel is applied too; the newer value goes by itself only where the automatic price and stock writes are on, and the label says so.
  */
 export function stockResendJobResult(status: string, errorCode: string | null | undefined, errorSummary: string | null | undefined, counts: StockResendJobCounts | null | undefined): StockResendJobResult {
   const applied = (counts?.applied ?? 0) + (counts?.unchanged ?? 0) + (counts?.superseded ?? 0)
@@ -266,7 +266,7 @@ export function stockResendJobResult(status: string, errorCode: string | null | 
   const base = { applied, rejected, unknown }
   const normalized = status.trim().toUpperCase()
   const why = errorSummary?.trim().replace(/\.$/u, '')
-  const newer = counts?.superseded ? `; ${count(counts.superseded)} satırda stok ya da fiyat yeniden değişti, yeni değer ayrıca gönderilir` : ''
+  const newer = counts?.superseded ? `; ${count(counts.superseded)} satırda stok ya da fiyat yeniden değişti; yeni değer, otomatik gönderim açıksa kendiliğinden gider` : ''
   if (normalized === 'SUCCEEDED') return { ...base, state: rejected || unknown ? 'partial' : 'done', label: `${rejected || unknown ? 'Kısmen uygulandı' : 'Uygulandı'}${newer}`, settled: true }
   if (normalized === 'MANUAL_REVIEW') return { ...base, state: 'review', label: why ? `İnceleme bekliyor — ${why}` : 'İnceleme bekliyor', settled: true }
   if (normalized === 'BLOCKED' || normalized === 'DEAD') return { ...base, state: 'failed', label: why ? `Gönderilemedi — ${why}` : 'Gönderilemedi', settled: true }
