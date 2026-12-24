@@ -312,7 +312,7 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 - **Excel İndir**: seçimleri Trendyol'un kendi tarife dosyasına yazar ("YENİ TSF (FİYAT GÜNCELLE)" ve "Tarife Seçimi");
   dosyayı Trendyol'a **satıcı kendisi** yükler. İki dönemli dosyada aynı fiyat "7 Günlük Fiyat" olarak yazılır.
 - Kâr = fiyat − komisyon − maliyet (güncel) − mağazanın kargo tarifesi − 13,19 TL hizmet bedeli − %1 stopaj − Net KDV.
-  Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
+  Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**; KDV ürün modelininkidir. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
   Panelin ipucu bunu aynen söyler (`PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
 - Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir (sahip kararı, 13 Kas 2026; ipucu da böyle yazar,
   `CommissionTariffsPanel.tsx`).

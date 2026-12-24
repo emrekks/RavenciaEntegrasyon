@@ -36,6 +36,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
 
     private async Task MigrateAsync(string? target)
     {
+        if (target is not null) await MigrationWayBack.FillUnknownOfferVatAsync(fixture);
         await using var db = fixture.CreateContext();
         await db.GetService<IMigrator>().MigrateAsync(target);
     }

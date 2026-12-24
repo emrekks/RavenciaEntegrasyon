@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // answers null to let the delivery go on, or the value the method returns; the second half of the steps is InvoiceDeliverySend.
 // A run that stops throws a JobProcessingException with its result, which the processor's ProcessAsync returns.
 internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarketplacePort marketplace, TimeProvider timeProvider, IConfiguration configuration,
-    IDataProtectionProvider dataProtection, InvoiceDeliveryConfirmation confirmation, InvoiceDeliverySend send, OneTimeInvoiceDeliveryAuthority oneTimeAuthority)
+    IDataProtectionProvider dataProtection, InvoiceDeliveryConfirmation confirmation, InvoiceDeliverySend send)
 {
     // Why the run's method answered false, and the note a run ended with, as in InvoicingJobProcessor; reset at the start of every RunAsync.
     private JobExecutionResult? rejection;
@@ -46,7 +46,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     {
         if (ReadExchangeResendClaimId(payloadJson) is { } exchangeClaimId)
             return await ResendForExchange(tenantId, jobConnectionId, exchangeClaimId, payloadJson, correlationId, cancellationToken);
-        if (!OneTimeInvoiceDeliveryAuthority.TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization))
+        if (!ReadableRequest(payloadJson))
             return Rejected("INVOICE_DELIVERY_PAYLOAD_INVALID", "Fatura bağlantısı gönderim isteği okunamadı; pazaryerine gönderilmedi.");
         var invoice = await InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
         if (invoice is null) return Rejected("INVOICE_DELIVERY_INVOICE_NOT_FOUND", "Gönderilecek fatura bulunamadı; pazaryerine gönderilmedi.");
@@ -56,7 +56,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             : requestedPackageId is { } selectedPackageId
                 ? new[] { selectedPackageId }
                 : await InvoiceDeliveryRecoveryRules.DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
-        if (packageIds.Length == 0 || oneTimeAuthorization is not null && packageIds.Length != 1)
+        if (packageIds.Length == 0)
             return Rejected("INVOICE_DELIVERY_NO_PACKAGE", "Faturanın gönderileceği paket bulunamadı; pazaryerine gönderilmedi.");
 
         foreach (var packageId in packageIds)
@@ -66,6 +66,21 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             if (!succeeded || finished is not null) return succeeded;
         }
         return true;
+    }
+
+    // The one-time delivery (a request naming one fixed order, which bypassed the write switches) is gone (L16-8): a job left from
+    // it is refused like a request that is no JSON, never sent as an ordinary delivery.
+    private static bool ReadableRequest(string payloadJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            return !document.RootElement.TryGetProperty("oneTimeInvoiceDelivery", out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     // The order's own status says it was cancelled as a whole (a partly cancelled order is not, and still delivers).
@@ -228,20 +243,18 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         var jobConnectionId = run.JobConnectionId;
         var targetPackageId = run.TargetPackageId;
         var payloadJson = run.PayloadJson;
-        if (!OneTimeInvoiceDeliveryAuthority.TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization)) return StageOutcome.Stop(false);
         var invoice = await InvoiceJobLookups.FindInvoice(db, tenantId, payloadJson, cancellationToken);
         if (invoice is null) return StageOutcome.Stop(false);
         if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(invoice.Status))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
                 "Fatura iptal sürecinde, iptal edilmiş, reddedilmiş veya düzeltme bekliyor; pazaryerine fatura linki gönderilmedi."));
         // ManualReview belongs to the owner: no delivery job (automatic, recovery or retry) takes the invoice out of it.
-        // The owner's own "Tekrar Gönder" moves it to MarketplacePending before its job runs (EnqueueDeliveryAsync); the
-        // one-time delivery the owner authorized for a fixed order keeps its own checks.
+        // The owner's own "Tekrar Gönder" moves it to MarketplacePending before its job runs (EnqueueDeliveryAsync).
         // A job queued before the order was cancelled (EnqueueDeliveryAsync refuses one after it) sends nothing either.
         if (await OrderFullyCancelledAsync(tenantId, invoice.OrderId, cancellationToken))
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.OrderCancelledCode,
                 "Sipariş iptal edildi; fatura linki pazaryerine gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."));
-        if (invoice.Status == InvoiceStatus.ManualReview && oneTimeAuthorization is null)
+        if (invoice.Status == InvoiceStatus.ManualReview)
             throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.ManualReviewOwnerOnlyCode,
                 "Fatura incelemede; pazaryerine iletim yalnız sizin işleminizle (Tekrar Gönder) başlar. Otomatik iş faturanın durumunu değiştirmedi."));
         using var deliveryJobPayload = JsonDocument.Parse(payloadJson);
@@ -261,7 +274,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         if (package is null || package.ConnectionId != jobConnectionId) return StageOutcome.Stop(false);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var permanentDocument = await confirmation.LoadPermanentInvoiceDocumentAsync(tenantId, invoice.Id, cancellationToken);
-        run.OneTimeAuthorization = oneTimeAuthorization;
         run.Invoice = invoice;
         run.ManualDeliveryRetry = manualDeliveryRetry;
         run.OwnerRetryAfterIdentityChange = ownerRetryAfterIdentityChange;
@@ -272,13 +284,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         return StageOutcome.Continue();
     }
 
-    // The delivery state of the package, the link it carried, a link in removal, the one-time delivery's own check, and an uncertain delivery on a marketplace that resends.
+    // The delivery state of the package, the link it carried, a link in removal, and an uncertain delivery on a marketplace that resends.
     private async Task<StageOutcome<bool>> SettleDeliveryState(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
-        var jobConnectionId = run.JobConnectionId;
         var correlationId = run.CorrelationId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var package = run.Package;
         var order = run.Order;
@@ -299,12 +309,9 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 ? "Siparişin tüm ürünleri iade ya da iptal edildi; pazaryerinden kalkan fatura linki yeniden gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli."
                 : "Siparişin durumu incelemede ya da bir iadesinin durumu okunamıyor; pazaryerinden kalkan fatura linki, durum netleşene kadar gönderilmedi. "
                     + "Siparişin ve iadenin durumunu pazaryeri panelinden kontrol edin; durum netleşince link kendiliğinden gider."));
-        if (oneTimeAuthorization is not null
-            && !await oneTimeAuthority.IsValidOneTimeInvoiceDeliveryAsync(tenantId, jobConnectionId, invoice, package, order?.OrderNumber, oneTimeAuthorization, state, cancellationToken))
-            return StageOutcome.Stop(false);
         // Report item 11: an uncertain delivery on n11, Pazarama or PTT AVM goes to the automatic retry schedule. It is
         // settled here, before the document-bound link is chosen below, so a resend carries the same link.
-        if (oneTimeAuthorization is null && state?.Status is "UNKNOWN" or "STARTED" && InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode)
+        if (state?.Status is "UNKNOWN" or "STARTED" && InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode)
             && await SettleUncertainDeliveryAsync(tenantId, invoice, package, state, platformCode!, order?.OrderNumber, order?.OrderedAt, order?.LastRemoteModifiedAt, order?.StoreFrontCode, correlationId, cancellationToken))
             return StageOutcome.Stop(true);
         run.State = state;
@@ -316,9 +323,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     private async Task<StageOutcome<bool>> ChooseDeliveryLink(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
-        var order = run.Order;
         var platformCode = run.PlatformCode;
         var state = run.State;
         var permanentUrl = run.PermanentUrl;
@@ -335,7 +340,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             : null;
         var panelLink = choosesLink
             && (existingPanelLink is not null
-                || oneTimeAuthorization is not null && OneTimeInvoiceDeliveryPolicy.IsAuthorizedStageDocument(order?.OrderNumber, invoice.Id)
                 || !MarketplaceInvoiceLinkPolicy.UsesProviderLink(platformCode, configuration[MarketplaceInvoiceLinkPolicy.SettingKey]));
         var providerLinkChosen = choosesLink && !panelLink;
         if (providerLinkChosen)
@@ -383,14 +387,11 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     {
         var tenantId = run.TenantId;
         var correlationId = run.CorrelationId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var package = run.Package;
         var platformCode = run.PlatformCode;
         var state = run.State;
         if (state?.Status == "CONFIRMED") return StageOutcome.Stop(true);
-        if (oneTimeAuthorization is not null && state?.Status == "STARTED")
-            throw new JobProcessingException(JobExecutionResult.ManualReview("ONE_TIME_INVOICE_DELIVERY_ALREADY_STARTED", "Tek seferlik fatura isteği daha önce başlatıldı; dış sonuç doğrulanmadan tekrar gönderilmedi."));
         if (invoice.Status == InvoiceStatus.Completed && state is null)
             throw new JobProcessingException(JobExecutionResult.ManualReview("INVOICE_DELIVERY_EVIDENCE_MISSING",
                 "Mali faturanın tamamlanma kaydı var ancak aynı faturanın pazaryerine iletildiğine dair teslim kanıtı bulunamadı; yeniden gönderim yapılmadı."));
@@ -427,12 +428,9 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             }
             return StageOutcome.Stop(await confirmation.ConfirmDelivery(tenantId, invoice, package, state, correlationId, cancellationToken));
         }
-        if (state?.Status == "FAILED" && oneTimeAuthorization is null)
+        if (state?.Status == "FAILED")
             throw new JobProcessingException(JobExecutionResult.Blocked("DELIVERY_ALREADY_FAILED", "Önceki fatura bağlantısı teslimi kalıcı olarak reddedildi; yeni dış işlem başlatılmadı."));
-        if (state?.Status == "FAILED" && oneTimeAuthorization is not null
-            && !OneTimeInvoiceDeliveryPolicy.IsSafePriorFailure(state.Status, state.ErrorCode, state.ExternalReference))
-            throw new JobProcessingException(JobExecutionResult.Blocked("ONE_TIME_INVOICE_PRIOR_ATTEMPT_UNSAFE", "Önceki teslim sonucu tek seferlik yeniden gönderim için güvenli değil."));
-        if (state?.Status == "STARTED" && oneTimeAuthorization is null)
+        if (state?.Status == "STARTED")
         {
             // A crash after persisting STARTED may have happened either before
             // or after the remote request. Treat it as uncertain and reconcile
@@ -560,7 +558,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
     private async Task<StageOutcome<bool>> DecideUncertainDelivery(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var manualDeliveryRetry = run.ManualDeliveryRetry;
         var package = run.Package;
@@ -579,7 +576,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 await confirmation.SetInvoiceDeliveryOutcome(tenantId, invoice, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return StageOutcome.Stop(true);
-            case InvoiceDeliveryRecoveryAction.RetryDelivery when oneTimeAuthorization is null:
+            case InvoiceDeliveryRecoveryAction.RetryDelivery:
                 if (!manualDeliveryRetry && InvoiceDeliveryRecoveryPolicy.ShouldStopAfterRemoteFailures(
                     platformCode,
                     await db.MarketplaceDeliveries.AsNoTracking().CountAsync(
@@ -605,8 +602,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(cancellationToken);
                 break;
-            case InvoiceDeliveryRecoveryAction.RetryDelivery:
-                throw new JobProcessingException(JobExecutionResult.ManualReview("ONE_TIME_INVOICE_DELIVERY_ALREADY_ATTEMPTED", "Tek seferlik gönderim belirsiz sonuçlandı; uzlaştırma yeni dış gönderim izni olmadan ikinci kez çalıştırılmadı."));
             case InvoiceDeliveryRecoveryAction.StopRejected:
                 AppendDeliveryHistory(state, "FAILED", state.ExternalReference, "REMOTE_INVOICE_REJECTED", timeProvider.GetUtcNow());
                 InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED");

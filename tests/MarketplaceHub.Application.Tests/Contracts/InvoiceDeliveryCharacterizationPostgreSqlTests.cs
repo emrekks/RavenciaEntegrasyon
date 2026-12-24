@@ -27,7 +27,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
         "provider-link-refusals", "panel-link-setting", "trendyol-rejected", "trendyol-rate-limit-retry", "trendyol-unknown-recovery", "trendyol-unknown-decisions",
         "hepsiburada-unknown-readback", "hepsiburada-precheck-refusals", "trendyol-precheck-findings", "trendyol-confirmation-outcomes", "trendyol-already-delivered",
         "trendyol-stops", "trendyol-partial-return-delivers", "trendyol-multi-package", "trendyol-writes-closed", "trendyol-cancel-race", "trendyol-version-conflict",
-        "trendyol-send-exceptions", "trendyol-identity-change", "trendyol-environment-mismatch", "hepsiburada-one-time", "trendyol-rejections", "n11-uncertain-resend",
+        "trendyol-send-exceptions", "trendyol-identity-change", "trendyol-environment-mismatch", "trendyol-rejections", "n11-uncertain-resend",
         "pttavm-uncertain-read", "shopify-unknown-recovery"
     ];
 
@@ -71,7 +71,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
         "trendyol-send-exceptions" => TrendyolSendExceptions(),
         "trendyol-identity-change" => TrendyolIdentityChange(),
         "trendyol-environment-mismatch" => TrendyolEnvironmentMismatch(),
-        "hepsiburada-one-time" => HepsiburadaOneTime(),
         "trendyol-rejections" => TrendyolRejections(),
         "n11-uncertain-resend" => N11UncertainResend(),
         "pttavm-uncertain-read" => PttAvmUncertainRead(),
@@ -455,42 +454,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
     {
         var w = await World.CreateAsync(fixture, "TRENDYOL", [new Spec("n1")], providerEnvironment: "STAGE");
         await w.StepAsync("stage-provider-production-marketplace", w.Payload("n1"), Ports([Fresh]));
-        return w;
-    }
-
-    // The one-time Hepsiburada delivery the owner authorized for one fixed invoice (a stage document), and the same request for an order that is not the target.
-    private async Task<World> HepsiburadaOneTime()
-    {
-        var invoiceId = Guid.Parse("01a125c4-a478-74a8-8865-943228b09515");
-        var w = await World.CreateAsync(fixture, "HEPSIBURADA", [
-            new Spec("ot1") { OrderNumber = "4030000001", InvoiceId = invoiceId, InvoiceStatus = InvoiceStatus.MarketplaceFailed, InvoiceLastErrorCode = InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure }, new Spec("ot2")], providerEnvironment: "STAGE");
-        var sourceJobId = w.Run.NewId();
-        w.Run.Known[sourceJobId] = "source-job";
-        await w.EditAsync(db =>
-        {
-            db.IntegrationJobs.Add(new IntegrationJob
-            {
-                Id = sourceJobId,
-                TenantId = w.TenantId,
-                ConnectionId = w.ConnectionId,
-                JobType = InvoicingJobTypes.MarketplaceDelivery,
-                PayloadJson = w.Payload("ot1"),
-                PayloadVersion = 1,
-                PayloadHash = "h",
-                JobDedupKey = "golden-one-time-source",
-                EffectIdempotencyKey = "golden-one-time-source",
-                Status = JobStatus.ManualReview,
-                AvailableAt = Start,
-                CorrelationId = "golden",
-                CreatedAt = Start,
-                Version = 1,
-                LastErrorCode = InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure
-            }.Stamped());
-            return Task.CompletedTask;
-        });
-        string OneTime(string order) => $"\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"{order}\",\"sourceJobId\":\"{sourceJobId}\"}}";
-        await w.StepAsync("authorized-stage-document", w.Payload("ot1", extra: OneTime("4030000001")), SendOnce());
-        await w.StepAsync("order-is-not-a-target", w.Payload("ot2", extra: OneTime("4030000002")), Ports());
         return w;
     }
 

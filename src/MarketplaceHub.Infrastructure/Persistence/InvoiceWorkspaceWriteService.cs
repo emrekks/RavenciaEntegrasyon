@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The invoice workspace's hand-set statuses and its hidden packages (ARC-004): Shopify's invoice status, the workspace's
-// manual status for Shopify, n11, PTT AVM and Pazarama packages, and the list of hidden packages. It runs on the request's
+// The invoice workspace's hand-set statuses (ARC-004): Shopify's invoice status, and the workspace's
+// manual status for Shopify, n11, PTT AVM and Pazarama packages. It runs on the request's
 // own context (the idempotency record of the same request is saved with the rows) and keeps what the endpoints did, in the
 // same order: the checks and their queries first, the rows after them, one save at the end. Every query and write is
 // filtered by the tenant id it is given. The endpoints keep the authorization, the idempotency key and the request's own
@@ -109,42 +109,5 @@ public sealed class InvoiceWorkspaceWriteService(AppDbContext db, TimeProvider t
             : 0;
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<ManualStatusChange>.Ok(new(packages.Count, reopenedCount));
-    }
-
-    // The ids are one to 200 distinct package ids, checked by the endpoint. Returns how many packages are hidden afterwards.
-    public async Task<ServiceResult<int>> SetHiddenAsync(Guid tenantId, Guid userId, Guid[] packageIds, bool hidden, string correlationId, CancellationToken cancellationToken)
-    {
-        var ownedIds = await db.ShipmentPackages.AsNoTracking().Where(package => package.TenantId == tenantId && packageIds.Contains(package.Id)).Select(package => package.Id).ToListAsync(cancellationToken);
-        if (ownedIds.Count != packageIds.Length) return ServiceResult<int>.Fail("RESOURCE_NOT_FOUND", "Seçilen fatura siparişlerinin bir kısmı bulunamadı.", 404);
-
-        var setting = await db.TenantSettings.SingleOrDefaultAsync(item => item.TenantId == tenantId && item.Key == "invoice-workspace-hidden-packages", cancellationToken);
-        var hiddenIds = setting is null ? new HashSet<Guid>() : JsonSerializer.Deserialize<HashSet<Guid>>(setting.ValueJson) ?? [];
-        // Ids of packages deleted since they were hidden (a reset or a resync) are dropped while the setting is written.
-        var storedIds = hiddenIds.ToArray();
-        var existingIds = await db.ShipmentPackages.AsNoTracking().Where(package => package.TenantId == tenantId && storedIds.Contains(package.Id)).Select(package => package.Id).ToListAsync(cancellationToken);
-        hiddenIds.IntersectWith(existingIds);
-        foreach (var packageId in packageIds)
-        {
-            if (hidden) hiddenIds.Add(packageId);
-            else hiddenIds.Remove(packageId);
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = userId,
-                Action = hidden
-                ? "INVOICE_WORKSPACE_PACKAGE_HIDDEN" : "INVOICE_WORKSPACE_PACKAGE_UNHIDDEN",
-                TargetType = "ShipmentPackage",
-                TargetId = packageId.ToString("D"),
-                Reason = hidden ? "HIDDEN" : "VISIBLE",
-                CorrelationId = correlationId,
-                CreatedAt = timeProvider.GetUtcNow()
-            });
-        }
-        var now = timeProvider.GetUtcNow();
-        var json = JsonSerializer.Serialize(hiddenIds);
-        if (setting is null) db.TenantSettings.Add(new TenantSetting { TenantId = tenantId, Key = "invoice-workspace-hidden-packages", ValueJson = json, UpdatedAt = now, Version = 1 });
-        else { setting.ValueJson = json; setting.UpdatedAt = now; setting.BumpVersion(); }
-        await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<int>.Ok(hiddenIds.Count);
     }
 }

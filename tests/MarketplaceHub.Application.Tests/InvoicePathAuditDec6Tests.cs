@@ -31,6 +31,11 @@ public sealed class InvoicePathAuditDec6Tests
     public void OnlyTheProvidersOwnInsufficientCreditTypeIsKept(string type, string? expected) =>
         Assert.Equal(expected, TrendyolEFaturamProblemDetails.Normalize(type));
 
+    // U-7: a 404 to the creation itself is no answer about the invoice.
+    [Fact]
+    public void A404ToTheCreationLeavesTheResultUnknown() =>
+        Assert.True(InvoiceSubmissionOutcomePolicy.IsOutcomeUnknown(new(AdapterErrorClass.NotFound, "EFATURAM_RESOURCE_NOT_FOUND", "x", 404, null, null)));
+
     public static TheoryData<string, string?, AdapterErrorClass, string, bool> CreationConflicts => new()
     {
         // The one documented "not created" answer: a definite refusal, the owner sends it again after loading credit.

@@ -17,43 +17,22 @@
 -        "orders.Get key=hepsiburada-order-get:HB-NOT-IN-PANEL \"HB-NOT-IN-PANEL\""
 =13  Tables[OperationalIssue].Rows[0].Code
 ~          "Code": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
-~          "ConnectionId": "connection",
-~          "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
-~          "FirstSeenAt": "T+00:00:15",
-=1  Tables[OperationalIssue].Rows[0].Kind
-~          "Kind": "INVOICE_READ_FAILING",
-=1  Tables[OperationalIssue].Rows[0].LastSeenAt
-~          "LastSeenAt": "T+00:01:32",
-=1  Tables[OperationalIssue].Rows[0].OccurrenceCount
-~          "OccurrenceCount": 2,
-=5  Tables[OperationalIssue].Rows[0].Subject
-~          "Subject": "ORDER_INVOICE_RECONCILIATION",
-~          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#1>",
-=8  Tables[OperationalIssue].Rows[1].Code
-~          "Code": "REMOTE_5XX",
-=1  Tables[OperationalIssue].Rows[1].DedupeKey
-~          "DedupeKey": "order-invoice-reconciliation:connection:4000000002",
-~          "FirstSeenAt": "T+00:00:08",
-=3  Tables[OperationalIssue].Rows[1].LastSeenAt
-~          "LastSeenAt": "T+00:01:25",
-=8  Tables[OperationalIssue].Rows[1].Summary
-~          "Summary": "<message:REMOTE_5XX#1>",
-=8  Tables[OperationalIssue].Rows[2].Code
-~          "Code": "REMOTE_5XX",
-=1  Tables[OperationalIssue].Rows[2].DedupeKey
-~          "DedupeKey": "order-invoice-reconciliation:connection:invoice-status-contract",
-~          "FirstSeenAt": "T+00:00:14",
-=3  Tables[OperationalIssue].Rows[2].LastSeenAt
-~          "LastSeenAt": "T+00:01:31",
-=1  Tables[OperationalIssue].Rows[2].OccurrenceCount
-~          "OccurrenceCount": 2,
-+          "OpenCount": 2,
-+          "ReopenedAt": "T+00:01:31",
++          "ConnectionId": "connection",
++          "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
++          "FirstSeenAt": "T+00:00:14",
++          "Id": "id1",
++          "Kind": "INVOICE_READ_FAILING",
++          "LastJobId": null,
++          "LastSeenAt": "T+00:01:30",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 2,
++          "OpenCount": 1,
++          "ReopenedAt": null,
 +          "ResolutionKind": null,
-+          "ResolvedAt": "T+00:01:29",
++          "ResolvedAt": null,
 +          "Status": "Open",
-+          "Subject": null,
-+          "Summary": "<message:REMOTE_5XX#2>",
++          "Subject": "ORDER_INVOICE_RECONCILIATION",
++          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#1>",
 +          "TenantId": "tenant"
 +        },
 +        {
@@ -62,16 +41,37 @@
 +          "AcknowledgedByUserId": null,
 +          "AcknowledgedStateAt": null,
 +          "AcknowledgedStateCode": null,
-+          "Code": "REMOTE_ORDER_NOT_FOUND",
-+          "ConnectionId": null,
-+          "DedupeKey": "order-invoice-reconciliation:connection:4000000001",
-+          "FirstSeenAt": "T+00:00:05",
-+          "Id": "id4",
-+          "Kind": null,
-+          "LastJobId": null,
-+          "LastSeenAt": "T+00:01:22",
-+          "NotifiedOpenCount": 0,
-+          "OccurrenceCount": 2,
++          "Code": "REMOTE_5XX",
+=1  Tables[OperationalIssue].Rows[1].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:4000000002",
+=1  Tables[OperationalIssue].Rows[1].Id
+~          "Id": "id2",
+=2  Tables[OperationalIssue].Rows[1].LastSeenAt
+~          "LastSeenAt": "T+00:01:24",
+=1  Tables[OperationalIssue].Rows[1].OccurrenceCount
+~          "OccurrenceCount": 2,
+=6  Tables[OperationalIssue].Rows[1].Summary
+~          "Summary": "<message:REMOTE_5XX#1>",
+=8  Tables[OperationalIssue].Rows[2].Code
+~          "Code": "REMOTE_5XX",
+=1  Tables[OperationalIssue].Rows[2].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:invoice-status-contract",
+=1  Tables[OperationalIssue].Rows[2].Id
+~          "Id": "id3",
+=2  Tables[OperationalIssue].Rows[2].LastSeenAt
+~          "LastSeenAt": "T+00:01:29",
+=8  Tables[OperationalIssue].Rows[2].Summary
+~          "Summary": "<message:REMOTE_5XX#2>",
+=8  Tables[OperationalIssue].Rows[3].Code
+~          "Code": "REMOTE_ORDER_NOT_FOUND",
+=1  Tables[OperationalIssue].Rows[3].DedupeKey
+~          "DedupeKey": "order-invoice-reconciliation:connection:4000000001",
+~          "FirstSeenAt": "T+00:00:05",
+~          "Id": "id4",
+=2  Tables[OperationalIssue].Rows[3].LastSeenAt
+~          "LastSeenAt": "T+00:01:21",
+=1  Tables[OperationalIssue].Rows[3].OccurrenceCount
+~          "OccurrenceCount": 2,
 =6  Tables[OperationalIssue].Rows[3].Summary
 ~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
 =10  Tables[OperationalIssue].Rows[4].DedupeKey
@@ -79,7 +79,7 @@
 ~          "FirstSeenAt": "T+00:00:11",
 ~          "Id": "id5",
 =2  Tables[OperationalIssue].Rows[4].LastSeenAt
-~          "LastSeenAt": "T+00:01:28",
+~          "LastSeenAt": "T+00:01:27",
 =8  Tables[OperationalIssue].Rows[4].Summary
 ~          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
 =13  Tables[Order].Rows[0].CustomerSearchStamp
@@ -134,7 +134,7 @@
 =10  Tables[SyncCursor].Rows[0].CursorStagnantSince
 ~          "CursorStagnantSince": null,
 ~          "Id": "id17",
-~          "LastAttemptAt": "T+00:01:18",
+~          "LastAttemptAt": "T+00:01:17",
 ~          "LastChangedCount": 0,
 =4  Tables[SyncCursor].Rows[0].LastFailedCount
 ~          "LastFailedCount": 2,
@@ -143,7 +143,7 @@
 =1  Tables[SyncCursor].Rows[0].LastRetryCount
 ~          "LastRetryCount": 2,
 =2  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:01:33",
+~          "LastSuccessAt": "T+00:01:31",
 ~          "LastUpdatedCount": 0,
 ~          "OpaqueCursor": "{\"OrderId\":\"order-4000000003\",\"ExternalOrderId\":\"4000000003\"}",
 =2  Tables[SyncCursor].Rows[0].Version
