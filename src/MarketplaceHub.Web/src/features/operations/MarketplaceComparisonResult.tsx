@@ -416,8 +416,8 @@ function ColourRows({
         </>}
         <td className="mpc-fields mpc-edge-r"
           data-label="Farklı Alanlar (Panel → Pazaryeri)">
-          {differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)}, ${marketplaceName} ${cellText(cell.marketplace)}`}>
-          <b>{cell.fieldLabel}</b><span>{cellText(cell.panel)} → {cellText(cell.marketplace)}</span>
+          {differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.field, cell.panel)}, ${marketplaceName} ${cellText(cell.field, cell.marketplace)}`}>
+          <b>{cell.fieldLabel}</b><span>{cellText(cell.field, cell.panel)} → {cellText(cell.field, cell.marketplace)}</span>
         </span>)}{row.note ? <small className="mpc-row-note">{row.note}</small> : null}</td>
         {/* On a phone the row is a card and the note one of its lines; on a wider screen it reads under the row. */}
         <td className="mpc-note" data-label="Not">{row.note ?? ''}</td>
