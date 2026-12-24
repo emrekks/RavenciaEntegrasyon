@@ -177,7 +177,7 @@ export function ReleaseNotesWindow({ onClose, known = knownReleaseNoteIds }: { o
   return <RrModal title="Sürüm Notları" flush modalClass="rn-window" modalStyle={{ width: 'min(960px, 100%)', height: phone ? '100dvh' : '80dvh' }} onClose={onClose}>
     {notes === null ? <p className="rn-wait" role="status">Sürüm notları yükleniyor…</p>
       : notes === 'failed' ? <EmptyState title="Sürüm Notları Okunamadı" icon="alert" action={<button type="button" className="rr-btn" onClick={retry}>Tekrar Dene</button>}>Bağlantını kontrol edip yeniden dene.</EmptyState>
-        : notes.length === 0 ? <EmptyState title="Henüz Sürüm Notu Yok" icon="fileText">Yeni bir sürüm yayınlanınca değişiklikler burada görünür.</EmptyState>
+        : notes.length === 0 ? <EmptyState title="Henüz Sürüm Notu Yok" icon="invoice">Yeni bir sürüm yayınlanınca değişiklikler burada görünür.</EmptyState>
           : <ReleaseBrowser notes={notes} known={known} />}
   </RrModal>
 }
