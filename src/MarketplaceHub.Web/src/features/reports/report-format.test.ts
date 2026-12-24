@@ -78,6 +78,10 @@ describe('report formatting', () => {
     const rows = [{ label: 'Bilinmiyor', value: 99, known: false }, { label: 'Ankara', value: 1, known: true }, { label: 'İzmir', value: 5, known: true }]
     expect(sortRows(rows, row => row.value, 'desc', row => !row.known).map(row => row.label)).toEqual(['İzmir', 'Ankara', 'Bilinmiyor'])
     expect(sortRows(rows, row => row.value, 'asc', row => !row.known).map(row => row.label)).toEqual(['Ankara', 'İzmir', 'Bilinmiyor'])
+    // L53-6: a value that is not known ("—") stays under the known ones, whichever way the column is sorted.
+    const days = [{ label: 'a', value: null }, { label: 'b', value: 5 }, { label: 'c', value: 90 }]
+    expect(sortRows(days, row => row.value, 'desc', () => false).map(row => row.label)).toEqual(['c', 'b', 'a'])
+    expect(sortRows(days, row => row.value, 'asc', () => false).map(row => row.label)).toEqual(['b', 'c', 'a'])
   })
 
   afterEach(() => { vi.useRealTimers() })

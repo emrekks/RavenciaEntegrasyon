@@ -228,14 +228,15 @@ export function downloadCsv(name: string, content: string) {
   return saveText(content, name, 'text/csv;charset=utf-8')
 }
 
-// "Bilinmiyor" rows always come last, whatever the sort.
+// "Bilinmiyor" rows always come last, whatever the sort; of the rest, a row without the value ("—") comes after those that have it.
 export function sortRows<T>(rows: T[], value: (row: T) => number | string | null, direction: 'asc' | 'desc', unknown: (row: T) => boolean) {
   return [...rows].sort((left, right) => {
     const unknownOrder = Number(unknown(left)) - Number(unknown(right))
     if (unknownOrder !== 0) return unknownOrder
     const a = value(left)
     const b = value(right)
-    const order = a === null ? 1 : b === null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')
+    if (a === null || b === null) return Number(a === null) - Number(b === null)
+    const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')
     return direction === 'asc' ? order : -order
   })
 }
