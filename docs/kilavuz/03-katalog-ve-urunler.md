@@ -831,6 +831,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
   - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
     kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
+  - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü
+    pazaryerinde başka kategoriye ya da markaya taşımaz. Uyarı eski ve yeni adı ve nereden eskisine döndürüleceğini yazar
+    (`ListingMappingConflict.cs` › `ListingMappingConflict`; Trendyol, Hepsiburada, N11, Pazarama, PttAVM).
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
     sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).

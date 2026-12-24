@@ -161,9 +161,12 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var externalCategoryId)
             || brandMapping is not null && !long.TryParse(brandMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out externalBrandId))
             if (run.Stops(Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol kategori ve marka kimlikleri sayısal olmalıdır.")) is { } refusal) return refusal;
-        if ((!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            || (brandMapping is not null && !string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId))
-            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kimlikler, güncel doğrulanmış katalog eşlemeleriyle çelişiyor.", status: 409)) is { } refusal) return refusal;
+        var mappingConflict = !string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId
+            ? await ListingMappingConflict.CategoryAsync(db, categoryMapping, profile.ExternalCategoryId, "Trendyol", cancellationToken)
+            : brandMapping is not null && !string.IsNullOrWhiteSpace(profile.ExternalBrandId) && profile.ExternalBrandId != brandMapping.ExternalId
+                ? await ListingMappingConflict.BrandAsync(db, brandMapping, profile.ExternalBrandId, "Trendyol", cancellationToken)
+                : null;
+        if (mappingConflict is not null && run.Stops(Fail("LISTING_MAPPING_CONFLICT", mappingConflict, status: 409)) is { } conflicting) return conflicting;
         (state.CategoryMapping, state.BrandMapping, state.ExternalCategoryId, state.ExternalBrandId) = (categoryMapping, brandMapping!, externalCategoryId, externalBrandId);
 
         var attributeSnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);

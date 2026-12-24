@@ -116,7 +116,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             return run.Stops(Fail(CategoryMappingRequirement.Code, unmapped, "categoryId")) is { } refusal ? Stop(refusal) : StageOutcome.Continue();
         }
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış Hepsiburada eşlemesiyle çelişiyor.", status: 409)) is { } refusal) return Stop(refusal);
+            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", await ListingMappingConflict.CategoryAsync(db, categoryMapping, profile.ExternalCategoryId, "Hepsiburada", cancellationToken), status: 409)) is { } refusal) return Stop(refusal);
         if (!int.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             if (run.Stops(Fail("CATEGORY_MAPPING_INVALID", "Hepsiburada kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId")) is { } refusal) return Stop(refusal);
 

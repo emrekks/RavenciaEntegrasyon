@@ -53,7 +53,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         }
         else if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
         {
-            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış PttAVM eşlemesiyle çelişiyor.", status: 409)) is { } refusal) return refusal;
+            if (run.Stops(Fail("LISTING_MAPPING_CONFLICT", await ListingMappingConflict.CategoryAsync(db, categoryMapping, profile.ExternalCategoryId, "PttAVM", cancellationToken), status: 409)) is { } refusal) return refusal;
         }
         else if (!await db.ReferenceEntriesOf(tenantId)
             .AnyAsync(x => x.TenantId == tenantId && x.SnapshotId == categoryMapping.SnapshotId && x.ResourceType == "CATEGORIES"

@@ -197,7 +197,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             return Refuse<AttributeContext>(CategoryMappingRequirement.Code, unmapped, "categoryId");
         }
         if (!string.IsNullOrWhiteSpace(profile.ExternalCategoryId) && profile.ExternalCategoryId != categoryMapping.ExternalId)
-            return Refuse<AttributeContext>("LISTING_MAPPING_CONFLICT", "Yayın kaydındaki kategori, güncel doğrulanmış N11 eşlemesiyle çelişiyor.", status: 409);
+            return Refuse<AttributeContext>("LISTING_MAPPING_CONFLICT",
+                await ListingMappingConflict.CategoryAsync(db, categoryMapping, profile.ExternalCategoryId, ListingVerificationPolicy.PlatformName(PlatformCodes.N11), cancellationToken), status: 409);
         if (!long.TryParse(categoryMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteCategoryId) || remoteCategoryId <= 0)
             return Refuse<AttributeContext>("CATEGORY_MAPPING_INVALID", "N11 kategori kimliği pozitif bir tam sayı olmalıdır.", "categoryId");
         // n11 lists products only on leaf categories.
