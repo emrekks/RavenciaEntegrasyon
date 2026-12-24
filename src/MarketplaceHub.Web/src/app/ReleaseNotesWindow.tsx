@@ -65,19 +65,41 @@ function Details({ blocks }: { blocks: readonly string[] }) {
 }
 
 /** One change: its kind, title and, where there is room, its first short line; a press opens the details under it. */
-function Note({ note }: { note: ReleaseHistoryNote }) {
-  const [open, setOpen] = useState(false)
+function Note({ note, open, onToggle }: { note: ReleaseHistoryNote; open: boolean; onToggle: () => void }) {
   const details = useId()
+  // A short note without a title of its own is titled with its first line: that line is not repeated beside it.
+  const summary = note.lines.find(line => line !== note.title)
   return <article className="rn-note">
-    <h4><button type="button" aria-expanded={open} aria-controls={open ? details : undefined} onClick={() => setOpen(!open)}>
+    <h4><button type="button" aria-expanded={open} aria-controls={open ? details : undefined} onClick={onToggle}>
       <span className="rn-row">
         <span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span>
-        <span className="rn-row-text"><span className="rn-title" title={note.title}>{note.title}</span><em aria-hidden="true">{note.lines[0]}</em></span>
+        <span className="rn-row-text"><span className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
         <UiIcon name="chevronDown" size={16} />
       </span>
     </button></h4>
     {open && <div id={details} className="rn-note-text"><Details blocks={note.details} /></div>}
   </article>
+}
+
+/**
+ * Which rows are open. A search opens the rows whose match a closed one would hide (in the details, not in the title); what is
+ * pressed during a search counts for that search only, so clearing it brings back the rows as they were.
+ */
+function useOpenRows(words: readonly string[]) {
+  const search = words.join(' ')
+  const [opened, setOpened] = useState<readonly string[]>([])
+  const [pressed, setPressed] = useState<{ search: string; ids: readonly string[] }>({ search: '', ids: [] })
+  const flip = (ids: readonly string[], id: string) => ids.includes(id) ? ids.filter(entry => entry !== id) : [...ids, id]
+  const during = pressed.search === search ? pressed.ids : []
+  const hidesMatch = (note: ReleaseHistoryNote) => {
+    const title = matchingKey(note.title)
+    const details = matchingKey(note.details.join(' '))
+    return words.some(word => !title.includes(word) && details.includes(word))
+  }
+  return {
+    isOpen: (note: ReleaseHistoryNote) => (opened.includes(note.id) || hidesMatch(note)) !== during.includes(note.id),
+    toggle: (id: string) => search ? setPressed({ search, ids: flip(during, id) }) : setOpened(flip(opened, id)),
+  }
 }
 
 const everything = 'ALL'
@@ -142,6 +164,7 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
   const installed = known.map(id => id.slice(0, 10)).sort().at(-1)
 
   const words = matchingKey(search).split(' ').filter(Boolean)
+  const rows = useOpenRows(words)
   const found = words.length ? notes.filter(note => words.every(word => texts.get(note.id)?.includes(word))) : notes
   const ofCategory = (list: readonly ReleaseHistoryNote[]) => category ? list.filter(note => note.category === category) : list
   const ofKind = (list: readonly ReleaseHistoryNote[]) => kind ? list.filter(note => note.kind === kind) : list
@@ -178,7 +201,7 @@ function ReleaseBrowser({ notes, known }: { notes: readonly ReleaseHistoryNote[]
           <div className="rn-day"><h3>{dayName(shown.date)}</h3><span>{shown.notes.length} {filtered ? 'sonuç' : 'değişiklik'}</span></div>
           {groupBy(shown.notes, note => note.category).sort(([a], [b]) => place(a) - place(b)).map(([name, list]) => <section key={name} className="rn-category" aria-label={name}>
             <h3>{name}<span className="rr-count">{list.length}</span></h3>
-            {list.map(note => <Note key={note.id} note={note} />)}
+            {list.map(note => <Note key={note.id} note={note} open={rows.isOpen(note)} onToggle={() => rows.toggle(note.id)} />)}
           </section>)}
         </> : <EmptyState title="Değişiklik Bulunamadı" icon="search" onClearFilters={clear}>Aramana ve süzgeçlere uyan bir sürüm notu yok.</EmptyState>}
       </div>

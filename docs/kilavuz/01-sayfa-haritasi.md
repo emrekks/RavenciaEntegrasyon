@@ -75,6 +75,7 @@ _Son doğrulama: 20 Aralık 2026._
     basınca kapanır; birkaç satır birlikte açık kalabilir (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
   - Üstte tek satırda arama, **Kategori** ve **Tür** listeleri (yanlarında kaç değişiklik olduğu) durur; üçü de bütün sürümlere bakar,
     listede yalnız sonucu olan sürümler kalır. Aramanın getirdiği sürüm, üstüne tıklanmadıkça görüldü sayılmaz.
+    Aranan söz başlıkta değil ayrıntıdaysa satır açık gelir; arama silinince satırlar eski hâline döner.
     **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
   - Telefonda pencere boydan boya bir sayfadır; sürüm de açılır listeden seçilir ve satırlarda yalnız tür ile başlık görünür.
 - **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).

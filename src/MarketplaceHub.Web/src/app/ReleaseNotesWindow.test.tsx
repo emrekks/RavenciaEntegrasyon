@@ -97,6 +97,32 @@ describe('the Sürüm Notları window', () => {
     expect(texts('.rn-title')).toEqual(['Eski Faturayı Kullan'])
   })
 
+  it('does not repeat the title of a note titled with its own first line', async () => {
+    const plain = { ...history[0]!, title: 'Tek satır.', lines: ['Tek satır.'] }
+    const longer = { ...history[1]!, title: 'İlk satır.', lines: ['İlk satır.', 'İkinci satır.'] }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([plain, longer]))))
+    await open()
+    expect(row('Tek satır.').querySelector('em')).toBeNull()
+    expect(row('İlk satır.').querySelector('em')!.textContent).toBe('İkinci satır.')
+  })
+
+  it('a search opens the rows that match only in their details, and clearing it brings back the rows as they were', async () => {
+    const expanded = () => texts('.rn-note h4 > button[aria-expanded="true"] .rn-title')
+    await open()
+    await press(row('Yurt Dışı Fatura'))
+    await type('madde iki')
+    expect(expanded()).toEqual(['Sürüm Penceresi'])
+    await press(row('Sürüm Penceresi'))
+    expect(expanded()).toEqual([])
+    await type('madde')
+    expect(expanded()).toEqual(['Sürüm Penceresi'])
+    await type('sürüm penceresi')
+    expect(texts('.rn-title')).toEqual(['Sürüm Penceresi'])
+    expect(expanded()).toEqual([])
+    await type('')
+    expect(expanded()).toEqual(['Yurt Dışı Fatura'])
+  })
+
   it('marks the release of the build this page runs', async () => {
     await open()
     expect(release('23 Aralık').textContent).toContain('Yüklü Sürüm')
