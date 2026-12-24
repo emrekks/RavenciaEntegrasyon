@@ -138,7 +138,7 @@ Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç): yeni kart, satış
 durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV'si boş bir kart Ürün Düzenle'de **boş ve
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
-fiyatı yazılmaz ve nedeni yazar; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, model kodunun 40 karakter sınırı yalnız Trendyol'a yayınlarken, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
@@ -151,7 +151,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 | **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır, bildirim söyler ve eksikler arasında saymaz. |
 | **Ürünü Oluştur** | yeni kart | Zorunlu alan eksikse kart **kendiliğinden taslak** olur ve eksikler bildirilir; tamsa satışa açık oluşturulur. |
 | **Kaydet** | mevcut kart | Taslakta: eksik varsa taslak kalır, tamsa kartı **satışa açar** (alt şerit "Taslak ürün · Kaydet ile satışa açılır"). Satışa açık/kapalı kartta: eksik alan varsa kayıt **durur**, kart taslağa düşmez. |
-| **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi. Arama kutusunda, onay kutusunda, açık pencerede ve Barkod / Stok Kodu kutusunda (barkod okuyucu) kaydetmez; Toplu Değiştir penceresinde **Uygula** yerine geçer. Yeni kartta kaydetmez, Yayınlama adımını açar. Enter hiçbir yerde yayınlamaz (`editor-enter.ts` › `enterDoesNothing`). |
+| **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi. Arama kutusunda, onay kutusunda, açık pencerede ve Barkod / Stok Kodu kutusunda (barkod okuyucu) kaydetmez; Toplu Değiştir penceresinde **Uygula** yerine geçer. Yeni kartta hiçbir adımda bir şey yapmaz (telefonda da): kart yalnız düğmesiyle oluşur. Enter hiçbir yerde yayınlamaz (`editor-enter.ts` › `enterDoesNothing`). |
 | **Yayınlamaya Devam Et** | 3. adım (Ürün Varyantları) | Kaydetmez, göndermez; kod ve zorunlu alan kontrolünden sonra 4. adıma (Yayınlama) geçer. Önceki adımlarda aynı düğme sonraki adımın adını taşır (Kategori Özelliklerine / Varyantlara Devam Et) ve kontrolsüz geçer. |
 | **Hızlı Güncelle** | mevcut, taslak olmayan kart | 3.13 |
 
@@ -625,6 +625,13 @@ kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığ�
 ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
 (`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
 kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
+Eşleşmeler yalnız alındıkları pazaryerinin sekmesine yüklenir; Marka Eşleme'nin yedeğinde de böyledir. Pazaryeri dosyada
+yazar; yazmayan eski dosyada eşleşmelerin bağlantısından bulunur. Başka pazaryerininse hiçbir şey yazılmadan reddedilir, hiçbiri
+söylemiyorsa pencere sorar (`mapping-bundle-import.ts` › `backupFitsPlatform`). Paneldeki farklı eşleme değiştirilmez, adıyla
+bildirilir. Yerine konamayan, çakışan ya da reddedilen kayıt varsa bildirim sarıdır ve pencere açık kalır; hiçbir şey yazılmadan
+hata olduysa kırmızıdır. Yalnız **Eşleşmeler** seçilirse değer eşlemeleri aynı kimliği taşıyan panel değerlerine yazılır.
+
+Panel kategorisi, markası ve özellik değerinin çarpısı kaldırmadan önce sorar.
 
 **Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
 
@@ -682,7 +689,7 @@ yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli.
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
 durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
-ekrandan ayarlanır.
+ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;

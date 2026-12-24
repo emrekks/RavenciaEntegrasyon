@@ -169,6 +169,19 @@ describe('runOfferWrites', () => {
     expect(api.calls.at(-1)?.body).toMatchObject({ vatRate: 0 })
   })
 
+  it('keeps a store price recorded without KDV that way while the card has no rate', async () => {
+    const excluded = (salePrice: number) => [row('v1', { salePrice, platformStatuses: [status('ty', { vatRate: null, vatInclusion: 'EXCLUDED' })] })]
+    const form = { ...EMPTY_EDITOR_FORM, vatRate: '', vatIncluded: 'INCLUDED' }
+    await runOfferWrites(input({ form, rows: excluded(80) }))
+    expect(api.calls.map(call => call.body)).toEqual([expect.objectContaining({ salePrice: 80, vatRate: null, vatInclusion: 'EXCLUDED' })])
+    // The same price is no change: nothing is written.
+    await runOfferWrites(input({ form, rows: excluded(90) }))
+    expect(api.calls).toHaveLength(1)
+    // With a rate on the card its own KDV Dahil mi decides, as before.
+    await runOfferWrites(input({ form: { ...form, vatRate: '20' }, rows: excluded(80) }))
+    expect(api.calls.at(-1)?.body).toMatchObject({ vatRate: 20, vatInclusion: 'INCLUDED' })
+  })
+
   it('holds a first marketplace price back and says why while the card has no KDV', async () => {
     const { failures } = await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '' }, rows: [row('v1', { salePrice: 80, platformStatuses: [] })] }))
     expect(api.calls).toEqual([])

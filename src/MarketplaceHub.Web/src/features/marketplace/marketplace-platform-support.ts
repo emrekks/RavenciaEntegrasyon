@@ -51,9 +51,10 @@ const n11ReadSyncPolicies = new Set([
 // Pazarama: the order reads (new orders, history, open-order status scan); its write flows join with their phases.
 const pazaramaReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'PRICE_WRITE', 'STOCK_WRITE', 'RETURNS', 'QUESTIONS', 'FINANCE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT'])
 
-// PttAVM: the order reads (new orders, history, open-order status scan), the category tree and the returned lines; its write flows join with their phases.
+// PttAVM: the order reads (new orders, history, open-order status scan), the category tree and the returned lines.
+// It takes no package or return write (marketplace-docs, pttavm.md), so SHIPMENT_WRITE and RETURN_WRITE are not shown.
 // MANUAL_WRITE is PttAVM's own "Manuel Dış Yazmalar" switch (panel-started price-stock and product sends).
-const pttAvmReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'RETURNS', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'MANUAL_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT'])
+const pttAvmReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'RETURNS', 'PRICE_WRITE', 'STOCK_WRITE', 'MANUAL_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT'])
 
 export function isOrderMarketplacePlatform(platformCode: string) {
   return orderMarketplacePlatformCodes.includes(normalizeMarketplacePlatformCode(platformCode) as typeof orderMarketplacePlatformCodes[number])

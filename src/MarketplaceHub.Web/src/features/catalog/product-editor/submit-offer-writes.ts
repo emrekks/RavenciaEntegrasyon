@@ -161,7 +161,8 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
       currency: platform?.currency ?? form.currency ?? 'TRY',
       // The form's rate, else the one the row holds, else unknown (null): never a guessed 0.
       vatRate: form.vatRate.trim() ? parseEditorNumber(form.vatRate) : platform?.vatRate ?? null,
-      vatInclusion: form.vatIncluded || platform?.vatInclusion || 'INCLUDED',
+      // KDV Dahil mi of a card without a rate is only the box's opening value: a row keeps its own, or its price would turn from KDV hariç to dahil.
+      vatInclusion: (!form.vatRate.trim() && platform?.vatInclusion) || form.vatIncluded || platform?.vatInclusion || 'INCLUDED',
       roundingMode: platform?.roundingMode ?? 'HALF_EVEN',
       safetyStock: offerSafetyStock(form.safetyStock, platform?.safetyStock),
       status: platform?.offerStatus || 'ACTIVE',

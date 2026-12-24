@@ -229,7 +229,7 @@ function boundedNumber(value: unknown, fallback: number, min: number, max: numbe
 
 function normalizedRotation(value: unknown) {
   const number = boundedNumber(value, 0, -360, 360)
-  return ((Math.round(number / 90) * 90) % 360 + 360) % 360
+  return (Math.round(number) % 360 + 360) % 360
 }
 
 function safeBlock(raw: unknown, index: number): ShippingLabelBlock | null {
@@ -255,16 +255,16 @@ function safeBlock(raw: unknown, index: number): ShippingLabelBlock | null {
   const rawPosition = value.position as Partial<ShippingLabelBlockPosition> | undefined
   const fallbackPosition = defaultShippingLabelBlockPosition(kind, index)
   const rotation = normalizedRotation(value.rotation)
-  // A block turned a quarter is placed by its turned outline: its own box may reach past the paper's edge (a long
-  // barcode running down the side), so its box is not cut to the paper as an upright block's is.
-  const quarterTurn = rotation === 90 || rotation === 270
+  // A turned block is placed by its turned outline: its own box may reach past the paper's edge (a long barcode running
+  // down the side), so its box is not cut to the paper as an upright block's is.
+  const turned = rotation % 180 !== 0
   const position = rawPosition && typeof rawPosition === 'object' ? {
-    x: boundedNumber(rawPosition.x, fallbackPosition.x, quarterTurn ? -50 : 0, 92),
-    y: boundedNumber(rawPosition.y, fallbackPosition.y, quarterTurn ? -50 : 0, 92),
+    x: boundedNumber(rawPosition.x, fallbackPosition.x, turned ? -50 : 0, 92),
+    y: boundedNumber(rawPosition.y, fallbackPosition.y, turned ? -50 : 0, 92),
     width: boundedNumber(rawPosition.width, fallbackPosition.width, 8, 100),
     height: boundedNumber(rawPosition.height, fallbackPosition.height, 5, 100)
   } : fallbackPosition
-  if (!quarterTurn) {
+  if (!turned) {
     position.width = Math.min(position.width, 100 - position.x)
     position.height = Math.min(position.height, 100 - position.y)
   }

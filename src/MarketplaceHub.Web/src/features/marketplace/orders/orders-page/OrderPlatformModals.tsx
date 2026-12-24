@@ -30,18 +30,20 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
   const [selected, setSelected] = useState<Record<string, number>>(() => firstLine ? { [firstLine.id]: availableQuantity(firstLine) } : {})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const selectedCount = Object.keys(selected).filter(id => selected[id] > 0).length
+  const selectedCount = Object.keys(selected).length
+  // A picked product whose quantity box is empty (0) is not left out silently: the package waits for its number.
+  const ready = selectedCount > 0 && Object.values(selected).every(Boolean)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedCount || saving) return
+    if (!ready || saving) return
     const form = event.currentTarget
     const data = new FormData(form)
     // Read in Turkish (shared/form-numbers.ts): "1.250" desi is 1250, never 1.25; "1e3" or "2,5" packages are refused.
     const deci = readFormMeasure(data.get('deci'), 'Desi', { min: 0, max: 10000 })
     const parcels = readFormCount(data.get('parcelQuantity'), 'Paket Adedi', { min: 1, max: 100 })
     if (!deci.ok || !parcels.ok) { setError(!deci.ok ? deci.message : !parcels.ok ? parcels.message : ''); return }
-    const lineItems = Object.entries(selected).filter(([, quantity]) => quantity > 0).map(([orderLineId, quantity]) => ({ orderLineId, quantity }))
+    const lineItems = Object.entries(selected).map(([orderLineId, quantity]) => ({ orderLineId, quantity }))
     setSaving(true)
     setError('')
     const body = JSON.stringify({
@@ -89,7 +91,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
     <>
       <span className="rr-note">Seçili kalem: <b>{selectedCount}</b></span>
       <button type="button" className="rr-btn" onClick={onClose} disabled={saving}>Vazgeç</button>
-      <button type="submit" form="hb-package-form" className="rr-btn rr-primary" disabled={saving || !selectedCount || !lines.length}><RrIcon name="box" />{saving ? 'Paket Oluşturuluyor…' : 'Hepsiburada’da Paketi Oluştur'}</button>
+      <button type="submit" form="hb-package-form" className="rr-btn rr-primary" disabled={saving || !ready}><RrIcon name="box" />{saving ? 'Paket Oluşturuluyor…' : 'Hepsiburada’da Paketi Oluştur'}</button>
     </>
   }>
     <form id="hb-package-form" style={{ display: 'contents' }} onSubmit={submit}>
@@ -106,7 +108,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
           {
             lines.map(line => {
               const available = availableQuantity(line);
-              const on = (selected[line.id] ?? 0) > 0;
+              const on = line.id in selected;
               return <div className="rr-apr-r"
                 role="row"
                 key={
@@ -137,7 +139,7 @@ export function HepsiburadaPackageCreateModal({ item, onClose, onCreated }: { it
                       inputMode="numeric"
                       autoComplete="off"
                       value={
-                      selected[line.id]
+                      selected[line.id] || ''
                     }
                       disabled={
                       saving
@@ -286,7 +288,7 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
       <label className="rr-drop">
         <input type="file" hidden accept=".csv,text/csv" onChange={chooseFile} disabled={upload.isPending} />
         <RrIcon name="upload" />
-        <b>{file ? file.name : 'Dosya Seç veya Sürükle'}</b>
+        <b>{file ? file.name : 'CSV Dosyasını Seçin'}</b>
         <small>{file ? `${(file.size / 1024).toLocaleString('tr-TR', { maximumFractionDigits: 0 })} KB` : 'CSV, en fazla 10 MiB'}</small>
       </label>
     </div>

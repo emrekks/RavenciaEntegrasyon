@@ -28,8 +28,9 @@ const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'o
 
 // Database cleanup: each group has one header with its own select-all and a selected/total count; each data type is
 // a whole-row tile (checkbox beside the title, count as a tag); the notes sit in one callout and the sticky bar shows
-// what goes as chips, the total, the typed confirmation and the reset button.
-export type ResetMarketplace = { id: string; platformCode: string; displayName: string; passive: boolean; count: number | undefined }
+// what goes as chips, the total, the typed confirmation and the reset button. Nothing can be ticked before its count is
+// read (L54-13).
+export type ResetMarketplace = { id: string; platformCode: string; displayName: string; passive: boolean; count: number | undefined; counting?: boolean }
 export function SettingsDataReset({
   forbidden,
   ownerOnlyLocked = false,
@@ -114,14 +115,14 @@ export function SettingsDataReset({
             <span className="ss-tile is-sm ss-dr-ico"><UiIcon name={resetGroupIcons[group.label] ?? 'products'} size={16} /></span>
             <div><h3>{group.label}</h3></div>
             <span className={`ss-tag ss-dr-sel${chosen ? ' is-on' : ''}`}>{chosen}/{group.options.length} Seçili</span>
-            <button type="button" className="ss-btn is-xs" disabled={busy} onClick={() => onToggle(choosable.map(option => option.scope), !all)}>{all ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>
+            <button type="button" className="ss-btn is-xs" disabled={busy || !counts} onClick={() => onToggle(choosable.map(option => option.scope), !all)}>{all ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>
           </header>
           <div className="ss-dr-list">{group.options.map(option => {
             const on = picked.includes(option.scope)
             const count = countText(option.scope, option.unit)
             const locked = ownerOnlyLocked && option.ownerOnly === true
             return <label key={option.scope} className={`ss-dr-opt${on ? ' is-on' : ''}`} title={locked ? 'Yalnız hesap sahibi silebilir' : undefined}>
-              <input type="checkbox" className="ss-cb" checked={on} disabled={busy || locked} onChange={event => onToggle([option.scope], event.target.checked)} />
+              <input type="checkbox" className="ss-cb" checked={on} disabled={busy || locked || !counts} onChange={event => onToggle([option.scope], event.target.checked)} />
               <span className="ss-dr-text"><b>{option.label}</b><small>{option.description}</small></span>
               {count ? <span className="ss-tag ss-dr-count">{count}</span> : null}
             </label>
@@ -150,7 +151,7 @@ export function SettingsDataReset({
           <button type="button"
             className="ss-btn is-xs"
             disabled={
-            busy
+            busy || marketplaces.some(entry => entry.counting)
           }
             onClick={
             () => onToggleMarketplaces(marketplaces.map(entry => entry.id), goingMarketplaces.length !== marketplaces.length)
@@ -163,7 +164,7 @@ export function SettingsDataReset({
           const state = progress[entry.id]
           const text = progressText(state)
           return <label key={entry.id} className={`ss-dr-opt is-mk${on ? ' is-on' : ''}`}>
-            <input type="checkbox" className="ss-cb" checked={on} disabled={busy} onChange={event => onToggleMarketplaces([entry.id], event.target.checked)} />
+            <input type="checkbox" className="ss-cb" checked={on} disabled={busy || entry.counting} onChange={event => onToggleMarketplaces([entry.id], event.target.checked)} />
             <PlatformSquareMark code={entry.platformCode} name={entry.displayName} />
             <span className="ss-dr-text"><b>{entry.displayName}</b><small>{marketplaceResetScope}{entry.passive ? ' Bağlantı pasif.' : ''}</small>
               {text && <span className={`ss-dr-prog is-${state?.state}`} role="status">{state?.state === 'running' && <i style={{ width: `${state.percent ?? 0}%` }} />}<em>{text}</em></span>}</span>

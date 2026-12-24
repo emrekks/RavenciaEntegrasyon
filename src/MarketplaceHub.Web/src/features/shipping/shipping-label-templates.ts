@@ -195,8 +195,13 @@ export function useShippingLabelTemplates() {
     return client.getQueryData<TemplatesEnvelope>(shippingLabelTemplatesQueryKey) ?? read
   }
 
-  async function saveTemplate(template: ShippingLabelTemplate) {
-    await changeAccount(client, requireRead(), list => [...list.filter(item => item.name !== template.name), template])
+  // replacedId: the template of the same name the person agreed to write over. One of that name they have not seen (saved
+  // on another device meanwhile) is never dropped: the save is refused and says so (L54-05).
+  async function saveTemplate(template: ShippingLabelTemplate, replacedId?: string) {
+    await changeAccount(client, requireRead(), list => {
+      if (list.some(item => item.name === template.name && item.id !== replacedId)) throw new Error('Bu adda bir şablon var.')
+      return [...list.filter(item => item.id !== replacedId), template]
+    })
   }
 
   async function deleteTemplate(id: string) {
