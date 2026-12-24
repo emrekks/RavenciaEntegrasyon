@@ -278,7 +278,7 @@ düşülürken sipariş stoğu 4 yaptıysa sonuç 3'tür); Filtredeki Stokları 
 okunandan farklıysa taslak düşer ve miktar yeniden istenir. İstek baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta
 kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedilirse ilk istek yazılmış olabileceği için miktar
 yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
-değerli taslak kalkar. Bir mağazanın **Özel Fiyat** anahtarı açılınca o güne kadar panel fiyatıyla satılan varyantların
+değerli taslak kalkar. Kaydet için gereken dosya yüklenemezse hiçbir şey yazılmaz ve sayfayı yenilemeniz istenir. Bir mağazanın **Özel Fiyat** anahtarı açılınca o güne kadar panel fiyatıyla satılan varyantların
 hücreleri boşalır ve "Tutar yazın" diye işaretlenir; hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
 kaydolur. Mağazaya bağlı ama fiyat kaydı olmayan varyant da tutar ister, kaydı o tutar açar; hiçbir varyantın satılmadığı mağazada
 en az bir tutar yazılmalıdır. Tutarların bir kısmı reddedilirse mağaza karışık kalır: yazılanlar özel fiyatta, ötekiler taslaktadır.
@@ -296,6 +296,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   ("Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"). Bilinen değer, pazaryerinin onayladığı son gönderim, gece okuması ya da
   Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); hiç okunmadıysa Bilinmiyor yazar, 0
   sayılmaz. Yalnız Değişecekler süzgeci, Gönder'in üstündeki satır da kaç satırın gerçekten değişeceğini sayar.
+- **Sonuç**: pazaryerinin aldığı satır, panelde o arada yeniden değişmiş olsa da uygulanmış sayılır; pencere yeni değerin ayrıca
+  gönderileceğini yazar (`stock-resend.ts` › `stockResendJobResult`).
 
 **Tek pazaryerinde satışa açma ve kapatma** (sahip onayı 16 Ara 2026; Trendyol 17 Ara, Hepsiburada, N11 ve Shopify 18 Ara 2026; Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify; `SaleStatusEndpoints.cs` ›
 `MapSaleStatusEndpoints`, `SaleStatusService.cs` › `SaleStatusService`, `SaleStatusJobService.cs` › `SaleStatusJobService`):
@@ -438,7 +440,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar
   kaydedilmemiş değişiklik olarak formda kalır. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
   taslakta yazılan tutar formda kalır, yeni üründe Taslak Olarak Kaydet ürünün kendi sayfasını açar ve tutar kaybolur
-  (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`).
+  (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`). Bir mağaza fiyatı reddeder, ötekilere gönderim başlarsa sonuç sarı uyarıdır; hiçbiri
+  gitmediyse ya da stok kaydedilemediyse kırmızı hatadır (`product-publication-submit.ts` › `productSaveFeedback`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,
   eşitle/artır/azalt, **Uygula**; sonuç 0'ın altına inmez; kalıcı olması için Kaydet gerekir.
 - Ürün Seçenekleri'nde yazılan değer grupta yoksa ekleme düğmesi çıkar; bu yalnız panel değeri ekler, pazaryeri eşlemesi
