@@ -1712,8 +1712,6 @@ button,
 .mapping-reference-connection-select select { width: min(100%, 23rem); min-width: 12rem; flex: 1 1 auto; }
 .mapping-connection-empty > p { max-width: 42rem; }
 .brand-library-list .category-chip-remove { width: 24px; min-width: 24px; height: 24px; min-height: 24px; color: var(--rv-color-muted); background: transparent; border-left-color: var(--rv-color-border); border-radius: 0 var(--rv-radius-sm) var(--rv-radius-sm) 0; }
-.brand-mapping-pair-grid > .mapping-side.local .mapping-side-head small { max-width: 34rem; font-size: 0; line-height: 1.45; }
-.brand-mapping-pair-grid > .mapping-side.local .mapping-side-head small::after { content: 'İlk adımda ürün kataloğunuzdaki yerel markayı seçin. Ardından sağdaki güncel pazar yeri referansından karşılığını belirleyerek eşleştirmeyi kaydedin.'; font-size: var(--rv-font-size-xs); }
 .mapping-local-category-builder { display: grid; gap: var(--rv-space-4); }
 .mapping-local-category-builder .category-library-list { display: flex; max-height: 220px; flex-wrap: wrap; gap: var(--rv-space-2); overflow: auto; }
 .mapping-local-category-builder .category-library-list > span { display: flex; width: fit-content; max-width: 100%; min-width: 0; align-items: center; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-sm); }
@@ -2976,7 +2974,7 @@ small,
 
 /* Design step 1: above the phone layout every plain button is a 36px control (13px, primary 600 / secondary 500) like
    the rr-btn; phones keep the 44px touch targets. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .app-shell.stitch-shell main :where(button:not(.modal-close):not(.row-menu-trigger):not(.order-column-filter-trigger):not(.platform-multi-select-trigger.is-compact):not(.product-delete-button):not(.logout-link):not(.sidebar-pin-toggle):not(.rv-icon-button):not([class*="rv-topbar"]):not(.variant-media-option)) {
     min-height: 36px;
     padding-block: 0;
@@ -3015,7 +3013,7 @@ small,
 
 /* Above the phone layout a button, an icon button and the top bar's controls are standard 36px controls (CLAUDE.md UI);
    phones keep the 44px touch targets above. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .rv-button:not(.rv-icon-button),
   .app-shell.stitch-shell main .rv-button:not(.rv-icon-button),
   .app-shell.stitch-shell .rv-topbar :is(.rv-topbar-theme, .rv-topbar-search) {
@@ -3613,7 +3611,7 @@ small,
 }
 
 /* Design step 1: the card menu rows are 36px controls above the phone layout; Bağlantıyı Sil and Verileri Sıfırla read as danger. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .app-shell.stitch-shell main .reference-menu-popover :is(a, button) { min-height: 36px; padding-block: 0; font-size: 13px; }
 }
 .app-shell.stitch-shell main .reference-menu-popover button.is-danger { color: var(--rv-color-danger); }
@@ -6261,8 +6259,9 @@ html body :is(.nav-count, .rv-tab-count, .ss-count, .cs-count, .cm-count, .qi-co
 html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 
 /* Page headings, one look on every page: the line under the title is left out, the small label and the title are
-   larger, and the heading buttons sit on the title's line. */
-.app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(h1 + p) { display: none !important; }
+   larger, and the heading buttons sit on the title's line. A detail page's own line (.lede: the invoice's number and type, the
+   package's number) stays. */
+.app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(h1 + p:not(.lede)) { display: none !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(.rr-crumb, .eyebrow, .qi-crumb, .ss-crumb) { font-size: 13px !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) h1 { margin: 2px 0 0 !important; font-size: 24px !important; line-height: 1.25 !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head) { align-items: flex-end !important; }

@@ -537,9 +537,9 @@
     "important": 15,
     "rootBumps": 16,
     "classRepeats": 5,
-    "unlayered": 30,
-    "declarations": 95,
-    "selectors": 33
+    "unlayered": 28,
+    "declarations": 90,
+    "selectors": 31
   },
   "src/styles/audit-products.css": {
     "important": 2,
@@ -591,9 +591,9 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1127,
-    "declarations": 8127,
-    "selectors": 2921
+    "unlayered": 1125,
+    "declarations": 8122,
+    "selectors": 2919
   },
   "src/styles/info-hover.css": {
     "important": 0,
@@ -657,12 +657,12 @@
     "selectors": 93
   },
   "src/styles/responsive.css": {
-    "important": 13,
+    "important": 12,
     "rootBumps": 0,
-    "classRepeats": 3,
-    "unlayered": 145,
-    "declarations": 448,
-    "selectors": 172
+    "classRepeats": 2,
+    "unlayered": 143,
+    "declarations": 446,
+    "selectors": 170
   },
   "src/styles/segments.css": {
     "important": 36,
