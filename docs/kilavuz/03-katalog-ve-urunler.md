@@ -124,6 +124,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç); düzenleyici "Zorunlu Alan Eksik" uyarısıyla durur, sunucu da
 yeni kartta KDV'siz kaydı reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a gönderirken durdurur
+(`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
@@ -131,7 +133,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
 | Düğme | Nerede | Davranış |
 |---|---|---|
-| **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. |
+| **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır ve bildirim söyler. |
 | **Ürünü Oluştur** | yeni kart | Zorunlu alan eksikse kart **kendiliğinden taslak** olur ve eksikler bildirilir; tamsa satışa açık oluşturulur. |
 | **Kaydet** | mevcut kart | Taslakta: eksik varsa taslak kalır, tamsa kartı **satışa açar** (alt şerit "Taslak ürün · Kaydet ile satışa açılır"). Satışa açık/kapalı kartta: eksik alan varsa kayıt **durur**, kart taslağa düşmez. |
 | **Yayınlamaya Devam Et** | 3. adım (Ürün Varyantları) | Kaydetmez, göndermez; kod ve zorunlu alan kontrolünden sonra 4. adıma (Yayınlama) geçer. Önceki adımlarda aynı düğme sonraki adımın adını taşır (Kategori Özelliklerine / Varyantlara Devam Et) ve kontrolsüz geçer. |
@@ -191,7 +193,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - Stok kodu ve barkod en çok 160 karakterdir; uzunu reddedilir, ileti hangi alan olduğunu ve kodun başını yazar (`ProductEditorRules.cs` › `CodeTooLong`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
-  Tabloda aynı kod iki satırda ise alan kırmızı yanar.
+  Tabloda aynı kod iki satırda ise alan kırmızı yanar; kayıt, kopyalama ve panodan yapıştırma denetimleri de aynı kuralla karşılaştırır.
 
 **Platform kod kuralları** (düzenleyici canlı denetler; ihlal varsa "Düzeltilene kadar Kaydet pasif kalır"; taslak kırmızı
 kodla kaydedilebilir; `platform-code-rules.ts` › `barcodeIssue`):
@@ -206,7 +208,7 @@ kodla kaydedilebilir; `platform-code-rules.ts` › `barcodeIssue`):
 
 **Barkodları Otomatik Oluştur** (`variant-generation.ts` › `buildVariantGenerationDefaults`): model kodu büyük harfe çevrilir, Türkçe harfler
 sadeleşir, boşluk "-" olur, yalnız A-Z, 0-9, ".", "-", "_" kalır; sonuna "-" ve iki haneli sıra eklenir (MZ070-01,
-MZ070-02…). Kullanılmış numara atlanır; en çok 40 karakter. **Stok kodu = barkod.** Kapalıyken yeni satır boş kodla gelir.
+MZ070-02…). Barkodda ya da stok kodunda kullanılmış numara atlanır; en çok 40 karakter. **Stok kodu = barkod.** Kapalıyken yeni satır boş kodla gelir.
 Kolon menüleri: **Boş Barkodlara Yapıştır**, **Tüm Barkodları Panodan Değiştir**, **Eksik Stok Kodlarını Doldur**,
 **Barkodları Stok Koduna Uygula**. Varyantlı kartta üstteki Stok Kodu/Barkod alanları salt okunurdur.
 
@@ -419,6 +421,10 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 - **Aynı ürün iki yerde açıkken**: başka bir sekmenin kaydı gelince, formda yarım değişiklik varsa "Ürün başka bir işlemle güncellendi"
   uyarısı çıkar ve Kaydet eski sürümle gider, sunucu durdurur. Bu sekmede görsel silmek, görsel atamak ya da mağaza fiyatı kaydetmek
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
+- **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Hizmet Bedeli ₺ ya da yüzde olarak yazılır
+  (N11 için `%2`). Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
+- **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
+  söyler; yazılanlar panelin kendi değişikliği sayılır (`use-channel-pricing.ts` › `useChannelPricing`).
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
   varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Anahtar kapatılırsa o mağaza için
   bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. **Tutar zorunludur**: Özel Fiyat açıkken Liste ya da Satış Fiyatı boş,
@@ -458,6 +464,7 @@ pazaryerine gideceği listedir. Atamasız varyant kartın galerisiyle gider (yal
 Sayı yalnız o görseller varyantın rengine aitse görünür: atamasız satırda, kart tek renkliyse (ya da üründe renk yoksa) kartın
 görsel sayısı; galeri birden çok rengin ortağıysa (tek kartta iki ve daha çok renk, ya da ilk kayıttan önceki oluşturma/kopya formu)
 **0** (uyarı tonunda). İpucu satırın görselsiz sayıldığını ve görsel isteyen gönderimlerin atamayı beklediğini söyler; başka renklere atanmış görsel varsa "başka renge atanmamış N görsel var" der. Yeni satır (bu oturumda eklenen ya da yeniden oluşturulan) için ölçüt görsel bazlıdır: gideceği görsellerin hiçbiri kendi rengine özgü değilse (hepsi başka bir renkteki satıra da gidiyorsa ya da hiç yoksa) **0** gösterir; en az biri yalnız kendi rengine gidiyorsa sayı görünür. Yeni satırın kartı kayıttaki yerleştirme kuralına göre öngörülür (`plannedCardIdOfNewRow`, sunucunun `ProductFamilyVariantPlacement` kuralı): tek kartlı üründe yeniden oluşturulan satırlar açılan karta, kayıtlı bir rengin yeni bedeni o rengin kartına düşer. Gidecek liste değişmez; atanmış satır kendi sayısını gösterir (`family-gallery-save.ts` › `rowsSharingGallery`).
+Kendiliğinden kaydedilen görsel ataması yarıda kalırsa yazılanlar kayıtlı kalır, kalanını ürünün **Kaydet**'i yeniden dener.
 **Seçeneklere Görsel Ata** penceresi bir seçenek değerini (ör. Renk: Bordo) taşıyan tüm satırlara aynı görselleri atar;
 alt düğme **Bu Değerin Görsellerini Kaldır**.
 
