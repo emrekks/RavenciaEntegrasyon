@@ -15,11 +15,16 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null)
     {
         sections ??= ProductUpdateSections.All;
+        // The package carries the KDV; the dispatch time is an upload of its own. Without the model's rate the package stays behind and
+        // the dispatch time picked beside it goes (ProductUpdateDraft.HeldForVat says so).
+        var vatHeld = sections is { Hepsiburada: true, Delivery: true, PicturesOnly: false }
+            && !await EffectiveCatalog.Products(db).AnyAsync(x => x.TenantId == tenantId && x.Id == productId && x.VatRate != null, cancellationToken);
         // Görseller alone: the card's pictures without the category, attributes, brand, price and stock the whole package needs.
         var create = sections.PicturesOnly
             ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildPicturesAsync(tenantId, productId, connectionId, cancellationToken)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, vatRequired: sections.Hepsiburada);
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, vatRequired: sections.Hepsiburada && !vatHeld);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
+        if (vatHeld) sections = sections with { Hepsiburada = false };
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && connection.Id == connectionId && connection.PlatformCode == PlatformCodes.Hepsiburada)
@@ -55,6 +60,8 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             var productDays = await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Id == productId).Select(product => product.DeliveryDays).SingleOrDefaultAsync(cancellationToken);
             dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
         }
+        if (payloadJson is null && dispatchJson is null && vatHeld)
+            return ServiceResult<ProductUpdateDraft>.Fail(OfferModelVat.RequiredCode, OfferModelVat.HeldPackageAloneMessage, 422);
         if (payloadJson is null && dispatchJson is null)
             return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
         var productLinkExists = await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ProductId == productId, cancellationToken);
@@ -63,7 +70,11 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked)
+        {
+            HeldForVat = vatHeld ? OfferModelVat.HeldPackageMessage : null,
+            SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList()
+        });
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);

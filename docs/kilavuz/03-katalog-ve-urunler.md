@@ -35,7 +35,8 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   Stok gitmeye devam eder: PttAVM'nin fiyat-stok isteğinde yalnız KDV alanı boş bırakılır, KDV hariç tutulan fiyat gönderilmez.
   Tek istisna PttAVM'de KDV hariç tutulan fiyattır: fiyatı bilinmeyen ürünün stoğu da gönderilmez, çünkü panel PttAVM'ye stoğu
   geçerli fiyatla birlikte yollar (fiyatsız stok isteğinin oradaki fiyatı koruduğu kanıtlı değil). KDV taşımayan güncelleme
-  (ör. PttAVM'de yalnız Açıklama, Hepsiburada'da yalnız Teslimat) boş KDV yüzünden durmaz. Modelin KDV'sini değiştirmek tek başına bir şey
+  (ör. PttAVM'de yalnız Açıklama, Hepsiburada'da Teslimat) boş KDV yüzünden
+  durmaz; Hepsiburada'da Teslimat'la birlikte başka bilgi seçildiyse paket bekler, nedeni yazılır, Teslimat gider. Modelin KDV'sini değiştirmek tek başına bir şey
   göndermez; yeni oran bir sonraki KDV gönderiminde gider.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer

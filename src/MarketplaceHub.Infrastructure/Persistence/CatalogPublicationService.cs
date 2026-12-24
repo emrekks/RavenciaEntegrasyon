@@ -434,10 +434,11 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         // The variants the update left out (a Hepsiburada variant not on Hepsiburada yet), named back to the panel.
         var skipped = new List<ProductUpdateSkippedVariant>();
         var leftOut = new List<string>();
-        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped, leftOut);
+        var held = new List<string>();
+        var queued = await EnqueueProductUpdateCoreAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, skipped, leftOut, held);
         if (!queued.Succeeded) return ServiceResult<ProductUpdateQueued>.Fail(queued.Error!.Code, queued.Error.Message, queued.Error.Status, queued.Error.FieldErrors);
         var notices = card is null ? [] : ImportedProfileCardFallbacks.Notices(card.PlatformCode, card.PlatformName, card.LongLabel, card.Source, card.ProfileDeliveryDays, card.ProfileWarranty, card.CardDeliveryDays, card.CardWarrantyMonths, fields);
-        return ServiceResult<ProductUpdateQueued>.Ok(new(queued.Value, notices, skipped, leftOut.Count > 0 ? leftOut : null));
+        return ServiceResult<ProductUpdateQueued>.Ok(new(queued.Value, [.. held, .. notices], skipped, leftOut.Count > 0 ? leftOut : null));
     }
 
     private sealed record ImportedProfileCard(string PlatformCode, string PlatformName, string ShortLabel, string LongLabel, string? Source, int? ProfileDeliveryDays, string? ProfileWarranty, int? CardDeliveryDays, int? CardWarrantyMonths);
@@ -459,7 +460,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     }
 
     // skipped, when given, receives the variants the update leaves out (ProductUpdateDraft.SkippedVariants).
-    private async Task<ServiceResult<Guid>> EnqueueProductUpdateCoreAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null, List<string>? leftOut = null)
+    private async Task<ServiceResult<Guid>> EnqueueProductUpdateCoreAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields, Guid? sendGroupId = null, List<ProductUpdateSkippedVariant>? skipped = null, List<string>? leftOut = null, List<string>? held = null)
     {
         // Shopify takes the product whole (ShopifyProductPublicationComposer): an update is the publication's productSet again
         // under the handle the panel gave the product, which Shopify applies to that product in place. The picked fields do
@@ -486,6 +487,9 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             : await new ProductUpdateComposer(db, configuration, timeProvider).BuildAsync(tenantId, productId, connectionId, cancellationToken, sections.Value);
         if (!build.Succeeded) return ServiceResult<Guid>.Fail(build.Error!.Code, build.Error.Message, build.Error.Status, build.Error.FieldErrors);
         var draft = build.Value!;
+        // A part of the pick that stays behind is said (held); a caller that cannot say it is refused instead.
+        if (draft.HeldForVat is { } behind && held is null) return ServiceResult<Guid>.Fail(OfferModelVat.RequiredCode, behind, 422);
+        if (draft.HeldForVat is { } stayed) held!.Add(stayed);
         if (draft.SkippedVariants is { } notListed) skipped?.AddRange(notListed);
         if (draft.LeftOutValues is { } goesWithout) leftOut?.AddRange(goesWithout.Select(PublicationValueRefusal.LeftOutLabel));
         var dedup = $"product-update:{connectionId:N}:{productId:N}:{draft.Publication.PayloadHash}";

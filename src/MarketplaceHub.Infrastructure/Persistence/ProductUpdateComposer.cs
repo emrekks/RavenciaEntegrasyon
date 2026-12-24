@@ -18,6 +18,8 @@ internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublicati
     public IReadOnlyList<ProductUpdateSkippedVariant>? SkippedVariants { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? SkippedVariantIds { get; init; }
+    // Why the rest of the pick stays behind for want of the model's KDV rate (Hepsiburada's package beside the dispatch time); null: all goes.
+    [System.Text.Json.Serialization.JsonIgnore] public string? HeldForVat { get; init; }
     // The optional field values the attribute list goes without (no current value mapping, never sent there before): a warning.
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue>? LeftOutValues { get; init; }
 }

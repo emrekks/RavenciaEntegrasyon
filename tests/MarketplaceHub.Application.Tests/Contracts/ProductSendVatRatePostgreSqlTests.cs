@@ -39,7 +39,6 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", "publication")]
     [InlineData("HEPSIBURADA", "publication")]
-    [InlineData("HEPSIBURADA", "update")]
     [InlineData("N11", "update")]
     [InlineData("PAZARAMA", "publication")]
     [InlineData("PAZARAMA", "update")]
@@ -84,6 +83,36 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.DoesNotContain("vatRate", System.Text.Json.JsonSerializer.Serialize(sent.Value!.Publication), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("kdv", System.Text.Json.JsonSerializer.Serialize(sent.Value.Publication), StringComparison.OrdinalIgnoreCase);
         Assert.Equal("VAT_RATE_REQUIRED", (await UpdateAsync(withVat: true)).Error?.Code);
+    }
+
+    // Hepsiburada's package waits for the rate and says so; the dispatch time picked beside it goes. With no dispatch time either, both
+    // reasons are the answer.
+    [PostgreSqlFact]
+    public async Task AHepsiburadaPackageWithoutTheRate_StaysBehind_AndTheDispatchTimeGoes()
+    {
+        var seeded = await SeedAsync("HEPSIBURADA");
+        var (tenantId, productId, connectionId) = (seeded.Tenant.Id, seeded.Cards[0].Id, seeded.Connections[0].Id);
+        await using var db = fixture.CreateContext();
+        var composer = new HepsiburadaProductUpdateComposer(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        Task<ServiceResult<ProductUpdateDraft>> UpdateAsync(bool delivery = true) =>
+            composer.BuildAsync(tenantId, productId, connectionId, CancellationToken.None, ProductUpdateFields.Sections(delivery ? ["WARRANTY", "DELIVERY"] : ["WARRANTY"]).Value);
+
+        var whole = await UpdateAsync();
+        Assert.True(whole.Succeeded, whole.Error?.Message);
+        Assert.Null(whole.Value!.HeldForVat);
+        Assert.Contains("kdv", System.Text.Json.JsonSerializer.Serialize(whole.Value.Publication), StringComparison.Ordinal);
+
+        await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        var held = await UpdateAsync();
+        Assert.True(held.Succeeded, held.Error?.Message);
+        Assert.Equal(OfferModelVat.HeldPackageMessage, held.Value!.HeldForVat);
+        Assert.DoesNotContain("kdv", System.Text.Json.JsonSerializer.Serialize(held.Value.Publication), StringComparison.Ordinal);
+        Assert.Equal(whole.Value.Publication.DeliveryPayloadJson, held.Value.Publication.DeliveryPayloadJson);
+        Assert.Equal("VAT_RATE_REQUIRED", (await UpdateAsync(delivery: false)).Error?.Code);
+
+        await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DeliveryDays, (int?)null));
+        var neither = (await UpdateAsync()).Error;
+        Assert.Equal(("VAT_RATE_REQUIRED", OfferModelVat.HeldPackageAloneMessage), (neither?.Code, neither?.Message));
     }
 
     // A price kept without VAT cannot be told without the rate: the refusal names the rate, not the price.
