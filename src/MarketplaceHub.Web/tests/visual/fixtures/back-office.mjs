@@ -225,7 +225,6 @@ function invoiceWorkspacePage({ url }) {
 
 const invoiceStatusByWorkspace = { FATURA_BEKLIYOR: 'DRAFT', FATURA_ISLENIYOR: 'SUBMITTED', FATURA_BELIRSIZ: 'UNKNOWN_RESULT', FATURA_PLATFORMA_AKTARILMADI: 'MARKETPLACE_FAILED', FATURA_REDDEDILDI: 'REJECTED', FATURA_KESILDI: 'COMPLETED', FATURA_KONTROLDE: 'COMPLETED', FATURA_YUKLENDI: 'COMPLETED' }
 
-// The invoice record behind a workspace row (GET /invoices/:id): the Shopify status window and the detail page read it.
 // "Eski Faturayı Kullan" (OldInvoiceComparisonView): the old invoice found at E-Faturam beside the new draft. Its number was lost with
 // the answer that carried it (the window asks for it); the buyer moved and the total changed since. Texts as the server writes them.
 const trMoney = value => `${value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`
@@ -236,12 +235,13 @@ function oldInvoiceComparison({ match }) {
     oldReceiver: row.customerName, oldTotal: trMoney(row.amount + 50), deliveryHold: null,
     differences: [
       { label: 'Adres', old: 'Örnek Mah. Deneme Sk. No:1 D:2, Kadıköy, İstanbul, 34700, TR', new: 'Örnek Mah. Deneme Cad. No:12 D:5, Nilüfer, Bursa, 16110, TR' },
+      { label: 'E-posta', old: null, new: 'alici@example.com' },
       { label: 'Fatura Tutarı', old: trMoney(row.amount + 50), new: trMoney(row.amount) },
-      { label: 'Vergi Dairesi', old: null, new: 'Nilüfer' },
     ],
   }
 }
 
+// The invoice record behind a workspace row (GET /invoices/:id): the Shopify status window and the detail page read it.
 function invoiceDetail({ match }) {
   const id = match[1]
   const row = invoiceRows.find(item => item.invoiceId === id) ?? invoiceRows[3]
