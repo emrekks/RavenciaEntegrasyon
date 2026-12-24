@@ -175,8 +175,6 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
 
     private async Task CloseUnresolvedAsync(ExternalEffectRecord effect, DateTimeOffset now, string summary, CancellationToken cancellationToken)
     {
-        effect.CompletedAt = now;
-        effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
         // A return action's decision must not stay "in progress" forever: it fails with the code the next claim
         // read can still upgrade to success, as when the verification job closes the record.
         if (effect.Action?.StartsWith("RETURN_", StringComparison.Ordinal) == true)
@@ -185,8 +183,18 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
                 .Where(x => x.TenantId == effect.TenantId && x.IdempotencyKey == effect.IdempotencyKey)
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
-            if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
+            // A decision a claim read confirmed meanwhile stays confirmed: its request was applied and nothing is reported.
+            if (decision?.Status == "SUCCEEDED")
+            {
+                effect.CompletedAt = now;
+                effect.Outcome = ExternalEffectReconcilePolicy.AppliedOutcome;
+                return;
+            }
+            if (decision is not null && !ExternalEffectJudgement.IsSettled(decision))
+            { decision.Status = "FAILED"; decision.ErrorCode = ReturnPendingStockPolicy.UnresolvedCode; decision.CompletedAt = now; }
         }
+        effect.CompletedAt = now;
+        effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
         var dedupeKey = $"external-effect:{effect.Id}";
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == effect.TenantId && x.DedupeKey == dedupeKey, cancellationToken);
         if (issue is null)

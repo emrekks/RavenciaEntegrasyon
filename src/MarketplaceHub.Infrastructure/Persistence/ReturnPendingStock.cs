@@ -9,8 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // applied here once the approval is known: at once when the marketplace accepted the panel's call, otherwise when a
 // later read of the claim (read-back, effect check, sync) shows the lines approved. Each line goes back to stock at
 // most once: its disposition and RETURN_PASS ledger row carry the key "{decision key}:stock:{line}", which is unique,
-// and a line never takes more than its quantity minus what was already put back. A rejected or cancelled line, or a
-// decision that clearly did not reach the marketplace, drops the choice without stock.
+// and a line never takes more than its quantity minus what was already put back. A rejected or cancelled line, a decision
+// the marketplace refused, or a newer decision on a line whose first one looked not applied, drops the choice without stock.
 internal static class ReturnPendingStock
 {
     public const string ImmediateReason = "İade kabulünde stoğa eklendi";
@@ -97,7 +97,8 @@ internal static class ReturnPendingStock
         var claim = db.ReturnClaims.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == decision.ClaimId)
             ?? await db.ReturnClaims.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == decision.ClaimId, cancellationToken);
         if (claim is null) return;
-        var plan = Read(decision.StockLinesJson);
+        var newer = await ReturnNotAppliedDecisions.NewerLineSetsAsync(db, decision, cancellationToken);
+        var plan = Read(decision.StockLinesJson).Where(planned => !newer.Any(lines => ReturnDecisionLinePolicy.Overlaps(lines, [planned.ReturnLineId]))).ToList();
         var lineIds = plan.Select(x => x.ReturnLineId).ToArray();
         await LockLinesAsync(db, tenantId, lineIds, cancellationToken);
         // Tracked: a line status set in this unit of work (the instant decision, a claim read) is the one judged.
