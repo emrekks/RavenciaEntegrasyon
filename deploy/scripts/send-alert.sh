@@ -126,5 +126,9 @@ if (( channels == 0 )); then
   echo "No alert channel is configured (deploy/secrets/alert_smtp.txt or alert_webhook_url.txt); alert not sent: ${message:0:200}" >&2
   exit 0
 fi
-(( failed == 0 )) || exit 1
+if (( failed > 0 )); then
+  # healthwatch.sh reads this line: somebody was told, so it does not repeat the alert on every run.
+  (( failed == channels )) || echo "Alert delivered to $((channels - failed)) of $channels channel(s)."
+  exit 1
+fi
 echo "Alert sent to $channels channel(s)."

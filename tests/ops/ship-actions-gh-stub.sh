@@ -13,6 +13,9 @@
 #   train-validate             lines of Validate run ids: the Validate list of the n-th train branch asked for
 #                              (actions/runs?branch=codex/train-...) answers the n-th id (the last one repeats); the branches
 #                              asked for are appended to train-branches
+#   train-marks-lost           a number N: once a train branch was asked for, the next N listings of every ship's train marks
+#                              answer HTTP 502
+#   train-validate-after       a run id: the Validate list of a train branch is empty until that run was read as completed
 #   answers/<key>.<n>          the n-th answer of any other call (the last one repeats); <key> is "<METHOD> <endpoint>" with
 #                              every character outside [A-Za-z0-9.-] turned into "_"; an answer "!HTTP <code>" fails with that
 #                              status; no answer file: HTTP 404 (a POST: {})
@@ -72,6 +75,10 @@ case "$method $path" in
     ;;
   "GET git/matching-refs/"*)
     prefix="${path#git/matching-refs/}"
+    lost="$(cat "$state/train-marks-lost" 2>/dev/null || echo 0)"
+    if [[ "$prefix" == heads/ship-train/ && -f "$state/train-branches" ]] && ((lost > 0)); then
+      echo $((lost - 1)) > "$state/train-marks-lost"; fail_with 502 "Bad Gateway"
+    fi
     (cd "$state" && find "refs/${prefix%/}" -type f 2>/dev/null | sort) | jq -R -s -c 'split("\n") | map(select(length > 0) | {ref: .})'
     ;;
   "GET actions/runs?branch=codex/train-"*)
@@ -80,6 +87,7 @@ case "$method $path" in
     branch="${branch%%&*}"
     touch "$state/train-branches"
     grep -qxF "$branch" "$state/train-branches" || echo "$branch" >> "$state/train-branches"
+    [[ ! -f "$state/train-validate-after" ]] || { echo '{"workflow_runs":[]}'; exit 0; }
     n="$(grep -nxF "$branch" "$state/train-branches" | cut -d: -f1)"
     id="$(sed -n "${n}p" "$state/train-validate")"
     [[ -n "$id" ]] || id="$(tail -1 "$state/train-validate")"
@@ -91,6 +99,7 @@ case "$method $path" in
       [[ -f "$state/runs/$id" ]] || fail_with 404 "Not Found"
       read -r status attempt title < "$state/runs/$id"
       [[ "$status" == error ]] && fail_with 502 "Bad Gateway"
+      [[ "$status" == completed && "$(cat "$state/train-validate-after" 2>/dev/null)" == "$id" ]] && rm -f "$state/train-validate-after"
       conclusion="$(cat "$state/runs/$id.conclusion" 2>/dev/null || echo success)"
       jq -n -c --arg s "$status" --argjson a "$attempt" --arg t "${title:-Ship}" --argjson id "$id" --arg c "$conclusion" \
         '{id: $id, status: $s, run_attempt: $a, display_title: $t, conclusion: (if $s == "completed" then $c else null end)}'

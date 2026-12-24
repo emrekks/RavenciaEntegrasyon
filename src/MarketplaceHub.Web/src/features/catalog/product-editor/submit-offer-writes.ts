@@ -16,17 +16,26 @@ import type { EditorForm } from './editor-form'
 
 type Connection = { id: string; platformCode: string }
 
-// A marketplace switched to or from "Özel Fiyat" stores the choice on the card's offers there, even when no price is
-// written to it (no price changes, nothing goes to the marketplace). Returns the marketplaces with their own price now.
-export async function runPanelFollowChoiceWrites(input: { connections: Connection[]; channelPricing: Record<string, ChannelPricingDraft>; initialCustomChannelIds: ReadonlySet<string>; rows: VariantDraft[] }) {
-  const { channelPricing } = input
-  const choiceChanged = input.connections.map(connection => connection.id).filter(connectionId => (connectionId in channelPricing) !== input.initialCustomChannelIds.has(connectionId))
-  for (const connectionId of choiceChanged) {
-    const followsPanelPrice = !(connectionId in channelPricing)
-    const variantIds = panelFollowChoiceVariantIds(input.rows.map(row => ({ id: row.key, platformStatuses: row.platformStatuses })), connectionId, followsPanelPrice)
-    if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice }) })
+// A marketplace switched back to the panel price stores that choice on the card's offers there, without a price (nothing goes to
+// the marketplace). One switched to "Özel Fiyat" stores it with its amount, in the offer write itself (runOfferWrites): the choice
+// alone would make the old stored price the marketplace's own (owner, 23 Dec 2026). Returns the marketplaces with their own price now.
+// unwritten: the marketplaces whose own price this save does not write (a draft, an update that sends no price there); one
+// switched on there stays off on the server.
+export async function runPanelFollowChoiceWrites(input: {
+  connections: Connection[]
+  channelPricing: Record<string, ChannelPricingDraft>
+  initialCustomChannelIds: ReadonlySet<string>
+  rows: VariantDraft[]
+  unwritten?: ReadonlySet<string>
+}) {
+  const { channelPricing, initialCustomChannelIds: before } = input
+  const held = (connectionId: string) => connectionId in channelPricing && !before.has(connectionId) && Boolean(input.unwritten?.has(connectionId))
+  const switchedOff = input.connections.map(connection => connection.id).filter(connectionId => before.has(connectionId) && !(connectionId in channelPricing))
+  for (const connectionId of switchedOff) {
+    const variantIds = panelFollowChoiceVariantIds(input.rows.map(row => ({ id: row.key, platformStatuses: row.platformStatuses })), connectionId, true)
+    if (variantIds.length) await hubApi('/channel-offers/panel-price-follow', { method: 'PUT', body: JSON.stringify({ connectionId, variantIds, followsPanelPrice: true }) })
   }
-  return new Set(Object.keys(channelPricing))
+  return new Set(Object.keys(channelPricing).filter(connectionId => !held(connectionId)))
 }
 
 // "Platformlarda Güncelle" writes a store's prices only when its send carries a price or the stock: a pick of the
@@ -37,10 +46,25 @@ export function offerConnectionIdsFor(platformUpdate: ProductUpdateRequest | nul
     : targetConnectionIds
 }
 
+// The marketplaces an own price was typed for in this form (Pazaryerlerine Özel Fiyat, or a variant's price there from Toplu
+// Düzenle). Kaydet and Ürünü Oluştur write them, whatever they send (L41-1: Kaydet said saved and dropped them). A platform update
+// writes only the prices its send carries (offerConnectionIdsFor); what else was typed stays in the form and is named.
+export function typedOwnPriceConnectionIds(input: Pick<OfferWritesInput, 'connections' | 'channelPricing' | 'variantChannelPricing' | 'channelPriceEdited'>): string[] {
+  const staged = Object.keys(input.variantChannelPricing)
+  return input.connections.map(connection => connection.id).filter(id => (id in input.channelPricing && input.channelPriceEdited(id)) || staged.some(key => key.endsWith(`:${id}`)))
+}
+export const DRAFT_KEEPS_NO_OWN_PRICE = 'Pazaryerlerine Özel Fiyat kaydedilmedi: taslak üründe pazaryeri fiyatı tutulmaz. Ürünü Kaydet ile satışa açarken fiyatı yazın.'
+
+export const updateKeepsOwnPriceText = (names: string[]) =>
+  `${names.join(', ')}: yazdığınız özel fiyat kaydedilmedi, çünkü bu güncelleme oraya fiyat göndermiyor. Fiyat formda duruyor; saklamak için Kaydet’e basın.`
+
+
 export type OfferWritesInput = {
   product: Product
   rows: VariantDraft[]
   connectionIds: string[]
+  // The marketplaces this save does not send to, written only because an own price was typed for them: only those prices go.
+  typedOnly?: ReadonlySet<string>
   connections: Connection[]
   form: Pick<EditorForm, 'currency' | 'vatRate' | 'vatIncluded' | 'safetyStock'>
   platformUpdate: ProductUpdateRequest | null
@@ -77,12 +101,12 @@ export function connectionsKeepingTypedPrice(failures: readonly OfferWriteFailur
 
 // The marketplaces whose price could not be written are not sent: each is named with what stopped it (A-6, scan 25 Nov
 // 2026). The others are written and sent as usual.
-export function offerWriteFailureWarnings(failures: readonly OfferWriteFailure[], platformName: (connectionId: string) => string): string[] {
+export function offerWriteFailureWarnings(failures: readonly OfferWriteFailure[], platformName: (connectionId: string) => string, typedOnly?: ReadonlySet<string>): string[] {
   const byConnection = new Map<string, string[]>()
   for (const failure of failures) byConnection.set(failure.connectionId, [...(byConnection.get(failure.connectionId) ?? []), failure.message])
   return [...byConnection].map(([connectionId, messages]) => {
     const name = platformName(connectionId)
-    return `${name}: fiyat yazılamadığı için bu platforma gönderilmedi. ${[...new Set(messages)].join(' ')}`
+    return `${name}: ${typedOnly?.has(connectionId) ? 'özel fiyat kaydedilemedi.' : 'fiyat yazılamadığı için bu platforma gönderilmedi.'} ${[...new Set(messages)].join(' ')}`
   })
 }
 
@@ -100,7 +124,8 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
   const bySku = rowsBySku(input.rows)
   const offerWrites = product.variants.flatMap(variant => {
     const row = bySku.get(skuKey(variant.sku))
-    return row ? input.connectionIds.map(connectionId => ({ variant, row, connectionId })) : []
+    const typedHere = (connectionId: string) => (connectionId in channelPricing && input.channelPriceEdited(connectionId)) || Boolean(row && input.variantChannelPricing[`${row.key}:${connectionId}`])
+    return row ? input.connectionIds.filter(connectionId => !input.typedOnly?.has(connectionId) || typedHere(connectionId)).map(connectionId => ({ variant, row, connectionId })) : []
   })
   let offersWritten = 0
   const failures: OfferWriteFailure[] = []
@@ -117,7 +142,7 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
       panel: { listPrice: row.listPrice, salePrice: row.salePrice },
       card: { listPrice: readMoneyField(channelFieldKey(connectionId, 'listPrice'), pricing.listPrice), salePrice: readMoneyField(channelFieldKey(connectionId, 'salePrice'), pricing.salePrice) },
       cardEdited: input.channelPriceEdited(connectionId),
-      variantPrice: !platformUpdate && variantPricing ? { listPrice: variantPricing.listPrice, salePrice: variantPricing.salePrice } : null,
+      variantPrice: variantPricing ? { listPrice: variantPricing.listPrice, salePrice: variantPricing.salePrice } : null,
       offer: platform,
       choiceUntouched: input.choiceUntouched?.(connectionId) ?? false,
       takesListPrice

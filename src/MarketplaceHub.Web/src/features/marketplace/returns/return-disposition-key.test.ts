@@ -15,6 +15,15 @@ describe('return stock disposition keys', () => {
     expect(keys[0]).toMatch(/^return-stock-disposition:r1:/u)
   })
 
+  it.each([[429, 'RATE_LIMITED'], [401, 'AUTHENTICATION_REQUIRED'], [409, 'IDEMPOTENCY_IN_PROGRESS']])('keeps the key of a decision whose resend was refused with %i %s, so the stock is not put in twice', async (status, code) => {
+    const pending: PendingDispositionKeys = new Map()
+    const keys: string[] = []
+    await expect(sendStockDisposition(pending, 'r1', 'l1', '{"q":1}', async key => { keys.push(key); throw Object.assign(new HttpError(status), { code, resent: true }) })).rejects.toThrow()
+    await sendStockDisposition(pending, 'r1', 'l1', '{"q":1}', async key => { keys.push(key); return 'ok' })
+    expect(keys[1]).toBe(keys[0])
+    expect(pending.size).toBe(0)
+  })
+
   it('gives a new decision a new key: after a success, after an HTTP answer, or with another body', async () => {
     const pending: PendingDispositionKeys = new Map()
     const keys: string[] = []

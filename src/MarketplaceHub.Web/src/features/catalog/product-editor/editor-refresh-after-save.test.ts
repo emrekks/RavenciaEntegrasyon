@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { VariantPlatformStatus } from '../shared'
-import { channelOfferPostKey, rowsWithSavedOffer } from './marketplace-channel-pricing'
+import { ApiRequestError } from '../../../shared/api'
+import { channelOfferPostKey, rowsWithSavedOffer, sendChannelOfferPost } from './marketplace-channel-pricing'
 import { mediaFilesLeftAfterFailedSave } from './product-media-save'
 import { publishCardVariantLinks, publishCardVariantPresence, withLatestVariantLinks } from './publish-card-variants'
 
@@ -78,5 +79,17 @@ describe('variant platform price table', () => {
     expect(channelOfferPostKey(store, 'v1:ty', '{"salePrice":100}', fresh)).toBe(first)
     expect(channelOfferPostKey(store, 'v2:ty', '{"salePrice":100}', fresh)).not.toBe(first)
     expect(channelOfferPostKey(store, 'v1:ty', '{"salePrice":120}', fresh)).not.toBe(first)
+  })
+
+  it('keeps a new offer POST key when its resend was refused before the server looked at it, and drops it on a stored refusal', async () => {
+    const store = new Map<string, { key: string; body: string }>()
+    const keys: string[] = []
+    const send = (error?: Error) => sendChannelOfferPost(store, 'v1:ty', '{}', async key => { keys.push(key); if (error) throw error; return 'saved' }).catch(() => undefined)
+    await send(Object.assign(new ApiRequestError('x', 429, 'RATE_LIMITED'), { resent: true as const }))
+    await send(new ApiRequestError('x', 422, 'VALIDATION_FAILED'))
+    await send()
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(store.size).toBe(0)
   })
 })

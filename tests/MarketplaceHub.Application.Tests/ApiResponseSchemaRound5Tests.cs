@@ -28,7 +28,6 @@ public sealed partial class ApiResponseSchemaTests
         "POST /api/v1/files/product-media-url", "PUT /api/v1/files/product-media-reconcile", "PUT /api/v1/files/product-media-family-reorder",
         "DELETE /api/v1/files/product-media-items", "DELETE /api/v1/files/product-media-item", "POST /api/v1/files/return-evidence",
         "PUT /api/v1/products/{id}/size-chart", "GET /api/v1/products/transfer/export.xlsx", "POST /api/v1/products/bulk-delete", "DELETE /api/v1/products/{id}",
-        "GET /api/v1/imports/{id}/errors.csv",
         "GET /api/v1/mappings/categories", "GET /api/v1/mappings/brands", "GET /api/v1/mappings/attributes", "GET /api/v1/mappings/attribute-values",
         "GET /api/v1/mappings/categories/{localId}", "GET /api/v1/mappings/brands/{localId}", "GET /api/v1/mappings/attributes/{localId}", "GET /api/v1/mappings/attribute-values/{localId}",
         "GET /api/v1/connections/{connectionId}/commission-tariffs/{tariffId}/rows",
@@ -126,8 +125,6 @@ public sealed partial class ApiResponseSchemaTests
             var single = await ProductAsync("c");
             await run.ProbeAsync("CatalogEndpoints", "DELETE", "/api/v1/products/{id}", $"/api/v1/products/{single.GetProperty("id").GetGuid()}",
                 ifMatch: single.GetProperty("version").GetInt64(), same: typeof(ProductDeleteResult));
-            var import = await run.ProbeAsync("CatalogEndpoints", "POST", "/api/v1/imports", body: new { sourceType = "CSV", connectionId = (Guid?)null }, expect: 201);
-            await run.ProbeAsync("CatalogEndpoints", "GET", "/api/v1/imports/{id}/errors.csv", $"/api/v1/imports/{import.GetProperty("id").GetGuid()}/errors.csv");
 
             // A Shopify store with one order and package, and a tariff of three models, written directly.
             var connectionId = Guid.CreateVersion7();

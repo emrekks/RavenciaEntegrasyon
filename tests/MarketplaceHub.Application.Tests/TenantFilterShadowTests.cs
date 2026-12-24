@@ -430,8 +430,6 @@ public sealed class TenantFilterShadowTests
                                      from model in models.DefaultIfEmpty()
                                      where product.TenantId == Tenant
                                      select new { product.Id, Code = model == null ? null : model.ModelCode }).ToQueryString(),
-        // ImportService.DecideAsync: the session's decisions and, inside, its candidates.
-        ["import-decisions"] = db => MarketplaceHub.Infrastructure.Imports.ImportService.SessionDecisions(db, Tenant, Id).ToQueryString(),
         // ProductJobService.ReplacePlaceholderProductLink.
         ["placeholder-product-link"] = db => TenantOwnedRows.ProductLink(db, Tenant, Id).ToQueryString(),
         // SeenMarks (JobAcknowledgements.StreakSeenAsync and every open-failure count): the job's mark, correlated by its tenant too.

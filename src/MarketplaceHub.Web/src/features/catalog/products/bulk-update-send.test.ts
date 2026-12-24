@@ -46,6 +46,9 @@ describe('the bulk update send', () => {
     expect(answered[0]).toEqual({ request: product(1), ok: true, jobId: 'job-1', skippedVariants: [{ sku: 'S', options: null, code: 'NOT_LISTED', message: 'yok' }], leftOutValues: ['Ürün Detayı: Yıkamalı'] })
     expect(answered[1]).toEqual({ request: product(2), ok: false, message: 'Trendyol’da kayıtlı olabilir ve bu gönderimle silinirdi.' })
     expect(answered[2]).toEqual({ request: product(3), ok: false, message: 'Güncelleme işi oluşturulamadı.' })
+    const held = { message: 'Kategori Özellikleri gönderilmedi, Menşei zorunlu ve boş.', fields: ['ATTRIBUTES'] }
+    hubApi.mockResolvedValueOnce({ items: [{ status: 202, jobId: 'job-9', held }] })
+    expect(await sendBulkUpdates([product(9)], {})).toMatchObject([{ ok: true, held }])
     hubApi.mockRejectedValueOnce(new Error('Sunucuya ulaşılamadı.'))
     const failed = await sendBulkUpdates([product(1), price(1)], {})
     expect(failed.map(outcome => outcome.ok ? 'ok' : outcome.message)).toEqual(['Sunucuya ulaşılamadı.', 'Sunucuya ulaşılamadı.'])

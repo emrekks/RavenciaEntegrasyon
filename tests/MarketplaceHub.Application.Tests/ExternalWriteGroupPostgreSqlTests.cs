@@ -34,6 +34,60 @@ public sealed class ExternalWriteGroupPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(5, stored.LastStockProjectionVersion);
     }
 
+    // L12-01: each switch turned leaves who and when; a save that changes no switch, and a refused one, leave nothing.
+    [PostgreSqlFact]
+    public async Task AWriteSwitch_LeavesAnAuditLine_WhenItIsTurned()
+    {
+        var (tenant, connection, _) = await SeedAsync("group-audit", priceVersion: 1, stockVersion: 1);
+        var actor = Guid.CreateVersion7();
+        async Task SwitchAsync(bool enabled, long version, bool succeeds = true)
+        {
+            await using var db = fixture.CreateContext();
+            var result = await Service(db).UpdateExternalWriteGroupAsync(tenant.Id, connection.Id, Group(enabled, (MarketplaceExternalWritePolicies.Price, version), (MarketplaceExternalWritePolicies.Stock, version)), CancellationToken.None, actorUserId: actor);
+            Assert.Equal(succeeds, result.Succeeded);
+        }
+        async Task<List<string>> LinesAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var lines = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == ConnectionSyncPolicies.WriteSwitchedAuditAction).ToListAsync();
+            Assert.All(lines, line => Assert.Equal((actor, connection.Id.ToString("D")), (line.ActorUserId!.Value, line.TargetId)));
+            return lines.Select(line => line.Reason!).Order(StringComparer.Ordinal).ToList();
+        }
+
+        await SwitchAsync(true, version: 1);
+        Assert.Equal(["N11: PRICE_WRITE açıldı.", "N11: STOCK_WRITE açıldı."], await LinesAsync());
+        await SwitchAsync(true, version: 2);
+        await SwitchAsync(false, version: 1, succeeds: false);
+        Assert.Equal(2, (await LinesAsync()).Count);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).UpsertSyncPolicyAsync(tenant.Id, connection.Id, MarketplaceExternalWritePolicies.Stock, 3, new(0, 0, 0, false), CancellationToken.None, actorUserId: actor)).Succeeded);
+        Assert.Equal(["N11: PRICE_WRITE açıldı.", "N11: STOCK_WRITE açıldı.", "N11: STOCK_WRITE kapatıldı."], await LinesAsync());
+    }
+
+    // B13-2: the screen shows Trendyol's Kargo Bilgisi Takibi, so it is saved like the other flows; a connection without the flow
+    // gets none by a save.
+    [PostgreSqlFact]
+    public async Task TheCargoInfoFlow_IsSwitchedOffAndOn_WhereTheConnectionHasIt()
+    {
+        var (tenant, connection, _) = await SeedAsync("cargo-info", priceVersion: 1, stockVersion: 1);
+        async Task<ServiceResult<SyncPolicyView>> SaveAsync(bool enabled, long? version)
+        {
+            await using var db = fixture.CreateContext();
+            return await Service(db).UpsertSyncPolicyAsync(tenant.Id, connection.Id, "ORDER_CARGO_INFO", version, new(1800, 0, 0, enabled), CancellationToken.None);
+        }
+        Assert.Equal("VALIDATION_FAILED", (await SaveAsync(true, null)).Error?.Code);
+        await using (var seed = fixture.CreateContext())
+        {
+            await seed.PlatformConnections.Where(x => x.Id == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, "TRENDYOL"));
+            seed.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDER_CARGO_INFO", IntervalSeconds = 1800, Enabled = true, Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+        var off = await SaveAsync(false, 1);
+        Assert.True(off.Succeeded, off.Error?.Message);
+        Assert.Equal((false, 1800), (off.Value!.Enabled, off.Value.IntervalSeconds));
+        Assert.True((await SaveAsync(true, off.Value.Version)).Value!.Enabled);
+    }
+
     // One stale version: nothing changes, neither the other policy nor the offers.
     [PostgreSqlFact]
     public async Task OneStaleVersion_ChangesNeitherPolicy()

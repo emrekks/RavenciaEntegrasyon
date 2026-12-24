@@ -79,7 +79,7 @@ describe('PlatformUpdateDialog summary', () => {
     // flaky failure). Wait for the request itself, then for the note, instead of counting ticks.
     await vi.waitFor(() => expect(hubApi).toHaveBeenCalledTimes(1), { timeout: 4000, interval: 10 })
     await vi.waitFor(() => expect(document.querySelector('.platform-update-preview-note.is-unsaved')).not.toBeNull(), { timeout: 4000, interval: 10 })
-    expect(JSON.parse(hubApi.mock.calls[0][1].body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['siyah', 'bordo'] }, { connectionId: 'hb', productIds: ['siyah'] }], fields: ['TITLE'] })
+    expect(JSON.parse(hubApi.mock.calls[0][1].body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['siyah', 'bordo'] }, { connectionId: 'hb', productIds: ['siyah'] }], fields: ['TITLE'], bulk: false })
     expect(document.querySelector('.platform-update-preview-note.is-unsaved')?.textContent).toContain('Kaydedilmemiş değişiklikler bu özette yok')
   })
 })

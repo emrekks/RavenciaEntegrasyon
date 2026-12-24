@@ -16,7 +16,11 @@ Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayı
 3. Deploy işi sunucuya SSH ile bağlanır ve 40 karakterlik SHA'yı (gerekirse `"<sha> redeploy"`) gönderir.
 4. Sunucuda `/usr/local/bin/ravencia-ci-deploy` (`deploy/scripts/ci-entrypoint.sh`) çalışır:
    kilit alır, aşağıdaki karar tablosunu uygular, gerekirse repoyu o commit'e fast-forward eder,
-   `fast-deploy.sh`'ı SSH bağlantısından bağımsız çalıştırır ve logu `~/deploy-logs/` altına yazar.
+   `fast-deploy.sh`'ı SSH bağlantısından bağımsız çalıştırır ve logu `~/deploy-logs/` altına yazar. Actions'a akan kopyada
+   PostgreSQL ve Npgsql'in satırdan alıntıladığı değerler (`DETAIL`, `CONTEXT`, `STATEMENT`, hata sonundaki tırnaklı değer)
+   `[masked]` olur (Actions günlüğü herkese açıktır; provada canlı veri açılır); değerin devam satırları da tanınan bir günlük
+   satırına kadar maskelenir, tam metin sunucudaki log dosyasındadır. Bu, sunucudaki root kopyasına bağlıdır: maskeleme
+   `install-ci-deploy.sh` orada bu sürümle çalıştırıldıktan sonra geçerlidir (aşağıda "`ci-entrypoint.sh` değiştiğinde").
 5. İş sonunda `https://panel.ravencia.com/health/live` kontrol edilir (ready/queues dışarıya kapalı,
    bkz. Kenar). Hazırlık (`/health/ready`) sunucu tarafında deploy betiği içinde doğrulanır.
 6. Bağlantı kurulduktan sonra bir tur kırmızı olursa `notify-failure` sunucuya `alert <tür> <sha> <run id>` gönderir ve
@@ -250,7 +254,9 @@ sunucu tarafında güvenlik duvarı açık, sshd'ye bağlantı girişimi bile ul
 `gh run rerun --failed` yeni bir çalıştırıcı aldığı için geçiyordu. İki katman bunu otomatikleştirir:
 
 1. **`deploy.yml`: üç tur, her biri ayrı iş ve ayrı çalıştırıcı** (`deploy`, `deploy-retry-1`, `deploy-retry-2`; aynı "Deploy to
-   server" betiği, üçü birebir aynı olmak zorunda). Bağlantı hiç kurulamayan tur (yalnız `status == 255` ve bağlantı öncesi
+   server" betiği, üçü birebir aynı olmak zorunda). Her tur isteğini (`<sha>` ya da `<sha> redeploy`) `sha` çıktısı ile iş
+   akışının tek `REQUEST_SUFFIX` kuralından kendisi kurar, çünkü GitHub sır değeri (`deploy`) içeren bir iş çıktısını aktarmaz;
+   geçersiz ya da boş istekle sunucuya hiç bağlanılmaz. Bağlantı hiç kurulamayan tur (yalnız `status == 255` ve bağlantı öncesi
    hata kalıpları) yeşil biter ve `unreachable=true` çıktısı verir; sonraki iş yalnız buna bakarak (`needs` + `if`) başlar.
    Son işte (3) bu çıktı ayrı bir adımı kırar: `SSH never connected` (adı sabit, hiçbir sır değerini içermez). Bağlantı kurulduktan
    sonraki hata (oturum düşmesi, sunucudaki deploy hatası) hiçbir tur başlatmaz. `Verify production` yalnız gerçekten dağıtım
@@ -278,8 +284,9 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 
 - **Ne zaman:** bir tur, SSH bağlantısı kurulduktan **sonra** kırmızı olduğunda: "Deploy to server" adımı başarısız (ya da
   zaman aşımıyla iptal) → `deploy-failed`; dağıtım bitti ama "Verify production" (`/health/live`) geçmedi → `verify-failed`.
-  Her tur bunu `alert_kind` iş çıktısıyla bildirir (üç turda aynı ifade); `notify-failure` işinin "Alert through the server"
-  adımı aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
+  Her tur başarısız adımı `alert_kind` iş çıktısıyla bildirir (`ssh-step` / `verify-step`, üç turda aynı ifade; GitHub sır değeri
+  `deploy`'u içeren bir çıktıyı aktarmaz, bu yüzden hiçbir çıktı değeri bu kelimeyi taşımaz); `notify-failure` işinin "Alert
+  through the server" adımı bunu alarm türüne çevirir ve aynı deploy anahtarıyla aynı forced command'a bir SSH çağrısı daha yapar: `alert <tür> <40 hex sha> <run id>`
   (bağlanamazsa 15 sn sonra bir kez daha dener). Adım asla ikinci kez kırmızı olmaz; gönderilemezse `::warning::` yazar.
 - **Sunucu tarafı** (`ci-entrypoint.sh`): istek tam olarak `^alert (deploy-failed|verify-failed|test) [0-9a-f]{40} [1-9][0-9]{0,19}$`
   olmalı ve en çok 100 karakter; başka her şey (fazla argüman, büyük harf/kısa sha, bilinmeyen tür, `;`, `$(...)`, satır sonu)
@@ -324,8 +331,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 - **Salt okunur erişim (`ravencia-ro`)**: Claude'un `/prod-sql`, `/prod-logs` ve `ship.sh` kontrolleri ayrı bir
   kullanıcıyla ve parolasız ayrı bir anahtarla (`~/.ssh/ravencia_ro`, yalnız bu iş için) girer. Zorunlu komut
   `/usr/local/bin/ravencia-ro` (`deploy/scripts/readonly-entrypoint.sh`, root'a ait) yalnız şunları kabul eder:
-  `sql`, `status`, `images`, `host` (disk, `ravencia-*` zamanlayıcıları ve journal'ı, başarısız birimler, yedek
-  setleri ve boyutları, CrowdSec durumu), `logs`, `errors`, `journal`. Tek `sudo` hakkı bu scripti root olarak
+  `sql [-x]`, `version` (kurulu dosyanın SHA-256 değeri), `status`, `images`, `host` (disk, `ravencia-*` zamanlayıcıları ve journal'ı, başarısız birimler, yedek
+  setleri ve boyutları, CrowdSec durumu), `logs`, `errors`, `journal`, `top-queries`. Tek `sudo` hakkı bu scripti root olarak
   çalıştırmaktır (`/etc/sudoers.d/ravencia-ro`). Kurulum/yenileme:
   `bash deploy/scripts/install-readonly-access.sh ["$(cat ravencia_ro.pub)"]`.
   **`sql` sınırı veritabanı rolüdür:** psql `ravencia_ro` rolüyle bağlanır (`install-readonly-db-role.sh`, aynı
@@ -335,12 +342,34 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   `integration.platform_credentials."ProtectedPayload"`, `integration.webhook_subscriptions."ProtectedVerifierSecret"`/
   `"RouteTokenHash"`; liste betikte, bu sütunları taşıyan tablolarda `SELECT *` reddedilir, sütun adı yazılır;
   sipariş, iade, fatura satırları ve alıcı bilgileri okunur kalır), `pg_read_all_stats`/`pg_read_all_settings`, rol ayarı olarak
-  `default_transaction_read_only=on` ve 60 sn `statement_timeout`, şifresiz (yalnız konteynerin unix soketinden,
+  `default_transaction_read_only=on`, 60 sn `statement_timeout` (ifade başına) ve 120 sn `transaction_timeout` (isteğin tamamı), şifresiz (yalnız konteynerin unix soketinden,
   yani root gerektiren `docker exec` ile girer; ağdan scram şifresi gerekir). Yazma, `COPY … TO PROGRAM` ve sunucu
   dosyası okuma rol izniyle reddedilir. İkinci katman olarak betik SQL'i `BEGIN READ ONLY … ROLLBACK` içine alır ve
-  SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW dışındaki ifadeleri, `\echo`/`\x` dışındaki psql komutlarını, yalnız
-  kendi satırında olmayan `--` yorumlarını, blok yorumları, string içinde ters bölüyü ve yan etkili fonksiyonları
-  baştan reddeder.
+  metni psql'e `-c` ile verir (bu yolda psql komut, ters tırnak ya da `:değişken` aramaz); psql kapta root değil `nobody` olarak
+  çalışır. Baştan reddedilenler: metnin herhangi bir yerinde ters bölü ya da ters tırnak (hiçbir psql komutu yok; genişletilmiş
+  çıktı için `sql -x`, yani `run.sh -x`), sonunda `;` olmayan son ifade dahil SELECT/WITH/VALUES/TABLE/EXPLAIN/SHOW ile
+  başlamayan ifade (COMMIT, ROLLBACK, SET, RESET, BEGIN ...), bunlardan başkasını açıklayan EXPLAIN, ifade içinde
+  INSERT/UPDATE/DELETE/MERGE/INTO/CREATE/FOR SHARE sözcüğü, yan etkili ya da bekleten fonksiyonlar (`pg_` ile başlayanlardan
+  yalnız betikteki `pg_read_functions` listesi geçer; `pg_sleep`, danışma kilitleri ve listede olmayan her `pg_` adı reddedilir; noktadan
+  sonraki ad da çağrı sayılır, çünkü PostgreSQL `(50::float8).pg_sleep` yazımını `pg_sleep(50)` olarak çalıştırır, yalnız `pg_catalog` tablo ve görünümleri hariç),
+  uygulama şemalarının fonksiyonları (`integration.take_rate_token`), blok yorum, tırnak dışında `$`, `U&` metinleri, kapanmamış tırnak, 100 KiB'ı aşan istek. 8 MiB'ı aşan yanıt orada kesilir (açık uyarı ve çıkış kodu 3). psql kabın içinde 130 saniyede bitirilir, yanıtı
+  kimse okumasa da (PostgreSQL okumayan istemciyi beklerken kendi süre sınırlarını işletmez). Süzgeç sınır
+  değildir: kabın yerel soketi parolasızdır (`trust`), yani kapta kabuk açabilen biri süper kullanıcı da olabilir.
+  `logs` ve `journal` deseni en çok 500 bayttır ve en çok 60 saniye, 1 GiB bellekle çalışır; süresi dolan, bozuk ya da çok karmaşık desen "bulunamadı" gibi görünmez, hata verir.
+  **Sunucudaki kopya deploy ile yenilenmez:** deploy yalnız `~/RavenciaEntegrasyon` klasörünü çeker, `/usr/local/bin/ravencia-ro`
+  elle kurulur. `readonly-entrypoint.sh` değişince, değişiklik `main`'den deploy edildikten sonra sunucuda `ubuntu` olarak:
+  ```bash
+  cd ~/RavenciaEntegrasyon
+  sudo cp -p /usr/local/bin/ravencia-ro "/root/ravencia-ro.$(date +%Y%m%d-%H%M%S)"   # tarihli ad: önceki yedeğin üzerine yazılmaz
+  bash -n deploy/scripts/readonly-entrypoint.sh && sudo install -o root -g root -m 0755 deploy/scripts/readonly-entrypoint.sh /usr/local/bin/ravencia-ro
+  bash deploy/scripts/install-readonly-db-role.sh
+  ```
+  Son satır her kurulumda çalıştırılır: `ravencia_ro` rolünün izinlerini ve süre sınırlarını (`statement_timeout`,
+  `transaction_timeout`) yazar, tekrar çalıştırmak bir şey bozmaz. `install-readonly-access.sh` betiği ve rolü birlikte kurar, yedek almaz.
+  Doğrulama (kendi bilgisayarınızdan): `ssh -i ~/.ssh/ravencia_ro ravencia-ro@187.126.24.163 version` ile
+  `git show origin/main:deploy/scripts/readonly-entrypoint.sh | sha256sum` aynı değeri vermeli; ardından `/prod-sql -c "SELECT 1"`,
+  `/prod-sql -x -c "SELECT 1"` ve `/prod-logs top-queries 5` yanıt vermeli. Geri alma
+  (yedekler: `sudo ls -1 /root | grep ravencia-ro`): `sudo install -o root -g root -m 0755 /root/ravencia-ro.<tarih> /usr/local/bin/ravencia-ro`.
 - Sunucu host key'i `StrictHostKeyChecking=yes` ile sabitlenir.
 - Deploy işi repo kodunu çalıştırmaz; yalnızca SSH ile SHA gönderir.
 - Actions'lar commit SHA ile sabitlenmiştir (yorumda sürüm). `.github/dependabot.yml` haftalık
@@ -545,7 +574,8 @@ Hepsinde `no-new-privileges:true`. Notlar:
   Yaması olmayanlar (`--ignore-unfixed`) durdurmaz.
 - `Image Scan` iş akışı (`.github/workflows/image-scan.yml`) her Pazartesi 07:00 TR'de `main`'den aynı iki
   imajı derleyip tarar; bulgu varsa çalışma kırmızı olur ve "Image scan: fixable CRITICAL vulnerabilities
-  in the … image" başlıklı bir issue açılır (açıksa yorum eklenir). Elle: Actions → Image Scan → Run workflow.
+  in the … image" başlıklı bir issue açılır (açıksa yorum eklenir). Tarama rapor bırakmadan çökerse (ör. açık veritabanı inmedi)
+  çalışma yine kırmızıdır, "did not finish" hatasını yazar ve issue açmaz. Elle: Actions → Image Scan → Run workflow.
 
 ## Panel MFA zorunluluğu (H2)
 
@@ -563,6 +593,7 @@ Açmak (yalnız sahip TOTP'yi kurduktan sonra):
    `select "UserId", "TotpState" from iam.user_security` → sahip için `ENABLED`.
 2. Diğer OWNER/ADMINISTRATOR hesapları da kurmuş olmalı (kurmayan değişiklik yapamaz).
 3. Sunucuda: `echo 'MARKETPLACEHUB_REQUIRE_MFA_FOR_ELEVATED_ROLES=true' | sudo tee -a deploy/secrets/production.env`
+   Sır emaneti açıksa ardından emaneti yenileyin: `sudo systemctl start ravencia-secrets-escrow.service` (RUNBOOK-GERI-ALMA.md bölüm 5).
 4. Yeniden deploy (Actions → Deploy → Run workflow, `redeploy`) ya da bir sonraki deploy.
 5. Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) printenv Security__RequireMfaForElevatedRoles` → `true`;
    panelde bir ayar kaydı çalışır (sahipte MFA açık).
@@ -885,8 +916,8 @@ listesi ayarına dokunmaz). Deploy bu betiği çalıştırmaz. Geri dönmek: `ba
 Yanlış ban: `sudo cscli decisions delete --ip <IP>` (gerekirse VNC konsolundan).
 
 **Yedek saklama** (`deploy/backup/backup.sh`): son 72 saatin en yeni **5** seti + son **7 günün** her yarım
-gününün en yeni seti + daha eski 4 haftanın her birinin ve 6 ayın her birinin en yeni seti; en yeni set her
-koşulda kalır (`BACKUP_KEEP_RECENT`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY`, `BACKUP_KEEP_MONTHLY`). Bir set ≈0,3–0,5 GB
+gününün en yeni seti + daha eski 4 haftanın her birinin ve bitmiş son 6 ayın her birinin en yeni seti (ayın seti,
+günlük pencereden çıktığı günden başlayarak 6 ay kalır); en yeni set her koşulda kalır (`BACKUP_KEEP_RECENT`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY`, `BACKUP_KEEP_MONTHLY`). Bir set ≈0,3–0,5 GB
 (12 Kasım 2026); olağan durumda ~25 set ≈ 10 GB (Hostinger, 193 GB kök disk).
 
 **Yalnız tam setler sayılır** (VERITABANI-DAGITIM-2): set önce `.incomplete-<zaman>` adıyla yazılır, kendi kontrolü
@@ -897,7 +928,7 @@ bir set (eski betikten kalma) saklamada yer tutmaz ve bir gün sonra silinir; 16
 yalnız tam seti seçer.
 
 **Disk koruması**: yeni set yazılmadan önce, en yeni setin boyutu kadar ekleme sonrası disk doluluğu
-hesaplanır. %85'i (`BACKUP_DISK_LIMIT_PERCENT`) geçecekse önce **en eski haftalık setler** silinir
+hesaplanır. %85'i (`BACKUP_DISK_LIMIT_PERCENT`) geçecekse önce **en eski haftalık setler**, yetmezse ayların setleri silinir
 (günlük ve son 72 saatlik setlere dokunulmaz). Hâlâ %85 üstündeyse yedek yine alınır ama
 `DISK_GUARD_WARNING` satırı basılır ve deploy/yedek betiği `send-alert.sh` ile alarm gönderir.
 %95'i (`BACKUP_DISK_HARD_LIMIT_PERCENT`) geçecekse yedek **reddedilir** (dump PostgreSQL'in diskini
@@ -942,7 +973,9 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
 
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
-düzelince "Recovered" mesajı. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+düzelince "Recovered" mesajı. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
+biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
+her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
 **Her çalışma `last.txt` yazar** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
@@ -1053,7 +1086,8 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
 3. Etkinleştirme: `printf '\n%s\n' 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' | sudo tee -a deploy/secrets/production.env >/dev/null`
    (repo kökünde). Anahtarı yalnız `fast-deploy.sh` okur; Compose'a geçmez, yani konteynerler yeniden yaratılmaz. Sıradaki
    deploy'un logunda `docker build` satırı `--cgroup-parent` taşır (`~/deploy-logs/deploy-*.log`). Değer yalnız harf, rakam
-   ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur.
+   ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur. Sır emaneti açıksa ardından emaneti yenileyin
+   (satırı silince de): `sudo systemctl start ravencia-secrets-escrow.service` (RUNBOOK-GERI-ALMA.md bölüm 5).
 4. **Geri alma:** `production.env`'deki satırı silin
    (`sudo sed -i '/^MARKETPLACEHUB_BUILD_CGROUP_PARENT=/d' deploy/secrets/production.env`); dilim kalabilir ya da
    `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
@@ -1125,7 +1159,9 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   `lib.sh` `ensure_apns_key_file` deploy'da oluşturur.
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
-  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, yalnız `installed <Key ID>` yazar. Deploy sürerken
+  anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, `installed <Key ID>` yazar. Sır emaneti
+  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
+  kurulmuştur (`--remove` da böyledir). Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
@@ -1202,7 +1238,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
    kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
    ships alone`). Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
-   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren `main`'e **bir kez** itilir (adım 6'daki
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren, yanına alınan yayınların hâlâ
+   beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki
    kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
    `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
    yeniden denemesini treni süren yayına bırakır). Ship dışından ilerlemiş `main`, kaybedilen kilit ya da başarısız itme treni dağıtır
@@ -1210,7 +1247,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kendi `main` çakışması ya da kırmızı Validate'i onu durdurur, yanına aldıklarını serbest bırakır (`train: released …`): onlar
    kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
    trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
-   Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
+   Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir (yarıda kesilen bir çalışmanınki de: "Leave the queue" adımı,
+   `train.sh drop`). Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
 5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
    dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
@@ -1219,13 +1257,14 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun
    adını verir: arada bir sonraki yayın `main`'i ittiyse bu commit'in adını taşıyan çalışma hiç olmaz (21 Aralık 2026'da üç yayın kodu
-   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden commit'i ya da onu taşıyan daha yeni bir `main` commit'ini adlandıran her
-   Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
+   canlıyken 60 dk sonra "not live yet" yazdı). Bu yüzden Deploy çalışmasının başlığı deploy ettiği commit'i yazar
+   (`Deploy <sha>`, `deploy.yml` › `run-name`; elle başlatılanda yoktur, `head_sha` sayılır) ve commit'i ya da onu taşıyan daha yeni
+   bir `main` commit'ini adlandıran her Deploy çalışması sayılır (`deploy superseded: run … deploys …, which carries …`); en yenisi bitince karar verir, daha eski biri
    başarılıysa o da sayılır (canlı imajları adım 8 okur). Yalnız "SSH never connected" adımında düşen bir çalışma bir kez yeniden
    koşturulur (`deploy rerun: …`, sahibin anahtarıyla), başka her hata yayını durdurur; en yenisi iptal edilmiş ve başarılı bir çalışma
    yoksa `deploy cancelled: …` ile durur.
 8. Canlı: `ravencia-ro images` (`.github/ship/live-check.sh` › `is_live`); üç imaj da `manual-<sha>` ya da yalnız-web sürümde caddy yeni
-   sha'da, api/worker eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
+   sha'da, api ile worker'ın bütün kopyaları (canlıda iki worker) aynı eski sürümde ve aradaki fark yalnız-web (`deploy/scripts/release-scope.sh` › `web_only_change`): `live: …`.
    Canlıdaki sürüm bu commit'i taşıyan daha yeni bir `main` commit'iyse aynı kural o sürüme uygulanır
    (`the release <sha> carries <sha>`). Her okuma 60 sn'de kesilir (`LIVE_CHECK_READ_TIMEOUT`; kesilen okuma başarısız bir deneme
    sayılır), denemeler birlikte en çok deneme × aralık + bir okuma süresi (varsayılan 16 dk) sürer, adımın kendi sınırı 20 dk'dır;
@@ -1376,7 +1415,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   tamamlayıcı filtrelerle bölünür:
   `backend` PostgreSQL'siz testleri (`Category!=PostgreSql`), `backend-postgres (main)` diğer PostgreSQL
   testlerini, `backend-postgres (load)` `[PostgreSqlFact(Lane = PostgreSqlLane.Load)]` ile işaretli uzun
-  yük testini koşar; filtreler birlikte her testi kapsar. İşlerin süre sınırı 5 ya da 15 dakika (`timeout-minutes`).
+  yük testini koşar; filtreler birlikte her testi kapsar. Her işin süre sınırı ci.yml'deki `timeout-minutes` satırındadır.
 - **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
   `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
@@ -1396,7 +1435,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
 - Backend ve frontend işleri, **aynı içerik** (git tree hash) daha önce geçtiyse atlanır; geçen içerik
   için Actions cache'ine `validated-backend-*` / `validated-frontend-*` işareti yazılır. Hash'ler
-  Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz.
+  Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz. Anahtarın ikinci yarısı, bir tarafın testlerinin kendi
+  girdileri dışında okuduğu dosyalardır (`.github/scripts/validate-scope.sh` › `shared_files`, backend için ayrıca `backend_test_files`:
+  `deploy/compose/` ve üç dağıtım betiği); bunlar değişince o tarafın işleri koşar. Yalnız-web yayını kararına girmezler.
 - **Değişen yollara göre iş seçimi** (20 Aralık 2026; `plan` › "Choose the jobs from the changed paths",
   `.github/scripts/validate-scope.sh`): işaret aynı kararı ancak doğru önbellekte bulunduğunda verir (dal yalnız kendi ve `main`'in
   önbelleğini okur; `main`'in işareti main koşusu bitince yazılır), bu yüzden ship.sh'in main ile birleştirdiği commit çoğu kez her şeyi
@@ -1412,10 +1453,11 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
   atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
   koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
-  ve değişmedi. `gate` atlanan işi geçmiş sayar. Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  ve değişmedi. `gate` yalnız planın istemediği işin atlanmasını geçmiş sayar; planın istediği (ya da her koşuda zorunlu olan: `ops`,
+  `backup-chain`, `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
-- `ops` işi deploy betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
+- `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).
 - `ops` işi ayrıca **gerçek systemd'de sandbox duman testi** koşar (`sudo bash tests/ops/systemd-sandbox-smoke.sh`): her
@@ -1474,6 +1516,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   uçtan uca koşar, geri yüklenen veritabanını kaynakla karşılaştırır. Bozuk bir halka, yanlış anahtar ya da hasarlı kopya sesle kırar.
   İş `gate`'in `needs` listesindedir: kırmızıysa Validate ve Deploy durur. Backend karma işaretine bağlı değildir (`deploy/backup/` backend girdisi
   değildir), o klasördeki değişiklik de bu işi koşturur; `backend` işi bu testleri `Category!=BackupChain` ile dışarıda bırakır.
+  Süzgeç hiçbir test seçmezse iş kırmızıdır (`TreatNoTestsAsError`).
   (`.github/workflows/ci.yml` › `backup-chain`)
 - **PostgreSQL açılış kanıtı** (`postgres-boot` işi, zorunlu; 10 Aralık 2026): `tests/ops/postgres-boot.sh` Compose'un postgres servisini dosyadaki imaj
   özeti, `command`, volume'ler ve arşiv volume'ünü devreden tek seferlik servisle (dosyadan okunur, kopya yok) önce önceki komut satırıyla yapılmış
@@ -1524,7 +1567,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   her dilimin çıktısı `ui-design-out-<n>` adıyla 7 gün saklanır. Dilimlerin birleşiminin tüm rotalar olduğunu
   `route-shard.test.mjs` kanıtlar (vitest), kapı kuralını `tests/ops/test-ci-ui-gate.sh` sınar.
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
-  (gate atlananı başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
+  (`gate` planın istemediği işi başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
   anahtarlıdır, bu yüzden dilimleme istisna listesini etkilemez.
 - Ön yüz `npm run lint` adımı her zaman çalışır.
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
@@ -1535,5 +1578,5 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3500 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3500 sınırları
+  durumda 3510 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3510 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

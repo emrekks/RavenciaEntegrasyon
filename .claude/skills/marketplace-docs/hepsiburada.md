@@ -95,9 +95,13 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   (`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs` › `RecordMissing`).
   The plans treat it as before (deep run sends, hourly holds). Not re-read in the same run.
 - Listing page size (offline OpenAPI `getListings`, `hepsiburada-api-son.md` ~4900-5030, answer ~6355-6378): `limit` default
-  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. Whether live takes more
-  than 10 is **unverified** until the owner runs "Sayfa Boyutunu Dene" (connection window, owner/admin;
+  10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. The code asks 10 until
+  the connection's read probe proved a larger page ("Sayfa Boyutunu Dene", connection window, owner/admin;
   `HepsiburadaListingPageProbe`: the first 100 listings at 10, 50 and 100, at most 13 GETs, writes only the size row below).
+  A size is accepted only when the answer names it back, fills the page and gives the same listings in the same order as
+  the read at 10; the largest accepted one is taken, a size proven before stands when this run got no answer about it, and
+  a run that learned nothing about 50 or 100 records nothing. What live answers is not recorded in this repository: read
+  the size row or the log line.
   Result: audit log and API log `HEPSIBURADA_LISTING_PAGE_PROBE`, and `integration.sync_cursors`
   `HEPSIBURADA_LISTING_PAGE_SIZE` (`OpaqueCursor`: Size, Source PROBE / REFUSED / RESET, At, Note). No row = 10.
   Only the walk of every listing takes that size (`HepsiburadaListingWalk`; `Hepsiburada:ListingPageSize`, default 100, is
@@ -309,7 +313,7 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `taxOffice`, and was wrongly issued an e-Arşiv to 11111111111.
 - Shapes of all 37 live Hepsiburada orders (read-only SQL, 16 Nov 2026): 34 placeholder + `taxNumber` "" + `taxOffice`
   null; 1 placeholder alone (no tax fields); 2 placeholder + valid VKN + tax office. No real personal TCKN seen.
-- Sole proprietors (18 Dec 2026): order 4404029900 came with the placeholder `turkishIdentityNumber`, an 11-digit
+- Sole proprietors (18 Dec 2026): order 4400000001 came with the placeholder `turkishIdentityNumber`, an 11-digit
   `taxNumber` that is a valid TCKN (a real-person taxpayer's tax number) and a `taxOffice`; Hepsiburada's seller panel
   showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only SQL, 81
   orders): 78 individual, 2 placeholder + VKN + office, 1 placeholder + 11-digit TCKN + office.
@@ -403,12 +407,24 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   when it changes, and image1-image10 take a NEW URL to replace a picture (:2730). Only an attribute sent EMPTY is
   documented as deleting a value (:2817 sample); a field left out is not documented as cleared.
 - So "Platformlarda Güncelle" with Görseller as the one product field sends `{merchantId, items:[{hbSku, merchantSku,
-  image1..imageN}]}` (`HepsiburadaProductUpdateComposer.PicturesItem`), read from the card as the publication reads them
-  (`HepsiburadaProductPublicationComposer.BuildPicturesAsync`), with no category, attribute, brand, price or stock: it
-  needs no category mapping. Any other product field picked keeps the whole package (golden
+  image1..imageN}]}` (`HepsiburadaProductUpdateComposer.NarrowItem`), read from the card as the publication reads them
+  (`HepsiburadaProductPublicationComposer.BuildNarrowAsync`), with no category, attribute, brand, price or stock: it
+  needs no category mapping. A pick with any field but these and the two texts below keeps the whole package (golden
   `Fixtures/Catalog/hepsiburada-update-full-package.golden.json`). A variant without a public picture is refused; an item
   never goes without image1. Which pictures Hepsiburada keeps beyond the slots sent is not documented: watch the first
   live pictures-only update (status `MEDIA` field result) before relying on it.
+
+## Name and description alone (23 Dec 2026, owner "Tek Başına Gitsin")
+- Same source: the update's description (`hepsiburada-api-son.md:2817`) says "sadece güncellenmek istenen alanların iletilmesi
+  önemlidir", so `productName`, `productDescription` and the images may go without the rest; the sample there carries the three in one
+  item, so a pick of several is one request. The docs do not say what a left-out field does; its request table (:2722-2737) marks no field as required.
+- So a pick of only Ürün Adı, Açıklama and/or Görseller from the product's editor sends `{hbSku, merchantSku}` and the picked fields
+  (`HepsiburadaNarrowContent`, `NarrowItem`): an empty required attribute (Menşei) or a missing category mapping does not stop it. The name
+  still carries the brand in front. An empty text is never sent. Any other product field, the delivery time included, keeps the package.
+- From the Ürünler list (`POST /products/bulk-update-jobs`, one product or many) only Görseller goes alone while
+  `HepsiburadaNarrowContent.BulkEnabled` is false; the name and description go in the package and stop there for an empty attribute.
+- Result: the same job, status read (`NAME`, `DESCRIPTION` field results), late re-read and approval check as the pictures; a REJECTED is
+  Hepsiburada's report, not proof (13 Dec 2026). **Unverified on live**: no name- or description-only request has been sent yet.
 
 ## Panel-hosted picture address (13 Dec 2026)
 - Live 13 Dec 2026 00:27Z, SLR007VCD (7 colours, 42 variants, pictures-alone update): every variant came back `MEDIA`

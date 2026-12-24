@@ -19,7 +19,7 @@ export type VariantBulkRow = {
   // The panel's own Liste / Satış Fiyatı at the variant's version as loaded; a refused one skips the row's offers.
   panelPrice?: { expectedVersion: number; listPrice: number; salePrice: number } | null
   // The MAIN on-hand set against the on-hand the screen read (refused as STOCK_CHANGED when it moved meanwhile).
-  stock?: { onHand: number; expectedOnHand: number } | null
+  stock?: { onHand: number; expectedOnHand: number; relative?: true } | null
   offers?: BulkOfferWrite[]
 }
 export type BulkWriteResult = { id: string; status: number; code?: string | null; message?: string | null; version?: number | null }

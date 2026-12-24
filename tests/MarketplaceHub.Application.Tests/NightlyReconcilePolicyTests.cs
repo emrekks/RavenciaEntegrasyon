@@ -215,5 +215,22 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal("3.012 gönderildi, tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
             NightlySummaryText.IssueSummary(2));
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı; önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(2, 27));
+        Assert.Equal("Son gece kontrolünde önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(0, 27));
+    }
+
+    // Scan of 22 Dec 2026, VG2-1 and B13-1: a read stock difference the send could not take is open; a line without a read value
+    // says nothing (it neither opens nor closes), and a PTT AVM sibling that only rode along was read as the same.
+    [Theory]
+    [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.Different, 1, true, false)]
+    [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.UnreadableSent, null, false, true)]
+    [InlineData(NightlyReconcileOutcomes.NotProvenUnreadable, NightlyReadKinds.Different, 1, false, true)]
+    [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.NoRow, null, false, true)]
+    [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.Unit, null, false, false)]
+    [InlineData(NightlyReconcileOutcomes.Closed, NightlyReadKinds.Different, 1, false, false)]
+    [InlineData(NightlyReconcileOutcomes.SkippedBySend, NightlyReadKinds.Skipped, 1, false, false)]
+    public void ALine_IsOpen_OrSaysNothing_OrNeither(string outcome, string read, int? marketStock, bool open, bool nothing)
+    {
+        Assert.Equal((open, nothing), (NightlyReconcileOutcomes.CountsAsProblem(outcome, read, marketStock), NightlyReconcileOutcomes.SaysNothing(outcome, read, marketStock)));
     }
 }

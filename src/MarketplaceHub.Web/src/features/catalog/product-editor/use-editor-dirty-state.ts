@@ -4,7 +4,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { revealFieldError } from './field-error-reveal'
 import { type PendingCreateMedia } from './pending-create-media'
-import { changedEditorFields, editorDirtyFields, type DirtyFields } from './editor-reducer'
+import { baselineWithSavedPrices, changedEditorFields, editorDirtyFields, type DirtyFields } from './editor-reducer'
 import { PendingProductMediaFile } from './editor-types'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -31,6 +31,7 @@ export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorM
     requestBaseline,
     baseline,
     takeBaseline,
+    savedPricesAtFill,
     webColorAutoEnabled,
     manualWebColorValueId,
     fieldErrors,
@@ -71,7 +72,8 @@ export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorM
   const restoreAfterSnapshot = useRef<PendingCreateMedia<PendingProductMediaFile> | null>(null)
   const captureBaseline = useEffectEvent(() => {
     // A copy, as the text snapshot it replaced was: a later change to the form's objects never moves the baseline.
-    takeBaseline(JSON.parse(JSON.stringify(currentDirtyFields)) as DirtyFields, baselineRequest)
+    const taken = JSON.parse(JSON.stringify(currentDirtyFields)) as DirtyFields
+    takeBaseline(savedPricesAtFill.current ? baselineWithSavedPrices(taken, savedPricesAtFill.current) : taken, baselineRequest)
     const restore = restoreAfterSnapshot.current
     if (!restore) return
     restoreAfterSnapshot.current = null

@@ -31,8 +31,10 @@ export const appliedUnknown = 'Pazaryerinde Uygulandığı Bilinmiyor'
 // A card the update itself refuses, not just its summary: a required value it cannot send, or an optional one Trendyol may hold that
 // the attribute list (which replaces Trendyol's) would delete (ProductUpdateComposer, PublicationLeftOutHistory). Shown red: Gönder does
 // not update that card. LEFT_OUT: an optional value the update goes without (never sent there, nothing deleted): yellow, it goes.
-const refusesUpdate = (code: string) => code === 'ATTRIBUTE_VALUE_MAPPING_REQUIRED'
-const goesWithout = (code: string) => code === 'ATTRIBUTE_VALUE_LEFT_OUT'
+// An empty required attribute (RequiredAttributeGaps): red when the store takes the change only with it, yellow when the other picked
+// fields go and the attribute list or package stays behind.
+const refusesUpdate = (code: string) => ['ATTRIBUTE_VALUE_MAPPING_REQUIRED', 'REQUIRED_ATTRIBUTE_MISSING', 'REQUIRED_ATTRIBUTE_MAPPING_REQUIRED'].includes(code)
+const goesWithout = (code: string) => code === 'ATTRIBUTE_VALUE_LEFT_OUT' || code === 'REQUIRED_ATTRIBUTES_HELD'
 
 type PreviewProblem = { label: string; message: string }
 export type PreviewStore = {

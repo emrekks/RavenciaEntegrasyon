@@ -85,6 +85,7 @@ public sealed class ProductTransferImportTests
 
     [Theory]
     [InlineData("1.234")]
+    [InlineData("0.125")]
     [InlineData("12.345.678")]
     [InlineData("-5")]
     [InlineData("-12,5")]

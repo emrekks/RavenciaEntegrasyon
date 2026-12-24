@@ -5,7 +5,7 @@
 #   - it names api:8080, which reaches every api copy a release runs side by side, without a passive health check, and
 #     the old Caddy of a release exits 2 s after SIGTERM (OPS-006, deploy/scripts/api-rollover.sh);
 #   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8);
-#   - the access log leaves out public document links and webhooks, and logs the public product pictures.
+#   - the access log leaves out public document links, webhooks and secret request headers, and logs the public product pictures.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -55,6 +55,11 @@ for name in Caddyfile Caddyfile.production; do
   assert_eq "path /api/v1/public/*|not path /api/v1/public/product-media/*" "$(paste -sd'|' <<<"$documents")" "$name: every public path but the product pictures is left out of the access log"
   assert_eq "1" "$(grep -cE '^[[:space:]]*log_skip @public_documents$' "$file")" "$name: public documents are skipped"
   assert_eq "1" "$(grep -cE '^[[:space:]]*log_skip @webhook$' "$file")" "$name: webhooks are skipped"
+  # Caddy logs request headers; only Cookie and Authorization are hidden by itself. The host token is the header
+  # alert-settings-sync.sh sends to the API (AlertEmailEndpoints.HostTokenHeader).
+  for header in X-Csrf-Token Idempotency-Key X-Idempotency-Key X-Ravencia-Host-Token; do
+    assert_eq "1" "$(grep -cE "^[[:space:]]*request>headers>$header delete\$" "$file")" "$name: the access log drops $header"
+  done
 done
 
 production_images="$(img_sources "$repository_root/deploy/caddy/Caddyfile.production")"

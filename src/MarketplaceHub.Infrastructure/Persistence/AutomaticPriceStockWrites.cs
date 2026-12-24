@@ -49,6 +49,18 @@ internal static class PriceInventoryOfferIssues
         Name(db.OperationalIssues.Local.First(x => x.TenantId == tenantId && x.DedupeKey == key), connectionId, variantId);
     }
 
+    // The offers a send carries can be sent again: their open issues close (saved by the caller).
+    public static async Task ResolveAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (variantIds.Count == 0) return;
+        var keys = variantIds.Select(variantId => Key(connectionId, variantId)).ToArray();
+        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
+        {
+            issue.Status = IssueStatus.Resolved;
+            issue.ResolvedAt = now;
+        }
+    }
+
     // The problem kind, connection and variant where the record has none yet.
     public static void Name(OperationalIssue issue, Guid connectionId, Guid variantId)
     {
@@ -71,7 +83,8 @@ internal static class PriceInventoryOfferIssues
 internal static class OfferIssueNoProblem
 {
     public const string AuditAction = "OFFER_ISSUE_MARKED_NO_PROBLEM";
-    public const string MarkStart = " · Sorun Yok olarak işaretlendi [değerler: ";
+    // Marks written before 23 Dec 2026 have a middle dot before it; both are read.
+    public const string MarkStart = "Sorun Yok olarak işaretlendi [değerler: ";
 
     // codes: for a reason other than the price check, the marketplace codes that check looked at (CheckedCodesAsync).
     public static string Fingerprint(string code, string? currency, decimal? listPrice, decimal? salePrice, string? codes = null) =>
@@ -142,7 +155,7 @@ internal static class OfferIssueNoProblem
 
     private static string Price(decimal? value) => value?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
 
-    public static string Mark(string fingerprint) => $"{MarkStart}{fingerprint}]";
+    public static string Mark(string fingerprint) => $" {MarkStart}{fingerprint}]";
 
     // The fingerprint a "Sorun Yok" mark left in the summary; null when the summary carries none.
     public static string? FingerprintOf(string summary)
@@ -155,13 +168,13 @@ internal static class OfferIssueNoProblem
     }
 
     // The summary as the owner reads it: the mark in words, without the fingerprint it keeps for StillMarkedAsync. The stored
-    // record is not changed, so a mark written before is read the same way.
+    // record is not changed, so a mark written before is read the same way, without the middle dot it has before it.
     public static string Shown(string summary)
     {
         if (FingerprintOf(summary) is null) return summary;
         var start = summary.LastIndexOf(MarkStart, StringComparison.Ordinal);
         var rest = summary[(summary.IndexOf(']', start) + 1)..];
-        return $"{summary[..start].TrimEnd().TrimEnd('.')}. Sorun Yok olarak işaretlendi.{rest}";
+        return $"{summary[..start].TrimEnd(' ', '·', '.')}. Sorun Yok olarak işaretlendi.{rest}";
     }
 
     // Whether the owner marked this resolved issue "Sorun Yok" on the very values the send refuses now.

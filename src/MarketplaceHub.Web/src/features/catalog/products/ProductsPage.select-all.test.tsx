@@ -77,6 +77,21 @@ describe('ProductsPage Tümünü Seç on a phone', () => {
     expect(container.querySelector('.rv-taskbar-actions [data-dock-clear]')?.getAttribute('data-dock-count')).toBe('3')
   })
 
+  // L43-4: a filter changed while every page was read put the products of the filter before into the new list's selection.
+  it('selects nothing when the filter changes while the pages are read', async () => {
+    await mount(true)
+    act(() => box('Triko Kazak').click())
+    let finish = () => {}
+    loadAll.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ items: everything, nextCursor: null, hasMore: false }) }))
+    await act(async () => { selectAll()!.click() })
+    const tab = Array.from(container.querySelectorAll<HTMLElement>('.product-status-tabs [role="tab"]')).find(item => item.textContent?.includes('Satışa Kapalı'))!
+    await act(async () => { tab.click() })
+    await act(async () => { finish() })
+    await settleWhileBusy(busyClient, 5, 5)
+    expect(box('Triko Kazak').checked).toBe(false)
+    expect(container.querySelector('.rv-taskbar-actions [data-dock-clear]')).toBeNull()
+  })
+
   it('selects the page when it holds every product', async () => {
     await mount(false)
     act(() => box('Triko Kazak').click())

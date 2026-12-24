@@ -33,6 +33,7 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Null(MarketplaceComparisonPolicy.StockNote(false, false, Started.AddHours(-1), Started.AddMinutes(-30), Started));
         Assert.Equal("Fiyat-stok gönderimi yolda", MarketplaceComparisonPolicy.StockNote(true, false, null, null, Started));
         Assert.Contains("gönderim bekliyor", MarketplaceComparisonPolicy.StockNote(false, true, null, null, Started));
+        Assert.Equal("Bu teklif gönderilemiyor, nedeni Sorunlar'da", MarketplaceComparisonPolicy.StockNote(false, true, null, null, Started, unsendable: true));
         Assert.Contains("Okuma sırasında stok gönderildi", MarketplaceComparisonPolicy.StockNote(false, false, Started.AddMinutes(1), null, Started));
         // An order just before the run started is within the clock margin.
         Assert.Contains("sipariş veya iptal", MarketplaceComparisonPolicy.StockNote(false, false, null, Started.AddSeconds(-90), Started));

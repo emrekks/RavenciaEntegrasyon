@@ -11,10 +11,13 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // checks and saves are those the service ran; MarketplaceConnectionService answers the interface through it.
 internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeProvider, IConfiguration configuration)
 {
+    // Kargo Bilgisi Takibi: Trendyol's own flow (ScheduledJobProducer.PolicyCatalog), saved like the others there (B13-2).
+    private const string CargoInfo = "ORDER_CARGO_INFO";
+
     private static readonly HashSet<string> ResourceTypes = new(StringComparer.Ordinal) { "ORDERS", "ORDER_RECOVERY", "ORDER_LIFECYCLE",
         "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_MEDIUM", "ORDER_RECONCILE_DAILY", "ORDER_INVOICE_RECONCILIATION", "RETURNS", "RETURN_LIFECYCLE",
         "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_MEDIUM", "RETURN_RECONCILE_DAILY", "STOCK_RECONCILE_SHORT", "STOCK_RECONCILE_MEDIUM",
-        "STOCK_RECONCILE_DAILY", "REFERENCE_DATA", "QUESTIONS", "FINANCE", MarketplaceExternalWritePolicies.Price,
+        "STOCK_RECONCILE_DAILY", "REFERENCE_DATA", "QUESTIONS", "FINANCE", CargoInfo, MarketplaceExternalWritePolicies.Price,
         MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Shipment, MarketplaceExternalWritePolicies.Return,
         MarketplaceExternalWritePolicies.Manual, ListingVerificationPolicy.ResourceType };
 
@@ -133,6 +136,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         var staged = await StageSyncPolicyAsync(tenantId, id, resourceType, expectedVersion, command, cancellationToken, elevated);
         if (staged.Error is { } error) return new(null, error);
         var (policy, connection, switchedOn, _) = staged.Value!;
+        AuditSwitch(staged.Value!, actorUserId);
         // B: an automatic price or stock write switched on never sends what changed while it was off; every offer of
         // the connection counts as sent at its current values, committed with the switch.
         await AutomaticPriceStockWrites.SaveWithBaselineAsync(db, tenantId, id, connection.PlatformCode, switchedOn && AutomaticPriceStockWrites.IsAutomaticWritePolicy(policy.ResourceType), cancellationToken, actorUserId, timeProvider.GetUtcNow());
@@ -162,6 +166,7 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             staged.Add(result.Value!);
         }
         var connection = staged[0].Connection;
+        foreach (var change in staged) AuditSwitch(change, actorUserId);
         await AutomaticPriceStockWrites.SaveWithBaselineAsync(db, tenantId, id, connection.PlatformCode,
             staged.Any(x => x.SwitchedOn && AutomaticPriceStockWrites.IsAutomaticWritePolicy(x.Policy.ResourceType)), cancellationToken, actorUserId,
             timeProvider.GetUtcNow());
@@ -170,7 +175,31 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         return ServiceResult<IReadOnlyList<SyncPolicyView>>.Ok(views);
     }
 
-    private sealed record StagedSyncPolicy(ConnectionSyncPolicy Policy, PlatformConnection Connection, bool SwitchedOn, string? IdleKind);
+    private sealed record StagedSyncPolicy(ConnectionSyncPolicy Policy, PlatformConnection Connection, bool SwitchedOn, string? IdleKind)
+    {
+        // Turned on or off by this save (not a save that leaves the switch as it was).
+        public bool Switched { get; init; }
+    }
+
+    public const string WriteSwitchedAuditAction = "EXTERNAL_WRITE_POLICY_SWITCHED";
+
+    // L12-01: who turned a write permission (price, stock, shipment, return, PTT AVM manual) on or off, and when; saved with it.
+    private void AuditSwitch(StagedSyncPolicy staged, Guid? actorUserId)
+    {
+        var (policy, connection, _, _) = staged;
+        if (!staged.Switched || !MarketplaceExternalWritePolicies.IsPermissionPolicy(policy.ResourceType)) return;
+        db.AuditLogs.Add(new AuditLog
+        {
+            TenantId = policy.TenantId,
+            ActorUserId = actorUserId,
+            Action = WriteSwitchedAuditAction,
+            TargetType = "PlatformConnection",
+            TargetId = connection.Id.ToString("D"),
+            Reason = $"{connection.PlatformCode}: {policy.ResourceType} {(policy.Enabled ? "açıldı" : "kapatıldı")}.",
+            CorrelationId = $"write-policy:{connection.Id:N}",
+            CreatedAt = timeProvider.GetUtcNow()
+        });
+    }
 
     private async Task<SyncPolicyView> StagedViewAsync(StagedSyncPolicy staged, CancellationToken cancellationToken)
     {
@@ -209,6 +238,8 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
         if (connection is null) return NotFound<StagedSyncPolicy>();
         if (!ActiveIntegrationScope.Contains(connection.PlatformCode)) return Deferred<StagedSyncPolicy>();
         if (normalized == MarketplaceExternalWritePolicies.Manual && connection.PlatformCode != PlatformCodes.PttAvm) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
+        // Only a flow the scheduler opened for the connection (Trendyol's) is saved, never a new row on another marketplace.
+        if (normalized == CargoInfo && expectedVersion is null) return Invalid<StagedSyncPolicy>("resourceType", "Bu bağlantı için desteklenen sync resource türü değil.");
         if (command.Enabled && MarketplaceSyncPolicyRules.RequiresExternalWrites(normalized) && !WritesEnabled(connection.SettingsJson))
             return ServiceResult<StagedSyncPolicy>.Fail("EXTERNAL_WRITES_DISABLED", "Dış yazma kapalıyken bu otomatik akış açılamaz.", 422);
         if (command.Enabled && connection.PlatformCode == PlatformCodes.Hepsiburada)
@@ -274,10 +305,11 @@ internal sealed class ConnectionSyncPolicies(AppDbContext db, TimeProvider timeP
             if (command.IdleIntervalSeconds is { } idleSeconds) policy.IdleIntervalSeconds = idleSeconds > 0 ? idleSeconds : null;
         }
         var switchedOn = command.Enabled && (isNew || !policy.Enabled);
+        var switched = switchedOn || !command.Enabled && !isNew && policy.Enabled;
         policy.IntervalSeconds = saved.Item1; policy.OverlapSeconds = saved.Item2; policy.JitterSeconds = saved.Item3; policy.Enabled = command.Enabled;
         // The moment the flow was switched on (OrderReadStallPolicy counts a stalled read from it, review B1, 7 Dec 2026).
         if (switchedOn) policy.EnabledAt = timeProvider.GetUtcNow();
-        return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind));
+        return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind) { Switched = switched });
     }
 
     // What the scheduler looks at besides the policy: notification health, the last question, open returns and the

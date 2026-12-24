@@ -21,6 +21,8 @@ internal sealed class ProductSave
     public decimal? EffectiveSalePrice { get; set; }
     public ProductStatus? RequestedStatus { get; set; }
     public bool KeepsDraft { get; set; }
+    // A draft this save puts on sale (or closes): checked in full, as a new card is.
+    public bool LeavesDraft { get; set; }
     public EditorModelValues ModelShared { get; set; } = null!;
     public IReadOnlyList<CreateVariantCommand> VariantsToCreate { get; set; } = null!;
     public IReadOnlyList<UpdateVariantCommand> VariantUpdates { get; set; } = null!;

@@ -502,6 +502,18 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelLinks.LinkFailedCode);
         Assert.Equal((IssueStatus.Open, 2), (issue.Status, issue.OccurrenceCount));
         Assert.Contains("ikinci", issue.Summary);
+
+        // The daily scan links every card again: a failure recorded after it began stays open, one it covers is closed.
+        async Task<IssueStatus> ScanAsync(DateTimeOffset at)
+        {
+            await ProductModelScan.RunTenantAsync(db, seed.Tenant.Id, at, CancellationToken.None);
+            return await db.OperationalIssues.AsNoTracking().Where(x => x.Id == issue.Id).Select(x => x.Status).SingleAsync();
+        }
+        Assert.Contains(seed.Tenant.Id, await ProductModelScan.TenantsAsync(db, CancellationToken.None));
+        Assert.Equal(IssueStatus.Open, await ScanAsync(issue.LastSeenAt.AddMinutes(-1)));
+        Assert.Equal(IssueStatus.Resolved, await ScanAsync(issue.LastSeenAt.AddMinutes(1)));
+        await ProductModelLinks.RecordLinkFailureAsync(db, seed.Tenant.Id, new InvalidOperationException("üçüncü"), issue.LastSeenAt.AddMinutes(2));
+        Assert.Equal(IssueStatus.Open, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == issue.Id)).Status);
         await transaction.RollbackAsync();
     }
 
@@ -564,8 +576,8 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
     }
 
     [PostgreSqlFact]
-    // KATALOG-14 phase D5b: a model is its code alone, so cards of one code are one model whatever their brands say.
-    public async Task OneModel_IsOneLinkedModelOrOneCode()
+    // A model is its brand and its code: cards of one code under two brands are two models.
+    public async Task OneModel_IsOneLinkedModelOrOneBrandAndCode()
     {
         var seed = NewSeed();
         await using var db = fixture.CreateContext();
@@ -579,7 +591,7 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         await SharedCodeFromBeforeAsync(db, seed, otherBrand, "MZ035YNC");
         Assert.True(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, mavi.Id], CancellationToken.None));
         Assert.False(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherCode.Id], CancellationToken.None));
-        Assert.True(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherBrand.Id], CancellationToken.None));
+        Assert.False(await ProductModelLinks.OneModelAsync(db, seed.Tenant.Id, [siyah.Id, otherBrand.Id], CancellationToken.None));
         await transaction.RollbackAsync();
     }
 

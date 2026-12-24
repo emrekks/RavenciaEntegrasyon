@@ -1,28 +1,10 @@
 namespace MarketplaceHub.Domain;
 
+// Unused: the Imports page is gone, no code reads or writes these tables or catalog.field_provenance (UnusedTablesTests) and
+// the next release drops them.
 public enum ImportSourceType { Marketplace, Csv, Xlsx }
 public enum ImportSessionStatus { Created, Fetching, Matching, ReviewRequired, ReadyToApply, Applying, Completed, PartiallyCompleted, Failed, Cancelled }
 public enum ImportDecisionKind { Create, Link, Skip }
-
-public static class ImportStateMachine
-{
-    public static bool CanTransition(ImportSessionStatus from, ImportSessionStatus to) => (from, to) switch
-    {
-        (ImportSessionStatus.Created, ImportSessionStatus.Fetching or ImportSessionStatus.Cancelled) => true,
-        (ImportSessionStatus.Fetching, ImportSessionStatus.Matching or ImportSessionStatus.Failed or ImportSessionStatus.Cancelled) => true,
-        (ImportSessionStatus.Matching, ImportSessionStatus.ReviewRequired or ImportSessionStatus.ReadyToApply or ImportSessionStatus.Failed) => true,
-        (ImportSessionStatus.ReviewRequired, ImportSessionStatus.ReadyToApply or ImportSessionStatus.Cancelled) => true,
-        (ImportSessionStatus.ReadyToApply, ImportSessionStatus.Applying or ImportSessionStatus.Cancelled) => true,
-        (ImportSessionStatus.Applying, ImportSessionStatus.Completed or ImportSessionStatus.PartiallyCompleted or ImportSessionStatus.Failed) => true,
-        _ => false
-    };
-
-    public static void Transition(ImportSession session, ImportSessionStatus to)
-    {
-        if (!CanTransition(session.Status, to)) throw new InvalidOperationException($"Import transition {session.Status} -> {to} is not allowed.");
-        session.Status = to;
-    }
-}
 
 public sealed class ImportSession : IConcurrencyVersioned
 {

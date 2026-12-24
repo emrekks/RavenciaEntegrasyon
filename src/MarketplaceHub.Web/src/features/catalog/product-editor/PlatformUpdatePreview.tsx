@@ -9,8 +9,8 @@ import { platformUpdatePreviewMaxProducts, previewProductCount, previewStores, s
 // "Pazaryerinde Değişecekler": the summary above Gönder of what the update will change on each picked store (read only,
 // POST /products/update-preview). It sends nothing and never holds Gönder back; a failed or refused summary says so.
 // targets: per picked store, the cards Gönder reaches there (the same rule as the send). unsaved: the editor holds edits
-// not saved yet, which the summary (the saved card) does not show.
-export function PlatformUpdatePreview({ targets: given, fields: picked, unsaved = false }: { targets: PreviewTarget[]; fields: PlatformUpdateField[]; unsaved?: boolean }) {
+// not saved yet, which the summary (the saved card) does not show. fromList: the Ürünler list's window (PlatformUpdateScope).
+export function PlatformUpdatePreview({ targets: given, fields: picked, unsaved = false, fromList = false }: { targets: PreviewTarget[]; fields: PlatformUpdateField[]; unsaved?: boolean; fromList?: boolean }) {
   // Price and stock are not product information: they go apart and are not compared here.
   const fields = picked.filter(field => field !== 'PRICE' && field !== 'STOCK')
   const targets = given.filter(target => target.productIds.length > 0)
@@ -18,8 +18,8 @@ export function PlatformUpdatePreview({ targets: given, fields: picked, unsaved 
   const tooMany = productCount > platformUpdatePreviewMaxProducts
   const enabled = !tooMany && targets.length > 0 && fields.length > 0
   const preview = useQuery({
-    queryKey: queryKeys.productUpdatePreview(targets, fields),
-    queryFn: ({ signal }) => hubApi<ApiAnswer<'postProductsUpdatePreview'>>('/products/update-preview', { method: 'POST', read: true, body: JSON.stringify({ targets, fields }), signal }),
+    queryKey: queryKeys.productUpdatePreview(targets, fields, fromList),
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'postProductsUpdatePreview'>>('/products/update-preview', { method: 'POST', read: true, body: JSON.stringify({ targets, fields, bulk: fromList }), signal }),
     enabled,
     staleTime: 15_000,
     retry: false

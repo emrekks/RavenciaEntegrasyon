@@ -129,12 +129,20 @@ export function productImportNeedsChoice(options: { method: ProductImportMethod;
     && !options.updateExisting && !options.updatePrices && !options.updateStock
 }
 
+// Mevcut Ürün Bilgilerini Güncelle's own line. An import never changes a filled field of an existing model (ModelMirror), so the
+// name, description, brand and category are said to stay (L45-01).
+export const updateExistingHint = (on: boolean) => on
+  ? 'Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle değiştirilir, gönderilmemiş panel değişiklikleri de. '
+    + 'Ürün adı, açıklama, marka, kategori, KDV ve desi değişmez, yalnız boş olan doldurulur. '
+    + 'Modelin yeni beden ve renkleri doğru renk kartına eklenir; panelde yaptığınız görsel atamaları ve sıralaması korunur.'
+  : 'Kapalı: ürün içeriği, özellikler ve görseller değişmez; yeni bedenler eklenmez, iş özetinde bildirilir.'
+
 // The one line beside the start button that says what the run will change.
 export function productImportChoiceSummary(method: ProductImportMethod, choices: ProductImportChoices): string {
   const { updateExisting, updatePrices, updateStock } = choices
   if (updateExisting) {
     const tail = updatePrices && updateStock ? ', fiyat ve stok' : updatePrices ? ' ve fiyat' : updateStock ? ' ve stok' : ''
-    return `Tüm ürün bilgileri, yeni varyantlar${tail} güncellenecek${!updatePrices && !updateStock ? '; fiyat ve stok korunacak' : ''}`
+    return `Özellikler, seçenekler, kodlar, görseller, yeni varyantlar${tail} güncellenecek${!updatePrices && !updateStock ? '; fiyat ve stok korunacak' : ''}`
   }
   if (updatePrices && updateStock) return 'Fiyat ve stok güncellenecek'
   if (updatePrices) return 'Sadece fiyat güncellenecek'

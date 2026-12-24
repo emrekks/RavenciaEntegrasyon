@@ -181,7 +181,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
     internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken,
-        PublicationDryRun? run = null)
+        PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null)
     {
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -235,7 +235,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = (await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken)).Where(field => field.ExternalAttributeId != BrandAttributeId).ToList();
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            if (run.Stops(Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return refusal;
+            if (gaps is not null) gaps.Unmapped(required.Name);
+            else if (run.Stops(Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return refusal;
 
         var brand = product.BrandId is Guid brandId
             ? await db.Brands.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == brandId && x.IsActive, cancellationToken)
@@ -262,8 +263,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
-    // marks required must be there.
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title, CancellationToken cancellationToken)
+    // marks required must be there; an update given gaps notes the missing ones and decides (RequiredAttributeGaps).
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title,
+        CancellationToken cancellationToken, RequiredAttributeGaps? gaps = null)
     {
         var tenantId = context.TenantId;
         var connectionId = context.ConnectionId;
@@ -337,7 +339,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .Where(x => x.IsRequired == true && (!long.TryParse(x.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredId) || !emittedIds.Contains(requiredId)))
             .Select(x => x.Name)
             .ToList();
-        if (missingRequired.Count > 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING",
+        gaps?.Empty(missingRequired);
+        if (missingRequired.Count > 0 && gaps is null) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING",
             $"'{variant.Sku}' için N11'in zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
         return ServiceResult<IReadOnlyList<N11SkuAttribute>>.Ok(attributes);
     }

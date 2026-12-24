@@ -308,6 +308,37 @@ public sealed partial class CatalogTaxonomyPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
+    // L12-03: the name of a removed value is refused with what to do about it, and names longer than their column by their
+    // field; both were an unexpected error (500) of the database.
+    [PostgreSqlFact]
+    public async Task AValueRenamedToARemovedOnesName_AndNamesLongerThanTheirColumn_AreRefusedByName()
+    {
+        var tenantId = await SeedTenantAsync();
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = Service(db);
+            var attribute = Ok(await service.CreateAttributeAsync(tenantId, new CreateAttributeCommand("kumas", "Kumaş", "SINGLE_SELECT", "SINGLE", null, [new("Pamuk", 0), new("Keten", 1)]), CancellationToken.None));
+            var keten = attribute.Values.Single(x => x.Value == "Keten").Id;
+            Ok(await service.DeactivateAttributeValueAsync(tenantId, attribute.Id, attribute.Values.Single(x => x.Value == "Pamuk").Id, CancellationToken.None));
+
+            var removed = AssertError(await service.UpdateAttributeValueAsync(tenantId, attribute.Id, keten, 2, new UpdateAttributeValueCommand("pamuk", 1), CancellationToken.None), "ATTRIBUTE_VALUE_DUPLICATE", 409);
+            Assert.Equal("\"Pamuk\" adı bu özellikten daha önce kaldırılmış bir değere ait. Bu adı kullanmak için \"Pamuk\" değerini yeniden ekleyin.", removed.Message);
+            Assert.Equal("Keten kumaş", Ok(await service.UpdateAttributeValueAsync(tenantId, attribute.Id, keten, 2, new UpdateAttributeValueCommand("Keten kumaş", 1), CancellationToken.None)).Values.Single(x => x.Id == keten).Value);
+
+            var longValue = new string('d', 321);
+            AssertError(await service.UpdateAttributeValueAsync(tenantId, attribute.Id, keten, 3, new UpdateAttributeValueCommand(longValue, 1), CancellationToken.None), "VALIDATION_FAILED", 422, "value");
+            AssertError(await service.AddAttributeValuesAsync(tenantId, attribute.Id, [new(longValue, 0)], CancellationToken.None), "VALIDATION_FAILED", 422, "values");
+            AssertError(await service.CreateAttributeAsync(tenantId, new CreateAttributeCommand("uzun", "Uzun", "SINGLE_SELECT", "SINGLE", null, [new(longValue, 0)]), CancellationToken.None), "VALIDATION_FAILED", 422, "values");
+            AssertError(await service.CreateAttributeAsync(tenantId, new CreateAttributeCommand("uzun", new string('a', 161), "TEXT", null, null, []), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+            AssertError(await service.CreateAttributeAsync(tenantId, new CreateAttributeCommand("bos", " ", "TEXT", null, null, []), CancellationToken.None), "VALIDATION_FAILED", 422, "name");
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task ReplacingRequirements_ChecksTheListAndTheVersion_AndTheCacheKeepsItsCopyUntilItIsCleared()
     {

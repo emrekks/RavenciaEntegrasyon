@@ -183,6 +183,24 @@ describe('a request that lands while a new version starts', () => {
     vi.useRealTimers()
   })
 
+  it.each([401, 429])('marks a refusal (%i) of its own resend: the first attempt may have been handled', async status => {
+    vi.useFakeTimers()
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/v1/auth/csrf') return jsonResponse(200, { token: 'gw' })
+      calls += 1
+      if (calls === 1) throw new TypeError('Failed to fetch')
+      return jsonResponse(status, { code: 'REFUSED' })
+    }))
+    const send = () => hubApi('/variants/bulk-writes', { method: 'POST', headers: { 'Idempotency-Key': 'k1' }, body: '{}' }).catch((error: unknown) => error)
+    const first = send()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(await first).toMatchObject({ status, resent: true })
+    expect(calls).toBe(2)
+    expect(await send()).not.toHaveProperty('resent', true)
+    vi.useRealTimers()
+  })
+
   it('does not send a write again when the API itself answered 502 with a problem (the key is held as unknown)', async () => {
     vi.useFakeTimers()
     let calls = 0

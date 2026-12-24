@@ -205,7 +205,11 @@ public sealed record ListingProfileView(Guid Id, Guid ProductId, Guid Connection
 public sealed record PublicationLineView(Guid VariantId, string Sku, string? Barcode, string DesiredStatus, string ActualStatus, string? RejectionCode);
 /// <summary>LeftOutValues: the optional field values the update went without for want of a current value mapping ("Ürün Detayı:
 /// Yıkamalı"); the marketplace never got them, so nothing was deleted. A warning, never a failure.</summary>
-public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants, IReadOnlyList<string>? LeftOutValues = null);
+/// <summary>Held: the picked fields that did not go because the marketplace takes them only with every required category attribute.</summary>
+public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants, IReadOnlyList<string>? LeftOutValues = null,
+    ProductUpdateHeld? Held = null);
+/// <summary>The part of a queued update that stayed behind (an empty required attribute): why, naming the attribute, and its field codes.</summary>
+public sealed record ProductUpdateHeld(string Message, IReadOnlyList<string> Fields);
 /// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
 /// a Hepsiburada variant with no HB code link is not on Hepsiburada yet, so its card's other variants go without it.</summary>
 public sealed record ProductUpdateSkippedVariant(string Sku, string? Options, string Code, string Message);
@@ -236,7 +240,7 @@ public static class ImportedProfileCardFallbacks
     }
 
     public static IReadOnlyList<string> Notices(string? platformCode, string platformName, string productLabel, string? profileSource,
-        int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields)
+        int? profileDeliveryDays, string? profileWarranty, int? cardDeliveryDays, int? cardWarrantyMonths, IReadOnlyCollection<string>? fields, bool bulk = false)
     {
         if (!string.Equals(profileSource, MarketplaceHub.Domain.ChannelListingProfileSource.MarketplaceImport, StringComparison.Ordinal)) return [];
         var platform = platformCode?.Trim().ToUpperInvariant();
@@ -247,10 +251,9 @@ public static class ImportedProfileCardFallbacks
         var prefix = $"{NoticeTurkish.Locative(platformName)} {productLabel} için pazaryerinden oluşturulan yayın profilinde";
         if (platform is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.PttAvm && Picked(ProductUpdateFields.Delivery) && profileDeliveryDays is not > 0 && cardDeliveryDays is > 0)
             notices.Add($"{prefix} Teslimat Süresi yok; ürün kartındaki {cardDeliveryDays} gün gönderildi.");
-        // Görseller alone is the narrow request (ProductUpdateFields.Sections.PicturesOnly): hbSku, merchantSku and the images
-        // go, no warranty, so none is named. The retired ORIGIN pick counts for nothing, as in Sections.
-        var picturesOnly = picked is not null && picked.Where(code => code != "ORIGIN").SequenceEqual([ProductUpdateFields.Images]);
-        var hepsiburadaPackage = !picturesOnly && (picked is null
+        // A narrow request (HepsiburadaNarrowContent) carries no warranty, so none is named.
+        var narrow = ProductUpdateFields.Sections(fields, bulk).Value?.HepsiburadaNarrow is not null;
+        var hepsiburadaPackage = !narrow && (picked is null
             || new[] { ProductUpdateFields.Title, ProductUpdateFields.Description, ProductUpdateFields.Images, ProductUpdateFields.Attributes,
                 ProductUpdateFields.Warranty, ProductUpdateFields.Desi, ProductUpdateFields.VatRate }.Any(picked.Contains));
         // An empty card warranty is never sent (the composer refuses it as a missing Garanti Süresi): nothing to name.
@@ -439,35 +442,13 @@ public interface ICatalogService
     // The same update, with the notices the panel records in its notification center (a card value sent where the
     // listing profile read from the marketplace has none: ImportedProfileCardFallbacks).
     // sendGroupId: the cards one "Platformlarda Güncelle" sends to the connection together share it; Trendyol sends them in
-    // shared requests (TrendyolUpdateGroups).
+    // shared requests (TrendyolUpdateGroups). bulk: the send comes from the Ürünler list (HepsiburadaNarrowContent).
     Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId,
         string idempotencyKey, string correlationId, CancellationToken cancellationToken, IReadOnlyCollection<string>? fields = null,
-        Guid? sendGroupId = null);
+        Guid? sendGroupId = null, bool bulk = false);
     Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? actor = null);
     Task<ServiceResult<Guid>> RequestPublicationStatusRefreshAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
     Task<ServiceResult<PublicationStatusView>> GetPublicationStatusAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken);
-}
-
-public sealed record ImportSessionView(Guid Id, string SourceType, string Status, Guid? SourceAssetId, int TotalRows, int ValidRows, int ErrorRows, int ReviewRows, DateTimeOffset UpdatedAt, long Version);
-public sealed record ImportCandidateView(Guid Id, Guid StagingRecordId, Guid? ProductId, Guid? VariantId, string MatchRule, string Status, string SafeSummary, long Version);
-public sealed record CreateImportCommand(string SourceType, Guid? ConnectionId);
-public sealed record ColumnMappingEntry(string SourceColumn, string TargetField, int SortOrder);
-public sealed record UpdateColumnMappingCommand(string ProfileName, string? VariantGroupKey, IReadOnlyList<ColumnMappingEntry> Mappings);
-public sealed record ImportDecisionCommand(string Decision, Guid? ProductId, Guid? VariantId);
-public sealed record ImportUpload(string FileName, string ContentType, Stream Content, long Length);
-
-public interface IImportService
-{
-    Task<PageResult<ImportSessionView>> ListAsync(Guid tenantId, int limit, string? after, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> CreateAsync(Guid tenantId, CreateImportCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> AttachSourceAsync(Guid tenantId, Guid sessionId, ImportUpload upload, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> ConfigureColumnsAsync(Guid tenantId, Guid sessionId, long expectedVersion, UpdateColumnMappingCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<Guid>> EnqueuePreviewAsync(Guid tenantId, Guid sessionId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportSessionView>> GetAsync(Guid tenantId, Guid sessionId, CancellationToken cancellationToken);
-    Task<PageResult<ImportCandidateView>> CandidatesAsync(Guid tenantId, Guid sessionId, int limit, string? after, CancellationToken cancellationToken);
-    Task<ServiceResult<ImportCandidateView>> DecideAsync(Guid tenantId, Guid userId, Guid sessionId, Guid candidateId, long expectedVersion, ImportDecisionCommand command, CancellationToken cancellationToken);
-    Task<ServiceResult<Guid>> EnqueueApplyAsync(Guid tenantId, Guid sessionId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<string>> BuildErrorsCsvAsync(Guid tenantId, Guid sessionId, CancellationToken cancellationToken);
 }
 
 public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, string LocationCode, decimal OnHand, decimal Reserved, decimal Available,
@@ -475,7 +456,9 @@ public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, stri
     DateTimeOffset? ObservedRemoteAt = null);
 public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason, string SourceEventId);
 // Sets MAIN on-hand stock to an absolute value only while it still equals ExpectedOnHand (the value the user saw).
-public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId);
+// Relative: OnHand was counted as an amount added to or taken from ExpectedOnHand, so a stock that moved to that very number
+// meanwhile (5, take 1, an order sold 1: 4) is a changed stock, not a write already done.
+public sealed record StockSetCommand(decimal OnHand, decimal ExpectedOnHand, string Reason, string SourceEventId, bool Relative = false);
 public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
     decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, long PriceVersion, long Version,
     bool? FollowsPanelPrice = null);
@@ -484,8 +467,9 @@ public sealed record ChannelOfferView(Guid Id, Guid ConnectionId, Guid VariantId
 public sealed record UpsertChannelOfferCommand(Guid ConnectionId, Guid VariantId, decimal ListPrice, decimal SalePrice, string Currency,
     decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
 public sealed record UpdateChannelOfferCommand(decimal ListPrice, decimal SalePrice, string Currency, decimal VatRate, string VatInclusion, string RoundingMode, decimal SafetyStock, string Status, string Reason, bool? FollowsPanelPrice = null);
-// Stores the "Özel Fiyat" choice on the variants' existing offers of one connection without a price change (a variant
-// without an offer there gets none). No price changes, so nothing is sent to a marketplace.
+// Turns "Özel Fiyat" off (FollowsPanelPrice true) on the variants' existing offers of one connection without a price change
+// (a variant without an offer there gets none); nothing is sent to a marketplace. Turning it on (false) is refused here: it
+// needs its amount, so it goes with the offer's own price write.
 public sealed record SetChannelOfferPanelFollowCommand(Guid ConnectionId, IReadOnlyList<Guid> VariantIds, bool FollowsPanelPrice);
 // Owner rule of 18 Nov 2026 ("teklif kaydı yoksa panel fiyatıyla gönder"), per connection, read only. OpensOffers: the platform
 // gets missing offers opened (Trendyol, Hepsiburada, Shopify). LinkedWithoutOffer: active variants linked to a listing there
@@ -536,11 +520,6 @@ public interface IInventoryService
     Task<PanelPriceFillPreview> PanelPriceFillPreviewAsync(Guid tenantId, CancellationToken cancellationToken);
     Task<PriceImportPreview> PriceImportPreviewAsync(Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken);
     Task<ServiceResult<PanelPriceFillApplied>> ApplyPanelPriceFillAsync(Guid tenantId, Guid userId, PanelPriceFillCommand command, string correlationId, CancellationToken cancellationToken);
-}
-
-public interface IImportJobProcessor
-{
-    Task<bool> ProcessAsync(Guid tenantId, Guid sessionId, string operation, CancellationToken cancellationToken);
 }
 
 public sealed record ReferenceItemView(string ExternalId, string? ParentExternalId, string Name, string Path, int Depth, bool IsLeaf, bool IsActive, bool? IsRequired, bool? AllowsCustomValue, bool? AllowsMultipleValues);

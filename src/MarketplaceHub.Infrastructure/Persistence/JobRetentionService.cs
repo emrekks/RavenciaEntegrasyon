@@ -42,11 +42,11 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
     ];
 
     // Every job type that writes to a marketplace or the invoice provider (one list, JobTypeRegistry.WritingJobTypes),
-    // plus the approval check and the imports, kept for their own reasons.
+    // plus the approval check, kept for its own reason.
     internal static readonly string[] EffectGuardJobTypes =
     [
         .. MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.WritingJobTypes,
-        MarketplaceJobTypes.ProductApprovalReconcile, "IMPORT_PREVIEW", "IMPORT_APPLY"
+        MarketplaceJobTypes.ProductApprovalReconcile
     ];
 
     // Guard job types whose dedup key carries a version that only moves forward, so the key never recurs.
@@ -57,7 +57,7 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
     [
         "CONNECTION_REQUIRED", "CONNECTION_OUT_OF_SCOPE", "CONNECTION_INACTIVE", "CONNECTION_NOT_FOUND",
         "EXTERNAL_WRITES_DISABLED", "N11_EXTERNAL_WRITES_DISABLED", "PAZARAMA_EXTERNAL_WRITES_DISABLED", "PTTAVM_EXTERNAL_WRITES_DISABLED",
-        "STOCK_PROJECTION_PAYLOAD_INVALID", "INVALID_IMPORT_PAYLOAD",
+        "STOCK_PROJECTION_PAYLOAD_INVALID",
         // A product update, archive or approval check stopped because a newer job of the same product carries a newer
         // payload: that newer job is the product's guard, the stopped one's key (the old payload hash) guards nothing
         // (scan 23 Nov 2026: seven such PRODUCT_UPDATE jobs of 14 Nov were kept for ever).

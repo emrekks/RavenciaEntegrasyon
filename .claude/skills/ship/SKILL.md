@@ -115,7 +115,7 @@ changes: commit first (English message, no attribution lines).
      Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: main moved outside ship`: someone pushed to main without this
      script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
-     `web-only release: api/worker keep <rev>`) the edge runs it and api/worker kept their unchanged image.
+     `web-only release: api/worker keep <rev>`) the edge runs it and every api and worker copy kept the one unchanged image.
      Without it the deploy has not finished. The host
      runs around the clock; if it was stopped by hand, `gh workflow run deploy.yml --ref main` ships main once it is up.
    - While waiting for the images the script also looks at the Deploy run of the commit:

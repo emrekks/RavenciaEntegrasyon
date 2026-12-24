@@ -104,8 +104,6 @@ const catalogue: Record<string, JobPresentation> = {
   MANUAL_ORDER_INVOICE_DELIVERY: job('Fatura Gönderimi (Elle)', 'invoice', SEND, 'Faturayı Elle İletme', 'Kullanıcının seçtiği siparişin faturası pazaryerine elle iletilir.'),
   INVOICE_CANCELLATION: job('Fatura İptali', 'invoice', SEND, 'Fatura İptali', 'Kesilmiş fatura E-Faturam üzerinden iptal edilir.'),
   INVOICE_DUE_SCAN: job('Fatura Süre Takibi', 'invoice', PANEL, 'Fatura Süresi Taraması', 'Fatura kesme süresi yaklaşan veya dolan paketler belirlenir ve uyarı listesi güncellenir.'),
-  IMPORT_PREVIEW: job('Dosya Önizleme', 'product', PANEL, 'Dosya Önizleme', 'Yüklenen dosya okunur ve doğrulanır; panele kayıt yazılmaz.'),
-  IMPORT_APPLY: job('Dosya İçe Aktarma', 'product', PANEL, 'Dosyayı Uygulama', 'Onaylanan dosyadaki kayıtlar panele işlenir.'),
   PRODUCT_MEDIA_ARCHIVE: job('Görsel Arşivi', 'product', READ, 'Görsel Asıllarını Kopyalama', 'Ürün görsellerinin asılları kaynak adresinden okunup panelin kendi deposuna kopyalanır. Pazaryerine bir şey gönderilmez, görsel adresleri değişmez.'),
   PRODUCT_MEDIA_ARCHIVE_VERIFY: job('Görsel Arşivi Denetimi', 'product', READ, 'Görsel Arşivi Denetimi', 'Arşivdeki görsel dosyaları yeniden okunur ve kaynak adreslerin aynı görseli verip vermediği sorulur. Pazaryerine bir şey gönderilmez.'),
   PANEL_FACTORY_RESET: job(
@@ -181,7 +179,7 @@ const platformFromType = (jobType: string) => {
   return (platformDisplayOrder as readonly string[]).includes(prefix) ? platformDisplayName(prefix) : null
 }
 
-/** "N11 Yeni Siparişler", "Trendyol Marka Listesi"; the panel's own jobs carry no platform: "Dosya İçe Aktarma". */
+/** "N11 Yeni Siparişler", "Trendyol Marka Listesi"; the panel's own jobs carry no platform: "Görsel Arşivi". */
 export function jobTitle(jobType: string, platform?: string | null, resource?: string | null) {
   const name = platform && platform !== 'Ravencia' ? platform : platformFromType(jobType)
   const { title } = jobPresentation(jobType, resource)

@@ -192,11 +192,12 @@ public sealed class PazaramaAdapterTests
     public void WritesPassOnlyWhenEverySwitchIsOn(string environment, string status) =>
         Assert.Null(Client(true).WriteBlocked<bool>(Account(environment, status, true), "test"));
 
+    // One thing off per row, everything else as in the row that passes above: the block comes from that one alone.
     [Theory]
-    [InlineData(false, "PRODUCTION", "VERIFIED", true)]
-    [InlineData(true, "PRODUCTION", "VERIFIED", false)]
+    [InlineData(false, "PRODUCTION", "ACTIVE", true)]
+    [InlineData(true, "PRODUCTION", "ACTIVE", false)]
+    [InlineData(true, "STAGE", "ACTIVE", true)]
     [InlineData(true, "PRODUCTION", "VERIFIED", true)]
-    [InlineData(true, "STAGE", "VERIFIED", true)]
     [InlineData(true, "PRODUCTION", "DRAFT", true)]
     public void AnyClosedSwitchBlocksTheWrite(bool global, string environment, string status, bool connectionWrites)
     {

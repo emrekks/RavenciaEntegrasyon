@@ -191,15 +191,6 @@ public sealed partial class OperationalDataMaintenanceService
             DELETE FROM catalog.commission_tariffs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.promotion_offer_files WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.ad_report_files WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
-            CREATE TEMP TABLE IF NOT EXISTS purge_import_sessions ("Id" uuid PRIMARY KEY) ON COMMIT DROP;
-            TRUNCATE purge_import_sessions;
-            INSERT INTO purge_import_sessions SELECT "Id" FROM catalog.import_sessions WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
-            INSERT INTO purge_files SELECT s."SourceAssetId" FROM catalog.import_sessions s JOIN purge_import_sessions p ON p."Id"=s."Id" WHERE s."SourceAssetId" IS NOT NULL ON CONFLICT DO NOTHING;
-            DELETE FROM catalog.import_decisions d USING catalog.import_match_candidates m, purge_import_sessions p WHERE d."TenantId"={{tenantId}} AND d."CandidateId"=m."Id" AND m."SessionId"=p."Id";
-            DELETE FROM catalog.import_match_candidates m USING purge_import_sessions p WHERE m."TenantId"={{tenantId}} AND m."SessionId"=p."Id";
-            DELETE FROM catalog.field_provenance f USING purge_import_sessions p WHERE f."TenantId"={{tenantId}} AND f."SessionId"=p."Id";
-            DELETE FROM catalog.import_staging_records r USING purge_import_sessions p WHERE r."TenantId"={{tenantId}} AND r."SessionId"=p."Id";
-            DELETE FROM catalog.import_sessions s USING purge_import_sessions p WHERE s."Id"=p."Id";
             DELETE FROM catalog.product_import_sessions WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.catalog_structure_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.reconciliation_catches WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};

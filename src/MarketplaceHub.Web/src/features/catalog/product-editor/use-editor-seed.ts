@@ -13,6 +13,7 @@ import { withoutCopyRemovedMedia, withoutCopyRemovedMediaRefs } from '../product
 import { editorCustomChannelPrices, panelPrices, priceFieldText } from '../quick-price-edit'
 import { trNumberInput } from '../../../shared/tr-number'
 import { resetSeededFields, seedChannelFields, seedField } from './seeded-fields'
+import { sameSavedFormFields } from '../product-save-version'
 import { editorDataStamp, editorSeedKey, editorOpenedDesi, editorVat } from '../product-editor-state'
 import { baselineWithWebColor } from './editor-reducer'
 import { channelPricingAfterRefill, copiedChannelPricing } from './marketplace-channel-pricing'
@@ -70,6 +71,8 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     seededProduct,
     mediaFilesKeptOnReseed,
     channelPricingKeptOnReseed,
+    savedPricesAtFill,
+    setVariantChannelPricing,
     initialCustomChannelIds,
     channelPricingBase,
     setFieldErrors,
@@ -115,8 +118,10 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     const removedMediaKeys = mode === 'copy' ? copyRemovedMedia.current : []
     const savedMediaUrls = withoutCopyRemovedMedia(orderMediaUrlsByVariants(product.variants, product.mediaUrls ?? [], product.primaryImageUrl, product.hasCustomMediaOrder, product.id), removedMediaKeys)
     const savedFamilyMediaUrls = withoutCopyRemovedMedia(product.familyMediaUrls ?? product.familyMediaItems?.map(item => item.url) ?? [], removedMediaKeys)
-    const initialListPrice = product.defaultListPrice ?? primary?.listPrice ?? primary?.salePrice ?? 0
-    const initialSalePrice = product.defaultSalePrice ?? primary?.salePrice ?? 0
+    // One variant: section 2 shows the price its row sells at (use-variant-actions.ts keeps the two equal).
+    const soldPrice = product.variants.length === 1 ? panelPrices(primary, product) : null
+    const initialListPrice = soldPrice?.listPrice ?? product.defaultListPrice ?? primary?.listPrice ?? primary?.salePrice ?? 0
+    const initialSalePrice = soldPrice?.salePrice ?? product.defaultSalePrice ?? primary?.salePrice ?? 0
     initialEditModelCode.current = initialModelCode.trim()
     const openedDesi = editorOpenedDesi(product.variants)
     initialEditDesi.current = openedDesi ?? 0
@@ -155,6 +160,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
       // price, so the card still reads as changed and the next Kaydet writes it.
       setChannelPricing(channelPricingAfterRefill(customPrices, channelPricingKeptOnReseed.current))
       channelPricingKeptOnReseed.current = null
+      savedPricesAtFill.current = customPrices
       channelPricingBase.current = customPrices
       seedChannelFields(customPrices)
       initialCustomChannelIds.current = new Set(Object.keys(customPrices))
@@ -228,6 +234,9 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
   // own write another operation's change.
   function adoptOwnProductWrite(product: Product | undefined) {
     if (!product || !editProductId || product.id !== editProductId) return
+    // Another tab's change is in that product too: the form does not show it, so it keeps the version it was filled from and
+    // the banner. Taking the new version here let the next Kaydet write the old name back unnoticed (L41-2).
+    if (editorDirtyRef.current && seededProduct.current && !sameSavedFormFields(seededProduct.current, product)) { setStaleProductVersion(product.version); return }
     seededProduct.current = product
     if (!editorDirtyRef.current) { setReseedRequest(value => value + 1); return }
     standOnOwnWrite(editorSeedKey('edit', product.id, product.version, editorDataStamp(product.variants)))
@@ -244,6 +253,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
   }
   // The banner's "reload": drops the unsaved edits and fills the form from the latest saved product.
   function reloadEditedProduct() {
+    setVariantChannelPricing({})
     allowReseedUntil.current = Date.now() + 10_000
     setStaleProductVersion(null)
     void productToEdit.refetch().finally(() => setReseedRequest(value => value + 1))

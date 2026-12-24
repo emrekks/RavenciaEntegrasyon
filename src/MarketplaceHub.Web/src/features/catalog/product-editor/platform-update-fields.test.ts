@@ -11,6 +11,7 @@ import {
   platformUpdateFieldsForStores,
   platformUpdateGroups,
   notTakenSentence,
+  platformUpdateAloneOnlyInEditor,
   platformUpdatePlan,
   platformUpdatePreferencesFrom,
   platformUpdateSendsPictures,
@@ -22,7 +23,8 @@ import {
   priceStockPlatformUpdateFields,
   productInformationLabel,
   readLegacyPlatformUpdateChoice,
-  readQuickPlatformUpdateChoice
+  readQuickPlatformUpdateChoice,
+  type PlatformUpdateField
 } from './platform-update-fields'
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -359,11 +361,30 @@ describe('Hepsiburada pictures alone (owner, 12 Dec 2026)', () => {
   })
 
   it('keeps the whole package once another product field is picked', () => {
-    for (const pick of [['IMAGES', 'DESCRIPTION'], ['IMAGES', 'DELIVERY'], ['IMAGES', 'WARRANTY']] as const) {
+    for (const pick of [['DESCRIPTION', 'ATTRIBUTES'], ['IMAGES', 'DELIVERY'], ['IMAGES', 'WARRANTY'], ['DESCRIPTION', 'DELIVERY']] as const) {
       expect(platformUpdatePlan('HEPSIBURADA', pick).sends).toContain('Ürün Adı')
     }
     // Trendyol is untouched by the Hepsiburada rule.
     expect(platformUpdatePlan('TRENDYOL', ['IMAGES']).sends).toEqual(['Görseller'])
+  })
+})
+
+// Owner, 23 Dec 2026: an empty Menşei must not hold a name or description; from the Ürünler list the whole package still goes.
+describe('Hepsiburada name and description alone', () => {
+  it('sends only what is picked from the product’s editor, price and stock still apart', () => {
+    expect(platformUpdatePlan('HEPSIBURADA', ['TITLE'])).toMatchObject({ fields: ['TITLE'], bundled: [], sends: ['Ürün Adı'], extras: [], productFields: ['TITLE'] })
+    expect(platformUpdatePlan('HEPSIBURADA', ['DESCRIPTION', 'TITLE', 'IMAGES'])).toMatchObject({ bundled: [], sends: ['Ürün Adı', 'Açıklama', 'Görseller'], extras: [] })
+    expect(platformUpdatePlan('HEPSIBURADA', ['DESCRIPTION', 'PRICE'])).toMatchObject({ productFields: ['DESCRIPTION'], sends: ['Açıklama', 'Satış Fiyatı'], price: true, bundled: [] })
+  })
+
+  it('sends the whole package from the Ürünler list, where only the pictures go alone', () => {
+    const list = platformUpdatePlan('HEPSIBURADA', ['DESCRIPTION'], { fromList: true })
+    expect(list.sends).toContain('Kategori Özellikleri')
+    expect(list.bundled).toContain('TITLE')
+    expect(platformUpdatePlan('HEPSIBURADA', ['IMAGES'], { fromList: true }).sends).toEqual(['Görseller'])
+    expect(platformUpdateAloneOnlyInEditor('HEPSIBURADA', ['DESCRIPTION', 'STOCK'])).toBe(true)
+    expect([['IMAGES'], ['DESCRIPTION', 'DESI'], ['STOCK']].map(pick => platformUpdateAloneOnlyInEditor('HEPSIBURADA', pick as PlatformUpdateField[]))).toEqual([false, false, false])
+    expect(platformUpdateAloneOnlyInEditor('TRENDYOL', ['DESCRIPTION'])).toBe(false)
   })
 })
 
@@ -373,9 +394,11 @@ describe('platform update sends pictures', () => {
     const sends = (code: string, fields: Parameters<typeof platformUpdateSendsPictures>[1]) => platformUpdateSendsPictures(code, fields)
     expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'].map(code => sends(code, ['PRICE', 'STOCK']))).toEqual([false, false, false, false, false, false])
     expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY'].map(code => sends(code, ['IMAGES']))).toEqual([true, true, false, false, true, false])
-    // Trendyol takes a title alone; Hepsiburada's product package carries the pictures with it.
+    // Trendyol takes a title alone, Hepsiburada too from the editor; its product package carries the pictures with it.
     expect(sends('TRENDYOL', ['TITLE', 'DESI'])).toBe(false)
-    expect(sends('HEPSIBURADA', ['TITLE'])).toBe(true)
+    expect(sends('HEPSIBURADA', ['TITLE'])).toBe(false)
+    expect(platformUpdateSendsPictures('HEPSIBURADA', ['TITLE'], { fromList: true })).toBe(true)
+    expect(sends('HEPSIBURADA', ['TITLE', 'DESI'])).toBe(true)
     expect(sends('HEPSIBURADA', ['DELIVERY', 'PRICE'])).toBe(false)
   })
 

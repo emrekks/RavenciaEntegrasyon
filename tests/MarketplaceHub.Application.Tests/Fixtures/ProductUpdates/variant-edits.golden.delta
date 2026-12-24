@@ -148,7 +148,7 @@
 =1
 ~            "Version": 7,
 =10
-~        "transaction: Added IntegrationOutboxEvent x1, Added ProductOptionValue x1, Deleted VariantOptionValue x2, Modified Product x1, Modified ProductVariant x1"
+~        "transaction: Added IntegrationOutboxEvent x1, Added ProductOptionValue x1, Modified Product x1, Modified ProductVariant x1, Modified VariantOptionValue x1"
 =2
 @ 422-488 "8. options-change"→"9. model-code-change-whole-family"  Runs[9. model-code-change-whole-family]
 =10

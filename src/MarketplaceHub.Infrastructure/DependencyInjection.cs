@@ -190,8 +190,6 @@ public static class DependencyInjection
         services.AddScoped<IProductUpdatePreviewService, ProductUpdatePreviewService>();
         services.AddScoped<IPublicationReadinessService, PublicationReadinessService>();
         services.AddScoped<IMarketplaceKnownListingValues, MarketplaceKnownListingValuesReader>();
-        services.AddScoped<IImportService, ImportService>();
-        services.AddScoped<IImportJobProcessor, ImportJobProcessor>();
         services.AddScoped<IShopifyOrderCsvImportService, ShopifyOrderCsvImportService>();
         services.AddScoped<ICommissionTariffService, CommissionTariffService>();
         services.AddScoped<IPromotionOfferService, PromotionOfferService>();

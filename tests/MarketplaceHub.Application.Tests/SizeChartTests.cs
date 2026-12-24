@@ -128,6 +128,14 @@ public sealed class SizeChartRulesTests
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"short","neckline":"round","hem":"straight","color":"#1F2A56"}"""), "Kadın Kısa Kollu Bluz", sizes));
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"short","neckline":"round"}"""), "Kadın Kısa Kollu Bluz", sizes));
         Assert.NotNull(SizeChartSpec.Check(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]""", """{"sleeve":"cape","neckline":"round","hem":"straight"}"""), "Kadın Kısa Kollu Bluz", sizes));
+        // A note that is no text (a number, an object, null) is a changed note, not a crash.
+        var spec = Encoding.UTF8.GetString(Spec("""[{"beden":"S","gogus":50,"boy":64},{"beden":"M","gogus":53,"boy":66.5}]"""));
+        foreach (var note in new[] { "5", "{}", "null", "[]" })
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(spec)!;
+            root["extra_notes"] = System.Text.Json.Nodes.JsonNode.Parse($"[{note}]");
+            Assert.Equal("alt notlar değiştirilmiş", SizeChartSpec.Check(Encoding.UTF8.GetBytes(root.ToJsonString()), "Kadın Kısa Kollu Bluz", sizes));
+        }
         Assert.NotNull(SizeChartSpec.Check(Encoding.UTF8.GetBytes("not json"), "Kadın Kısa Kollu Bluz", sizes));
     }
 
@@ -534,7 +542,11 @@ public sealed class AiSettingsRoleTests
     {
         Assert.Equal(0.005m, ClaudePricing.CostUsd("claude-sonnet-5-5", new ClaudeUsage(1000, 300, null, null)));
         // E-2: an unlisted model name must still count against the daily spend ceiling.
-        Assert.Equal(0.0125m, ClaudePricing.CostUsd("some-other-model", new ClaudeUsage(1000, 300, null, null)));
+        Assert.Equal(0.025m, ClaudePricing.CostUsd("some-other-model", new ClaudeUsage(1000, 300, null, null)));
+        Assert.True(ClaudePricing.CostUsd("some-other-model", new ClaudeUsage(1000, 300, 1000, 1000)) >= ClaudePricing.CostUsd("claude-fable-5", new ClaudeUsage(1000, 300, 1000, 1000)));
+        // Sonnet 5.5 reads its cache at half the rate of Sonnet 5.
+        Assert.Equal(0.1m, ClaudePricing.CostUsd("claude-sonnet-5-5", new ClaudeUsage(0, 0, 1_000_000, null)));
+        Assert.Equal(0.2m, ClaudePricing.CostUsd("claude-sonnet-5", new ClaudeUsage(0, 0, 1_000_000, null)));
         Assert.Null(ClaudePricing.CostUsd("claude-sonnet-5-5", new ClaudeUsage(null, null, null, null)));
     }
 }

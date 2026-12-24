@@ -117,9 +117,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
         {
             // Invoice documents (and the manual ones in the workspace) are for those who work with invoices.
             "invoices" or "invoice-workspace" when last == "content" => InvoiceRoles,
-            // Shipping labels and documents, import error files.
+            // Shipping labels and documents.
             "shipments" when last == "content" => OperationalRoles,
-            "imports" when last == "errors.csv" => OperationalRoles,
             // The catalogue workbook carries every variant's cost price: not for READONLY (SEC-009).
             "products" when segments.Length == 5 && segments[3].Equals("transfer", StringComparison.OrdinalIgnoreCase) && last == "export.xlsx" => WorkingRoles,
             // Reads answered by a live marketplace call (IsLiveMarketplaceRead; each also refuses another site's request,
@@ -240,7 +239,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // "Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur" writes the panel price of the whole catalogue at once.
             case "channel-offers" when last == "panel-price-fill":
                 return ElevatedRoles;
-            case "catalog" or "products" or "variants" or "files" or "imports" or "inventory" or "channel-offers" or "mappings" or "returns":
+            case "catalog" or "products" or "variants" or "files" or "inventory" or "channel-offers" or "mappings" or "returns":
                 return OperationalRoles;
             default:
                 return ElevatedRoles;

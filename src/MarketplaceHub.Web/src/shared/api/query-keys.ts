@@ -86,7 +86,6 @@ export const queryKeys = {
   brandUnmapped: queryRoot('brand-unmapped', []),
   brands: queryRoot('brands', []),
   bulkFieldOverwrite: queryRoot('bulk-field-overwrite', []),
-  candidates: queryRoot('candidates', []),
   capabilities: queryRoot('capabilities', []),
   categories: queryRoot('categories', []),
   categoryMapping: queryRoot('category-mapping', []),
@@ -100,8 +99,6 @@ export const queryKeys = {
   // No realtime refresh: the panel polls the run itself (every 15 s while it runs).
   fullStockReconcile: queryRoot('full-stock-reconcile', []),
   fullStockReconcilePreview: queryRoot('full-stock-reconcile-preview', []),
-  import: queryRoot('import', []),
-  imports: queryRoot('imports', []),
   instantNotifications: queryRoot('instant-notifications', []),
   managedUsers: queryRoot('managed-users', []),
   mappingConflicts: queryRoot('mapping-conflicts', []),

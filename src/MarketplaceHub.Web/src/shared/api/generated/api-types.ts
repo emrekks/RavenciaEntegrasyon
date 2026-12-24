@@ -578,12 +578,6 @@ export type CodeRequest = {
   tenantId?: null | string
 }
 
-export type ColumnMappingEntry = {
-  sourceColumn: string
-  targetField: string
-  sortOrder: number | string
-}
-
 export type CommissionBandView = {
   tier: number
   min?: null | number
@@ -815,11 +809,6 @@ export type CreateConnectionCommand = {
   pazaramaClientSecret?: null | string
   pttAvmUsername?: null | string
   pttAvmPassword?: null | string
-}
-
-export type CreateImportCommand = {
-  sourceType: string
-  connectionId?: null | string
 }
 
 export type CreateInvoiceCommand = {
@@ -1300,36 +1289,6 @@ export type HepsiburadaListingPageProbeResult = {
   pageSize: number
   attempts: HepsiburadaListingPageProbeAttempt[]
   startedAt: string
-}
-
-export type ImportCandidateView = {
-  id: string
-  stagingRecordId: string
-  productId?: null | string
-  variantId?: null | string
-  matchRule: string
-  status: string
-  safeSummary: string
-  version: number
-}
-
-export type ImportDecisionCommand = {
-  decision: string
-  productId?: null | string
-  variantId?: null | string
-}
-
-export type ImportSessionView = {
-  id: string
-  sourceType: string
-  status: string
-  sourceAssetId?: null | string
-  totalRows: number
-  validRows: number
-  errorRows: number
-  reviewRows: number
-  updatedAt: string
-  version: number
 }
 
 export type InstantNotificationCommand = {
@@ -3175,22 +3134,6 @@ export type PageResultOfConnectionView = {
   supportedFilters?: null | string[]
 }
 
-export type PageResultOfImportCandidateView = {
-  items: ImportCandidateView[]
-  nextCursor?: null | string
-  hasMore: boolean
-  totalCount?: null | number
-  supportedFilters?: null | string[]
-}
-
-export type PageResultOfImportSessionView = {
-  items: ImportSessionView[]
-  nextCursor?: null | string
-  hasMore: boolean
-  totalCount?: null | number
-  supportedFilters?: null | string[]
-}
-
 export type PageResultOfInventoryItemView = {
   items: InventoryItemView[]
   nextCursor?: null | string
@@ -3869,6 +3812,7 @@ export type ProductBulkUpdateResult = {
   jobId?: null | string
   skippedVariants?: null | ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductBulkUpdateView = {
@@ -4196,6 +4140,11 @@ export type ProductTransferSummaryView = {
   missingDesiCount: number
 }
 
+export type ProductUpdateHeld = {
+  message: string
+  fields: string[]
+}
+
 export type ProductUpdatePreviewChange = {
   label: string
   before: string
@@ -4241,6 +4190,7 @@ export type ProductUpdatePreviewProblem = {
 export type ProductUpdatePreviewRequest = {
   targets?: null | ProductUpdatePreviewTarget[]
   fields?: null | string[]
+  bulk?: boolean
 }
 
 export type ProductUpdatePreviewTarget = {
@@ -4258,6 +4208,7 @@ export type ProductUpdateQueuedView = {
   notices: string[]
   skippedVariants: ProductUpdateSkippedVariant[]
   leftOutValues?: null | string[]
+  held?: null | ProductUpdateHeld
 }
 
 export type ProductUpdateReadinessItem = {
@@ -5973,6 +5924,7 @@ export type StockSetCommand = {
   expectedOnHand: number | string
   reason: string
   sourceEventId: string
+  relative?: boolean
 }
 
 export type Stream = string
@@ -6126,12 +6078,6 @@ export type UpdateChannelOfferCommand = {
   followsPanelPrice?: null | boolean
 }
 
-export type UpdateColumnMappingCommand = {
-  profileName: string
-  variantGroupKey?: null | string
-  mappings: ColumnMappingEntry[]
-}
-
 export type UpdateConnectionCommand = {
   displayName: string
   userAgentIdentity?: null | string
@@ -6274,6 +6220,7 @@ export type VariantBulkRowResult = {
 export type VariantBulkStock = {
   onHand: number | string
   expectedOnHand: number | string
+  relative?: boolean
 }
 
 export type VariantBulkWriteCommand = {
@@ -7468,66 +7415,6 @@ export interface ApiOperations {
     status: 200
     response: Blob
     errorStatus: 400 | 401 | 404 | 429 | 500
-  }
-  getImports: {
-    method: "GET"
-    path: "/api/v1/imports"
-    pathParams: Record<string, never>
-    query: {
-      /** 1-200; outside it the request is refused (400). Default 50. */
-      limit?: number | string
-      after?: string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: PageResultOfImportSessionView
-    errorStatus: 400 | 401 | 429 | 500
-    paging: "cursor"
-  }
-  getImportsById: {
-    method: "GET"
-    path: "/api/v1/imports/{id}"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: ImportSessionView
-    errorStatus: 400 | 401 | 404 | 429 | 500
-  }
-  getImportsByIdCandidates: {
-    method: "GET"
-    path: "/api/v1/imports/{id}/candidates"
-    pathParams: {
-      id: string
-    }
-    query: {
-      /** 1-200; outside it the request is refused (400). Default 50. */
-      limit?: number | string
-      after?: string
-    }
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: PageResultOfImportCandidateView
-    errorStatus: 400 | 401 | 404 | 429 | 500
-    paging: "cursor"
-  }
-  getImportsByIdErrorsCsv: {
-    method: "GET"
-    path: "/api/v1/imports/{id}/errors.csv"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: Record<string, never>
-    body: never
-    status: 200
-    response: string
-    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
   getInventory: {
     method: "GET"
@@ -10812,77 +10699,6 @@ export interface ApiOperations {
     response: void
     errorStatus: 400 | 404 | 422 | 429 | 500
   }
-  postImports: {
-    method: "POST"
-    path: "/api/v1/imports"
-    pathParams: Record<string, never>
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
-      "Idempotency-Key": string
-    }
-    body: CreateImportCommand
-    status: 201
-    response: ImportSessionView
-    errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
-    paging: "cursor"
-  }
-  postImportsByIdApplyJobs: {
-    method: "POST"
-    path: "/api/v1/imports/{id}/apply-jobs"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
-      "Idempotency-Key": string
-    }
-    body: never
-    status: 202
-    response: JobAccepted
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
-  }
-  postImportsByIdPreviewJobs: {
-    method: "POST"
-    path: "/api/v1/imports/{id}/preview-jobs"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
-      "Idempotency-Key": string
-    }
-    body: never
-    status: 202
-    response: JobAccepted
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
-  }
-  postImportsByIdSourceFile: {
-    method: "POST"
-    path: "/api/v1/imports/{id}/source-file"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
-      "Idempotency-Key": string
-    }
-    body: never
-    status: 200
-    response: ImportSessionView
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
-  }
   postInvoiceWorkspaceConfirm: {
     method: "POST"
     path: "/api/v1/invoice-workspace/confirm"
@@ -13086,47 +12902,6 @@ export interface ApiOperations {
     status: 201
     response: void
     errorStatus: 400 | 404 | 422 | 429 | 500
-  }
-  putImportsByIdColumnMapping: {
-    method: "PUT"
-    path: "/api/v1/imports/{id}/column-mapping"
-    pathParams: {
-      id: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
-      "Idempotency-Key"?: string
-      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
-      "If-Match": string
-    }
-    body: UpdateColumnMappingCommand
-    status: 200
-    response: ImportSessionView
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
-  }
-  putImportsByIdDecisionsByCandidateId: {
-    method: "PUT"
-    path: "/api/v1/imports/{id}/decisions/{candidateId}"
-    pathParams: {
-      id: string
-      candidateId: string
-    }
-    query: Record<string, never>
-    headers: {
-      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
-      "X-CSRF-TOKEN": string
-      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
-      "Idempotency-Key"?: string
-      /** The version read ("v{version}", the ETag of the read). Required: 428 PRECONDITION_REQUIRED without it. */
-      "If-Match": string
-    }
-    body: ImportDecisionCommand
-    status: 200
-    response: ImportCandidateView
-    errorStatus: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putInventoryByVariantIdOnHand: {
     method: "PUT"

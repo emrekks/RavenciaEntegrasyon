@@ -38,8 +38,11 @@ public sealed class ImportedProfileCardFallbacksTests
         // Görseller alone sends only hbSku, merchantSku and the image fields (13 Dec 2026): no warranty went, none is claimed.
         Assert.Empty(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images]));
         Assert.Empty(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 24, ["images", " ORIGIN "]));
-        // Images with another field is the package again: the warranty note stays.
-        Assert.Contains(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images, ProductUpdateFields.Title]),
+        // So do the name and description from the editor (23 Dec 2026); from the Ürünler list they are the package again.
+        Assert.Empty(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images, ProductUpdateFields.Title]));
+        Assert.Single(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Title], bulk: true));
+        // Images with another field is the package: the warranty note stays.
+        Assert.Contains(ImportedProfileCardFallbacks.Notices("HEPSIBURADA", "Hepsiburada", Label, Imported, null, null, 2, 0, [ProductUpdateFields.Images, ProductUpdateFields.Desi]),
             notice => notice.EndsWith("Garanti Süresi yok; ürün kartındaki 0 ay gönderildi.", StringComparison.Ordinal));
     }
 
