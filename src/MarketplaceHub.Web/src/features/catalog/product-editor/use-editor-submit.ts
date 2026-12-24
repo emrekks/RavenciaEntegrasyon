@@ -25,7 +25,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
 import { productSaveToastKey, PLACEHOLDER_KEPT_MESSAGE, publishPlatformName } from './editor-helpers'
 import { readSubmitIntent } from './submit-intent'
-import { EMPTY_VAT_HINT, requiredFieldsOutcome } from './validate-editor'
+import { EMPTY_VAT_HINT, deliveryDaysIssue, requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
@@ -167,13 +167,15 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       let rows: VariantDraft[]
       if (saveDraft) {
         try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = reason instanceof Error ? reason.message : '' }
+        // Empty delivery days are saved as 1, so they are not among what is still missing.
+        if (!form.deliveryDays.trim()) draftMissing = draftMissing.replace(deliveryDaysIssue, '').trim()
         if (vatRateIssue) draftMissing = `${vatRateIssue} ${draftMissing}`.trim()
         rows = rowsForSubmit(false)
         const blocking = draftBlockingIssues(rows)
         if (blocking.length) throw new Error(blocking.join(' '))
       } else {
         rows = rowsForSubmit(requireCompleteCatalog)
-        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes)
+        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes, platformUpdate)
       }
       submittedRows = rows
       // Do not overwrite existing assignments while a newly selected category's requirements are still loading (or
@@ -292,6 +294,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const linkRowsBySku = new Map(withLatestVariantLinks(withLatestVariantLinks(rows, productToEdit.data?.variants), product.variants).map(row => [skuKey(row.sku), row]))
       await sendToMarketplaces({ publicationConnectionIds, connectionPlatformName, platformUpdate, showFeedback, updates, connections, product, productToEdit, linkRowsBySku, followedJobs, form, client, publications, publicationErrors })
       const draftMissingItems = draftMissingSummary(draftMissing)
+      const keptDraftBy = missingRequired.filter(field => field !== 'deliveryDays').map(field => requiredEditorFieldLabels[field])
       const result: ProductSaveFeedback = saveDraft
         ? {
             title: warnings.length ? 'Taslak Kısmen Kaydedildi' : 'Taslak Kaydedildi',
@@ -299,8 +302,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             persistent: autoDraft || draftMissingItems.count > 0 || warnings.length > 0 || hints.length > 0,
             lines: [
               'Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.',
-              ...(autoDraft ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${missingRequired.map(field => requiredEditorFieldLabels[field]).join(', ')}.`] : []),
-              ...warnings, ...hints, ...(form.deliveryDays.trim() ? [] : ['Teslimat Süresi boştu; 1 gün olarak kaydedildi.']),
+              ...(autoDraft && keptDraftBy.length ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${keptDraftBy.join(', ')}.`] : []),
+              ...warnings, ...hints, ...(form.deliveryDays.trim() ? [] : [`Teslimat Süresi boştu; 1 gün olarak kaydedildi.${autoDraft && !keptDraftBy.length ? ' Ürün bu yüzden taslak kaldı; süre doğruysa satışa açabilirsiniz.' : ''}`]),
               ...(draftMissingItems.count ? [`Satışa açmadan önce tamamlanacak ${draftMissingItems.count} eksik: ${draftMissingItems.lines.join(' ')}`] : [])
             ]
           }

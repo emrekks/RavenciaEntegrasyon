@@ -35,11 +35,11 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
     modelCodeCreateBlock
   } = editor
   // What each category left behind on this form: picking it again brings its answers back (L40-3). A refilled form starts anew.
-  const version = editor.productToEdit.data?.version
-  const left = useRef<{ version: typeof version; byCategory: Record<string, CategoryAnswers> }>({ version, byCategory: {} })
+  const left = useRef<{ fill: number; byCategory: Record<string, CategoryAnswers> }>({ fill: 0, byCategory: {} })
   function changeCategory(value: string) {
     if (value === form.categoryId) return
-    if (left.current.version !== version) left.current = { version, byCategory: {} }
+    const fill = editor.formFills.current
+    if (left.current.fill !== fill) left.current = { fill, byCategory: {} }
     const { attributeSelections: selections, attributeTextValues: texts, variantAttributeIds, webColorAutoEnabled: auto, manualWebColorValueId: manual } = editor
     left.current.byCategory[form.categoryId] = { selections, texts, variantAttributeIds, auto, manual, rows: variantRows }
     const back = left.current.byCategory[value]

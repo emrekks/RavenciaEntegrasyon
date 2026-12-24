@@ -7,7 +7,7 @@ import { autoWebColorIssues, isOptionRequirement, type CategoryRequirement } fro
 import { isProductDeliveryDays } from './product-delivery-days'
 import { missingRequiredEditorFields, type RequiredEditorField } from './required-fields'
 import { parseProductDesi, productDesiTooLarge, productDesiTooLargeMessage } from '../product-desi'
-import { variantCodeMatchKey } from '../platform-code-rules'
+import { shortTitlePlatforms, variantCodeMatchKey, webColorPlatforms } from '../platform-code-rules'
 import { productMediaUrlIssue } from '../product-media-url'
 import { productCopyIdentifierConflicts } from '../product-copy-identifiers'
 import { draftBlockingIssues, unreadableNumberIssues } from '../product-draft'
@@ -47,6 +47,9 @@ export type EditorSaveValidationInput = EditorValidationInput & {
   copySourceVariants: ReadonlyArray<{ sku: string; barcode: string | null }> | null
   // The marketplaces picked for publishing, with their name and the card's price there.
   selectedChannels: Array<{ id: string; name: string; platformCode: string; draft: ChannelPricingDraft }>
+  // Set by Hızlı Güncelle, which sends to its own stores and not the ones picked for publishing: the marketplaces this save sends the
+  // card's product fields to (none for price and stock alone, which ask nothing of the card).
+  updatePlatformCodes?: string[]
   // Every marketplace switched to Özel Fiyat (its card price is its own), selected or not.
   // variantsPriced: every variant has a price of its own there (Toplu Düzenle), so the card's amount is not asked.
   customChannels?: CustomChannel[]
@@ -104,7 +107,7 @@ export function emptyRequiredAttributesHint(input: RequiredAttributeInput & Pick
   return names.length ? `${names.join(', ')} zorunlu ve boş. Mağazanın varsayılanı yoksa bu alanı isteyen gönderim, doldurulana kadar gitmez.` : undefined
 }
 
-const deliveryDaysIssue = 'Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.'
+export const deliveryDaysIssue = 'Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.'
 const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
   !Number.isInteger(Number(form.warrantyMonths)) || Number(form.warrantyMonths) < 0 || Number(form.warrantyMonths) > 240
 ) ? 'Garanti süresi 0-240 ay arasında tam sayı olmalıdır.' : null
@@ -158,13 +161,11 @@ function draftIssues(input: EditorSaveValidationInput) {
   return issues
 }
 
-// The marketplaces that take a product name of at most 100 characters (Hepsiburada takes 200, N11 255).
-const shortTitlePlatforms: Readonly<Record<string, string>> = { TRENDYOL: 'Trendyol', PAZARAMA: 'Pazarama' }
-
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
-  // Web Color is a Trendyol field: its rules stop only a save that sends there, as the publish cards read them.
-  const checkWebColor = requireCompleteCatalog && input.selectedChannels.some(channel => channel.platformCode === 'TRENDYOL')
+  // Web Color stops only a save that sends the card's fields to a marketplace that has it: one picked for publishing, or in Hızlı
+  // Güncelle one of its stores (the server refuses that send too, after the product is saved).
+  const checkWebColor = requireCompleteCatalog && (input.updatePlatformCodes ?? input.selectedChannels.map(channel => channel.platformCode)).some(code => webColorPlatforms[code])
   const issues: string[] = []; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))

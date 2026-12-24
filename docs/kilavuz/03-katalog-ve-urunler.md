@@ -127,7 +127,7 @@ durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
 fiyatı yazılmaz ve nedeni yazar; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
-Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a gönderirken durdurur
+Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
@@ -136,7 +136,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 
 | Düğme | Nerede | Davranış |
 |---|---|---|
-| **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır ve bildirim söyler. |
+| **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır, bildirim söyler ve eksikler arasında saymaz. |
 | **Ürünü Oluştur** | yeni kart | Zorunlu alan eksikse kart **kendiliğinden taslak** olur ve eksikler bildirilir; tamsa satışa açık oluşturulur. |
 | **Kaydet** | mevcut kart | Taslakta: eksik varsa taslak kalır, tamsa kartı **satışa açar** (alt şerit "Taslak ürün · Kaydet ile satışa açılır"). Satışa açık/kapalı kartta: eksik alan varsa kayıt **durur**, kart taslağa düşmez. |
 | **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi. Arama kutusunda, onay kutusunda, açık pencerede ve Barkod / Stok Kodu kutusunda (barkod okuyucu) kaydetmez; Toplu Değiştir penceresinde **Uygula** yerine geçer. Yeni kartta kaydetmez, Yayınlama adımını açar. Enter hiçbir yerde yayınlamaz (`editor-enter.ts` › `enterDoesNothing`). |
@@ -410,7 +410,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 |---|---|
 | **Temel Ürün Bilgileri** | Ürün Adı, Satış Durumu (Satışa Açık / Satışa Kapalı), Marka, Panel Kategorisi, Model Kodu, Stok Kodu, Barkod, Desi (+ **Hesapla**: En × Boy × Yükseklik / 3000), Garanti Süresi (Ay), Teslimat Süresi (Gün), Açıklama |
 | **Fiyat, Stok ve Vergi** | Liste Fiyatı, Satış Fiyatı, Maliyet (yalnız varyantsız/tek varyantlı kartta), Para Birimi (TRY/USD/EUR), KDV Oranı, KDV Dahil mi, Stok (varyantlıysa salt okunur **Toplam Stok**), Güvenlik Stoğu, **Beden Tablosu**, **Pazaryerlerine Özel Fiyat** |
-| **Kategori Özellikleri** | Seçilen kategorinin özellikleri (kategori değiştirilip geri seçilirse, kaydedilmemiş formda önceki değerleri geri gelir); Trendyol için **Web Color** ve **Varyant Renklerini Otomatik Aktar** |
+| **Kategori Özellikleri** | Seçilen kategorinin özellikleri (kategori değiştirilip geri seçilirse, kaydedilmemiş formda önceki değerleri geri gelir, arada görsel kendiliğinden kaydolsa da); Trendyol için **Web Color** ve **Varyant Renklerini Otomatik Aktar** |
 | **Görseller** | Tek aile galerisi (3.6) |
 | **Ürün Seçenekleri** | Seçenek grupları ve değerleri; **Varyantları Oluştur**, **Barkodları Otomatik Oluştur**, **Ürünleri Ekle** / "Seçenekler Güncel" |
 | **Ürün Seçenek Grupları** | Varyant tablosu: Seçenek, Barkod, Stok Kodu, Stok, Satış Fiyatı, Maliyet, Liste Fiyatı; araç çubuğu: Oluşan Varyantları Temizle, Pazaryeri Kodları, Toplu Düzenle |

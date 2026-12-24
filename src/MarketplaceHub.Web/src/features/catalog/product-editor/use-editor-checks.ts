@@ -8,7 +8,8 @@ import { requiredFieldMessage, requiredFieldsMessage, type RequiredEditorField }
 import { customChannelIssues, emptyRequiredAttributesHint, validateEditor, type EditorSaveValidationInput } from './validate-editor'
 import { everyVariantStaged } from './marketplace-channel-pricing'
 import { VariantDraft } from './editor-types'
-import type { EditorProps } from './editor-types'
+import type { EditorProps, ProductUpdateRequest } from './editor-types'
+import { platformUpdatePlan } from './platform-update-fields'
 import type { EditorStateResult } from './use-editor-state'
 import type { EditorMediaPointerResult } from './use-editor-media-pointer'
 import type { EditorDirtyStateResult } from './use-editor-dirty-state'
@@ -118,8 +119,10 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
     }
   }
   // Answers the category's empty required attributes a save goes on with (requireAttributes false), as the line it says.
-  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true, requireAttributes = requireCompleteCatalog) {
-    const input = saveValidationInput(rows)
+  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true, requireAttributes = requireCompleteCatalog, update?: ProductUpdateRequest | null) {
+    const updatePlatformCodes = update ? (connections.data?.items ?? [])
+      .filter(item => update.connectionIds.includes(item.id) && platformUpdatePlan(item.platformCode, update.fields).productFields.length).map(item => item.platformCode) : undefined
+    const input = { ...saveValidationInput(rows), updatePlatformCodes }
     const { issues } = validateEditor(input, { kind: 'save', requireCompleteCatalog, requirePublicationReadiness, requireAttributes })
     if (issues.length) throw new Error(issues.join(' '))
     return requireAttributes ? undefined : emptyRequiredAttributesHint(input)

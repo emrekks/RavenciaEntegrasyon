@@ -804,15 +804,22 @@ describe('a card on sale with an empty required attribute', () => {
   const sent = () => fixture.state.log.filter(entry => entry.method !== 'GET').map(entry => `${String(entry.method)} ${String(entry.path)}`)
   const updateJobs = 'POST /products/p1/update-jobs'
   const priceJobs = 'POST /products/p1/connections/ty/price-inventory-sync-jobs'
-  async function quickUpdate(fields: string[], attributes: unknown[] = []) {
+  async function quickUpdate(fields: string[], attributes: unknown[] = [], before?: () => Promise<void>) {
     fixture.state.attributes = attributes
     await renderAt('/products/p1')
+    await before?.()
     await act(async () => { client.setQueryData(['settings', 'platform-update'], { version: 1, settings: { fields, openGroups: ['product'], connectionIds: ['ty'] } }) })
     setValue(titleInput(), 'Yonca Desen Midi Elbise')
     fixture.state.log.length = 0
     fixture.state.toasts.length = 0
     await click(q('button[aria-label="Hızlı Güncelle"]')); await settle()
   }
+
+  // N1: the server refuses that send for its Web Color after the product is saved; price and stock alone ask nothing of the card.
+  it.each([['TITLE', false], ['PRICE', true]])('Hızlı Güncelle of %s to Trendyol without its manual Web Color writes the product: %s', async (field, saves) => {
+    await quickUpdate([field], undefined, async () => { await click(q('.attribute-builder-web-color-manual button')); await click(q('[role="option"]')) })
+    expect([sent().includes('PATCH /products/p1'), toasts().includes('Manuel Web Color aktarımı için')]).toEqual([saves, !saves])
+  })
 
   it('Kaydet saves the title and names the attribute, beside its field too', async ({ expect }) => {
     fixture.state.attributes = []
@@ -880,14 +887,11 @@ describe('a card on sale with an empty required attribute', () => {
 })
 
 describe('a draft without its delivery days', () => {
-  it('tells that empty delivery days were saved as 1 (L100-3)', async ({ expect }) => {
+  it('tells that empty delivery days were saved as 1 (L100-3), and does not count them as missing', async ({ expect }) => {
     await renderAt('/products/new')
-    setValue(titleInput(), 'Açık Taslak')
-    setValue(inputOf('Stok Kodu'), 'DRAFT-3')
-    setValue(inputOf('Teslimat Süresi'), '')
-    await settle()
+    for (const [box, text] of [[titleInput(), 'Açık Taslak'], [inputOf('Stok Kodu'), 'DRAFT-3'], [inputOf('Teslimat Süresi'), '']] as const) setValue(box, text)
     await submit('draft')
-    expect(JSON.stringify(fixture.state.toasts)).toContain('Teslimat Süresi boştu; 1 gün olarak kaydedildi.')
+    expect(JSON.stringify(fixture.state.toasts)).toMatch(/Teslimat Süresi boştu; 1 gün olarak kaydedildi\.(?!.*Teslimat süresi 1-30).*Satışa açmadan önce/)
   })
 })
 
@@ -897,23 +901,22 @@ describe('a saved product', () => {
   const enter = async () => {
     fixture.state.log.length = 0
     const form = q<HTMLFormElement>('#product-creation-form')
-    await act(async () => { form.requestSubmit(form.querySelector<HTMLButtonElement>('button[type="submit"]')) })
-    await settle()
+    await act(async () => { form.requestSubmit(form.querySelector<HTMLButtonElement>('button[type="submit"]')) }); await settle()
     return (fixture.state.log as Array<{ method: string; path: string; body?: Record<string, unknown> }>).filter(request => request.method !== 'GET')
   }
   const pickCategory = async (name: string) => {
-    await click(q('#product-editor-category'))
-    await click(need([...document.querySelectorAll('[role="option"]')].find(option => option.textContent?.trim() === name), name))
+    await click(q('#product-editor-category')); await click(need([...document.querySelectorAll('[role="option"]')].find(option => option.textContent?.trim() === name), name))
     await settle()
   }
   it.each(['ACTIVE', 'DRAFT'])('is saved by Enter as it stands (%s), with its answers when its category was picked again', async status => {
     fixture.state.status = status
-    await renderAt('/products/p1')
-    setValue(titleInput(), 'Yeni Ad')
+    await renderAt('/products/p1'); setValue(titleInput(), 'Yeni Ad')
     const [plain, ...more] = await enter()
     expect([plain.method, plain.path, plain.body!.status, more]).toEqual(['PATCH', '/products/p1', status, []])
-    setValue(titleInput(), 'Yeni Ad 2')
-    for (const name of ['Bluz', 'Elbise']) await pickCategory(name)
+    setValue(titleInput(), 'Yeni Ad 2'); await pickCategory('Bluz')
+    // N6: read again meanwhile (a picture saved on its own), the form is not filled anew and keeps what the category left behind.
+    await act(async () => { fixture.state.version++; await client.refetchQueries() })
+    await pickCategory('Elbise')
     expect((await enter())[0].body).toEqual({ ...plain.body, title: 'Yeni Ad 2', loadedFamilyVersions: { p1: 2 } })
   })
 })
