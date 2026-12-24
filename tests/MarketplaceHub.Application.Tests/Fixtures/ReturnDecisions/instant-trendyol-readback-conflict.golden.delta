@@ -68,7 +68,8 @@
 +          "StockPendingNextSync": false,
 +          "ExchangeApproved": false,
 +          "ExchangeMarkAvailable": false,
-+          "ExchangeMarkedByOwner": false
++          "ExchangeMarkedByOwner": false,
++          "UnresolvedDecision": null
 =1  Runs[approve].Result.Error
 ~        "Error": null,
 +        "Succeeded": true

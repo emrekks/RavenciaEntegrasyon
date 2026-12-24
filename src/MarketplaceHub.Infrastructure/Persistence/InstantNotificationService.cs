@@ -381,7 +381,7 @@ public sealed class InstantNotificationService(
         // Written before the marketplace is called (InlineExecutionBudget rule): a request cut off midway (a shutdown, the
         // budget's hard stop, a crash) leaves the close pending for the hourly upkeep instead of a webhook left open on a
         // passive connection with no trace. A close that goes through resolves it below.
-        await NotePendingAsync(tenantId, PausePendingKey(connectionId), "WEBHOOK_PAUSE_PENDING",
+        await notes.BeginAsync(tenantId, PausePendingKey(connectionId), "WEBHOOK_PAUSE_PENDING",
             $"{connection.DisplayName}: {platform} webhook'u pasife alınırken kapatılıyor; yarıda kalırsa panel saatte bir yeniden dener.", cancellationToken);
         // Owner, 13 Nov 2026: Trendyol's webhook is set passive (its deactivate service), keeping its id and address for
         // the activation; Shopify has no passive state, so its subscriptions are removed and made again on activation.
@@ -437,7 +437,7 @@ public sealed class InstantNotificationService(
         // A closed webhook to open again: pending before the marketplace is called, so an opening cut off midway is retried
         // hourly (FinishResumeAsync resolves it, ResumeFailedAsync keeps it with the reason).
         if (paused is not null)
-            await NotePendingAsync(tenantId, ResumePendingKey(connectionId), "WEBHOOK_RESUME_PENDING",
+            await notes.BeginAsync(tenantId, ResumePendingKey(connectionId), "WEBHOOK_RESUME_PENDING",
                 $"{connection.DisplayName}: {platform} webhook'u bağlantı etkinleşirken yeniden açılıyor; yarıda kalırsa panel saatte bir yeniden dener.", cancellationToken);
         string? failure;
         if (paused is null || await ManagedSubscriptionAsync(tenantId, connectionId, cancellationToken) is not null)
@@ -951,6 +951,7 @@ public sealed class InstantNotificationService(
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 logger.LogWarning(exception, "Webhook upkeep of connection {ConnectionId} failed", subscription.ConnectionId);
+                if (!WebhookWritesClosed(subscription.Connection)) await notes.CheckFailedAsync(subscription.Connection, cancellationToken);
             }
         }
         return reactivated;

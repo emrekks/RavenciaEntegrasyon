@@ -77,7 +77,8 @@
 +          "StockPendingNextSync": false,
 +          "ExchangeApproved": false,
 +          "ExchangeMarkAvailable": false,
-+          "ExchangeMarkedByOwner": false
++          "ExchangeMarkedByOwner": false,
++          "UnresolvedDecision": null
 +        },
 +        "Error": null,
 +        "Succeeded": true
@@ -87,7 +88,7 @@
 +        "returns.Get key=golden-first:readback \"R-CLAIM\""
 +      ]
 +    },
-@ 3-103 "approve-first-line"→"reject-the-rest"  Runs[reject-the-rest]
+@ 3-104 "approve-first-line"→"reject-the-rest"  Runs[reject-the-rest]
 =7
 ~          "Status": "PARTIALLY_APPROVED",
 ~          "RawStatus": "Accepted",
@@ -101,7 +102,7 @@
 ~              "Status": "REJECTED",
 =12
 ~          "ApprovedAt": "2030-01-01T09:00:04+00:00",
-=18
+=19
 ~        "returns.IssueReasons key=return-issue-reasons:connection",
 ~        "returns.Execute key=golden-rest {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-2\"],\"Action\":\"REJECT\",\"ReasonCode\":\"R-PLAIN\",\"Explanation\":\"ikinci satır\",\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
 +        "returns.Get key=golden-rest:readback \"R-CLAIM\""

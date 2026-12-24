@@ -67,7 +67,8 @@
 +          "StockPendingNextSync": false,
 +          "ExchangeApproved": false,
 +          "ExchangeMarkAvailable": false,
-+          "ExchangeMarkedByOwner": false
++          "ExchangeMarkedByOwner": false,
++          "UnresolvedDecision": null
 +        },
 +        "Error": null,
 +        "Succeeded": true
@@ -77,8 +78,8 @@
 +        "returns.Get key=golden-approve:readback \"R-CLAIM\""
 +      ]
 +    },
-@ 3-100 "approve"→"same-key-again"  Runs[same-key-again]
-=93
+@ 3-101 "approve"→"same-key-again"  Runs[same-key-again]
+=94
 ~      "Calls": []
 -        "returns.Execute key=golden-same-key-again {\"ExternalClaimId\":\"R-CLAIM\",\"ExternalLineItemIds\":[\"CI-1\",\"CI-2\"],\"Action\":\"APPROVE\",\"ReasonCode\":null,\"Explanation\":null,\"EvidenceFiles\":[],\"FinalizedWith\":null,\"ReturnShipment\":null}",
 -        "returns.Get key=golden-same-key-again:readback \"R-CLAIM\""

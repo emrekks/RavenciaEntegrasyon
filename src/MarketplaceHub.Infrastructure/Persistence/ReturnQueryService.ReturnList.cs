@@ -328,15 +328,16 @@ internal sealed partial class ReturnQueryService
             var orderedAt = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.OrderedAt, cancellationToken);
             return claims.ToDictionary(x => x.Id, x => orderedAt.TryGetValue(x.OrderId, out var value) ? (DateTimeOffset?)value : null);
         }
-        // As the views: an approved or completed claim's last successful approval, else its last change.
-        var approvedIds = claims.Where(x => x.Status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed).Select(x => x.Id).ToArray();
+        // The last successful approval, else the last change, of the claims dated by approval (ReturnCardColumns.ApprovedAt).
+        static bool DatedByApproval(ReturnClaimRow x) => x.Status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed || ReturnCustomerRequestPolicy.ShowsAsExchangeApproved(x.Status, x.ExchangeMade);
+        var approvedIds = claims.Where(DatedByApproval).Select(x => x.Id).ToArray();
         var decisions = approvedIds.Length == 0
             ? new Dictionary<Guid, DateTimeOffset?>()
             : await db.ReturnDecisions.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && approvedIds.Contains(x.ClaimId) && x.Action == "APPROVE" && x.Status == "SUCCEEDED")
                 .GroupBy(x => x.ClaimId).Select(group => new { ClaimId = group.Key, ApprovedAt = group.Max(decision => decision.CompletedAt) })
                 .ToDictionaryAsync(x => x.ClaimId, x => x.ApprovedAt, cancellationToken);
-        return claims.ToDictionary(x => x.Id, x => x.Status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed
+        return claims.ToDictionary(x => x.Id, x => DatedByApproval(x)
             ? decisions.GetValueOrDefault(x.Id) ?? x.LastRemoteModifiedAt
             : (DateTimeOffset?)null);
     }
@@ -430,8 +431,8 @@ internal sealed partial class ReturnQueryService
         return new(items, next, hasMore, total);
     }
 
-    // ReturnSortDatesAsync as one database read per claim: the request date, the order date, or an approved or completed
-    // claim's last successful approval (else its last change; the claim's ApprovedAt once the card columns are filled). The ID
+    // ReturnSortDatesAsync as one database read per claim: the request date, the order date, or the claim's approval date
+    // (ReturnCardColumns.ApprovedAt; the claim's own ApprovedAt once the card columns are filled). The ID
     // order sorts by the claim alone.
     private IQueryable<ReturnSortKey> ReturnSortKeys(IQueryable<ReturnClaim> claims, Guid tenantId, string sort, bool columnsFresh)
     {
@@ -448,6 +449,7 @@ internal sealed partial class ReturnQueryService
         {
             Id = x.Id,
             Date = x.Status == ReturnClaimStatus.Approved || x.Status == ReturnClaimStatus.Completed
+                || x.Status == ReturnClaimStatus.Rejected && x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change
                 ? db.ReturnDecisions.Where(decision => decision.TenantId == tenantId && decision.ClaimId == x.Id && decision.Action == "APPROVE" && decision.Status == "SUCCEEDED")
                     .Max(decision => decision.CompletedAt) ?? x.LastRemoteModifiedAt
                 : null
@@ -537,7 +539,7 @@ internal sealed partial class ReturnQueryService
     public async Task<ReturnSummaryView> ReturnSummaryAsync(Guid tenantId, ReturnListQuery options, CancellationToken cancellationToken)
     {
         var counts = ReturnTabs.ToDictionary(tab => tab, _ => 0, StringComparer.Ordinal);
-        if (!await HasOperationalReturnConnectionAsync(tenantId, cancellationToken)) return new(counts, [], [], [], [], 0);
+        if (!await ReturnClaimReads.HasOperationalConnectionAsync(db, tenantId, cancellationToken)) return new(counts, [], [], [], [], 0);
 
         var now = timeProvider.GetUtcNow();
         var stamp = await db.ReturnClaims.AsNoTracking().Where(x => x.TenantId == tenantId)

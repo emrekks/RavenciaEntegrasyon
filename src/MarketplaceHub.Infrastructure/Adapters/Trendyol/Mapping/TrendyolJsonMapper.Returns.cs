@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
 using ReturnCustomerRequestPolicy = MarketplaceHub.Domain.ReturnCustomerRequestPolicy;
+using ReturnLineStatusPolicy = MarketplaceHub.Domain.ReturnLineStatusPolicy;
 using ReturnRejectedPackageStates = MarketplaceHub.Domain.ReturnRejectedPackageStates;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
@@ -382,15 +383,11 @@ public static partial class TrendyolJsonMapper
         var text = status.ValueKind == JsonValueKind.Object ? Text(status, "name") : status.ValueKind == JsonValueKind.String ? status.GetString() : null;
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     }
-    private static string ClaimStatus(JsonElement claim)
-    {
-        if (claim.TryGetProperty("claimItemStatus",
-        out var value)) return value.ValueKind == JsonValueKind.Object
-        ? Text(value, "name") : value.ToString();
-        foreach (var item in ClaimItems(claim)) if (item.TryGetProperty("claimItemStatus",
-            out var status)) return status.ValueKind == JsonValueKind.Object
-        ? Text(status, "name") : status.ToString(); return "";
-    }
+    // Trendyol gives each item its own status and the claim none: the first item that is not cancelled speaks for the claim.
+    private static string ClaimStatus(JsonElement claim) => claim.TryGetProperty("claimItemStatus", out var own)
+        ? StatusWord(own)
+        : ReturnLineStatusPolicy.ClaimWord(ClaimItems(claim).Where(item => item.TryGetProperty("claimItemStatus", out _)).Select(item => StatusWord(item.GetProperty("claimItemStatus"))));
+    private static string StatusWord(JsonElement status) => status.ValueKind == JsonValueKind.Object ? Text(status, "name") : status.ToString();
     private static bool IsWaitingInAction(string status) => string.Equals(status, "WaitingInAction", StringComparison.OrdinalIgnoreCase)
         || string.Equals(status, "WAITING_IN_ACTION", StringComparison.OrdinalIgnoreCase);
     private static string? ClaimReasonCode(JsonElement claim) => NestedReason(claim, "code");

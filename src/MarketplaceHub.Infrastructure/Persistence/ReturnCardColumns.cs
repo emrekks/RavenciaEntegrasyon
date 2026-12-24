@@ -31,14 +31,16 @@ public static class ReturnCardColumns
 
     public static bool CardSplit(ReturnClaimStatus status, IEnumerable<string?> lineRawStatuses) => ReturnQueryService.MaySplitReturnClaim(lineRawStatuses, status);
 
-    // As the page sorts by approval: an approved or completed claim's last successful approval, else its last change.
-    public static DateTimeOffset? ApprovedAt(ReturnClaimStatus status, DateTimeOffset? lastApproval, DateTimeOffset? lastRemoteModifiedAt) =>
-        status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed ? (lastApproval ?? lastRemoteModifiedAt)?.ToUniversalTime() : null;
+    // As the page sorts by approval: the last successful approval, else the last change, of an approved or completed claim and
+    // of an exchange made (rejected on the marketplace, listed with the approved ones: ReturnStatusWire).
+    public static DateTimeOffset? ApprovedAt(ReturnClaimStatus status, DateTimeOffset? lastApproval, DateTimeOffset? lastRemoteModifiedAt, bool exchangeMade = false) =>
+        status is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed || ReturnCustomerRequestPolicy.ShowsAsExchangeApproved(status, exchangeMade)
+            ? (lastApproval ?? lastRemoteModifiedAt)?.ToUniversalTime() : null;
 
     public static (string TabGroup, bool CardSplit, DateTimeOffset? ApprovedAt) Values(ReturnClaimStatus status,
         DateTimeOffset? lastRemoteModifiedAt, IReadOnlyCollection<string?> lineRawStatuses, DateTimeOffset? lastApproval,
         bool exchangeMade = false) =>
-        (TabGroup(status, lineRawStatuses, exchangeMade), CardSplit(status, lineRawStatuses), ApprovedAt(status, lastApproval, lastRemoteModifiedAt));
+        (TabGroup(status, lineRawStatuses, exchangeMade), CardSplit(status, lineRawStatuses), ApprovedAt(status, lastApproval, lastRemoteModifiedAt, exchangeMade));
 
     // Before the save (after the context detected its changes): the claims the save itself adds or changes take their
     // columns through the tracker, from the database rows overlaid with the lines and decisions this save adds, changes or
@@ -226,6 +228,7 @@ public static class ReturnCardColumns
         var maySplit = MaySplitInDatabase(db, tenantId, acceptedRawStatuses, waitingRawStatuses, blankRawStatuses ?? []);
         var claim = maySplit.Parameters[0];
         Expression<Func<ReturnClaim, bool>> approvedAtDiffers = x => x.ApprovedAt != (x.Status == ReturnClaimStatus.Approved || x.Status == ReturnClaimStatus.Completed
+                || x.Status == ReturnClaimStatus.Rejected && x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change
             ? db.ReturnDecisions.Where(decision => decision.TenantId == tenantId && decision.ClaimId == x.Id && decision.Action == ApproveAction && decision.Status == Succeeded)
                 .Max(decision => decision.CompletedAt) ?? x.LastRemoteModifiedAt
             : null);

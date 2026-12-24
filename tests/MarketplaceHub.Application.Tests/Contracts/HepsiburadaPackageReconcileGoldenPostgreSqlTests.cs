@@ -22,6 +22,35 @@ public sealed class HepsiburadaPackageReconcileGoldenPostgreSqlTests(PostgreSqlT
 
     public static TheoryData<string> Scenarios => new() { "states", "paging", "order-read-fails", "tracking-read-fails", "nothing-to-read" };
 
+    // Not one order of the batch could be read: Hepsiburada itself is not answering, so the pass fails and asks for the same
+    // packages again, instead of passing over every one of them.
+    [PostgreSqlFact]
+    public async Task ABatchOfWhichNoOrderCouldBeReadIsAskedForAgain()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync(db =>
+        {
+            foreach (var number in new[] { "HB-X", "HB-Y" })
+            {
+                var order = GoldenSeeds.NewOrder(run, number, Start.AddDays(-3));
+                db.Orders.Add(order);
+                db.ShipmentPackages.Add(GoldenSeeds.NewPackage(run, order, $"{number}-P", Start.AddHours(-5)));
+            }
+        });
+        var port = new GoldenMarketplace();
+        var asked = new List<string>();
+        port.Answers["orders.Get"] = args =>
+        {
+            asked.Add((string)args[0]!);
+            return AdapterResult<RemoteOrder>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Remote5xx, "HB_UNAVAILABLE", 503));
+        };
+
+        for (var pass = 1; pass <= 2; pass++)
+            Assert.Equal("HB_UNAVAILABLE", (await run.RunAsync($"pass-{pass}", Job, port, "{}", Guid.CreateVersion7())).ErrorCode);
+
+        Assert.Equal(["HB-X", "HB-Y", "HB-X", "HB-Y"], asked);
+    }
+
     [PostgreSqlTheory]
     [MemberData(nameof(Scenarios))]
     public async Task TheReconcileAsksAndStoresTheSameThings(string scenario)

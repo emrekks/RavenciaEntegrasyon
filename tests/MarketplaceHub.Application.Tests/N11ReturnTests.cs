@@ -183,6 +183,6 @@ public sealed class N11ReturnTests
     [InlineData("""{"orderLineId":1}""", null)]
     public void OrderLineSnapshotsExposeTheN11Product(string snapshot, string? productId)
     {
-        Assert.Equal(productId, ReturnReadService.N11LineProductId(snapshot));
+        Assert.Equal(productId, N11ReturnProducts.OfLine(snapshot));
     }
 }

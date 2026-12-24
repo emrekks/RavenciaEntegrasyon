@@ -54,6 +54,63 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         Assert.NotNull((await StateAsync(run))!.LastSuccessAt);
     }
 
+    // L04-4: n11 may leave its page count out (0). A full history page then has a page after it; a short one ends the walk.
+    [PostgreSqlFact]
+    public async Task AFullHistoryPageWithoutAPageCountIsFollowedByTheNextPage()
+    {
+        var run = new GoldenRun(fixture, "N11");
+        await run.SeedAsync();
+        var first = PlatformProfile.Of("N11").Questions!.FirstPage;
+        var port = new QuestionPort
+        {
+            Answer = request => new(request.Page == first
+                ? Enumerable.Range(0, request.Size).Select(index => new RemoteMarketplaceQuestion($"Q-{index}", "PRODUCT", "WAITING_FOR_ANSWER", "Soru", null, null, null, null, null, null, null, JobGolden.Start, null, JobGolden.Start, [], null, null)).ToArray()
+                : [], request.Page, 0, 0)
+        };
+
+        // n11 reads one history page a run: the second run asks for the page after the full one.
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        Assert.DoesNotContain(port.Requests, request => request.Page != first);
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+
+        var status = port.Requests[0].Status;
+        Assert.Equal(status, Assert.Single(port.Requests, request => request.Page == first + 1).Status);
+    }
+
+    // L04-4: n11 that ignores the page number answers the same full page for ever. The history of that status ends at the cap
+    // with its own code, and the next run goes on with the next status.
+    [PostgreSqlFact]
+    public async Task AHistoryListThatNeverEndsStopsAtThePageCap()
+    {
+        var run = new GoldenRun(fixture, "N11");
+        await run.SeedAsync();
+        var port = new QuestionPort
+        {
+            Answer = request => new(Enumerable.Range(0, request.Size).Select(index => new RemoteMarketplaceQuestion($"Q-{index}", "PRODUCT", "WAITING_FOR_ANSWER", "Soru", null, null, null, null, null, null, null, JobGolden.Start, null, JobGolden.Start, [], null, null)).ToArray(), request.Page, 0, 0)
+        };
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceQuestionSyncStates.Where(x => x.TenantId == run.Tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(state => state.HistoryPageIndex, 99));
+
+        var capped = await RunAsync(run, port, CancellationToken.None);
+
+        Assert.Equal((false, "QUESTION_SYNC_PAGE_CAP"), (capped.Result.Succeeded, capped.Result.ErrorCode));
+        var state = (await StateAsync(run))!;
+        Assert.Equal((1, 0, false), (state.HistoryStatusIndex, state.HistoryPageIndex, state.HistoryImported));
+        Assert.True((await RunAsync(run, port, CancellationToken.None)).Result.Succeeded);
+        Assert.Equal((1, 1), ((await StateAsync(run))!.HistoryStatusIndex, (await StateAsync(run))!.HistoryPageIndex));
+    }
+
+    // L11-07: a page number past any offset answers an empty page, not an error.
+    [PostgreSqlFact]
+    public async Task AHugePageNumberListsAnEmptyPage()
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
+        var service = new MarketplaceQuestionService(db, new QuestionPort(), new FrozenClock(JobGolden.Start), NullLogger<MarketplaceQuestionService>.Instance);
+        foreach (var page in new[] { int.MaxValue, int.MaxValue / 2, 50_000_000 })
+            Assert.Empty((await service.ListAsync(Guid.CreateVersion7(), new QuestionListQuery("ALL", null, null, null, null, null, null, Page: page), CancellationToken.None)).Items);
+    }
+
     private async Task<JobOutcome> RunAsync(GoldenRun run, QuestionPort port, CancellationToken cancellationToken)
     {
         await using var db = fixture.CreateContext(new FrozenClock(JobGolden.Start));
@@ -73,13 +130,14 @@ public sealed class QuestionSyncInterruptedPostgreSqlTests(PostgreSqlTenantIsola
         public List<QuestionPollRequest> Requests { get; } = [];
         public int Lists => Requests.Count;
         public Action<int>? BeforeList { get; init; }
+        public Func<QuestionPollRequest, MarketplaceQuestionPage>? Answer { get; init; }
 
         public Task<AdapterResult<MarketplaceQuestionPage>> ListQuestionsAsync(AdapterContext context, QuestionPollRequest request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             BeforeList?.Invoke(Requests.Count);
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(AdapterResult<MarketplaceQuestionPage>.Success(new([], request.Page, request.Page, 0)));
+            return Task.FromResult(AdapterResult<MarketplaceQuestionPage>.Success(Answer?.Invoke(request) ?? new([], request.Page, request.Page, 0)));
         }
 
         public Task<AdapterResult<RemoteMarketplaceQuestion>> GetQuestionAsync(AdapterContext context, string questionId, string kind, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -76,6 +76,14 @@ internal static class HepsiburadaStaleOrderEnrichmentPolicy
                 changed = true;
             }
 
+            // A line stored without its VAT rate holds 0, which is not a known rate; a 0 % Hepsiburada reported stays. Judged on
+            // the line's own snapshot, before the read's is merged into it below.
+            if (line.VatRate == 0m && remoteLine.VatRate is > 0m && InvoiceIssuePolicy.IsLineVatRateUnknown(PlatformCodes.Hepsiburada, line.SourceSnapshotJson))
+            {
+                line.VatRate = remoteLine.VatRate.Value;
+                changed = true;
+            }
+
             var lineSnapshot = MergeSnapshot(line.SourceSnapshotJson, remoteLine.SourceSnapshotJson);
             if (lineSnapshot.Changed)
             {

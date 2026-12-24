@@ -112,7 +112,7 @@ internal static class TrendyolQuestionMapper
     // customerId is the asker's trendyol.com account (sent even when the name is hidden); a blank or zero is no customer.
     private static string? CustomerKey(string? value) => string.IsNullOrWhiteSpace(value) || value.Trim() == "0" ? null : value.Trim();
     private static string? ProductPage(string? value) => Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri)
-        && uri.Scheme == Uri.UriSchemeHttps && uri.Host.EndsWith("trendyol.com", StringComparison.OrdinalIgnoreCase) ? uri.AbsoluteUri : null;
+        && uri.Scheme == Uri.UriSchemeHttps && (uri.Host.Equals("trendyol.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".trendyol.com", StringComparison.OrdinalIgnoreCase)) ? uri.AbsoluteUri : null;
     public static string? Text(JsonElement item,
         params string[] names)
     {

@@ -231,7 +231,7 @@ public sealed partial class ShopifyHttpClient
         !owner.TryGetProperty(field, out var set) || set.ValueKind == JsonValueKind.Null ? null
             : (set.ValueKind == JsonValueKind.Object && set.TryGetProperty("shopMoney", out var money) ? DecimalOrNull(money, "amount") : null) ?? throw UnreadableAmount(field);
 
-    private static FormatException UnreadableAmount(string field) => new($"Shopify order amount '{field}' is missing or unreadable.");
+    private static ShopifyUnreadableAmountException UnreadableAmount(string field) => new(field);
 
     // A fulfilled unit is never cancelled: an order edit changes only unfulfilled units and a CANCEL restock is
     // for unfulfilled ones (RETURN is for fulfilled ones). Of the removed units, only those no fulfillment holds
