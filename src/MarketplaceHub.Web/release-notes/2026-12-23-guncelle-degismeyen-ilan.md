@@ -1,2 +1,2 @@
-Ürün çekiminde "Mevcut Ürün Bilgilerini Güncelle" işaretliyse ilanı değişmemiş ürünler de güncellenir.
-"Durumu Yenile", ilan değişmediyse henüz göndermediğiniz düzenlemeyi silmez.
+"Mevcut Ürün Bilgilerini Güncelle" ilanı değişmemiş ürünleri de artık günceller.
+"Durumu Yenile", ilan değişmediyse göndermediğiniz düzenlemeyi silmez.
