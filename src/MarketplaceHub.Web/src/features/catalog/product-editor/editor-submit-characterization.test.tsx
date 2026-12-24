@@ -139,7 +139,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/products/p1') return fixture.product()
     if (path.startsWith('/catalog/categories/') && path.includes('/attribute-requirements')) return fixture.requirementsFor(path.split('/')[3])
     if (path.startsWith('/catalog/variant-codes/taken')) return { items: [] }
-    if (path.startsWith('/products/p1/publication-status/')) return path.endsWith('/ty') && state.liveTy ? { actualStatus: 'ACTIVE', lastJobStatus: 'SUCCEEDED', profileId: null } : { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
+    if (path.startsWith('/products/p1/publication-status/')) return path.endsWith('/ty') && state.liveTy ? { actualStatus: 'LIVE', lastJobStatus: 'SUCCEEDED', profileId: null } : { actualStatus: 'UNKNOWN', lastJobStatus: null, profileId: null }
     if (path.startsWith('/products/p1/listing-profiles/') && method === 'GET') return null
     if (path.startsWith('/products/p1/listing-profiles/')) return { version: 1 }
     if (path === '/products/p1/update-jobs') {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ method: string; path: string; ifMatch: string | null; body: Record<string, unknown> | null }>, refuse: null as null | number, refusePath: null as null | string }))
 vi.mock('../../../shared/api', async importOriginal => {
@@ -54,12 +54,18 @@ const input = (extra: Partial<OfferWritesInput>): OfferWritesInput => ({
   channelPricing: {}, variantChannelPricing: {}, channelPriceDraft: () => ({ listPrice: '', salePrice: '' }), channelPriceEdited: () => false, connectionPlatformName: () => 'Trendyol', showProgress: () => undefined, ...extra
 })
 
+// What a test seeds is taken back however it ends.
+afterEach(resetSeededFields)
 beforeEach(() => { api.calls.length = 0; api.refuse = null; api.refusePath = null })
 
 describe('runOfferWrites', () => {
   it('skips an offer the write would leave as it is', async () => {
     await runOfferWrites(input({}))
     expect(api.calls).toEqual([])
+  })
+  it('sends the card’s VAT again when only it differs from the offer’s (L99-T)', async () => {
+    await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '10' } }))
+    expect(api.calls).toEqual([{ method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ listPrice: 100, salePrice: 90, vatRate: 10, followsPanelPrice: true }) }])
   })
   it('writes a changed offer at the version the form loaded (PATCH + If-Match)', async () => {
     await runOfferWrites(input({ rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty')] })] }))
@@ -136,7 +142,6 @@ describe('runOfferWrites', () => {
     seedChannelFields({ ty: { listPrice: '99,999', salePrice: '99,999' } })
     await runOfferWrites(input({ rows: [row('v1')], channelPricing: { ty: { listPrice: '99,999', salePrice: '99,999' } }, channelPriceDraft: () => ({ listPrice: '99,999', salePrice: '99,999' }) }))
     expect(api.calls).toEqual([{ method: 'POST', path: '/channel-offers', ifMatch: null, body: expect.objectContaining({ listPrice: 99.999, salePrice: 99.999 }) }])
-    resetSeededFields()
   })
 
   // Review 23 Nov (iv): Hepsiburada takes a sale price only and stores list = sale (90 / 90); the panel list price (100)
@@ -162,21 +167,18 @@ describe('runOfferWrites', () => {
     seedField('safetyStock', '2')
     await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '20', safetyStock: '2' }, rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty', { offerStatus: 'PASSIVE', safetyStock: 5 })] })] }))
     expect(api.calls).toEqual([{ method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ status: 'PASSIVE', safetyStock: 5, salePrice: 80 }) }])
-    resetSeededFields()
   })
   it('writes nothing for an untouched closed offer whose price is unchanged', async () => {
     resetSeededFields()
     seedField('safetyStock', '0')
     await runOfferWrites(input({ rows: [row('v1', { platformStatuses: [status('ty', { offerStatus: 'PASSIVE', safetyStock: 4 })] })] }))
     expect(api.calls).toEqual([])
-    resetSeededFields()
   })
   it('writes the typed safety stock to every offer once Güvenlik Stoğu was changed', async () => {
     resetSeededFields()
     seedField('safetyStock', '2')
     await runOfferWrites(input({ form: { ...EMPTY_EDITOR_FORM, vatRate: '20', safetyStock: '7' }, rows: [row('v1', { salePrice: 80, platformStatuses: [status('ty', { safetyStock: 5 })] })] }))
     expect(api.calls).toEqual([{ method: 'PATCH', path: '/channel-offers/o-ty', ifMatch: '"v3"', body: expect.objectContaining({ status: 'ACTIVE', safetyStock: 7 }) }])
-    resetSeededFields()
   })
 
   it('says which variants had no price to write', async () => {
