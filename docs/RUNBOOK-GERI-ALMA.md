@@ -999,7 +999,7 @@ alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varya
 - Kartın altı sütunu (`Description`, `CategoryId`, `VatRate`, `VatInclusion`, `WarrantyMonths`, `DeliveryDays`) EF'de eşlenmez;
   veritabanında durur. Hiçbir kod onları okumaz ya da yazmaz. Yeni kartın `"Description"` sütunu varsayılan `''` alır (NOT NULL
   kalır, önceki sürüm okumaya devam eder). Kart→kategori bağı ve dizini kaldırıldı (eski kopya kategori silmeyi engellemesin).
-- Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk) değeri kart
+- Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, pazaryeri içe aktarımı, yeni renk) değeri kart
   özelliğine değil `AppDbContext.GiveModel*` ile modele verir. Kayıt model satırlarını kimlik sırasıyla kilitler, modeli işlem
   içinde yazar (`ModelMirror.ApplyAsync`), renkler arası fark, pazaryeri bağlarının işaretlenmesi ve Ürün Hareketleri eskisi gibi
   çalışır. Kayıt bir alanı yalnız modelin bugünkü değerinden farklıysa verir. Düzenleyici formun açıldığı andaki değerleri
@@ -1053,6 +1053,15 @@ yoksa içerir.
 **Eski bir seti bu sürüme geri yüklerken** tablolar geri gelir (`ops.feature_flags` bayat satırıyla, `integration.offer_write_shadow_diffs` ölçüm satırlarıyla, diğerleri boş) ve bekleyen migration'ı bir sonraki `migrate` (deploy) yeniden
 düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılmamış tablo" diyerek hiçbir şey silmeden durur
 (`src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs` › `BuildPlan`). Kod geri alma (§2) bu tablolara dokunmaz.
+
+**Eski İçe Aktarımlar tabloları (migration `20261223180545_DropImportsPageTables`).** Yedi tabloyu düşürür: `catalog.import_sessions`,
+`catalog.import_column_profiles`, `catalog.import_column_mappings`, `catalog.import_staging_records`, `catalog.import_match_candidates`,
+`catalog.import_decisions`, `catalog.field_provenance`. Birinde satır varsa hiçbir şey düşürmeden durur; `Down` yedisini boş ve aynı
+şemayla yeniden yaratır. Bu tabloları kullanmayı bırakan sürümden ESKİ bir sürüme elle dönülecekse önce tablolar geri kurulur
+(`Down`'un yaptığı; canlı imajlarda `dotnet ef` yoktur, sunucuda elle): o eski kod ürün silmede, beden silmede ve sıfırlamalarda bu
+tablolardan siler, tablolar yokken hata verir. Tabloları kullanmayan sürümler arasında kod geri alma (§2) bunlara dokunmaz.
+Bu migration'ı taşıyan sürümden bir önceki sürüme dönerken `rollback.sh` şema farkında durur; `--allow-schema-drift` ile sürer.
+Yedi tablo açısından bu güvenlidir: bir önceki sürüm de bu tabloları okumaz ve yazmaz, sıfırlamaları yalnız var olan tablolara bakar.
 
 ## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 

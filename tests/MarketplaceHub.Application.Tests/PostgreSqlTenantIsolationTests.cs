@@ -7331,8 +7331,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Equal(20, view.LastReceivedCount);
             Assert.Equal(7, view.LastChangedCount);
             Assert.Equal(3, view.LastInsertedCount);
-            Assert.Equal(4, view.ConnectionBacklogCount);
-            Assert.Equal(now.AddDays(-3), view.ConnectionOldestBacklogAt);
+            // The blocked job of three days ago has stopped: it is not in the queue and does not date it.
+            Assert.Equal(3, view.ConnectionBacklogCount);
+            Assert.Equal(now.AddMinutes(-12), view.ConnectionOldestBacklogAt);
             Assert.Equal(1, view.ConnectionManualReviewCount);
             Assert.Equal(1, view.ConnectionDeadJobCount24h);
             Assert.Equal("DELAYED", dailyView.HealthStatus);

@@ -358,55 +358,6 @@ internal static class CatalogModelConfiguration
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
-        builder.Entity<ImportSession>(entity =>
-        {
-            entity.ToTable("import_sessions", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.SourceType)
-                .HasConversion(value => value.ToString().ToUpperInvariant(), value => Enum.Parse<ImportSourceType>(value, true)).HasMaxLength(24);
-            entity.Property(x => x.Status).HasConversion(value => ImportStatusWire(value), value => ParseImportStatus(value)).HasMaxLength(32);
-            entity.Property(x => x.Version).IsConcurrencyToken(); entity.HasIndex(x => new { x.TenantId, x.Status });
-        });
-        builder.Entity<ImportColumnProfile>(entity =>
-        {
-            entity.ToTable("import_column_profiles", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id }); entity.Property(x => x.Name).HasMaxLength(160); entity.Property(x => x.Version).IsConcurrencyToken();
-        });
-        builder.Entity<ImportColumnMapping>(entity =>
-        {
-            entity.ToTable("import_column_mappings", "catalog"); entity.HasKey(x => x.Id);
-            entity.HasIndex(x => new { x.TenantId, x.ProfileId, x.SourceColumn }).IsUnique();
-            entity.HasOne<ImportColumnProfile>().WithMany().HasForeignKey(x => new { x.TenantId, x.ProfileId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-        });
-        builder.Entity<ImportStagingRecord>(entity =>
-        {
-            entity.ToTable("import_staging_records", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.RowHash).HasMaxLength(128); entity.Property(x => x.ReviewStatus).HasMaxLength(32);
-            entity.HasIndex(x => new { x.TenantId, x.SessionId, x.RowNumber }).IsUnique();
-            entity.HasIndex(x => new { x.TenantId, x.SessionId, x.ExternalRecordId }).IsUnique();
-            entity.HasOne<ImportSession>().WithMany().HasForeignKey(x => new { x.TenantId, x.SessionId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-        });
-        builder.Entity<ImportMatchCandidate>(entity =>
-        {
-            entity.ToTable("import_match_candidates", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.MatchRule).HasMaxLength(48); entity.Property(x => x.Status).HasMaxLength(32);
-            entity.Property(x => x.Version).IsConcurrencyToken();
-            entity.HasIndex(x => new { x.TenantId, x.SessionId, x.StagingRecordId, x.VariantId });
-        });
-        builder.Entity<ImportDecision>(entity =>
-        {
-            entity.ToTable("import_decisions", "catalog"); entity.HasKey(x => x.Id);
-            entity.Property(x => x.Decision).HasConversion<string>().HasMaxLength(16); entity.Property(x => x.Version).IsConcurrencyToken();
-            entity.HasIndex(x => new { x.TenantId, x.CandidateId }).IsUnique();
-            entity.HasOne<ImportMatchCandidate>().WithMany().HasForeignKey(x => new { x.TenantId, x.CandidateId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
-        });
-        builder.Entity<FieldProvenance>(entity =>
-        {
-            entity.ToTable("field_provenance", "catalog"); entity.HasKey(x => x.Id); entity.Property(x => x.FieldName).HasMaxLength(96);
-            entity.Property(x => x.ValueHash).HasMaxLength(128);
-            entity.HasIndex(x => new { x.TenantId, x.SessionId, x.ProductId, x.VariantId, x.FieldName, x.StagingRecordId }).IsUnique();
-        });
     }
 
     private static void ConfigureInventory(ModelBuilder builder)
@@ -627,35 +578,5 @@ internal static class CatalogModelConfiguration
         "MULTI_SELECT" => AttributeDataType.MultiSelect,
         "BOOLEAN" => AttributeDataType.Boolean,
         _ => throw new InvalidOperationException("Unknown attribute data type value.")
-    };
-
-    private static string ImportStatusWire(ImportSessionStatus value) => value switch
-    {
-        ImportSessionStatus.Created => "CREATED",
-        ImportSessionStatus.Fetching => "FETCHING",
-        ImportSessionStatus.Matching => "MATCHING",
-        ImportSessionStatus.ReviewRequired => "REVIEW_REQUIRED",
-        ImportSessionStatus.ReadyToApply => "READY_TO_APPLY",
-        ImportSessionStatus.Applying => "APPLYING",
-        ImportSessionStatus.Completed => "COMPLETED",
-        ImportSessionStatus.PartiallyCompleted => "PARTIALLY_COMPLETED",
-        ImportSessionStatus.Failed => "FAILED",
-        ImportSessionStatus.Cancelled => "CANCELLED",
-        _ => throw new InvalidOperationException("Unknown import status.")
-    };
-
-    private static ImportSessionStatus ParseImportStatus(string value) => value switch
-    {
-        "CREATED" => ImportSessionStatus.Created,
-        "FETCHING" => ImportSessionStatus.Fetching,
-        "MATCHING" => ImportSessionStatus.Matching,
-        "REVIEW_REQUIRED" => ImportSessionStatus.ReviewRequired,
-        "READY_TO_APPLY" => ImportSessionStatus.ReadyToApply,
-        "APPLYING" => ImportSessionStatus.Applying,
-        "COMPLETED" => ImportSessionStatus.Completed,
-        "PARTIALLY_COMPLETED" => ImportSessionStatus.PartiallyCompleted,
-        "FAILED" => ImportSessionStatus.Failed,
-        "CANCELLED" => ImportSessionStatus.Cancelled,
-        _ => throw new InvalidOperationException("Unknown import status value.")
     };
 }

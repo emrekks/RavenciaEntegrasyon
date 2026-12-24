@@ -7,13 +7,14 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// "Açık Kuyruk İşi" and "En Eski Açık İş" of the sync policy window (07-3). A job that gave way to a newer one of the same
-// product ends cancelled today; those stopped before that rule are still BLOCKED, and nothing is left to do for them either.
+// "Açık Kuyruk İşi" and "En Eski Açık İş" of the sync policy window count the waiting, running and retried jobs; a blocked
+// job is not in the queue, whatever stopped it (ConnectionSyncPolicies.openJobStatuses). So the jobs that gave way to a newer
+// one before that ended cancelled (07-3), still BLOCKED, are not counted either.
 [Collection("postgres-integration")]
 public sealed class OpenQueueCountPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
-    public async Task ABlockedJobANewerOneReplacedIsNotCountedAsOpenAndARealBlockIs()
+    public async Task ABlockedJobIsNotCountedAsOpenWhateverStoppedIt()
     {
         var now = new DateTimeOffset(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
         var tenantId = Guid.CreateVersion7();
@@ -42,7 +43,7 @@ public sealed class OpenQueueCountPostgreSqlTests(PostgreSqlTenantIsolationFixtu
 
         Assert.Equal((0, null), await OpenJobsAsync(tenantId, connection.Id, now));
 
-        // A block with another reason, one without a code and a waiting job count; the oldest is the oldest of these.
+        // A block with another reason and one without a code are not in the queue either; the waiting job is.
         await using (var seed = fixture.CreateContext())
         {
             seed.IntegrationJobs.AddRange(
@@ -51,7 +52,7 @@ public sealed class OpenQueueCountPostgreSqlTests(PostgreSqlTenantIsolationFixtu
                 Job(connection, JobStatus.Pending, now.AddMinutes(-1), null));
             await seed.SaveChangesAsync();
         }
-        Assert.Equal((3, now.AddDays(-9)), await OpenJobsAsync(tenantId, connection.Id, now));
+        Assert.Equal((1, now.AddMinutes(-1)), await OpenJobsAsync(tenantId, connection.Id, now));
     }
 
     // One list says which codes give way: the counters, the bell and the dashboard cell read the one the lease service cancels by.

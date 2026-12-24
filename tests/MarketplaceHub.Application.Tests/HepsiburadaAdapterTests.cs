@@ -391,11 +391,15 @@ public sealed class HepsiburadaAdapterTests
     }
 
     [Fact]
-    public void ProductImportMapper_RejectsUnknownProductStatusForManualReview()
+    public void ProductImportMapper_AnUnknownProductStatusIsNoAnswerForItsOwnLineOnly()
     {
-        using var json = JsonDocument.Parse("""{"importStatus":"SUCCESS","data":[{"merchantSku":"SKU-ONE","productStatus":"unseen status"}]}""");
+        using var json = JsonDocument.Parse("""{"importStatus":"SUCCESS","data":[{"merchantSku":"SKU-ONE","productStatus":"unseen status"},{"merchantSku":"SKU-TWO","productStatus":"MATCHED"},{"merchantSku":"SKU-THREE","productStatus":"REJECTED"}]}""");
 
-        Assert.Throws<JsonException>(() => HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-unknown"));
+        var lines = HepsiburadaJsonMapper.ProductImportStatus(json.RootElement, "trace-unknown").Lines;
+
+        // Neither accepted nor refused: asked again, as a line still in process.
+        Assert.Equal([("SKU-ONE", false, true, null), ("SKU-TWO", true, false, null)], lines.Take(2).Select(line => (line.ExternalKey, line.Succeeded, line.Retryable, line.ErrorCode)));
+        Assert.Equal(("SKU-THREE", false, false), (lines[2].ExternalKey, lines[2].Succeeded, lines[2].Retryable));
     }
 
     [Fact]

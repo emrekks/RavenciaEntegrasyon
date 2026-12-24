@@ -142,16 +142,9 @@ public static class PanelFactoryResetInventory
         D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products), D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products), D("catalog.marketplace_known_listing_values", Products),
         D("catalog.external_identifier_aliases", Products), D("catalog.channel_listing_profiles", Products), D("catalog.channel_listing_attributes", Products),
         D("catalog.channel_listing_variants", Products), D("catalog.channel_media_order", Products),
-        K("catalog.import_sessions", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
-        K("catalog.import_staging_records", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
-        K("catalog.import_match_candidates", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
-        K("catalog.import_decisions", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
-        K("catalog.field_provenance", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
         D("catalog.product_import_sessions", Products), D("catalog.product_import_staging_records", Products), D("catalog.catalog_structure_runs", Products),
         D("catalog.connection_attribute_defaults", AttributeDefaults),
         K("catalog.product_tags", "ürün etiketlerinin adları (sahibin kendi düzeni, ayar gibi): ürünler silinince bağları gider, adlar kalır"),
-        K("catalog.import_column_profiles", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
-        K("catalog.import_column_mappings", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
 
         // catalog: the panel's own lists and their marketplace mappings
         D("catalog.attribute_definitions", CategoryAttributes), D("catalog.attribute_values", CategoryAttributes), D("catalog.category_attribute_requirements", CategoryAttributes),
