@@ -461,6 +461,40 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // The first approval had gone through after all: the owner's retry is refused for it. The refused retry decided nothing, so
+    // the read that shows the return approved confirms the first decision and adds the stock it chose, once.
+    [PostgreSqlFact]
+    public async Task ARefusedRetry_DoesNotReplaceTheNotAppliedApproval()
+    {
+        var seed = await SeedAsync("ps-refused");
+        var port = new UnclearReturnPort("PS-CLAIM", "ps-refused-order", seed.ExternalLineIds);
+        try
+        {
+            await ApproveUnclearAsync(seed, port, "ps-refused:first", addToStock: true);
+            await AgeEffectAsync(seed);
+            await RunEffectCheckAsync(seed, port);
+            port.RefusesNext = true;
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, seed.UserId, seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], seed.LineIds, AddToStock: true), "ps-refused:second", "ps-refused", CancellationToken.None);
+                Assert.Equal("TRENDYOL_VALIDATION", result.Error?.Code);
+            }
+            port.Accept();
+            await ReadClaimAsync(seed, port);
+            await ReadClaimAsync(seed, port);
+            await using var verify = fixture.CreateContext();
+            var decisions = await verify.ReturnDecisions.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.IdempotencyKey);
+            Assert.Equal(("SUCCEEDED", ReturnPendingStockPolicy.Applied), (decisions["ps-refused:first"].Status, decisions["ps-refused:first"].StockStatus));
+            Assert.Equal(("FAILED", ReturnPendingStockPolicy.Dropped), (decisions["ps-refused:second"].Status, decisions["ps-refused:second"].StockStatus));
+            Assert.Equal([2m, 2m], await OnHandAsync(verify, seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     // VD2-1: the approved return goes to Trendyol's own check first. That read does not say the approval was not applied: the
     // decision keeps waiting with its stock choice and no issue opens.
     [PostgreSqlFact]
@@ -674,11 +708,14 @@ public sealed class ReturnPendingStockPostgreSqlTests(PostgreSqlTenantIsolationF
         public void Accept() { foreach (var id in externalLineIds) statuses[id] = "Accepted"; }
         public void Hold(string status) { foreach (var id in externalLineIds) statuses[id] = status; }
         public bool SingleReadUnsupported { get; set; }
+        public bool RefusesNext { get; set; }
         public void Reject() { foreach (var id in externalLineIds) statuses[id] = "Rejected"; }
 
         public async Task<AdapterResult<ReturnActionResult>> ExecuteAsync(AdapterContext context, ReturnActionCommand command, CancellationToken cancellationToken)
         {
             if (duringCall is not null) await duringCall();
+            if (RefusesNext)
+                return AdapterResult<ReturnActionResult>.Failure(new AdapterError(AdapterErrorClass.Validation, "TRENDYOL_VALIDATION", "İade zaten onaylı", 400, null, null));
             if (!answers)
                 return AdapterResult<ReturnActionResult>.Failure(new AdapterError(AdapterErrorClass.TransientNetwork, "TRENDYOL_TIMEOUT", "Zaman aşımı", null, null, null));
             foreach (var lineId in command.ExternalLineItemIds) statuses[lineId] = command.Action == "APPROVE" ? "Accepted" : "Rejected";
