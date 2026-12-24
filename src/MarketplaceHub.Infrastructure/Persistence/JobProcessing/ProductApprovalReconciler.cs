@@ -191,9 +191,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         var approvedBefore = isTrendyol ? await ApprovedListingAnswers.LinksAsync(db, tenantId, connectionId, localVariantIds, cancellationToken) : [];
         // A just-created n11 product can be missing from the product query for a while, so a
         // missing n11 stock code stays pending instead of resetting the publication.
+        var resultUnknown = candidates.Any(x => x.ActualStatus == ProductBatchResultPolicy.ResultUnknownStatus);
         if (!isN11 && !isPazarama && !isPttAvm && approvedBefore.Count == 0 && candidates.Count == listings.Count
             && ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(listings.Count, remoteByBarcode.Values.ToArray(), await jobs.CreateConfirmedAsync(tenantId, connectionId, payload, cancellationToken),
-                candidates.Any(x => x.ActualStatus == ProductBatchResultPolicy.ResultUnknownStatus), payload.StartedAt, timeProvider.GetUtcNow()))
+                resultUnknown, payload.StartedAt, resultUnknown ? timeProvider.GetUtcNow() : payload.StartedAt))
             return await jobs.ResetMissingPublication(tenantId, connectionId, profile, listings, states, payload.PayloadHash, payload.JobId, cancellationToken);
 
         var approvedStatuses = remoteByBarcode.Values.Where(x => x.Status == "APPROVED").ToList();
