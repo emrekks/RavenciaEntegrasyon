@@ -1,4 +1,5 @@
 import { act } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testVariant } from '../../../test/product'
@@ -33,12 +34,15 @@ const variants = (onHand: Record<string, number> = stock) => Object.entries(onHa
   const [color, size] = id.startsWith('gri-') ? ['Gri', id.slice(4).toUpperCase()] : ['Bordo', id.startsWith('bordo-l') ? 'L' : 'XL']
   return testVariant({ id, sku: id, modelCode: 'MZ1', optionSignature: `Renk: ${color} | Beden: ${size}`, options: { Renk: color, Beden: size }, onHand: quantity })
 })
-const draw = (onHand?: Record<string, number>) => act(async () => {
-  root.render(<table><tbody>
+const tree = (onHand?: Record<string, number>) => <table><tbody>
     <tr><td><ProductVariantCell title="Kazak" productId="p1" variants={variants(onHand)} modelCode="MZ1" onSaved={saved} onResult={results} /></td></tr>
     <tr><td><ProductVariantCell title="Elbise" productId="p2" variants={variants()} modelCode="MZ2" onSaved={saved} /></td></tr>
-  </tbody></table>)
-})
+  </tbody></table>
+const draw = (onHand?: Record<string, number>) => act(async () => { root.render(tree(onHand)) })
+// The list read again while a save waits for it (no act: the save itself runs outside one).
+const listReads = (onHand: Record<string, number>) => saved.mockImplementationOnce(async () => { flushSync(() => root.render(tree(onHand))) })
+// The save is over when its button is back.
+const settled = () => vi.waitFor(() => expect(button('Kaydet')).toBeDefined())
 
 beforeEach(async () => {
   vi.useFakeTimers()
@@ -211,7 +215,7 @@ describe('saving from the variant stock window', () => {
     await press(cell())
     await change('Bordo L', '7')
     expect(number('Bordo L').getAttribute('aria-label')).toBe('Bordo L, 7 adet, kaydedilmedi')
-    saved.mockImplementationOnce(async () => { await draw({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 }) })
+    listReads({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 })
     await saveNow()
     expect(api.calls).toEqual([{ path: '/variants/bulk-writes', method: 'POST', rows: [{ variantId: 'bordo-l', stock: { onHand: 7, expectedOnHand: 3 } }] }])
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
@@ -230,7 +234,7 @@ describe('saving from the variant stock window', () => {
     await change('Bordo L', '7')
     await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
-    await wait(0)
+    await settled()
     expect(number('Bordo L').textContent).toBe('7')
     expect(number('Bordo L').classList).toContain('rr-bad')
     expect(number('Bordo L').title).toBe('Stok başka bir işlemle değişti.')
@@ -239,12 +243,12 @@ describe('saving from the variant stock window', () => {
   })
 
   it('the list read after a save wins, also when a sale already took it back to the old number', async () => {
-    saved.mockImplementationOnce(async () => { await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 }) })
+    listReads({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 })
     await press(cell())
     await change('Bordo L', '7')
     await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
-    await wait(0)
+    await settled()
     expect(number('Bordo L').textContent).toBe('3')
   })
 
@@ -255,7 +259,7 @@ describe('saving from the variant stock window', () => {
     for (const label of ['Bordo L', 'Bordo XL', 'Gri L', 'Gri XL']) await change(label, '9')
     await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
-    await wait(0)
+    await settled()
     expect(tip().querySelector('[role="status"]')!.textContent).toMatch(/^4 stok kaydedilemedi\. .* \(ve 1 beden daha\)$/)
   })
 
@@ -265,7 +269,7 @@ describe('saving from the variant stock window', () => {
     await change('Bordo L', '7')
     await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
-    await wait(0)
+    await settled()
     expect(number('Bordo L').textContent).toBe('7')
     await draw({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 })
     await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 })
