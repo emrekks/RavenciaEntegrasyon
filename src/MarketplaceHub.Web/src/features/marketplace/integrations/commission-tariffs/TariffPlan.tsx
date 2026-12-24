@@ -305,7 +305,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
   // picks, the filter and the saves are the same state either way.
   const phone = useMediaQuery(phoneQuery)
   // READONLY is not given the product cost by the server (CostVisibility): its Maliyet lines are left out, not said missing.
-  const costHidden = useIsReadOnlyRole()
+  const costHidden = useIsReadOnlyRole(), canPick = useCanSaveMappings() // The mappings' roles may save picks too.
   // The table's size (100 % to 70 %), kept for this browser, so more of the wide band table fits the screen.
   const [tableZoom, setTableZoom] = useState(readTableZoom)
   // The pick for every row, set in the Toplu Seçim popover.
@@ -326,8 +326,6 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
   const partnerBy = useMemo(() => new Map((partnerRows.data?.items ?? []).map(row => [row.barcode, row])), [partnerRows.data])
   // A pick here is saved for both periods, so it waits for the second period's rows: made before them (or when they
   // could not be read) it would reach the first period only.
-  // Accounting and read-only roles cannot save picks (the same roles as the mappings': RoleAuthorizationMiddleware).
-  const canPick = useCanSaveMappings()
   const picksOpen = canPick && (!partner || partnerRows.isSuccess)
   const [partnerPicks, setPartnerPicks] = useState<Map<string, TariffPick>>(() => selectionState(partnerSaved).picks)
   const [partnerBulk, setPartnerBulk] = useState<TariffBulk>(() => selectionState(partnerSaved).bulk)
