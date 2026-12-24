@@ -62,8 +62,11 @@ public static class ProductChangeFields
         var plain = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]*>", " "));
         plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
         if (plain.Length == 0) return null;
-        return plain.Length <= DescriptionExcerptLength ? plain : $"{plain[..DescriptionExcerptLength].TrimEnd()}…";
+        return plain.Length <= DescriptionExcerptLength ? plain : $"{Start(plain, DescriptionExcerptLength).TrimEnd()}…";
     }
+
+    // The first characters of a longer text. An emoji is two chars: half of one is not text the database takes.
+    internal static string Start(string value, int length) => value[..(char.IsHighSurrogate(value[length - 1]) ? length - 1 : length)];
 }
 
 // ProductChangeEntry.Source: where a status or panel price change came from.
@@ -159,7 +162,7 @@ public static class ProductChangeLog
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var trimmed = value.Trim();
-        return trimmed.Length <= length ? trimmed : trimmed[..length];
+        return trimmed.Length <= length ? trimmed : ProductChangeFields.Start(trimmed, length);
     }
 }
 

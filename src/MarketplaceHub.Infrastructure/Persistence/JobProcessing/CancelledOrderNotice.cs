@@ -60,7 +60,7 @@ internal static class CancelledOrderNotice
             var key = CancelledOrderNoticePolicy.ClientKey(connectionId, run.NewOrderNoticeRunId);
             var storeName = NewOrderNotice.Clip(connection.DisplayName, 160);
             var items = cancelled.Select(order => new NewOrderNotice.NoticeSubject("order", order.Id.ToString("D"), order.OrderNumber, $"/orders?search={Uri.EscapeDataString(order.OrderNumber)}"))
-                .Concat(partial.Select(order => new NewOrderNotice.NoticeSubject("order", order.Id.ToString("D"), $"{order.OrderNumber} (Kısmi İptal)", $"/orders?search={Uri.EscapeDataString(order.OrderNumber)}")))
+                .Concat(partial.Select(order => new NewOrderNotice.NoticeSubject("order", order.Id.ToString("D"), order.OrderNumber + CancelledOrderNoticePolicy.PartialLabelSuffix, $"/orders?search={Uri.EscapeDataString(order.OrderNumber)}")))
                 .Take(NewOrderNotice.MaximumItems).ToList();
             var card = new NewOrderNotice.NoticeCard(key, message, "warning", now, false, CancelledOrderNoticePolicy.Title, "Sipariş okuma", href, actionLabel,
                 platformCode, connectionId.ToString("D"), storeName, single is null ? null : items[0], single is null ? items : null, key, true, "Otomatik");

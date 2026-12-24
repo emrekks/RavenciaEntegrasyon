@@ -136,6 +136,7 @@ export const queryKeys = {
   referenceAttributes: queryRoot('reference-attributes', []),
   referenceBrands: queryRoot('reference-brands', []),
   referenceCategories: queryRoot('reference-categories', []),
+  referenceListShrinks: queryRoot('reference-list-shrinks', []),
   referenceValueSyncJob: queryRoot('reference-value-sync-job', []),
   reportOrderProfit: queryRoot('report-order-profit', []),
   reports: queryRoot('reports', []),

@@ -136,7 +136,7 @@ internal sealed class ActionJobService(
         else
         {
             await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{action}",
-            "SHIPMENT_ACTION_READBACK_PENDING",
+            ExternalEffectIssues.ShipmentReadbackCode,
             $"{outcome} ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
@@ -314,7 +314,7 @@ internal sealed class ActionJobService(
             else
             {
                 await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
-                "RETURN_ACTION_READBACK_PENDING",
+                ExternalEffectIssues.ReturnReadbackCode,
                 "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }
@@ -340,7 +340,7 @@ internal sealed class ActionJobService(
             else
             {
                 await RecordIssue(tenantId, $"return-readback:{connectionId}:{claim.ExternalClaimId}:{decision.Action}",
-                "RETURN_ACTION_READBACK_PENDING",
+                ExternalEffectIssues.ReturnReadbackCode,
                 "İade aksiyonu kabul edildi ancak anlık read-back tamamlanamadı; planlı return sync kesinleştirecek.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
             }

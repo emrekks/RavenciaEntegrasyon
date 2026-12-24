@@ -54,6 +54,15 @@ public static partial class CatalogEndpoints
         api.MapDelete("/reference-data/brands/shrink/approval", async (Guid connectionId, HttpContext http, IReferenceDataService service) =>
             Tenant(http) is { } tenant ? Result(await service.RevokeBrandListShrinkApprovalAsync(tenant.TenantId, tenant.UserId, connectionId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<BrandListShrinkView>().Idempotent("returns the shrink issue to open; a repeat finds no approval and changes nothing");
+        // 28-2: the same for the category, field and value lists, each by its issue.
+        api.MapGet("/reference-data/shrinks", async (Guid connectionId, HttpContext http, IReferenceDataService service) =>
+            Tenant(http) is { } tenant ? Result(await service.ListShrinksAsync(tenant.TenantId, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<IReadOnlyList<ReferenceListShrinkView>>();
+        api.MapPost("/reference-data/shrinks/{issueId:guid}/approval", async (Guid issueId, Guid connectionId, HttpContext http, IReferenceDataService service) =>
+            Tenant(http) is { } tenant ? Result(await service.ApproveListShrinkAsync(tenant.TenantId, tenant.UserId, connectionId, issueId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<ReferenceListShrinkView>().Idempotent("acknowledges the open shrink issue; a repeat renews the same one-time approval");
+        api.MapDelete("/reference-data/shrinks/{issueId:guid}/approval", async (Guid issueId, Guid connectionId, HttpContext http, IReferenceDataService service) =>
+            Tenant(http) is { } tenant ? Result(await service.RevokeListShrinkApprovalAsync(tenant.TenantId, tenant.UserId, connectionId, issueId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<ReferenceListShrinkView>().Idempotent("returns the shrink issue to open; a repeat finds no approval and changes nothing");
         api.MapGet("/connections/{connectionId:guid}/attribute-defaults", async (Guid connectionId, HttpContext http, IReferenceDataService service) =>
             Tenant(http) is { } tenant ? Result(await service.ListAttributeDefaultsAsync(tenant.TenantId, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<IReadOnlyList<ConnectionAttributeDefaultView>>();
         api.MapPut("/connections/{connectionId:guid}/attribute-defaults/{externalAttributeId}", async (Guid connectionId, string externalAttributeId, UpsertConnectionAttributeDefaultCommand command, HttpContext http, IReferenceDataService service) =>

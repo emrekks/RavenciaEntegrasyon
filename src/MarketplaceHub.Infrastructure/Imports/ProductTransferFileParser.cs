@@ -38,7 +38,9 @@ public sealed record ProductTransferFileRow(
     ProductTransferValue PanelList = default,
     ProductTransferValue Vat = default,
     ProductTransferValue Brand = default,
-    ProductTransferValue Description = default)
+    ProductTransferValue Description = default,
+    // The stock the export read (ProductTransferDownloadedStock); a value it cannot read counts as none, never as a row error.
+    ProductTransferValue DownloadedStock = default)
 {
     public IReadOnlyList<ProductTransferStorePrice> StorePrices => Prices ?? [];
 }
@@ -145,6 +147,7 @@ public static partial class ProductTransferFileParser
         var desi = Column(keys, NewDesiHeaders);
         if (desi < 0) desi = Column(keys, DesiHeaders);
         var stock = Column(keys, StockHeaders);
+        var downloadedStock = Column(keys, ProductTransferDownloadedStock.HeaderKeys);
         var title = Column(keys, TitleHeaders);
         var description = Column(keys, DescriptionHeaders);
         var brand = Column(keys, BrandHeaders);
@@ -203,7 +206,7 @@ public static partial class ProductTransferFileParser
             ProductTransferValue[] values = [costValue, desiValue, stockValue, titleValue, modelCodeValue, panelSaleValue, panelListValue, vatValue, brandValue, descriptionValue];
             if (skuText is null && barcodeText is null && values.All(value => value.Kind == ProductTransferValueKind.Empty) && prices.Count == 0) continue;
             result.Add(new ProductTransferFileRow(rowNumber, skuText, barcodeText, costValue, desiValue, stockValue, prices, codeFormula ? FormulaError.Error : null,
-                titleValue, barcodeValue, modelCodeValue, panelSaleValue, panelListValue, vatValue, brandValue, descriptionValue));
+                titleValue, barcodeValue, modelCodeValue, panelSaleValue, panelListValue, vatValue, brandValue, descriptionValue, Read(downloadedStock, ParseStock)));
 
             ProductTransferValue Read(int column, Func<string, bool, ProductTransferValue> parse) =>
                 column < 0 ? ProductTransferValue.Empty
@@ -444,11 +447,18 @@ public static class ProductTransferImportPlanner
 
         var resolved = new List<(ProductTransferFileRow Row, ProductTransferCandidate? Variant, string Outcome, string? Message)>(masked.Count);
         var skipped = 0;
+        var stockSkips = new List<ProductTransferStockSkip>();
+        var uncompared = 0;
         foreach (var row in masked)
         {
             if (IsEmpty(row)) { skipped++; continue; }
             var (variant, outcome, message) = Match(row, bySku, byBarcode, barcodePicked);
             if (variant is not null && InvalidMessage(row) is { } error) (outcome, message) = ("ERROR", error);
+            if (outcome is null && variant is not null && ProductTransferDownloadedStock.Skip(row, variant) is { } moved)
+            {
+                stockSkips.Add(moved);
+                (outcome, message) = ("SKIPPED", ProductTransferDownloadedStock.Message(moved));
+            }
             resolved.Add((row, variant, outcome ?? "PENDING", message));
         }
 
@@ -521,6 +531,7 @@ public static class ProductTransferImportPlanner
             else
             {
                 views.Add(View(first.Row, variant, "UPDATE", null, plan));
+                if (ProductTransferDownloadedStock.Uncompared(first.Row, plan.Stock.Change)) uncompared++;
                 if (plan.ChangesVariant)
                     changes.Add(new ProductTransferChange(
                         variant.VariantId,
@@ -582,7 +593,9 @@ public static class ProductTransferImportPlanner
             changes.Count(change => change.PanelPrice is not null),
             productChanges.Values.Count(change => change.VatRate is not null),
             productChanges.Values.Count(change => change.Brand is not null),
-            productChanges.Values.Count(change => change.Description is not null));
+            productChanges.Values.Count(change => change.Description is not null),
+            StockSkips: stockSkips,
+            StockUncompared: uncompared);
     }
 
     // The brand belongs to the model (the cards sharing the model code; a card without one is a model of its own): rows of
@@ -755,7 +768,7 @@ public static class ProductTransferImportPlanner
         if (row.Stock.Kind == ProductTransferValueKind.Set)
         {
             if (variant.OnHand is not decimal onHand) return RowPlan.None with { Error = "Bu varyantın stok kaydı yok; stoğu ürün sayfasından girin." };
-            if (onHand != row.Stock.Amount) stock = new(ProductTransferFieldChange.Set, row.Stock.Amount);
+            if (ProductTransferDownloadedStock.Changes(row, onHand)) stock = new(ProductTransferFieldChange.Set, row.Stock.Amount);
         }
         var priceViews = new List<ProductTransferPriceView>();
         var priceChanges = new List<ProductTransferPriceChange>();
