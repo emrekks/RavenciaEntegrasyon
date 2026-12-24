@@ -48,11 +48,16 @@ describe('printing a return label', () => {
     expect(steps.slice(1)).toEqual(['close', 'focus', 'print'])
     expect(windowOpen()).toBe(false)
   })
-  it('closes the window without a word when a browser blocks the popup', async () => {
+  // F3-2: the window closed without a word and no label came out.
+  it('stays open and says so when a browser blocks the popup, and prints on the next press', async () => {
     open.mockReturnValueOnce(null)
     await printLabel()
+    expect(windowOpen()).toBe(true)
+    expect(document.body.textContent).toContain(failure)
+    expect(document.body.textContent).toContain('açılır pencere izni')
+    await act(async () => { byText<HTMLButtonElement>(document.body, 'button.rr-primary', 'Yazdır').click() })
     expect(windowOpen()).toBe(false)
-    expect(document.body.textContent).not.toContain(failure)
+    expect(steps.at(-1)).toBe('print')
   })
   it('hands the same document to the shell in the app; a failure keeps the window open and says so', async () => {
     vi.stubGlobal('Capacitor', { Plugins: { RavenciaShell: { print: printHtml, printHtml } }, isNativePlatform: () => true })
