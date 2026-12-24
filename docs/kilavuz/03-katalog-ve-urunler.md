@@ -864,8 +864,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (`channel_listing_profiles.RemoteAttributesJson` ve `RemoteAttributesReadAt`, `CardAttributeReads.cs`; ek istek yok, onay
   bekleyen liste okunmaz, değişmeyen listede yalnız okuma zamanı yenilenir). Okuma en çok 7 günlükse: okumada alan yoksa değer sarı
   kalır ve gönderim gider; alan varsa ya da okumadan sonra (ya da okumadan en çok bir gün önce biten) bir panel gönderimi o alanı
-  taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelin bir
-  gönderimi o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
+  taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelden çıkmış (hiç çalışmadan iptal edilen ya da kapalı bağlantı veya dış yazma yüzünden ilk çalışmasında duran iş sayılmaz) bir
+  gönderim o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
   (`PublicationLeftOutHistory.cs`; ürün oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
   Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
   (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`;
