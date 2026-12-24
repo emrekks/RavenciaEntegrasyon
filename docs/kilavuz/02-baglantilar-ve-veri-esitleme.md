@@ -100,8 +100,10 @@ Trendyol, Hepsiburada, N11 ve Pazarama'da; finans yalnız canlı mağazada) (`Ma
   (`IntegrationPages.tsx` › `connectionTestHelp`).
 - Kimlik reddinden sonra otomatik yeniden test: 15 dk → 1 sa → 6 sa aralıklarla (`TrendyolAndConnectionPolicies.cs` › `ConnectionAutoRecoveryPolicy`).
   E-Faturam bağlantısı da aynı kuralla yeniden test edilir (`ScheduledJobProducer.cs` › `RetestFailedOperationalConnectionsAsync`,
-  `RetestTransientDraftsAsync`): yalnız oturum açma denenir, fatura kesilmez ya da gönderilmez. Kendiliğinden yapılan test kullanımdaki
-  E-Faturam bağlantısını devre dışı bırakmaz, yalnız hatayı yazar (`InvoicingJobProcessor.cs` › `TestConnection`).
+  `RetestTransientDraftsAsync`): test oturum açar, sonra var olmayan bir faturanın durumunu okur (`TrendyolEFaturamHttpClient.cs` ›
+  `TestConnectionAsync`); hiçbir şey yazmaz, fatura kesilmez ya da gönderilmez. Kendiliğinden yapılan test kullanımdaki
+  E-Faturam bağlantısını devre dışı bırakmaz, yalnız hatayı yazar (`InvoicingJobProcessor.cs` › `TestConnection`). Taslak bağlantı için sıraya
+  giren test, sırası geldiğinde bağlantı artık taslak değilse (ör. elle test edilip Aktif olduysa) test yapmadan biter (`StillNeedsOwnTest`).
 
 **Bağlantıyı Test Et nasıl çalışır** (9 Aralık 2026, ARC-007): düğme `POST /connections/{id}/test-jobs` çağırır. İstek testi bir iş olarak
 (`*_CONNECTION_TEST`, tetikleyici **Kullanıcı**) açar ve işi baştan kendisine kiralı yazar (`JobLeaseService.cs` › `AddLeased`), o anda

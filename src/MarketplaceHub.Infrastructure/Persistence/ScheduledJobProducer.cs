@@ -763,7 +763,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
 
 
     // A draft connection whose last test failed on a passing fault (gateway block, quota, marketplace fault, timeout)
-    // is tested again every quarter hour, so it verifies itself once the marketplace recovers (E-Faturam included: only the sign-in is tried). One whose credentials
+    // is tested again every quarter hour, so it verifies itself once the marketplace recovers (E-Faturam included: its
+    // test signs in and reads one invoice that does not exist, and writes nothing). One whose credentials
     // were refused is tested again with a doubling pause (1, 2, 4, 8, 16 hours) for a day while its credential stays
     // unchanged; see ConnectionRetestPolicy.
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
@@ -794,7 +795,8 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
             var pending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == draft.TenantId && x.ConnectionId == draft.Id
                 && x.JobDedupKey.StartsWith(dedupPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
             if (pending) continue;
-            db.IntegrationJobs.Add(NewJob(draft.TenantId, draft.Id, jobType, $"{dedupPrefix}{now.ToUnixTimeSeconds()}", "{}", now, $"scheduler-retest-{Guid.NewGuid():N}"));
+            db.IntegrationJobs.Add(NewJob(draft.TenantId, draft.Id, jobType, $"{dedupPrefix}{now.ToUnixTimeSeconds()}",
+                JsonSerializer.Serialize(new { connectionId = draft.Id, trigger = ConnectionRetestPolicy.PayloadTrigger }), now, $"scheduler-retest-{Guid.NewGuid():N}"));
             added++;
         }
         if (added > 0) await db.SaveChangesAsync(cancellationToken);
