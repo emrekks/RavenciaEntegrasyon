@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
+import { newIdempotencyKey } from '../../shared/idempotency'
 import { queryKeys } from '../../shared/api/query-keys'
 import { Button, EmptyState, UiIcon } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
@@ -83,8 +84,8 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
   const chosenRows = Object.values(chosen)
   const resendIds = resendProductIds(chosenRows)
   const [cancelError, setCancelError] = useState('')
-  // Durdur locks at the first press (until the run list says the stop was asked for); one key per run, so a second
-  // request is the same stop on the server.
+  // Durdur locks at the first press (until the run list says the stop was asked for). A press after a failed one carries a
+  // new key: the server keeps answering a key whose outcome it could not tell with 409.
   const [cancelling, setCancelling] = useState(false)
   const cancelSent = useRef(false)
   const stopping = run.cancelRequested || cancelling
@@ -94,7 +95,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
     setCancelling(true)
     setCancelError('')
     try {
-      await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': `cancel-comparison:${run.id}` } })
+      await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('cancel-comparison') } })
       const message = `${name} karşılaştırması durduruluyor; durum birkaç saniye içinde güncellenir.`
       appendNotification({ operation: 'Pazaryeri Karşılaştırması', title: 'Durdurma İstendi', message, kind: 'info' })
       toastStack.show({ kind: 'info', title: 'Durdurma İstendi', message, durationMs: 4000 })
