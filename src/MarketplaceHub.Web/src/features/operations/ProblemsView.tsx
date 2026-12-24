@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
@@ -17,6 +17,7 @@ import { UnreadableOrdersLink } from '../marketplace/orders/UnreadableOrdersLink
 import { JobAckControl } from './JobAckControl'
 import { Body, OpenJob, PAGE_SIZE, PagedFoot, openProduct, qs, useClampPage } from './monitor-detail-parts'
 import { OTHER_KIND, PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, type Problem, type ProblemTab, type ProblemsPage } from './problems'
+import { groupProblems, type ProblemGroup } from './problem-groups'
 import './monitor-detail.css'
 
 // İşlem Takibi › Sorunlar and the Sorun cell's window (one connection): the problem records with their actions. Nothing
@@ -32,18 +33,19 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
   const lastAction = { onMutate: () => setError(null), onError: setError }
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.operationalIssues() }), client.invalidateQueries({ queryKey: queryKeys.priceStockMonitor() }), client.invalidateQueries({ queryKey: queryKeys.jobs() })])
   const ack = useMutation({
-    mutationFn: ({
-      id,
-      clear
-    }: {
-      id: string;
-      clear: boolean
-    }) => hubApi<ApiAnswer<'postOperationalIssuesByIssueIdAcknowledge'>>(
-      `/operational-issues/${id}/acknowledge${clear ? '/clear' : ''}`,
-      { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'issue-ack-clear' : 'issue-ack') }, body: '{}' }
-    ),
+    // A grouped row marks its sizes one after the other: a refused one does not hold the others, its reason is said at the end.
+    mutationFn: async ({ ids, clear }: { ids: string[]; clear: boolean }) => {
+      const refused: unknown[] = []
+      for (const id of ids) {
+        await hubApi<ApiAnswer<'postOperationalIssuesByIssueIdAcknowledge'>>(
+          `/operational-issues/${id}/acknowledge${clear ? '/clear' : ''}`,
+          { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'issue-ack-clear' : 'issue-ack') }, body: '{}' }
+        ).catch((reason: unknown) => { refused.push(reason) })
+      }
+      if (refused.length) throw refused[0]
+    },
     ...lastAction,
-    onSuccess: refresh
+    onSettled: refresh
   })
   const resolve = useMutation({
     ...lastAction,
@@ -91,6 +93,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   const [tab, setTab] = useState<ProblemTab>('open')
   const [platform, setPlatform] = useState(''); const [kind, setKind] = useState(''); const [page, setPage] = useState(1)
   const [undo, setUndo] = useState<{ connectionId: string; variantId: string } | null>(null)
+  const [opened, setOpened] = useState<readonly string[]>([])
   const canAct = !useLacksElevatedRole()
   const [confirm, confirmDialog] = useConfirmDialog()
   const query = useQuery({
@@ -133,6 +136,11 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   const undoUnlink = () => { if (undo) actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) }) }
   const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) })), { value: OTHER_KIND, label: 'Diğer (Sayılmaz)' }]
   const platformOptions = [{ value: '', label: 'Tüm Pazaryerleri' }, ...platformDisplayOrder.map(code => ({ value: code, label: platformDisplayName(code) }))]
+  const row = (problem: Problem, member = false) => <ProblemRow key={problem.id} problem={problem} member={member} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
+    onAck={clear => actions.ack.mutate({ ids: [problem.id], clear })}
+    onResolve={() => void confirmResolve(problem)}
+    onUnlink={() => void confirmUnlink(problem)}
+    onNoProblem={() => problem.connectionId && problem.subject && actions.noProblem.mutate({ connectionId: problem.connectionId, variantId: problem.subject })} />
   return <>
     {confirmDialog}
     <div className="md-tabs"
@@ -176,28 +184,60 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     <Body query={query} empty={!data?.items.length}>{data && <>
       <div className="md-wrap">
         <table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>
-        {data.items.map(problem => <ProblemRow key={problem.id} problem={problem} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
-          onAck={
-            clear => actions.ack.mutate({ id: problem.id, clear })
-          }
-            onResolve={
-            () => void confirmResolve(problem)
-          }
-            onUnlink={
-            () => void confirmUnlink(problem)
-          }
-            onNoProblem={
-            () => problem.connectionId && problem.subject && actions.noProblem.mutate({ connectionId: problem.connectionId, variantId: problem.subject })
-          } />)
-          }
+        {groupProblems(data.items).map(item => {
+          if (!('problems' in item)) return row(item)
+          const open = opened.includes(item.key)
+          return <Fragment key={item.key}>
+            <GroupRow group={item} open={open} showStore={!connectionId} canAct={canAct} pending={actions.pending}
+              onToggle={() => setOpened(current => open ? current.filter(key => key !== item.key) : [...current, item.key])}
+              onAck={clear => actions.ack.mutate({ ids: item.problems.map(problem => problem.id), clear })} />
+            {open && item.problems.map(problem => row(problem, true))}
+          </Fragment>
+        })}
       </tbody></table></div>
       <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
     </>}</Body>
   </>
 }
 
+const StoreCell = ({ problem }: { problem: Problem }) => <td className="pb-cell-store">
+  <span className="pb-store"><RrLogo code={problem.platformCode} /><span className="pb-store-name">{problem.connectionName ?? (problem.platformCode ? platformDisplayName(problem.platformCode) : 'Panel')}</span></span>
+</td>
+
+/** The sizes of one product with the same error: one row, one Görüldü for all; opened, each size is its own row below. */
+function GroupRow({ group, open, showStore, canAct, pending, onToggle, onAck }: {
+  group: ProblemGroup; open: boolean; showStore: boolean; canAct: boolean; pending: boolean; onToggle: () => void; onAck: (clear: boolean) => void
+}) {
+  const [first] = group.problems
+  const state = problemState(first)
+  const oldest = group.problems.reduce((left, right) => (right.reopenedAt ?? right.firstSeenAt) < (left.reopenedAt ?? left.firstSeenAt) ? right : left)
+  const ids = group.problems.map(problem => problem.id)
+  const seen = Boolean(first.acknowledgedAt)
+  return <tr className={seen && first.status !== 'Resolved' ? 'md-seen' : undefined}>
+    {showStore && <StoreCell problem={first} />}
+    <td className="md-nowrap pb-cell-kind">{problemKindName(first.kind)}</td>
+    <td className="pb-cell-what">
+      <span className="md-err pb-what">
+        <b>{group.subject}</b>
+        <span>{group.headline}</span>
+        {first.nextStep && <span>{first.nextStep}</span>}
+        <small><span className="pb-kind">{problemKindName(first.kind)}: </span>{group.values ? `${group.values}; ` : ''}{problemSpan(oldest, Date.now())}</small>
+      </span>
+    </td>
+    <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(first) : undefined}>{state.label}</StatusBadge></td>
+    <td className="md-act"><div className="pb-acts">
+      {first.status !== 'Resolved' && <JobAckControl allowed={canAct} pending={pending} unseen={seen ? [] : ids} seen={seen ? ids : []} seenTitle={seenTitle(first)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
+      <span className="pb-acts-links">
+        <button type="button" className="rr-btn rr-link" aria-expanded={open} onClick={onToggle}>{group.noun === 'beden' ? 'Bedenleri' : 'Varyantları'} {open ? 'Gizle' : 'Göster'}</button>
+        {openProduct(first.productId)}
+      </span>
+    </div></td>
+  </tr>
+}
+
 function ProblemRow({
   problem,
+  member,
   showStore,
   canAct,
   pending,
@@ -208,6 +248,8 @@ function ProblemRow({
   onNoProblem
 }: {
   problem: Problem;
+  /** One size of an opened group: its row is set in under the group's. */
+  member: boolean;
   showStore: boolean;
   canAct: boolean;
   pending: boolean;
@@ -223,12 +265,8 @@ function ProblemRow({
   const offer = problem.kind === 'OFFER_UNSENDABLE'
   const job = problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL'
   const listing = problem.kind === 'LISTING_MISSING'
-  return <tr className={problem.acknowledgedAt && open ? 'md-seen' : undefined}>
-    {
-      showStore && <td className="pb-cell-store">
-        <span className="pb-store"><RrLogo code={problem.platformCode} /><span className="pb-store-name">{problem.connectionName ?? (problem.platformCode ? platformDisplayName(problem.platformCode) : 'Panel')}</span></span>
-      </td>
-    }
+  return <tr className={[problem.acknowledgedAt && open ? 'md-seen' : '', member ? 'pb-member' : ''].join(' ').trim() || undefined}>
+    {showStore && <StoreCell problem={problem} />}
     <td className="md-nowrap pb-cell-kind">{problemKindName(problem.kind)}</td>
     <td className="pb-cell-what">
       <span className="md-err pb-what">

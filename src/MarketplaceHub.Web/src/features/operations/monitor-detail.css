@@ -113,7 +113,10 @@
 .pb-tbl .pb-kind { display: none; }
 .pb-tbl :is(.pb-acts, .pb-acts-links) { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
 .pb-tbl.pb-tbl .md-act .rr-btn.rr-link { height: 36px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid var(--rr-line-strong); border-radius: 7px; }
-.pb-tbl.pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip) { width: 36px; height: 36px; margin: 0; }
+.pb-tbl.pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip) { width: auto; min-width: 36px; height: 36px; margin: 0; padding: 0 8px; }
+/* One size of an opened group: set in under its product's row. */
+.pb-tbl .pb-member > td { background: var(--rv-color-surface-raised); }
+.pb-tbl .pb-member .pb-what { padding-left: 16px; }
 @media (min-width: 761px) and (max-width: 1399px) {
   .pb-tbl.pb-tbl.md-tbl :is(th, td) { padding-inline: 8px; }
   .pb-th-kind, .pb-tbl .pb-cell-kind { display: none; }
