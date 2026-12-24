@@ -166,8 +166,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
 - **Başka Kargo Firması İle Gönder**: yalnız Trendyol, paket kargoya verilmeden önce; ödeme bekleyen, iptal ya da iade
   sürecindeki siparişte çıkmaz (`order-page-helpers.tsx` › `canChangeOrderCargo`).
 - **A4 Etiketi Yazdır / Sticker Etiketi Yazdır**: yalnız NEW, PROCESSING, READY_TO_SHIP ve paket varsa. Mikro ihracat
-  siparişinde fatura kesilmeden etiket yazdırılamaz. İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda
-  "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
+  siparişinde (ve ihracat durumu bilinmeyen siparişte) fatura kesilmeden etiket yazdırılamaz; siparişin kendi faturası varken
+  yerine yenisi açılmış kayda, hangi pakette olursa olsun, bakılmaz (`LabelInvoiceGate.cs` › `BlockReasonsAsync`).
+  İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
   yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
 - **Kargoya Verildi Olarak İşaretle** / **İşareti Kaldır** (yalnız Sahip ve Yönetici; diğer rollerde görünmez, sunucu 403
