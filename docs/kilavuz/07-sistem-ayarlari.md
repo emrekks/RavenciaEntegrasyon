@@ -270,7 +270,8 @@ _Son doğrulama: 9 Aralık 2026._
      simgesindeki sayı, zilde okunmamış ve kaldırılmamış bildirimlerdir (gelen bildirimdeki sayıyla aynı hesap); uygulama açılınca
      ve uygulamaya dönülünce yenilenir.
    - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
-     ona geçer (`native-push-device.ts` › `pushTurnedOn`).
+     ona geçer (`native-push-device.ts` › `pushTurnedOn`). Parola değişince yeniden kayıt sürerken durum yazılmaz
+     (`native-push.ts` › `settledPushTurnedOn`).
    - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
      bildirimleri kapatmaz.
    - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
