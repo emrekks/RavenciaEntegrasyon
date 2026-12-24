@@ -32,12 +32,12 @@ public sealed class InvoiceDocumentReadService(AppDbContext db, IPrivateFileStor
             : ServiceResult<(Stream, string, string)>.Ok((await files.OpenReadAsync(tenantId, row.RelativePath, cancellationToken), row.MimeType, row.OriginalNameSafe ?? $"invoice-{documentId:N}"));
     }
 
-    // The newest document of the invoice, whatever its type: provider documents are typed as PDF, whereas manually uploaded
-    // PDF files are intentionally stored as MANUAL_UPLOAD; both are valid invoice documents.
+    // The invoice's document behind "Mali Sağlayıcı Belgesini Aç": the newest one the provider gave (typed as PDF); a file uploaded by
+    // hand (MANUAL_UPLOAD) only when there is none. The upload stays in the invoice's own document list.
     public Task<Guid?> LatestDocumentIdAsync(Guid tenantId, Guid invoiceId, CancellationToken cancellationToken) =>
         db.InvoiceDocuments.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.InvoiceId == invoiceId)
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderBy(x => x.DocumentType == "MANUAL_UPLOAD").ThenByDescending(x => x.CreatedAt)
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 

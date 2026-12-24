@@ -32,7 +32,6 @@ vi.mock('../../../shared/api', async importOriginal => {
       costUpdates: 0,
       costClears: 0,
       desiUpdates: 0,
-      desiClears: 0,
       stockUpdates: 0,
       priceUpdates: 0,
       titleUpdates: 1,
@@ -66,7 +65,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       changes: [], productChanges: [{ productId: 'p1', version: 3, title: 'Yeni Gömlek', vatRate: null }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'STOCK,PRICES') return {
-      ...base, fields: ['STOCK', 'PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 1, priceUpdates: 1,
+      ...base, fields: ['STOCK', 'PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, stockUpdates: 1, priceUpdates: 1,
       rows: [
         {
           rowNumber: 2,
@@ -92,7 +91,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, stock: { expectedOnHand: 3, onHand: 8 }, prices: [{ offerId: 'o1', version: 5, salePrice: 450, listPrice: 500 }] }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'PRICES') return {
-      ...base, fields: ['PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 0, priceUpdates: 1, priceGuardTripped: true, priceGuardChanges: 1, priceGuardLargestShare: 0.5,
+      ...base, fields: ['PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, stockUpdates: 0, priceUpdates: 1, priceGuardTripped: true, priceGuardChanges: 1, priceGuardLargestShare: 0.5,
       rows: [
         {
           rowNumber: 2,
@@ -118,7 +117,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, prices: [{ offerId: 'o1', version: 5, salePrice: 600, listPrice: 600 }] }]
     }
     if (path === '/products/transfer/import') return {
-      ...base, fields: ['COST', 'DESI'], updates: 2, costUpdates: 1, costClears: 1, desiUpdates: 1, desiClears: 0, stockUpdates: 0, priceUpdates: 0,
+      ...base, fields: ['COST', 'DESI'], updates: 2, costUpdates: 1, costClears: 1, desiUpdates: 1, stockUpdates: 0, priceUpdates: 0,
       rows: [
         {
           rowNumber: 6,
@@ -181,15 +180,14 @@ vi.mock('../../../shared/api', async importOriginal => {
       costsUpdated: 0,
       costsCleared: 0,
       desiUpdated: 0,
-      desiCleared: 0,
       stocksUpdated: 0,
       pricesUpdated: 0,
       products: 1,
       titlesUpdated: 1
     }
     if (path === '/products/transfer/apply') return JSON.parse(init?.body as string).changes.length === 1
-      ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, desiCleared: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
-      : { variants: 2, costsUpdated: 1, costsCleared: 1, desiUpdated: 1, desiCleared: 0, stocksUpdated: 0, pricesUpdated: 0, products: 1 }
+      ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
+      : { variants: 2, costsUpdated: 1, costsCleared: 1, desiUpdated: 1, stocksUpdated: 0, pricesUpdated: 0, products: 1 }
     throw new Error(`Test API fixture does not handle ${method} ${path}`)
   }
   return { ...original, hubApi: vi.fn(respond) }

@@ -440,7 +440,6 @@ public static class DependencyInjection
         services.AddScoped<InvoiceDueScan>();
         services.AddScoped<ManualOrderInvoiceDelivery>();
         services.AddScoped<InvoiceDeliveryConfirmation>();
-        services.AddScoped<OneTimeInvoiceDeliveryAuthority>();
         services.AddScoped<InvoiceDeliverySend>();
         services.AddScoped<MarketplaceInvoiceDelivery>();
         services.AddScoped<InvoiceReconcileJob>();

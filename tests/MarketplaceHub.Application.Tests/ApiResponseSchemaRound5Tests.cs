@@ -31,7 +31,7 @@ public sealed partial class ApiResponseSchemaTests
         "GET /api/v1/mappings/categories", "GET /api/v1/mappings/brands", "GET /api/v1/mappings/attributes", "GET /api/v1/mappings/attribute-values",
         "GET /api/v1/mappings/categories/{localId}", "GET /api/v1/mappings/brands/{localId}", "GET /api/v1/mappings/attributes/{localId}", "GET /api/v1/mappings/attribute-values/{localId}",
         "GET /api/v1/connections/{connectionId}/commission-tariffs/{tariffId}/rows",
-        "PUT /api/v1/invoice-workspace/hidden", "PUT /api/v1/invoice-workspace/manual-status", "POST /api/v1/invoice-workspace/manual-documents",
+        "PUT /api/v1/invoice-workspace/manual-status", "POST /api/v1/invoice-workspace/manual-documents",
         "POST /api/v1/invoice-workspace/manual-documents/{id}/delivery-jobs", "POST /api/v1/invoices/{id}/documents/manual",
         "GET /api/v1/invoices/{invoiceId}/documents/latest/content", "PUT /api/v1/invoices/{id}/shopify-status",
         "GET /api/v1/dashboard/integration-matrix", "POST /api/v1/notifications", "POST /api/v1/questions/sync", "GET /api/v1/settings/ai/usage",
@@ -244,8 +244,6 @@ public sealed partial class ApiResponseSchemaTests
                 body: new { connectionId, snapshotId = Guid.NewGuid(), externalId = "x", status = "MAPPED" }, expect: null);
 
             // The invoice workspace's writes on the Shopify package.
-            await run.ProbeAsync("InvoicingEndpoints", "PUT", "/api/v1/invoice-workspace/hidden", body: new { packageIds = new[] { packageId }, hidden = true }, same: typeof(InvoiceWorkspaceHiddenView));
-            await run.ProbeAsync("InvoicingEndpoints", "PUT", "/api/v1/invoice-workspace/hidden", body: new { packageIds = new[] { packageId }, hidden = false }, same: typeof(InvoiceWorkspaceHiddenView));
             await run.ProbeAsync("InvoicingEndpoints", "PUT", "/api/v1/invoice-workspace/manual-status", body: new { packageIds = new[] { packageId }, status = "PENDING" }, same: typeof(InvoiceWorkspaceManualStatusView));
             await run.ProbeAsync("InvoicingEndpoints", "POST", "/api/v1/invoice-workspace/orders/{orderId}/reconcile-jobs", $"/api/v1/invoice-workspace/orders/{orderId}/reconcile-jobs", expect: null, same: typeof(JobAccepted));
             using (var manual = new MultipartFormDataContent

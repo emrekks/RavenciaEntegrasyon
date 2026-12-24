@@ -23,7 +23,8 @@ internal sealed class PttAvmProductUpdateComposer(AppDbContext db, IConfiguratio
         if (profile is null || !await db.ChannelListingVariants.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ProfileId == profile.Id, cancellationToken))
             return ServiceResult<ProductUpdateDraft>.Fail("PTTAVM_PUBLICATION_REQUIRED", ImportedListingProfiles.MissingPublicationMessage("PttAVM"), 409);
 
-        var publication = await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
+        var publication = await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken,
+            vatRequired: fields.Contains(ProductUpdateFields.VatRate, StringComparer.Ordinal));
         if (!publication.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(publication.Error!.Code, publication.Error.Message, publication.Error.Status, publication.Error.FieldErrors);
         var sent = PttAvmProductPayloadRules.Read(publication.Value!.PayloadJson, out var invalid);
         if (sent is null) return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_PAYLOAD_INVALID", invalid ?? "PttAVM ürün içeriği geçersiz.", 422);

@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -39,11 +39,6 @@ vi.mock('../../shared/api', () => ({
     if (path.startsWith('/invoice-workspace/return-moves')) {
       apiState.returnMoves.push({ path, orderIds: (JSON.parse(String(init?.body)) as { orderIds: string[] }).orderIds })
       return { changed: 1, skipped: 0 }
-    }
-    if (path === '/invoice-workspace/hidden') {
-      const body = JSON.parse(String(init?.body)) as { packageIds: string[]; hidden: boolean }
-      apiState.hiddenRequests.push(body)
-      return { updatedCount: body.packageIds.length }
     }
     if (path === '/invoice-workspace/review-marks' || path === '/invoice-workspace/review-marks/clear') {
       const body = JSON.parse(String(init?.body)) as { packageIds?: string[]; items?: Array<{ packageId: string; reviewKey: string | null }> }
@@ -109,7 +104,6 @@ beforeEach(async () => {
   apiState.pageRequests = []
   apiState.orderSyncRequests = []
   apiState.reconcileRequests = []
-  apiState.hiddenRequests = []
   apiState.returnMoves = []
   apiState.reviewRequests = []
   apiState.reviewCount = 2
@@ -708,7 +702,6 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     expect(items.some(item => item.textContent?.includes('Sipariş Durumunu Güncelle'))).toBe(false)
     expect(items.some(item => /Gizle/u.test(item.textContent ?? ''))).toBe(false)
-    expect(apiState.hiddenRequests).toEqual([])
   })
 
   // Owner, 1 Dec 2026 evening: a returned order without an invoice ("Kısmi İptal") can be moved to İadeler by hand.

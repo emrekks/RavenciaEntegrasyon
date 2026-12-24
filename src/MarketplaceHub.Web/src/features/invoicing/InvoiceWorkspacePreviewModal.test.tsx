@@ -72,6 +72,19 @@ describe('InvoiceWorkspacePreviewModal', () => {
     expect(document.body.textContent).not.toContain('order:')
   })
 
+  // L51-5: a record in review or with an unknown result is not called an issued invoice.
+  it('says an invoice was issued only when it was', async () => {
+    previewExtra.value = { existingInvoiceId: 'invoice-1', existingInvoiceStatus: 'MANUALREVIEW', totals: null, lines: [] }
+    await open()
+    expect(document.body.textContent).toContain('Bu siparişte bir fatura kaydı var; alıcısı')
+    expect(document.body.textContent).not.toContain('daha önce kesildi')
+    act(() => root.unmount())
+    root = createRoot(container)
+    previewExtra.value = { existingInvoiceId: 'invoice-1', existingInvoiceStatus: 'ACCEPTED', totals: null, lines: [] }
+    await open()
+    expect(document.body.textContent).toContain('Bu siparişin faturası daha önce kesildi; alıcısı')
+  })
+
   // B14A-09 (audit 6 Dec 2026): when the sent date is not a recorded "shipped" status, the preview says which time the
   // e-Archive will carry and why, right under the date.
   it('says which time stands in for the sent date of a package not handed to the carrier yet', async () => {

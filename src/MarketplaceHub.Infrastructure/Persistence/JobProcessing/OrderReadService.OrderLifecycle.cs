@@ -161,6 +161,8 @@ internal sealed partial class OrderReadService
                 if (result.Error?.Class == AdapterErrorClass.NotFound)
                 {
                     tally.Answered();
+                    // The marketplace answered: an earlier "could not be refreshed" issue of the order is over.
+                    await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
                     // ISLEYICI-5: the owner sees an open order the marketplace no longer finds; its state is left as it
                     // is (a missing answer says nothing about the order). Hepsiburada keeps its own checks for this.
                     if (!isHepsiburada)
@@ -185,7 +187,7 @@ internal sealed partial class OrderReadService
             }
             TrackReceived();
             tally.Answered();
-            recoveredOrders.Add(WithHepsiburadaListedCancelTimes(result.Value!, hepsiburadaListedCancellations));
+            recoveredOrders.Add(HepsiburadaListedCancellations.WithHepsiburadaListedCancelTimes(result.Value!, hepsiburadaListedCancellations));
             await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{externalOrderId}", cancellationToken);
             if (!isHepsiburada) await ResolveIssue(tenantId, OpenOrderMissingIssueKey(connectionId, externalOrderId), cancellationToken);
         }
@@ -334,7 +336,12 @@ internal sealed partial class OrderReadService
                         await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
                         continue;
                     }
-                    if (result.Error?.Class == AdapterErrorClass.NotFound) { tally.Answered(); continue; }
+                    if (result.Error?.Class == AdapterErrorClass.NotFound)
+                    {
+                        tally.Answered();
+                        await ResolveIssue(tenantId, $"order-lifecycle:{connectionId}:{order.ExternalOrderId}", cancellationToken);
+                        continue;
+                    }
                     if (result.Error?.Class == AdapterErrorClass.RateLimit) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error); }
                     TrackResultFailure(result.Error);
                     tally.Failed(result.Error);
@@ -381,6 +388,8 @@ internal sealed partial class OrderReadService
             select new { package.Id, package.ExternalPackageId, order.OrderNumber, package.StatusOccurredAt };
         var distinctCandidates = candidates.Distinct();
         var candidateCount = await distinctCandidates.CountAsync(cancellationToken);
+        await TrendyolPackageReadIssues.CloseLeftCargoChecksAsync(db, tenantId, connectionId, now,
+            distinctCandidates.Select(candidate => candidate.ExternalPackageId), cancellationToken);
         var selectedCandidates = new List<(Guid PackageId, string ExternalPackageId, string OrderNumber, DateTimeOffset PackageStatusOccurredAt)>();
         var nextOffset = 0;
         if (candidateCount > 0)
@@ -419,7 +428,12 @@ internal sealed partial class OrderReadService
                 cancellationToken);
             if (!result.IsSuccess)
             {
-                if (result.Error?.Class == AdapterErrorClass.NotFound || result.Error?.HttpStatus == 404) continue;
+                if (result.Error?.Class == AdapterErrorClass.NotFound || result.Error?.HttpStatus == 404)
+                {
+                    // Trendyol no longer shows it, or it left the dates that can be read: no later read can close its issue.
+                    await issues.ResolveAsync(tenantId, TrendyolPackageReadIssues.CargoCheckKey(connectionId, candidate.ExternalPackageId), now, cancellationToken);
+                    continue;
+                }
                 TrackResultFailure(result.Error);
                 await RecordIssue(
                     tenantId,
@@ -510,10 +524,23 @@ internal sealed partial class OrderReadService
             return;
         }
 
+        // One order Hepsiburada keeps answering with an error is passed over with its own issue, so the packages after it are
+        // still checked. The connection's own failure, or a batch of orders none of which could be read, stops the pass as
+        // before: the position stays and the next run asks for the same packages again.
+        var answered = false;
+        var failures = new List<(string ExternalOrderId, AdapterError Error)>();
         foreach (var orderGroup in packageBatch.GroupBy(package => package.ExternalOrderId, StringComparer.Ordinal))
-            await ReconcileHepsiburadaOrderPackages(tenantId, connectionId, correlationId, orderGroup, now, cancellationToken);
+        {
+            var (read, failure) = await ReconcileHepsiburadaOrderPackages(tenantId, connectionId, correlationId, orderGroup, now, cancellationToken);
+            answered |= read;
+            if (failure is not null) failures.Add((orderGroup.Key, failure));
+        }
+        if (!answered && failures.Count > 1) throw JobProcessingException.FromAdapter(failures[0].Error);
+        foreach (var (externalOrderId, error) in failures)
+            await RecordIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{externalOrderId}", error.Code,
+                $"Hepsiburada siparişinin paket durumu yenilenemedi; sıradaki siparişlere geçildi, bu sipariş sonraki denetimde yeniden sorulacak. {error.SafeMessage}", cancellationToken);
 
-        SyncCursorWrites.SetCursor(cursor, HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
+        SyncCursorWrites.SetCursor(cursor, OrderReconcileCursors.HepsiburadaPackageReconcileCursor(packageBatch[^1].Id));
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -548,7 +575,7 @@ internal sealed partial class OrderReadService
         // set, and an offset then skipped the packages that slid forward. The cursor keeps the last package id read; an
         // older numeric offset starts the pass again from the first package.
         var reconcilePackages = db.ShipmentPackages.AsNoTracking();
-        if (HepsiburadaPackageReconcileAfter(cursor.OpaqueCursor) is { } afterPackageId)
+        if (OrderReconcileCursors.HepsiburadaPackageReconcileAfter(cursor.OpaqueCursor) is { } afterPackageId)
             reconcilePackages = reconcilePackages.Where(package => package.Id.CompareTo(afterPackageId) > 0);
         var packageBatch = await (from package in reconcilePackages
                                   join order in db.Orders.AsNoTracking()
@@ -575,7 +602,10 @@ internal sealed partial class OrderReadService
     }
 
     // One order of the pass: its detail is read once, each of its packages is observed, and the observed ones are stored.
-    private async Task ReconcileHepsiburadaOrderPackages(Guid tenantId, Guid connectionId, string correlationId, IGrouping<string, HepsiburadaReconcilePackage> orderGroup, DateTimeOffset now, CancellationToken cancellationToken)
+    // Read: Hepsiburada answered for the order. Failure: the order's own error that left it, or a package of it, unread; the
+    // connection's failure (OpenOrderReadTally.IsConnectionLevel) ends the pass here.
+    private async Task<(bool Read, AdapterError? Failure)> ReconcileHepsiburadaOrderPackages(Guid tenantId, Guid connectionId, string correlationId,
+        IGrouping<string, HepsiburadaReconcilePackage> orderGroup, DateTimeOffset now, CancellationToken cancellationToken)
     {
         TrackRequest();
         var orderResult = await orders.GetAsync(
@@ -591,10 +621,11 @@ internal sealed partial class OrderReadService
                     "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_NOT_FOUND",
                     "Paket durumu yenilenirken Hepsiburada sipariş detayı bulunamadı; sonraki taramada yeniden denenecek.",
                     cancellationToken);
-                return;
+                return (true, null);
             }
             TrackResultFailure(orderResult.Error);
-            throw JobProcessingException.FromAdapter(orderResult.Error!);
+            if (OpenOrderReadTally.IsConnectionLevel(orderResult.Error!)) throw JobProcessingException.FromAdapter(orderResult.Error!);
+            return (false, orderResult.Error);
         }
 
         TrackReceived();
@@ -608,28 +639,34 @@ internal sealed partial class OrderReadService
                 "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
                 "Hepsiburada sipariş detayı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
                 cancellationToken);
-            return;
+            return (true, null);
         }
         await ResolveIssue(tenantId,
             $"hepsiburada-package-reconcile-order-mismatch:{connectionId}:{orderGroup.Key}",
             cancellationToken);
 
         var observations = new List<RemotePackage>();
+        AdapterError? failure = null;
+        var answered = false;
         foreach (var localPackage in orderGroup)
         {
             var observed = await ObserveHepsiburadaPackage(tenantId, connectionId, correlationId, remoteOrder, localPackage, expectedOrderNumber, now, cancellationToken);
+            if (observed.Failure is not null) { failure ??= observed.Failure; continue; }
+            answered = true;
             if (observed.Flow == HepsiburadaReconcileFlow.Stop) continue;
             observations.Add(observed.Observation);
         }
 
-        await ResolveIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}", cancellationToken);
+        if (failure is null) await ResolveIssue(tenantId, $"hepsiburada-package-reconcile:{connectionId}:{orderGroup.Key}", cancellationToken);
         if (observations.Count > 0)
             await UpsertOrder(tenantId, connectionId, remoteOrder with { Packages = observations }, cancellationToken);
+        return (answered, failure);
     }
 
     // One package's status as Hepsiburada answers it now: from the order detail, else from package tracking. Stop leaves the
-    // package as the panel holds it (not found, of another order, a status not named or not known).
-    private async Task<(HepsiburadaReconcileFlow Flow, RemotePackage Observation)> ObserveHepsiburadaPackage(Guid tenantId, Guid connectionId, string correlationId, RemoteOrder remoteOrder,
+    // package as the panel holds it (not found, of another order, a status not named or not known, or a tracking read that
+    // failed for this package alone: Failure).
+    private async Task<(HepsiburadaReconcileFlow Flow, RemotePackage Observation, AdapterError? Failure)> ObserveHepsiburadaPackage(Guid tenantId, Guid connectionId, string correlationId, RemoteOrder remoteOrder,
         HepsiburadaReconcilePackage localPackage, string expectedOrderNumber, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var remotePackage = remoteOrder.Packages.FirstOrDefault(package =>
@@ -661,10 +698,11 @@ internal sealed partial class OrderReadService
                         "HEPSIBURADA_PACKAGE_RECONCILIATION_PACKAGE_NOT_FOUND",
                         "Hepsiburada paket takip detayı bulunamadı; mevcut panel kaydı korundu.",
                         cancellationToken);
-                    return (HepsiburadaReconcileFlow.Stop, null!);
+                    return (HepsiburadaReconcileFlow.Stop, null!, null);
                 }
                 TrackResultFailure(tracking.Error);
-                throw JobProcessingException.FromAdapter(tracking.Error!);
+                if (OpenOrderReadTally.IsConnectionLevel(tracking.Error!)) throw JobProcessingException.FromAdapter(tracking.Error!);
+                return (HepsiburadaReconcileFlow.Stop, null!, tracking.Error);
             }
             TrackReceived();
             if (!string.IsNullOrWhiteSpace(tracking.Value!.OrderNumber)
@@ -675,7 +713,7 @@ internal sealed partial class OrderReadService
                     "HEPSIBURADA_PACKAGE_RECONCILIATION_ORDER_MISMATCH",
                     "Hepsiburada paket takip yanıtı yerel sipariş numarasıyla eşleşmedi; durum güncellenmedi.",
                     cancellationToken);
-                return (HepsiburadaReconcileFlow.Stop, null!);
+                return (HepsiburadaReconcileFlow.Stop, null!, null);
             }
 
             rawStatus = tracking.Value.Status;
@@ -695,7 +733,7 @@ internal sealed partial class OrderReadService
                 "HEPSIBURADA_PACKAGE_RECONCILIATION_STATUS_UNSUPPORTED",
                 "Hepsiburada paket yanıtındaki durum tanınmadı; mevcut panel durumu korundu.",
                 cancellationToken);
-            return (HepsiburadaReconcileFlow.Stop, null!);
+            return (HepsiburadaReconcileFlow.Stop, null!, null);
         }
 
         await ResolveIssue(tenantId,
@@ -733,19 +771,6 @@ internal sealed partial class OrderReadService
             remotePackage?.Invoice,
             remotePackage?.CreatedBy,
             IsStatusObservation: true,
-            CargoBarcode: cargoBarcode));
+            CargoBarcode: cargoBarcode), null);
     }
-
-
-    private const string HepsiburadaPackageReconcileCursorPrefix = "after-package:";
-
-    internal static string HepsiburadaPackageReconcileCursor(Guid lastPackageId) =>
-        HepsiburadaPackageReconcileCursorPrefix + lastPackageId.ToString("D", CultureInfo.InvariantCulture);
-
-    // The last package id a pass read; null (start from the first package) for none or an older numeric offset.
-    internal static Guid? HepsiburadaPackageReconcileAfter(string? opaqueCursor) =>
-        opaqueCursor is { } saved && saved.StartsWith(HepsiburadaPackageReconcileCursorPrefix, StringComparison.Ordinal)
-            && Guid.TryParse(saved.AsSpan(HepsiburadaPackageReconcileCursorPrefix.Length), out var after)
-            ? after
-            : null;
 }

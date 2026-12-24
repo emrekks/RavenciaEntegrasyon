@@ -165,7 +165,8 @@ internal static class PanelPriceOffers
                 // The price the marketplace was known to hold before the pull (nothing confirmed, so the stored price read
                 // from it) is kept as the known one (LastSent* without a code): Pazarama, which refuses an equal price,
                 // compares with it, so the new price goes with the next stock send; the send log shows it as previous.
-                if (keepSendMarks && offer.LastSentSalePrice is null)
+                // A price kept without VAT whose rate is unknown is not known either: nothing is kept, never 0.
+                if (keepSendMarks && offer.LastSentSalePrice is null && !OfferModelVat.PriceUnknown(offer, offer.VatRate))
                     (offer.LastSentSalePrice, offer.LastSentListPrice) = (PriceInventoryComposer.OutboundSalePrice(offer), PriceInventoryComposer.OutboundListPrice(offer));
                 offer.SalePrice = panel.SalePrice;
                 offer.ListPrice = panel.ListPrice;

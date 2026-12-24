@@ -8,10 +8,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class PublicationOfferPlan
 {
     // The rows missing on the store, or why they cannot be made. The marketplace price follows the general price, as in the
-    // editor; without one the variant's own price on another marketplace, with its own "KDV dahil". The VAT rate comes from the product card (KDV Oranı, saved in the editor), else from the variant's
-    // offer on another marketplace, else from an offer of another variant of the card or of its model family (same brand and
-    // model code), else from the connection's DefaultVatRate. Unknown stays unknown: the card is refused, never guessed.
-    public static (List<ChannelOffer> Offers, ServiceError? Refusal) Missing(Guid tenantId, Guid connectionId, decimal? connectionDefaultVat, CatalogCard product,
+    // editor; without one the variant's own price on another marketplace, with its own "KDV dahil". The VAT rate is the product
+    // model's (KDV Oranı, saved in the editor), the rate every send carries (OfferModelVat). Unknown stays unknown: the card is
+    // refused, never guessed from another offer or a default. The currency, rounding and safety stock come from the variant's offer
+    // on another marketplace, else from an offer of another variant of the card or of its model family (same brand and model code).
+    public static (List<ChannelOffer> Offers, ServiceError? Refusal) Missing(Guid tenantId, Guid connectionId, CatalogCard product,
         IReadOnlyList<ProductVariant> cardVariants, IReadOnlyList<ChannelOffer> known, Func<ProductVariant, ChannelOffer?> familyOffer)
     {
         var planned = new List<ChannelOffer>();
@@ -29,11 +30,11 @@ internal static class PublicationOfferPlan
                 return (planned, new("CHANNEL_OFFER_REQUIRED", salePrice is not > 0
                     ? $"'{variant.Sku}' için genel satış fiyatı yok; ürünü editörde açıp fiyatını kaydedin."
                     : $"'{variant.Sku}' için liste fiyatı satış fiyatından düşük; ürünü editörde açıp fiyatını düzeltin.", 422));
-            var vatSource = cardOffer ?? familyOffer(variant);
-            if ((product.VatRate ?? vatSource?.VatRate ?? connectionDefaultVat) is not { } vatRate)
-                return (planned, new("VAT_RATE_REQUIRED", "Ürün kartında KDV oranı yok; ürünü açıp KDV Oranı seçip kaydedin.", 422));
+            var source = cardOffer ?? familyOffer(variant);
+            if (product.VatRate is not { } vatRate)
+                return (planned, new(OfferModelVat.RequiredCode, "Ürün kartında KDV oranı yok; ürünü açıp KDV Oranı seçip kaydedin.", 422));
             // "KDV dahil" belongs to the price it was typed with: a price taken from the variant's offer keeps the offer's.
-            var panelInclusion = (product.VatRate is not null ? product.VatInclusion : vatSource?.VatInclusion) ?? "INCLUDED";
+            var panelInclusion = product.VatInclusion ?? "INCLUDED";
             var saleInclusion = panelSale is null ? ownOffer!.VatInclusion : panelInclusion;
             var listInclusion = panelList is not null ? panelInclusion : ownOffer?.VatInclusion ?? saleInclusion;
             if (!string.Equals(saleInclusion, listInclusion, StringComparison.OrdinalIgnoreCase))
@@ -47,11 +48,11 @@ internal static class PublicationOfferPlan
                 VariantId = variant.Id,
                 ListPrice = listPrice.Value,
                 SalePrice = salePrice.Value,
-                Currency = vatSource?.Currency ?? "TRY",
+                Currency = source?.Currency ?? "TRY",
                 VatRate = vatRate,
                 VatInclusion = saleInclusion,
-                RoundingMode = vatSource?.RoundingMode ?? "HALF_EVEN",
-                SafetyStock = vatSource?.SafetyStock ?? 0,
+                RoundingMode = source?.RoundingMode ?? "HALF_EVEN",
+                SafetyStock = source?.SafetyStock ?? 0,
                 Status = "ACTIVE",
                 PriceVersion = 1,
                 Version = 1

@@ -101,4 +101,7 @@ public static class ProductRequiredFields
 
     // What a file or bulk write may not do to a card that is not a draft: leave a required field empty.
     public static string CannotEmpty(string field) => $"{Label(field)} zorunlu alandır; taslak olmayan üründe silinemez.";
+
+    // The desi is the model's and no save empties it (ModelMirror), a draft's neither.
+    public const string DesiNotRemovable = "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın.";
 }

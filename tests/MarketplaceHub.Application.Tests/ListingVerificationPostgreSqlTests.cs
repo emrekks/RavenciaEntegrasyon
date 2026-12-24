@@ -64,6 +64,31 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(state.LastCompletedAt, state.DayCompletedAt);
     }
 
+    // 28-4: the import's notice of codes not found closes in the scan after which no linked code is broken, not before.
+    [PostgreSqlFact]
+    public async Task A_verification_run_closes_the_not_found_notice_only_when_no_code_is_broken_any_more()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+            await new IssueRecorder(db).RecordAsync(seed.Tenant.Id, $"variant-link-not-found:{seed.Connection.Id}", "VARIANT_LINK_NOT_FOUND", "2 kod", fixture.Now, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        async Task<IssueStatus> Notice()
+        {
+            await using var db = fixture.CreateContext();
+            return (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "VARIANT_LINK_NOT_FOUND")).Status;
+        }
+
+        Assert.True((await Verify(seed, new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")] })).Succeeded);
+        Assert.Equal(IssueStatus.Open, await Notice());
+
+        Assert.True((await Verify(seed, new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001"), Remote("Ürün 2", "869100000002")] })).Succeeded);
+        Assert.Equal(IssueStatus.Resolved, await Notice());
+    }
+
     // Live 9 Nov 2026: SLR007VCD's seven Trendyol-linked colour cards had no listing profile (only products a product sync
     // read after 6 Nov had one), so "Platformlarda Güncelle" refused them with "yayın kaydı yok". The nightly scan reads
     // every listing, so a product it matched gets the imported profile a product sync gives: local rows only, UNKNOWN.

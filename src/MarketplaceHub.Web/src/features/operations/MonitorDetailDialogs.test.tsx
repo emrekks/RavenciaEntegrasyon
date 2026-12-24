@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../shared/api/query-keys'
-import { ApiHealthAttemptsDialog, PriceStockProblemDialog, reasonText } from './MonitorDetailDialogs'
+import { ApiHealthAttemptsDialog, PriceStockProblemDialog, reasonText, offerReasonText } from './MonitorDetailDialogs'
 import { settleWhileBusy } from '../../test/render'
 
 let busyClient: QueryClient | null = null
@@ -47,7 +47,7 @@ describe('PriceStockProblemDialog', () => {
           productTitle: 'Gömlek',
           variantLabel: 'Bej · L',
           reasonCode: 'CHANNEL_OFFER_INVALID',
-          reasonSummary: 'raw text',
+          reasonSummary: "'SKU-1' için TRY ve listPrice >= salePrice > 0 kuralı gerekir.",
           panelListPrice: 100,
           panelSalePrice: 90,
           offerListPrice: 80,
@@ -68,8 +68,16 @@ describe('PriceStockProblemDialog', () => {
     expect(hubPoll.mock.calls[0][0]).toContain('/price-stock-monitor/c1/invalid-offers?page=1&pageSize=50')
     const row = document.body.querySelector('.md-tbl tbody tr')!
     expect(row.textContent).toContain('Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük')
-    expect(row.querySelector('td[title="raw text"]')).not.toBeNull()
+    expect(row.querySelector('td[title*="listPrice"]')).not.toBeNull()
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/products/p1')
+  })
+
+  it('says in the row why this offer did not go, not the general price reason', () => {
+    const held = "'SKU-1' PttAVM'ye gönderilmedi: fiyat KDV hariç ve ürün modelinin KDV oranı girilmemiş. Ürünü açıp KDV Oranı seçip kaydedin. Stok da gönderilmedi; aynı ürünün diğer bedenleri de bekliyor."
+    expect(offerReasonText('CHANNEL_OFFER_INVALID', held)).toBe(held)
+    expect(offerReasonText('CHANNEL_OFFER_INVALID', "'SKU-1' için PttAVM teklifinde TRY para birimi ve 1'den büyük satış fiyatı gerekir.")).toBe('Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük')
+    expect(offerReasonText('CHANNEL_OFFER_INVALID', '')).toBe('Fiyat, KDV ya da teklif bilgisi eksik')
+    expect(offerReasonText('PAZARAMA_BARCODE_INVALID', 'x')).toBe('Pazarama barkodu geçersiz')
   })
 
   it('marks one row or the picked rows "Sorun Yok"', async () => {

@@ -88,7 +88,6 @@ public static partial class InvoicingEndpoints
             var page = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role), tenant.Role);
             return RevalidatedJson.Answer(http, page with { HasMore = page.PageNumber < page.TotalPages, NextCursor = page.PageNumber < page.TotalPages ? OffsetCursor.Encode(page.PageNumber * page.PageSize) : null }, json.Value.SerializerOptions);
         }).Produces<InvoiceWorkspacePageView>();
-        api.MapPut("/invoice-workspace/hidden", UpdateInvoiceWorkspaceHiddenAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceHiddenView>();
         api.MapPut("/invoice-workspace/manual-status", UpdateInvoiceWorkspaceManualStatusAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceManualStatusView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/reconcile-jobs", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
@@ -231,10 +230,6 @@ public static partial class InvoicingEndpoints
         api.MapGet("/invoices/{invoiceId:guid}/documents/latest/content", async (Guid invoiceId, HttpContext http, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            // Provider documents are typed as PDF, whereas manually uploaded
-            // PDF files are intentionally stored as MANUAL_UPLOAD. Both are
-            // valid invoice documents and the latest one must be downloadable
-            // from the order card.
             var documentId = await documents.LatestDocumentIdAsync(tenant.TenantId, invoiceId, http.RequestAborted);
             return documentId is { } id ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, id, http.RequestAborted), http) : Problem(http, new("INVOICE_PDF_NOT_READY", "Faturanın PDF belgesi henüz arşivlenmedi.", 404));
         }).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
@@ -280,7 +275,6 @@ public static partial class InvoicingEndpoints
     }
 
     internal sealed record InvoiceWorkspaceManualStatusCommand(IReadOnlyList<Guid> PackageIds, string Status);
-    private sealed record InvoiceWorkspaceHiddenCommand(IReadOnlyList<Guid> PackageIds, bool Hidden);
 
     private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, InvoiceDocumentReadService documents, Func<Guid, long,
         string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)

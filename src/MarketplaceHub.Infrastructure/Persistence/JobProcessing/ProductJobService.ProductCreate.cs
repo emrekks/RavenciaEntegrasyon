@@ -191,7 +191,8 @@ internal sealed partial class ProductJobService
             cancellationToken, payload.PayloadHash);
         var effect = existingEffect ?? effectGuard.New(tenantId, MarketplaceJobTypes.ProductCreate, job.EffectIdempotencyKey);
         var submitPayloadJson = shopifyPublishOnlyResend ? MarketplaceHub.Infrastructure.Adapters.Shopify.ShopifyHttpClient.MarkPublishOnly(payload.PayloadJson)
-            : await SaleStatusScope.KeptSaleStateAsync(db, tenantId, connectionId, payload.ProductId, platformCode, payload.PayloadJson, cancellationToken);
+            : await ShopifyPublicationHistory.WithUnfinishedPublicationAsync(db, tenantId, connectionId,
+                await SaleStatusScope.KeptSaleStateAsync(db, tenantId, connectionId, payload.ProductId, platformCode, payload.PayloadJson, cancellationToken), cancellationToken);
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();

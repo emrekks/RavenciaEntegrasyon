@@ -511,4 +511,19 @@ internal sealed partial class ReturnDecisionService
         .Where(x => x.TenantId == tenantId && x.ClaimId == claimId
             && (x.Status == "PENDING" || x.Status == "RETRY_SCHEDULED" || x.Status == "MANUAL_REVIEW"
                 || x.Status == "SUBMITTED" && db.ExternalEffectRecords.Any(effect => effect.TenantId == x.TenantId && effect.IdempotencyKey == x.IdempotencyKey && (sentDecisionHoldsClaim || effect.CompletedAt == null))));
+
+    // Scan row L47-2: the decision last sent for a line that still waits, when its outcome was closed as unresolved. It no
+    // longer holds the claim (Onayla/Reddet are open), so the return itself says it: the marketplace may have taken it. A
+    // decision that clearly failed was never taken and does not cover it; a later one for the same line does.
+    internal static async Task<ReturnUnresolvedDecisionView?> UnresolvedDecisionAsync(AppDbContext db, ReturnClaim claim, IReadOnlyCollection<Guid> waitingLineIds, CancellationToken cancellationToken)
+    {
+        if (claim.Status is not (ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Requested)) return null;
+        var sent = await db.ReturnDecisions.AsNoTracking()
+            .Where(x => x.TenantId == claim.TenantId && x.ClaimId == claim.Id && (x.Status != "FAILED" || x.ErrorCode == ReturnBulkActionPolicy.UnresolvedCode))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Select(x => new { x.Action, x.Status, x.ReturnLineIds, x.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var unresolved = waitingLineIds.Select(lineId => sent.Find(x => ReturnDecisionLinePolicy.Overlaps(x.ReturnLineIds, [lineId]))).FirstOrDefault(x => x?.Status == "FAILED");
+        return unresolved is null ? null : new(unresolved.Action, unresolved.CreatedAt);
+    }
 }

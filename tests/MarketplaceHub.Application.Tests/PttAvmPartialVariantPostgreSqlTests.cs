@@ -63,7 +63,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
                 offer.LastStockProjectionVersion = 1;
                 offer.LastSentCode = code;
                 offer.LastSentQuantity = 5m;
-                offer.LastSentSalePrice = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, new Dictionary<Guid, (decimal? Sale, decimal? List)>());
+                offer.LastSentSalePrice = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, new Dictionary<Guid, CardPanelPrice>());
                 offer.LastSentListPrice = offer.LastSentSalePrice;
                 db.ProductVariants.Add(variant);
                 db.InventoryItems.Add(inventory);

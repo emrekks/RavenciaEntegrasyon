@@ -19,7 +19,7 @@ public sealed class PublicationOfferPlanTests
         new() { Id = Guid.NewGuid(), TenantId = Tenant, ConnectionId = OtherStore, VariantId = variant.Id, SalePrice = sale, ListPrice = list, Currency = "TRY", VatRate = 20, VatInclusion = inclusion, RoundingMode = "HALF_EVEN", Status = "ACTIVE" };
 
     private static (List<ChannelOffer> Offers, ServiceError? Refusal) Plan(CatalogCard card, ProductVariant[] variants, params ChannelOffer[] known) =>
-        PublicationOfferPlan.Missing(Tenant, Store, null, card, variants, known, _ => null);
+        PublicationOfferPlan.Missing(Tenant, Store, card, variants, known, _ => null);
 
     // 94-2: the marketplace gets the price the other store's row stands for, not that figure read by the card's "KDV dahil".
     [Fact]
@@ -58,6 +58,21 @@ public sealed class PublicationOfferPlanTests
         Assert.Empty(offers);
         Assert.Equal("CHANNEL_OFFER_REQUIRED", refusal!.Code);
         Assert.Contains("KDV dahil", refusal.Message, StringComparison.Ordinal);
+    }
+
+    // The rate is the model's alone: the other store's row keeps 20, and neither replaces the model's nor stands in for a missing one.
+    [Theory]
+    [InlineData(10)]
+    [InlineData(null)]
+    public void TheVatRateIsTheModelsAlone(int? modelRate)
+    {
+        var card = Card(vat: modelRate);
+        var small = Variant(card, "S");
+
+        var (offers, refusal) = Plan(card, [small], Offer(small, 100, 150, "INCLUDED"));
+
+        Assert.Equal(modelRate is null ? OfferModelVat.RequiredCode : null, refusal?.Code);
+        Assert.Equal(modelRate is null ? [] : new decimal?[] { modelRate }, offers.Select(offer => (decimal?)offer.VatRate));
     }
 
     // VD3-1: a size with no price of its own asks for one; it never goes with another size's price.

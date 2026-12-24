@@ -29,7 +29,7 @@ internal sealed partial class ShipmentService
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LabelPrintedAt, now), cancellationToken);
         if (marked > 0)
         {
-            db.IntegrationOutboxEvents.Add(LabelPrintedOutboxEvent(tenantId, orderId, order.Version, now));
+            db.IntegrationOutboxEvents.Add(LabelPrintedEvents.LabelPrintedOutboxEvent(tenantId, orderId, order.Version, now));
             await db.SaveChangesAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
@@ -60,27 +60,13 @@ internal sealed partial class ShipmentService
             if (marked.Count > 0)
             {
                 foreach (var order in allowed.Where(x => marked.Contains(x.Id)))
-                    db.IntegrationOutboxEvents.Add(LabelPrintedOutboxEvent(tenantId, order.Id, order.Version, now));
+                    db.IntegrationOutboxEvents.Add(LabelPrintedEvents.LabelPrintedOutboxEvent(tenantId, order.Id, order.Version, now));
                 await db.SaveChangesAsync(cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
         }
         return ServiceResult<LabelsPrintedResult>.Ok(new(allowed.Count, [.. blocked.Select(x => new LabelPrintRefusal(x.Key, LabelInvoiceGatePolicy.Code, x.Value))]));
     }
-
-    internal static IntegrationOutboxEvent LabelPrintedOutboxEvent(Guid tenantId, Guid orderId, long version, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        TenantId = tenantId,
-        ResourceType = "orders",
-        OperationType = "updated",
-        AggregateType = "Order",
-        AggregateId = orderId,
-        AggregateVersion = version,
-        PayloadJson = JsonSerializer.Serialize(new { aggregateType = "Order", aggregateId = orderId, version, labelPrinted = true }),
-        CreatedAt = now,
-        NextAttemptAt = now
-    };
 
     public async Task<ServiceResult<Guid>> EnqueueShipmentActionAsync(Guid tenantId, Guid packageId, long expectedVersion, ShipmentActionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
@@ -204,6 +190,9 @@ internal sealed partial class ShipmentService
             // in the user lane instead.
             if (error.Class == AdapterErrorClass.RateLimit)
                 return await QueueInsteadAsync<ShipmentView>(EnqueueShipmentActionAsync(tenantId, package.Id, package.Version, new ShipmentActionCommand(action, "{}"), normalizedKey, correlationId, cancellationToken));
+            // n11 took some of the package's lines: the order read shows them at once.
+            if (error.Code == Adapters.N11.N11PackageActionMapper.PartlyRejectedCode)
+                await QueueProjectionReadAsync(tenantId, package.ConnectionId, orderNumber, correlationId, cancellationToken);
             return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 

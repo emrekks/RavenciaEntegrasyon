@@ -83,20 +83,21 @@ public sealed class ProductRequiredFieldsTests
     }
 
     [Fact]
-    public void TheExcelImport_RefusesToEmptyTheDesiOrModelCodeOfACardThatIsNotADraft()
+    public void TheExcelImport_RefusesToEmptyADesi_AndTheModelCodeOfACardThatIsNotADraft()
     {
         ProductTransferCandidate Candidate(string sku, bool draft) =>
-            new(Guid.CreateVersion7(), Guid.CreateVersion7(), 1, sku, null, "Bluz", null, null, 2m, ModelCode: "MOD-1", ProductDraft: draft);
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), 1, sku, null, "Bluz", null, null, 2m, ModelCode: $"MOD-{sku}", ProductDraft: draft);
         var onSale = Candidate("S-1", draft: false);
         var draft = Candidate("D-1", draft: true);
-        ProductTransferFileRow Clear(int number, string sku) => new(number, sku, null, ProductTransferValue.Empty, ProductTransferValue.Clear, ModelCode: ProductTransferValue.Clear);
+        ProductTransferFileRow Clear(int number, string sku, bool desi) =>
+            new(number, sku, null, ProductTransferValue.Empty, desi ? ProductTransferValue.Clear : ProductTransferValue.Empty, ModelCode: desi ? ProductTransferValue.Empty : ProductTransferValue.Clear);
+        ProductTransferImportPreview Plan(bool desi) =>
+            ProductTransferImportPlanner.Plan("f.xlsx", [Clear(2, "S-1", desi), Clear(3, "D-1", desi)], [onSale, draft], [ProductTransferFields.Desi, ProductTransferFields.ModelCode]);
 
-        var preview = ProductTransferImportPlanner.Plan("f.xlsx", [Clear(2, "S-1"), Clear(3, "D-1")], [onSale, draft], [ProductTransferFields.Desi, ProductTransferFields.ModelCode]);
-
-        var refused = preview.Rows.Single(row => row.RowNumber == 2);
-        Assert.Equal(("ERROR", "Desi zorunlu alandır; taslak olmayan üründe silinemez."), (refused.Outcome, refused.Message));
-        var change = Assert.Single(preview.Changes);
-        Assert.Equal((draft.VariantId, true, (decimal?)null, true, (string?)null), (change.VariantId, change.SetDesi, change.Desi, change.SetModelCode, change.ModelCode));
+        // The desi is the model's and stays: a draft's is refused like the others'.
+        Assert.All(Plan(desi: true).Rows, row => Assert.Equal(("ERROR", ProductRequiredFields.DesiNotRemovable), (row.Outcome, row.Message)));
+        var change = Assert.Single(Plan(desi: false).Changes);
+        Assert.Equal((draft.VariantId, false, true, (string?)null), (change.VariantId, change.SetDesi, change.SetModelCode, change.ModelCode));
 
         var modelOnly = ProductTransferImportPlanner.Plan("f.xlsx", [new ProductTransferFileRow(2, "S-1", null, ProductTransferValue.Empty, ProductTransferValue.Empty, ModelCode: ProductTransferValue.Clear)], [onSale], [ProductTransferFields.ModelCode]);
         Assert.Equal("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez.", Assert.Single(modelOnly.Rows).Message);

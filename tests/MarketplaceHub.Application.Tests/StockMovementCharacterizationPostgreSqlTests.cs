@@ -46,11 +46,10 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
         }
     }
 
-    // "Stoğa Ekle" on one return line by hand: the quantity goes in as given (no rounding in the code; PostgreSQL rounds
-    // half away from zero when it stores 4 places), the ledger row carries the request's key, the shortfall notice
-    // stays open, and the same key again changes nothing.
+    // "Stoğa Ekle" on one return line by hand: the units go in as given (whole pieces only, ApplyDispositionAsync), the ledger row
+    // carries the request's key, the shortfall notice stays open, and the same key again changes nothing.
     [PostgreSqlFact]
-    public async Task ManualDisposition_Pass_IsNotRoundedInCode_LeavesTheShortfallNoticeOpen_AndARepeatedKeyChangesNothing()
+    public async Task ManualDisposition_Pass_LeavesTheShortfallNoticeOpen_AndARepeatedKeyChangesNothing()
     {
         var seed = await SeedAsync("sm-pass");
         try
@@ -59,17 +58,17 @@ public sealed class StockMovementCharacterizationPostgreSqlTests(PostgreSqlTenan
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 await using var db = fixture.CreateContext();
-                var result = await Sales(db).ApplyDispositionAsync(seed.TenantId, Actor, seed.ClaimId, new(seed.ReturnLineId, "PASS", 1.00005m, " Kontrol edildi "), key, "corr-pass", CancellationToken.None);
+                var result = await Sales(db).ApplyDispositionAsync(seed.TenantId, Actor, seed.ClaimId, new(seed.ReturnLineId, "PASS", 1m, " Kontrol edildi "), key, "corr-pass", CancellationToken.None);
                 Assert.Null(result.Error);
             }
             await using var verify = fixture.CreateContext();
             var item = await verify.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == seed.ItemId);
-            Assert.Equal((6.0001m, 0m, 6.0001m, 2L, 2L), (item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.Version));
+            Assert.Equal((6m, 0m, 6m, 2L, 2L), (item.OnHand, item.Reserved, item.Available, item.ProjectionVersion, item.Version));
             var row = Assert.Single(await MovementsAsync(verify, seed));
-            Assert.Equal(("RETURN_PASS", 1.0001m, "RETURN_CLAIM", "SM-CLAIM", key, key, (Guid?)Actor, "corr-pass"),
+            Assert.Equal(("RETURN_PASS", 1m, "RETURN_CLAIM", "SM-CLAIM", key, key, (Guid?)Actor, "corr-pass"),
                 (row.MovementType, row.QuantityDelta, row.SourceType, row.SourceId, row.SourceEventId, row.IdempotencyKey, row.ActorUserId, row.CorrelationId));
             var disposition = Assert.Single(await verify.ReturnStockDispositions.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync());
-            Assert.Equal((ReturnStockDispositionKind.Pass, 1.0001m, key, "Kontrol edildi", seed.ItemId), (disposition.Disposition, disposition.Quantity, disposition.IdempotencyKey, disposition.Reason, disposition.InventoryItemId));
+            Assert.Equal((ReturnStockDispositionKind.Pass, 1m, key, "Kontrol edildi", seed.ItemId), (disposition.Disposition, disposition.Quantity, disposition.IdempotencyKey, disposition.Reason, disposition.InventoryItemId));
             Assert.Equal(IssueStatus.Open, (await ShortfallIssueAsync(verify, seed)).Status);
         }
         finally

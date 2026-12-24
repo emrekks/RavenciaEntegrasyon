@@ -177,10 +177,11 @@ public static class TrendyolLookupPolicy
     }
 
     // A known order V2 cannot serve is read from the stream six days either side of its last
-    // recorded change; an order whose last change is older than the stream keeps is not read.
+    // recorded change; an order whose last change is older than the stream keeps is not read. An order known only from its
+    // return claim carries no change time (TrendyolJsonMapper.OrderFromReturnClaim stores the epoch): its order date stands in.
     public static (DateTimeOffset Start, DateTimeOffset End)? StreamWindow(OrderLookupHint? hint, DateTimeOffset now)
     {
-        if ((hint?.LastModifiedAt ?? hint?.OrderedAt) is not { } anchor) return null;
+        if ((hint?.LastModifiedAt is { } changed && changed > DateTimeOffset.UnixEpoch ? changed : hint?.OrderedAt) is not { } anchor) return null;
         var oldest = now.AddMonths(-TrendyolOrderHistoryPolicy.StreamInitialLookbackMonths);
         if (anchor < oldest || anchor > now) return anchor > now ? (now - StreamMargin, now) : null;
         var start = anchor - StreamMargin;

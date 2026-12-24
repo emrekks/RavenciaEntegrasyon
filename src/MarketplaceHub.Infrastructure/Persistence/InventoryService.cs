@@ -97,7 +97,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             // values sent again (a retried create) are no conflict; at most the "Özel Fiyat" choice is stored.
             var change = ChannelOfferChangePolicy.Classify(existing,
                 decimal.Round(command.ListPrice, 4, MidpointRounding.ToEven), decimal.Round(command.SalePrice, 4, MidpointRounding.ToEven),
-                command.Currency.Trim().ToUpperInvariant(), decimal.Round(command.VatRate, 4, MidpointRounding.ToEven),
+                command.Currency.Trim().ToUpperInvariant(), ChannelOfferEdits.Rate(command.VatRate),
                 command.VatInclusion.Trim().ToUpperInvariant(), command.RoundingMode.Trim().ToUpperInvariant(),
                 decimal.Round(command.SafetyStock, 4, MidpointRounding.ToEven), command.Status.Trim());
             if (change.Any)
@@ -132,7 +132,7 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
             ListPrice = decimal.Round(command.ListPrice, 4, MidpointRounding.ToEven),
             SalePrice = decimal.Round(command.SalePrice, 4, MidpointRounding.ToEven),
             Currency = currency,
-            VatRate = decimal.Round(command.VatRate, 4, MidpointRounding.ToEven),
+            VatRate = ChannelOfferEdits.Rate(command.VatRate),
             VatInclusion = command.VatInclusion.Trim().ToUpperInvariant(),
             RoundingMode = command.RoundingMode.Trim().ToUpperInvariant(),
             SafetyStock = decimal.Round(command.SafetyStock, 4, MidpointRounding.ToEven),

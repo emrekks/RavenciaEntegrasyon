@@ -814,7 +814,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
         [
             "sales.orders", "sales.order_lines", "sales.shipment_packages", "sales.package_line_allocations", "sales.return_claims",
             "sales.return_lines", "billing.invoices", "billing.marketplace_delivery_states", "billing.marketplace_deliveries",
-            "iam.tenant_settings", "integration.platform_connections"
+            "billing.invoice_return_moves", "iam.tenant_settings", "integration.platform_connections"
         ];
         var stamps = await db.Database.SqlQuery<string>($"""
             SELECT concat_ws('|',
@@ -823,6 +823,7 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') FROM sales.return_claims WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM billing.invoices WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM billing.marketplace_delivery_states WHERE "TenantId" = {tenantId}),
+                (SELECT count(*) || ':' || coalesce(max("MovedAt")::text, '') FROM billing.invoice_return_moves WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(max("UpdatedAt")::text, '') || ':' || coalesce(sum("Version"), 0) FROM iam.tenant_settings WHERE "TenantId" = {tenantId}),
                 (SELECT count(*) || ':' || coalesce(sum("Version"), 0) FROM integration.platform_connections WHERE "TenantId" = {tenantId}),
                 (SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text FROM pg_stat_user_tables WHERE (schemaname || '.' || relname) = ANY({tables}))) AS "Value"
@@ -898,7 +899,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     {
         if (orderIds.Length == 0) return [];
         var rows = await db.ReturnClaims.AsNoTracking()
-            .Where(claim => claim.TenantId == tenantId && orderIds.Contains(claim.OrderId))
+            // ApprovedAt also dates an exchange made (a rejected claim); this sort takes only approved and completed claims.
+            .Where(claim => claim.TenantId == tenantId && orderIds.Contains(claim.OrderId) && (claim.Status == ReturnClaimStatus.Approved || claim.Status == ReturnClaimStatus.Completed))
             .Select(claim => new
             {
                 claim.OrderId,
