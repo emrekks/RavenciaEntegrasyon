@@ -7,6 +7,9 @@ import { listenForPreloadErrors } from '../shared/lazy-page'
 import { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
 import { categoryOrder, type ReleaseHistoryNote } from './ReleaseNotesWindow'
 
+// A deploy replaced this page's build: a failed download may reload the page.
+vi.mock('../shared/new-build', async original => ({ ...await original<typeof import('../shared/new-build')>(), ownBuildEntry: '/assets/index-OLD.js', readServerEntry: () => Promise.resolve('/assets/index-NEW.js') }))
+
 // node:fs without @types/node, as bottom-nav.test.tsx does.
 const nodeFs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
 const read = (path: string) => nodeFs.readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -257,7 +260,9 @@ describe('the Sürüm Notları button', () => {
       await press(trigger())
       expect(document.body.textContent).toContain('Sürüm Notları Açılamadı')
       expect(reloads()).toBe(false)
-      await failedDownload()
+      // Another chunk's failure reaches whoever asked for it, so it can be tried again, and the new build is loaded.
+      await expect(failedDownload()).rejects.toThrow('Importing a module script failed.')
+      await settle()
       expect(reloads()).toBe(true)
     } finally { stop(); sessionStorage.clear() }
   })

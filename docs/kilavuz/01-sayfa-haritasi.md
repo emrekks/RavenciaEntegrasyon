@@ -54,9 +54,15 @@ _Son doğrulama: 20 Aralık 2026._
   üst çubuk gizlenir, yukarı kaydırınca gelir (64 px'ten sonra, tek yönde 12 px eşikle; `App.tsx` › `topbarHidden`).
 - **Sayfa değişince** sayfa en üstten açılır (sahip kararı, 12 Kas). Aynı sayfada filtre ya da sekme değişince kaydırma
   korunur (`page-scroll.ts` › `shouldResetScroll`). Açık açılır menüler sayfa değişince kapanır (`App.tsx` › `closeAllDismissables`).
+- **Ekran indirilemezse**: bir ekranın ya da pencerenin kodu inmezse panel 0,5 ve 1,5 saniye sonra yeniden dener. Sunucu artık başka
+  bir sürüm çalıştırıyorsa sayfa bir kez kendiliğinden yenilenir (30 saniyede en çok bir kez); yalnız internet kesildiyse sayfa
+  yenilenmez, o yerde **Tekrar Dene** kutusu çıkar (`lazy-page.ts` › `reloadIfBuildReplaced`). Bildirimler ve Çalışanlar penceresi inmezse
+  hata yalnız o pencerede görünür, panel çalışmayı sürdürür. Sürüm Notları penceresi inmezse sayfa hiç yenilenmez, bildirim "Sürüm Notları
+  Açılamadı" der (`lazy-page.ts` › `loadWithoutReload`).
 - **Hızlı Arama** (Ctrl+K / ⌘K ya da büyüteç): yalnız **sayfaya gitme** listesidir. Listede Genel Bakış, Ürünler,
   Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon, Entegrasyonlar, Eşleştirmeler, İşlem Takibi, Sistem
-  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**.
+  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**. Bir pencere
+  açıkken Ctrl+K çalışmaz.
 - **Liste aramaları** (sayfalardaki arama kutuları; 9 Ara 2026): her yerde aynı kural işler, Türkçe büyük/küçük harf ve aksan ayrımı
   yoktur (I/ı, İ/i, Ç/ç…; şapkalı harfler düz harfe, noktalı birleşik i düz i'ye iner) ve arama terimi 120 karaktere kesilir; sipariş ve
   iadelerde müşteri adı, sipariş kaydındaki saklanmış müşteri adına bakar. Harfi olmayan bir terim (telefon ya da kimlik numarası
@@ -101,7 +107,11 @@ _Son doğrulama: 9 Aralık 2026._
 - Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar
   (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
   alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
-  girilirse sayfa baştan yüklenir.
+  girilirse sayfa baştan yüklenir. İkinci adımda telefon yoksa **Kurtarma Kodu Gir** ile kurtarma kodu da geçer.
+- **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
+  (`sign-out.ts` › `takeSignOutFailure`).
+- Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye
+  (`client.ts` › `requestDeadline`, `fileTimeoutMs`, `csrfTimeoutMs`); sonra hata yazılır ve düğme yeniden basılır.
 - Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`).
 - İki adımlı doğrulama, oturum listesi, giriş hız sınırları: 7.1.
 - Başka bir çalışma alanından gelen davet girişten sonra sorulur (7.5).

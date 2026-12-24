@@ -27,12 +27,16 @@ function hasUnsavedWork() {
   return question.defaultPrevented
 }
 
-// On a phone the page keeps room under its content for the card (html[data-rv-new-build]): its height, as drawn.
+// On a phone the page keeps room under its content for the card (html[data-rv-new-build]): its height, as last drawn. A window that hides it does not take the
+// room back, or a page scrolled to its end would jump.
 function useCardSpace(card: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!card) return
     const root = document.documentElement
-    const write = () => root.style.setProperty('--rv-new-build-space', `${Math.ceil(card.getBoundingClientRect().height)}px`)
+    const write = () => {
+      const height = Math.ceil(card.getBoundingClientRect().height)
+      if (height) root.style.setProperty('--rv-new-build-space', `${height}px`)
+    }
     write()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(write)
     observer?.observe(card)

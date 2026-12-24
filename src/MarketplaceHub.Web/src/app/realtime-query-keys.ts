@@ -34,7 +34,7 @@ export type RealtimeInvalidation = { queryKey: readonly string[]; minIntervalMs:
 export const realtimeDataThrottleMs = 5_000
 export const realtimeJobThrottleMs = 15_000
 
-// A job that failed, waits for a person or was stopped: the attention badge and the job list show it at once.
+// A job that failed, waits for a person or was stopped: the job list shows it at once.
 const attentionJobStatuses: ReadonlySet<string> = new Set(['DEAD', 'MANUAL_REVIEW', 'BLOCKED', 'CANCELLED', 'FAILED'])
 
 function isJobEvent(event: RealtimeEvent) {
@@ -106,9 +106,12 @@ export class RealtimeInvalidationThrottle {
 
 /**
  * İşlem Takibi's list with older pages loaded is not refetched page by page on a realtime refresh: its first page is
- * read on its own (['jobs', 'page-head', ...]) and put in front, which the same refresh covers.
+ * read on its own (['jobs', 'page-head', ...]) and put in front, which the same refresh covers. The bell's background notices
+ * (/jobs/attention: approvals that ran out of time, the Google Drive copy) follow no job event: they keep their own 5-minute
+ * poll, the focus read and the reads after a person's own action (L52-4).
  */
 export function skipsRealtimeRefetch(queryKey: readonly unknown[], data: unknown) {
+  if (queryKey[0] === 'jobs' && queryKey[1] === 'attention') return true
   if (queryKey[0] !== 'jobs' || queryKey[1] !== 'page') return false
   const pages = (data as { pages?: unknown[] } | undefined)?.pages
   return Array.isArray(pages) && pages.length > 1

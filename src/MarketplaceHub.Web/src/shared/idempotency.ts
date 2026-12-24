@@ -54,6 +54,11 @@ function readAnsweredVersionedKeys() {
   }
 }
 
+// What other tabs answered since: a tab that only knew its own list wrote theirs away and saw an old refusal once more.
+function takeOtherTabsAnswers() {
+  for (const [versionedKey, fresh] of readAnsweredVersionedKeys()) answeredVersionedKeys.set(versionedKey, fresh)
+}
+
 function writeAnsweredVersionedKeys() {
   try { localStorage.setItem(answeredVersionedKeyStorage, JSON.stringify([...answeredVersionedKeys])) } catch { /* storage unavailable: the in-memory map still covers this page */ }
 }
@@ -109,6 +114,7 @@ export function resendLeftOpen(error: unknown) {
 
 /** The key for the next attempt of a versioned request: the versioned key until the server answered it with an error. */
 export function idempotencyKeyForAttempt(versionedKey: string) {
+  takeOtherTabsAnswers()
   return answeredVersionedKeys.get(versionedKey) ?? versionedKey
 }
 
@@ -125,6 +131,7 @@ export async function sendWithVersionedIdempotencyKey<T>(versionedKey: string, s
     return await send(key)
   } catch (error) {
     if (answeredUnderKey(error)) {
+      takeOtherTabsAnswers()
       answeredVersionedKeys.delete(versionedKey)
       answeredVersionedKeys.set(versionedKey, newIdempotencyKey(versionedKey.split(':')[0] || undefined))
       while (answeredVersionedKeys.size > answeredVersionedKeyLimit) {

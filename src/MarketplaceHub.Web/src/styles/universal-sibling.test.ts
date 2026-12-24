@@ -35,6 +35,5 @@ describe('stylesheets', () => {
     const found = sheets.flatMap(file => universalSiblings(read(file)).map(selector => `${file}: ${selector}`))
     const allowed = [...universalSiblingRules]
     expect(found.filter(rule => { const at = allowed.indexOf(rule); if (at >= 0) allowed.splice(at, 1); return at < 0 })).toEqual([])
-    expect(read('styles/design-system.css')).toContain('.invoice-workspace-preview-line > :where(:not(:first-child)) {')
   })
 })

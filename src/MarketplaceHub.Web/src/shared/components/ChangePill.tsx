@@ -24,9 +24,11 @@ export function trendChange(trend: readonly [string, boolean]): PillChange {
   return { text: `${up ? '+' : '−'}${magnitude}`, direction: up ? 'up' : 'down' }
 }
 
-// noData: the previous period has no data source (it starts before the first synced order): a neutral "—", no comparison.
-export function ChangePill({ change, invert = false, title = 'Önceki döneme göre değişim', className, noData = false }: { change: PillChange | null | undefined; invert?: boolean; title?: string; className?: string; noData?: boolean }) {
-  if (noData) return <em className={`rv-change is-flat${className ? ` ${className}` : ''}`} title={noPreviousDataTitle} aria-label={noPreviousDataTitle}>—</em>
+// noData: the previous period has no data source (it starts before the first synced order), or, as a text, why the two cannot be
+// compared: a neutral "—", no comparison.
+export function ChangePill({ change, invert = false, title = 'Önceki döneme göre değişim', className, noData = false }: { change: PillChange | null | undefined; invert?: boolean; title?: string; className?: string; noData?: boolean | string }) {
+  const reason = typeof noData === 'string' ? noData : noPreviousDataTitle
+  if (noData) return <em className={`rv-change is-flat${className ? ` ${className}` : ''}`} title={reason} aria-label={reason}>—</em>
   // Nothing to compare reads a flat "%0".
   const shown: PillChange = change ?? { text: '%0', direction: 'flat' }
   const tone = shown.direction === 'flat' ? 'flat' : (shown.direction === 'up') !== invert ? 'good' : 'bad'

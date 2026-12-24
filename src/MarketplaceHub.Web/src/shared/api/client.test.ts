@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiRequestError, backgroundPollInit, hubApi, hubPoll, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, trackUserActivity } from './client'
+import { ApiRequestError, backgroundPollInit, clientTimeoutCode, clientTimeoutMessage, fileTimeoutMs, hubApi, hubFile, hubPoll, onUnauthorized, isPermanentRequestError, isSignedOutProblem, isUserRecentlyActive, noteUserActivity, setUnauthorizedHandler, trackUserActivity } from './client'
 
 const respond = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
@@ -226,5 +226,29 @@ describe('a request that lands while a new version starts', () => {
     }))
     await expect(hubApi('/products/p1', { method: 'PUT', body: '{}' })).rejects.toMatchObject({ status: 502 })
     expect(calls).toBe(1)
+  })
+})
+
+describe('a request that gets no answer', () => {
+  // Answers only when the request is given up.
+  const hang = (init?: RequestInit) => new Promise<Response>((_resolve, reject) => { init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error)) })
+
+  it('ends a write whose security token never comes (L37-05)', async () => {
+    onUnauthorized()
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('signal timed out', 'TimeoutError')))
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { urls.push(url); init?.signal?.throwIfAborted(); return Response.json({}) }))
+    await expect(hubApi('/products/p1', { method: 'PATCH', body: '{}' })).rejects.toMatchObject({ status: 0, code: clientTimeoutCode, message: clientTimeoutMessage })
+    expect(urls).toEqual(['/api/v1/auth/csrf'])
+    limit.mockRestore()
+  })
+
+  it('ends a file download after five minutes (L37-07)', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => hang(init)))
+    const failure = hubFile('/jobs/j1/export').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(fileTimeoutMs)
+    expect(await failure).toMatchObject({ status: 0, code: clientTimeoutCode })
+    vi.useRealTimers()
   })
 })

@@ -197,3 +197,14 @@ describe('addresses', () => {
     expect(httpsUrlProblem('')).toBe('Adres girin.')
   })
 })
+
+it('keeps what another tab answered meanwhile (L37-08)', async () => {
+  resetAnsweredIdempotencyKeys()
+  const store = 'rv-answered-idempotency-keys'
+  localStorage.setItem(store, JSON.stringify([['theirs:1:v1', 'theirs:fresh']]))
+  expect(idempotencyKeyForAttempt('theirs:1:v1')).toBe('theirs:fresh')
+  localStorage.setItem(store, JSON.stringify([['theirs:2:v1', 'theirs:fresh-2']]))
+  await sendWithVersionedIdempotencyKey('ours:1:v1', () => Promise.reject(new ApiRequestError('Olmaz', 422, 'REFUSED'))).catch(() => undefined)
+  expect(localStorage.getItem(store)).toContain('theirs:2:v1')
+  expect(localStorage.getItem(store)).toContain('ours:1:v1')
+})

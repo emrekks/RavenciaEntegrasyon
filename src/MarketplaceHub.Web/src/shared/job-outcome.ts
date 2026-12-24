@@ -269,6 +269,8 @@ export type FollowOptions = {
 const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 const defaultRead = (jobId: string) => hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${jobId}`)
 
+const variantDetailJobs = 20
+
 /** Many jobs in one read per 200: the list API answers with the jobs' summaries (no per-variant answers). */
 export async function readJobsByIds(jobIds: readonly string[]) {
   const found = new Map<string, FollowedJobDetail>()
@@ -304,6 +306,11 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
       outcomes = jobs.map(job => jobOutcome(job, details.get(job.jobId)))
     } else {
       outcomes = await Promise.all(jobs.map(job => read(job.jobId).then(detail => jobOutcome(job, detail), () => jobOutcome(job, null))))
+    }
+    // The list answer names no variants: once all have ended, a few jobs are each read for the ones left out (L37-01).
+    if (readMany && !options.readJobs && jobs.length <= variantDetailJobs && summarize(outcomes).settled) {
+      outcomes = await Promise.all(outcomes.map((outcome, index) => outcome.state !== 'succeeded' ? outcome
+        : read(jobs[index].jobId).then(detail => jobOutcome(jobs[index], detail), () => outcome)))
     }
     const feedback = summarize(outcomes)
     const elapsed = now() - started

@@ -576,16 +576,25 @@ _Son doğrulama: 9 Aralık 2026._
   Fatura Süresi Taraması da); Finans ve Hakediş; İadeler; Sistem (test, yetki kontrolü, sıfırlama — Ayarlar › Veri'nin `PANEL_FACTORY_RESET` işi de
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
-  Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+  Boş listenin **Temizle**'si durum çiplerini ve Görülenleri Gizle'yi de kaldırır. Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir. Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
+  yeni gelen işlerin ilk sayfadan aşağı ittiği satırlar listede kalır, arada bir sayfadan çok iş geldiyse eski sayfalar baştan okunur
+  (`job-list-query.ts` › `withFreshFirstPage`).
 - **Sorunlar satırının metni** (sahip kararı 22 Ara 2026): bir satır iki kısa cümledir: ne oldu (kaç varyant, ortak neden bir kez),
   altında ne yapılacağı ya da "Varyant varyant nedenler İşi Aç'ta." Varyantlar nedenlerine göre gruplanır, en çok iki neden ve
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
+- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası (Bulunamayan İlan ya da Gönderilemeyen
+  Teklif) "…, Siyah, 3 beden" diye bir satırda toplanır; **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
+  Kayıtlar beden başına kalır: sekme ve menü sayıları bedenleri sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+- **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
+- **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
+  işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:
-  bulunamayan her varyantın kendi "İlan Bulunamadı" kaydı vardır (`OperationalProblemService.cs` › `Others`).
+  bulunamayan her varyantın kendi "Bulunamayan İlan" kaydı vardır (`OperationalProblemService.cs` › `Others`).
 - **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
   durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
   ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
@@ -604,8 +613,10 @@ _Son doğrulama: 9 Aralık 2026._
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
   gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
+- **Pazaryeri Karşılaştırması**'nın Farklı Alanlar sütunu fiyat, adet, KDV ve desiyi sayı biçiminde, barkod, stok kodu ve adı yazıldığı gibi
+  gösterir (`marketplace-comparison.ts` › `cellText`). Durdur isteği hata alırsa düğme yeniden açılır ve yeni bir istek gönderir.
 - **Kuyruk ve Kota** (sahip kararı, 13 Kas 2026; salt okunur, 30 sn'de bir yenilenir): worker şeritlerinin doluluğu (çalışan iş / yuva,
-  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre, her mağazanın pazaryeri kotasının son saatteki kullanımı
+  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre (pencere her okumada şu andan geriye sayılır), her mağazanın pazaryeri kotasının son saatteki kullanımı
   (`QueueQuotaView.tsx` › `QueueQuotaView`; uçlar `/jobs/metrics`, `/jobs/metrics/lanes`, `/jobs/metrics/quota`, `/jobs/counts`:
   `JobEndpoints.cs` › `/metrics/quota`).
 - **Şerit modeli ve dağıtıcı** (Kuyruk Faz 2, 27 Kas 2026; `Worker:LaneModel`; geçiş, doğrulama sorguları ve geri dönüş
@@ -680,7 +691,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;
   zilden temizlenenler "Zilden Kaldırıldı" etiketiyle, hesap geneli uyarılar "Herkese" etiketiyle kalır. Yeniden eskiye, sayfada
   50 kayıt; kategori, önem, tarih, durum (Okunmuş/Okunmamış) ve arama süzgeçleri vardır; ilk sayfa 30 sn'de bir yenilenir.
-  Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
+  Arka plan uyarıları (süresi dolan ürün onayı, duran Google Drive yedeği) 5 dk'da bir ve panele dönünce okunur, iş duyuruları bu okumayı
+  tetiklemez (`realtime-query-keys.ts` › `skipsRealtimeRefetch`). Okundu işareti kaydedilemezse liste üstünde yazar, bildirim zilde de okunmamış kalır. Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı

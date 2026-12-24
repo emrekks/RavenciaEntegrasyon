@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { createPortal } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
@@ -22,7 +23,7 @@ import './marketplace-comparison.css'
 // "Stok ve Fiyatı Yeniden Gönder" window can be opened for its models. Ürünler › Pazaryeriyle Karşılaştır opens the
 // same start window for the chosen products' models (StartComparisonDialog with productIds).
 const pollMs = 5_000
-const ComparisonResult = lazy(() => import('./MarketplaceComparisonResult'))
+const ComparisonResult = lazyPage(() => import('./MarketplaceComparisonResult'))
 
 // headSlot: the page heading's action area (İşlem Takibi shows the primary action at the top right, like the other pages).
 // null (not mounted yet) shows no button.

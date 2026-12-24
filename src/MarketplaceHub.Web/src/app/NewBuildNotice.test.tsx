@@ -97,6 +97,23 @@ describe('the new version notice', () => {
     expect(asked).toBe(false)
   })
 
+  it('keeps the room it measured while a window hides it', async () => {
+    let height = 48
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { resized = callback } observe() {} disconnect() {} })
+    const size = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 254, height))
+    try {
+      await draw()
+      running = 'NEW22222'
+      await pass()
+      const room = () => document.documentElement.style.getPropertyValue('--rv-new-build-space')
+      expect(room()).toBe('48px')
+      height = 0
+      resized()
+      expect(room()).toBe('48px')
+    } finally { size.mockRestore() }
+  })
+
   it('is off without a built entry file (the development server)', async () => {
     await draw(false, null)
     running = 'NEW22222'

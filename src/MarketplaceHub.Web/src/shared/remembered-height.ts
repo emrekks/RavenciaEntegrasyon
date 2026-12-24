@@ -7,10 +7,14 @@ export function useRememberedHeight<T extends HTMLElement>(key: string, loading:
   const ref = useRef<T>(null)
   const storageKey = `rv-height:${key}:${typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches ? 'phone' : 'wide'}`
   const [stored] = useState(() => { try { return Number(localStorage.getItem(storageKey)) || 0 } catch { return 0 } })
+  const written = useRef(stored)
   useLayoutEffect(() => {
     const element = ref.current
     if (loading || !element) return
-    try { localStorage.setItem(storageKey, String(Math.round(element.getBoundingClientRect().height))) } catch { /* storage unavailable */ }
+    const height = Math.round(element.getBoundingClientRect().height)
+    if (height === written.current) return
+    written.current = height
+    try { localStorage.setItem(storageKey, String(height)) } catch { /* storage unavailable */ }
   })
   return { ref, style: loading && stored ? { minHeight: stored } : undefined }
 }
