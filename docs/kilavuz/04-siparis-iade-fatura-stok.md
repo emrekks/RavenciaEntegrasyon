@@ -284,7 +284,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 
 1. **Onay penceresi**: ürün başına **Stoğa Ekle** anahtarı ve adet seçimi; pencere "Stoğa Eklenecek: +N adet" yazar (üstte tüm ürünler için **Tümünü Stoğa Ekle**). Ekleme **bekletilir**: pazaryeri onayı
    kesinleşince uygulanır, talep reddedilir ya da iptal olursa düşer
-   (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
+   (`ReturnPendingStock.cs` › `ReturnPendingStock.SettleAsync`). Adet tam sayı olmalıdır; yarım adet pazaryerine bir şey gönderilmeden reddedilir. Ürün yerel stok kaydıyla eşleşmiyorsa "Yerel stok kaydıyla eşleşmiyor." uyarısı çıkar.
 2. **İade detayında stok kabulü** ("İade Paketi Ürünleri ve Stok Kabulü"): **Satılabilir — Stoğa Ekle** eldeki stoğu
    artırır (`RETURN_PASS`); **Karantina — Stoğa Ekleme**, **Hasarlı — Stoğa Ekleme**, **Teslim Alınmadı** yalnız kayıt
    tutar. Detaydaki "Stok otomatik artmaz…" uyarısı bu yol içindir.

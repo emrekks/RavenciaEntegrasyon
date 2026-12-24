@@ -230,6 +230,9 @@ internal sealed partial class ReturnDecisionService
                 var inventoryItem = variantId is null ? null : await db.InventoryItems.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", cancellationToken);
                 if (inventoryItem is null) return Stop(ServiceResult<ReturnDetailView>.Fail("INVENTORY_MAPPING_REQUIRED", "Seçilen ürünlerden biri yerel varyant ve stok kaydıyla eşleşmiyor; stoğa eklenemez.", 422));
                 if (stockPlan[approvedLine.Id] is { } wantedUnits && wantedUnits > approvedLine.Quantity) return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet iade satırı adedini aşamaz."));
+                // Whole pieces only, as the detail's own stock decision asks; a line's whole quantity is taken as it is.
+                if (stockPlan[approvedLine.Id] is { } pieces && pieces != decimal.Truncate(pieces) && pieces != approvedLine.Quantity)
+                    return Stop(Invalid<ReturnDetailView>("stockLines", "Stoğa eklenecek adet tam sayı olmalıdır."));
                 stockTargets.Add((approvedLine, inventoryItem));
             }
         }
