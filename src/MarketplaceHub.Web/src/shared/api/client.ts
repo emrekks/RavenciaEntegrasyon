@@ -87,6 +87,11 @@ async function csrf(refusedToken?: string) {
   return csrfRenewal
 }
 
+// A changed password gives this session a new token (AuthEndpoints.ChangePasswordAsync): a read that left with the old one hears 401
+// although the session lives. It waits for the change to be answered and is asked once more; the second answer stands (F2-1).
+let passwordChange: Promise<void> | undefined
+let passwordChanges = 0
+
 async function fetchWithCsrf(url: string, init?: RequestInit, refusedToken?: string): Promise<Response> {
   const method = init?.method?.toUpperCase() ?? 'GET'
   const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method)
@@ -98,7 +103,15 @@ async function fetchWithCsrf(url: string, init?: RequestInit, refusedToken?: str
   const token = mutating ? await csrf(refusedToken) : undefined
   if (token) headers.set('X-CSRF-TOKEN', token)
   if (init?.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  const response = await fetch(url, { ...init, headers, credentials: 'same-origin' })
+  const changesBefore = passwordChanges
+  const sent = fetch(url, { ...init, headers, credentials: 'same-origin' })
+  const answered = () => { passwordChanges++ }
+  if (url === '/api/v1/auth/change-password') passwordChange = sent.then(answered, answered)
+  const response = await sent
+  if (response.status === 401 && !mutating) {
+    await passwordChange
+    if (passwordChanges !== changesBefore) return fetch(url, { ...init, headers, credentials: 'same-origin' })
+  }
   if (response.status === 400 && refusedToken === undefined && mutating) {
     const problem = await response.clone().json().catch(() => ({})) as ApiProblem
     if (problem.code === 'REQUEST_VERIFICATION_FAILED' || problem.type?.endsWith('/request-verification')) {

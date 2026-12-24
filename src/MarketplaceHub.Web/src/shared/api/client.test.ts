@@ -228,3 +228,70 @@ describe('a request that lands while a new version starts', () => {
     expect(calls).toBe(1)
   })
 })
+
+// F2-1: a changed password gives the session a new token. A read that left with the old one while the change was being answered
+// hears 401 although the session lives.
+describe('a read that crosses a password change', () => {
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  const signedOut = () => json(401, { code: 'AUTHENTICATION_REQUIRED', title: 'Oturum bulunamadı.' })
+
+  /** Each request's answer is given by the test, in the order it chooses. */
+  function server() {
+    const waiting: { url: string; answer: (response: Response) => void }[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/auth/csrf')
+      ? Promise.resolve(json(200, { token: 't' }))
+      : new Promise<Response>(resolve => { waiting.push({ url, answer: resolve }) })))
+    const next = (part: string) => vi.waitFor(() => {
+      const at = waiting.findIndex(request => request.url.includes(part))
+      if (at < 0) throw new Error(`No request to ${part}`)
+      return waiting.splice(at, 1)[0]
+    })
+    return { next, waiting }
+  }
+  const changePassword = () => hubApi('/auth/change-password', { method: 'POST', body: '{}' })
+
+  it('is asked once more when the change is answered, and no Oturum Doldu window opens', async () => {
+    const { next, waiting } = server()
+    const handler = vi.fn()
+    const release = setUnauthorizedHandler(handler)
+    const change = changePassword()
+    const pending = await next('/auth/change-password')
+    const during = hubApi('/orders')
+    ;(await next('/orders')).answer(signedOut())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(waiting).toHaveLength(0)
+    const late = hubApi('/questions')
+    const lateRequest = await next('/questions')
+    pending.answer(json(200, { state: 'ACTIVE' }))
+    await change
+    ;(await next('/orders')).answer(json(200, { done: 1 }))
+    lateRequest.answer(signedOut())
+    ;(await next('/questions')).answer(json(200, { done: 2 }))
+    await expect(during).resolves.toEqual({ done: 1 })
+    await expect(late).resolves.toEqual({ done: 2 })
+    expect(handler).not.toHaveBeenCalled()
+    release()
+  })
+
+  it('still reports an ended session: the second 401 counts, and a read sent after the change is not repeated', async () => {
+    const { next, waiting } = server()
+    const handler = vi.fn()
+    const release = setUnauthorizedHandler(handler)
+    const change = changePassword()
+    const pending = await next('/auth/change-password')
+    const during = hubApi('/orders')
+    const duringRequest = await next('/orders')
+    pending.answer(json(200, { state: 'ACTIVE' }))
+    await change
+    duringRequest.answer(signedOut())
+    ;(await next('/orders')).answer(signedOut())
+    await expect(during).rejects.toMatchObject({ status: 401 })
+    expect(handler).toHaveBeenCalledTimes(1)
+    const after = hubApi('/orders')
+    ;(await next('/orders')).answer(signedOut())
+    await expect(after).rejects.toMatchObject({ status: 401 })
+    expect(waiting).toHaveLength(0)
+    expect(handler).toHaveBeenCalledTimes(2)
+    release()
+  })
+})
