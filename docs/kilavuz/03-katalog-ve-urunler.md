@@ -819,6 +819,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   **Değişiklikleri Kaydet (n)** ile hepsi ya da hiçbiri yazılır. Önizlemeden sonra kayıt değiştiyse "…dosyayı yeniden
   yükleyin." Önizleme ilk 200 satırı gösterir; Kaydet hepsini yazar.
 - Ad, barkod ya da model kodu değişirse ürünün pazaryeri bağları "yerel değişiklik" işaretlenir; pazaryerine bir şey gitmez.
+- KDV Oranı değişirse de pazaryerine kendiliğinden bir şey gitmez; sonuç penceresi yeni oranın Ürün Bilgilerini Güncelle ile gideceğini söyler.
 - **Panel Fiyatı** değişen bedenin panel fiyatını izleyen teklifleri (Özel Fiyat kapalı; seçimi kaydedilmemişse bedenin
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).

@@ -184,7 +184,8 @@ vi.mock('../../../shared/api', async importOriginal => {
       stocksUpdated: 0,
       pricesUpdated: 0,
       products: 1,
-      titlesUpdated: 1
+      titlesUpdated: 1,
+      vatUpdated: 1
     }
     if (path === '/products/transfer/apply') return JSON.parse(init?.body as string).changes.length === 1
       ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
@@ -310,6 +311,8 @@ describe('ProductTransferDialog', () => {
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string)).toEqual({ changes: [], productChanges: [{ productId: 'p1', version: 3, title: 'Yeni Gömlek', vatRate: null }] })
     expect(document.body.textContent).toContain('1 ürün adı güncellendi')
+    // A VAT rate saved here reaches no listing by itself; the result says so.
+    expect(document.body.textContent).toContain('İlanlara yeni oran, Ürün Bilgilerini Güncelle ile KDV Oranı’nı gönderdiğinizde gider.')
   })
 
   it('refuses a file that is neither .xlsx nor .csv without uploading it', async () => {

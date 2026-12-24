@@ -415,7 +415,9 @@ function appliedText(done: ProductTransferApplyResult) {
     done.pricesUpdated ? `${count(done.pricesUpdated)} mağaza fiyatı güncellendi` : ''
   ].filter(Boolean)
   const model = done.modelColours ? ` Model İçindeki ${count(done.modelColours)} Renge Uygulandı.` : ''
-  return `${count(done.variants)} varyant kaydedildi (${count(done.products)} ürün): ${parts.join(', ')}.${model}`
+  // A VAT rate saved in the panel sends nothing: the listings keep the old one until the owner sends it.
+  const vat = done.vatUpdated ? ' İlanlara yeni oran, Ürün Bilgilerini Güncelle ile KDV Oranı’nı gönderdiğinizde gider.' : ''
+  return `${count(done.variants)} varyant kaydedildi (${count(done.products)} ürün): ${parts.join(', ')}.${model}${vat}`
 }
 
 function FieldCell<T>({ change, oldValue, newValue, format }: { change: ProductTransferFieldChange | undefined; oldValue: T | null | undefined; newValue: T | null | undefined; format: (value: T | null) => string }) {
