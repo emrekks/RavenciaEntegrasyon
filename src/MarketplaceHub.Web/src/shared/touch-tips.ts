@@ -261,6 +261,11 @@ export function keepTouchTip() {
   if (open && !open.bubble && open.tip.dataset.touchTipLifted !== undefined && !open.tip.matches(':popover-open')) fitTip(open.host, open.tip)
 }
 
+/** The host's open tip placed again after its own content changed height. */
+export function placeTouchTip(host: Element) {
+  if (open && !open.bubble && open.host === host) fitTip(open.host, open.tip)
+}
+
 function openTouchTip(found: NonNullable<ReturnType<typeof familyOf>>) {
   if (!closeTouchTip()) return
   found.host.setAttribute(OPEN_ATTR, '')

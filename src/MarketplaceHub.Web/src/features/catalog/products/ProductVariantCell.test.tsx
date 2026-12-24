@@ -386,6 +386,18 @@ describe('saving from the variant stock window', () => {
     expect(tip().querySelector('[role="alert"]')).not.toBeNull()
   })
 
+  it('on a touch screen the question in the head places the window again', async () => {
+    touch = true
+    await tap(cell())
+    await longPress(number('Bordo L'))
+    await type(input()!, '5')
+    await act(async () => input()!.blur())
+    const measured = vi.spyOn(tip(), 'getBoundingClientRect')
+    await tap(button('Kaydet'))
+    expect(tip().querySelector('.rr-vt-ask')).not.toBeNull()
+    expect(measured).toHaveBeenCalled()
+  })
+
   it('a number that adds up two variants is not edited, and says why', async () => {
     await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12, 'bordo-l-2': 4 })
     await press(cell())

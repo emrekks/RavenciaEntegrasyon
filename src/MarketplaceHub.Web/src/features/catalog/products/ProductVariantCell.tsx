@@ -11,7 +11,7 @@ import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import type { NotificationContext } from '../../../shared/notifications'
 import { autoSendNote } from '../../../shared/draft-edits'
 import { parseTrCount, trCountTooLarge } from '../../../shared/tr-number'
-import { GUARD_ATTR, HELD_ATTR, TIP_CLOSE_EVENT, TIP_GUARD_EVENT, closeTouchTip } from '../../../shared/touch-tips'
+import { GUARD_ATTR, HELD_ATTR, TIP_CLOSE_EVENT, TIP_GUARD_EVENT, closeTouchTip, placeTouchTip } from '../../../shared/touch-tips'
 import { compareOptionValues, type Variant } from '../shared'
 import { parseStockInput } from '../variant-stock-set'
 import { quickStockCellValue, type SavedStock } from './quick-edit-products'
@@ -171,7 +171,11 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
   const asked = stock.count > 0 && !saving ? ask : null
   // The head grew or shrank: the table takes its height and place again, so its rows are not squeezed.
   const headText = asked ?? note?.text
-  useLayoutEffect(() => { if (openVariantTipAnchor() === anchor.current) placeVariantTip() }, [headText])
+  useLayoutEffect(() => {
+    if (openVariantTipAnchor() === anchor.current) placeVariantTip()
+    // A touch screen's table is placed by the touch tips.
+    else if (anchor.current) placeTouchTip(anchor.current)
+  }, [headText])
 
   return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'}>
     {/* No focus from a mouse or a finger (preventDefault), so no ring is left around the pill; the keyboard keeps its ring. */}
