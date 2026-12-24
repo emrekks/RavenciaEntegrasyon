@@ -8,6 +8,7 @@
 
   .rn-release { display: grid; flex: 1; gap: 2px; min-width: 0; }
   .rn-release-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rr-opt[aria-current] > .rn-release > .rn-release-day { color: var(--rv-color-primary-text); }
   .rn-release-facts { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
   .rn-release-facts em { color: var(--rv-color-primary-text); font-style: normal; font-weight: 600; }
   .rn-mark-all { flex: none; margin: 12px 12px 0; }
