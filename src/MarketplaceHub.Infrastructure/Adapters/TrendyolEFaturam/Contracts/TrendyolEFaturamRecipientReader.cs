@@ -13,7 +13,7 @@ public static class TrendyolEFaturamRecipientReader
     public const string TaxIdRequiredCode = "EFATURAM_RECIPIENT_TAX_ID_REQUIRED";
 
     // The address names a country the panel cannot write as the code the request needs (Shopify gives its English name only).
-    public const string CountryUnknownCode = "EFATURAM_RECIPIENT_COUNTRY_UNKNOWN";
+    public const string CountryUnknownCode = InvoiceIssuePolicy.RecipientCountryUnknownCode;
     private static readonly HashSet<string> TurkeyNames = new(["TR", "TUR", "TURKEY", "TURKIYE", "TÜRKIYE", "TÜRKİYE"], StringComparer.Ordinal);
 
     // The recipient's country: the address's code; else Türkiye when it names it, or names no country at all (the Turkish marketplaces
@@ -21,6 +21,18 @@ public static class TrendyolEFaturamRecipientReader
     private static string? CountryCode(JsonElement address) =>
         Text(address, "countryCode") is { Length: > 0 } code ? code
             : Text(address, "country") is not { Length: > 0 } name || TurkeyNames.Contains(name.ToUpperInvariant()) ? "TR" : null;
+
+    // The same rule on a stored address, for the preview and the draft; one that cannot be read is told by its own check.
+    public static bool NamesAnUnknownCountry(string? invoiceAddressSnapshotJson)
+    {
+        try
+        {
+            using var snapshot = JsonDocument.Parse(string.IsNullOrWhiteSpace(invoiceAddressSnapshotJson) ? "{}" : invoiceAddressSnapshotJson);
+            using var normalized = NormalizeAddressSnapshot(snapshot.RootElement);
+            return CountryCode(UnwrapAddress(normalized.RootElement)) is null;
+        }
+        catch (JsonException) { return false; }
+    }
 
     // The last line of defence (16 Nov 2026): a buyer of unknown kind, or a company's VKN on the order while the recipient
     // would be the consumer placeholder, never reaches the provider; nor an invoice without a 10- or 11-digit number.

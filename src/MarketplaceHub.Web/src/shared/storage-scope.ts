@@ -59,7 +59,7 @@ export const personalStorageKeyPrefixes = [
 export const deviceStorageKeyPrefixes = [
   'ravencia.sidebarPinned', 'ravencia.rememberedEmail', 'ravencia.rememberMe', 'ravencia.visualTheme',
   'ravencia.shippingLabelSettings', 'ravencia.shippingLabelTemplates', 'ravencia.printedShippingLabels',
-  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-height:', 'rv-full-stock:',
+  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-brand-library-open', 'rv-option-library-open', 'rv-attribute-library-open', 'rv-height:', 'rv-full-stock:',
   // The last sort picked on each list page, per person (tenant and user in the key): it outlasts sign-out on purpose.
   'rv-sort:', 'rv-page-size:',
   // The releases a person has opened in Sürüm Notları (shared/release-notes-seen.ts), tenant and user in the key: signing in again brings no dots back.

@@ -94,6 +94,37 @@ public sealed class PublicationEffectSettlementPostgreSqlTests(PostgreSqlTenantI
         }
     }
 
+    // 21-7: a check that ended because the marketplace has the product nowhere is no success of the publication: it closes nothing.
+    // Nor does a send whose product that check later found missing (its key carries the mark), or a late re-read that changed nothing.
+    [PostgreSqlTheory]
+    [InlineData(PublicationJobSupersession.NotFoundCode, "")]
+    [InlineData(null, ":not-found:1")]
+    [InlineData("HEPSIBURADA_UPDATE_LATE_READ_UNCHANGED", "")]
+    public async Task A_check_that_ended_without_a_yes_closes_no_earlier_failure(string? note, string keyMark)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"no-answer-{Guid.NewGuid():N}", DisplayName = "no-answer", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        CreatedTenants.Add(tenant.Id);
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var profile = Guid.CreateVersion7();
+        var failedKey = $"product-create:{connection.Id:N}:failed";
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            seed.IntegrationJobs.AddRange(
+                Job(tenant, connection, profile, failedKey, JobStatus.ManualReview, "PRODUCT_BATCH_RESULT_EXPIRED", now.AddDays(-3)),
+                Job(tenant, connection, profile, $"product-create:{connection.Id:N}:check{keyMark}", JobStatus.Succeeded, note, now.AddDays(-1)));
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await PublicationJobSupersession.CloseAsync(db, now, CancellationToken.None, tenant.Id);
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(JobStatus.ManualReview, (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.EffectIdempotencyKey == failedKey)).Status);
+    }
+
     // Scan 2 Dec 2026, UK-3: 500 older failures no later success answers (cards nobody sent again) no longer hide a newer
     // failure a later success answers; the pass goes on past them, for the jobs and for the effect records alike.
     [PostgreSqlFact]

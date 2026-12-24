@@ -22,6 +22,8 @@ public static class NightlyReconcileOutcomes
     public const string PriceHeldFirst = "PRICE_HELD_FIRST";
     public const string PriceHeldGuard = "PRICE_HELD_GUARD";
     public const string NotProvenUnreadable = "NOT_PROVEN_UNREADABLE";
+    // The proof read finished and did not list the variant ("Pazaryerinde Yok"): the product has to be looked at there.
+    public const string NotProvenNotListed = "NOT_PROVEN_NOT_LISTED";
     public const string NotProvenEnded = "NOT_PROVEN_ENDED";
     public const string NotProvenReadFailed = "NOT_PROVEN_READ_FAILED";
     // §3.2: read as unknown where the send cannot change it (no panel stock record, Shopify's locations, a listing whose
@@ -57,7 +59,7 @@ public static class NightlyReconcileOutcomes
     public static readonly IReadOnlyList<string> ClosedCodes = [Closed, ClosedPanelMoved];
     public static readonly IReadOnlyList<string> ProblemCodes = [NotReflected, Rejected, UnknownResult, NotSentExcluded, TrendyolPriceRefused, SkippedBySend, MissingSend];
     public static readonly IReadOnlyList<string> HeldCodes = [PriceHeldFirst, PriceHeldGuard];
-    public static readonly IReadOnlyList<string> NotProvenCodes = [NotProvenUnreadable, NotProvenEnded, NotProvenReadFailed];
+    public static readonly IReadOnlyList<string> NotProvenCodes = [NotProvenUnreadable, NotProvenNotListed, NotProvenEnded, NotProvenReadFailed];
 
     public static string Kind(string code) =>
         ClosedCodes.Contains(code) ? "CLOSED"
@@ -83,6 +85,7 @@ public static class NightlyReconcileOutcomes
         PriceHeldFirst => "Fiyat onay bekliyor: ilk kez gidecek",
         PriceHeldGuard => "Fiyat onay bekliyor: fiyat koruması",
         NotProvenUnreadable => "Kanıtlanamadı: kanıt okumasında değer yok",
+        NotProvenNotListed => "Kanıtlanamadı: ürün pazaryeri listesinde yok",
         NotProvenEnded => "Kanıtlanamadı: çalışma bitirildi",
         NotProvenReadFailed => "Kanıtlanamadı: kanıt okuması başarısız",
         NotSendable => "Okunamadı, gönderilemez",
@@ -234,7 +237,9 @@ public sealed record NightlyVerifyFacts(
     bool FinalAttempt,
     bool Ended = false,
     bool ReadFailed = false,
-    string? ExcludedNote = null);
+    string? ExcludedNote = null,
+    // The proof read did not list the variant (its row is Missing).
+    bool NotListed = false);
 
 // Retry: the line waits for the next proof read (only before the final one).
 public sealed record NightlyVerifyResult(string Outcome, bool Retry, string? Note = null);
@@ -266,7 +271,7 @@ public static class NightlyVerifyPolicy
             if (facts.MissingSend) return new(NightlyReconcileOutcomes.MissingSend, false);
             if (facts.SkippedBySend) return new(NightlyReconcileOutcomes.SkippedBySend, false);
         }
-        if (!facts.VerifyRowFound) return new(NightlyReconcileOutcomes.NotProvenUnreadable, false);
+        if (!facts.VerifyRowFound) return new(facts.NotListed ? NightlyReconcileOutcomes.NotProvenNotListed : NightlyReconcileOutcomes.NotProvenUnreadable, false);
         var known = facts.Fields.Where(field => field.Panel is not null && field.Marketplace is not null).ToList();
         var open = known.Where(field => !Equal(field.Field, field.Marketplace!.Value, field.Panel!.Value)).ToList();
         var unknown = facts.Fields.Count - known.Count;
@@ -353,7 +358,8 @@ public static class NightlySummaryText
         parts.Add($"{Tr(sent)} gönderildi");
         if (nightly.Closed is { } closed) parts.Add($"{Tr(closed)} kapandı");
         if ((nightly.ProblemCount ?? nightly.OpenDiff) is { } open) parts.Add($"{Tr(open)} kapanmadı");
-        if (nightly.NotProven is > 0) parts.Add($"{Tr(nightly.NotProven.Value)} kanıtlanamadı");
+        var notListed = nightly.Outcomes.Where(outcome => outcome.Code == NightlyReconcileOutcomes.NotProvenNotListed).Sum(outcome => outcome.Count);
+        if (nightly.NotProven is > 0) parts.Add($"{Tr(nightly.NotProven.Value)} kanıtlanamadı{(notListed > 0 ? $" ({Tr(notListed)} tanesi pazaryeri listesinde yok)" : "")}");
         var unreadable = (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0);
         if (nightly.UnreadableSent is not null || nightly.UnreadableNotSendable is not null) parts.Add($"{Tr(unreadable)} okunamadı");
         if (nightly.HeldPriceDiff is > 0) parts.Add($"{Tr(nightly.HeldPriceDiff.Value)} fiyat onay bekliyor");
@@ -368,8 +374,10 @@ public static class NightlySummaryText
         : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı;")
             + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
 
-    // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time.
-    public static string ClosedByHourly(int count, DateTimeOffset localAt) =>
+    // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time;
+    // unread: the offers it could not read, none of them left open by a night.
+    public static string ClosedByHourly(int count, DateTimeOffset localAt, int unread = 0) =>
         $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({localAt.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}) "
-        + "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı.";
+        + (unread == 0 ? "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı."
+            : $"kapanmamış fark kalmadı; okunamayan {Tr(unread)} teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.");
 }

@@ -129,6 +129,10 @@ public sealed class NightlyReconcileColumnsPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal(nightly.Count(x => x.CreatedAt >= now.AddDays(-30)) - 3, purge.Count(nightly.Select(x => x.Id).Contains));
         // The proofs keep their own group: two of them, both whole.
         Assert.DoesNotContain(remove.Concat(purge), verify.Select(x => x.Id).Contains);
+        // L17-4: a check every hour keeps its 30 days too: the days decide, not the number of runs.
+        var hourly = Enumerable.Range(0, 24 * 35).Select(hour => (Id: Guid.CreateVersion7(), TenantId: tenant, ConnectionId: connection, Purpose: (string?)MarketplaceComparisonPurposes.NightlyRead, CreatedAt: now.AddHours(-hour), RowsPurged: false)).ToList();
+        var (hourlyRemove, _) = MarketplaceComparisonRetention.PlanAll(hourly, settings, MarketplaceComparisonRetention.Settings.NightlyDefault, now);
+        Assert.Equal(hourly.Where(x => x.CreatedAt < now.AddDays(-30)).Select(x => x.Id).Order(), hourlyRemove.Order());
         Assert.Equal(MarketplaceComparisonPurposes.Manual, MarketplaceComparisonPurposes.Group(null));
         Assert.Equal(MarketplaceComparisonPurposes.Manual, MarketplaceComparisonPurposes.Group("SOMETHING"));
     }

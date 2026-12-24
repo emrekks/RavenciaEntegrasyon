@@ -3,7 +3,8 @@ import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,15 +57,15 @@ import type { BulkHandlers, BulkScope } from './bulk-actions'
 import { selectionModelGroups, type BulkTarget } from './bulk-selection'
 import { BulkStatusModal, type BulkStatusRequest } from './BulkStatusModal'
 // Loaded with the editor's stylesheet only when a bulk publication opens, like a row's publish popup.
-const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
-const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
-const BulkFieldDialog = lazy(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
+const BulkPublishDialog = lazyPage(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
+const BulkPlatformUpdateDialog = lazyPage(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
+const BulkFieldDialog = lazyPage(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
 // Fiyat / Stok Düzenle over a whole filter: one rule for every variant in place of the quick edit's matrix.
-const FilterPriceStockWindow = lazy(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
-const StockResendDialog = lazy(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
-const ProductSaleFlow = lazy(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
+const FilterPriceStockWindow = lazyPage(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
+const StockResendDialog = lazyPage(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
+const ProductSaleFlow = lazyPage(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
-const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
+const ProductComparison = lazyPage(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
 const stockResendMenuLabel = 'Stok ve Fiyatı Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
@@ -124,7 +125,7 @@ async function fetchProductPage(limit: number, filters: ProductListFilters, afte
   return hubPoll<ApiResponse<'getProducts'>>(`/products?${params.toString()}`, { signal }).then(readProductListPage)
 }
 // The editor's publish step, loaded only when a row's "Platformlarda Yayınla" opens it in a popup.
-const ProductPublishPopup = lazy(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
+const ProductPublishPopup = lazyPage(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
 
 // What a row's buttons do, given its group: one object for the page's life (ProductsPage keeps it pointing at the
 // latest handlers), so a row draws again only when its own group, picture priority or selection changes, not on every
@@ -141,6 +142,9 @@ type ProductRowActions = {
   update: (group: ProductGroup) => void
   /** One marketplace from a mark's menu, or (no platform) the window that lists every marketplace for the row's model. */
   sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
+  /** A stock saved in the row's variant table: the lists are read again, and the result is told as a quick edit's is. */
+  stockSaved: () => Promise<unknown>
+  toast: (title: string, message: string, kind: 'success', context?: NotificationContext) => void
 }
 const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions, elevatedDenied = false, updateConnections }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions; elevatedDenied?: boolean; updateConnections: readonly MarketplaceConnection[] }) {
   const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
@@ -222,7 +226,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
-    <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} variants={group.variants.map(item => item.variant)} modelCode={modelCode} /></td>
+    <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productId={product.id} variants={group.variants.map(item => item.variant)} modelCode={modelCode} onSaved={actions.stockSaved} onResult={actions.toast} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} />)}</div></td>
@@ -422,12 +426,12 @@ export function ProductsPage() {
     setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
-    update: group => setRowUpdateIds(group.products.map(product => product.id)),
+    update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
     sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
-  const refreshQuickEdit = () => Promise.all(QUICK_EDIT_SYNC_KEYS.map(queryKey => client.invalidateQueries({ queryKey })))
+  const refreshQuickEdit = (options?: { throwOnError: boolean }) => Promise.all(QUICK_EDIT_SYNC_KEYS.map(queryKey => client.invalidateQueries({ queryKey }, options)))
   // Each result lands below the toasts already shown and goes to the notification history.
   function showProductToast(title: string, message: string, kind: 'success' | 'error' | 'info' | 'warning', context?: NotificationContext, shape: { lines?: string[]; persistent?: boolean } = {}) {
     // D-8: a finished warning (skipped cards, a partial result) is kept in the history like a job's final result; a

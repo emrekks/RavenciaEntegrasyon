@@ -18,6 +18,7 @@ public static class OperationalIssueKeys
 
     public static string Stalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReadStalled}:{connectionId:N}:{OrderReadStallPolicy.Resource}";
 
+    public static string ReconcileCapped(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReconcileCapped}:{connectionId:N}";
     public static string ReconcileStalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReconcileStalled}:{connectionId:N}";
 
     // A job with no connection (a tenant-wide job) is the tenant's.
@@ -61,6 +62,8 @@ public static class OperationalIssueResolveRules
 //   STALE, never called solved.
 // - READ_STALLED: an active connection whose new-order read has not completed within its threshold (OrderReadStallPolicy,
 //   audit OPS-010). Closes AUTO when the read completes again, STALE when the connection leaves the rule.
+// - RECONCILE_CAPPED: a connection's hourly check that stopped at its difference cap (ReconcileCaps). Closes AUTO on the next
+//   cycle under it.
 // - RECONCILE_STALLED: a connection's stock and price check that stands still (ReconcileStallPolicy). Closes AUTO on the next
 //   completed check, STALE when nothing expects a check any more (its schedule or its writes were turned off).
 // No other issue is touched; nothing outside ops.operational_issues is written. Each tenant is saved on its own; the
@@ -91,6 +94,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncCursorsAsync(now, counts, cancellationToken);
                     await SyncStalledReadsAsync(now, counts, cancellationToken);
                     await SyncReconcileStallsAsync(now, counts, cancellationToken);
+                    await SyncReconcileCapsAsync(now, counts, cancellationToken);
                     await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
@@ -457,6 +461,47 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             issue.LastSeenAt = now;
         }
         counts.Resolved += CloseGone(issues, live, now, completed);
+    }
+
+    // RECONCILE_CAPPED: one record per connection (ReconcileCaps), its count the offers that differ. While the cycles keep stopping
+    // the record only follows the newest one's figures (the bell rang when it opened); a cycle under the cap closes it AUTO, a
+    // connection without a sending hourly check STALE.
+    private async Task SyncReconcileCapsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
+    {
+        var judged = await ReconcileCaps.JudgeAsync(db, tenant, now, configuration, cancellationToken);
+        var issues = await IssuesAsync([OperationalIssueKinds.ReconcileCapped], cancellationToken);
+        var live = new HashSet<(Guid, string)>();
+        foreach (var check in judged.Where(x => x.Problem is not null))
+        {
+            var key = (tenant, OperationalIssueKeys.ReconcileCapped(check.ConnectionId));
+            live.Add(key);
+            issues.TryGetValue(key, out var issue);
+            if (issue is null or { Status: IssueStatus.Resolved } && !check.Fresh) continue;
+            if (issue is null)
+            {
+                issue = new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    DedupeKey = key.Item2,
+                    Code = OperationalIssueKinds.ReconcileCapped,
+                    Summary = check.Problem!,
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = check.Since,
+                    LastSeenAt = now
+                };
+                db.OperationalIssues.Add(issue);
+                counts.Opened++;
+            }
+            else if (issue.Status == IssueStatus.Resolved)
+            {
+                IssueRecorder.Reopen(issue, now);
+                counts.Reopened++;
+            }
+            Describe(issue, OperationalIssueKinds.ReconcileCapped, check.ConnectionId, FullStockReconcileHourly.HealthCursor);
+            (issue.Summary, issue.OccurrenceCount, issue.LastSeenAt) = (check.Problem!, check.Offers, now);
+        }
+        counts.Resolved += CloseGone(issues, live, now, judged.Select(x => (tenant, OperationalIssueKeys.ReconcileCapped(x.ConnectionId))).ToHashSet());
     }
 
     // The open records of these kinds whose condition no longer holds close AUTO (STALE where autoOnly is given and does not hold the

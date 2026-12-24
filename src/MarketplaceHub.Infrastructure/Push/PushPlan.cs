@@ -16,7 +16,7 @@ internal sealed record PushRecipient(Guid DeviceId, Guid UserId, string DeviceTo
         && Switches.GetValueOrDefault(kind, known.DefaultOn);
 }
 
-internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? PlatformCode, string? StoreName, string? Href, PushCount Count, DateTimeOffset CreatedAt, bool ResultUnknown = false);
+internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? PlatformCode, string? StoreName, string? Href, PushCount Count, DateTimeOffset CreatedAt, bool ResultUnknown = false, string? Words = null);
 
 internal sealed record PlannedPush(Guid NotificationId, string Kind, string Body, string Href);
 
@@ -46,7 +46,7 @@ internal static class PushPlan
 
     // resultUnknown: every notice told here is a "Fatura Sonucu Belirsiz", which is not known to be an error.
     private static PlannedPush One(PushNotice notice, PushCount count, string href, bool resultUnknown) =>
-        new(notice.Id, notice.Kind, PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, count, resultUnknown), href);
+        new(notice.Id, notice.Kind, notice.Words is { } words ? PushText.PanelBody(words) : PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, count, resultUnknown), href);
 
     // The page that lists a kind's records.
     private static string ListHref(string kind) => kind switch

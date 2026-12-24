@@ -1,0 +1,50 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// 21-6: what the panel's sends prove Trendyol may hold. A send that never left the panel proves nothing; one that may have left counts.
+[Collection("postgres-integration")]
+public sealed class PublicationLeftOutHistoryPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    [PostgreSqlTheory]
+    [InlineData(JobStatus.Cancelled, 0, null, false)]
+    [InlineData(JobStatus.Blocked, 1, "EXTERNAL_WRITES_DISABLED", false)]
+    [InlineData(JobStatus.Cancelled, 1, "CANCELLED_BY_USER", true)]
+    [InlineData(JobStatus.Blocked, 2, "EXTERNAL_WRITES_DISABLED", true)]
+    [InlineData(JobStatus.Blocked, 1, "PRODUCT_BATCH_REJECTED", true)]
+    [InlineData(JobStatus.Pending, 0, null, true)]
+    public async Task OnlyASendThatMayHaveLeftCounts(JobStatus status, int attempts, string? code, bool counts)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"left-out-{Guid.NewGuid():N}", DisplayName = "left-out", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var product = Guid.CreateVersion7();
+        IntegrationJob Create(string hash, string attributeId, JobStatus jobStatus, int attemptCount, string? errorCode)
+        {
+            var id = Guid.CreateVersion7();
+            var key = $"product-create:{connection.Id:N}:{product:N}:{hash}";
+            var items = $$"""{"items":[{"attributes":[{"attributeId":{{attributeId}},"attributeValueId":1}]}]}""";
+            return new IntegrationJob { Id = id, TenantId = tenant.Id, ConnectionId = connection.Id, JobType = MarketplaceJobTypes.ProductCreate, PayloadJson = JsonSerializer.Serialize(new ProductPublicationJobPayload(id, product, Guid.CreateVersion7(), "SUBMIT", hash, items, null, null)), PayloadVersion = 1, PayloadHash = hash, JobDedupKey = key, EffectIdempotencyKey = key, Priority = 10, Status = jobStatus, AttemptCount = attemptCount, LastErrorCode = errorCode, AvailableAt = now, MaxAttempts = 10, CorrelationId = "left-out", CreatedAt = now.AddDays(-1), Version = 1 }.Stamped();
+        }
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            seed.IntegrationJobs.AddRange(Create("delivered", "10", JobStatus.Succeeded, 1, null), Create("asked", "635", status, attempts, code));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var history = await PublicationLeftOutHistory.ReadAsync(db, tenant.Id, connection.Id, product, now, CancellationToken.None);
+        await db.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+
+        Assert.True(history.Known);
+        Assert.Contains("10", history.HeldFieldIds);
+        Assert.Equal(counts, history.HeldFieldIds.Contains("635"));
+    }
+}

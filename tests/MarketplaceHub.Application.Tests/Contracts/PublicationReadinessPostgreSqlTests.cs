@@ -319,6 +319,9 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         var read = await ReadCardsAsync(store, order);
         Assert.True(read[0].State == PublicationReadinessStates.Ready, $"{platform}: {JsonSerializer.Serialize(read)}");
         Assert.Equal(platform == "PTTAVM" ? "LISTING_MAPPING_CONFLICT" : "SHOPIFY_PRODUCT_NOT_PANEL_OWNED", Assert.Single(read[1].Gaps).Code);
+        // 21-2: the refusal names the category the card was sent with and where to put it right.
+        if (platform == "PTTAVM") Assert.Contains("'999' kategorisiyle gönderilmişti", read[1].Gaps[0].Message, StringComparison.Ordinal);
+        if (platform == "PTTAVM") Assert.Contains("Eşleştirmeler › Kategori Eşleme › PttAVM", read[1].Gaps[0].Message, StringComparison.Ordinal);
 
         await WriteAsync(db => db.MarketplaceVariantLinks.Where(x => x.ConnectionId == store.Connection.Id).ExecuteDeleteAsync());
         await WriteAsync(db => db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id && x.ProductId == own)

@@ -168,9 +168,25 @@ export function jobListHeadPollInterval(loadedPages: number): number | false {
   return loadedPages > 1 ? jobListPollMs : false
 }
 
-/** The loaded pages with a fresh first page in front; the page rows are deduplicated where they are shown. */
-export function withFreshFirstPage<Page, Param>(current: { pages: Page[]; pageParams: Param[] } | undefined, first: Page) {
-  return current && current.pages.length > 1 ? { ...current, pages: [first, ...current.pages.slice(1)] } : current
+type ListedJob = { id: string; createdAt: string }
+type ListedPage = { items: ListedJob[]; hasMore: boolean }
+
+/**
+ * The loaded pages with a fresh first page in front; the page rows are deduplicated where they are shown. The rows new jobs
+ * pushed out of the first page stay with it (the second page still starts at its old cursor, so nothing else holds them); a row
+ * the fresh page no longer lists although it is newer than its last one has left the filter. When so many jobs came that the
+ * two first pages do not meet, the older pages are dropped and read again from the fresh page's cursor.
+ */
+export function withFreshFirstPage<Page extends ListedPage, Param>(current: { pages: Page[]; pageParams: Param[] } | undefined, first: Page) {
+  if (!current || current.pages.length <= 1) return current
+  const last = first.items.at(-1)
+  const held = current.pages[0].items
+  const lastAt = last ? Date.parse(last.createdAt) : 0
+  const listed = new Set(first.items.map(job => job.id))
+  const meets = held.some(job => listed.has(job.id) || Date.parse(job.createdAt) >= lastAt)
+  if (!last || !first.hasMore || !meets) return { ...current, pages: [first], pageParams: current.pageParams.slice(0, 1) }
+  const pushedOut = held.filter(job => !listed.has(job.id) && Date.parse(job.createdAt) <= lastAt)
+  return { ...current, pages: [{ ...first, items: [...first.items, ...pushedOut] }, ...current.pages.slice(1)] }
 }
 
 // The pager reads the server itself (there is no "Daha Fazla Yükle"): a page past the rows read so far (the next arrow on

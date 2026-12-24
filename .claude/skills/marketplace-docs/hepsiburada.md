@@ -670,6 +670,11 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   yet), FAILED is that size refused with importMessages (ERROR first) / validationResults / taskDetails as the
   reason; SUCCESS or no importStatus with an empty productStatus stays unknown (manual review), never guessed. The
   error summary lists the status values before the field names.
+- A line that waits as "Görev açılmış" or one of the matched states (Eşleşen, Ön Katalog Eşleşen, PRE_MATCHED, MATCHED_WITH_STAGED) carries
+  the state as Hepsiburada wrote it and its `importMessages` / `validationResults` / `taskDetails[].reason` as the waiting reason
+  (`HepsiburadaWaitingLine`).
 - Yayınla of a card already on sale sends only its new sizes; the sizes on sale keep their earlier payload hash. The
   approval check of that file now names them as not sent (`ProductApprovalReconciliationJobPayload.NotSentVariantIds`);
   before, they made every check cancel itself at once as PRODUCT_APPROVAL_SUPERSEDED (live: 5 checks, 1 Dec 2026).
+- A line whose `productStatus` is a value the panel does not know is that line's "no answer yet" (retryable), then followed by
+  the approval check; the file's other lines keep their own answers (24 Dec 2026; before, one such line made the whole file unread).

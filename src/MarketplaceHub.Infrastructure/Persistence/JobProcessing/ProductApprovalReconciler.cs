@@ -191,8 +191,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         var approvedBefore = isTrendyol ? await ApprovedListingAnswers.LinksAsync(db, tenantId, connectionId, localVariantIds, cancellationToken) : [];
         // A just-created n11 product can be missing from the product query for a while, so a
         // missing n11 stock code stays pending instead of resetting the publication.
+        var resultUnknown = candidates.Any(x => x.ActualStatus == ProductBatchResultPolicy.ResultUnknownStatus);
         if (!isN11 && !isPazarama && !isPttAvm && approvedBefore.Count == 0 && candidates.Count == listings.Count
-            && ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(listings.Count, remoteByBarcode.Values.ToArray(), await jobs.CreateConfirmedAsync(tenantId, connectionId, payload, cancellationToken)))
+            && ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(listings.Count, remoteByBarcode.Values.ToArray(), await jobs.CreateConfirmedAsync(tenantId, connectionId, payload, cancellationToken),
+                resultUnknown, payload.StartedAt, resultUnknown ? timeProvider.GetUtcNow() : payload.StartedAt))
             return await jobs.ResetMissingPublication(tenantId, connectionId, profile, listings, states, payload.PayloadHash, payload.JobId, cancellationToken);
 
         var approvedStatuses = remoteByBarcode.Values.Where(x => x.Status == "APPROVED").ToList();
@@ -710,7 +712,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
             : "PARTIAL_REJECTED";
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
-            listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
+            listings.ToDictionary(x => x.VariantId, x => WaitingReason(x, byMerchantSku[x.ExternalSku!])
+                ?? (pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!]))), cancellationToken, payload.PayloadHash, states);
         // Settled by the trackingId alone, no listing read: the price its create carried is not recorded here. The next listing verification
         // that shows the variant at that price records it, LIVE by then or not (VariantLinkBookkeeping.MarkVariantLinksSeen, CreatedOfferPrices).
         await db.SaveChangesAsync(cancellationToken);
@@ -729,6 +732,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         if (partlyApproved > 0) return JobExecutionResult.SuccessWithNote("HEPSIBURADA_UPDATE_PARTIALLY_APPROVED", $"{partlyApproved} varyantın güncellemesi Hepsiburada'da kısmen onaylandı; yalnız onaylanan alanlar uygulandı.");
         return JobExecutionResult.Success();
     }
+
+    // What Hepsiburada said on an accepted line that still waits ("Görev açılmış" and what its task asks for); null when nothing.
+    private static string? WaitingReason(ChannelListingVariant listing, RemoteOperationLine line) =>
+        listing.ActualStatus == "APPROVAL_PENDING" && line.Succeeded ? JobVariantResultPolicy.Reason(line.Reasons ?? []) : null;
 
     internal const string ShopifyHiddenCode = "SHOPIFY_PRODUCT_HIDDEN";
 

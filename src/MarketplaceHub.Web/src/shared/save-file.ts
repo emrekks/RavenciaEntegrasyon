@@ -6,6 +6,11 @@ import { nativeCall, nativeHas } from './native-app'
 /** What the page says when saveFile rejects. */
 export const saveFailedMessage = 'Dosya kaydedilemedi.'
 
+/** Closing the share sheet without choosing is a choice, not a failure: saveFile rejects (nothing was saved), a screen stays quiet. */
+export function saveCancelled(reason: unknown) {
+  return /cancel/i.test(((reason as Error | null)?.cause as Error | undefined)?.message ?? '')
+}
+
 /** Saves bytes under a name: a download in a browser, the iOS share/save sheet in the app. Rejects when the app could not write or share. */
 export async function saveFile(blob: Blob, fileName: string): Promise<void> {
   // Nothing is awaited before the click: a browser allows the download only while the person's own click is handled.

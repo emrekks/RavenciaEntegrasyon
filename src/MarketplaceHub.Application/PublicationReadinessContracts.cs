@@ -117,7 +117,8 @@ public static class PublicationGapCatalog
         Add(connection, "shopifyScopes", "Shopify API İzinleri", setting, "SHOPIFY_PUBLICATION_SCOPES_REQUIRED");
         Add(connection, "hepsiburadaWrite", "Hepsiburada Yazma İzni", setting, "HEPSIBURADA_AUTHENTICATION_UNVERIFIED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED");
         Add(connection, "shipmentTemplate", "Kargo Şablonu", setting, "N11_SHIPMENT_TEMPLATE_REQUIRED");
-        Add(connection, "listingProfile", "Yayın Kaydı", none, "LISTING_PROFILE_REQUIRED", "LISTING_PROFILE_DISABLED", "SHOPIFY_PRODUCT_NOT_PANEL_OWNED", "PRODUCT_APPROVAL_CONTENT_SPLIT");
+        // The card's own record or match on the store, not the store's setting: the window names the models it stops.
+        Add(product, "listingProfile", "Yayın Kaydı", none, "LISTING_PROFILE_REQUIRED", "LISTING_PROFILE_DISABLED", "SHOPIFY_PRODUCT_NOT_PANEL_OWNED", "PRODUCT_APPROVAL_CONTENT_SPLIT");
 
         Add(mapping, "brandMapping", "Marka Eşlemesi", PublicationGapFixes.BrandMapping, "BRAND_MAPPING_REQUIRED");
         Add(mapping, "categoryMapping", "Kategori Eşlemesi", PublicationGapFixes.CategoryMapping, "CATEGORY_MAPPING_REQUIRED", "CATEGORY_MAPPING_INVALID", "CATEGORY_LEAF_REQUIRED");
@@ -132,7 +133,7 @@ public static class PublicationGapCatalog
         Add(product, "brandId", "Marka", inForm, "BRAND_REQUIRED");
         Add(product, "title", "Ürün Adı", inForm, "PRODUCT_TITLE_INVALID");
         Add(product, "description", "Açıklama", inForm, "PRODUCT_DESCRIPTION_INVALID");
-        Add(product, "modelCode", "Model Kodu", inForm, "MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_MISMATCH", "PTTAVM_PARENT_BARCODE_MISMATCH");
+        Add(product, "modelCode", "Model Kodu", inForm, "SHOPIFY_PRODUCT_ADDRESS_CHANGED", "MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_REQUIRED", "PTTAVM_MODEL_CODE_MISMATCH", "PTTAVM_PARENT_BARCODE_MISMATCH");
         Add(product, "category", "Kategori", inForm, "PTTAVM_FAMILY_CATEGORY_MISMATCH");
         Add(product, "origin", "Menşei", none, "ORIGIN_INVALID");
         Add(product, "deliveryDays", "Teslimat Süresi", inForm, "N11_PREPARING_DAY_INVALID");

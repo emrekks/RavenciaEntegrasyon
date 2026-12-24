@@ -55,8 +55,8 @@ export function manualInvoiceDeliveryLabel(status: string | null) {
     default: return 'Henüz iletilmedi'
   }
 }
-export function manualInvoiceDeliveryActionLabel(status: string | null, platformCode?: string | null) {
-  if (status && manualDeliveryResendsLink(platformCode)) return 'Kontrol Et ve Tekrar İlet'
+export function manualInvoiceDeliveryActionLabel(status: string | null, platformCode?: string | null, orderCancelled = false) {
+  if (status && manualDeliveryResendsLink(platformCode) && !orderCancelled) return 'Kontrol Et ve Tekrar İlet'
   if (status === 'UNKNOWN' || status === 'STARTED') return 'Sonucu Denetle'
   if (status === 'MANUAL_REVIEW') return 'Pazaryeri Durumunu Denetle'
   if (status) return 'Kontrol Et ve Tekrar İlet'

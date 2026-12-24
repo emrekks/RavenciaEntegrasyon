@@ -139,11 +139,14 @@ internal sealed partial class ProductJobService
                     JobExecutionResult.Blocked("PRODUCT_PUBLICATION_SUPERSEDED",
                         "Model ailesinin varyantları bu yayın hazırlandıktan sonra değişti; eski liste Shopify'a gönderilmedi. Kartı yeniden yayınlayın."),
                     cancellationToken, payload.PayloadHash);
+            // The prices and the stock are sent as the panel holds them now, not as they were when the job was queued. The job and the
+            // listing keep the queued hash as their key; the payload kept in the job is the one that goes out.
+            payload = payload with { PayloadJson = ShopifyFreshOffer.Apply(payload.PayloadJson, current.Value.PayloadJson) };
             // Every colour card's job carries the whole family product: the family is written and published once,
             // and a card whose family a sibling's job of the same round already sent reads its own SKUs from that send.
             if (await ShopifyFamilySend.CoveringSendAsync(db, tenantId, connectionId, job.Id, job.CreatedAt, payload, timeProvider.GetUtcNow(), cancellationToken) is { } familySend)
             {
-                job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
+                job.PayloadJson = JsonSerializer.Serialize(payload with { Phase = "POLL", PayloadJson = familySend.PayloadJson, ExternalOperationId = familySend.ExternalOperationId, SubmittedAt = familySend.SubmittedAt });
                 job.PayloadHash = Hash(job.PayloadJson);
                 profile.ActualStatus = "SHOPIFY_SUBMITTED";
                 profile.LastRejectionCode = null;
@@ -548,13 +551,13 @@ internal sealed partial class ProductJobService
         var previousCreate = relatedJobs.SingleOrDefault(job => job.JobType == MarketplaceJobTypes.ProductCreate && job.JobDedupKey == productCreateDedup);
         if (previousCreate is not null)
         {
-            previousCreate.JobDedupKey = $"{previousCreate.JobDedupKey}:not-found:{previousCreate.Id:N}";
+            previousCreate.JobDedupKey = $"{previousCreate.JobDedupKey}{PublicationJobSupersession.NotFoundKeyMark}{previousCreate.Id:N}";
             previousCreate.BumpVersion();
         }
         var previousApproval = relatedJobs.SingleOrDefault(job => job.JobType == MarketplaceJobTypes.ProductApprovalReconcile && job.JobDedupKey == approvalDedup);
         if (previousApproval is not null)
         {
-            previousApproval.JobDedupKey = $"{previousApproval.JobDedupKey}:not-found:{previousApproval.Id:N}";
+            previousApproval.JobDedupKey = $"{previousApproval.JobDedupKey}{PublicationJobSupersession.NotFoundKeyMark}{previousApproval.Id:N}";
             previousApproval.BumpVersion();
         }
 
@@ -581,7 +584,7 @@ internal sealed partial class ProductJobService
         await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return JobExecutionResult.Success();
+        return JobExecutionResult.SuccessWithNote(PublicationJobSupersession.NotFoundCode, "Ürün pazaryerinde bulunamadı; kartın yayın kaydı sıfırlandı, ürün yeniden yayınlanabilir.");
     }
 
     // The card is not on the marketplace any more: its product and variant links on the connection go, and with them the

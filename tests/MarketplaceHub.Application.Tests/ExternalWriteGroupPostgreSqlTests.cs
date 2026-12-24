@@ -1,6 +1,7 @@
 using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -186,6 +187,37 @@ public sealed class ExternalWriteGroupPostgreSqlTests(PostgreSqlTenantIsolationF
         var stored = await OfferAsync(offer);
         Assert.Null(stored.LastPriceHash);
         Assert.Equal(1, stored.Version);
+    }
+
+    // 94-1: Dış Yazma switched off takes back the price/stock job not sent yet; a batch the marketplace already took waits for its answer.
+    [PostgreSqlFact]
+    public async Task TheMasterSwitchOff_CancelsTheUnsentJob_AndLeavesTheSentBatchToItsAnswer()
+    {
+        var (tenant, connection, _) = await SeedAsync("master-off", priceVersion: 1, stockVersion: 1);
+        IntegrationJob Job(string phase, string? operation)
+        {
+            var id = Guid.CreateVersion7();
+            var payload = System.Text.Json.JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection.Id, phase, "hash", "{}", [], operation, operation is null ? null : DateTimeOffset.UtcNow, Automatic: true));
+            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenant.Id, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, $"price-inventory:{phase}:{id:N}", "master-off", DateTimeOffset.UtcNow) { Id = id });
+            job.Status = JobStatus.RetryScheduled;
+            return job;
+        }
+        var (unsent, sent) = (Job("SUBMIT", null), Job("POLL", "batch-1"));
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.IntegrationJobs.AddRange(unsent, sent);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+        {
+            var saved = await Service(db).UpdateAsync(tenant.Id, connection.Id, connection.Version, new UpdateConnectionCommand(connection.DisplayName, null, ExternalWritesEnabled: false), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+
+        await using var check = fixture.CreateContext();
+        var status = await check.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.Status);
+        Assert.Equal((JobStatus.Cancelled, JobStatus.RetryScheduled), (status[unsent.Id], status[sent.Id]));
     }
 
     private static UpdateExternalWriteGroupCommand Group(bool enabled, params (string ResourceType, long Version)[] policies) =>

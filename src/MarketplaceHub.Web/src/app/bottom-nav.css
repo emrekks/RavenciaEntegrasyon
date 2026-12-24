@@ -226,7 +226,7 @@
   .rv-fullmenu.is-closing { pointer-events: none; animation: rv-sink var(--rv-motion-exit) var(--rv-ease-exit) forwards; }
   @keyframes rv-sheet-down { from { translate: 0 -28px; opacity: 0; } }
   /* The live toast keeps its behaviour and shows above the dock (and its pill) instead of at the top. */
-  html body .app-toast-stack, html body .app-toast:not(.app-toast-stack > *) { top: auto; right: 12px; bottom: calc(var(--rv-dock-bottom) + 62px + var(--rv-dock-extra) + 12px); left: 12px; width: auto; }
+  html body .app-toast-stack, html body .app-toast:not(.app-toast-stack > *) { top: auto; right: 12px; bottom: calc(var(--rv-dock-bottom) + 62px + var(--rv-dock-extra) + var(--rv-toast-lift, 0px) + 12px); left: 12px; width: auto; }
   @media (prefers-reduced-motion: reduce) {
     .rv-fullmenu, .rv-fullmenu.is-closing, html body .rv-notification-history { animation: none; }
     .rv-dock, .rv-dock-panel, .rv-dock-slot, .rv-dock-slot::before, html body .app-shell.stitch-shell > main { transition: none; }

@@ -1,14 +1,15 @@
 import { cardCountText } from '../../shared/metric-value'
 import { Link } from 'react-router'
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { useQuery } from '@tanstack/react-query'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../shared/components/CardBackgroundIcon'
 import { RrIcon } from '../../shared/ui/rr-components'
 import { attentionSummary, dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
 import { ApiHealthSignalsPanel } from './ApiHealthSignalsPanel'
 // The detail windows load when a cell is opened.
-const PriceStockProblemDialog = lazy(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
-const ProblemsDialog = lazy(() => import('./ProblemsView').then(module => ({ default: module.ProblemsDialog })))
+const PriceStockProblemDialog = lazyPage(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
+const ProblemsDialog = lazyPage(() => import('./ProblemsView').then(module => ({ default: module.ProblemsDialog })))
 import { EmergencyStopButton, usePriceStockMonitor } from '../marketplace/integrations/PriceStockMonitorPanel'
 import { useProblemCounts } from './problem-counts'
 import type { IntegrationFeedback } from '../marketplace/shared'

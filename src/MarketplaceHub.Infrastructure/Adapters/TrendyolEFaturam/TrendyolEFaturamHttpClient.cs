@@ -79,7 +79,7 @@ public sealed class TrendyolEFaturamHttpClient(
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or FormatException)
         {
-            return AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, "EFATURAM_FISCAL_PAYLOAD_INVALID", exception.Message, null, null, null));
+            return AdapterResult<InvoiceSubmissionResult>.Failure(PayloadRefusal(exception));
         }
         var endpoint = submission.InvoiceType == "EARSIVFATURA" ? TrendyolEFaturamEndpoints.CreateEArchive : TrendyolEFaturamEndpoints.CreateOutgoingInvoice;
         // The invoice gateway does not reliably consume chunked JsonContent bodies and answers
@@ -348,6 +348,11 @@ public sealed class TrendyolEFaturamHttpClient(
         catch (HttpRequestException) { return AdapterResult<AuthorizedResponse>.Failure(new(AdapterErrorClass.TransientNetwork, "EFATURAM_NETWORK_ERROR", "E-Faturam ağına güvenli bağlantı kurulamadı.", null, TimeSpan.FromSeconds(5), null)); }
     }
 
+    // A request the panel could not write: nothing was sent. The buyer's country is told by its own code (L06-5), the rest by the general one.
+    internal static AdapterError PayloadRefusal(Exception exception) => exception.Message == InvoiceIssuePolicy.RecipientCountryUnknownCode
+        ? new(AdapterErrorClass.Validation, InvoiceIssuePolicy.RecipientCountryUnknownCode, InvoiceIssuePolicy.RecipientCountryUnknown.Message, null, null, null)
+        : new(AdapterErrorClass.Validation, "EFATURAM_FISCAL_PAYLOAD_INVALID", exception.Message, null, null, null);
+
     internal sealed record AuthorizedResponse(string Body, string? RemoteRequestId);
 
     // The gateway block of a 403 HTML page (MarketplaceErrorRules.GatewayBlocked), or null. The body is buffered (at most
@@ -358,7 +363,7 @@ public sealed class TrendyolEFaturamHttpClient(
         try
         {
             await response.Content.LoadIntoBufferAsync(64 * 1024, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await response.Content.ReadBufferedStringAsync(cancellationToken);
             return MarketplaceErrorRules.GatewayBlocked(response.StatusCode, body, "E-Faturam", "EFATURAM", remoteId);
         }
         catch (HttpRequestException) { return null; }

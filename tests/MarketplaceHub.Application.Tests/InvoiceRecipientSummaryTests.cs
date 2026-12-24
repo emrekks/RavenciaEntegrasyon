@@ -106,7 +106,16 @@ public sealed class InvoiceRecipientSummaryTests
         var address = $$"""{ {{country}}"firstName":"Zeynep","lastName":"Kaya","fullAddress":"Örnek Cad. No:1","district":"Örnek","city":"Örnek"}""";
         var reading = TrendyolEFaturamRecipientReader.ReadRecipient("{}", address, "EARSIVFATURA")!;
         Assert.Equal((code, stop), (reading.Recipient.CountryCode, reading.StopCode));
+        // The draft's own check and the decision before any lookup say the same.
+        Assert.Equal(stop, InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", "{}", address)?.Code);
+        Assert.Equal(stop, EInvoiceRecipientResolver.ResolveWithoutAsking("SHOPIFY", "{}", address, _ => null)!.Refusal?.Code);
     }
+
+    [Theory]
+    [InlineData("EFATURAM_RECIPIENT_COUNTRY_UNKNOWN", "EFATURAM_RECIPIENT_COUNTRY_UNKNOWN")]
+    [InlineData("EFATURAM_RECIPIENT_CITY_REQUIRED", "EFATURAM_FISCAL_PAYLOAD_INVALID")]
+    public void The_country_stop_keeps_its_own_code_on_the_invoice(string thrown, string code) =>
+        Assert.Equal(code, MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.TrendyolEFaturamHttpClient.PayloadRefusal(new ArgumentException(thrown)).Code);
 
     [Fact]
     public void A_missing_city_is_the_requests_own_stop()

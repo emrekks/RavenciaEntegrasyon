@@ -125,6 +125,15 @@ describe('validateEditor', () => {
     expect(issues(['TRENDYOL'], { webColorRequirement })).toHaveLength(1)
   })
 
+  // The words named Trendyol whichever marketplace was picked, and its 40-character model code held the others back.
+  it('names no marketplace that is not picked, and holds a long model code back only for Trendyol', () => {
+    const issues = (platformCode: string, form = complete) => validateEditor(saveInput({ form, mediaUrls: [], selectedChannels: [{ id: 'x', name: platformCode, platformCode, draft: { listPrice: '100', salePrice: '90' } }] }),
+      { kind: 'save', requireCompleteCatalog: true, requirePublicationReadiness: true }).issues
+    const long = { ...complete, description: '<p>Açıklama</p>', modelCode: 'M'.repeat(41), brandId: '' }
+    expect(issues('N11', long)).toEqual(['Yayınlamak için marka zorunludur.', 'Yayınlamak için en az bir ürün görseli ekleyin.'])
+    expect(issues('TRENDYOL', long)).toContain('Trendyol için model kodu en fazla 40 karakter olabilir.')
+  })
+
   // L100-3: 45 days were saved as 1 with no word of it.
   it('stops a draft at delivery days typed out of range, not at empty ones', () => {
     const draft = (deliveryDays: string) => validateEditor(saveInput({ form: { ...complete, deliveryDays } }), { kind: 'draft' }).issues

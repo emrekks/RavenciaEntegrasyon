@@ -62,7 +62,7 @@ public sealed partial class PazaramaHttpClient : IProductPort
     private async Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListApprovedAsync(PazaramaRequestContext account, PazaramaProductMapper.ScanPosition position, int size, ProductReadFilter filter, CancellationToken cancellationToken)
     {
         var result = await SendAsync(account, HttpMethod.Get, ApprovedPage(position.Cursor, size, filter), cancellationToken);
-        if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
+        if (!result.IsSuccess) return PazaramaListRefusal.Of(result, LookupCode(filter), filter.IncludePendingApproval ? "U:1:" : null);
         using var document = result.Value!;
         try
         {
@@ -87,7 +87,7 @@ public sealed partial class PazaramaHttpClient : IProductPort
         var index = position.PageIndex;
         var byCursor = position.Phase == 'C';
         var result = await SendAsync(account, HttpMethod.Get, UnapprovedPage(index, byCursor ? position.Cursor : null, size, filter), cancellationToken);
-        if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
+        if (!result.IsSuccess) return PazaramaListRefusal.Of(result, LookupCode(filter), null);
         PazaramaProductMapper.ProductPage parsed;
         try
         {
@@ -105,7 +105,7 @@ public sealed partial class PazaramaHttpClient : IProductPort
         if (!byCursor && index == 1 && position.FirstCode is null && parsed.HasPreviousPage == true)
         {
             var zero = await SendAsync(account, HttpMethod.Get, UnapprovedPage(0, null, size, filter), cancellationToken);
-            if (!zero.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(zero.Error!, zero.RateLimit);
+            if (!zero.IsSuccess) return PazaramaListRefusal.Of(zero, LookupCode(filter), null);
             try
             {
                 using var document = zero.Value!;

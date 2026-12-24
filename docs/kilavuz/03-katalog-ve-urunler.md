@@ -139,7 +139,7 @@ durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
 fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
-Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
+Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, model kodunun 40 karakter sınırı yalnız Trendyol'a yayınlarken, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
@@ -244,6 +244,16 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
 
 - **Satır = model**: liste satırları modele göre gruplanır. Satırın küçük resmi aile galerisinin ilk görselidir (asla beden
   tablosu değil) (`product-group-image.ts` › `productGroupImage`).
+- **Satırın Varyant tablosu** ("N seçenek / M varyant"e basınca; `ProductVariantCell.tsx` › `ProductVariantCell`): renkler satır, bedenler sütun,
+  sonda **Toplam**. Üstte Model Kodu, **Kaydet** ve kapatma çarpısı; bunlar ve beden başlıkları yerinde durur, satırlar altında kayar
+  (geniş ekranda en çok 360 px, telefon ve tablette ekranın yarısı).
+  - **İşaretleme** yalnız renk adından: satırın tamamı renklenir, yeniden basınca kalkar. Sayılar ve Toplam işaretlemez; işaret yalnız ekrandadır.
+  - **Stok yazma**: sayı fareyle tıklanınca (klavyede Enter), dokunmatik ekranda **uzun basınca** kutu olur; eski adet soluk durur, üstüne yazılır.
+    Aynı renk ve bedende birden çok varyantı toplayan sayı buradan değişmez.
+  - **Kaydet** önce üstte sorar ("N stok kaydedilsin mi? Otomatik gönderimi açık pazaryerlerine de gider."); onaydan sonra yalnız değişen adetleri hızlı düzenlemenin yazma yoluyla gönderir (`variant-stock-set.ts` › `saveVariantStockSets`: ekrandaki adet
+    beklenen değerdir, stok arada değiştiyse o varyant reddedilir). Pencere açık kalır; reddedilen hücre yazılan sayıyı tutar ve nedenini söyler.
+    Kayıt sürerken hücre açılmaz ve pencere kapanmaz. Kaydedilmemiş hücrenin köşesinde kayıtlı eski adet soluk durur.
+  - Kaydedilmemiş sayı varken çarpı, dışarı basma, Esc ya da başka satırın tablosu önce sorar (**Düzenlemeye Dön** / **Sil ve Kapat**).
 - **Liste veritabanında sayfalanır** (9 Ara 2026): katalog bellekte hiç gruplanmaz. Satır, kayıtlı model bağıyla (`FamilyId`, yoksa kartın
   kendisi) bulunur, satırın kartı en yeni karttır ve yalnız o sayfanın kartları, varyantları ve stokları okunur; fiyat ve stoğa göre
   sıralanmış sayfalar da SQL'de sıralanır, kesilir ve sayılır. Bir kiracının bağları model kodu kuralıyla aynı gruplamayı vermiyorsa
@@ -310,7 +320,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `TakesPriceWithoutStock`). Gönderim aynı yazma anahtarlarından ve otomatik fiyat-stok yazmasından geçer; kapalı mağaza atlanır.
 - **Tablo**: her mağaza için Varyant, Pazaryerinde Şu An (pazaryerinin bilinen son değeri ve tarihi), Gönderilecek (panel) ve Durum
   ("Değişecek: 3 → 1", "Aynı (1)", "Bilinmiyor → 1"). Bilinen değer, pazaryerinin onayladığı son gönderim, gece okuması ya da
-  Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); hiç okunmadıysa Bilinmiyor yazar, 0
+  Pazaryeri Karşılaştırması'ndan en yenisidir (`StockResendKnownValues.cs` › `ReadAsync`); okumanın tarihi başladığı andır, okuma sürerken
+  onaylanan gönderim ondan yenidir. Hiç okunmadıysa Bilinmiyor yazar, 0
   sayılmaz. Yalnız Değişecekler süzgeci, Gönder'in üstündeki satır da kaç satırın gerçekten değişeceğini sayar.
 - **Sonuç**: pazaryerinin aldığı satır, panelde o arada yeniden değişmiş olsa da uygulanmış sayılır; pencere yeni değerin ayrıca
   gönderileceğini yazar (`stock-resend.ts` › `stockResendJobResult`).
@@ -448,7 +459,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 - **Aynı ürün iki yerde açıkken**: başka bir sekmenin kaydı gelince, formda yarım değişiklik varsa "Ürün başka bir işlemle güncellendi"
   uyarısı çıkar ve Kaydet eski sürümle gider, sunucu durdurur. Bu sekmede görsel silmek, görsel atamak ya da mağaza fiyatı kaydetmek
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
-- **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Hizmet Bedeli ₺ ya da yüzde olarak yazılır
+- **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Komisyon, kargo ve hizmet bedeli ipuçları kadın giyim için Ekim 2026'da
+  yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`). Hizmet Bedeli ₺ ya da yüzde olarak yazılır
   (N11 için `%2`). Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
 - **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
   söyler; yazılanlar panelin kendi değişikliği sayılır (`use-channel-pricing.ts` › `useChannelPricing`).
@@ -735,7 +747,7 @@ yok · Çakışma.
 
 | Etiket | Varsayılan | Etki |
 |---|---|---|
-| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları ve sıralaması korunur. Satış durumu hiç yazılmaz. |
+| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). Kutu işaretliyse ilan son çekimden beri değişmemiş olsa da yazılır (`CatalogImportService.ProductImportUpsert.cs` › `SkipUnchangedListing`). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları ve sıralaması korunur. Satış durumu hiç yazılmaz. |
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |
@@ -752,7 +764,9 @@ yok · Çakışma.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
-  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
+  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; ama ilan son çekimden beri
+  değişmediyse gönderilmemiş panel düzenlemesi kalır (onu yalnız sahibin işaretlediği kutu ezer; alınamayan modelin kendiliğinden yeniden
+  denemesi de ezmez; `SalesJobService.Jobs.cs` › `EnqueueProductSyncAsync`); öteki
   pazaryerlerinde ürün bilgisi değişmez (`status-lookup-message.ts` › `statusLookupMessage`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve
@@ -765,6 +779,14 @@ eşler; Shopify dışındaki her pazaryerinde):
   `RootCategoryNamesUnique`, 13 Kas 2026).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
+  - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
+    eşlemenin tarihini yenilemez; gönderilen değer sahibin seçtiği kalır (`CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`).
+  - **Benzer yazılan bedenler**: 36 ile 36" (inç), 90 ile 90+, 36 ile 36½ ayrı bedendir (`SizeMarks.cs` › `SizeMarks`); çekilen varyantın
+    Beden seçeneği de ilandaki bedenle açılır, listenin sırası bunu değiştirmez; ama bir kart 36 ile 36"yı tek seçenek değerinde tutar:
+    kartta biri zaten varsa öteki de ona bağlanır ve onun adıyla görünür (`CatalogImportService.ProductImportOptions.cs` › `UpsertCatalogOptions`). Kelime arasındaki + beden işareti sayılmaz
+    ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
+    değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
+    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir.
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
@@ -786,10 +808,14 @@ eşler; Shopify dışındaki her pazaryerinde):
   (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
   Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
   bağlı açılır; yalnız çekimin kendi açtığı kategori pazaryerinin zorunlularını alır (`CatalogAttributeService.cs` › `EnsureMappedAttribute`).
+  Var olan panel özelliğinin **adı ve türü** de kalır: çok seçimli özellik tek seçimliye dönmez (n11 ve Pazarama kaç değer aldığını
+  bildirmez), metin özelliği metin kalır ve ilanın değeri metin olarak yazılır (`ImportedAttributeDefinition.cs` › `EnsureAsync`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse
-  `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer.
+  `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer. Trendyol ve Hepsiburada'da alınamayan model
+  30 dakika, 2 saat ve 8 saat arayla kendi işinde üç kez yeniden okunur; düzelip sonra yeniden bozulan model yeni üç deneme alır, hiç
+  düzelmeyen almaz (`ProductImportRetryPolicy.cs` › `JobDedupKey`).
 
 ## 3.12 Excel ile içe / dışa aktarma
 
@@ -892,6 +918,14 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
   - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
     kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
+  - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü
+    pazaryerinde başka kategoriye ya da markaya taşımaz. Uyarı eski ve yeni adı ve nereden eskisine döndürüleceğini yazar
+    (`ListingMappingConflict.cs` › `ListingMappingConflict`; Trendyol, Hepsiburada, N11, Pazarama, PttAVM).
+  - **Shopify'da yayındaki modelin markası ya da model kodu değişmişse** Yayınla da Güncelle de durur
+    (`SHOPIFY_PRODUCT_ADDRESS_CHANGED`): ürünün Shopify adresi bu ikisinden üretilir, gönderilse ikinci ürün açılırdı. Marka ve model kodu
+    eskisine döndürülünce ya da eski ürün Shopify'dan silinip Bulunamadı olunca yine gider (`ShopifyMovedAddress.cs` › `ShopifyMovedAddress`).
+    Eski üründe modelin başka renkleri de duruyorsa o ürün silinmez, kodlar geri alınır. Dosyayla modelin yalnız bir rengini başka model
+    koduna ayırmak da, renk Shopify'da yayındaysa (kendi gönderimiyle ya da kardeş rengin gönderimiyle gitmiş olsun) bu engele takılır.
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
     sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
@@ -919,8 +953,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   (`channel_listing_profiles.RemoteAttributesJson` ve `RemoteAttributesReadAt`, `CardAttributeReads.cs`; ek istek yok, onay
   bekleyen liste okunmaz, değişmeyen listede yalnız okuma zamanı yenilenir). Okuma en çok 7 günlükse: okumada alan yoksa değer sarı
   kalır ve gönderim gider; alan varsa ya da okumadan sonra (ya da okumadan en çok bir gün önce biten) bir panel gönderimi o alanı
-  taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelin bir
-  gönderimi o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
+  taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelden çıkmış (hiç çalışmadan iptal edilen ya da kapalı bağlantı veya dış yazma yüzünden ilk çalışmasında duran iş sayılmaz) bir
+  gönderim o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
   (`PublicationLeftOutHistory.cs`; ürün oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
   Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
   (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`;
@@ -951,6 +985,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
+- **Aynı içerikle yeniden Yayınla**: önceki başarılı gönderim hâlâ geçerliyse yeni iş açılmaz. Pazaryeri kartı sonradan reddettiyse, kart
+  arada başka içerikle gönderildiyse ya da varyantı pazaryerinde bulunamıyorsa yeniden gönderilir (`PublicationResend.cs` ›
+  `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.
 - **Onay bekleyen kart kontrolsüz kalmaz** (22 Ara 2026; `ApprovalCheckQueue.cs` › `ApprovalCheckQueue`): her gönderimin ardından kendi onay
   kontrolü gelir; aynı içerik ikinci kez gönderilse de (önceki kontrol bitmişse anahtarını bırakır, sürüyorsa o kontrol geçerlidir).
   Ayrıca zamanlayıcının beş dakikalık bakım geçişi, panelden gönderilip "Onay Bekliyor"da duran ve ne gönderimi ne kontrolü açık olan
@@ -958,12 +995,18 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
   aktarılmış kart, panelden güncellendiyse gönderim başına bir kez kontrol edilir; hiç gönderimi yoksa durumunu katalog okumaları yazar:
   Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`).
+- **Hepsiburada görev açtıysa ya da ürünü eşleştirdiyse** varyant yine **Bekliyor** görünür; onay kontrolü işinin **Varyant Sonuçları** tablosunda
+  Neden sütunu Hepsiburada'nın yazdığı durumu ve istediğini söyler (ör. "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik";
+  `HepsiburadaWaitingLine.cs` › `HepsiburadaWaitingLine`).
 - **Trendyol'da artık olmayan onaylı ürün** (22 Ara 2026; `ApprovedListingAnswers.cs` › `ApprovedListingAnswers`): onay kontrolü daha önce onaylanmış bir
   varyantı Trendyol'un onaylı, onaysız ve arşiv listelerinin hiçbirinde bulamazsa 15 dakika sonra bir kez daha sorar; ikinci kez de yoksa bağı
   **Bulunamadı** olur, kart listede "Trendyol: Pazaryerinde Bulunamadı" (kırmızı) yazar ve bildirim kalır. Fiyat ve stok ilk "bulunamadı"
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
   hiç onaylanmamış ürün 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
+- **Trendyol'da sonucu alınamayan ilk gönderim**: Trendyol gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk
+  24 saat yayınlanmamış sayılmaz, kontrol sürer: Trendyol ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
+  hiçbir bedeni bulunamazsa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
 - **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
   onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
   ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da
@@ -981,6 +1024,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
 - Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
   **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+  Genel fiyatı olmayan beden başka pazaryerindeki **kendi** fiyatıyla ve o fiyatın "KDV dahil" bilgisiyle gider; hiç fiyatı olmayan
+  beden başka bedenin fiyatını almaz, kart durur ve fiyat ister (`PublicationOfferPlan.cs` › `Missing`).
 
 **Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
 pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
@@ -1002,6 +1047,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
+  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz, model koduyla yazılır.
   Ürünü ya da panel kategorisi okunamayan mağaza "Hazır" değil "Okunamayan kayıt var" yazar; kayıt eksik sayılmaz, Ürün
   Bilgileri'ndeki Okunamayan Kayıtlar adımında **Yeniden Dene** ile okunur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
   adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
@@ -1068,8 +1114,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 | Platform | Gönderilebilen | Not |
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
-| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
-| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
+| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | panelde boş olan garanti ve desi gönderilmez, Hepsiburada'daki değer kalır (`HepsiburadaProductUpdateComposer.cs` › `UpdateItem`); Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
+| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok; kuyrukta bekleyen yayın, gönderildiği andaki panel fiyatı ve stoğuyla gider (`ShopifyFreshOffer.cs` › `Apply`) |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |
 | PttAVM | Ad, Açıklama, Görseller, Garanti, Desi, Teslimat, KDV; Fiyat + Stok | özellik gitmez; **Manuel Dış Yazmalar** izni gerekir |

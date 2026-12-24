@@ -46,6 +46,8 @@ silinmez. Sorun sayaçlarının hâlâ saydığı hatalı iş, yaşına bakılma
 (`OperationalIssueRetentionService.cs` › `OperationalIssueRetentionService`). E-Faturam'ın kendi kimliğini kullandığını söyleyen uyarı
 (`INVOICE_PROVIDER_UUID_MISMATCH`) bunun dışındadır: yaşlandığı için kapanmaz ve silinmez. Panel "E-Faturam'da bulunamadı" yanıtına o
 bağlantıda güvenmemesi gerektiğini bu kayıttan bilir; kayıt silinse aynı siparişe ikinci fatura kesilebilirdi.
+"Fatura Düzeltme Gerekli" (`INVOICE_ADJUSTMENT_REQUIRED`) ve "İade Belgesi Gerekli" (`INVOICE_RETURN_DOCUMENT_REQUIRED`) yaşlandığı için
+kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir.
 
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 

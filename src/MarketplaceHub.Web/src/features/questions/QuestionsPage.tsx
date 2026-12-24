@@ -10,7 +10,7 @@ import { cursorPageParams } from '../../shared/api/paging'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
 import { thumbnailSrcSet, thumbnailUrl } from '../../shared/product-thumbnail'
 import { marketplaceProductSearchUrl } from './marketplace-product-link'
-import { Button, EmptyState, LoadingState, Tabs, UiIcon, SearchInput, useConfirmDialog } from '../../shared/components'
+import { BottomBarMark, Button, EmptyState, LoadingState, Tabs, UiIcon, SearchInput, useConfirmDialog } from '../../shared/components'
 import { ListEmptyState } from '../../shared/components/EmptyState'
 import { platformLogoClass, platformLogoSource } from '../../shared/platform-logos'
 import { platformDisplayNames, readsQuestions } from '../../shared/platform-names'
@@ -401,7 +401,7 @@ export function QuestionsPage() {
         <p className="qi-note"><UiIcon name="info" size={14} />Cevabınız yalnızca soruyu soran müşteri tarafından görüntülenir.</p>
       </div>
       {waiting && !canAnswer ? <div className="qi-closed"><StateGlyph state={state.glyph} />Cevabı yalnız sahip, yönetici ya da işletme rolü yazabilir.</div>
-        : waiting ? <div className="qi-composer rv-answer-composer" aria-label={`#${row.externalQuestionId} için cevap`}>
+        : waiting ? <div className="qi-composer rv-answer-composer" aria-label={`#${row.externalQuestionId} için cevap`}><BottomBarMark />
         {row.status === 'REJECTED' && <p className="qi-note rv-question-rejection" role="status"><UiIcon name="info" size={14} />Önceki cevabınız pazaryerince reddedildi{rejection ? `: ${rejection}` : ''}. Cevabı düzenleyip yeniden gönderebilirsiniz.</p>}
         {row.answerSubmissionStatus === 'NOT_DELIVERED' && <p className="qi-note" role="status"><UiIcon name="info" size={14} />Önceki cevabınız pazaryerine ulaşmadı; taslağınız geri yüklendi. Kontrol edip yeniden gönderebilirsiniz.</p>}
         <div className="qi-templates-row"><span>Hazır Cevap</span>{templates.data?.length ? <div className="rv-question-bubbles" aria-label="Hazır cevaplar">{templates.data.map(item => <button type="button" key={item.id} title={item.text} onClick={() => void applyTemplate(row.id, draft, item.text)}>{item.title}</button>)}</div> : <small>Kayıtlı hazır cevap yok</small>}<button type="button" className="qi-link" onClick={() => setTemplatesOpen(true)}><UiIcon name="edit" size={14} />Yönet</button></div>

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useRef } from 'react'
+import { Suspense, useRef } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { useSearchParams } from 'react-router'
 import { Busy } from '../../shared/components/AsyncState'
 import { TabSlidePanel } from '../../shared/tab-slide'
@@ -7,7 +8,7 @@ import ProductActivityLog, { type KeptActivityView } from './ProductActivityLog'
 import type { KeptSendLogView } from './PriceStockSendLog'
 
 // The send log loads with its own chunk the first time its view opens.
-const PriceStockSendLog = lazy(() => import('./PriceStockSendLog'))
+const PriceStockSendLog = lazyPage(() => import('./PriceStockSendLog'))
 
 const views: Array<{ value: JobsLogView; label: string }> = [
   { value: 'activity', label: 'Ürün Hareketleri' },

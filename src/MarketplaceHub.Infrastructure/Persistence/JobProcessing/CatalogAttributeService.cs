@@ -120,7 +120,7 @@ internal sealed partial class CatalogAttributeService(
         CancellationToken cancellationToken,
         string codePrefix = "TRD", bool keepPanelRequirements = false)
     {
-        var attribute = await EnsureAttributeDefinitionAsync(tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, cancellationToken);
+        var attribute = await ImportedAttributeDefinition.EnsureAsync(db, timeProvider, tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, keepPanelRequirements, cancellationToken);
         var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, keepPanelRequirements, cancellationToken);
         await EnsureAttributeMappingAsync(tenantId, connectionId, remoteCategory, attributeSnapshot, remoteAttribute, attribute, cancellationToken);
 
@@ -132,92 +132,10 @@ internal sealed partial class CatalogAttributeService(
         if (IsWebColorOptionKey(remoteAttribute.Name))
             return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
 
-        if (values.Count == 0) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
+        // A text (or number) attribute the panel keeps takes no list; its value is written as text (UpsertProductAttributeAssignments).
+        if (values.Count == 0 || role != "OPTION" && !ImportedAttributeDefinition.TakesListValues(attribute)) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
         await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, cancellationToken);
         return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
-    }
-
-    // The panel attribute a marketplace field lands on: the one the import already chose for its name, one of the same name,
-    // one of the same code or of the same option axis, else a new one; a Web Color field retires the legacy ones.
-    private async Task<AttributeDefinition> EnsureAttributeDefinitionAsync(Guid tenantId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
-        IReadOnlyList<ReferenceItem> values, IDictionary<string, AttributeDefinition> importedAttributeLibrary, string codePrefix, CancellationToken cancellationToken)
-    {
-        var optionAxis = VariantOptionAxis(remoteAttribute.Name);
-        var canonicalName = IsWebColorOptionKey(remoteAttribute.Name) ? "Renk" : optionAxis switch
-        {
-            "COLOR" => "Renk",
-            "SIZE" => "Beden",
-            _ => Short(remoteAttribute.Name, 160)
-        };
-        var code = Short($"{codePrefix}_{remoteCategory.ExternalId}_{remoteAttribute.ExternalId}", 96);
-        var dataType = values.Count > 0
-            ? (remoteAttribute.AllowsMultipleValues == true ? AttributeDataType.MultiSelect : AttributeDataType.SingleSelect)
-            : AttributeDataType.Text;
-        var attributeKey = NormalizeCatalogKey(canonicalName, 160);
-        var attribute = importedAttributeLibrary.TryGetValue(attributeKey, out var sharedAttribute)
-            ? sharedAttribute
-            : db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && NormalizeCatalogKey(x.Name, 160) == attributeKey)
-                ?? (await db.AttributeDefinitions
-                    .Where(x => x.TenantId == tenantId && x.IsActive)
-                    .OrderBy(x => x.CreatedAt)
-                    .ThenBy(x => x.Id)
-                    .ToListAsync(cancellationToken))
-                    .FirstOrDefault(x => NormalizeCatalogKey(x.Name, 160) == attributeKey)
-                ?? db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Code == code)
-                ?? await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Code == code, cancellationToken);
-        if (values.Count == 0 && attribute is not null && (attribute.DataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect))
-            dataType = attribute.DataType;
-        if (attribute is null && optionAxis is not null)
-        {
-            var existingAttributes = await db.AttributeDefinitions
-                .Where(x => x.TenantId == tenantId && x.IsActive)
-                .OrderBy(x => x.CreatedAt)
-                .ToListAsync(cancellationToken);
-            attribute = db.AttributeDefinitions.Local.FirstOrDefault(x => x.TenantId == tenantId && x.IsActive && VariantOptionAxis(x.Name) == optionAxis)
-                ?? existingAttributes.FirstOrDefault(x => VariantOptionAxis(x.Name) == optionAxis);
-        }
-        if (attribute is null)
-        {
-            attribute = new AttributeDefinition
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                Code = code,
-                Name = canonicalName,
-                DataType = dataType,
-                SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect
-                ? "SINGLE" : null,
-                IsActive = true,
-                CreatedAt = timeProvider.GetUtcNow(),
-                UpdatedAt = timeProvider.GetUtcNow(),
-                Version = 1
-            };
-            db.AttributeDefinitions.Add(attribute);
-        }
-        else
-        {
-            attribute.Name = canonicalName;
-            attribute.DataType = dataType;
-            attribute.SelectionMode = dataType == AttributeDataType.MultiSelect ? "MULTI" : dataType == AttributeDataType.SingleSelect ? "SINGLE" : null;
-            attribute.IsActive = true;
-            attribute.UpdatedAt = timeProvider.GetUtcNow();
-            attribute.BumpVersion();
-        }
-        importedAttributeLibrary[attributeKey] = attribute;
-
-        if (IsWebColorOptionKey(remoteAttribute.Name))
-        {
-            var legacyColorAttributes = await db.AttributeDefinitions
-                .Where(x => x.TenantId == tenantId && x.IsActive && x.Id != attribute.Id)
-                .ToListAsync(cancellationToken);
-            foreach (var legacyColorAttribute in legacyColorAttributes.Where(x => IsWebColorOptionKey(x.Name)))
-            {
-                legacyColorAttribute.IsActive = false;
-                legacyColorAttribute.UpdatedAt = timeProvider.GetUtcNow();
-                legacyColorAttribute.BumpVersion();
-            }
-        }
-        return attribute;
     }
 
     // The category's requirement of the attribute, opened or refreshed. Returns its role. With keepPanelRequirements (an
@@ -324,13 +242,19 @@ internal sealed partial class CatalogAttributeService(
         var storedMappings = valueSnapshot is null
             ? null
             : await StoredAttributeValueMappings.ReadAsync(db, tenantId, connectionId, valueScope, cancellationToken);
+        // 25-2: names the shared key cannot tell apart are one panel value (one row per key), and one of them names and maps it: the one
+        // with the panel value's size marks (SizeMarks: 36 is not 36") that SameNamedReference picks. The others are left to the owner.
+        var byName = await SameNamedReference.ReadAsync(db, tenantId, connectionId, remoteAttribute.ExternalId, values, SizeMarks.ValueKey, cancellationToken);
         foreach (var remoteValue in values)
         {
             var normalizedValue = NormalizeCatalogKey(remoteValue.Name, 320);
             var valueKeys = CatalogLookupKeys(remoteValue.Name, 320);
             var value = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == attribute.Id && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalizedValue, 320))
                 ?? storedValues.Track(storedValues.First(valueKeys, normalizedValue));
-            if (value is null)
+            // A value the panel does not hold yet is opened by the name without a mark when the list has both.
+            var panelName = value?.Value ?? (SizeMarks.Of(remoteValue.Name).Length == 0 ? null : values.FirstOrDefault(x => SizeMarks.ValueKey(x.Name) == $"{normalizedValue}\n"))?.Name ?? remoteValue.Name;
+            var namesValue = normalizedValue.Length == 0 || byName.Find(SizeMarks.ValueKey(panelName), panelName)?.ExternalId == remoteValue.ExternalId;
+            if (value is null && namesValue)
             {
                 value = new AttributeValue
                 {
@@ -345,19 +269,23 @@ internal sealed partial class CatalogAttributeService(
                 };
                 db.AttributeValues.Add(value);
             }
-            else
+            else if (value is not null)
             {
-                value.Value = Short(remoteValue.Name, 320);
-                value.SortOrder = remoteValue.SortOrder ?? value.SortOrder;
+                if (namesValue) (value.Value, value.SortOrder) = (Short(remoteValue.Name, 320), remoteValue.SortOrder ?? value.SortOrder);
                 value.IsActive = true;
                 value.BumpVersion();
             }
             if (valueSnapshot is null || storedMappings is null) continue;
-            var valueMapping = db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
+            var valueMapping = value is null ? null
+                : db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
                 ?? storedMappings.Track(storedMappings.Exact(value.Id, remoteValue.ExternalId));
             valueMapping ??= db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
                 ?? storedMappings.Track(storedMappings.FirstByLocalId(remoteValue.ExternalId));
             if (valueMapping is null)
+            {
+                // 25-4: a panel value already mapped to a value of this list keeps that choice; its namesake is not put beside it, where
+                // the newer mapping would be the one sent (ProductPublicationComposer.ChooseExternalValue).
+                if (value is null || !namesValue || storedMappings.HasChoice(value.Id, valueSnapshot.Id)) continue;
                 db.AttributeValueMappings.Add(new AttributeValueMapping
                 {
                     Id = Guid.CreateVersion7(),
@@ -371,12 +299,14 @@ internal sealed partial class CatalogAttributeService(
                     VerifiedAt = timeProvider.GetUtcNow(),
                     Version = 1
                 });
+            }
             else
             {
+                // The time of the choice decides between several mappings of one value: a verified one met again keeps its own.
+                if (valueMapping.Status != "VERIFIED" || valueMapping.VerifiedAt is null) valueMapping.VerifiedAt = timeProvider.GetUtcNow();
                 valueMapping.SnapshotId = valueSnapshot.Id;
                 valueMapping.ExternalId = remoteValue.ExternalId;
                 valueMapping.Status = "VERIFIED";
-                valueMapping.VerifiedAt = timeProvider.GetUtcNow();
                 valueMapping.BumpVersion();
             }
         }

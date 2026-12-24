@@ -1,26 +1,26 @@
 /*
  * Design step 2 (filters): one search input, one field label, the Ürün Soruları filter card, and filter fields wide
- * enough at 1280 px. Kept in its own file so the page stylesheets stay as they are; it is the last import of app.css.
+ * enough at 1280 px. Kept in its own file so the page stylesheets stay as they are; app.css sets its place in the order.
  *
  * Reference: the filter card of Siparişler / İadeler (rr-fcard): padding 16, labels 13px/500 muted, controls 36px on the
  * surface colour with the strong border and radius 7, Temizle (secondary) left of Filtrele (primary) at the right.
  */
 
 /* ---- Search input: the icon on the left, 36px, text starting 34px in (rr-in) ---------------------------------- */
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search) {
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search) {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; height: 36px; margin: 0; padding: 0 12px;
   color: var(--rv-color-subtle); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong);
   border-radius: 7px; font-size: 14px; font-weight: 400; cursor: text;
 }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search) > svg { flex: none; }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search) > input {
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search) > svg { flex: none; }
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search) > input {
   flex: 1; min-width: 0; height: 100%; min-height: 0; padding: 0; color: var(--rv-color-ink); background: none; border: 0;
   border-radius: 0; box-shadow: none; font-size: 14px; outline: none;
 }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search) > input:is(:hover, :focus, :focus-visible) { background: none; border: 0; box-shadow: none; outline: none; }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search) > input::placeholder { color: var(--rv-color-subtle); opacity: 1; }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search):focus-within { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); }
-html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search, .qi-search):hover:not(:focus-within) { border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border-strong)); }
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search) > input:is(:hover, :focus, :focus-visible) { background: none; border: 0; box-shadow: none; outline: none; }
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search) > input::placeholder { color: var(--rv-color-subtle); opacity: 1; }
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search):focus-within { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); }
+html body .app-shell.stitch-shell.app-shell.stitch-shell main :is(.rv-search-field, .reports-search):hover:not(:focus-within) { border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border-strong)); }
 /* Where a search sits in a row of its own it takes the room it is given; on a report it is a fixed, compact box. */
 html body .app-shell.stitch-shell.app-shell.stitch-shell main .rv-search-field { width: 100%; }
 html body .app-shell.stitch-shell.app-shell.stitch-shell main .reports-page :is(.reports-search, .rv-search-field.reports-order-search) { width: min(280px, 100%); }

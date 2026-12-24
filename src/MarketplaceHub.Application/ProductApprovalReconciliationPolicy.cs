@@ -26,6 +26,14 @@ public static class ProductApprovalReconciliationPolicy
         !createConfirmed
         && ShouldResetMissingPublication(expectedVariantCount, statuses);
 
+    // 27-1: a send whose result never came (or named only some of its barcodes) may still be opened: the marketplace lists it late.
+    // "Not found" says so only once the check has asked for UnconfirmedNotFoundLimit; until then the card keeps its unknown result, so
+    // it is not offered as never published and sent a second time.
+    public static bool ShouldResetMissingPublication(int expectedVariantCount, IReadOnlyCollection<RemotePublicationStatus> statuses, bool createConfirmed,
+        bool resultUnknown, DateTimeOffset checkStartedAt, DateTimeOffset now) =>
+        (!resultUnknown || now - checkStartedAt >= UnconfirmedNotFoundLimit)
+        && ShouldResetMissingPublication(expectedVariantCount, statuses, createConfirmed);
+
     // Shopify answers a SKU through its search (`sku:` query), whose index lags behind a product just created: a fresh
     // product reads "not found" for a while. Scan C-15 (13 Nov 2026): that answer reset the card at the first check
     // (queued with no delay) and dropped its links, so the next send opened a second product. Shopify's first check now

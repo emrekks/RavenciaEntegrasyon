@@ -153,11 +153,11 @@ describe('variant stock table height', () => {
     toggleVariantTip(a.anchor)
     expect(a.tip.style.maxHeight).toBe('202px')
   })
-  it('still cuts a table taller than the window, near the window height', () => {
+  it('cuts a long table at 360 px, or near the window height when the window is lower', () => {
     const a = row()
     content(a.tip, 5000)
     toggleVariantTip(a.anchor)
-    expect(a.tip.style.maxHeight).toBe(`${window.innerHeight - 16}px`)
+    expect(a.tip.style.maxHeight).toBe(`${Math.min(360, window.innerHeight - 16)}px`)
   })
   it('keeps the 96 px minimum', () => {
     const a = row()

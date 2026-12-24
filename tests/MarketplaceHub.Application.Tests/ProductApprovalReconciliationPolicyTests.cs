@@ -38,6 +38,21 @@ public sealed class ProductApprovalReconciliationPolicyTests
         Assert.True(ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(2, allMissing, createConfirmed: false));
     }
 
+    // 27-1: the send's result never came; "not found" of the first day may be a product still being opened.
+    [Fact]
+    public void ACardWhoseSendResultIsUnknown_IsNotResetInItsFirstDay()
+    {
+        var missing = new[] { new RemotePublicationStatus("100", "NOT_FOUND", null, null, null, "{}") };
+        var started = new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+        bool Resets(bool unknown, double hours, bool confirmed = false) => ProductApprovalReconciliationPolicy.ShouldResetMissingPublication(1, missing, confirmed, unknown, started, started.AddHours(hours));
+
+        Assert.False(Resets(unknown: true, 0));
+        Assert.False(Resets(unknown: true, 23.9));
+        Assert.True(Resets(unknown: true, 24));
+        Assert.False(Resets(unknown: true, 24, confirmed: true));
+        Assert.True(Resets(unknown: false, 0));
+    }
+
     // Scan C-15: Shopify's search lags behind a product just created; "not found" resets a Shopify card only after the
     // search's grace and only when no SKU of it was confirmed created.
     [Fact]
