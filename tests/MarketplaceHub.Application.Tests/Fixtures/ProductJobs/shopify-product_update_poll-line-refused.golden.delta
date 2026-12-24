@@ -585,12 +585,17 @@
 ~          "Id": "id85",
 =13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-SHOPIFY",
-=3  Tables[SyncCursor].Rows[0].Id
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id86",
 =4  Tables[SyncCursor].Rows[0].LastError
-~          "LastError": "PRODUCT_BATCH_PARTIAL_FAILURE",
-~          "LastErrorAt": "T+00:02:13",
-~          "LastFailedCount": 1,
-=11  Tables[SyncCursor].Rows[0].ResourceType
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
+=5  Tables[SyncCursor].Rows[0].LastRetryCount
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:02:13",
+=3  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "PRODUCT_CREATE",
 =16
