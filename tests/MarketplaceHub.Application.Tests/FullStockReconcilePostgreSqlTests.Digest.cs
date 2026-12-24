@@ -98,6 +98,27 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Null(await DigestAsync(seed, DigestMorning));
     }
 
+    // The worker's pass comes every five minutes: a day read once is not read again that morning, the next day is.
+    [PostgreSqlFact]
+    public async Task TheWorkerReadsADaysFiguresOnce()
+    {
+        var seed = await SeedAsync();
+        var memory = new ReconcileDigestNotices.Memory();
+        async Task<bool> ToldAsync(DateTimeOffset now)
+        {
+            await using (var db = fixture.CreateContext()) await memory.RaiseAsync(db, now, CancellationToken.None);
+            await using var check = fixture.CreateContext();
+            return await check.PanelNotifications.AsNoTracking().AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.StartsWith(ReconcileDigestPolicy.KeyPrefix));
+        }
+
+        Assert.False(await ToldAsync(DigestMorning));
+        // Written afterwards only to show whether the day is read again: a day that is over gets no new line.
+        await DigestRunAsync(seed, seed.Run.Connection.Id, OnTheFourth(10), OnTheFourth(11), [("A-M", NightlyReconcileOutcomes.Closed, PriceStockSendResults.Applied)]);
+        Assert.False(await ToldAsync(DigestMorning.AddMinutes(5)));
+        await DigestRunAsync(seed, seed.Run.Connection.Id, OnTheFourth(10).AddDays(1), OnTheFourth(11).AddDays(1), [("A-M", NightlyReconcileOutcomes.Closed, PriceStockSendResults.Applied)]);
+        Assert.True(await ToldAsync(DigestMorning.AddDays(1)));
+    }
+
     [Theory]
     [InlineData(8, 29, false)]
     [InlineData(8, 30, true)]

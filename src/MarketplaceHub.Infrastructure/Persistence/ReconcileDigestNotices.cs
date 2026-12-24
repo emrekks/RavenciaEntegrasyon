@@ -15,6 +15,21 @@ public static class ReconcileDigestNotices
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // The worker's own memory of the last day it told or found empty: the pass runs every five minutes, and a day's figures no longer
+    // change once it is over, so each morning reads them once (a restart once more). A pass that fails marks nothing.
+    public sealed class Memory
+    {
+        private DateOnly? done;
+
+        public async Task<int> RaiseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            if (ReconcileDigestPolicy.DayDue(now) is not { } day || day == done) return 0;
+            var written = await ReconcileDigestNotices.RaiseAsync(db, now, cancellationToken);
+            done = day;
+            return written;
+        }
+    }
+
     // Returns how many notices were written.
     public static async Task<int> RaiseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {

@@ -11,6 +11,8 @@ namespace MarketplaceHub.Worker;
 // over the root scope factory, logger and configuration; Worker lists its loops in SchedulerLoops under the same names.
 internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogger<Worker> logger, IConfiguration configuration)
 {
+    private readonly ReconcileDigestNotices.Memory digests = new();
+
     // The hourly job retention pass's steps, in the order they run (MaintenanceSteps; each its own try). The send log repair
     // is tolerated: as before 6 Dec 2026 its failure is logged under its name and does not fail the pass (it is a repair of
     // display rows, settled again next hour); every other step's failure fails the pass after the last step.
@@ -169,7 +171,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             // The morning report of what the hourly stock check closed yesterday, once a day (ReconcileDigestNotices). The pass's last
             // step, in a scope of its own: a failure takes nothing from the steps above and is tried again in the next pass.
             await using var digestScope = scopeFactory.CreateAsyncScope();
-            var told = await ReconcileDigestNotices.RaiseAsync(digestScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
+            var told = await digests.RaiseAsync(digestScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
             if (told > 0) logger.LogInformation("Stock check digest: {Count} bell notice(s) written", told);
         }, exception => logger.LogError(exception, "Issue sync pass failed"), stoppingToken, "issue-sync");
 
