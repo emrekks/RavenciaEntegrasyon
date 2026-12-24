@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { acknowledgedLine, acknowledgedTitle, bulkSeenCount, errorCounts, groupAcknowledgement, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
+import { acknowledgedLine, acknowledgedTitle, bulkSeenCount, groupAcknowledgement, isSeenFailure, isUnseenFailure, readJobAlertsInBell, withCountsMoved, withJobMark } from './job-acknowledgement'
 import { appendNotification, readNotificationHistory } from '../../shared/notifications'
+import { jobStatusSummary } from './job-status-summary'
 import { jobPageQueryString } from './job-list-query'
 
 describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
@@ -15,13 +16,6 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     expect(jobs.filter(isUnseenFailure).map(job => job.id)).toEqual(['a', 'c'])
     expect(groupAcknowledgement(jobs)).toEqual({ unseen: ['a', 'c'], seen: ['b'] })
     expect(acknowledgedTitle(jobs[1])).toBe('Görüldü: Emre, 01.12.2026 10:00')
-  })
-
-  it('counts the unseen failures for Hata and the seen ones apart', () => {
-    expect(errorCounts([
-      { status: 'DEAD', count: 3 }, { status: 'DEAD', count: 2, acknowledged: true },
-      { status: 'BLOCKED', count: 1 }, { status: 'SUCCEEDED', count: 9 },
-    ])).toEqual({ unseen: 4, seen: 2 })
   })
 
   // Owner, 1 Dec 2026: marked failures stay in the list like the rest. The owner asked again on 21 Dec 2026 for a switch
@@ -51,8 +45,8 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
 
     const counts = [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC', count: 2 }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC', count: 5 }]
     const seen = withCountsMoved(counts, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }, { status: 'SUCCEEDED', jobType: 'PRICE_INVENTORY_SYNC' }], true)
-    expect(errorCounts(seen)).toEqual({ unseen: 1, seen: 1 })
-    expect(errorCounts(withCountsMoved(seen, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }], false))).toEqual({ unseen: 2, seen: 0 })
+    expect(jobStatusSummary(seen, () => true)).toMatchObject({ error: 1, seenErrors: 1 })
+    expect(jobStatusSummary(withCountsMoved(seen, [{ status: 'BLOCKED', jobType: 'PRICE_INVENTORY_SYNC' }], false), () => true)).toMatchObject({ error: 2, seenErrors: 0 })
   })
 
   it('counts what Tümü Görüldü would mark from the status counts and the filters', () => {

@@ -92,11 +92,6 @@
 :is(.rr-layer .md-modal, .pb-page) :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); border-color: var(--rv-color-primary); }
 :is(.rr-layer .md-modal, .pb-page) :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
 :is(.rr-layer, .pb-page) .md-tbl tr.md-seen > td:not(.md-act) { opacity: .6; }
-:is(.rr-layer, .pb-page) .md-tbl tr.md-group > td { padding: 6px 12px; color: var(--rr-muted); background: var(--rv-color-table-head); font-size: 12px; font-weight: 600; }
-@media (max-width: 760px) {
-  :is(.rr-layer, .pb-page) .md-tbl tr.md-group { padding: 4px 2px 0; background: none; border: 0; }
-  :is(.rr-layer, .pb-page) .md-tbl tr.md-group > td { padding: 0; background: none; }
-}
 /* The note after "Eşleştirmeyi Kaldır" with its "Geri Al". */
 :is(.rr-layer, .pb-page) .md-undo { margin: 0 0 12px; }
 /* İşlem Takibi › Sorunlar and the Sorun cell's window (ProblemsView): the store with its logo, the problem in two lines
