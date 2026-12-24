@@ -2,6 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakePushShell, pushToken } from '../test/push-shell'
 import { cleanup, render, waitFor } from '../test/render'
 
 vi.mock('@microsoft/signalr', () => {
@@ -25,6 +26,7 @@ vi.mock('../features/dashboard/DashboardPage', () => ({ DashboardPage: () => <h1
 import { App } from './App'
 import { confirmQuerySnapshotScope, forgetPreviousSession, querySnapshotKey, restoreQuerySnapshot, saveQuerySnapshot } from '../shared/query-snapshot'
 import { setStorageScope } from '../shared/storage-scope'
+import { keepDeviceToken } from '../shared/native-push-device'
 import { appendNotification } from '../shared/notifications'
 import { setRealtimeConnected } from '../shared/realtime-connection'
 
@@ -487,6 +489,28 @@ describe('a session that ends while the panel is open', () => {
     await waitFor(() => document.querySelector('.rv-session-expired') === null)
     expect(server.calls.some(call => call.url === '/api/v1/auth/mfa/challenge')).toBe(true)
     expect(shell(host)).toBe(workspace)
+  })
+
+  // The server takes a phone off its list with the session it was registered in: the new session registers it at once.
+  it('registers the phone of the iOS app again after signing in, without waiting for a return to the app', async () => {
+    fakePushShell({ permission: 'granted' })
+    setStorageScope('t1', 'u1')
+    keepDeviceToken(pushToken)
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount()
+    await waitFor(() => shell(host))
+    const registrations = () => server.calls.filter(call => call.url === '/api/v1/notifications/push/device').length
+    await waitFor(() => registrations() === 1)
+    server.hub = () => ({ status: 401, body: { code: 'AUTHENTICATION_REQUIRED' } })
+    const { hubApi } = await import('../shared/api')
+    await act(async () => { await hubApi('/orders/summary').catch(() => undefined) })
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>('.rv-session-expired'))
+    server.hub = () => ({ status: 200, body: { metrics: {}, items: [], totalCount: 0, dueSoonCount: 0 } })
+    expect(registrations()).toBe(1)
+    dialog.querySelector<HTMLInputElement>('input[name="password"]')!.value = 'test-only-value'
+    submit(document.querySelector<HTMLFormElement>('#session-expired-form')!)
+    await waitFor(() => registrations() === 2)
+    localStorage.clear()
   })
 
   it('removes the reload snapshot and writes it no more until the next sign-in', async () => {

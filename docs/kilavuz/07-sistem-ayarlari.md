@@ -58,7 +58,8 @@ geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` 
 
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
-onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
+onay penceresiyle. Sonlandırmak o cihazın bağlantısını ve
+telefonsa bildirimlerini keser (aşağıda); kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
 
 **Telefon bildirim kaydı** (`PushEndpoints.cs` › `MapPushEndpoints`; `PushDeviceStore.cs` › `PushDeviceStore`): sunucu, iOS uygulamasının
 bildirim alacağı telefonları kişi ve çalışma alanı başına tutar (`ops.push_devices`), en çok **10** telefon; on birincide en uzun süredir
@@ -66,9 +67,15 @@ görülmeyen gider. Bir telefonun tek sahibi vardır: başka kullanıcı ya da �
 gönderimleri silinir. Telefonun anahtarı gizlidir; hiçbir yanıtta ve logda yer almaz. Kişi beş türü tek tek açıp kapatır: Yeni Siparişler, İptal Edilen
 Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip ile Yönetici'ye sunulan Okunamayan Siparişler (kapalı gelir).
 
-- Kaydı silenler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
+- Her kayıt, telefonun son kaydolduğu oturuma bağlıdır. Uygulama her açılışta, uygulamaya her dönüşte ve yeniden girişte kaydını
+  yeniler (`PushSettingsService.cs` › `RegisterDeviceAsync`); kapanmış oturumdan kayıt kabul edilmez.
+- **Oturumu Sonlandır** ve **Diğer Tüm Oturumları Kapat**, kapattıkları oturumların telefonlarının kaydını siler
+  (`PushDeviceStore.cs` › `RemoveForSessionsAsync`): o telefona bildirim gitmez, telefonda yeniden giriş yapılınca geri gelir. Bu
+  cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
+- Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması, **Diğer Tüm Oturumları Kapat** ve iki adımlı doğrulama değişiklikleri.
+- Silmeyenler: oturumun süresinin dolması, iki adımlı doğrulama değişiklikleri ve yöneticinin Kullanıcılar'daki **Oturumları
+  Kapat** işlemi.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
@@ -267,8 +274,8 @@ _Son doğrulama: 9 Aralık 2026._
      ve uygulamaya dönülünce yenilenir.
    - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
      ona geçer (`native-push-device.ts` › `pushTurnedOn`).
-   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Süresi dolan oturum
-     bildirimleri kapatmaz.
+   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Oturumlar'dan
+     elle kapatılan oturumun telefonuna da bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
    - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
      Aç** sunulmaz.
 

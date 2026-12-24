@@ -17,7 +17,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Phone notifications through the real pipeline: the kind switches, registering and removing a phone, whether the installation has a key, and
-// what removes a phone by itself (signing out, a disabled membership, a changed password).
+// what removes a phone by itself (signing out, a session ended by hand, a disabled membership, a changed password).
 [Collection("postgres-integration")]
 public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
@@ -254,16 +254,124 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.Equal(HttpStatusCode.Unauthorized, old.StatusCode);
     }
 
+    // Two phones of unknown session (registered before sessions were recorded) stay with either button.
     [PostgreSqlFact]
-    public async Task EndingOtherSessionsAndAuthenticatorChangesKeepThePhones()
+    public async Task EndingASessionByHandRemovesItsPhoneUntilThatPhoneSignsInAgain()
     {
         var (user, here, there) = await UserWithTwoPhones();
         var (client, csrf) = await SignIn(user);
+        var (lost, lostCsrf) = await SignIn(user);
         using var _ = client;
-        await NoContent(await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/sessions/revoke-others", csrf)));
+        using var __ = lost;
+        var (own, gone) = (PushDevicePostgreSqlTests.NewToken(), PushDevicePostgreSqlTests.NewToken());
+        await NoContent(await Send(client, HttpMethod.Put, "/device", csrf, Device(own)));
+        await NoContent(await Send(lost, HttpMethod.Put, "/device", lostCsrf, Device(gone)));
+
+        await NoContent(await EndSession(client, csrf, await CurrentSession(lost)));
+        Assert.False(await Registered(gone));
+        foreach (var kept in new[] { own, here, there }) Assert.True(await Registered(kept));
+        await AssertRefused(lost, lostCsrf, gone);
+        Assert.False(await Registered(gone));
+
+        var (again, againCsrf) = await SignIn(user);
+        using var ___ = again;
+        await NoContent(await Send(again, HttpMethod.Put, "/device", againCsrf, Device(gone)));
+        Assert.True(await Registered(gone));
+        // The phone now belongs to the new session: ending that one removes it again.
+        await NoContent(await EndSession(client, csrf, await CurrentSession(again)));
+        Assert.False(await Registered(gone));
+    }
+
+    [PostgreSqlFact]
+    public async Task EndingTheOtherSessionsRemovesTheirPhonesInEveryWorkspaceAndKeepsOnesOwn()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        var (first, firstCsrf) = await SignIn(user);
+        var (second, _) = await SignIn(user);
+        using var __ = client;
+        using var ___ = first;
+        using var ____ = second;
+        var (own, gone, elsewhere) = (PushDevicePostgreSqlTests.NewToken(), PushDevicePostgreSqlTests.NewToken(), PushDevicePostgreSqlTests.NewToken());
+        await NoContent(await Send(client, HttpMethod.Put, "/device", csrf, Device(own)));
+        await NoContent(await Send(first, HttpMethod.Put, "/device", firstCsrf, Device(gone)));
+        var other = PushTestData.NewTenant();
+        await InScope(async db => { db.Tenants.Add(other); await db.SaveChangesAsync(); });
+        await Register(other.Id, user.Id, elsewhere, await CurrentSession(second));
+
+        await NoContent(await EndOthers(client, csrf));
+        Assert.False(await Registered(gone));
+        Assert.False(await Registered(elsewhere));
+        foreach (var kept in new[] { own, here, there }) Assert.True(await Registered(kept));
+    }
+
+    // The phone was registered by an earlier session and then by the one signed in now: only the last one counts.
+    [PostgreSqlFact]
+    public async Task APhoneRegisteredAgainPassesToTheNewSessionAndAnExpiredSessionKeepsIt()
+    {
+        var user = await NewUser(MembershipRole.ReadOnly);
+        var (earlier, earlierCsrf) = await SignIn(user);
+        var (phone, phoneCsrf) = await SignIn(user);
+        var (client, csrf) = await SignIn(user);
+        using var _ = earlier;
+        using var __ = phone;
+        using var ___ = client;
+        var token = PushDevicePostgreSqlTests.NewToken();
+        await Register(fixture.TenantId, user.Id, token);
+        var (old, current) = (await CurrentSession(earlier), await CurrentSession(phone));
+        Assert.Null(await SessionOf(token));
+        await NoContent(await Send(earlier, HttpMethod.Put, "/device", earlierCsrf, Device(token)));
+        Assert.Equal(old, await SessionOf(token));
+        await NoContent(await Send(phone, HttpMethod.Put, "/device", phoneCsrf, Device(token)));
+        Assert.Equal(current, await SessionOf(token));
+        await NoContent(await EndSession(client, csrf, old));
+        Assert.True(await Registered(token));
+
+        var past = DateTimeOffset.UtcNow.AddDays(-1);
+        await InScope(db => db.UserSessions.Where(x => x.Id == current).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExpiresAt, past).SetProperty(x => x.AbsoluteExpiresAt, past)));
+        using (var me = await phone.GetAsync("/api/v1/auth/me")) Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+        Assert.True(await Registered(token));
+    }
+
+    // The registration came first and holds its session: ending the session waits for it and then removes the phone.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EndingASessionWhosePhoneIsBeingRegisteredRemovesThatPhone(bool others)
+    {
+        var user = await NewUser(MembershipRole.ReadOnly);
+        var (client, csrf) = await SignIn(user);
+        var (lost, _) = await SignIn(user);
+        using var __ = client;
+        using var ___ = lost;
+        var (session, token) = (await CurrentSession(lost), PushDevicePostgreSqlTests.NewToken());
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var registering = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session} FOR SHARE""");
+        await PushDeviceStore.RegisterAsync(db, fixture.TenantId, user.Id, session, token, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
+        var ending = others ? EndOthers(client, csrf) : EndSession(client, csrf, session);
+        await UntilARequestWaitsFor(db);
+        await registering.CommitAsync();
+        await NoContent(await ending);
+        Assert.False(await Registered(token));
+    }
+
+    [PostgreSqlFact]
+    public async Task AuthenticatorChangesKeepThePhonesOfTheSessionsTheyEnd()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        var (other, otherCsrf) = await SignIn(user);
+        using var _ = client;
+        using var __ = other;
+        var bound = PushDevicePostgreSqlTests.NewToken();
+        await NoContent(await Send(other, HttpMethod.Put, "/device", otherCsrf, Device(bound)));
         var secret = await ApiSecurityEndToEndTests.StartSetupAsync(client, csrf, new { password = ApiEndToEndFixture.Password });
         var codes = await ApiSecurityEndToEndTests.ConfirmAsync(client, csrf, secret);
         await NoContent(await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/mfa/disable", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode = codes[0] })));
+        await AssertRefused(other, otherCsrf, bound);
+        Assert.True(await Registered(bound));
         Assert.True(await Registered(here));
         Assert.True(await Registered(there));
     }
@@ -429,6 +537,15 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserSessions.Where(x => x.UserId == user).OrderBy(x => x.IssuedAt).Select(x => x.Id).FirstAsync();
     }
 
+    private static Task<HttpResponseMessage> EndSession(HttpClient client, string csrf, Guid session) =>
+        client.SendAsync(ApiTestHost.Json(HttpMethod.Post, $"/api/v1/auth/sessions/{session}/revoke", csrf));
+
+    private static Task<HttpResponseMessage> EndOthers(HttpClient client, string csrf) =>
+        client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/sessions/revoke-others", csrf));
+
+    private static async Task<Guid> CurrentSession(HttpClient client) =>
+        (await Json(await client.GetAsync("/api/v1/auth/sessions"), HttpStatusCode.OK)).EnumerateArray().Single(x => x.GetProperty("current").GetBoolean()).GetProperty("id").GetGuid();
+
     private static object Device(string token) => new { token, environment = "PRODUCTION" };
 
     private static Task<HttpResponseMessage> Send(HttpClient client, HttpMethod method, string path, string? csrf, object? body = null) =>
@@ -491,10 +608,11 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         return (user, here, there);
     }
 
-    private Task Register(Guid tenant, Guid user, string token) => InScope(async db =>
+    // Without a session: a phone registered before sessions were recorded.
+    private Task Register(Guid tenant, Guid user, string token, Guid? session = null) => InScope(async db =>
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await PushDeviceStore.RegisterAsync(db, tenant, user, token, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
+        await PushDeviceStore.RegisterAsync(db, tenant, user, session, token, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
         await transaction.CommitAsync();
     });
 
@@ -502,6 +620,12 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().PushDevices.AnyAsync(x => x.DeviceToken == token);
+    }
+
+    private async Task<Guid?> SessionOf(string token)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().PushDevices.Where(x => x.DeviceToken == token).Select(x => x.SessionId).SingleAsync();
     }
 
     private async Task InScope(Func<AppDbContext, Task> work)

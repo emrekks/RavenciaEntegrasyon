@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Who asks: the kinds offered depend on Elevated (owner or administrator).
-// SessionId: the session the request came with, which a registration depends on.
+// SessionId: the session the request came with, which a registration depends on and is bound to.
 public sealed record PushCaller(Guid TenantId, Guid UserId, Guid SessionId, bool Elevated);
 
 // Phone notifications as the panel sets them (PushEndpoints): a person's kind switches and phones.
@@ -38,8 +38,8 @@ public sealed class PushSettingsService(AppDbContext db, ApnsKey apns, TimeProvi
         return null;
     }
 
-    // The caller's session is locked first and must still be live: whatever ends sessions and then removes phones (a changed password, a
-    // disabled membership, signing out) either waits for this registration and removes it, or comes first and it is refused.
+    // The caller's session is locked first and must still be live: whatever ends sessions and then removes phones (an ended session, a
+    // changed password, a disabled membership, signing out) either waits for this registration and removes it, or comes first and it is refused.
     public async Task<ServiceError?> RegisterDeviceAsync(PushCaller caller, PushDeviceRequest request, CancellationToken cancellationToken)
     {
         if (Valid(request) is not { } token) return DeviceInvalid;
@@ -50,7 +50,7 @@ public sealed class PushSettingsService(AppDbContext db, ApnsKey apns, TimeProvi
             FOR SHARE
             """).ToListAsync(cancellationToken);
         if (live.Count == 0) return new("AUTHENTICATION_REQUIRED", "Oturumunuz sona erdi; yeniden giriş yapın.", 401);
-        await PushDeviceStore.RegisterAsync(db, caller.TenantId, caller.UserId, token, request.Environment, timeProvider.GetUtcNow(), cancellationToken);
+        await PushDeviceStore.RegisterAsync(db, caller.TenantId, caller.UserId, caller.SessionId, token, request.Environment, timeProvider.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return null;
     }
