@@ -310,7 +310,7 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 **Plus Komisyon Tarifesi, Avantajlı Ürün Etiketi, Flash Ürünler**
 
 - Her biri kendi .xlsx dosyasıyla çalışır (10 MiB). Yanlış sekmeye başka türün dosyası yüklenirse doğru türe kaydedilir ve
-  söylenir.
+  söylenir. Bir dosya yüklenirken bırakılan ikinci dosya alınmaz.
 - **Yeni dosya eskisini koşulsuz değiştirir** (aynı mağaza ve tür için; teklif haftalıktır). "Dosyayı Sil" ile elle de
   silinir (`PromotionOfferService.cs` › `DeleteAsync`).
 - Hesap: teklif fiyatındaki komisyon ve kalan kâr, bugünkü fiyatla kalanın yanında. Plus: Plus üst fiyat limitinde önerilen
