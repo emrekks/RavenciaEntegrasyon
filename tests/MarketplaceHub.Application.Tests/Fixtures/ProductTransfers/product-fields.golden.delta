@@ -23,7 +23,7 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "65c4407e77cb2b1c"
++      "State": "5bd20b199b7c2caa"
 =3  Runs[1].Value
 ~      "Value": {
 ~        "Variants": 0,
@@ -48,7 +48,7 @@
 +      "Refusal": null,
 =1  Runs[1].Transactions
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "65c4407e77cb2b1c"
+~      "State": "5bd20b199b7c2caa"
 =3  Runs[2].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
@@ -72,7 +72,7 @@
 =1  Runs[2].Value.ModelColours
 ~        "ModelColours": 1,
 =5  Runs[2].State
-~      "State": "ac87b147129fba74"
+~      "State": "972a370af3cdc328"
 =2  Runs[3].Step
 ~      "Step": 4,
 =1  Runs[3].Value.Variants
@@ -86,7 +86,7 @@
 ~        "ModelColours": 3,
 ~        "DescriptionsUpdated": 1
 =4  Runs[3].State
-~      "State": "05c920444a00a63c"
+~      "State": "71928985cd7348d8"
 +    },
 +    {
 +      "Step": 5,
@@ -94,7 +94,7 @@
 +      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "05c920444a00a63c"
++      "State": "71928985cd7348d8"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 1; marka 1 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
@@ -210,17 +210,7 @@
 ~          "Field": "BRAND",
 ~          "Id": "id2",
 =4  Tables[ProductChangeEntry].Rows[0].NewValue
-~          "NewValue": "Ravencia",
-=5  Tables[ProductChangeEntry].Rows[0].PreviousValue
-~          "PreviousValue": "Lavian",
-~          "ProductId": "card:C",
-=2  Tables[ProductChangeEntry].Rows[0].VariantId
-~          "VariantId": null
-=5  Tables[ProductChangeEntry].Rows[1].Field
-~          "Field": "BRAND",
-~          "Id": "id3",
-=4  Tables[ProductChangeEntry].Rows[1].NewValue
-~          "NewValue": "Silinmiş kayıt",
+~          "NewValue": "Mavera",
 +          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
 +          "OccurredAt": "T+00:00:00",
 +          "PreviousListPrice": null,
@@ -237,15 +227,25 @@
 +          "ConnectionId": null,
 +          "CorrelationId": "golden-correlation",
 +          "Field": "BRAND",
-+          "Id": "id4",
++          "Id": "id3",
 +          "Kind": "FIELD",
 +          "NewListPrice": null,
 +          "NewSalePrice": null,
 +          "NewStatus": null,
-+          "NewValue": "Silinmiş kayıt",
-=5  Tables[ProductChangeEntry].Rows[2].PreviousValue
++          "NewValue": "Mavera",
+=5  Tables[ProductChangeEntry].Rows[1].PreviousValue
 ~          "PreviousValue": "Ravencia",
 ~          "ProductId": "card:A",
+=2  Tables[ProductChangeEntry].Rows[1].VariantId
+~          "VariantId": null
+=5  Tables[ProductChangeEntry].Rows[2].Field
+~          "Field": "BRAND",
+~          "Id": "id4",
+=4  Tables[ProductChangeEntry].Rows[2].NewValue
+~          "NewValue": "Ravencia",
+=5  Tables[ProductChangeEntry].Rows[2].PreviousValue
+~          "PreviousValue": "Lavian",
+~          "ProductId": "card:C",
 =2  Tables[ProductChangeEntry].Rows[2].VariantId
 ~          "VariantId": null
 =5  Tables[ProductChangeEntry].Rows[3].Field

@@ -15,11 +15,21 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     public async Task<ServiceResult<ProductUpdateDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, ProductUpdateSections? sections = null)
     {
         sections ??= ProductUpdateSections.All;
-        // Görseller alone: the card's pictures without the category, attributes, brand, price and stock the whole package needs.
-        var create = sections.PicturesOnly
-            ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildPicturesAsync(tenantId, productId, connectionId, cancellationToken)
-            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken);
+        var gaps = new RequiredAttributeGaps();
+        // A narrow pick: its fields without the category, attributes, price and stock the whole package needs.
+        var create = sections.HepsiburadaNarrow is { } narrow
+            ? await new HepsiburadaProductPublicationComposer(db, configuration).BuildNarrowAsync(tenantId, productId, connectionId, narrow, cancellationToken)
+            : await new ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, gaps: gaps);
         if (!create.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(create.Error!.Code, create.Error.Message, create.Error.Status, create.Error.FieldErrors);
+        // The package goes only with every required attribute; the dispatch time (an upload of its own) needs none of them.
+        ProductUpdateHeld? held = null;
+        if (gaps.Any && sections.Hepsiburada)
+        {
+            if (sections.HepsiburadaNarrowWaitsForBulk) return gaps.ListPackageRefusal();
+            if (!sections.Delivery) return gaps.Refusal("Hepsiburada", whole: true);
+            held = gaps.HeldPackage([.. ProductUpdateFields.SupportedBy(PlatformCodes.Hepsiburada).Where(field => field != ProductUpdateFields.Delivery)]);
+            sections = sections with { Hepsiburada = false };
+        }
         var draft = create.Value!;
         var merchantId = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && connection.Id == connectionId && connection.PlatformCode == PlatformCodes.Hepsiburada)
@@ -38,7 +48,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         // refused "Bu ürün satıcının envanterinde mevcut değil") is left out like an unlinked one, with its own reason.
         var notOpen = links.Where(link => ListingNotOpen(link, applied.Contains(link.VariantId))).Select(link => link.VariantId).ToHashSet();
         var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
-        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.PicturesOnly);
+        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks, sections.HepsiburadaNarrow);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
         var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen);
@@ -55,15 +65,17 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             var productDays = await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Id == productId).Select(product => product.DeliveryDays).SingleOrDefaultAsync(cancellationToken);
             dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
         }
+        // The package stayed behind for a required attribute and the card has no delivery time: both reasons are the answer.
+        if (payloadJson is null && dispatchJson is null && held is not null) return gaps.Refusal("Hepsiburada", whole: true, RequiredAttributeGaps.DeliveryEmptyMessage);
         if (payloadJson is null && dispatchJson is null)
-            return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
+            return ServiceResult<ProductUpdateDraft>.Fail(ProductUpdateComposer.NothingToSendCode, "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
         var productLinkExists = await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ProductId == productId, cancellationToken);
         var mode = productLinkExists ? "APPROVED" : "UNAPPROVED";
         var update = new ProductUpdatePublication(productId, mode, Hash(string.Join("\n", payloadJson ?? "", dispatchJson ?? "")),
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { Held = held, SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);
@@ -71,8 +83,9 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     // The ticket-api items of the card's variants Hepsiburada holds (a non-empty HB code link), in the card's variant
     // order. A variant without a link is not on Hepsiburada yet (a new size not published there): it is left out and
     // named in Unlinked, and the others still go (owner, 1 Dec 2026). A card none of whose variants is linked has
-    // nothing to update and is refused. sourcePayloadJson: the publication composer's rows, one per card variant.
-    internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus, bool picturesOnly = false)
+    // nothing to update and is refused. sourcePayloadJson: the publication composer's rows, one per card variant. narrow: the picked fields that go alone (NarrowItem); null is the whole package.
+    internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus,
+        ProductContentParts? narrow = null)
     {
         bool Linked(PublicationVariantDraft variant) => hbSkus.TryGetValue(variant.VariantId, out var hbSku) && !string.IsNullOrWhiteSpace(hbSku);
         var linked = variants.Where(Linked).ToList();
@@ -105,8 +118,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             if (!sourceBySku.TryGetValue(variant.Sku, out var sourceItem))
                 return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_SKU_MISMATCH", "Hepsiburada güncellemesindeki bir stok kodu paneldeki varyantla eşleşmiyor; stok kodlarını kontrol edip yeniden deneyin.", 422);
             var attributes = ReadAttributes(sourceItem);
-            var item = picturesOnly ? PicturesItem(hbSkus[variant.VariantId], variant.Sku, attributes) : UpdateItem(hbSkus[variant.VariantId], variant.Sku, attributes);
-            if (picturesOnly && !item.ContainsKey("image1"))
+            var item = narrow is null ? UpdateItem(hbSkus[variant.VariantId], variant.Sku, attributes) : NarrowItem(hbSkus[variant.VariantId], variant.Sku, attributes, narrow);
+            if (narrow is { Title: true } && !item.ContainsKey("productName") || narrow is { Description: true } && !item.ContainsKey("productDescription"))
+                return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_TEXT_REQUIRED", $"'{variant.Sku}' için Hepsiburada'ya gidecek ürün adı ya da açıklama boş; boş değer Hepsiburada'dakini silebileceği için gönderilmedi.", 422);
+            if (narrow is { Images: true } && !item.ContainsKey("image1"))
                 return ServiceResult<ComposedItems>.Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için Hepsiburada'ya gidecek görsel yok; görselsiz istek mevcut görselleri silebileceği için gönderilmedi.", 422);
             items.Add(item);
         }
@@ -191,13 +206,16 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         return updateItem;
     }
 
-    // The narrow item of a Görseller-alone update: the identity (hbSku, merchantSku) and image1..imageN, nothing else, so
-    // Hepsiburada keeps every other field as it holds it (only the fields to change are sent, hepsiburada-api-son.md:2817).
-    // ComposeItems refuses an item without a picture (BuildPicturesAsync already refuses such a variant): an item with no
-    // image never goes, as it could read as clearing the pictures.
-    internal static Dictionary<string, object?> PicturesItem(string hbSku, string merchantSku, IReadOnlyDictionary<string, JsonElement> attributes)
+    // The narrow item (HepsiburadaNarrowContent): the identity (hbSku, merchantSku) and the picked ones of productName, productDescription and
+    // image1..imageN, nothing else, so Hepsiburada keeps every other field as it holds it (hepsiburada-api-son.md:2817: "sadece güncellenmek
+    // istenen alanların iletilmesi önemlidir"). A picked field without a value is left out here and ComposeItems then refuses the card
+    // (BuildNarrowAsync already does): an empty value never goes, as it could read as clearing the field.
+    internal static Dictionary<string, object?> NarrowItem(string hbSku, string merchantSku, IReadOnlyDictionary<string, JsonElement> attributes, ProductContentParts parts)
     {
         var item = new Dictionary<string, object?> { ["hbSku"] = hbSku, ["merchantSku"] = merchantSku };
+        if (parts.Title && String(attributes, "UrunAdi") is { } title && !string.IsNullOrWhiteSpace(title)) item["productName"] = title;
+        if (parts.Description && String(attributes, "UrunAciklamasi") is { } description && !string.IsNullOrWhiteSpace(description)) item["productDescription"] = description;
+        if (!parts.Images) return item;
         for (var imageIndex = 1; imageIndex <= 10; imageIndex++)
         {
             var image = String(attributes, $"Image{imageIndex}");

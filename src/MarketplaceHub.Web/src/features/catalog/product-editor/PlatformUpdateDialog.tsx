@@ -9,6 +9,7 @@ import {
   platformUpdateFieldLabel,
   platformUpdateFieldsForStores,
   platformUpdateGroups,
+  platformUpdateAloneOnlyInEditor,
   platformUpdatePlan,
   platformUpdateSendsPriceOrStock,
   platformUpdateSendsWholeCard,
@@ -17,6 +18,7 @@ import {
   type PlatformUpdateGroup,
   type PlatformUpdateGroupKey
 } from './platform-update-fields'
+import { hepsiburadaNarrowBulkNote } from './hepsiburada-narrow-content'
 
 // blockReason: why the caller holds the store back (the product list: none of the selected products is on it); detail:
 // a line the card shows under its facts (the product list: how many of the selected products are on it);
@@ -87,6 +89,7 @@ export function PlatformUpdateDialog({
   sendBlocked,
   previewCards,
   previewUnsaved,
+  fromList = false,
   children
 }: {
   targets: PlatformUpdateTarget[]
@@ -114,6 +117,8 @@ export function PlatformUpdateDialog({
   previewCards?: (connection: MarketplaceConnection) => string[]
   // The editor holds edits not saved yet: the summary says they are not in it (Gönder saves them first).
   previewUnsaved?: boolean
+  // The Ürünler list's window: Hepsiburada's Ürün Adı and Açıklama do not go on their own from there (PlatformUpdateScope).
+  fromList?: boolean
   // Shown above the fields (the product list: the selected products and their state).
   children?: ReactNode
 }) {
@@ -123,7 +128,7 @@ export function PlatformUpdateDialog({
   const availableFor = (stores: PlatformUpdateTarget[]) => availablePlatformUpdateFields((stores.length ? stores : selectable).map(target => target.connection.platformCode))
   const available = availableFor(selected)
   const visibleFields = fields.filter(field => available.includes(field))
-  const plans = selected.map(target => platformUpdatePlan(target.connection.platformCode, visibleFields))
+  const plans = selected.map(target => platformUpdatePlan(target.connection.platformCode, visibleFields, { fromList }))
   const sendsAnything = plans.some(plan => plan.sends.length > 0)
   // Picked stores whose write switch is closed: Kaydet keeps them, Gönder waits (said before it is pressed, not after).
   const writeClosed = selected.filter(target => platformUpdateWriteClosed(target))
@@ -233,6 +238,9 @@ export function PlatformUpdateDialog({
                     fields={
                     visibleFields
                   }
+                    fromList={
+                    fromList
+                  }
                     locked={
                     submitting
                   }
@@ -250,7 +258,7 @@ export function PlatformUpdateDialog({
             previewCards && <Suspense fallback={
               null
             }>
-              <PlatformUpdatePreview targets={selected.map(target => ({ connectionId: target.connection.id, productIds: previewCards(target.connection) }))} fields={visibleFields} unsaved={previewUnsaved} />
+              <PlatformUpdatePreview targets={selected.map(target => ({ connectionId: target.connection.id, productIds: previewCards(target.connection) }))} fields={visibleFields} unsaved={previewUnsaved} fromList={fromList} />
             </Suspense>
           }
         </div></div></section></div></div>
@@ -347,11 +355,12 @@ function PlatformUpdateFieldGroup({ group, picked, open, locked, onToggleOpen, o
   </section>
 }
 
-function PlatformUpdateCard({ target, selected, fields, locked, familyReach, onToggle }: {
+function PlatformUpdateCard({ target, selected, fields, locked, fromList, familyReach, onToggle }: {
   target: PlatformUpdateTarget
   selected: boolean
   fields: PlatformUpdateField[]
   locked: boolean
+  fromList: boolean
   familyReach?: (connection: MarketplaceConnection) => string
   onToggle: () => void
 }) {
@@ -366,7 +375,7 @@ function PlatformUpdateCard({ target, selected, fields, locked, familyReach, onT
   const storeName = connection.displayName || connection.externalStoreId || platformName
   const on = selected && writable
   const subtitle = platformUpdateBlockReason(target) || (on ? 'Güncelleme için seçildi' : 'Güncelleme için seçilmedi')
-  const plan = platformUpdatePlan(connection.platformCode, fields)
+  const plan = platformUpdatePlan(connection.platformCode, fields, { fromList })
   const sends = !writable ? '—' : platformUpdateSummary(plan)
   // The product information goes for every colour of the model family on this store (family-update-plan.ts); said
   // here before the send, with the colours the store does not hold.
@@ -418,6 +427,7 @@ function PlatformUpdateCard({ target, selected, fields, locked, familyReach, onT
         </dd>
         {wholeCard && <small className="platform-update-whole-card">Shopify seçime bakmaz: hangi bilgi seçilirse seçilsin tüm model kartı (fiyat ve stok dahil) tek istekte gider.</small>}
         {writable && !wholeCard && plan.bundled.length > 0 && <small>Seçilmedi ama aynı istekte birlikte gider: {plan.bundled.map(platformUpdateFieldLabel).join(', ')}.</small>}
+        {writable && fromList && platformUpdateAloneOnlyInEditor(connection.platformCode, fields) && <small>{hepsiburadaNarrowBulkNote}</small>}
       </div>
       {reach && <div className="platform-update-sends platform-update-family-reach"><dt>Model Ailesi</dt><dd>{reach}</dd></div>}
       {target.detail && <div className="platform-update-sends"><dt>Yayındaki Ürünler</dt><dd>{target.detail}</dd></div>}

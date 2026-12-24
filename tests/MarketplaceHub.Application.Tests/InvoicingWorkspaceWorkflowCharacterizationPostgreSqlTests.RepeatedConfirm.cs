@@ -1,4 +1,5 @@
 using System.Data.Common;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -86,6 +87,54 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal(1, await ReadAsync(db => db.Invoices.CountAsync(x => x.TenantId == world.Tenant.Id)));
             Assert.Equal(1, await ReadAsync(db => db.IntegrationJobs.CountAsync(x => x.TenantId == world.Tenant.Id && x.JobType == InvoicingJobTypes.InvoiceSubmit)));
         });
+    }
+
+    // One order of a bulk confirmation conflicts while its lock is taken (an order read saved it meanwhile): that order is the
+    // conflict, the ones before and after it are queued and named, and the request never fails as a whole.
+    [PostgreSqlFact]
+    public async Task Confirm_ABulkPressWhoseSecondOrderConflicts_NamesItAndQueuesTheOthers()
+    {
+        var world = NewWorld("wf-confirm-bulk-lock");
+        List<(Order Order, ShipmentPackage Package)> others = [];
+        await WithWorldAsync(world, async () =>
+        {
+            InvoiceWorkspacePreviewTarget[] targets = [new(world.Order.Id, world.Package.Id, world.Provider.Id), .. others.Select(x => new InvoiceWorkspacePreviewTarget(x.Order.Id, x.Package.Id, world.Provider.Id))];
+            var rows = (await PreviewAsync(world, targets)).Value!;
+            Assert.All(rows, row => Assert.True(row.CanConfirm, row.BlockedReason));
+
+            await using var db = fixture.CreateContextWith(new FailOrderLock(others[0].Order.Id));
+            var confirmed = await Service(db, world).ConfirmWorkspaceInvoicesAsync(world.Tenant.Id, new InvoiceWorkspacePreviewConfirmRequest(
+                rows.Select(row => new InvoiceWorkspacePreviewConfirmation(row.OrderId, row.PackageId, row.ProviderConnectionId, row.PreviewDigest)).ToArray(), true), "wf-confirm-bulk-lock", "corr", CancellationToken.None);
+
+            Assert.True(confirmed.Succeeded, confirmed.Error?.Message);
+            Assert.Equal([(world.Package.Id, "QUEUED"), (others[0].Package.Id, "CONFLICT"), (others[1].Package.Id, "QUEUED")], confirmed.Value!.Items.Select(item => (item.PackageId, item.Status)));
+            Assert.Contains("bu onayla fatura kesilmedi", confirmed.Value!.Items[1].Message, StringComparison.Ordinal);
+            Assert.Equal(new[] { world.Order.Id, others[1].Order.Id }.Order(), (await ReadAsync(read => read.Invoices.Where(x => x.TenantId == world.Tenant.Id).Select(x => x.OrderId).ToListAsync())).Order());
+            Assert.Equal(2, await ReadAsync(read => read.IntegrationJobs.CountAsync(x => x.TenantId == world.Tenant.Id && x.JobType == InvoicingJobTypes.InvoiceSubmit)));
+        }, db =>
+        {
+            foreach (var number in new[] { "b", "c" })
+            {
+                var order = NewOrder(world.Tenant.Id, world.Marketplace.Id, $"wf-confirm-bulk-lock-{number}", 120m);
+                var package = NewPackage(world.Tenant.Id, world.Marketplace.Id, order.Id, $"wf-confirm-bulk-lock-{number}-package", 120m);
+                others.Add((order, package));
+                db.Orders.Add(order);
+                db.ShipmentPackages.Add(package);
+                db.OrderLines.Add(NewLine(world, "Karakterizasyon ürünü", 1m, 120m, order.Id));
+            }
+        });
+    }
+
+    // The lock of the given order meets a serialization failure, as PostgreSQL raises it for a row saved since the snapshot.
+    private sealed class FailOrderLock(Guid orderId) : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("FROM sales.orders", StringComparison.Ordinal) && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+                && command.Parameters.Cast<DbParameter>().Any(parameter => parameter.Value is Guid id && id == orderId))
+                throw new PostgresException("could not serialize access due to concurrent update", "ERROR", "ERROR", PostgresErrorCodes.SerializationFailure);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     // Until PostgreSQL shows another backend waiting for a lock that `holderPid` holds.

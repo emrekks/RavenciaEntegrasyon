@@ -14,6 +14,25 @@ namespace MarketplaceHub.Application.Tests;
 // Invented order numbers only; nothing is sent to a provider or a marketplace.
 public sealed class InvoiceProblemNoticeTests
 {
+    // A receiver changed after a send whose result is uncertain: the invoice may exist at E-Faturam, so neither the bell nor the row says that
+    // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
+    [Fact]
+    public void AReceiverStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued()
+    {
+        const InvoiceStatus status = InvoiceStatus.ManualReview;
+        const string code = InvoiceIssuePolicy.PreIssueReceiverUncertainCode;
+        Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(status, code, null, 0, null));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false));
+        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));
+        foreach (var text in new[] { InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.ResultUnknown, "Trendyol", null, status, code, null), InvoiceReviewReasonTexts.Help("result-unknown", status, code, null, false)! })
+        {
+            Assert.DoesNotContain("hiçbir fatura kesilmedi", text, StringComparison.Ordinal);
+            Assert.Contains("bilinmiyor", text, StringComparison.Ordinal);
+        }
+        // The draft that was never sent keeps its own state.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(status, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null));
+    }
+
     // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): every İncelenecekler reason, in each of its forms, explains why the
     // row is there and what to do, in plain Turkish: never the state's own name alone, never a raw code (an unknown code
     // included), and for a problem state the same "why" as its bell notice.

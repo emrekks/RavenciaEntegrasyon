@@ -13,13 +13,18 @@ public sealed record AiSkillRun(ClaudeSkillResult Result, Guid LogId, string Mod
 public sealed record AiUsageLogView(Guid Id, DateTimeOffset CreatedAt, string Feature, string FeatureLabel, string? UserName, string? SubjectLabel,
     string Model, long? InputTokens, long? OutputTokens, decimal? CostUsd, string Status, string? Error, int DurationMs);
 
-// List prices per million tokens (Claude API, 2026-10): input, output, cache read, cache write (5 minutes).
+// List prices per million tokens (Claude API, 10 Dec 2026): input, output, cache read, cache write (5 minutes).
 public static class ClaudePricing
 {
     private static readonly Dictionary<string, (decimal Input, decimal Output, decimal CacheRead, decimal CacheWrite)> PerMillion = new(StringComparer.Ordinal)
     {
-        ["claude-sonnet-5-5"] = (2m, 10m, 0.20m, 2.50m),
+        ["claude-fable-5-2"] = (8m, 40m, 0.20m, 10m),
+        ["claude-fable-5-1"] = (10m, 50m, 0.25m, 12.50m),
+        ["claude-fable-5"] = (10m, 50m, 1m, 12.50m),
+        ["claude-sonnet-5-6"] = (2m, 10m, 0.10m, 2.50m),
+        ["claude-sonnet-5-5"] = (2m, 10m, 0.10m, 2.50m),
         ["claude-sonnet-5"] = (2m, 10m, 0.20m, 2.50m),
+        ["claude-opus-5-6"] = (4m, 20m, 0.20m, 5m),
         ["claude-opus-5-5"] = (4m, 20m, 0.20m, 5m),
         ["claude-opus-5"] = (5m, 25m, 0.50m, 6.25m),
         ["claude-haiku-5-5"] = (0.10m, 0.50m, 0.01m, 0.125m),

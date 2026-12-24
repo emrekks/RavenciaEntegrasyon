@@ -349,6 +349,21 @@ fresh_gh deploy-older-ok
 answer GET "$runs" 1 "{\"workflow_runs\":[{\"id\":702,\"head_sha\":\"$next\",\"status\":\"completed\",\"conclusion\":\"failure\",\"run_attempt\":1},{\"id\":701,\"head_sha\":\"$shipped\",\"status\":\"completed\",\"conclusion\":\"success\",\"run_attempt\":1}]}"
 out="$(step deploy-wait "$shipped")"
 assert_contains "$out" "deploy: run 701 succeeded (the newer run 702 ended failure)" "an older run that deployed the commit counts when a newer one failed (the live check reads the images)"
+# Two ships in a row: the first one's Deploy run (703) carries the second one's commit as head_sha, because main had moved. Its
+# title names the commit it deploys, so the second ship waits for its own run (704) and the first one finds 703.
+fresh_gh deploy-titled
+titled() { printf '{"id":%s,"head_sha":"%s","display_title":"Deploy %s","status":"completed","conclusion":"success","run_attempt":1}' "$1" "$next" "$2"; }
+answer GET "$runs" 1 "{\"workflow_runs\":[$(titled 703 "$shipped")]}"
+answer GET "$runs" 2 "{\"workflow_runs\":[$(titled 704 "$next"),$(titled 703 "$shipped")]}"
+out="$(step deploy-wait "$next")"
+assert_eq "deploy: run 704 succeeded" "$out" "a run of the commit before is not taken for this commit's, although GitHub names it so"
+fresh_gh deploy-titled-first
+answer GET "$runs" 1 "{\"workflow_runs\":[$(titled 703 "$shipped")]}"
+out="$(step deploy-wait "$shipped")"
+assert_eq "deploy: run 703 succeeded" "$out" "and the commit before finds it as its own"
+# shellcheck disable=SC2016 # the literal expression of the workflow
+assert_eq 'run-name: Deploy ${{ github.event.workflow_run.head_sha }}' "$(grep '^run-name:' "$repository_root/.github/workflows/deploy.yml")" \
+  "deploy.yml titles its run with the commit it deploys"
 # A ship a train took along leaves the SSH rerun to the train's own run and waits for it.
 fresh_gh deploy-carried
 answer GET "$runs" 1 "$(deploy_run completed '"failure"' 1)"

@@ -7,6 +7,7 @@ using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -64,6 +65,17 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
         foreach (var link in new[] { panelLink, InvoiceDocumentLink.PdfAlias(panelLink) })
         {
             using var response = await anonymous.GetAsync(new Uri(link).PathAndQuery);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(pdf, await response.Content.ReadAsByteArrayAsync());
+        }
+        // The buyer's link does not depend on today's connections: E-Faturam's test failed, then the store was taken out of use.
+        foreach (var (platform, status) in new[] { ("TRENDYOL_EFATURAM", "DRAFT"), ("PTTAVM", "DISABLED") })
+        {
+            await using (var scope = host.Services.CreateAsyncScope())
+                Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().PlatformConnections
+                    .Where(x => x.TenantId == fixture.TenantId && x.PlatformCode == platform && x.ExternalStoreId.StartsWith("pub-"))
+                    .ExecuteUpdateAsync(x => x.SetProperty(connection => connection.Status, status)));
+            using var response = await anonymous.GetAsync(new Uri(InvoiceDocumentLink.PdfAlias(panelLink)).PathAndQuery);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(pdf, await response.Content.ReadAsByteArrayAsync());
         }

@@ -5,14 +5,14 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // The invoice page's label of an issued invoice follows the delivery's evidence: confirmed on the marketplace it reads "Faturası
-// Mevcut" (FATURA_KONTROLDE) whatever the invoice's own state still says; without it the invoice is on its way or not on the
-// platform. The current delivery state decides over an older confirmed attempt.
+// Mevcut" (FATURA_KONTROLDE) while its own state still says on its way or failed; without it the invoice is on its way or not on the
+// platform. The current delivery state decides over an older confirmed attempt. One in the owner's review reads "İnceleme Gerekli".
 public sealed class InvoiceConfirmedDeliveryLabelTests
 {
     [Theory]
     [InlineData(InvoiceStatus.MarketplacePending, "CONFIRMED", false, "FATURA_KONTROLDE")]
     [InlineData(InvoiceStatus.MarketplaceFailed, "CONFIRMED", false, "FATURA_KONTROLDE")]
-    [InlineData(InvoiceStatus.ManualReview, "CONFIRMED", false, "FATURA_KONTROLDE")]
+    [InlineData(InvoiceStatus.ManualReview, "CONFIRMED", false, "FATURA_INCELEME_GEREKLI")]
     [InlineData(InvoiceStatus.MarketplacePending, null, true, "FATURA_KONTROLDE")]
     [InlineData(InvoiceStatus.MarketplacePending, null, false, "FATURA_ISLENIYOR")]
     [InlineData(InvoiceStatus.MarketplacePending, "SUBMITTED", true, "FATURA_ISLENIYOR")]

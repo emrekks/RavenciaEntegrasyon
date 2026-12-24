@@ -79,6 +79,34 @@ export function isStillRunning(error: unknown) {
   return failedWithHttpAnswer(error) && (error as { status: number }).status === 409 && (error as { code?: unknown }).code === 'IDEMPOTENCY_IN_PROGRESS'
 }
 
+// Refusals the server writes before it looks at the key (Program.cs: the rate limit, the session, the role and the two-step gate
+// run before IdempotencyMiddleware): nothing is stored under the key and nothing is said about an earlier attempt with it.
+const refusedBeforeKeyCodes = new Set(['RATE_LIMITED', 'AUTHENTICATION_REQUIRED', 'REQUEST_VERIFICATION_FAILED', 'SESSION_STATE_FORBIDDEN', 'MFA_ENROLLMENT_REQUIRED'])
+// Without a code the answer is not the API's own: the proxy's, while the API was away.
+const proxyStatuses = new Set([401, 429, 502, 503, 504])
+
+/**
+ * True when the server's answer belongs to the key, so the next attempt needs a fresh one: it is stored (a 4xx is replayed) or
+ * leaves the key unknown (a 5xx of the only attempt). False while the outcome of an attempt with the key may still be open: no HTTP answer, still
+ * running, or refused before the key was looked at. The last one is what a resend after a lost answer gets when the rate limit
+ * or the sign-in check stops it, or a server error does: the first attempt may be written, and a fresh key would do the work a second time.
+ */
+export function answeredUnderKey(error: unknown) {
+  if (!failedWithHttpAnswer(error) || isStillRunning(error)) return false
+  const { status, code, resent } = error as { status: number; code?: string; resent?: boolean }
+  if (code === undefined) return !proxyStatuses.has(status)
+  // The session check reads the database before the key is looked at: a server error of the client's own resend may come from there.
+  // Were the key itself unknown, the next press is told so (409 IDEMPOTENCY_RESULT_UNKNOWN) and only then takes a fresh one.
+  if (resent && status >= 500) return false
+  // PERMISSION_DENIED is written by the role gate and by endpoints alike: on the client's own resend it says nothing certain.
+  return !refusedBeforeKeyCodes.has(code) && !(resent && code === 'PERMISSION_DENIED')
+}
+
+/** True when the client's own resend was refused before the key was looked at: the first attempt may have been done all the same. */
+export function resendLeftOpen(error: unknown) {
+  return (error as { resent?: unknown } | null)?.resent === true && !answeredUnderKey(error)
+}
+
 /** The key for the next attempt of a versioned request: the versioned key until the server answered it with an error. */
 export function idempotencyKeyForAttempt(versionedKey: string) {
   return answeredVersionedKeys.get(versionedKey) ?? versionedKey
@@ -86,8 +114,8 @@ export function idempotencyKeyForAttempt(versionedKey: string) {
 
 /**
  * Sends a versioned request with the right key for this attempt. A double click or a resend after a lost answer
- * (network error, no HTTP answer) or "still running" (409 IDEMPOTENCY_IN_PROGRESS) reuses the key; after any other HTTP
- * error the next attempt gets a fresh key, so a stored
+ * (network error, no HTTP answer), "still running" (409 IDEMPOTENCY_IN_PROGRESS) or a refusal written before the key was looked
+ * at (answeredUnderKey) reuses the key; after any other HTTP error the next attempt gets a fresh key, so a stored
  * 4xx is not replayed and a 5xx cannot lock the action behind 409 IDEMPOTENCY_RESULT_UNKNOWN for 24 hours. After a
  * success the key in use is kept, so a repeat on the same version replays the success instead of acting twice.
  */
@@ -96,7 +124,7 @@ export async function sendWithVersionedIdempotencyKey<T>(versionedKey: string, s
   try {
     return await send(key)
   } catch (error) {
-    if (failedWithHttpAnswer(error) && !isStillRunning(error)) {
+    if (answeredUnderKey(error)) {
       answeredVersionedKeys.delete(versionedKey)
       answeredVersionedKeys.set(versionedKey, newIdempotencyKey(versionedKey.split(':')[0] || undefined))
       while (answeredVersionedKeys.size > answeredVersionedKeyLimit) {

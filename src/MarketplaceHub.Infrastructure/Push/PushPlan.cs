@@ -16,7 +16,7 @@ internal sealed record PushRecipient(Guid DeviceId, Guid UserId, string DeviceTo
         && Switches.GetValueOrDefault(kind, known.DefaultOn);
 }
 
-internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? PlatformCode, string? StoreName, string? Href, PushCount Count, DateTimeOffset CreatedAt);
+internal sealed record PushNotice(Guid Id, string Kind, Guid? UserId, string? PlatformCode, string? StoreName, string? Href, PushCount Count, DateTimeOffset CreatedAt, bool ResultUnknown = false);
 
 internal sealed record PlannedPush(Guid NotificationId, string Kind, string Body, string Href);
 
@@ -35,8 +35,8 @@ internal static class PushPlan
             .GroupBy(notice => (notice.Kind, notice.PlatformCode, notice.StoreName)))
         {
             var rows = group.OrderByDescending(notice => notice.CreatedAt).ThenByDescending(notice => notice.Id).ToList();
-            if (rows.Count > SameKindLimit) planned.Add((One(rows[0], PushCount.Sum([.. rows.Select(row => row.Count)]), ListHref(group.Key.Kind)), rows[0].CreatedAt, rows.Count));
-            else planned.AddRange(rows.Select(row => (One(row, row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind)), row.CreatedAt, 1)));
+            if (rows.Count > SameKindLimit) planned.Add((One(rows[0], PushCount.Sum([.. rows.Select(row => row.Count)]), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown)), rows[0].CreatedAt, rows.Count));
+            else planned.AddRange(rows.Select(row => (One(row, row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown), row.CreatedAt, 1)));
         }
         var ordered = planned.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
         if (ordered.Count <= DeviceLimit) return [.. ordered.Select(entry => entry.Push)];
@@ -44,7 +44,9 @@ internal static class PushPlan
         return [.. ordered.Take(DeviceLimit).Select(entry => entry.Push), rest[0].Push with { Body = PushText.ManyBody(rest.Sum(entry => entry.Notices)), Href = ManyHref }];
     }
 
-    private static PlannedPush One(PushNotice notice, PushCount count, string href) => new(notice.Id, notice.Kind, PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, count), href);
+    // resultUnknown: every notice told here is a "Fatura Sonucu Belirsiz", which is not known to be an error.
+    private static PlannedPush One(PushNotice notice, PushCount count, string href, bool resultUnknown) =>
+        new(notice.Id, notice.Kind, PushText.Body(notice.Kind, notice.PlatformCode, notice.StoreName, count, resultUnknown), href);
 
     // The page that lists a kind's records.
     private static string ListHref(string kind) => kind switch

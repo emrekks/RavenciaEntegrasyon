@@ -56,8 +56,13 @@ jobs:
           source deploy/scripts/release-scope.sh
           backend="$(backend_inputs_hash HEAD)"
           frontend="$(frontend_inputs_hash HEAD)"
-          echo "backend=$backend" >> "$GITHUB_OUTPUT"
-          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          # The files a side's tests read outside those lists are the second half of its key.
+          # shellcheck source=.github/scripts/validate-scope.sh
+          source .github/scripts/validate-scope.sh
+          backend_tests="$(backend_test_inputs_hash HEAD)"
+          frontend_tests="$(frontend_test_inputs_hash HEAD)"
+          echo "backend=$backend-$backend_tests" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend-$frontend_tests" >> "$GITHUB_OUTPUT"
           echo "docs=$(doc_inputs_hash HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Look up backend marker
@@ -86,7 +91,7 @@ jobs:
 
       # The same-sha-to-main rule means a main push usually carries a commit that
       # already passed Validate on its codex/** branch; the heavy jobs then skip
-      # (gate counts skipped as passed) and Deploy still follows a green run. A
+      # (gate counts a job the plan left out as passed) and Deploy still follows a green run. A
       # failed lookup counts as "not validated", so the checks run.
       - name: Look up an earlier green run of this commit
         id: prior-run
@@ -151,9 +156,9 @@ jobs:
 
       - name: Validate deployment shell scripts
         run: |
-          for script in deploy/backup/*.sh deploy/scripts/*.sh .github/ship/*.sh .claude/skills/ship/ship.sh tests/ops/*.sh; do bash -n "$script"; done
+          for script in deploy/backup/*.sh deploy/scripts/*.sh .github/ship/*.sh .claude/skills/ship/ship.sh .github/scripts/*.sh tests/ops/*.sh; do bash -n "$script"; done
           shellcheck deploy/backup/*.sh deploy/scripts/*.sh
-          shellcheck -x .github/ship/*.sh .claude/skills/ship/ship.sh tests/ops/*.sh
+          shellcheck -x .github/ship/*.sh .claude/skills/ship/ship.sh .github/scripts/*.sh tests/ops/*.sh
 
       # Plain bash tests (no framework to install): backup retention,
       # ci-entrypoint decisions and the shutdown guard's lock wait.
@@ -840,7 +845,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           export TMPDIR="$RUNNER_TEMP/chain"
-          dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain"
+          # Without the setting a filter that matches nothing passes (dotnet test only warns).
+          dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain" -- RunConfiguration.TreatNoTestsAsError=true
 
   # PostgreSQL must START with the production command line: a setting it rejects, a missing library or an archive directory
   # it cannot write leaves the live database down after the deploy that restarts it. This starts the postgres service of
@@ -1486,8 +1492,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # Single required result for the Deploy workflow: skipped jobs count as passed,
-  # failed or cancelled ones do not. Markers are written only for content that passed.
+  # Single required result for the Deploy workflow: a job the plan left out counts as passed; a failed or cancelled one, or a
+  # job the plan asked for that was skipped (a job it needs did not finish), does not. Markers are written only for content that passed.
+  # image-mirror is left out on purpose: a failed copy alone is no failure, the jobs skipped behind it are.
   gate:
     needs: [plan, ops, backend-format, backend-build, backend, doc-tests, backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout, ui-design]
     if: always()
@@ -1535,6 +1542,23 @@ jobs:
         run: |
           echo "At least one validation job failed or was cancelled." >&2
           exit 1
+
+      # tests/ops/test-ci-gate.sh runs this script and holds its job lists to the jobs' own conditions.
+      - name: Require every job the plan asked for to have run
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -Eeuo pipefail
+          required="plan ops backup-chain postgres-boot"
+          [[ "$(jq -r '.plan.outputs.backend_needed' <<<"$NEEDS")" != true ]] || required+=" backend-format backend-build backend backend-postgres image-app"
+          [[ "$(jq -r '.plan.outputs.frontend_needed' <<<"$NEEDS")" != true ]] || required+=" image-edge frontend ui-layout ui-design"
+          [[ "$(jq -r '.plan.outputs.docs_needed' <<<"$NEEDS")" != true ]] || required+=" doc-tests"
+          missing=""
+          for job in $required; do
+            result="$(jq -r --arg job "$job" '.[$job].result' <<<"$NEEDS")"
+            [[ "$result" == success ]] || missing+=" $job=$result"
+          done
+          [[ -z "$missing" ]] || { echo "Jobs this change needs did not run to success:$missing" >&2; exit 1; }
 
       # Optional: repository secret ALERT_WEBHOOK_URL (same URL as the server's
       # deploy/secrets/alert_webhook_url.txt). Without it the step does nothing.

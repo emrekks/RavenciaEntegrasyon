@@ -692,6 +692,7 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
         var trendyol = await OwnConnectionAsync("TRENDYOL");
         var n11Inactive = await OwnConnectionAsync("N11", "PASSIVE");
         var other = await OtherTenantAsync("N11");
+        var otherHepsiburada = await OtherTenantAsync("HEPSIBURADA");
         var now = DateTimeOffset.UtcNow;
         var order = new Order
         {
@@ -746,6 +747,8 @@ public sealed partial class ApiDbContextMovePostgreSqlTests(ApiEndToEndFixture f
             {
                 await Expect(await admin.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{Guid.NewGuid():D}/hepsiburada-listing-page-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
                 await Expect(await admin.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{trendyol.Id:D}/hepsiburada-listing-page-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
+                // Another workspace's Hepsiburada store: neither tried nor reset, and answered as if it did not exist.
+                await Expect(await admin.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{otherHepsiburada.Connection.Id:D}/hepsiburada-listing-page-probe", csrf)), HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
                 await Expect(await operations.SendAsync(ApiTestHost.Json(method, $"/api/v1/connections/{trendyol.Id:D}/hepsiburada-listing-page-probe", operationsCsrf)), HttpStatusCode.Forbidden, "PERMISSION_DENIED");
             }
         }

@@ -44,6 +44,7 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         (save.EffectiveListPrice, save.EffectiveSalePrice) = (effectiveListPrice, effectiveSalePrice);
         save.RequestedStatus = requestedStatus;
         save.KeepsDraft = keepsDraft;
+        save.LeavesDraft = product.Status == ProductStatus.Draft && !keepsDraft;
         return null;
     }
 
@@ -68,7 +69,9 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         if (validation is not null) return ServiceResult<ProductView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
         if (command.Attributes is not null)
         {
-            var attributeValidation = await references.ValidateAttributesAsync(tenantId, command.CategoryId, command.Attributes, cancellationToken, requireAll: !keepsDraft);
+            // An empty required attribute stops only a draft going on sale (owner, 23 Dec 2026). A card already out of draft saves
+            // without it: the editor names it, and a marketplace request that needs it stays behind (RequiredAttributeGaps).
+            var attributeValidation = await references.ValidateAttributesAsync(tenantId, command.CategoryId, command.Attributes, cancellationToken, requireAll: save.LeavesDraft);
             if (attributeValidation is not null) return ServiceResult<ProductView>.Fail(attributeValidation.Code, attributeValidation.Message, attributeValidation.Status, attributeValidation.FieldErrors);
         }
         save.ModelShared = modelShared;
@@ -81,6 +84,8 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         var command = save.Command;
         var variantsToCreate = command.VariantsToCreate ?? [];
         var variantUpdates = command.VariantUpdates ?? [];
+        if (CodeTooLong([.. variantUpdates.Select(variant => ((string?)variant.Sku, variant.Barcode)), .. variantsToCreate.Select(variant => ((string?)variant.Sku, variant.Barcode))]) is { } longCode)
+            return CatalogResults.Invalid<ProductView>("variants", longCode);
         if (variantUpdates.Any(variant => variant.CostPrice is < 0) || variantsToCreate.Any(variant => variant.CostPrice is < 0)) return CatalogResults.Invalid<ProductView>("variants", "Maliyet negatif olamaz.");
         if (variantsToCreate.Any(variant => !OpeningStockValid(variant.OnHand))) return CatalogResults.Invalid<ProductView>("stock", OpeningStockInvalid);
         if (variantUpdates.Any(variant => variant.Desi is <= 0)) return CatalogResults.Invalid<ProductView>("variants", "Desi sıfırdan büyük olmalıdır.");
@@ -134,13 +139,7 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
             explicitDeleteCards = [.. existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct()];
             if (!mayDeleteLive && await _deletes.PlainDraftRefusalAsync<ProductView>(tenantId, explicitDeleteCards, [.. variantIdsToDelete], cancellationToken) is { } variantRefusal)
                 return variantRefusal;
-            var deletingInventoryIds = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIdsToDelete.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(cancellationToken);
-            if (deletingInventoryIds.Length > 0 && await db.ReturnStockDispositions.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && deletingInventoryIds.Contains(x.InventoryItemId), cancellationToken))
-                return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", "Varyant iade stok hareketine bağlı olduğu için silinemiyor.");
-            var deletingProductIds = existingVariants.Where(existing => variantIdsToDelete.Contains(existing.Id)).Select(existing => existing.ProductId).Distinct().ToArray();
-            var variantDeleteBlock = await _deletes.StockHistoryDeleteBlockAsync(tenantId, deletingProductIds, [.. variantIdsToDelete], deletingInventoryIds, cancellationToken);
-            if (variantDeleteBlock is not null)
-                return CatalogResults.Conflict<ProductView>("VARIANT_DELETE_BLOCKED", $"Varyant {variantDeleteBlock} bağlı olduğu için silinemiyor. Stok geçmişini korumak için ürünü arşivleyin.");
+            if (await _deletes.VariantDeleteBlockAsync<ProductView>(tenantId, explicitDeleteCards, [.. variantIdsToDelete], variantIdsToDelete, cancellationToken) is { } blocked) return blocked;
         }
         save.ExplicitDeleteCards = explicitDeleteCards;
         return null;

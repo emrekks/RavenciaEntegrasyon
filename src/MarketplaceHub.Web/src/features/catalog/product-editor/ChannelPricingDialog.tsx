@@ -11,19 +11,19 @@
 import { useRef, useState } from 'react'
 import { RrModal } from '../../../shared/ui/rr-components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
-import { channelPricingInputs } from './marketplace-channel-pricing'
+import { channelPricingInputs, everyVariantStaged } from './marketplace-channel-pricing'
 import { EditorFieldError } from './EditorBits'
 import type { EditorContext } from './editor-context'
 import { channelFieldKey, readMoneyField } from './seeded-fields'
-import { customChannelFieldIssue, customChannelMissingSale } from './validate-editor'
-import { trEntryHelp } from '../../../shared/tr-number'
+import { customChannelFieldIssues, customChannelIssue } from './validate-editor'
 import { channelFollowMix } from '../quick-price-edit'
 import { formatMoney } from '../../../shared/format-money'
 
 export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
+  const { variantChannelPricing, setVariantChannelPricing } = editor
   const { variantRows, selectedChannelIds, channelPricing, setChannelPricing, channelPricingBase, setMarketplacePricingOpen, platformCards, toggleCustomChannelPrice, updateChannelPrice, channelPriceEdited, channelPriceDraft } = editor
   // The draft as it was when the window opened.
-  const [opened] = useState(() => ({ pricing: channelPricing, base: channelPricingBase.current }))
+  const [opened] = useState(() => ({ pricing: channelPricing, base: channelPricingBase.current, staged: variantChannelPricing }))
   const close = () => setMarketplacePricingOpen(false)
   const decided = useRef<'apply' | 'discard' | null>(null)
   // Put back at once (not after the window's closing motion), and only when Uygula was not pressed first.
@@ -32,10 +32,12 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
     decided.current = 'discard'
     channelPricingBase.current = opened.base
     setChannelPricing(opened.pricing)
+    // A switch turned off took the marketplace's waiting variant prices with it.
+    setVariantChannelPricing(opened.staged)
     return true
   }
   const apply = () => { if (decided.current) return; decided.current = 'apply'; close() }
-  const changed = JSON.stringify(channelPricing) !== JSON.stringify(opened.pricing)
+  const changed = JSON.stringify([channelPricing, variantChannelPricing]) !== JSON.stringify([opened.pricing, opened.staged])
   // A card price saved for a marketplace becomes every variant's price there (a price typed in the variant table wins):
   // said under its row when the card price was really changed. Text only; the save logic is untouched.
   const manyVariants = variantRows.length > 1
@@ -49,7 +51,7 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
     </small>
   }
   return <RrModal title="Pazaryerlerine Özel Fiyat"
-    desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler Kaydet ile pazaryerlerine gider."
+    desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler ürünün Kaydet düğmesiyle kaydedilir."
     size="lg"
     modalClass="channel-pricing-modal"
     container={
@@ -69,10 +71,9 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
       const pricing = channelPricingInputs(channelPricing[card.connection.id])
       const selected = selectedChannelIds.includes(card.connection.id)
       const customPrice = card.connection.id in channelPricing
-      const edited = customPrice && channelPriceEdited(card.connection.id)
-      const listIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'listPrice', pricing.listPrice, edited) : null
-      const saleIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'salePrice', pricing.salePrice, edited) : null
-      const cardIssue = listIssue === 'unreadable' || saleIssue === 'unreadable' ? trEntryHelp : saleIssue === 'missing' ? customChannelMissingSale : undefined
+      const own = { id: card.connection.id, draft: pricing, variantsPriced: everyVariantStaged(variantRows, variantChannelPricing, card.connection.id) }
+      const { listPrice: listIssue, salePrice: saleIssue } = customPrice ? customChannelFieldIssues(own) : { listPrice: null, salePrice: null }
+      const cardIssue = customPrice ? customChannelIssue(own) : undefined
       return <fieldset className={`marketplace-pricing-bar${selected ? ' selected' : ''}`} key={card.connection.id} aria-label={`${card.name} pazaryeri fiyatlandırması`}>
         <div className="marketplace-pricing-bar-heading">
           <span className={

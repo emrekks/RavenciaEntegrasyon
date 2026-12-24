@@ -165,6 +165,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     const skipped = new Map<string, ProductUpdateSkippedVariant[]>()
     // The optional values an update went without (never sent there), by store: a warning beside the queued jobs.
     const leftOut = new Map<string, string[]>()
+    // The fields that stayed behind for an empty required attribute, by store: the reason, with how many colour cards it held.
+    const held = new Map<string, number>()
     const platformOf = (connectionId: string) => bulkPublishPlatformName(updateConnections.find(connection => connection.id === connectionId)?.platformCode ?? '')
     for (const outcome of outcomes) {
       const { request } = outcome
@@ -172,7 +174,9 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       const platformName = platformOf(request.connectionId)
       if (outcome.skippedVariants.length) skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...outcome.skippedVariants])
       if (outcome.leftOutValues.length) leftOut.set(platformName, [...(leftOut.get(platformName) ?? []), ...outcome.leftOutValues])
-      const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
+      const heldFields = outcome.held?.fields ?? []
+      if (outcome.held) held.set(`${platformName}: ${outcome.held.message}`, (held.get(`${platformName}: ${outcome.held.message}`) ?? 0) + 1)
+      const what = request.kind === 'product' ? productInformationLabel(request.fields.filter(field => !heldFields.includes(field))) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
       if (outcome.jobId) followed.push({ jobId: outcome.jobId, platformName, what, label: titleOf(request.productId), update: true })
     }
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
@@ -186,14 +190,15 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
       ...(waiting.length ? [`${format(waiting.length)} renk kartının görseli eşlenmemiş; görsel giden mağazalara gönderilmedi.`] : []),
       ...(failedCount ? [`${format(failedCount)} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
       ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items)),
-      ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values))
+      ...[...leftOut].flatMap(([platformName, values]) => updateLeftOutLines(platformName, values)),
+      ...[...held].map(([message, cards]) => `${message} (${format(cards)} renk kartı)`)
     ]
     onDone({
       title: !failedCount ? 'Toplu Güncelleme Başladı' : queuedCount ? 'Toplu Güncelleme Kısmen Başladı' : 'Toplu Güncelleme Gönderilemedi',
       message: lines.join(' '),
       lines,
-      kind: failedCount ? 'error' : skipped.size || leftOut.size || waiting.length ? 'warning' : 'info',
-      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0 || waiting.length > 0,
+      kind: failedCount ? 'error' : skipped.size || leftOut.size || held.size || waiting.length ? 'warning' : 'info',
+      persistent: failedCount > 0 || skipped.size > 0 || leftOut.size > 0 || held.size > 0 || waiting.length > 0,
       details: failedCount ? bulkUpdateFailureDetails(failures) : undefined
     })
     onClose()
@@ -243,6 +248,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
     onOpenGroupsChange={openGroups => setEditedPreferences({ ...preferences, openGroups })}
     submitting={submitting}
     sendBlocked={sendBlocked}
+    fromList
     previewCards={checking ? undefined : connection => bulkUpdateCardsOn(sendable, connection).filter(record => !waitsForPictures(record, connection, preferences.fields)).map(record => record.id)}
     onClose={close}
     onSend={fields => void send(fields)}>

@@ -26,7 +26,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         "GarantiSuresi", "kg", "tax_vat_rate", "price", "stock", "Video1", "Image1", "Image2", "Image3", "Image4", "Image5"
     };
 
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null)
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, PublicationDryRun? run = null,
+        RequiredAttributeGaps? gaps = null)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -41,7 +42,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
 
         // The stages below run in this order; each goes on to the next or stops the build with its refusal.
-        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run);
+        var state = new HepsiburadaDraftState(tenantId, productId, connectionId, product, connection, profile, onlyUnsentVariants, run) { Gaps = gaps };
         if (await CheckMappingsAsync(state, cancellationToken) is { Stops: true } mappings) return mappings.Answer;
         if (await SelectVariantsAsync(state, cancellationToken) is { Stops: true } selection) return selection.Answer;
         if (await LoadSalesDataAsync(state, cancellationToken) is { Stops: true } salesData) return salesData.Answer;
@@ -69,6 +70,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         public ChannelListingProfile Profile { get; } = profile;
         public bool OnlyUnsentVariants { get; } = onlyUnsentVariants;
         public PublicationDryRun? Run { get; } = run;
+        // An update's: noted and built on (RequiredAttributeGaps); null refuses on the first.
+        public RequiredAttributeGaps? Gaps { get; init; }
         public CategoryMapping CategoryMapping { get; set; } = null!;
         public int RemoteCategoryId { get; set; }
         public List<ReferenceItem> RemoteAttributes { get; set; } = [];
@@ -150,7 +153,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken);
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return Stop(refusal);
+            if (state.Gaps is { } gaps) gaps.Unmapped(required.Name);
+            else if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Hepsiburada özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return Stop(refusal);
         (state.CategoryMapping, state.RemoteCategoryId, state.RemoteAttributes, state.RemoteById) = (categoryMapping, remoteCategoryId, remoteAttributes, remoteById);
         (state.MappingsByLocalId, state.AttributeDefaults, state.FieldDefaults) = (mappingsByLocalId, attributeDefaults, fieldDefaults);
         return StageOutcome.Continue();
@@ -416,8 +420,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             importAttributes[fieldKey] = fieldValue;
         }
 
-        foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true))
-            if (!emittedKeys.Contains(AttributeImportKey(required.ExternalId)!)) return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik."));
+        foreach (var required in state.RemoteAttributes.Where(x => x.IsRequired == true && !emittedKeys.Contains(AttributeImportKey(x.ExternalId)!)))
+            if (state.Gaps is { } gaps) gaps.Empty([required.Name]);
+            else return Stop(Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Hepsiburada zorunlu özelliği '{required.Name}' değeri eksik."));
         return StageOutcome.Continue();
     }
 
@@ -508,12 +513,13 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             : (imageUrls, null, copied);
     }
 
-    // "Platformlarda Güncelle" with Görseller alone (owner, 12 Dec 2026): the rows of the card's variants with their
-    // merchantSku and pictures only, read exactly as the publication reads them, so the update file can carry the
-    // identity and the pictures alone. It needs no category, attribute, brand, price or stock: the ticket-api import takes
-    // only the fields to change (offline hepsiburada-api-son.md:2817). The card's own checks still stop it (archived,
-    // draft, no or disabled record, no variant, merchantSku or barcode unusable, a variant without a public picture).
-    public async Task<ServiceResult<ProductPublicationDraft>> BuildPicturesAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    // A narrow "Platformlarda Güncelle" pick (HepsiburadaNarrowContent): the rows of the card's variants with their merchantSku and
+    // the picked ones of name, description and pictures, each read exactly as the publication reads it, so the update file can carry
+    // the identity and these alone. It needs no category, attribute, price or stock: the ticket-api import takes only the fields to
+    // change (offline hepsiburada-api-son.md:2817). The card's own checks still stop it (archived, draft, no or disabled record, no
+    // variant, merchantSku or barcode unusable), and a picked field's: a name or description of a wrong length, a name without the
+    // brand that goes in front of it, a variant without a public picture.
+    public async Task<ServiceResult<ProductPublicationDraft>> BuildNarrowAsync(Guid tenantId, Guid productId, Guid connectionId, ProductContentParts parts, CancellationToken cancellationToken)
     {
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null) return NotFound();
@@ -529,22 +535,50 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         var sellerSkus = cardVariants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
         if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.");
         if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.");
-        var pictures = await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken);
+        var texts = await NarrowTextsAsync(tenantId, product, profile, parts, cancellationToken);
+        if (!texts.Succeeded) return ServiceResult<ProductPublicationDraft>.Fail(texts.Error!.Code, texts.Error.Message, texts.Error.Status, texts.Error.FieldErrors);
+        var pictures = parts.Images ? await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken) : null;
         var rows = new List<Dictionary<string, object?>>(cardVariants.Count);
         var draftVariants = new List<PublicationVariantDraft>(cardVariants.Count);
         for (var variantIndex = 0; variantIndex < cardVariants.Count; variantIndex++)
         {
             var variant = cardVariants[variantIndex];
-            var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
-            if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
             var attributes = new Dictionary<string, object?>(StringComparer.Ordinal) { ["merchantSku"] = sellerSkus[variantIndex] };
-            for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
+            foreach (var (key, text) in texts.Value!) attributes[key] = text;
+            if (pictures is not null)
+            {
+                var picked = await VariantPicturesAsync(tenantId, pictures, variant.Id, variant.Sku, cancellationToken);
+                if (picked.Refusal is { } refusal) return Fail(refusal.Code, refusal.Message);
+                for (var imageIndex = 0; imageIndex < picked.Urls!.Length; imageIndex++) attributes[$"Image{imageIndex + 1}"] = picked.Urls[imageIndex];
+            }
             rows.Add(new Dictionary<string, object?> { ["attributes"] = attributes });
             draftVariants.Add(new(variant.Id, sellerSkus[variantIndex]!, variant.Barcode!.Trim()));
         }
         var payloadJson = JsonSerializer.Serialize(rows);
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, "", "", payloadHash, payloadJson, draftVariants));
+    }
+
+    // The picked name and description by their import keys, as LoadPicturesAndTextsAsync builds them.
+    private async Task<ServiceResult<Dictionary<string, string>>> NarrowTextsAsync(Guid tenantId, CatalogCard product, ChannelListingProfile profile, ProductContentParts parts, CancellationToken cancellationToken)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (parts.Title)
+        {
+            var brandName = await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == product.BrandId && x.IsActive).Select(x => x.Name).SingleOrDefaultAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(brandName))
+                return ServiceResult<Dictionary<string, string>>.Fail("BRAND_REQUIRED", "Hepsiburada ürün adı markayla başlar; ürüne etkin bir yerel marka seçilmelidir.", 422);
+            var title = TitleWithBrand((profile.TitleOverride ?? product.Title).Trim(), brandName.Trim());
+            if (title.Length is < 1 or > 200) return ServiceResult<Dictionary<string, string>>.Fail("PRODUCT_TITLE_INVALID", "Hepsiburada ürün başlığı 1-200 karakter olmalıdır.", 422);
+            texts["UrunAdi"] = title;
+        }
+        if (parts.Description)
+        {
+            var description = (profile.DescriptionOverride ?? product.Description).Trim();
+            if (description.Length is < 1 or > 30000) return ServiceResult<Dictionary<string, string>>.Fail("PRODUCT_DESCRIPTION_INVALID", "Hepsiburada ürün açıklaması 1-30000 karakter olmalıdır.", 422);
+            texts["UrunAciklamasi"] = description;
+        }
+        return ServiceResult<Dictionary<string, string>>.Ok(texts);
     }
 
     // Connection defaults this category can use, as the import values keyed by attribute id. A list

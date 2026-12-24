@@ -1,10 +1,9 @@
 // Pazaryerlerine Özel Fiyat and the variant platform price window, with their saves.
 import { knownPlatformName } from '../../../shared/platform-names'
 import { hubApi } from '../../../shared/api'
-import { failedWithHttpAnswer, newIdempotencyKey } from '../../../shared/idempotency'
 import { channelTakesListPrice, typedOfferPriceChoice } from '../quick-price-edit'
 import { editorVatRateIssue } from '../product-editor-state'
-import { channelOfferPostKey, emptyChannelPricingDraft, rowsWithSavedOffer, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
+import { emptyChannelPricingDraft, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
 import { VariantPlatformStatus } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
@@ -67,6 +66,9 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
     return channelPricing[connectionId] ?? { listPrice: priceFieldText(fallbackListPrice), salePrice: priceFieldText(fallbackSalePrice) }
   }
   function toggleCustomChannelPrice(connectionId: string) {
+    // Switched off, the marketplace sells at the panel price: a variant price still waiting there (Toplu Düzenle) goes too, else
+    // Kaydet would write it and turn the switch back on.
+    if (connectionId in channelPricing) setVariantChannelPricing(current => stagedWithoutChannel(current, connectionId))
     if (!(connectionId in channelPricing)) channelPricingBase.current = { ...channelPricingBase.current, [connectionId]: emptyChannelPricingDraft }
     setChannelPricing(current => {
       if (connectionId in current) { const { [connectionId]: _removed, ...rest } = current; return rest }
@@ -166,14 +168,8 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
         } else {
           const slot = `${target.row.key}:${connectionId}`
           const postBody = JSON.stringify({ connectionId, variantId: target.row.key, ...body })
-          try {
-            saved = await hubApi<SavedChannelOffer>('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': channelOfferPostKey(offerPostKeys.current, slot, postBody, newIdempotencyKey) }, body: postBody })
-            offerPostKeys.current.delete(slot)
-          } catch (reason) {
-            // A refusal the server answered is replayed for the same key: the next try takes a new one.
-            if (failedWithHttpAnswer(reason)) offerPostKeys.current.delete(slot)
-            throw reason
-          }
+          saved = await sendChannelOfferPost(offerPostKeys.current, slot, postBody, key =>
+            hubApi<SavedChannelOffer>('/channel-offers', { method: 'POST', headers: { 'Idempotency-Key': key }, body: postBody }))
         }
         // Each written offer goes into the rows at once, so a later failure does not lose its new version.
         setVariantRows(rows => rowsWithSavedOffer(rows, target.row.key, connectionId, saved))

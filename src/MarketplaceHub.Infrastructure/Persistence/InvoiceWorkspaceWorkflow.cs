@@ -134,32 +134,34 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, confirmation.OrderId, cancellationToken))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", "Sipariş bulunamadı.");
-        }
-        var fresh = await BuildWorkspacePreviewAsync(tenantId,
-            new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
-        if (!fresh.Succeeded)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", fresh.Error!.Message);
-        }
-        var preview = fresh.Value!;
-        if (!FixedDigestEquals(preview.PreviewDigest, confirmation.PreviewDigest))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "PREVIEW_STALE", "REFRESH_PREVIEW", "Sipariş veya fatura verileri önizlemeden sonra değişti. Güncel bilgileri yeniden açıp kontrol edin.");
-        }
-        if (!preview.CanConfirm)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "BLOCKED", "NONE", preview.BlockedReason ?? "Bu paket için fatura işlemi uygun değil.");
-        }
-
+        // The order's lock and the fresh preview are inside too: a conflict there (an order read that saved the order meanwhile) is this
+        // item's answer. Let out, it failed the whole request after earlier items were queued, and the panel told that none was issued.
         try
         {
+            if (!await InvoiceOrderMutationLock.AcquireAsync(db, tenantId, confirmation.OrderId, cancellationToken))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", "Sipariş bulunamadı.");
+            }
+            var fresh = await BuildWorkspacePreviewAsync(tenantId,
+                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
+            if (!fresh.Succeeded)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(confirmation.PackageId, null, null, "BLOCKED", "NONE", fresh.Error!.Message);
+            }
+            var preview = fresh.Value!;
+            if (!FixedDigestEquals(preview.PreviewDigest, confirmation.PreviewDigest))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "PREVIEW_STALE", "REFRESH_PREVIEW", "Sipariş veya fatura verileri önizlemeden sonra değişti. Güncel bilgileri yeniden açıp kontrol edin.");
+            }
+            if (!preview.CanConfirm)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new(confirmation.PackageId, preview.ExistingInvoiceId, null, "BLOCKED", "NONE", preview.BlockedReason ?? "Bu paket için fatura işlemi uygun değil.");
+            }
+
             return await new InvoiceWorkspaceConfirmedIssue(db, timeProvider, partyProtector, jobCommands, drafts)
                 .IssueAsync(tenantId, confirmation, preview, transaction, idempotencyKey, correlationId, bulk, cancellationToken);
         }
@@ -179,7 +181,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
             // same concurrent write as above, answered per item, so the other items of the request keep their answers. The
             // transaction is rolled back when it is disposed on return (also when PostgreSQL ended it at its commit).
             db.ChangeTracker.Clear();
-            return new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Bu paket için eşzamanlı bir fatura işlemi oluştu. Güncel durumu yenileyin; tekrar mali fatura oluşturulmadı.");
+            return new(confirmation.PackageId, null, null, "CONFLICT", "REFRESH_PREVIEW", "Sipariş ya da faturası aynı anda başka bir işlemle değişti; bu onayla fatura kesilmedi. Listeyi yenileyip siparişin güncel durumuna bakın.");
         }
     }
 

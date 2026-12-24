@@ -86,6 +86,8 @@ export async function sendToMarketplaces({
           update.family = family
           // The cards of one send share an id: Trendyol takes them in one request per step (TrendyolUpdateGroups).
           const sendGroupId = familyPlan.send.length > 1 ? newIdempotencyKey() : undefined
+          // An empty required attribute refuses the product information alone: the price and stock need no attribute and still go.
+          let attributesRefused = false
           for (const card of familyPlan.send) {
             const cardName = familyCardName(card)
             try {
@@ -94,7 +96,11 @@ export async function sendToMarketplaces({
                 { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId, fields: plan.productFields, sendGroupId }) }
               )
               recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, colour: card.colour, platformCode: updatePlatformCode, connectionId })
-              if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName, colours: familyPlan.familyCards } : {}) })
+              // The fields that stayed behind (an empty required attribute) are named, and what is followed is what went.
+              const heldFields = accepted?.held?.fields ?? []
+              const sentLabel = heldFields.length ? productInformationLabel(plan.productFields.filter(field => !heldFields.includes(field))) : informationLabel
+              if (accepted?.held) { update.held = [...(update.held ?? []), accepted.held.message]; update.productInformationLabel = sentLabel }
+              if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: sentLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName, colours: familyPlan.familyCards } : {}) })
               // Shopify and PttAVM carry the whole family in the opened card's request: every colour went with it.
               family.queuedCards = updatesFamilyFromOneCard(updatePlatformCode) ? family.cards : family.queuedCards + 1
               family.queuedVariants += card.variants
@@ -109,10 +115,11 @@ export async function sendToMarketplaces({
             } catch (reason) {
               const failure = reason instanceof Error ? reason.message : 'Güncelleme işi oluşturulamadı.'
               familyFailures.set(failure, [...(familyFailures.get(failure) ?? []), cardName])
+              attributesRefused ||= reason instanceof ApiRequestError && Boolean(reason.code?.startsWith('REQUIRED_ATTRIBUTE_'))
             }
           }
           // A product without a family keeps its old line: its single refusal is the marketplace's error.
-          if (familyPlan.familyCards <= 1 && familyFailures.size) { update.family = undefined; throw new Error([...familyFailures.keys()][0]) }
+          if (familyPlan.familyCards <= 1 && familyFailures.size && !attributesRefused) { update.family = undefined; throw new Error([...familyFailures.keys()][0]) }
         }
         if (plan.price || plan.stock) {
           try {

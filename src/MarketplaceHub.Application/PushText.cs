@@ -23,7 +23,9 @@ public static class PushText
     // The notices list at most this many records (NewOrderNotice.MaximumItems); a full list may stand for more.
     private const int FullList = 50;
 
-    public static string Body(string kind, string? platformCode, string? storeName, PushCount count) => $"{Source(platformCode, storeName)}: {Subject(kind, count)}";
+    // resultUnknown: the invoice may have been issued, so the phone does not call it an error.
+    public static string Body(string kind, string? platformCode, string? storeName, PushCount count, bool resultUnknown = false) =>
+        $"{Source(platformCode, storeName)}: {(resultUnknown ? InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.ResultUnknown) : Subject(kind, count))}";
 
     // Many different notices at once, told as one.
     public static string ManyBody(int notices) => $"{Panel}: {notices} Yeni Bildirim";

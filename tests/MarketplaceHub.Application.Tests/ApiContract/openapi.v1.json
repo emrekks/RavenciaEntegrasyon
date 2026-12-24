@@ -47107,6 +47107,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "held": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductUpdateHeld"
+              }
+            ]
           }
         }
       },
@@ -48649,6 +48659,24 @@
           }
         }
       },
+      "ProductUpdateHeld": {
+        "required": [
+          "message",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProductUpdatePreviewChange": {
         "required": [
           "label",
@@ -48846,6 +48874,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "bulk": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -48922,6 +48954,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "held": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductUpdateHeld"
+              }
+            ]
           }
         }
       },
@@ -56905,6 +56947,10 @@
           },
           "sourceEventId": {
             "type": "string"
+          },
+          "relative": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -58384,6 +58430,10 @@
               "string"
             ],
             "format": "double"
+          },
+          "relative": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

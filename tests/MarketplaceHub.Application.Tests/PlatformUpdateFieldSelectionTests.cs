@@ -36,7 +36,7 @@ public sealed class PlatformUpdateFieldSelectionTests
     {
         var sections = ProductUpdateFields.Sections(fields);
         Assert.True(sections.Succeeded, sections.Error?.Message);
-        Assert.Equal(new ProductUpdateSections(content, variants, delivery, hepsiburada), sections.Value! with { ContentParts = null, VariantParts = null });
+        Assert.Equal(new ProductUpdateSections(content, variants, delivery, hepsiburada), sections.Value! with { ContentParts = null, VariantParts = null, HepsiburadaNarrow = null });
         Assert.Equal(content || variants || delivery, sections.Value!.Trendyol);
         Assert.Equal(content, sections.Value.ContentFields.Any);
     }

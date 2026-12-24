@@ -1,5 +1,6 @@
 // Ayarlar › Veri › Pazaryerleri: several marketplace connections get their Tam Sıfırlama one after the other, with the
 // page's own "Verileri sil" confirmation as the gate. The server runs each reset as a job; this follows the job.
+import { resendLeftOpen } from '../../shared/idempotency'
 import { connectionFullResetRunning, type ConnectionFullResetView } from '../marketplace/connection-data-reset'
 
 export type BulkResetConnection = { id: string; displayName: string; version: number }
@@ -17,12 +18,13 @@ export const resetUnwatchedText = `Durum okunamadı; ${mayStillRun}.${checkInJob
 
 // A start whose end is not known: no answer at all (a network error, the panel's own time limit), a server error (the job is
 // saved before the answer's counts are read, so a 5xx may follow a queued job) or a repeat of a request that is still open
-// (IDEMPOTENCY_IN_PROGRESS / IDEMPOTENCY_RESULT_UNKNOWN). Only a refusal the server wrote (another 4xx) is a reset that did
+// (IDEMPOTENCY_IN_PROGRESS / IDEMPOTENCY_RESULT_UNKNOWN), or the client's own resend stopped by the rate limit or the sign-in
+// check after a first attempt without an answer (resendLeftOpen). Only a refusal the server wrote (another 4xx) is a reset that did
 // not start. The rule of a Fatura Kes request (confirmOutcomeUnknown in invoicing), kept here so that Ayarlar does not load a
 // part of Faturalar for it.
 function startUnanswered(reason: unknown) {
   const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
-  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN'
+  return typeof status !== 'number' || status < 400 || status >= 500 || code === 'IDEMPOTENCY_IN_PROGRESS' || code === 'IDEMPOTENCY_RESULT_UNKNOWN' || resendLeftOpen(reason)
 }
 
 // What a connection's full reset removes: the counts of its view; product links name products that are already

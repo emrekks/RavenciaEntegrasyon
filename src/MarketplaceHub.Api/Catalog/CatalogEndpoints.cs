@@ -329,10 +329,12 @@ public static partial class CatalogEndpoints
             // notices: what the panel records in its notification center (a card value sent where the listing profile has none).
             // skippedVariants: the card's variants the update left out (a Hepsiburada variant not on Hepsiburada yet).
             // leftOutValues: optional field values the update went without (no current mapping, never sent there): a warning.
+            // held: the picked fields that stayed behind for an empty required attribute, with the reason.
             var queued = await service.EnqueueProductUpdateWithNoticesAsync(tenant.TenantId, id, command.ConnectionId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted, command.Fields,
                 command.SendGroupId);
             var answer = queued.Value;
-            return queued.Succeeded ? Results.Accepted($"/api/v1/jobs/{answer!.JobId:D}", new { jobId = answer.JobId, notices = answer.Notices, skippedVariants = answer.SkippedVariants, leftOutValues = answer.LeftOutValues })
+            return queued.Succeeded
+                ? Results.Accepted($"/api/v1/jobs/{answer!.JobId:D}", new { jobId = answer.JobId, notices = answer.Notices, skippedVariants = answer.SkippedVariants, leftOutValues = answer.LeftOutValues, held = answer.Held })
                 : MarketplaceHub.Api.Security.ApiProblems.Of(null, queued.Error!);
         }).RequireIdempotencyKey().Produces<ProductUpdateQueuedView>(StatusCodes.Status202Accepted);
         // The "Platformlarda Güncelle" summary: which fields the update would change on each store, per model, before

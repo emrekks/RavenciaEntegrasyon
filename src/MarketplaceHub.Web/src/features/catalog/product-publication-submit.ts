@@ -63,6 +63,8 @@ export type MarketplaceUpdateOutcome = {
   skippedVariants?: readonly ProductUpdateSkippedVariant[]
   /** Optional field values the update went without (no current value mapping, never sent there): a warning, not a failure. */
   leftOutValues?: readonly string[]
+  /** Picked fields that stayed behind for an empty required attribute (ProductUpdateQueued.held), the server's sentence; the rest went. */
+  held?: readonly string[]
   /** The price/stock parts the server found already up to date (NO_EXTERNAL_CHANGES): nothing to send, not a failure. */
   priceInventoryUnchanged?: { price: boolean; stock: boolean }
 }
@@ -188,6 +190,7 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   if (family?.absent.length) lines.push(`${name}: ${family.absent.length} renk bu mağazada yok (${family.absent.join(', ')}); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.`)
   lines.push(...updateSkippedVariantLines(name, outcome.skippedVariants ?? []))
   lines.push(...updateLeftOutLines(name, outcome.leftOutValues ?? []))
+  for (const message of new Set(outcome.held ?? [])) lines.push(`${name}: ${message}`)
   lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: familyRefusalScope(family, colours, outcome.platformCode).note }))))
   return lines
 }
@@ -248,10 +251,11 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
       // A marketplace left out for a gap or a refused price keeps the title from saying the whole publication started.
       title = anyQueued ? (anyRefused || gapSkipped.length || priceRefused.length ? 'Yayın Kısmen Başlatıldı' : 'Aktarım Başladı') : anyRefused ? 'Yayın Başlatılamadı' : outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
     }
-    // Not sent for a gap is not a refusal, but it is not a success either: the toast stays until it is read.
+    // Not sent for a gap is not a refusal, but it is not a success either: a finished result that stays until it is read, never a
+    // running note the other marketplaces' result may write over.
     if (gapSkipped.length && !refused) {
       if (!lines.length) note('Kaydedilecek yeni değişiklik yoktu.')
-      return { title, lines, report: saveResultReport(outcome, notes), kind: hints.length ? 'warning' : 'info', persistent: true }
+      return { title, lines, report: saveResultReport(outcome, notes), kind: 'warning', persistent: true, record: true }
     }
   } else {
     title = outcome.created ? 'Ürün Oluşturuldu' : 'Ürün Kaydedildi'
@@ -272,8 +276,9 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
   // Something asked failed: "Ürün Kaydedildi" would say the opposite of the icon.
   if (refused && title === 'Ürün Kaydedildi') title = 'Ürün Kısmen Kaydedildi'
   if (refused) return { title, lines, report, kind: partlySent && !outcome.saveWarnings.length ? 'warning' : 'error', persistent: true, record: true }
-  // The product was saved and nothing asked failed, only a hint follows: a warning, not an error. It stays until closed.
-  if (hints.length) return { title, lines, report, kind: 'warning', persistent: true, record: true }
+  // The product was saved and nothing asked failed, only a hint follows: a warning, not an error, read for a while and kept in the
+  // history. The jobs it started report in a slot of their own (use-editor-submit), so it never waits for them.
+  if (hints.length) return { title, lines, report, kind: 'warning', persistent: false, durationMs: 12_000, record: true }
   // Something went to a marketplace: it is on its way, not done. The toast stays as work in progress until the followed
   // jobs say how it ended (shared/job-outcome); a success never shows before that (owner, 7 Nov 2026: RYP003T).
   const sending = outcome.updates

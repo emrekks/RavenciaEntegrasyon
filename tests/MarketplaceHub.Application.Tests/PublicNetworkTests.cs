@@ -59,6 +59,23 @@ public sealed class PublicNetworkTests
         Assert.Null(await PublicNetwork.GetImageAsync(svg, new Uri("https://cdn.example.com/a.svg"), 1024, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ARedirectToABrokenAddress_IsNoImage()
+    {
+        using var client = new HttpClient(new RedirectTo("//[broken/a.png"));
+        Assert.Null(await PublicNetwork.GetImageAsync(client, new Uri("https://cdn.example.com/a.png"), 1024, CancellationToken.None));
+    }
+
+    private sealed class RedirectTo(string location) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var answer = new HttpResponseMessage(HttpStatusCode.Found);
+            answer.Headers.Location = new Uri(location, UriKind.Relative);
+            return Task.FromResult(answer);
+        }
+    }
+
     private sealed class FixedAnswer(byte[] body, string contentType) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

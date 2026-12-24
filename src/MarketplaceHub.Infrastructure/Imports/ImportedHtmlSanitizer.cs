@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Ganss.Xss;
 
 namespace MarketplaceHub.Infrastructure.Imports;
@@ -40,6 +41,34 @@ public static class ImportedHtmlSanitizer
         foreach (var attribute in AllowedAttributes) sanitizer.AllowedAttributes.Add(attribute);
         foreach (var scheme in new[] { "http", "https", "mailto", "tel" }) sanitizer.AllowedSchemes.Add(scheme);
 
+        // A table is not kept, only its text: its cells stay apart ("Göğüs 96", not "Göğüs96") and each row keeps its own line.
+        sanitizer.RemovingTag += (_, removing) => SeparateTableText(removing.Tag);
+
         return sanitizer.Sanitize(value);
     }
+
+    // Called before the element is replaced by its children.
+    private static void SeparateTableText(IElement element)
+    {
+        if (element.Owner is not { } document) return;
+        switch (element.LocalName)
+        {
+            case "td" or "th" when element.NextElementSibling?.LocalName is "td" or "th":
+                element.AppendChild(document.CreateTextNode(" "));
+                break;
+            case "tr" or "caption" when AfterRow(element)?.LocalName is "tr" or "thead" or "tbody" or "tfoot":
+                element.AppendChild(document.CreateElement("br"));
+                break;
+            case "table":
+                if (IsText(element.PreviousSibling)) element.InsertBefore(document.CreateElement("br"), element.FirstChild);
+                if (IsText(element.NextSibling)) element.AppendChild(document.CreateElement("br"));
+                break;
+        }
+    }
+
+    // What follows a row: the next one of its section, else the table's next section.
+    private static IElement? AfterRow(IElement row) => row.NextElementSibling
+        ?? (row.ParentElement is { LocalName: "thead" or "tbody" or "tfoot" } section ? section.NextElementSibling : null);
+
+    private static bool IsText(INode? node) => node is IText text && !string.IsNullOrWhiteSpace(text.Data);
 }

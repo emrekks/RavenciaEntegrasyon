@@ -55,10 +55,12 @@ internal static class InvoiceProblemNotices
     internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close,
         bool EnteredProblem = false, Guid? RowMarkPackageId = null, Guid? RecheckOrderId = null);
 
-    // The stored code proves the provider created nothing (the same two rules the panel's resend gates read).
+    // The stored code proves the provider created nothing: the two rules the panel's resend gates read, but for the stop of a receiver
+    // changed after an uncertain send. Its own run sent nothing, yet the earlier send may have issued the invoice, so its result is unknown.
     internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
-        InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
-        || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+        lastErrorCode != InvoiceIssuePolicy.PreIssueReceiverUncertainCode
+        && (InvoiceDeliveryPolicies.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
+            || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, lastErrorCode, externalReference));
 
     // The panel's one problem state of an invoice (InvoiceProblemNoticePolicy.Classify) from its stored fields: the notices,
     // the Faturalar row's InvoiceProblem, the Sorunlu Faturalar card and the PROBLEM tab all read it.

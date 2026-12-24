@@ -370,8 +370,9 @@ public static partial class ProductTransferFileParser
     [GeneratedRegex(@"^-?\d{1,3}(\.\d{3})+$")]
     private static partial Regex AmbiguousThousands();
 
-    // The same refusal for the CSV product import (ImportFileReader); text is the cell without spaces.
-    internal static bool IsAmbiguousThousands(string text) => AmbiguousThousands().IsMatch(text);
+    // The same refusal for the tariff and promotion files (XlsxTableRow.AmbiguousNumber); text is the cell without spaces. "0.125"
+    // has no thousands and is read there; this file's own number columns (ParseNumber) keep refusing it.
+    internal static bool IsAmbiguousThousands(string text) => AmbiguousThousands().IsMatch(text) && text.TrimStart('-')[0] != '0';
 
     internal const string AmbiguousThousandsAdvice = "binlik ayıracı mı, ondalık mı? Binlik için 1234, ondalık için 1,234 yazın.";
 

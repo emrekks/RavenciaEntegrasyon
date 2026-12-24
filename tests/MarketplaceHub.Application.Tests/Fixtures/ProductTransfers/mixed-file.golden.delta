@@ -44,14 +44,14 @@
 ~        "ModelColours": 3,
 ~        "DescriptionsUpdated": 1
 =4  Runs[0].State
-~      "State": "64bd5de5422ccc5f"
+~      "State": "4e8a2d5622f81392"
 =2  Runs[1].Step
 ~      "Step": 2,
 +      "Value": null,
 +      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "64bd5de5422ccc5f"
++      "State": "4e8a2d5622f81392"
 +    },
 +    {
 +      "Step": 3,
@@ -64,7 +64,7 @@
 =9  Runs[2].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "64bd5de5422ccc5f"
+~      "State": "4e8a2d5622f81392"
 =12  Tables[AuditLog].Rows[0].Reason
 ~          "Reason": "Ürün dosyası içe aktarıldı: 6 varyant (5 ürün); maliyet 1 güncellendi, 1 silindi; desi 1 güncellendi, 1 silindi; stok 3; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 1; ürün adı 2; açıklama 1; barkod 1; model kodu 2 güncellendi, 1 silindi; panel fiyatı 2; KDV 3; marka 2 ürün kartı (1 yeni marka).",
 =3  Tables[AuditLog].Rows[0]
@@ -368,7 +368,7 @@
 =5
 ~          "Id": "id11",
 =4
-~          "NewValue": "Silinmiş kayıt",
+~          "NewValue": "Yeni Marka X",
 ~          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
 =4
 ~          "PreviousValue": "Ravencia",
