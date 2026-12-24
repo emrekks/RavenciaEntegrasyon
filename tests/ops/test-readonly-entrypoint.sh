@@ -270,6 +270,14 @@ for write in "WITH a AS (INSERT INTO t VALUES (1) RETURNING 1) SELECT * FROM a" 
   "WITH a AS (MERGE INTO t USING u ON true WHEN MATCHED THEN DO NOTHING RETURNING 1) SELECT 1"; do
   refused "not allowed inside a statement" "$write" <<<"$write"
 done
+for write in "UPDATE t SET a = 1" "uPdAtE t SET a = 1" $'\n\t UPDATE\nt SET a = 1' $'-- SELECT 1\nUPDATE t SET a = 1' "(UPDATE t SET a = 1)" 'UPDATE "sales"."orders" SET "Status" = 1' \
+  "SELECT 1; update t SET a = 1"; do
+  refused "$not_read" "${write//[$'\n\t']/ }" <<<"$write"
+done
+for write in "WITH a AS (uPdAtE t SET a = 1 RETURNING 1) SELECT 1" $'WITH a AS (\nUPDATE -- x\n"t" SET a = 1 RETURNING 1) TABLE a' "WITH a AS(((UPDATE t SET a = 1 RETURNING 1))) SELECT 1" \
+  "SELECT 1 FROM t FOR NO KEY UPDATE" $'SELECT 1 FROM t FOR -- x\nsHaRe'; do
+  refused "not allowed inside a statement" "${write//$'\n'/ }" <<<"$write"
+done
 for call in "pg_advisory_lock(1)" "pg_try_advisory_lock(1)" "pg_advisory_xact_lock_shared(1)" "lo_from_bytea(0, '')" "nextval('s')" "setval('s', 1)" \
   "pg_notify('a', 'b')" "query_to_xml('SELECT 1', true, true, '')" "dblink_exec('a', 'b')" '"set_config"('"'a.b', 'c', false)" 'pg_catalog."pg_terminate_backend" (1)' \
   $'set_config --\n(1)'; do
@@ -312,6 +320,31 @@ SELECT (CAST(50 AS float8)).pg_sleep
 SELECT xpath_table('a', 'b', 'c', 'd', 'e')
 SELECT crosstab('SELECT 1')
 SQL
+# The requests tried on the live server, and each way to write such a call: letter case, spaces, line ends and comments around
+# the dot, a quoted name, a schema before it, parentheses around the value and around the whole call.
+while IFS= read -r statement; do
+  refused "side effects" "$statement" <<<"$statement"
+done <<'SQL'
+SELECT (0.01::float8).pg_sleep
+SELECT (1::bigint).pg_advisory_xact_lock
+SELECT (t).x.pg_sleep FROM (SELECT 0.01::float8 AS x) t
+SELECT ('SELECT 1'::text).ts_stat
+SQL
+for name in pg_sleep pg_advisory_xact_lock pg_terminate_backend pg_read_file ts_stat nextval lo_unlink txid_current; do
+  for call in "(1::bigint).${name^^}" "(1::bigint).${name^}" "(1::bigint) . $name" "(1::bigint)."$'\t\v\f'"$name" "(1::bigint)"$'\n.\n'"$name" \
+    "(1::bigint) -- a.b (c)"$'\n'". -- \"d\""$'\n'"$name" "(1::bigint).\"$name\"" "(1::bigint) . \"$name\"" "(1::bigint).pg_catalog.$name" \
+    "(1::bigint).\"pg_catalog\" . \"$name\"" "((((1::bigint)))).$name" "((1::bigint).$name)" "(((1::bigint).$name)::text)" "abs((1::bigint).$name)" \
+    "(t).x.$name FROM t" "((t).x).$name FROM t" "1 WHERE (1::bigint).$name IS NULL" "CASE WHEN true THEN (1::bigint).$name END"; do
+    refused "side effects" "${call//[$'\n\t\v\f']/ }" <<<"SELECT $call"
+  done
+  refused "block comments" "a block comment before .$name" <<<"SELECT (1::bigint)/**/.$name"
+  refused "block comments" "a block comment after the dot of .$name" <<<"SELECT (1::bigint)./* */$name"
+done
+for name in ts_stat ts_rewrite nextval setval set_config query_to_xml table_to_xml cursor_to_xml dblink dblink_exec lo_export; do
+  for call in "$name('a')" "${name^^} ('a')" "\"$name\"('a')" "pg_catalog.$name('a')" "PG_CATALOG . \"$name\" ('a')" "$name -- (x"$'\n'"('a')" "abs((($name('a'))))"; do
+    refused "side effects" "${call//$'\n'/ }" <<<"SELECT $call"
+  done
+done
 refused "side effects" "a comment and line ends around the dot" <<<$'SELECT (5) -- a (b)\n .  -- c\n\t pg_sleep'
 refused "side effects" "a quoted name after a comment" <<<$'SELECT (5). -- c\n"pg_sleep"'
 while IFS= read -r statement; do
