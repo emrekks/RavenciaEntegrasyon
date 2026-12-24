@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class DropImportsPageTablesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private const string Previous = "20261222163240_DropPushApnsCredentials";
+    private const string Previous = "20261223171433_MakeChannelOfferVatNullable";
     private const string AllTables = "field_provenance,import_column_mappings,import_column_profiles,import_decisions,import_match_candidates,import_sessions,import_staging_records";
 
     [PostgreSqlTheory]

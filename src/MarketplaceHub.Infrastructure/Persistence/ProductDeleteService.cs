@@ -311,7 +311,7 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
     }
 
     // Every row of the cards, table by table in one batch inside the delete's transaction: the order lines only lose their
-    // variant; import, provenance, offers, stock, listing, link, media, attribute, option, variant and dashboard rows and the
+    // variant; offers, stock, listing, link, media, attribute, option, variant and dashboard rows and the
     // cards themselves go. The rows go past the save, so the product list's rule check of the tenant (CatalogListGenerations) is dropped here
     // and once more when the delete has committed (DeleteProductsAsync).
     private async Task<int> PurgeProductRowsAsync(Guid tenantId, Guid[] targetIds, CancellationToken cancellationToken)

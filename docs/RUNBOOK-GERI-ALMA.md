@@ -1057,6 +1057,8 @@ düşürür; o zamana kadar Ayarlar › Veri sıfırlaması "Sınıflandırılma
 şemayla yeniden yaratır. Bu tabloları kullanmayı bırakan sürümden ESKİ bir sürüme elle dönülecekse önce tablolar geri kurulur
 (`Down`'un yaptığı; canlı imajlarda `dotnet ef` yoktur, sunucuda elle): o eski kod ürün silmede, beden silmede ve sıfırlamalarda bu
 tablolardan siler, tablolar yokken hata verir. Tabloları kullanmayan sürümler arasında kod geri alma (§2) bunlara dokunmaz.
+Bu migration'ı taşıyan sürümden bir önceki sürüme dönerken `rollback.sh` şema farkında durur; `--allow-schema-drift` ile sürer.
+Yedi tablo açısından bu güvenlidir: bir önceki sürüm de bu tabloları okumaz ve yazmaz, sıfırlamaları yalnız var olan tablolara bakar.
 
 ## 14. Ortak referans deposu (ARC-010; migrations `20261214145023_AddSharedReferenceStore`, `20261219123000_AddSharedReferenceBrandSearchIndexes`, D7 `20261220160014_DropConnectionCopiesOfSharedReferenceLists`)
 
