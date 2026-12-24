@@ -941,6 +941,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
+  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz, model koduyla yazılır.
   Yalnız marka eksikse adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,

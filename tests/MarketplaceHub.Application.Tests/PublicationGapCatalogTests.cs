@@ -82,6 +82,15 @@ public sealed partial class PublicationGapCatalogTests
         Assert.Equal(("BLOCK", "Yeni kural.", "NONE"), (unknown.Severity, unknown.Message, unknown.Fix));
     }
 
+    // L44-3: a refusal about the card's own record is the product's: Eksikleri Gider names its model and the store stays countable.
+    [Theory]
+    [InlineData("LISTING_PROFILE_REQUIRED")]
+    [InlineData("LISTING_PROFILE_DISABLED")]
+    [InlineData("SHOPIFY_PRODUCT_NOT_PANEL_OWNED")]
+    [InlineData("PRODUCT_APPROVAL_CONTENT_SPLIT")]
+    public void ARefusalOfTheCardItselfIsNotTheStores(string code) =>
+        Assert.Equal(PublicationGapScopes.Product, PublicationGapCatalog.Of(new(code, "x", 409), null, null).Scope);
+
     // The store checks and the shared build of CatalogPublicationService.
     private static string PublishMethods()
     {
