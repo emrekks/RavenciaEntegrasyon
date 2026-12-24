@@ -930,6 +930,8 @@ public sealed class PttAvmAdapterTests
     {
         static XElement Row(string fields) => XElement.Parse($"<StokKontrolDetay>{fields}</StokKontrolDetay>");
         Assert.Equal(120m, PttAvmProductMapper.SalePrice(Row("<KDVli>0</KDVli><KDVsiz>100</KDVsiz>"), 20m));
+        // Half a kuruş is rounded up, as on the price that goes out (110,385).
+        Assert.Equal(110.39m, PttAvmProductMapper.SalePrice(Row("<KDVli>0</KDVli><KDVsiz>100.35</KDVsiz>"), 10m));
         Assert.Null(PttAvmProductMapper.SalePrice(Row("<KDVli>0</KDVli><KDVsiz>100</KDVsiz>"), null));
         Assert.Equal(110m, PttAvmProductMapper.SalePrice(Row("<KDVli>110</KDVli><KDVsiz>100</KDVsiz>"), null));
     }
