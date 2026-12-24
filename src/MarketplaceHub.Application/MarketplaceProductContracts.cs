@@ -22,8 +22,6 @@ public sealed record AdapterContext(
     DateTimeOffset DeadlineUtc,
     bool IsStageCapabilityProbe = false,
     IntegrationOperation Operation = IntegrationOperation.Manual,
-    bool IsOneTimeInvoiceDeliveryAuthorized = false,
-    string? OneTimeInvoiceDeliveryOrderNumber = null,
     bool IsAutomaticInvoiceMarketplaceDelivery = false,
     bool IsExplicitManualInvoiceDelivery = false,
     // Owner decision (6 Nov 2026, ExchangeInvoiceResendPolicy): the same, already delivered invoice link is sent again after a

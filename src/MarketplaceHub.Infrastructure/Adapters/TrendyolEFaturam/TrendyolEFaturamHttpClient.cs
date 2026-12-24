@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Adapters.Http;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.ErrorMapping;
 using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Mapping;
@@ -280,7 +281,7 @@ public sealed class TrendyolEFaturamHttpClient(
         try
         {
             using var response = await clients.CreateClient("TrendyolEFaturam").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            var retryAfter = response.Headers.RetryAfter?.Delta;
+            var retryAfter = RetryAfterHeader.Delay(response.Headers.RetryAfter, timeProvider.GetUtcNow());
             var rate = new RateLimitMetadata(null, response.Headers.RetryAfter?.Date, retryAfter);
             var remoteId = response.Headers.TryGetValues("x-request-id", out var ids) ? ids.FirstOrDefault() : null;
             if (!response.IsSuccessStatusCode)
@@ -317,7 +318,7 @@ public sealed class TrendyolEFaturamHttpClient(
         try
         {
             using var response = await clients.CreateClient("TrendyolEFaturam").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            var retryAfter = response.Headers.RetryAfter?.Delta;
+            var retryAfter = RetryAfterHeader.Delay(response.Headers.RetryAfter, timeProvider.GetUtcNow());
             var rate = new RateLimitMetadata(null, response.Headers.RetryAfter?.Date, retryAfter);
             var remoteId = response.Headers.TryGetValues("x-request-id", out var ids) ? ids.FirstOrDefault() : null;
             if (!response.IsSuccessStatusCode)

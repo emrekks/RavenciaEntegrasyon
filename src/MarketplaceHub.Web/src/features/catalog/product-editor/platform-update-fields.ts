@@ -260,7 +260,7 @@ export function platformUpdateAloneOnlyInEditor(platformCode: string, picked: It
 // Whether the save before this send writes the marketplace's price offers: only when what was picked is held on the
 // offer, the price, the stock (its safety stock) or the VAT rate, or the marketplace takes the whole card (Shopify). A send
 // of pictures alone writes no price (live 10 Nov 2026, MZ052BOD: Görseller alone wrote 4 offers and warned of 5 unpriced
-// variants); Hepsiburada's package carries the offer's VAT rate as it is.
+// variants); Hepsiburada's package carries the model's VAT rate, as every send does.
 const offerFieldKeys = new Set<PlatformUpdateField>(['PRICE', 'STOCK', 'VAT_RATE'])
 export function platformUpdateWritesOffers(platformCode: string, picked: Iterable<PlatformUpdateField>) {
   const selection = new Set(picked)

@@ -318,19 +318,21 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         var lines = new List<PriceInventoryPushLine>();
         var merchantSkus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var hepsiburadaSkus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cards = await CardPanelPricesAsync(tenantId, candidates.Select(row => row.Variant.ProductId), cancellationToken);
         foreach (var row in candidates.Where(row => row.Inventory is not null))
         {
             var merchantSku = row.Variant.Sku.Trim();
             var hepsiburadaSku = row.ExternalId.Trim();
-            var salePrice = OutboundSalePrice(row.Offer);
-            var listPrice = OutboundListPrice(row.Offer);
+            var priced = OfferModelVat.Of(row.Offer, cards.GetValueOrDefault(row.Variant.ProductId).VatRate);
+            var salePrice = OutboundSalePrice(priced);
+            var listPrice = OutboundListPrice(priced);
             // The upload takes one line per merchantSku and hbSku, a positive TRY price and SKUs without
             // spaces (HepsiburadaHttpClient.ValidPriceInventoryPayload); other offers stay out of the batch.
             if (!string.Equals(row.Offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0
                 || merchantSku.Length == 0 || merchantSku.Any(char.IsWhiteSpace)
                 || !merchantSkus.Add(merchantSku) || !hepsiburadaSkus.Add(hepsiburadaSku)) continue;
             var quantity = decimal.Floor(Math.Max(0, row.Inventory!.Available - row.Offer.SafetyStock));
-            var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
+            var priceHash = StandardPriceHash(row.Offer);
             var barcode = string.IsNullOrWhiteSpace(row.Variant.Barcode) ? merchantSku : row.Variant.Barcode.Trim();
             lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, merchantSku, hepsiburadaSku, SafetyStock: row.Offer.SafetyStock));
         }
@@ -404,7 +406,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                 lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY",
                     row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown,
                     SafetyStock: row.Offer.SafetyStock,
-                    PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+                    PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
                 continue;
             }
             if (force)
@@ -429,7 +431,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             }
             lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
-                PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+                PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null));
         }
         observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
@@ -531,7 +533,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock,
                 PriceHeld: firstPriceHeld,
-                PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null), sendsPrice, stockChanged));
+                PriceNote: !priceKnown ? PriceNotSentNote(row.Offer, row.Variant, cards) : null), sendsPrice, stockChanged));
         }
         observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId), firstPricesHeld);
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
@@ -554,70 +556,47 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         return attributes;
     }
 
-    // The saved panel prices of the cards the given variants belong to (the variant's own are on the variant row).
-    internal Task<Dictionary<Guid, (decimal? Sale, decimal? List)>> CardPanelPricesAsync(Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken) =>
+    // The saved panel prices of the cards the given variants belong to (the variant's own are on the variant row), with
+    // the VAT rate of each card's model, the one every send carries (OfferModelVat).
+    internal Task<Dictionary<Guid, CardPanelPrice>> CardPanelPricesAsync(Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken) =>
         CardPanelPricesAsync(db, tenantId, productIds, cancellationToken);
 
-    internal static async Task<Dictionary<Guid, (decimal? Sale, decimal? List)>> CardPanelPricesAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
+    internal static async Task<Dictionary<Guid, CardPanelPrice>> CardPanelPricesAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
     {
         var ids = productIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
-        return (await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.DefaultSalePrice, x.DefaultListPrice }).ToListAsync(cancellationToken))
-            .ToDictionary(x => x.Id, x => (x.DefaultSalePrice, x.DefaultListPrice));
+        return (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.DefaultSalePrice, x.DefaultListPrice, x.VatRate }).ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Id, x => new CardPanelPrice(x.DefaultSalePrice, x.DefaultListPrice, x.VatRate));
     }
 
     // Owner rule of 18 Nov 2026: the offer as a send prices it (PanelPriceOfferPolicy.InForce), a detached copy carrying the
-    // price in force and the offer's own VAT and rounding; null when no price can be sent. The copy's marks are the
+    // price in force, the model's VAT rate and the offer's rounding; null when no price can be sent. The copy's marks are the
     // offer's: the send marks stay those of the stored price.
-    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         PricedInForce(platformCode, offer, variant.ProductId, variant.DefaultSalePrice, variant.DefaultListPrice, cards);
 
-    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         PricedInForce(platformCode, offer, variant.ProductId, variant.DefaultSalePrice, variant.DefaultListPrice, cards);
 
-    private static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, Guid productId, decimal? variantSale, decimal? variantList, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    private static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, Guid productId, decimal? variantSale, decimal? variantList, IReadOnlyDictionary<Guid, CardPanelPrice> cards)
     {
         var card = cards.GetValueOrDefault(productId);
         if (PanelPriceOfferPolicy.InForce(platformCode, offer.FollowsPanelPrice, offer.ListPrice, offer.SalePrice, variantSale, card.Sale, variantList, card.List) is not { } inForce) return null;
-        return new ChannelOffer
-        {
-            Id = offer.Id,
-            TenantId = offer.TenantId,
-            ConnectionId = offer.ConnectionId,
-            VariantId = offer.VariantId,
-            ListPrice = inForce.ListPrice,
-            SalePrice = inForce.SalePrice,
-            Currency = offer.Currency,
-            VatRate = offer.VatRate,
-            VatInclusion = offer.VatInclusion,
-            RoundingMode = offer.RoundingMode,
-            SafetyStock = offer.SafetyStock,
-            Status = offer.Status,
-            PriceVersion = offer.PriceVersion,
-            LastPriceHash = offer.LastPriceHash,
-            LastStockProjectionVersion = offer.LastStockProjectionVersion,
-            LastSentCode = offer.LastSentCode,
-            LastSentQuantity = offer.LastSentQuantity,
-            LastSentSalePrice = offer.LastSentSalePrice,
-            LastSentListPrice = offer.LastSentListPrice,
-            LastSentAt = offer.LastSentAt,
-            FollowsPanelPrice = offer.FollowsPanelPrice,
-            Version = offer.Version
-        };
+        return OfferModelVat.Copy(offer, inForce.ListPrice, inForce.SalePrice, card.VatRate);
     }
 
     // The PTT AVM price of an offer (VAT inclusive, two decimals) as both the price-stock send and the product publication
     // price it, so the product price and each variant's difference come from one function (review of 18 Nov 2026). 0: none.
-    internal static decimal PttAvmPriceInForce(ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+    internal static decimal PttAvmPriceInForce(ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         PricedInForce(PlatformCodes.PttAvm, offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
 
-    internal static decimal PttAvmPriceInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+    internal static decimal PttAvmPriceInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         PricedInForce(PlatformCodes.PttAvm, offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
 
     // The outbound prices in force of a Trendyol, Hepsiburada or Shopify line, with whether they can be sent; without a
     // price in force, the stored outbound prices (left out of the request).
     internal static (decimal ListPrice, decimal SalePrice, bool Known) OutboundInForce(string platformCode, ChannelOffer offer,
-        ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, decimal storedList, decimal storedSale)
+        ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, decimal storedList, decimal storedSale)
     {
         if (PricedInForce(platformCode, offer, variant, cards) is not { } inForce) return (storedList, storedSale, false);
         var sale = OutboundSalePrice(inForce);
@@ -637,7 +616,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // Pazarama: another currency than TRY; a barcode empty or too long (PAZARAMA_BARCODE_INVALID); a price change with no
     // price in force and no stock change (the same refusal text). An offer in TRY with a price in force can meet neither
     // price refusal, whatever its stock does.
-    internal static (decimal ListPrice, decimal SalePrice, bool Known) PazaramaInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    internal static (decimal ListPrice, decimal SalePrice, bool Known) PazaramaInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards)
     {
         var inForce = PricedInForce(PlatformCodes.Pazarama, offer, variant, cards);
         var (listPrice, salePrice) = inForce is null ? PazaramaPrices(offer) : PazaramaPrices(inForce);
@@ -647,7 +626,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // Pazaryeri Karşılaştırması: the list and sale price the price-stock send would carry for this offer on this marketplace
     // (the price in force: Özel Fiyat or the panel price, each platform's outbound VAT and rounding); null where the send
     // would carry none (no price in force; PTT AVM holds one price, no list price).
-    internal static (decimal? ListPrice, decimal? SalePrice) ComparisonPrices(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    internal static (decimal? ListPrice, decimal? SalePrice) ComparisonPrices(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards)
     {
         switch (platformCode.ToUpperInvariant())
         {
@@ -682,13 +661,20 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal static string PttAvmAttributesRefusal(string sku, string? productCode) => $"'{sku}' PttAVM'de {productCode} ürününün varyantı; {PttAvmAttributesRefusalText} Fiyat ve stok gönderilmedi.";
 
     // Whether a Trendyol, Hepsiburada or Shopify line is left out as CHANNEL_OFFER_INVALID: another currency than TRY, or on
-    // Trendyol no price in force (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın"). The send and the orphaned-issue pass
+    // Trendyol no price in force (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın"; a price without VAT whose model has no
+    // rate is unknown, not 0: its stock goes alone). The send and the orphaned-issue pass
     // (OrphanedOperationalIssues.ResolveClearedOffersAsync) ask this one function.
-    internal static bool StandardOfferRefused(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+    internal static bool StandardOfferRefused(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
         !string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && !OutboundInForce(platformCode, offer, variant, cards, 0m, 0m).Known;
+        || string.Equals(platformCode, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase) && !OutboundInForce(platformCode, offer, variant, cards, 0m, 0m).Known
+            && !OfferModelVat.PriceUnknown(offer, cards.GetValueOrDefault(variant.ProductId).VatRate);
 
-    // The prices that leave the panel: VAT added for an offer kept without VAT, two decimals.
+    // Why a line goes with its stock alone: no price in force, or a price without VAT whose model has no rate to add.
+    internal static string PriceNotSentNote(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards) =>
+        OfferModelVat.PriceUnknown(offer, cards.GetValueOrDefault(variant.ProductId).VatRate) ? PanelPriceOfferPolicy.PriceVatUnknownNote : PanelPriceOfferPolicy.PriceNotSentNote;
+
+    // The prices that leave the panel: VAT added for an offer kept without VAT, two decimals. A send gives the offer with its
+    // model's rate (PricedInForce, OfferModelVat.Of); on the stored row these are the values of its price mark alone.
     internal static decimal OutboundSalePrice(ChannelOffer offer) =>
         ChannelOfferPricePolicy.Outbound(offer.SalePrice, offer.VatRate, offer.VatInclusion, offer.RoundingMode);
 

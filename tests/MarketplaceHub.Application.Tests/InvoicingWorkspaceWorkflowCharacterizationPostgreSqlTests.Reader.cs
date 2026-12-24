@@ -37,6 +37,27 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // L16-6: an order moved to Faturalar › İadeler (and taken back) shows in the counters at once.
+    [PostgreSqlFact]
+    public async Task Reader_CountersFollowAnOrderMovedToReturns()
+    {
+        var world = NewWorld("wf-reader-moved");
+        world.Package.StatusOccurredAt = fixture.Now.AddDays(-5);
+        await WithWorldAsync(world, async () =>
+        {
+            Assert.Equal(new InvoiceWorkspaceSummaryView(1, 1), await CountersAsync(world));
+            await using (var db = fixture.CreateContext())
+            {
+                db.InvoiceReturnMoves.Add(new InvoiceReturnMove { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, OrderId = world.Order.Id, MovedByUserId = ActorId, MovedAt = fixture.Now });
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(new InvoiceWorkspaceSummaryView(0, 0), await CountersAsync(world));
+            await using (var db = fixture.CreateContext())
+                await db.InvoiceReturnMoves.Where(x => x.TenantId == world.Tenant.Id).ExecuteDeleteAsync();
+            Assert.Equal(new InvoiceWorkspaceSummaryView(1, 1), await CountersAsync(world));
+        });
+    }
+
     // The counters: one package waits for its invoice and is due soon; its issued invoice ends the deadline, and the
     // marketplace showing it ends the wait (the counters' stamp changes with each).
     [PostgreSqlFact]

@@ -161,9 +161,6 @@ public sealed record OffsiteBackupAuthorizationView(string Url);
 /// <summary>202 of POST /settings/offsite-backup/run: { requested: true }.</summary>
 public sealed record OffsiteBackupRunRequestedView(bool Requested);
 
-/// <summary>PUT /invoice-workspace/hidden.</summary>
-public sealed record InvoiceWorkspaceHiddenView(bool Hidden, int UpdatedCount, int HiddenCount);
-
 /// <summary>PUT /invoice-workspace/manual-status.</summary>
 public sealed record InvoiceWorkspaceManualStatusView(string Status, int UpdatedCount, int ReopenedCount);
 

@@ -27,7 +27,7 @@ internal sealed record N11UpdatePicks(bool Description, bool Attributes, bool Va
 // - ATTRIBUTES: the attribute list a create would send (N11ProductPublicationComposer), because n11 asks for every
 //   attribute its category marks mandatory whenever attributes are sent. Brand and colour/size ride along unchanged.
 //   With a mandatory one empty the list stays behind and the other picked fields go (RequiredAttributeGaps).
-// - VAT_RATE: the n11 offer's VAT rate.
+// - VAT_RATE: the product model's VAT rate (OfferModelVat).
 // - DELIVERY: the product card's Teslimat Süresi (else the connection's preparing day) and the connection's shipment
 //   template, the same pair a create sends.
 // Price and stock do not go here: they go through the n11 price-stock task.
@@ -89,12 +89,11 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         }
 
         var variantIds = sendable.Select(x => x.Variant.Id).ToArray();
-        var offers = new Dictionary<Guid, ChannelOffer>();
+        // The rate sent is the model's, as in the create (OfferModelVat); a variant without an offer is not sold on this store.
+        var offers = new HashSet<Guid>();
         if (picks.VatRate)
         {
-            offers = (await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken))
-                .GroupBy(x => x.VariantId)
-                .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.Status == "ACTIVE").First());
+            offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).Select(x => x.VariantId).ToHashSetAsync(cancellationToken);
         }
 
         N11ProductPublicationComposer.AttributeContext? attributeContext = null;
@@ -116,9 +115,10 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
             int? vatRate = null;
             if (picks.VatRate)
             {
-                if (!offers.TryGetValue(variant.Id, out var offer)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{variant.Sku}' için N11 teklifi yok; KDV oranı gönderilemedi.");
-                if (N11ProductPublicationComposer.VatRate(offer.VatRate) is not int rate)
-                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
+                if (!offers.Contains(variant.Id)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{variant.Sku}' için N11 teklifi yok; KDV oranı gönderilemedi.");
+                if (product.VatRate is not { } modelRate) return Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku));
+                if (N11ProductPublicationComposer.VatRate(modelRate) is not int rate)
+                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {modelRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
                 vatRate = rate;
             }
             IReadOnlyList<N11SkuAttribute>? attributes = null;

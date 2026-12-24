@@ -496,7 +496,6 @@ export const backOffice = [
   ['^/invoice-workspace/orders/([^/]+)/old-invoice$', oldInvoiceComparison],
   ['POST /invoice-workspace/preview', invoicePreview],
   ['PUT /invoice-workspace/manual-status', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
-  ['PUT /invoice-workspace/hidden', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
   // Ürün Soruları
   ['GET /questions', questionPage],
   ['GET /questions/sync-state', questionSyncStates],

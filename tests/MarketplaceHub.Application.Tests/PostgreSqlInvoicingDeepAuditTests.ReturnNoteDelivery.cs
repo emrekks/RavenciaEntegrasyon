@@ -56,6 +56,16 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             Assert.Equal(InvoiceWorkspaceReader.ReturnDocumentKey(first.Summary), InvoiceWorkspaceReader.ReturnDocumentKey(second.Summary));
             Assert.Equal(markedHandled ? IssueStatus.Resolved : IssueStatus.Open, second.Status);
             if (!markedHandled) Assert.Contains(Delivered, second.Summary, StringComparison.Ordinal);
+
+            // VLT-1: retention deletes the resolved note after a month; the note the owner handled is not written again.
+            if (markedHandled)
+            {
+                await using var db = fixture.CreateContext();
+                await db.OperationalIssues.Where(issue => issue.Id == first.Id).ExecuteDeleteAsync();
+                await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, seed.Tenant.Id, fixture.Now, CancellationToken.None);
+                await db.SaveChangesAsync();
+                Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key));
+            }
         }
         finally
         {

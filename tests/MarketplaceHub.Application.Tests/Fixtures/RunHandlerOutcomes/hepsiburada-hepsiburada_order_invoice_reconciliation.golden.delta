@@ -44,7 +44,7 @@
 =13  Tables[JobReadSummary].Rows[0].Kind
 ~          "Kind": "INVOICE",
 =7  Tables[JobReadSummary].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:05:18"
+~          "UpdatedAt": "T+00:05:17"
 =6  Tables[JobReadSummary].Rows[1].Kind
 ~          "Kind": "INVOICE",
 =7  Tables[JobReadSummary].Rows[1].UpdatedAt
@@ -61,11 +61,11 @@
 +          "Code": "GOLDEN_UNSCRIPTED",
 +          "ConnectionId": null,
 +          "DedupeKey": "order-invoice-reconciliation:connection:invoice-status-contract",
-+          "FirstSeenAt": "T+00:05:15",
++          "FirstSeenAt": "T+00:05:14",
 +          "Id": "id3",
 +          "Kind": null,
 +          "LastJobId": null,
-+          "LastSeenAt": "T+00:05:15",
++          "LastSeenAt": "T+00:05:14",
 +          "NotifiedOpenCount": 0,
 +          "OccurrenceCount": 1,
 +          "OpenCount": 1,
@@ -96,7 +96,7 @@
 =5  Tables[SyncCursor].Rows[0].LastRetryCount
 ~          "LastRetryCount": 0,
 =2  Tables[SyncCursor].Rows[0].LastSuccessAt
-~          "LastSuccessAt": "T+00:05:17",
+~          "LastSuccessAt": "T+00:05:16",
 =2  Tables[SyncCursor].Rows[0].ResourceType
 ~          "ResourceType": "ORDER_INVOICE_RECONCILIATION",
 =14

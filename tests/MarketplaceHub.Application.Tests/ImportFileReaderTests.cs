@@ -88,15 +88,6 @@ public sealed class ImportFileReaderTests
         Assert.Equal("Ş-1", mixed[1].Cells[1]);
     }
 
-    [Theory]
-    [InlineData("{\"DefaultVatRate\":20}", "20")]
-    [InlineData("{\"DefaultVatRate\":\"10\"}", "10")]
-    [InlineData("{\"DefaultVatRate\":120}", null)]
-    [InlineData("{}", null)]
-    [InlineData("not json", null)]
-    public void ConnectionDefaultVatRate_IsReadFromSettings(string json, string? expected) =>
-        Assert.Equal(expected is null ? null : decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), ConnectionDefaults.VatRate(json));
-
     // A card opened from a marketplace listing takes the rate most of its variants carry; a listing without one
     // leaves the card's VAT unknown instead of the offers' 0.
     [Fact]

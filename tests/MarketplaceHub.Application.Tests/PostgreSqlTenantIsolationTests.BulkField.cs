@@ -140,9 +140,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Assert.Equal("0.5|0.5", (await BulkFieldStateAsync(db, red.Id)).Desis);
         await Set(BulkProductFields.SafetyStock, "3");
         Assert.Equal("3|3", (await BulkFieldStateAsync(db, red.Id)).SafetyStocks);
-        // The offers keep their price; nothing is queued for a marketplace. That they also keep their VAT (20, though the model
-        // was given 10 above) is today's behaviour and a known defect, not the rule: the fix is a separate change, and it
-        // turns this expectation.
+        // The offers keep their price and their stored VAT (the sends read the model's rate, ProductSendVatRatePostgreSqlTests);
+        // nothing is queued for a marketplace.
         Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToListAsync(), offer => { Assert.Equal(1, offer.PriceVersion); Assert.Equal(20m, offer.VatRate); });
         Assert.False(await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id));
         // A-3: the new safety stock is a stock change: its stock mark is cleared so the next send carries it; an offer

@@ -46,9 +46,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     // which sends a price, VAT rate or stock only for the whole card of an unapproved product or a VAT pick; a variant
     // without a usable offer or stock row then goes without them and the update composer decides (SalesDataIssue). Live
     // 10.11.2026 (MZ052BOD, 7 colours): an images-only send refused two colours for variants without a price.
+    // vatRequired false: a Hepsiburada update that sends the dispatch time alone.
     // gaps: the update, which notes the required attributes it cannot fill and decides by what it sends (RequiredAttributeGaps).
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, bool onlyUnsentVariants = false, bool contentSplitAllowed = false, bool desiRequired = true, bool salesDataOptional = false,
-        PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null)
+        PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null, bool vatRequired = true)
     {
         readValueMappings.Clear(); // kept for one build only
         var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
@@ -62,7 +63,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage(ListingVerificationPolicy.PlatformName(platformCode)));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
         if (platformCode == PlatformCodes.Hepsiburada)
-            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, gaps);
+            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, gaps, vatRequired);
         if (platformCode == PlatformCodes.N11)
             return await new N11ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         if (platformCode == PlatformCodes.Pazarama)
@@ -304,6 +305,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                                   select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         state.Run.OffersOf(offers, variantIds);
+        OfferModelVat.Apply(offers, state.Product.VatRate);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         (state.Offers, state.Inventories) = (offers, inventories);
         if (state.AddsToListing && !state.SalesDataOptional)
@@ -407,7 +409,8 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         ServiceError? offerIssue = null;
         if (offer is not null && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || offer.SalePrice <= 0 || offer.ListPrice < offer.SalePrice)) offerIssue = new("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır.", 422);
         // D11: Trendyol accepts only the Turkish VAT rates.
-        else if (offer is not null && !IsTrendyolVatRate(offer.VatRate)) offerIssue = new("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Trendyol için 0, 1, 10 veya 20 olmalıdır.", 422);
+        else if (offer is { VatRate: null }) offerIssue = new(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku), 422);
+        else if (offer is { VatRate: { } vatRate } && !IsTrendyolVatRate(vatRate)) offerIssue = new("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Trendyol için 0, 1, 10 veya 20 olmalıdır.", 422);
         if (offerIssue is not null && !state.SalesDataOptional && state.Run.StopsVariant(Fail(offerIssue.Code, offerIssue.Message), variant.Sku) is { } priceRefusal) return priceRefusal;
         state.SalesDataIssue ??= offerIssue;
         // The price and VAT rate go only from a usable offer, the quantity only with its stock row too; without them
@@ -453,7 +456,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             ["origin"] = string.IsNullOrWhiteSpace(profile.Origin) ? null : profile.Origin.Trim().ToUpperInvariant(),
             ["listPrice"] = salesOffer is null ? null : PriceInventoryComposer.OutboundListPrice(salesOffer),
             ["salePrice"] = salesOffer is null ? null : PriceInventoryComposer.OutboundSalePrice(salesOffer),
-            ["vatRate"] = salesOffer is null ? null : (int)salesOffer.VatRate,
+            ["vatRate"] = (int?)salesOffer?.VatRate,
             ["deliveryOption"] = state.DeliveryDays is > 0 ? new Dictionary<string, object?> { ["deliveryDuration"] = state.DeliveryDays } : null,
             ["images"] = imageUrls.Select(url => new Dictionary<string, object?> { ["url"] = url }).ToList(),
             ["attributes"] = payloadAttributes
