@@ -118,6 +118,9 @@ describe('validateEditor', () => {
     expect(issues([], noColour)).toEqual([])
     expect(issues(['HEPSIBURADA'], noColour)).toEqual([])
     expect(issues(['TRENDYOL'], noColour)).toEqual(['Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.'])
+    // Hızlı Güncelle's stores count too: the server refuses that send after the product is saved.
+    expect(issues([], { ...noColour, updatePlatformCodes: ['HEPSIBURADA'] })).toEqual([])
+    expect(issues([], { ...noColour, updatePlatformCodes: ['TRENDYOL'] })).toEqual(['Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.'])
     expect(issues([], { webColorRequirement })).toEqual([])
     expect(issues(['TRENDYOL'], { webColorRequirement })).toHaveLength(1)
   })

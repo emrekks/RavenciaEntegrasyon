@@ -36,11 +36,11 @@ afterEach(() => {
 })
 
 // The pricing card's fields as the editor holds them.
-function Panel({ cost = '200' }: { cost?: string }) {
+function Panel({ cost = '200', vatRate = '20' }: { cost?: string; vatRate?: string }) {
   const [sale, setSale] = useState('')
   const [list, setList] = useState('')
   return <section>
-    <PriceSuggestionLink fields={{ cost, vatRate: '20', vatIncluded: true, listPrice: list }} onApply={prices => { setSale(prices.salePrice); setList(prices.listPrice) }} />
+    <PriceSuggestionLink fields={{ cost, vatRate, vatIncluded: true, listPrice: list }} onApply={prices => { setSale(prices.salePrice); setList(prices.listPrice) }} />
     <label>Liste Fiyatı<input aria-label="Liste Fiyatı" value={list} readOnly /></label>
     <label>Satış Fiyatı<input aria-label="Satış Fiyatı" value={sale} readOnly /></label>
   </section>
@@ -48,8 +48,8 @@ function Panel({ cost = '200' }: { cost?: string }) {
 
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!
 const settle = () => settleWhileBusy(client, 1, 10)
-const open = async (cost?: string) => {
-  act(() => root.render(<QueryClientProvider client={client}><Panel cost={cost} /></QueryClientProvider>))
+const open = async (cost?: string, vatRate?: string) => {
+  act(() => root.render(<QueryClientProvider client={client}><Panel cost={cost} vatRate={vatRate} /></QueryClientProvider>))
   act(() => button('Hesapla').click())
   await settle()
 }
@@ -66,6 +66,13 @@ function hint(label: string) {
 }
 
 describe('PriceSuggestionLink', () => {
+  it('suggests nothing for a product without a KDV rate and says why', async () => {
+    await open('200', '')
+    expect(document.querySelector('[data-testid="price-suggestion-price"]')).toBeNull()
+    expect(document.querySelector('.price-suggestion-empty')?.textContent).toBe('KDV oranı girilmemiş; önce KDV Oranı seçin.')
+    expect(button('Fiyatı Uygula').disabled).toBe(true)
+  })
+
   // O2: the editor's loaded cost may hold four decimals (12,3456); the window reads it as it is, not as an unreadable entry.
   it('reads a loaded four-decimal cost as it is', async () => {
     await open('12,3456')

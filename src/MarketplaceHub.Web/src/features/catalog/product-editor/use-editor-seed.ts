@@ -42,6 +42,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     setChannelPricing,
     setSeededProductId,
     initializedEditProductKey,
+    formFills,
     initializedEditOptionsKey,
     initializedEditWebColorKey,
     setMediaFiles,
@@ -111,6 +112,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     allowReseedUntil.current = 0
     setStaleProductVersion(null)
     initializedEditProductKey.current = productKey
+    formFills.current += 1
     if (mode === 'edit') { setSeededProductId(product.id); seededProduct.current = product }
     const primary = product.variants[0]
     const initialModelCode = primary?.modelCode ?? product.modelCode ?? ''
@@ -145,7 +147,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
       salePrice: priceFieldText(initialSalePrice),
       costPrice: priceFieldText(primary?.costPrice),
       currency: primary?.currency ?? 'TRY',
-      ...editorVat(product, primary),
+      ...editorVat(product),
       initialStock: trNumberInput(primary?.onHand ?? 0),
       safetyStock: trNumberInput(primary?.safetyStock ?? 0),
       mediaUrls: savedMediaUrls.join('\n'),

@@ -55,6 +55,19 @@ export function click(element: HTMLElement) {
   act(() => { element.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
 
+/**
+ * Enter in a box as a browser plays it (the HTML form rule, which jsdom leaves out): the key goes down on the box and, unless
+ * something stopped it, the form's first submit button is pressed, a hidden one too; a disabled one presses nothing.
+ */
+export async function pressEnter(box: HTMLInputElement) {
+  await act(async () => {
+    box.focus()
+    if (!box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) || !box.form) return
+    const button = Array.from(box.form.elements).find((item): item is HTMLButtonElement => item instanceof HTMLButtonElement && item.type === 'submit')
+    if (button && !button.disabled) button.click()
+  })
+}
+
 export function key(target: EventTarget, keyName: string, init: KeyboardEventInit = {}) {
   act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: keyName, bubbles: true, cancelable: true, ...init })) })
 }

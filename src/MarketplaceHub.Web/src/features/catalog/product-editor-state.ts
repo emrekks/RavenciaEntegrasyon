@@ -178,15 +178,16 @@ export const TURKISH_VAT_RATES = ['0', '1', '8', '10', '20']
 export const DEFAULT_VAT_RATE = '10'
 
 type VatSource = { vatRate?: number | null; vatInclusion?: string | null }
-// KDV Oranı and KDV Dahil mi as the editor opens them: the product card's own VAT, else its primary offer's. A card
-// with neither opens at the usual %10, which the user can change before saving.
-export function editorVat(product: VatSource | undefined, primaryOffer: VatSource | undefined): { vatRate: string; vatIncluded: string } {
-  const source = product?.vatRate != null ? product : primaryOffer?.vatRate != null ? primaryOffer : undefined
-  return { vatRate: source?.vatRate == null ? DEFAULT_VAT_RATE : String(source.vatRate), vatIncluded: source?.vatInclusion === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED' }
+// KDV Oranı and KDV Dahil mi as the editor opens a saved product: its model's. A model without a rate opens with the
+// field empty and the save asks for it: neither an offer's rate nor a usual one is put there for the user. (A new
+// product's form starts at DEFAULT_VAT_RATE, editor-form.ts.)
+export function editorVat(product: VatSource): { vatRate: string; vatIncluded: string } {
+  return { vatRate: product.vatRate == null ? '' : String(product.vatRate), vatIncluded: product.vatInclusion === 'EXCLUDED' ? 'EXCLUDED' : 'INCLUDED' }
 }
 
 export const VAT_RATE_REQUIRED_MESSAGE = 'KDV oranı zorunludur.'
-// KDV Oranı is required on every product card: a save without a rate 0-100 is stopped before it reaches the server.
+// KDV Oranı is required on every product card. A new card, a draft going on sale and Yayınla stop without a rate 0-100; a card
+// already out of draft saves without one, and its field says it is required and empty (owner, 24 Dec 2026).
 export function editorVatRateIssue(vatRate: string): string | undefined {
   const value = vatRate.trim()
   return value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100 ? VAT_RATE_REQUIRED_MESSAGE : undefined

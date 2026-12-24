@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { TitleHint } from '../../../shared/components'
 import { parseTrEntry, parseTrMeasure, parseTrPercent, trEntryHelp } from '../../../shared/tr-number'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, DEFAULT_VAT_RATE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
+import { DEFAULT_CARGO, DEFAULT_COMMISSION_RATE, DEFAULT_SERVICE_FEE, appliedPrices, roundLabel, roundSuggestion, suggestPrice, type PriceTargetBasis, type PriceTargetKind } from './price-suggestion'
 import { cargoHint, commissionHint, serviceFeeHint, type HintContent } from './price-assumptions'
 import './price-suggestion.css'
 
@@ -75,7 +75,8 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
   const [targetKind, setTargetKind] = useState<PriceTargetKind>('rate')
   const [targetAmount, setTargetAmount] = useState('200')
   const [assumptions, setAssumptions] = useState(readAssumptions)
-  const vatRate = rateOf(fields.vatRate) ?? DEFAULT_VAT_RATE
+  // The profit's KDV is the product's own: without one there is no suggestion, never a usual rate in its place.
+  const vatRate = rateOf(fields.vatRate)
   const updateAssumption = (name: keyof Assumptions, value: string) => setAssumptions(current => { const next = { ...current, [name]: value }; writeAssumptions(next); return next })
 
   // Yuvarla: on, the result is carried up to the next price ending in 9,00 and stays so while an input changes.
@@ -84,7 +85,7 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
   const commissionRate = rateOf(assumptions.commissionRate)
   const cargo = numberOf(assumptions.cargo)
   const fee = useMemo(() => feeOf(assumptions.serviceFee), [assumptions.serviceFee])
-  const costs = useMemo(() => costValue === null || commissionRate === null || cargo === null || !fee ? null
+  const costs = useMemo(() => vatRate === null || costValue === null || commissionRate === null || cargo === null || !fee ? null
     : { cost: costValue, commissionRate, cargo, ...fee, vatRate, vatIncluded: fields.vatIncluded }, [costValue, commissionRate, cargo, fee, vatRate, fields.vatIncluded])
   const calculated = useMemo(() => costs && target !== null ? suggestPrice({ ...costs, targetRate: target, basis, targetKind }) : null, [costs, target, basis, targetKind])
   const rounding = useMemo(() => {
@@ -96,7 +97,7 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
 
   // The boxes of the costs that are empty or cannot be read, named and marked (VKL-1).
   const unread = [commissionRate === null && 'Komisyon Oranı', cargo === null && 'Kargo Ücreti', !fee && 'Hizmet Bedeli'].filter(Boolean)
-  const missing = cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : target === null ? (
+  const missing = vatRate === null ? 'KDV oranı girilmemiş; önce KDV Oranı seçin.' : cost.trim() !== '' && costValue === null ? `Maliyet: ${trEntryHelp}` : costValue === null || costValue <= 0 ? 'Maliyeti girin.' : target === null ? (
     targetKind === 'amount' ? 'Hedef kâr tutarını girin.' : 'Hedef kâr oranını girin.'
   ) : unread.length ? `${unread.join(', ')} boş ya da okunamadı; 12,5 biçiminde yazın.` : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
   const footer = <>
