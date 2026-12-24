@@ -590,7 +590,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
   `reopenedSchedule`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
-  sorun kaydı açar. Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
+  sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını
+  aşan tur gönderimsiz biter ve ilk duruşta zil ile telefon bir kez haber verir. Kayıt kaç teklifte fark bulunduğunu, tavanı ve yolu yazar: fark
+  gerçekse **Şimdi Çalıştır** ile **Tam Gönderim** başlatılır. Duruş sürerken yeniden çalmaz, sayısı güncellenir; tavanın altındaki ilk tur
+  kapatır. 24 saat içinde yeniden açılırsa kayıt açılır, zil çalmaz (`ReconcileCaps.cs` › `JudgeAsync`; `OperationalIssueSync.cs` ›
+  `SyncReconcileCapsAsync`; `OperationalIssueAlerts.cs` › `Cooldown`). Okuma süresi 10 dk (Hepsiburada 20 dk). **"Aynı" çıkan ilanlar satır olarak yazılmaz**: okuma bunları sayfa başına tek
   kompakt kayıtta tutar (defter, `catalog.marketplace_comparison_same_pages`); ikinci ilan, Pazaryerinde Yok, sayımlar, farkların
   planı ve önceki turun yargısı iki kaynağı birlikte okur. Plan kaydedilip evre okumadan çıkınca defter silinir, yalnız sayısı okumada
   ve çalışmada kalır; Pazaryeri Karşılaştırması'nda o okumanın **Aynı** çipi "yalnız sayısı saklanır" der, satır listelemez. Derin

@@ -259,6 +259,11 @@ public static class HourlySummaryText
 {
     private static string Tr(int value) => TurkishNumber.Count(value);
 
+    // The problem of a cycle stopped at its cap: what the run says (how many differ, the cap) and what the owner can do.
+    public static string CappedProblem(string? stopped) =>
+        $"Saatlik kontrol fark sınırını aştığı için hiçbir şey göndermedi: {stopped ?? "fark sayısı tavanın üstünde."} "
+        + "Fark gerçekse Veri Eşitleme › Stok ve Fiyat Kontrolü › Şimdi Çalıştır ile Tam Gönderim'i başlatın.";
+
     public static string Line(string mode, int sent, FullStockReconcileNightlyView cycle)
     {
         var parts = new List<string>();
