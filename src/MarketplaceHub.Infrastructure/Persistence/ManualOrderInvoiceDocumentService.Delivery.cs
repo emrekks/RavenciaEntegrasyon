@@ -65,7 +65,8 @@ public sealed partial class ManualOrderInvoiceDocumentService
                 if (activeJob is { } activeId) { jobs.Add(activeId); continue; }
                 // A cancelled job sent nothing and will not run again: its queued state does not hold the document back. A run that was already
                 // under way saves the state with the version it read, and fails on the bump below before it sends.
-                if (state.Status == "QUEUED" && !await LastDeliveryJobCancelledAsync(tenantId, state.IdempotencyKey, cancellationToken)) return ServiceResult<QueuedDeliveries>.Fail("MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "İletim işi başladı ancak durumu kesinleşmedi; yeni bir iletim oluşturulmadı.", 409);
+                if (state.Status == "QUEUED" && !await LastDeliveryJobCancelledAsync(tenantId, state.IdempotencyKey, cancellationToken))
+                    return ServiceResult<QueuedDeliveries>.Fail("MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING", "İletim işi başladı ancak durumu kesinleşmedi; yeni bir iletim oluşturulmadı.", 409);
             }
             if (state is null)
             {
