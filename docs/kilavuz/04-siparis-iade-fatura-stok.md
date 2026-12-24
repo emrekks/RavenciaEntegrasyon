@@ -490,6 +490,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | PttAVM | `SaveInvoince` | siparişteki `IsInvoice`; çelişkili yanıt `PTTAVM_INVOICE_RESULT_UNCLEAR` |
 | Shopify | sipariş metafield'ı; fatura durumu elle: "Fatura Durumunu Değiştir" | — |
 
+- İletim işi iptal edilen elle eklenmiş belge yeniden iletilebilir; iş çalışmadan iptal olduğu için pazaryerine bir şey gitmemiştir
+  (`ManualOrderInvoiceDocumentService.Delivery.cs` › `LastDeliveryJobCancelledAsync`).
 - **Elle eklenen belgenin iletimi** önce pazaryerini okur; iletildiği doğrulanmış belge için iş okumadan ve göndermeden biter. Hiç gönderilmemiş belgede okuma geçici bir hatayla (ağ, 5xx, istek sınırı) düşerse
   iş kendiliğinden yeniden denenir; başka bir okuma hatasında durur ve sahip belgeyi yeniden iletebilir. Sonucu belirsiz bir gönderimden
   sonra ise yalnız okunur, ikinci kez gönderilmez (N11, Pazarama ve PttAVM'de ikinci gönderim eskisinin yerine geçtiği ya da satırlardan
