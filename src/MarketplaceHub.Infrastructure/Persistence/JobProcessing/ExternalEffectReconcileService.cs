@@ -138,16 +138,19 @@ internal sealed class ExternalEffectReconcileService(
             .SingleOrDefaultAsync(cancellationToken);
         if (target is null) return EffectVerdict.Unknown;
         if (await RefreshOrderAsync(tenantId, connectionId, target.OrderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is not { } remote) return EffectVerdict.Unknown;
+        // The read's own package was refused (its quantities break the order's lines): the stored one is from before.
+        if (run.RefusedPackageIds.Contains(target.ExternalPackageId)) return EffectVerdict.Unknown;
         var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == effect.TargetId, cancellationToken);
         var read = remote.Packages.FirstOrDefault(x => string.Equals(x.ExternalPackageId, target.ExternalPackageId, StringComparison.Ordinal));
         return ExternalEffectJudgement.Package(effect.Action, effect.ExpectedValue, read, package.Status, package.CargoProviderExternalId);
     }
 
-    // A package creation shows as more packages on the order than before the request.
+    // A package creation shows as more packages on the order than before the request; with one of the read's packages refused
+    // (it is not stored, and may be the new one) the count says nothing.
     private async Task<EffectVerdict> PackageCreationVerdictAsync(Guid tenantId, Guid connectionId, ExternalEffectRecord effect, string correlationId, CancellationToken cancellationToken)
     {
         if (effect.TargetId is not { } orderId || !int.TryParse(effect.ExpectedValue, out var packagesBefore)) return EffectVerdict.Unknown;
-        if (await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is null) return EffectVerdict.Unknown;
+        if (await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is null || run.RefusedPackageIds.Count > 0) return EffectVerdict.Unknown;
         var packages = await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == orderId && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken);
         return packages > packagesBefore ? EffectVerdict.Applied : EffectVerdict.NotApplied;
     }
@@ -200,6 +203,7 @@ internal sealed class ExternalEffectReconcileService(
         var remote = await orders.GetAsync(Context(tenantId, connectionId, correlationId, purpose), order.ExternalOrderId, order.Hint, cancellationToken);
         if (!remote.IsSuccess) { TrackResultFailure(remote.Error); return null; }
         TrackReceived();
+        run.RefusedPackageIds.Clear();
         return await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken) ? remote.Value : null;
     }
 }

@@ -20,7 +20,64 @@ public sealed class ExternalEffectRefusedReadPostgreSqlTests(PostgreSqlTenantIso
     [InlineData("CHANGE_CARGO_PROVIDER", "invalid-quantity")]
     [InlineData("CREATE_PACKAGE", "line-without-package")]
     [InlineData("CREATE_PACKAGE", "invalid-quantity")]
+    // The order is taken and one package of it refused: that package keeps its old state (or is not stored).
+    [InlineData("PICKING", "package-quantity")]
+    [InlineData("CHANGE_CARGO_PROVIDER", "package-quantity")]
+    [InlineData("CREATE_PACKAGE", "package-quantity")]
     public async Task ARefusedRead_LeavesTheActionOpen(string action, string defect)
+    {
+        var (run, effectId) = await SeedAsync(action);
+        var applied = action switch
+        {
+            "PICKING" => Order("Picking", "ARAS", ["P1"]),
+            "CHANGE_CARGO_PROVIDER" => Order("Created", "YURTICI", ["P1"]),
+            _ => Order("Created", "ARAS", ["P1", "P2"])
+        };
+        var broken = defect switch
+        {
+            "invalid-quantity" => applied with { Lines = [applied.Lines[0] with { Quantity = -1m }] },
+            "line-without-package" => applied with { Lines = [.. applied.Lines, applied.Lines[0] with { ExternalLineId = "L2" }] },
+            _ => applied with { Packages = [.. applied.Packages.SkipLast(1), Overfull(applied.Packages[^1])] }
+        };
+        var result = await CheckAsync(run, effectId, broken);
+
+        Assert.True(result.Continues, $"{result.Kind} {result.ErrorCode}");
+        await using var check = fixture.CreateContext();
+        var open = await check.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id);
+        Assert.Equal((1, null, null), (open.UnclearChecks, open.CompletedAt, open.Outcome));
+        // The read was refused (its own problem record), and nothing says the action was not applied.
+        var problem = Assert.Single(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync());
+        Assert.Equal(defect switch
+        {
+            "invalid-quantity" => "ORDER_LINE_QUANTITY_INVARIANT_REJECTED",
+            "line-without-package" => "ORDER_LINE_COVERAGE_INVALID",
+            _ => "PACKAGE_QUANTITY_INVARIANT_REJECTED"
+        }, problem.Code);
+        Assert.False(await check.PanelNotifications.AnyAsync(x => x.TenantId == run.Tenant.Id));
+    }
+
+    // A refused package that is not the action's own takes nothing from the answer.
+    [PostgreSqlTheory]
+    [InlineData("Picking", null)]
+    [InlineData("Created", "EXTERNAL_EFFECT_NOT_APPLIED")]
+    public async Task AnotherPackagesRefusal_LeavesTheAnswerAsItIs(string status, string? code)
+    {
+        var (run, effectId) = await SeedAsync("PICKING");
+        var read = Order(status, "ARAS", ["P1", "P2"]);
+        var result = await CheckAsync(run, effectId, read with { Packages = [read.Packages[0], Overfull(read.Packages[1])] });
+        Assert.Equal((JobCompletionKind.Succeeded, code), (result.Kind, result.ErrorCode));
+    }
+
+    private static RemotePackage Overfull(RemotePackage package) => package with { Allocations = [new RemotePackageAllocation("L1", 3m, 0, 0, 0, 0)] };
+
+    private static Task<JobExecutionResult> CheckAsync(GoldenRun run, Guid effectId, RemoteOrder read)
+    {
+        var port = new GoldenMarketplace();
+        port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(read);
+        return run.RunAsync("check", MarketplaceJobTypes.ExternalEffectReconcile, port, $$"""{"effectId":"{{effectId}}"}""", Guid.CreateVersion7());
+    }
+
+    private async Task<(GoldenRun Run, Guid EffectId)> SeedAsync(string action)
     {
         var run = new GoldenRun(fixture, "TRENDYOL");
         await run.SeedAsync();
@@ -47,29 +104,7 @@ public sealed class ExternalEffectRefusedReadPostgreSqlTests(PostgreSqlTenantIso
             db.ExternalEffectRecords.Add(effect);
             await db.SaveChangesAsync();
         }
-        var applied = action switch
-        {
-            "PICKING" => Order("Picking", "ARAS", ["P1"]),
-            "CHANGE_CARGO_PROVIDER" => Order("Created", "YURTICI", ["P1"]),
-            _ => Order("Created", "ARAS", ["P1", "P2"])
-        };
-        var broken = applied with
-        {
-            Lines = defect == "invalid-quantity" ? [applied.Lines[0] with { Quantity = -1m }] : [.. applied.Lines, applied.Lines[0] with { ExternalLineId = "L2" }]
-        };
-        var port = new GoldenMarketplace();
-        port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(broken);
-
-        var result = await run.RunAsync("check", MarketplaceJobTypes.ExternalEffectReconcile, port, $$"""{"effectId":"{{effectId}}"}""", Guid.CreateVersion7());
-
-        Assert.True(result.Continues, $"{result.Kind} {result.ErrorCode}");
-        await using var check = fixture.CreateContext();
-        var open = await check.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id);
-        Assert.Equal((1, null, null), (open.UnclearChecks, open.CompletedAt, open.Outcome));
-        // The read was refused (its own problem record), and nothing says the action was not applied.
-        var problem = Assert.Single(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync());
-        Assert.Equal(defect == "invalid-quantity" ? "ORDER_LINE_QUANTITY_INVARIANT_REJECTED" : "ORDER_LINE_COVERAGE_INVALID", problem.Code);
-        Assert.False(await check.PanelNotifications.AnyAsync(x => x.TenantId == run.Tenant.Id));
+        return (run, effectId);
     }
 
     private static RemoteOrder Order(string status, string cargoProvider, string[] packages) =>
