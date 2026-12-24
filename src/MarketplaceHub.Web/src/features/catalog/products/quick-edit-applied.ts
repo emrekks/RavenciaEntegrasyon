@@ -5,12 +5,11 @@ export type AppliedInput =
   | { kind: 'price'; label: string; operation: 'SET' | 'PERCENT_UP' | 'PERCENT_DOWN' | 'AMOUNT_UP' | 'AMOUNT_DOWN'; text: string }
 
 const tr = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
-export const appliedSame = 'Değer zaten aynı; değişiklik yok'
 const saveHint = '\nKaydet’e basınca kaydedilir.'
 
 /** `who`: the selection's head ("Siyah", "3 renk"); `count`: the variants that really changed (0: the values were the same already). */
 export function appliedText(who: string, count: number, input: AppliedInput) {
-  if (count === 0) return appliedSame
+  if (count === 0) return 'Değer zaten aynı; değişiklik yok'
   const prefix = who ? `${who}: ` : ''
   if (input.kind === 'stock') {
     const body = input.action === 'ADD' ? `${count} varyanta +${tr(input.amount)} adet eklendi` : input.action === 'SUBTRACT' ? `${count} varyanttan ${tr(input.amount)} adet düşüldü` : `${count} varyantın stoğu ${tr(input.amount)} yapıldı`

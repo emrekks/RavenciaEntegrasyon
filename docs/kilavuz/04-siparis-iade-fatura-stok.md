@@ -38,7 +38,8 @@ hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderI
 
 **Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
 siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Satır gelene kadar
-Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı ancak eksik satırı getirirse ya da satırın iptal edildiğini bildirirse kapatır. Paketi olmayan siparişte Sorunlar'a kayıt
+Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı en çok yeni getirdiği ve iptal edildiğini bildirdiği satır sayısı kadar
+düşürür, adını vermediği satır eksik sayılmaya devam eder. Paketi olmayan siparişte Sorunlar'a kayıt
 düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
@@ -165,8 +166,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
 - **Başka Kargo Firması İle Gönder**: yalnız Trendyol, paket kargoya verilmeden önce; ödeme bekleyen, iptal ya da iade
   sürecindeki siparişte çıkmaz (`order-page-helpers.tsx` › `canChangeOrderCargo`).
 - **A4 Etiketi Yazdır / Sticker Etiketi Yazdır**: yalnız NEW, PROCESSING, READY_TO_SHIP ve paket varsa. Mikro ihracat
-  siparişinde fatura kesilmeden etiket yazdırılamaz. İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda
-  "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
+  siparişinde (ve ihracat durumu bilinmeyen siparişte) fatura kesilmeden etiket yazdırılamaz; siparişin kendi faturası varken
+  yerine yenisi açılmış kayda, hangi pakette olursa olsun, bakılmaz (`LabelInvoiceGate.cs` › `BlockReasonsAsync`).
+  İlk yazdırma zamanı sunucuya kaydedilir ve her bilgisayarda "Yazdırıldı" görünür (`MarketplaceEndpoints.cs` › `label-printed`). iOS uygulamasında kayıt, yazdırma ekranı açılınca
   yapılır; açılamazsa etiket yazdırıldı sayılmaz (`OrderShippingModals.tsx` › `printLabel`). Etiket düzeni: Sistem Ayarları › Kargo Ayarları (7.3).
 - **Kargo Takip**: SHIPPED ya da UNDELIVERED siparişte, takip numarası varsa.
 - **Kargoya Verildi Olarak İşaretle** / **İşareti Kaldır** (yalnız Sahip ve Yönetici; diğer rollerde görünmez, sunucu 403
@@ -399,7 +401,7 @@ _Son doğrulama: 9 Aralık 2026._
   satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,
   `InvoiceWorkspaceLabels.cs` › `WorkspaceInvoiceStatus`).
   Siparişler'in İnceleme Gerekli, Fatura Oluşturulamadı ve Fatura İptal süzgeçleri satırdaki faturaya bakar: siparişin kendi
-  faturası varken yerine yenisi açılmış eski kayıt sayılmaz (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
+  faturası varken yerine yenisi açılmış kayıt, hangi pakette olursa olsun, ne satırda görünür ne sayılır (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
 - **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
   Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
   AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin

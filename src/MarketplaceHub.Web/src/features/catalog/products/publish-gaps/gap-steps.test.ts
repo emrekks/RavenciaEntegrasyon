@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../../../../test/publish-gaps'
 import { collectPublishGaps } from './collect-gaps'
 import { mergeSeen, modelsHeld, productSteps, shownSteps, stepChoices, storeSteps, type SeenSteps } from './gap-steps'
+import { storeStatus } from './GapSide'
 import { waitingChoices, type GapChoice } from './save-choices'
 
 // Trendyol has Bluz (scope 10), Gömlek (20) and Etek mapped and lacks XL and 2XL; Hepsiburada lacks both categories; A lacks Materyal.
@@ -34,7 +35,7 @@ describe('the steps of a store', () => {
 
   it('under "Ürün Bilgileri" are a step per field, counted once', () => {
     expect(views.get('products')!.map(step => step.title)).toEqual(['Materyal'])
-    expect(modelsHeld(views.get('products')!)).toBe(1)
+    expect(modelsHeld(views.get('products')!)).toEqual({ models: 1, unread: 0 })
   })
 
   it('stay on the list once seen, ticked when their gaps are gone, and a later one joins them', () => {
@@ -64,5 +65,22 @@ describe('the steps of a store', () => {
     expect(stepChoices(views.get('ty')![2], waiting)).toEqual([])
     const seen = mergeSeen(new Map(), views)
     expect(shownSteps(seen.get('ty'), views.get('ty')!, { ...none, choices }).map(step => step.unsaved)).toEqual([false, true, false])
+  })
+
+  // L44-1: a record that could not be read is not called lacking, and holds back only the stores that asked for it.
+  it('count a record that could not be read apart from the models that lack something', () => {
+    const found = collectPublishGaps(readinessOf({ ty: [entry('x1', 'X', { unread: 'Ürün okunamadı.' })], hb: [] }), stores)
+    expect(modelsHeld(productSteps(found))).toEqual({ models: 0, unread: 1 })
+    expect(found.checks.map(check => check.storeIds)).toEqual([['ty']])
+  })
+
+  it('leave a store ready only when nothing of it is waited for or unread', () => {
+    const done = shownSteps(mergeSeen(new Map(), views).get('ty'), views.get('ty')!.slice(0, 1), none)
+    expect(storeStatus(done, false)).toEqual({ tone: 'ok', text: 'Hazır' })
+    // L44-5: the fields of a category mapped just now are on their way.
+    expect(storeStatus(done, false, true)).toEqual({ tone: 'busy', text: 'Kontrol ediliyor' })
+    expect(storeStatus(done, false, false, true)).toEqual({ tone: 'warning', text: 'Okunamayan kayıt var' })
+    // A step that is left says more than either.
+    expect(storeStatus(shownSteps(mergeSeen(new Map(), views).get('ty'), views.get('ty')!, none), false, true, true).text).toBe('2 adım kaldı')
   })
 })

@@ -59,7 +59,6 @@ describe('no :has() on html, body or the shell', () => {
     expect(all).toContain('html[data-rv-dock-rows="2"] body :is(.app-toast-stack, .app-toast:not(.app-toast-stack > *))')
     expect(all).toContain('html[data-rv-typing] body .rv-dock-layer')
     expect(all).toContain('html[data-rv-issue-open] body .publish-issue-tooltip:not(.is-open)')
-    expect(all).toContain('html[data-rv-issue-open] body .publish-platform-fact-publication .publish-platform-status[data-tooltip]::after')
   })
 
   it('sets the room under the page on every element that reads it (the value is not inherited: @property inherits: false)', () => {

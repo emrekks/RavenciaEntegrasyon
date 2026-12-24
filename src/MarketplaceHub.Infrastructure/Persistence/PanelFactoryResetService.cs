@@ -246,7 +246,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         finally
         {
             db.Database.SetCommandTimeout(commandTimeout);
-            // The first lock opened the database connection the others share; it closes it, so it goes last.
+            // Released in reverse. The connection the locks share stays open here (it closes with the DbContext).
             for (var index = locks.Count - 1; index >= 0; index--) await locks[index].DisposeAsync();
         }
     }

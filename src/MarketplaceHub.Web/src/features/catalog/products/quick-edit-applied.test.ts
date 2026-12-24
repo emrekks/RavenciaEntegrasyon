@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliedSame, appliedText } from './quick-edit-applied'
+import { appliedText } from './quick-edit-applied'
 
 describe('the text after Uygula', () => {
   it('stock: add, subtract and set', () => {
@@ -13,6 +13,6 @@ describe('the text after Uygula', () => {
     expect(appliedText('Bej', 2, { kind: 'price', label: 'satış fiyatı', operation: 'SET', text: '1.250,00' })).toBe('Bej: 2 varyantın satış fiyatı 1.250,00 yapıldı.\nKaydet’e basınca kaydedilir.')
   })
   it('says so when nothing changed', () => {
-    expect(appliedText('Siyah', 0, { kind: 'stock', action: 'SET', amount: 4 })).toBe(appliedSame)
+    expect(appliedText('Siyah', 0, { kind: 'stock', action: 'SET', amount: 4 })).toBe('Değer zaten aynı; değişiklik yok')
   })
 })

@@ -123,6 +123,8 @@ export type ProductSaveOutcome = {
   versionRetried: boolean
   /** Problems of the save itself (stock refused), each a whole sentence. */
   saveWarnings: readonly string[]
+  /** Prices a marketplace did not take (its send is held back), each a whole sentence: part of the press, not of the product. */
+  priceWarnings?: readonly string[]
   /** Hints of a save that did what was asked (a new colour with no picture assigned): shown, but the toast is no error. */
   saveHints?: readonly string[]
   /** Yayınla was pressed (not Kaydet), with no marketplace selected when the list below is empty. */
@@ -220,12 +222,13 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
   const note = (text: string) => { lines.push(text); notes.push(text) }
   const first = saveLine(outcome)
   if (first) note(first)
-  outcome.saveWarnings.forEach(note)
+  const priceWarnings = outcome.priceWarnings ?? []
+  ;[...outcome.saveWarnings, ...priceWarnings].forEach(note)
   const hints = outcome.saveHints ?? []
   hints.forEach(note)
 
   let title: string
-  let refused = outcome.saveWarnings.length > 0
+  let refused = outcome.saveWarnings.length + priceWarnings.length > 0
   if (outcome.updates) {
     const failed = outcome.updates.filter(update => update.error || familyUpdateFailed(update))
     const started = outcome.updates.filter(update => update.queued.productInformation || update.queued.priceInventory)

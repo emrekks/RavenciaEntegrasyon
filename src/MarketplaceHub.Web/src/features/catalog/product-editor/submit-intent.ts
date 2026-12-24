@@ -3,7 +3,7 @@
 export function readSubmitIntent(submitter: Element | null | undefined, formIntent: FormDataEntryValue | null) {
   const named = (value: string) => submitter?.getAttribute('name') === 'intent' && submitter?.getAttribute('value') === value
   return {
-    draft: submitter?.getAttribute('data-submit-intent') === 'draft',
+    draft: submitter?.getAttribute('data-submit-intent') === 'draft' || named('draft'),
     save: submitter?.getAttribute('data-submit-intent') === 'save' || named('save') || formIntent === 'save',
     create: submitter?.getAttribute('data-submit-intent') === 'create' || named('create')
   }
