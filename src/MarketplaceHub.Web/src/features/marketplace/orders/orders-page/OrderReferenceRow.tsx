@@ -31,6 +31,7 @@ import { hasOrderInvoiceDocument, openOrderInvoiceDocument } from './order-invoi
 import { useLacksElevatedRole } from '../../../elevated-role'
 import { isPartlyCancelled, lineCancel, partialQuantityText, remainingText, rowLines } from '../order-line-cancel'
 import { CARGO_BARCODE_TITLE, cargoNumber } from '../cargo-number'
+import { isInvoiceCreationActionVisible } from '../../../invoicing/invoice-creation-availability'
 import { Order, OrderLine, ProductTitleLink, ReturnFactLines, ReturnInvoiceRing, displayOrderNumber, orderDisplayShipment, returnDateText, returnLineFacts, returnPlatformName } from '../../shared'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { invoiceCreationDisabledHelp, type ProductImagePreview, isInvoicePending, labelBlockedByInvoiceReason, orderNotificationContext, customerDisplayName, canChangeOrderCargo } from './order-page-helpers'
@@ -68,6 +69,9 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
   const invoiceNeedsAction = isInvoicePending(item)
   const invoiceCreationEnabled = item.invoiceCreationEnabled ?? false
   const invoiceCreationTooltip = invoiceCreationDisabledHelp
+  // The rule of Faturalar decides which marketplaces issue invoices in the panel (not Shopify, not Trendyol). A connection with
+  // the switch off keeps Fatura Oluştur here, disabled with its reason.
+  const invoiceCreatable = isInvoiceCreationActionVisible({ platformCode: item.platformCode, invoiceId: null, invoiceStatus: item.invoiceStatus, canCreateInvoice: invoiceNeedsAction, invoiceCreationEnabled: true })
   const labelBlockedReason = labelBlockedByInvoiceReason(item)
   const labelBlockedByInvoice = labelBlockedReason !== null
   const [copied, setCopied] = useState(false)
@@ -149,7 +153,7 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
     ...(isShopifyOrder ? [{ key: 'status', label: 'Sipariş Durumunu Değiştir', run: onOrderStatusChange }] : normalizedOrderStatus === 'NEW' && canTakeIntoWork ? [{ key: 'process', label: processing ? 'İşleniyor…' : 'İşleme Al', disabled: processing, run: isHepsiburadaOrder ? onCreatePackage : onProcessOrder }] : []),
     ...(isHepsiburadaOrder && !['SHIPPED', 'UNDELIVERED', 'DELIVERED', 'RETURNED'].includes(normalizedOrderStatus) ? [{ key: 'package', label: 'Paket Oluştur', run: onCreatePackage }] : []),
     ...(canChangeCargo ? [{ key: 'courier', label: 'Başka Kargo Firması İle Gönder', run: onCourierChange }] : []),
-    ...(invoiceNeedsAction && !isShopifyOrder ? [{ key: 'invoice-create', label: 'Fatura Oluştur', disabled: !invoiceCreationEnabled, run: onInvoiceCreate }] : []),
+    ...(invoiceCreatable ? [{ key: 'invoice-create', label: 'Fatura Oluştur', disabled: !invoiceCreationEnabled, run: onInvoiceCreate }] : []),
     { key: 'invoice-info', label: 'Fatura Bilgileri', run: onInvoiceDetails },
     ...(invoiceNeedsAction ? [{ key: 'invoice-upload', label: 'Fatura Yükle', disabled: !invoiceCreationEnabled && !item.invoiceId, run: onInvoiceUpload }] : []),
     ...(shipEntry ? [{ key: 'exchange-ship', label: shipEntry[1], run: shipEntry[2] }] : []),
@@ -177,9 +181,8 @@ export function OrderReferenceRow({ item, selected, onSelect, onMenuChange, onIn
   // A cancelled order shows its invoice menu too (see, read, cancel the issued invoice), but nothing that issues an
   // invoice, uploads one or sets its status by hand (the server refuses those too: ORDER_CANCELLED_INVOICE_LOCKED).
   const writeDisabled = (blocked: boolean): [boolean, string] => isCancelledOrder ? [true, cancelledOrderInvoiceWriteNote] : [blocked, invoiceCreationTooltip]
-  // A Shopify invoice is not issued in the panel (as on Faturalar): it is uploaded, so the menu offers no Fatura Oluştur there.
   const invoiceItems: Array<[ 'doc' | 'info' | 'edit' | 'upload' | 'open' | 'close', string, () => void, string?, boolean?, string?] | 'hr'> = invoiceNeedsAction
-    ? [...(isShopifyOrder ? [] : [['doc', 'Fatura Oluştur', onInvoiceCreate, '', ...writeDisabled(!invoiceCreationEnabled)] as ['doc', string, () => void, string, boolean, string]]), ['info', 'Fatura Bilgileri', onInvoiceDetails], ...(isShopifyOrder ? [['edit', 'Fatura Durumunu Değiştir', () => setInvoiceStatusModalOpen(true), '', ...writeDisabled(!invoiceCreationEnabled && !item.invoiceId)] as ['edit', string, () => void, string, boolean, string]] : []), ['upload', 'Fatura Yükle', onInvoiceUpload, '', ...writeDisabled(!invoiceCreationEnabled && !item.invoiceId)]]
+    ? [...(invoiceCreatable ? [['doc', 'Fatura Oluştur', onInvoiceCreate, '', ...writeDisabled(!invoiceCreationEnabled)] as ['doc', string, () => void, string, boolean, string]] : []), ['info', 'Fatura Bilgileri', onInvoiceDetails], ...(isShopifyOrder ? [['edit', 'Fatura Durumunu Değiştir', () => setInvoiceStatusModalOpen(true), '', ...writeDisabled(!invoiceCreationEnabled && !item.invoiceId)] as ['edit', string, () => void, string, boolean, string]] : []), ['upload', 'Fatura Yükle', onInvoiceUpload, '', ...writeDisabled(!invoiceCreationEnabled && !item.invoiceId)]]
     : [...(hasInvoiceDocument ? [['open', 'Faturayı Gör', openInvoiceDocument] as ['open', string, () => void]] : []), ['info', 'Fatura Bilgileri', onInvoiceDetails], ...(isShopifyOrder ? [['edit', 'Fatura Durumunu Değiştir', () => setInvoiceStatusModalOpen(true), '', ...writeDisabled(!invoiceCreationEnabled && !item.invoiceId)] as ['edit', string, () => void, string, boolean, string]] : []), 'hr', ['close', 'Fatura İptal Et', () => navigate(`/invoices/${item.invoiceId}`), 'rr-danger', !item.invoiceId, 'Bu fatura panelde kesilmedi; e-Arşiv iptali yalnız panelde kesilen faturada, Faturalar sayfasındaki fatura detayından istenir.']]
   const actionItems: Array<['edit' | 'play' | 'box' | 'truck' | 'print' | 'ban' | 'check' | 'close', string, () => void, string?, boolean?, string?] | 'hr'> = [
     ...(isShopifyOrder ? [['edit', 'Sipariş Durumunu Değiştir', onOrderStatusChange] as ['edit', string, () => void]] : []),

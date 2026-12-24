@@ -16,10 +16,10 @@ const store = (platformCode: string) => ({ id: `store-${platformCode}`, platform
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const connections = () => ({ items: [store('N11'), store('SHOPIFY'), { ...store('TRENDYOL_EFATURAM'), id: 'e-invoice', ...state.eInvoice }], nextCursor: null, hasMore: false })
+  const connections = () => ({ items: [store('N11'), store('SHOPIFY'), store('TRENDYOL'), { ...store('TRENDYOL_EFATURAM'), id: 'e-invoice', ...state.eInvoice }], nextCursor: null, hasMore: false })
   const answer = async (path: string, init?: RequestInit) => {
     if (init?.method === 'POST') { state.posts.push({ path, body: String(init.body) }); return path.endsWith('/instant-process') ? new Promise(() => undefined) : [] }
-    if (path.startsWith('/orders?')) return { items: [order('n1', 'N11'), order('s1', 'SHOPIFY')], nextCursor: null, hasMore: false, totalCount: 2 }
+    if (path.startsWith('/orders?')) return { items: [order('n1', 'N11'), order('s1', 'SHOPIFY'), order('t1', 'TRENDYOL')], nextCursor: null, hasMore: false, totalCount: 3 }
     if (path === '/orders/n1') return order('n1', 'N11')
     if (path.startsWith('/orders/facets')) return { platforms: {}, cargos: {} }
     if (path.startsWith('/dashboard/cancellations')) return { stores: [] }
@@ -72,6 +72,23 @@ describe('Fatura Oluştur on Siparişler', () => {
   it('is not offered on a Shopify order, which keeps Fatura Yükle', async () => {
     const items = (await openInvoiceMenu('NO-s1')).map(item => item.textContent)
     expect(items).toEqual(['Fatura Bilgileri', 'Fatura Durumunu Değiştir', 'Fatura Yükle'])
+  })
+
+  // The owner keeps Trendyol invoicing out of the panel whatever the connection's switch says; the rule is the one of Faturalar.
+  it('is not offered on a Trendyol order, in the menu or in the detail sheet, while other marketplaces keep it', async () => {
+    const items = (await openInvoiceMenu('NO-t1')).map(item => item.textContent)
+    expect(items).toEqual(['Fatura Bilgileri', 'Fatura Yükle'])
+    cleanup()
+    const sheetActions = async (orderNumber: string) => {
+      const row = await openRow(orderNumber)
+      await act(async () => { row.querySelector<HTMLButtonElement>('.rr-detail-open')!.click() })
+      await act(async () => { byText<HTMLButtonElement>(document.querySelector<HTMLElement>('.rr-sheet-full')!, 'button', 'İşlemler').click() })
+      const text = document.querySelector('.rr-sheet-full')!.textContent
+      cleanup()
+      return text
+    }
+    expect(await sheetActions('NO-t1')).not.toContain('Fatura Oluştur')
+    expect(await sheetActions('NO-n1')).toContain('Fatura Oluştur')
   })
 })
 
