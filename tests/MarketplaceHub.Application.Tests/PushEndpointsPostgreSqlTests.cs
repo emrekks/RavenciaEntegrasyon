@@ -480,7 +480,7 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session} FOR SHARE""");
         var change = client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword }));
         await UntilARequestWaitsFor(db);
-        await PushDeviceStore.RegisterAsync(db, fixture.TenantId, user.Id, here, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
+        await PushDeviceStore.RegisterAsync(db, fixture.TenantId, user.Id, session, here, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
         await registering.CommitAsync();
         using var changed = await change;
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
