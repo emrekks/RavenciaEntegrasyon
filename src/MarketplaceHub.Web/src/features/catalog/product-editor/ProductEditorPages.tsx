@@ -290,8 +290,9 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       event => { if (event.key === 'Enter' && enterDoesNothing(event.target, event.currentTarget, publishOnly || (!editProductId && wizardStep === PUBLISH_STEP))) event.preventDefault() }
     }
       noValidate>
-    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5; editor-enter.ts says where it does nothing). */}
-    {editProductId && !publishOnly && <button type="submit" name="intent" value={editor.draftSaveAvailable ? 'draft' : 'save'} hidden />}
+    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5; editor-enter.ts says where it does nothing).
+        The panel's button rule sets a display, which wins over the hidden attribute alone. */}
+    {editProductId && !publishOnly && <button type="submit" name="intent" value={editor.draftSaveAvailable ? 'draft' : 'save'} hidden style={{ display: 'none' }} />}
     {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
     <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
       <EditorBasicsSection editor={editor} />
