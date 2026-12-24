@@ -243,7 +243,10 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 
 Yazma izinleri (`PRICE_WRITE`, `STOCK_WRITE`, `SHIPMENT_WRITE`, `RETURN_WRITE`, `MANUAL_WRITE`) bu tabloda görünmez;
 Pazaryerine Yazma sekmesindedir. Birini açmak ya da kapatmak denetim kaydına kimin, ne zaman yaptığıyla yazılır
-(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`).
+(`EXTERNAL_WRITE_POLICY_SWITCHED`; `ConnectionSyncPolicies.cs` › `AuditSwitch`). Bağlantının kendi değişiklikleri de aynı kayda
+yazılır (`ConnectionAuditTrail.cs`): API bilgilerinin değişmesi (`CONNECTION_CREDENTIAL_CHANGED`; anahtarın değeri yazılmaz,
+reddedilip kaydedilmeyen anahtar satır bırakmaz), dış yazma ana anahtarı, fatura oluşturma, ad ve N11 ayarları eski ve yeni
+değeriyle (`CONNECTION_SETTINGS_CHANGED`), etkinleştirme ve pasife alma (`CONNECTION_ACTIVATED`, `CONNECTION_DEACTIVATED`).
 
 ## 2.3 Akışların sıklığı
 _Son doğrulama: 9 Aralık 2026._

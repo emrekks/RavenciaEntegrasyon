@@ -43,16 +43,8 @@ public static partial class MarketplaceEndpoints
         api.MapGet("/connections/{id:guid}", async (Guid id, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version)
             : Unauthorized(http))
             .Produces<ConnectionView>();
-        api.MapPatch("/connections/{id:guid}", async (Guid id, UpdateConnectionCommand command, HttpContext http, IMarketplaceConnectionService service) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (!TryIfMatch(http, out var version, out var failure)) return failure!;
-            var result = await service.UpdateAsync(tenant.TenantId, id, version, command, http.RequestAborted, RoleAuthorizationMiddleware.IsElevated(tenant.Role));
-            // The role refusal is the panel's own 403, not a marketplace's (which WithEtag reports as 502).
-            return result.Error is { Code: "PERMISSION_DENIED" } denied ? Problem(http, denied) : WithEtag(http, result, x => x.Version);
-        }).Produces<ConnectionView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        api.MapPut("/connections/{id:guid}/credential", async (Guid id, CredentialCommand command, HttpContext http, ConnectionCredentialSave save) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
-            ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await save.SaveAsync(tenant.TenantId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
+        api.MapPatch("/connections/{id:guid}", UpdateConnectionAsync).Produces<ConnectionView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
+        api.MapPut("/connections/{id:guid}/credential", SaveCredentialAsync)
             .WithServerBudget().RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         // Instant work below runs with the server's budget as http.RequestAborted, not the browser's connection.
         // The test is a job of the connection (queued, leased for this request, closed with its outcome): ConnectionTestInlineRunner.
@@ -110,9 +102,7 @@ public static partial class MarketplaceEndpoints
             await AuditAsync(http, tenant, "HEPSIBURADA_LISTING_PAGE_RESET", id, "sayfa 10");
             return Results.NoContent();
         }).RequireGate(ApiGate.Elevated).Idempotent("sets the page size back to 10, the same whatever it was").Produces(StatusCodes.Status204NoContent);
-        api.MapPut("/connections/{id:guid}/active", async (Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null
-            ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted), x => x.Version) : failure! : MissingContext(http))
-            .WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
+        api.MapPut("/connections/{id:guid}/active", SetConnectionActiveAsync).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {
             if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
