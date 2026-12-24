@@ -6,6 +6,7 @@ using MarketplaceHub.Api.Settings;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Alerts;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Backups;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;

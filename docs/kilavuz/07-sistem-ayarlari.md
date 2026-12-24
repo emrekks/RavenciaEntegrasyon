@@ -78,7 +78,13 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 
 - **Gönderen Gmail Adresi**; **Uygulama Şifresi** (Google'ın 16 harflik uygulama şifresi, hesap şifresi değil; sunucu hiç geri
   göndermez, ekranda "Kayıtlı" ve **Değiştir**); **Alıcılar** (en çok 5).
-- **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır.
+- Kaydetmek **parolanızı** (Authenticator açıksa kodu da) yeniden ister. Alıcılardan çıkarılan adrese, o ana kadarki gönderen
+  hesaptan bir haber e-postası gider; gönderilemezse kayıt yine geçerlidir (`AlertEmailEndpoints.cs` › `SaveAsync`,
+  `AlertRecipientNotice.cs`).
+- **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır. Kayıtlı uygulama şifresi okunamıyorsa (şifreleme anahtarı
+  değişmiş) "Şifreyi yeniden girin ve kaydedin" der.
+- Sunucu, kurulumdaki ilk sahip hesabının ayarlarını kullanır; başka bir çalışma alanının ayarları sunucu alarmlarını almaz
+  (`AlertEmailSettingsService.cs` › `HostTenantQuery`).
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)

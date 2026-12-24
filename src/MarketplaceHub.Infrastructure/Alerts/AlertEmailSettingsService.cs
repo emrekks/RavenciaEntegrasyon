@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Backups;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,7 @@ public sealed record AlertEmailSettingsView(string? SenderAddress, IReadOnlyList
 public sealed record AlertEmailSaveResult(AlertEmailSettingsView? Settings, string? Error);
 
 // Stored per tenant in tenant_settings under "alert-email" (the panel's other settings live there too). The host
-// reads the settings of the oldest active tenant that has them, i.e. the owner's: the server serves one company.
+// reads the settings of the tenant the server was bootstrapped with (87-4), never of another one that saved some.
 // The app password is encrypted with the Data Protection purpose below and never leaves the server except to the
 // host's root-only sync (AlertHostSync in the API), which needs it to send alerts while the API is down.
 public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionProvider dataProtection, TimeProvider timeProvider)
@@ -98,7 +99,7 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
         return Credentials(Read(setting));
     }
 
-    // The host's view: the owner's (oldest active tenant's) settings.
+    // The host's view: the settings of the tenant the server was bootstrapped with.
     public async Task<AlertEmailCredentials?> LoadForHostAsync(CancellationToken cancellationToken)
     {
         var setting = await HostSettingQuery().FirstOrDefaultAsync(cancellationToken);
@@ -106,11 +107,12 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
     }
 
     // First deploy after this feature: the host file the owner wrote becomes the panel's settings, when the panel has
-    // none yet. Returns false when settings already exist (the panel stays the source of truth) or there is no tenant.
+    // none yet. Returns false when settings already exist (the panel stays the source of truth) or the server
+    // has no bootstrapped, active tenant.
     public async Task<bool> ImportFromHostAsync(AlertEmailCredentials credentials, string correlationId, CancellationToken cancellationToken)
     {
         if (await HostSettingQuery().AnyAsync(cancellationToken)) return false;
-        var tenantId = await db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+        var tenantId = await HostTenantQuery().Select(x => (Guid?)x).FirstOrDefaultAsync(cancellationToken);
         if (tenantId is null) return false;
         if (!AlertEmailRules.IsAppPassword(credentials.AppPassword) || AlertEmailRules.Validate(credentials.SenderAddress, credentials.Recipients) is not null) return false;
         var now = timeProvider.GetUtcNow();
@@ -154,9 +156,16 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
 
     private IQueryable<TenantSetting> HostSettingQuery() =>
         from setting in db.TenantSettings.AcrossTenants("TenantSetting@AlertEmailSettingsService.HostSettingQuery").AsNoTracking()
-        join tenant in db.Tenants.AsNoTracking() on setting.TenantId equals tenant.Id
-        where setting.Key == SettingKey && tenant.Status == RecordStatus.Active
-        orderby tenant.CreatedAt, tenant.Id
+    // The server's own tenant, the rule of the off-site copy (OffsiteBackupSettingsService.HostTenantAsync): the first owner's while it is
+    // active. Without the bootstrap marker the host gets no settings and keeps the file it has.
+    private IQueryable<Guid> HostTenantQuery() =>
+        from marker in db.BootstrapStates.AcrossTenants("BootstrapState@AlertEmailSettingsService.HostTenantQuery").AsNoTracking()
+        join tenant in db.Tenants.AsNoTracking() on marker.TenantId equals tenant.Id
+        where marker.Key == OffsiteBackupSettingsService.HostBootstrapKey && tenant.Status == RecordStatus.Active
+        select marker.TenantId;
+
+        join host in HostTenantQuery() on setting.TenantId equals host
+        where setting.Key == SettingKey
         select setting;
 
     private AlertEmailCredentials? Credentials(Stored? stored)
