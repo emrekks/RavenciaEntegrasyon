@@ -2379,7 +2379,7 @@
 +      "    SELECT 1",
 +      "    FROM integration.platform_connections AS p",
 +      "    WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = i.\"ProviderConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED'))",
-+      "ORDER BY i.\"CreatedAt\" DESC"
++      "ORDER BY i.\"SequencePurpose\" = 'REPLACED', i.\"CreatedAt\" DESC"
 +    ],
 +    [
 +      "SELECT m.\"InvoiceId\", m.\"PackageId\", m.\"Status\", m.\"UpdatedAt\"",

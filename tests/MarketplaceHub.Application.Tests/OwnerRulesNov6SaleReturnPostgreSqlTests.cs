@@ -601,10 +601,9 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
     }
 
     // Owner, 1 Dec 2026 evening: an order whose every line was cancelled is listed in İptaller only, never in İncelenecekler;
-    // it is refused without the owner's acknowledgement and, with it, invoiced for the whole original sale (every line at
-    // its ordered quantity, the order's own totals); the last check before issuing accepts it only with the stored one.
+    // with every package cancelled it is never invoiced, not even with the owner's acknowledgement (owner, 23 Dec 2026).
     [PostgreSqlFact]
-    public async Task AFullyCancelledOrderIsListedInIptallerAndInvoicedOnlyWithTheAcknowledgement()
+    public async Task AFullyCancelledOrderIsListedInIptallerAndNeverInvoiced()
     {
         var seed = NewSeed("dec1-cancel", gross: 300m, discount: 0m);
         seed.Order.DerivedStatus = "CANCELLED";
@@ -618,7 +617,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var service = NewBillingService(db);
             var refused = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Value!);
-            Assert.Equal(("CANCELLED", false, InvoiceNoInvoiceDuePolicy.CancelledMessage), (refused.NoInvoiceDue, refused.CanConfirm, refused.BlockedReason));
+            Assert.Equal(("CANCELLED", false, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (refused.NoInvoiceDue, refused.CanConfirm, refused.BlockedReason));
             var refusedDraft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-cancel-no", CancellationToken.None);
             Assert.Equal((InvoiceNoInvoiceDuePolicy.CancelledCode, 422), (refusedDraft.Error?.Code, refusedDraft.Error?.Status));
@@ -639,21 +638,15 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.LegacyTab), CancellationToken.None)).Items);
             Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
 
-            // With "Yine de Kes": the whole original sale, 3 units for 300.
-            var whole = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+            // Every package is cancelled: "Yine de Kes" opens nothing, neither the preview nor a draft.
+            var acknowledged = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id, AcknowledgeNoInvoiceDue: true)], true), CancellationToken.None)).Value!);
-            Assert.Equal(("CANCELLED", true, 300m, 3m), (whole.NoInvoiceDue, whole.NoInvoiceDueAcknowledged, whole.PayableTotal, Assert.Single(whole.Lines).Quantity));
+            Assert.Equal(("CANCELLED", true, false, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage),
+                (acknowledged.NoInvoiceDue, acknowledged.NoInvoiceDueForGood, acknowledged.CanConfirm, acknowledged.BlockedReason));
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true, AcknowledgeNoInvoiceDue: true), "dec1-cancel-ack", CancellationToken.None);
-            Assert.True(draft.Succeeded, draft.Error?.Message);
-            Assert.Equal(300m, draft.Value!.PayableTotal);
-            await using var check = fixture.CreateContext();
-            var invoice = await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == draft.Value.Id);
-            Assert.NotNull(invoice.NoInvoiceDueAcknowledgedAt);
-            Assert.Null(await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None));
-            // Without the stored acknowledgement (no automatic path writes it) the last check refuses it.
-            invoice.NoInvoiceDueAcknowledgedAt = null;
-            Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None))?.Code);
+            Assert.Equal((InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (draft.Error?.Code, draft.Error?.Message));
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
         }
         finally
         {

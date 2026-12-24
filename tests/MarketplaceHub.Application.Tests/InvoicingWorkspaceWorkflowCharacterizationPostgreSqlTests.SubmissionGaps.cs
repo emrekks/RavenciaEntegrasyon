@@ -49,6 +49,65 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // Owner, 23 Dec 2026 ("Hiç Fatura Olmasın"): approved, then every package is cancelled. No path issues it any more, with the
+    // acknowledgement or without: the queued job, a new approval from the panel, and the submission asked by hand.
+    [PostgreSqlFact]
+    public async Task Submit_OfAnOrderWhoseEveryPackageIsCancelled_IsRefusedOnEveryPath()
+    {
+        var world = NewWorld("sub-all-gone");
+        await WithWorldAsync(world, async () =>
+        {
+            var row = await RowAsync(world);
+            var invoiceId = (await ConfirmOneAsync(world, row, "all-gone")).InvoiceId!.Value;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.ShipmentPackages.Where(x => x.Id == world.Package.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Status, ShipmentPackageStatus.Cancelled).SetProperty(p => p.RawStatus, "Cancelled"));
+                await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(x => x.SetProperty(invoice => invoice.NoInvoiceDueAcknowledgedAt, fixture.Now));
+            }
+
+            var ports = new SubmissionPorts();
+            var stopped = await SubmitQueuedAsync(world, invoiceId, ports);
+            Assert.Equal((false, InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (stopped.Succeeded, stopped.ErrorCode, stopped.ErrorSummary));
+            var stored = await StoredInvoiceAsync(invoiceId);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceNoInvoiceDuePolicy.CancelledCode), (stored.Status, stored.LastErrorCode));
+
+            var shown = await RowAsync(world, acknowledge: true);
+            Assert.Equal((false, "CANCELLED", true, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (shown.CanConfirm, shown.NoInvoiceDue, shown.NoInvoiceDueForGood, shown.BlockedReason));
+            var again = await ConfirmOneAsync(world, row, "all-gone-again", acknowledge: true);
+            Assert.Equal(("BLOCKED", InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage), (again.Status, again.Message));
+
+            await using (var db = fixture.CreateContext())
+            {
+                var byHand = await Service(db, world).EnqueueSubmitAsync(world.Tenant.Id, invoiceId, stored.Version, "all-gone-by-hand", "gone", CancellationToken.None);
+                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage, byHand.Error?.Message);
+            }
+            // The last check itself, for a store that is not read before the request.
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(InvoiceIssuePolicy.OrderCancelledForGood, await InvoicePreIssueCheck.CheckAsync(db, await db.Invoices.SingleAsync(x => x.Id == invoiceId), CancellationToken.None));
+            Assert.Empty(ports.Sent);
+        });
+    }
+
+    // One package cancelled, the other not: the rule for a fully cancelled order never applies.
+    [PostgreSqlFact]
+    public async Task Preview_OfAnOrderWithOnlyOneOfItsPackagesCancelled_IsNotCancelledForGood()
+    {
+        var world = NewWorld("sub-half-gone");
+        world.Lines[0].CancelledQuantity = 1m;
+        await WithWorldAsync(world, async () =>
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var other = GoldenPackage(world, 977, 50, 0m, ShipmentPackageStatus.Cancelled);
+                other.Id = Guid.CreateVersion7();
+                db.ShipmentPackages.Add(other);
+                await db.SaveChangesAsync();
+            }
+            Assert.False((await RowAsync(world)).NoInvoiceDueForGood);
+            Assert.True((await RowAsync(world, acknowledge: true)).CanConfirm);
+        });
+    }
+
     // Owner, 23 Dec 2026: a 0 TL gift of the order is a line of the invoice, with its name and 0 TL, and the invoice can be issued.
     [PostgreSqlFact]
     public async Task Submit_OfAnOrderWithAZeroPriceGift_SendsTheGiftAsItsOwnLine()
@@ -72,8 +131,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // A draft whose earlier send has no known result, of which only the receiver changed since: confirming it never makes a second
-    // fiscal invoice of the order under another identity, and never sends the receiver the owner no longer sees: it stops and says what changed.
+    // A draft whose earlier send has no known result, of which only the receiver changed since: without the owner's "Sağlayıcıda Fatura
+    // Yok" confirming it never makes a second fiscal invoice of the order under another identity, and never sends the receiver the owner
+    // no longer sees: it stops and says what changed.
     [PostgreSqlFact]
     public async Task Confirm_ARetryAfterAnUnknownResultWithOnlyAChangedReceiverStops_AndStaysTheSameInvoice()
     {
@@ -84,7 +144,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             await using (var db = fixture.CreateContext())
             {
                 await db.Invoices.Where(x => x.Id == invoiceId).ExecuteUpdateAsync(x => x.SetProperty(invoice => invoice.Status, InvoiceStatus.ManualReview)
-                    .SetProperty(invoice => invoice.LastErrorCode, InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode));
+                    .SetProperty(invoice => invoice.LastErrorCode, "MARKETPLACE_INVOICE_PRECHECK_FAILED"));
                 await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(order => order.InvoiceAddressSnapshotJson, "{\"city\":\"Bursa\"}"));
                 db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, InvoiceId = invoiceId, AttemptNumber = 1, RequestHash = "h", Outcome = "UNKNOWN", StartedAt = fixture.Now, CompletedAt = fixture.Now });
                 await db.SaveChangesAsync();
@@ -135,7 +195,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     }
 
     // The same stop when an earlier send may have issued the invoice (refused for lack of credit, or its answer never read): a new approval
-    // is refused every time, so the text names what changed and does not ask for one.
+    // alone is refused every time, so the text names what changed and the statement that opens it.
     [PostgreSqlTheory]
     [InlineData("credit", "FAILED", InvoiceSubmissionOutcomePolicy.InsufficientCreditCode)]
     [InlineData("unknown", "UNKNOWN", null)]
@@ -158,6 +218,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal((JobCompletionKind.Blocked, InvoiceIssuePolicy.PreIssueReceiverUncertainCode), (stopped.Kind, stopped.ErrorCode));
             Assert.StartsWith("Fatura alıcısının adresi onaylanandan farklı. Önceki gönderimin sonucu kesinleşmediği için", stopped.ErrorSummary, StringComparison.Ordinal);
             Assert.DoesNotContain("yeniden onay", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.Contains("Sağlayıcıda Fatura Yok, Yeniden Gönder", stopped.ErrorSummary, StringComparison.Ordinal);
             Assert.DoesNotContain("Bursa", stopped.ErrorSummary, StringComparison.Ordinal);
             Assert.Empty(ports.Sent);
             Assert.Equal(InvoiceStatus.ManualReview, (await StoredInvoiceAsync(invoiceId)).Status);
@@ -165,6 +226,24 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var again = await ConfirmOneAsync(world, await RowAsync(world), "second");
             Assert.Equal(("BLOCKED", "REVIEW", (Guid?)invoiceId), (again.Status, again.Action, again.InvoiceId));
             Assert.StartsWith("Fatura alıcısının adresi onaylanandan farklı. Önceki gönderimin sonucu kesin olmadığı için", again.Message, StringComparison.Ordinal);
+        });
+    }
+
+    // The amount too (it used to ask for an approval that was then refused).
+    [PostgreSqlFact]
+    public async Task Submit_OfAChangedAmountAfterAnUncertainSend_NamesTheOwnersStatement()
+    {
+        var world = NewWorld("sub-uncertain-amount");
+        await WithWorldAsync(world, async () =>
+        {
+            var oldId = await UncertainInvoiceOfAChangedOrderAsync(world, "credit", "amount");
+            await using (var db = fixture.CreateContext())
+                await db.Invoices.Where(x => x.Id == oldId).ExecuteUpdateAsync(x => x.SetProperty(i => i.Status, InvoiceStatus.Submitting).SetProperty(i => i.LastErrorCode, (string?)null));
+            var ports = new SubmissionPorts();
+            var stopped = await RunAsync(world, InvoicingJobTypes.InvoiceSubmit, oldId, ports);
+            Assert.Equal((JobCompletionKind.Blocked, InvoiceIssuePolicy.PreIssueReceiverUncertainCode), (stopped.Kind, stopped.ErrorCode));
+            Assert.StartsWith("Fatura tutarı onaylanan 120,00 yerine şimdi 60,00. Önceki gönderimin sonucu kesinleşmediği için", stopped.ErrorSummary, StringComparison.Ordinal);
+            Assert.Empty(ports.Sent);
         });
     }
 
@@ -222,6 +301,12 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     private sealed class SubmissionPorts : IInvoiceProviderPort, IInvoiceMarketplacePort
     {
         public List<InvoiceSubmission> Sent { get; } = [];
+        // The references whose status was read, and what each answers; no script: no read is expected.
+        public List<string> Read { get; } = [];
+        public Func<string, AdapterResult<InvoiceRemoteStatus>>? Status { get; init; }
+        // The links the marketplace was sent; Delivers false: neither a document nor a delivery is expected.
+        public List<InvoiceDeliveryCommand> Delivered { get; } = [];
+        public bool Delivers { get; init; }
 
         public Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
@@ -234,10 +319,24 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }
 
         public Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
+        {
+            if (!Delivers) throw new NotSupportedException();
+            Delivered.Add(command);
+            return Task.FromResult(AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "OK")));
+        }
+
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken)
+        {
+            if (Status is null) throw new NotSupportedException();
+            Read.Add(reference.ExternalReference);
+            return Task.FromResult(Status(reference.ExternalReference));
+        }
+
         public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => Delivers
+            ? Task.FromResult(AdapterResult<RemoteInvoiceDocument>.Success(new("PDF", "application/pdf", "invoice.pdf", "%PDF-old"u8.ToArray(), "external-document", "https://documents.example.test/old.pdf")))
+            : throw new NotSupportedException();
         public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -175,6 +175,10 @@ internal sealed class InvoiceLineResolver(AppDbContext db, TimeProvider timeProv
             .Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (await InvoicePreIssueCheck.HasUnreadableLinesAsync(db, tenantId, invoice.OrderId, cancellationToken))
             return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
+        // An order whose every package was cancelled is never approved or sent again, whatever is recorded on it (owner, 23 Dec 2026).
+        if (invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null
+            && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, invoice.OrderId, cancellationToken))
+            return InvoiceIssuePolicy.OrderCancelledForGood;
         // A fully returned order is approved only with the owner's "Yine de Kes" recorded on the invoice (1 Dec 2026).
         if (invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null && invoice.NoInvoiceDueAcknowledgedAt is null
             && await InvoicePreIssueCheck.IsFullyReturnedAsync(db, tenantId, invoice.OrderId, cancellationToken))

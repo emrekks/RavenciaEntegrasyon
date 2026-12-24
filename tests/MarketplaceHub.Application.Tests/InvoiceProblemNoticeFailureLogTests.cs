@@ -33,7 +33,7 @@ public sealed class InvoiceProblemNoticeFailureLogTests
         Assert.Equal(1, unlogged);
     }
 
-    // The notice of a refusal "no invoice needed" (the order read fails) and its write (the database refuses): the call
+    // The notice of a refusal "no invoice needed" (the reads of its earlier sends and of its order fail) and its write (the database refuses): the call
     // returns as before, and each failing step leaves one warning; the same steps failing again within the minute do not.
     [Fact]
     public async Task ANoticeStepThatFailsIsLoggedAndTheCallStillReturns()
@@ -44,14 +44,33 @@ public sealed class InvoiceProblemNoticeFailureLogTests
         var change = new InvoiceProblemNotices.Change(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), State.CreationRefused,
             InvoiceStatus.Rejected, InvoiceNoInvoiceDuePolicy.CancelledCode, null, [], EnteredProblem: true);
 
-        await InvoiceProblemNotices.RecordAsync(db, [change]);
+        // The second one carries a provider reference: its earlier sends are not read, its order is (the first is an unknown result by then).
+        var referenced = change with { InvoiceId = Guid.CreateVersion7(), ExternalReference = "reference" };
 
-        Assert.Equal([InvoiceProblemNotices.NoInvoiceDueStep, InvoiceProblemNotices.WriteStep],
-            logs.Warnings.Select(x => StepOf(x.Message)).ToArray());
+        await InvoiceProblemNotices.RecordAsync(db, [change, referenced]);
+
+        Assert.Equal(new[] { InvoiceProblemNotices.EarlierSendsStep, InvoiceProblemNotices.NoInvoiceDueStep, InvoiceProblemNotices.WriteStep }.Order(StringComparer.Ordinal),
+            logs.Warnings.Select(x => StepOf(x.Message)).Order(StringComparer.Ordinal));
         Assert.All(logs.Warnings, x => Assert.IsType<InvalidOperationException>(x.Exception));
 
-        await InvoiceProblemNotices.RecordAsync(db, [change]);
-        Assert.Equal(2, logs.Warnings.Count);
+        await InvoiceProblemNotices.RecordAsync(db, [change, referenced]);
+        Assert.Equal(3, logs.Warnings.Count);
+    }
+
+    // The earlier sends cannot be read: a refusal is then announced as an unknown result, and an open notice of that result stays open.
+    [Fact]
+    public async Task EarlierSendsThatCannotBeRead_LeaveTheResultUnknown()
+    {
+        InvoiceProblemNotices.ResetFailureLogs();
+        await using var db = RefusedContext(new CapturedLogs());
+        var closing = new InvoiceProblemNoticePolicy.Closing("t", "m", PanelNotificationSeverities.Success);
+        var change = new InvoiceProblemNotices.Change(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), State.CreationRefused,
+            InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, [(State.ResultUnknown, closing), (State.DeliveryFailed, closing)], EnteredProblem: true);
+
+        var announced = await InvoiceProblemNotices.WithEarlierSendsAsync(db, change);
+
+        Assert.Equal(State.ResultUnknown, announced.Raise);
+        Assert.Equal([State.DeliveryFailed], announced.Close.Select(close => close.Item1));
     }
 
     // Before: SaveChanges(bool) was its own copy of the save (EF's synchronous save, its synchronous interceptors). Now it

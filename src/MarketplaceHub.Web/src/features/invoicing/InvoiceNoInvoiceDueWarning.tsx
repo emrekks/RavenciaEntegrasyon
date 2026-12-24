@@ -13,8 +13,8 @@ export type NoInvoiceDueWarningCopy = {
   lines: string[]
   question: string
   text: string
-  // The orders the owner may still invoice ("Yine de Kes" / "Hepsini Kes"): every one of them since the owner's evening
-  // rule of 1 Dec 2026 (a cancelled order too, for its whole original sale).
+  // The orders the owner may still invoice ("Yine de Kes" / "Hepsini Kes"): a returned one, and one whose lines
+  // were cancelled while a package is not (owner, 1 Dec 2026). Never one whose every package was cancelled (owner, 23 Dec 2026).
   returnedIds: string[]
   // Selected orders that need an invoice: "Bunları Atla ve Diğerlerini Kes" is offered only when there are some.
   others: number
@@ -26,14 +26,16 @@ const question = 'Yine de kesmek istiyor musunuz?'
 export function noInvoiceDueWarning(pending: readonly NoInvoiceDueRow[], total: number): NoInvoiceDueWarningCopy {
   const returned = pending.filter(row => row.noInvoiceDue === 'RETURNED')
   const cancelled = pending.filter(row => row.noInvoiceDue === 'CANCELLED')
-  const returnedIds = pending.map(row => row.orderId)
+  const forGood = pending.filter(row => row.noInvoiceDueForGood)
+  const returnedIds = pending.filter(row => !row.noInvoiceDueForGood).map(row => row.orderId)
   const others = Math.max(0, total - pending.length)
   // What such an invoice holds, said plainly (InvoiceSaleReturns.WholeSaleLines on the server).
-  const issued = ['Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir']
+  const issued = [...(forGood.length ? ['İptal edilen siparişe fatura kesilmez'] : []), ...(returnedIds.length ? ['Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir'] : [])]
   if (pending.some(row => row.noInvoiceDueMayBeTemporary)) issued.push('Sipariş bir paket bölünmesi yüzünden iptal görünüyor olabilir', 'Yeni paket henüz okunmadı bu yüzden bu durum geçici olabilir')
   const done = (state: string, title: string, lines: string[], ask = question): NoInvoiceDueWarningCopy => ({ title, state, lines, question: ask, text: [...lines, ask].filter(Boolean).join('. '), returnedIds, others })
   if (total === 1 && pending.length === 1) {
     const order = `#${pending[0].orderNumber}`
+    if (forGood.length) return done('Sipariş İptal Edildi', noInvoiceDueTitle, [`Sipariş ${order} bütün paketleriyle iptal edildi`, ...issued], '')
     return returned.length
       ? done('Siparişin Tamamı İade Edildi', noInvoiceDueTitle, [`Sipariş ${order} için bütün ürünler iade edildi`, 'Bu sipariş için satış faturası kesilmesi gerekmez', ...issued])
       : done('Sipariş İptal Edildi', noInvoiceDueTitle, [`Sipariş ${order} bütün ürünleriyle iptal edildi`, 'Bu sipariş için satış faturası kesilmesi gerekmez', ...issued])
@@ -47,7 +49,7 @@ export function noInvoiceDueWarning(pending: readonly NoInvoiceDueRow[], total: 
 }
 
 // "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): asked before the preview of an order whose units were all
-// cancelled or returned and that has no invoice. Alone: "Vazgeç" is the default; "Yine de Kes" opens the preview of the whole
+// cancelled or returned and that has no invoice. An order whose every package was cancelled is only named: "Kapat". Alone: "Vazgeç" is the default; "Yine de Kes" opens the preview of the whole
 // original sale (owner, 1 Dec 2026 evening: a cancelled order can be invoiced too). In a selection: "Bunları Atla ve
 // Diğerlerini Kes" is the default, "Hepsini Kes" keeps them all, "Vazgeç" closes. Nothing is issued here: the preview asks.
 // Three choices stack full width on a phone (rv-modal-stacked).
@@ -55,20 +57,26 @@ export function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onI
   const warning = noInvoiceDueWarning(pending, total)
   const single = total === 1
   const skipFirst = !single && warning.others > 0
+  const closeOnly = warning.returnedIds.length === 0 && !skipFirst
+  const allLabel = warning.returnedIds.length < pending.length ? 'Fatura Kesilmeyecekler Hariç Kes' : 'Hepsini Kes'
   const stacked = !single && warning.returnedIds.length > 0 && skipFirst
-  return <Modal open title={warning.title} className={`invoice-confirm-modal invoice-no-due-modal${stacked ? ' rv-modal-stacked' : ''}`} onClose={onCancel} footer={single
+  return <Modal open title={warning.title} className={`invoice-confirm-modal invoice-no-due-modal${stacked ? ' rv-modal-stacked' : ''}`} onClose={onCancel} footer={closeOnly
+    ? <button type="button" className="primary" data-autofocus onClick={onCancel}>Kapat</button>
+    : single
     ? <>
-      {warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}
+      <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>
       <button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button>
     </>
     : <>
       <button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>
-      {warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}
+      {warning.returnedIds.length > 0 && <button type="button" className="secondary rv-button-danger" onClick={() => onInvoiceAnyway(warning.returnedIds)}>{allLabel}</button>}
       {skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}
     </>
     }>
     <p className="invoice-no-due-state"><UiIcon name="alert" />{warning.state}</p>
     <div className="invoice-no-due-lines">{warning.lines.map(line => <p key={line}>{line}</p>)}{warning.question && <p className="invoice-no-due-question">{warning.question}</p>}</div>
-    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber}: {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
+    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber}: {row.noInvoiceDueForGood
+      ? 'Bütün paketleri iptal edildi, fatura kesilmez'
+      : row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
   </Modal>
 }

@@ -329,17 +329,18 @@
 +          "858060ADA057 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
 +          "93F09AB3645B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\""
 =10
-@ 454-488 "foreign-package"→"order-cancelled-unacknowledged"  [order-cancelled-unacknowledged]
+@ 282-309 "manual-document"→"order-cancelled-unacknowledged"  [order-cancelled-unacknowledged]
 =5
 ~          "Refused": "INVOICE_ORDER_FULLY_CANCELLED",
-=1
+~          "Http": 422,
 ~          "Text": "Siparişin bütün ürünleri iptal edildi; yine de fatura kesmek için uyarıyı onaylamanız gerekir.",
-~          "Fields": null
--            "packageId": [
--              "Paket siparişe ait değil."
--            ]
--          }
-=22
+=9
+~          "7A9BCD4D2705 SELECT EXISTS ( SELECT 1 FROM billing.manual_order_invoice_documents AS m WHERE m.\"TenantI",
++          "B28EFAD9D3A0 SELECT count(*)::int FROM billing.invoices AS i WHERE i.\"TenantId\" = @p0 AND i.\"OrderId\" =",
++          "858060ADA057 SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Curr",
++          "93F09AB3645B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
++          "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA"
+=10
 @ 2-233  [order-cancelled-acknowledged]
 =1
 ~    "Scenario": "order-cancelled-acknowledged",
@@ -351,7 +352,7 @@
 =19
 ~              "Sku": "GOLD-108-0",
 =33
--          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
+~          "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 -          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 =2
 ~          "0BE447F03EE2 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
@@ -447,15 +448,16 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-108-package",
 =12
-@ 489-519  [every-line-cancelled-unacknowledged]
+@ 489-520  [every-line-cancelled-unacknowledged]
 =1
 ~    "Scenario": "every-line-cancelled-unacknowledged",
-=18
-~          "93F09AB3645B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
-+          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
-+          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA"
+=19
+~          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
++          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
++          "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
++          "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme"
 =10
-@ 520-680  [every-line-cancelled-acknowledged]
+@ 521-682  [every-line-cancelled-acknowledged]
 =1
 ~    "Scenario": "every-line-cancelled-acknowledged",
 =4
@@ -470,6 +472,8 @@
 =33
 +          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
 +          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
+=1
++          "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
 =30
 ~          "IdempotencyKey": "golden-draft-110",
 ~          "OrderId": "6f1e0000-0000-7000-8000-011000000006",
@@ -490,21 +494,24 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-110-package",
 =12
-@ 681-713 "every-line-cancelled-unacknowledged"→"selected-package-cancelled"  [selected-package-cancelled]
+@ 489-520 "order-cancelled-unacknowledged"→"selected-package-cancelled"  [selected-package-cancelled]
 =5
 ~          "Refused": "INVOICE_PACKAGE_NOT_ELIGIBLE",
 =1
 ~          "Text": "İptal edilmiş sipariş/paket için satış faturası oluşturulamaz.",
-=25
-@ 877-909 "selected-package-cancelled"→"order-undelivered"  [order-undelivered]
+=13
+~          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
++          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA"
+=10
+@ 883-915 "selected-package-cancelled"→"order-undelivered"  [order-undelivered]
 =5
 ~          "Refused": "INVOICE_SALE_STATUS_NOT_ELIGIBLE",
 =1
 ~          "Text": "Teslim edilememiş veya ödemesi beklenen sipariş/paket için satış faturası oluşturulmaz. Sipariş durumunu pazaryerinde kontrol edin.",
 =25
-@ 910-942 "order-undelivered"→"selected-package-payment-pending"  [selected-package-payment-pending]
+@ 916-948 "order-undelivered"→"selected-package-payment-pending"  [selected-package-payment-pending]
 =33
-@ 943-975 "selected-package-payment-pending"→"other-package-undelivered"  [other-package-undelivered]
+@ 949-981 "selected-package-payment-pending"→"other-package-undelivered"  [other-package-undelivered]
 =22
 ~          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 +          "9EBBFD5347B2 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
@@ -523,19 +530,19 @@
 +          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 +          "9EBBFD5347B2 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern"
 =10
-@ 976-1011 "other-package-undelivered"→"unreadable-line"  [unreadable-line]
+@ 982-1017 "other-package-undelivered"→"unreadable-line"  [unreadable-line]
 =5
 ~          "Refused": "ORDER_LINE_UNREADABLE",
 =1
 ~          "Text": "Trendyol siparişin bir paketinde en az bir ürün satırı okunamadı (Okunamayan Ürün Satırı). Satırları eksik siparişe yanlış tutarla fatura kesilmez; sipariş pazaryerinden yeniden okunuyor, satır gelince önizlemeyi yeniden açın. Satır gelmezse faturayı E-Faturam portalında düzenleyip siparişe manuel belge olarak ekleyin.",
 =28
-@ 1050-1085 "unreadable-line"→"foreign-currency"  [foreign-currency]
+@ 1056-1091 "unreadable-line"→"foreign-currency"  [foreign-currency]
 =5
 ~          "Refused": "INVOICE_EXPORT_FLOW_REQUIRED",
 =1
 ~          "Text": "Bu sipariş mikro ihracat siparişi veya TRY dışı para birimiyle geldi. Yurt içi e-Arşiv satış faturası kesilemez; ihracat faturası akışı gerekli.",
 =28
-@ 1086-1121 "foreign-currency"→"corporate-lookup-unknown"  [corporate-lookup-unknown]
+@ 1092-1127 "foreign-currency"→"corporate-lookup-unknown"  [corporate-lookup-unknown]
 =5
 ~          "Refused": "EINVOICE_RECIPIENT_REVIEW_REQUIRED",
 =1
@@ -543,7 +550,7 @@
 =21
 ~    "TaxpayerLookups": 1,
 =6
-@ 520-680 "order-cancelled-acknowledged"→"corporate-not-registered"  [corporate-not-registered]
+@ 521-682 "order-cancelled-acknowledged"→"corporate-not-registered"  [corporate-not-registered]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-011900000006",
 ~          "OrderNumber": "wf-draft-119-order",
@@ -552,7 +559,7 @@
 =19
 ~              "Sku": "GOLD-119-0",
 =33
-+          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
+~          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
 +          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 =2
 ~          "32F2061E385B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
@@ -604,7 +611,7 @@
 =2
 ~                  "ExternalPackageId": "wf-draft-119-package",
 =12
-@ 1158-1338 "not-registered"→"registered"  [corporate-registered]
+@ 1164-1344 "not-registered"→"registered"  [corporate-registered]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-012000000006",
 ~          "OrderNumber": "wf-draft-120-order",
@@ -632,7 +639,7 @@
 =25
 ~                  "ExternalPackageId": "wf-draft-120-package",
 =12
-@ 1339-1519 "registered"→"registered-without-package"  [corporate-registered-without-package]
+@ 1345-1525 "registered"→"registered-without-package"  [corporate-registered-without-package]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-012100000006",
 ~          "OrderNumber": "wf-draft-121-order",
@@ -666,7 +673,7 @@
 -                  "StatusOccurredAt": "2026-11-19T09:00:00+00:00"
 -                }
 =9
-@ 1086-1121 "foreign-currency"→"earchive-without-package"  [earchive-without-package]
+@ 1092-1127 "foreign-currency"→"earchive-without-package"  [earchive-without-package]
 =5
 ~          "Refused": "INVOICE_DELIVERY_PACKAGE_REQUIRED",
 =1
@@ -674,17 +681,17 @@
 =12
 -          "93F09AB3645B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =15
-@ 1695-1729 "earchive-without-package"→"unknown-carrier"  [unknown-carrier]
+@ 1701-1735 "earchive-without-package"→"unknown-carrier"  [unknown-carrier]
 =20
 +          "93F09AB3645B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =15
-@ 1730-1765 "unknown-carrier"→"package-of-another-connection"  [package-of-another-connection]
+@ 1736-1771 "unknown-carrier"→"package-of-another-connection"  [package-of-another-connection]
 =5
 ~          "Refused": "INVOICE_PACKAGE_CONNECTION_MISMATCH",
 ~          "Http": 409,
 ~          "Text": "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı; yeni mali fatura kesilmedi.",
 =28
-@ 1766-1801 "package-of-another-connection"→"marketplace-holds-an-invoice"  [marketplace-holds-an-invoice]
+@ 1772-1807 "package-of-another-connection"→"marketplace-holds-an-invoice"  [marketplace-holds-an-invoice]
 =5
 ~          "Refused": "MARKETPLACE_INVOICE_ALREADY_PRESENT",
 =1
@@ -693,19 +700,19 @@
 ~          "32F2061E385B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 +          "CFE0C9F1E769 SELECT DISTINCT m.\"PackageId\" FROM billing.marketplace_delivery_states AS m WHERE m.\"Tenan"
 =10
-@ 1802-1838 "holds"→"received"  [marketplace-received-an-invoice]
+@ 1808-1844 "holds"→"received"  [marketplace-received-an-invoice]
 =37
-@ 1839-1875 "marketplace-received-an-invoice"→"marked-uploaded-by-hand"  [marked-uploaded-by-hand]
+@ 1845-1881 "marketplace-received-an-invoice"→"marked-uploaded-by-hand"  [marked-uploaded-by-hand]
 =7
 ~          "Text": "Sipariş fatura yüklendi olarak işaretlenmiş. Yeni mali fatura kesimi kapatıldı; önce fatura durumunu değiştirin.",
 =29
-@ 1876-1912 "marked-uploaded-by-hand"→"invoice-creation-switched-off"  [invoice-creation-switched-off]
+@ 1882-1918 "marked-uploaded-by-hand"→"invoice-creation-switched-off"  [invoice-creation-switched-off]
 =5
 ~          "Refused": "INVOICE_CREATION_DISABLED",
 ~          "Http": 422,
 ~          "Text": "Fatura oluşturma bu bağlantı ayarlarında kapalı. Entegrasyonlar bölümünden açın.",
 =29
-@ 1012-1049 "provider-is-not-efaturam"→"no-order-lines"  [no-order-lines]
+@ 1018-1055 "provider-is-not-efaturam"→"no-order-lines"  [no-order-lines]
 =7
 ~          "Text": "Fatura taslağı için sipariş satırı gerekir.",
 =1
@@ -722,7 +729,7 @@
 +          "8ADD55A96EC6 SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
 +          "FB3720876398 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D"
 =10
-@ 1950-1993 "no-order-lines"→"allocation-exceeds-line"  [allocation-exceeds-line]
+@ 1956-1999 "no-order-lines"→"allocation-exceeds-line"  [allocation-exceeds-line]
 =5
 ~          "Refused": "INVOICE_PACKAGE_LINE_ALLOCATION_INVALID",
 =1
@@ -736,11 +743,11 @@
 ~          "FB3720876398 SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +          "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord"
 =10
-@ 1994-2034 "exceeds-line"→"of-two-packages-incomplete"  [allocation-of-two-packages-incomplete]
+@ 2000-2040 "exceeds-line"→"of-two-packages-incomplete"  [allocation-of-two-packages-incomplete]
 =7
 ~          "Text": "Çok paketli siparişte paketlere dağıtılan miktarlar sipariş satırlarını tam karşılamıyor. Yeniden eşitlemeden fatura kesilmedi.",
 =33
-@ 520-680 "order-cancelled-acknowledged"→"two-packages"  [two-packages]
+@ 521-682 "order-cancelled-acknowledged"→"two-packages"  [two-packages]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013200000006",
 ~          "OrderNumber": "wf-draft-132-order",
@@ -770,7 +777,7 @@
 =16
 ~        "TrackedAfter": 7,
 =9
-+          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
+~          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
 +          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 =2
 ~          "32F2061E385B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
@@ -819,7 +826,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-132-package",
 =12
-@ 2035-2075 "allocation-of-two-packages-incomplete"→"fully-returned-unacknowledged"  [fully-returned-unacknowledged]
+@ 2041-2081 "allocation-of-two-packages-incomplete"→"fully-returned-unacknowledged"  [fully-returned-unacknowledged]
 =5
 ~          "Refused": "INVOICE_ORDER_FULLY_RETURNED",
 =1
@@ -833,7 +840,7 @@
 +          "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 +          "A21C263B4F8A SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
 =10
-@ 520-680 "order-cancelled"→"fully-returned"  [fully-returned-acknowledged]
+@ 521-682 "order-cancelled"→"fully-returned"  [fully-returned-acknowledged]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013400000006",
 ~          "OrderNumber": "wf-draft-134-order",
@@ -842,7 +849,7 @@
 =19
 ~              "Sku": "GOLD-134-0",
 =33
-+          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
+~          "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
 +          "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
 =2
 ~          "32F2061E385B SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
@@ -872,7 +879,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-134-package",
 =12
-@ 2314-2482 "fully-returned-acknowledged"→"partly-returned"  [partly-returned]
+@ 2320-2488 "fully-returned-acknowledged"→"partly-returned"  [partly-returned]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013500000006",
 ~          "OrderNumber": "wf-draft-135-order",
@@ -924,13 +931,13 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-135-package",
 =12
-@ 2267-2313 "fully-returned-unacknowledged"→"partly-returned-with-an-unexplained-discount"  [partly-returned-with-an-unexplained-discount]
+@ 2273-2319 "fully-returned-unacknowledged"→"partly-returned-with-an-unexplained-discount"  [partly-returned-with-an-unexplained-discount]
 =5
 ~          "Refused": "INVOICE_DISCOUNT_NOT_ALLOCATABLE",
 =1
 ~          "Text": "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor: iptal ya da iade edilen ürünler sipariş tutarından çıkarılmalı, ancak sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura kesilmedi; tutarı pazaryeri panelinde kontrol edip faturayı E-Faturam portalında düzenleyin ya da pazaryeri tutarı güncelleyince yeniden deneyin.",
 =39
-@ 2652-2698 "partly-returned-with-an-unexplained-discount"→"vat-rate-unknown"  [vat-rate-unknown]
+@ 2658-2704 "partly-returned-with-an-unexplained-discount"→"vat-rate-unknown"  [vat-rate-unknown]
 =5
 ~          "Refused": "ORDER_LINE_VAT_RATE_UNKNOWN",
 =1
@@ -941,7 +948,7 @@
 -          "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "A21C263B4F8A SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
 =10
-@ 2483-2651 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
+@ 2489-2657 "partly-returned"→"one-line-cancelled"  [one-line-cancelled]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-013800000006",
 ~          "OrderNumber": "wf-draft-138-order",
@@ -972,7 +979,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-138-package",
 =12
-@ 2652-2698 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
+@ 2658-2704 "partly-returned"→"one-line-cancelled"  [one-line-cancelled-with-an-unexplained-discount]
 =32
 ~          "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id"
 -          "BDA74A2ABAFE SELECT o.\"Id\", o.\"OrderId\", o.\"OrderedQuantity\", o.\"CancelledQuantity\", o.\"ReturnedQuantit",
@@ -980,7 +987,7 @@
 -          "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "A21C263B4F8A SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"
 =10
-@ 2909-2951 "one-line-cancelled-with-an-unexplained-discount"→"totals-not-read"  [totals-not-read]
+@ 2915-2957 "one-line-cancelled-with-an-unexplained-discount"→"totals-not-read"  [totals-not-read]
 =5
 ~          "Refused": "VALIDATION_FAILED",
 =1
@@ -991,13 +998,13 @@
 +            ]
 +          }
 =34
-@ 2952-2998 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
+@ 2958-3004 "totals-not-read"→"lines-disagree-with-the-total"  [lines-disagree-with-the-total]
 =7
 ~          "Text": "Paket kalemleri (100.00), brüt tutar (120.00), indirim (0.00) ve ödenecek tutar (120.00) birbiriyle uyuşmuyor.",
 =2
 ~              "Paket kalemleri (100.00), brüt tutar (120.00), indirim (0.00) ve ödenecek tutar (120.00) birbiriyle uyuşmuyor."
 =36
-@ 2314-2482 "fully-returned-acknowledged"→"discounted-sale"  [discounted-sale]
+@ 2320-2488 "fully-returned-acknowledged"→"discounted-sale"  [discounted-sale]
 =6
 ~          "OrderId": "6f1e0000-0000-7000-8000-014200000006",
 ~          "OrderNumber": "wf-draft-142-order",
@@ -1038,7 +1045,7 @@
 =9
 ~                  "ExternalPackageId": "wf-draft-142-package",
 =12
-@ 2699-2743 "vat-rate-unknown"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
+@ 2705-2749 "vat-rate-unknown"→"concurrent-sale-invoice"  [concurrent-sale-invoice]
 =5
 ~          "Refused": "INVOICE_ALREADY_EXISTS",
 ~          "Http": 409,
@@ -1049,7 +1056,7 @@
 ~          "6394C3DE1B91 SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE o.\"TenantId\" = @p0 A",
 ~          "-- SAVE FAILS"
 =10
-@ 3211-3255 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
+@ 3217-3261 "concurrent-sale-invoice"→"another-save-failure"  [another-save-failure]
 =5
 ~          "Thrown": "DbUpdateException",
 ~          "Text": "Simulated concurrent fiscal write."

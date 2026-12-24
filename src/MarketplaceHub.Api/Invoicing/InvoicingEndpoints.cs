@@ -103,25 +103,9 @@ public static partial class InvoicingEndpoints
         api.MapPost("/invoice-workspace/manual-documents/{id:guid}/delivery-jobs", QueueManualOrderInvoiceDeliveryAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey()
             .Produces<ManualInvoiceDeliveryConfirmedView>().Produces<ManualInvoiceDeliveryQueuedView>(StatusCodes.Status202Accepted);
         api.MapGet("/invoice-workspace/manual-documents/{id:guid}/content", OpenManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Working).ProducesFile("application/pdf");
-        api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-no-remote-invoice", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            // The body is optional: {"searchedByOrderNumber": true} states the portal was searched by the order number (D-2).
-            var searchedByOrderNumber = false;
-            if (http.Request.ContentLength is > 0)
-            {
-                try
-                {
-                    using var body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
-                    searchedByOrderNumber = body.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                        && body.RootElement.TryGetProperty("searchedByOrderNumber", out var flag) && flag.ValueKind == System.Text.Json.JsonValueKind.True;
-                }
-                catch (System.Text.Json.JsonException) { return Results.BadRequest(); }
-            }
-            var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, searchedByOrderNumber);
-            return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
-        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-no-remote-invoice", ConfirmNoRemoteInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        api.MapGet("/invoice-workspace/orders/{orderId:guid}/old-invoice", CompareOldInvoiceAsync).RequireGate(ApiGate.Elevated).Produces<OldInvoiceComparisonView>();
+        api.MapPost("/invoice-workspace/orders/{orderId:guid}/use-old-invoice", UseOldInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<OldInvoiceUsedView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-marketplace-delivered", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -326,4 +310,40 @@ public static partial class InvoicingEndpoints
             result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false);
     }
     public sealed record ConfirmedAction(bool Confirmed);
+
+    // The owner's "Sağlayıcıda Fatura Yok" (K2-6, 23 Dec 2026): Confirmed is the box he ticked ("E-Faturam'da baktım, bu fatura
+    // kesilmemiş"); without it nothing is stated. SearchedByOrderNumber: he searched the portal by the order number (D-2).
+    public sealed record NoRemoteInvoiceStatement(bool Confirmed, bool SearchedByOrderNumber = false);
+
+    public static async Task<IResult> ConfirmNoRemoteInvoiceAsync(Guid orderId, NoRemoteInvoiceStatement? statement, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        if (statement is not { Confirmed: true })
+            return Problem(http, new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir.", 400));
+        var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, statement.SearchedByOrderNumber, tenant.UserId);
+        return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
+    }
+
+    // "Eski Faturayı Kullan": the difference the owner reads (it names the buyer: the owner and administrators only), then his decision.
+    // Confirmed is the box he ticked; the two ids are those of the comparison he saw, so another pair is refused.
+    // OldInvoiceNumber is what he read in the portal; needed only when the comparison has none.
+    public sealed record OldInvoiceDecision(bool Confirmed, Guid OldInvoiceId, Guid NewInvoiceId, string? OldInvoiceNumber = null);
+
+    public static async Task<IResult> CompareOldInvoiceAsync(Guid orderId, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        var result = await service.CompareOldInvoiceAsync(tenant.TenantId, orderId, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+    }
+
+    public static async Task<IResult> UseOldInvoiceAsync(Guid orderId, OldInvoiceDecision? decision, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        if (decision is not { Confirmed: true })
+            return Problem(http, new("OLD_INVOICE_CONFIRMATION_REQUIRED", "Eski faturanın bu siparişin faturası olmasını onaylamanız gerekir.", 400));
+        var result = await service.UseOldInvoiceAsync(tenant.TenantId, tenant.UserId, orderId, decision.OldInvoiceId, decision.NewInvoiceId, decision.OldInvoiceNumber, http.TraceIdentifier, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+    }
 }

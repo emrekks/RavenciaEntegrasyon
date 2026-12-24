@@ -20,6 +20,8 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // while it is open the row goes stock-only. Closed as stale, the refused price would go again with the stock and the
     // stock would be refused with it; it closes when Trendyol takes a price or its subject is gone. Only resolved issues
     // are ever deleted (DeleteResolvedAsync), so an open mark is never removed.
+    // The provider's own-id warning (InvoiceProviderIdentityPolicy.UuidMismatchIssueCode) is what the panel knows of the connection, not a
+    // sighting: without the row "not found" would count as proof again and a second invoice could be issued. It is neither closed nor deleted.
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -29,6 +31,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         var derived = OperationalIssueKinds.StateDerived;
         return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
             .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
+                && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode
                 && (issue.Kind == null || !derived.Contains(issue.Kind)))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(issue => issue.Status, IssueStatus.Resolved)
@@ -112,7 +115,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         // The key is parsed here into its connection and variant, and the offers are looked up by those columns (their unique
         // index); a key that does not parse keeps nothing, as before.
         var expired = db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync")
-            .Where(issue => issue.Status == IssueStatus.Resolved && issue.LastSeenAt < cutoff
+            .Where(issue => issue.Status == IssueStatus.Resolved && issue.LastSeenAt < cutoff && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode
                 && (issue.ResolvedAt ?? issue.LastSeenAt) < cutoff);
         var marked = (await expired
                 .Where(issue => issue.TenantId != null && issue.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix) && issue.Summary.Contains(OfferIssueNoProblem.MarkStart))

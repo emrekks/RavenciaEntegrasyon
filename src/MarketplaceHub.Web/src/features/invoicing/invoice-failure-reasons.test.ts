@@ -17,6 +17,8 @@ describe('invoice failure reasons', () => {
     expect(invoiceFailureReason('INVOICE_EXPORT_FLOW_REQUIRED')).toContain('Mikro ihracat')
     expect(invoiceFailureReason('INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE')).toBe('Panel iade ya da düzeltme faturası kesmez.')
     expect(invoiceFailureReason('EFATURAM_RECIPIENT_TAX_ID_INVALID')).toContain('kontrol hanesi')
+    expect(invoiceFailureGuidance('INVOICE_REPLACED_DRAFT_AT_PROVIDER', true)).toContain('Eski Faturayı Kullan')
+    expect(invoiceFailureGuidance('INVOICE_REPLACED_DRAFT_AT_PROVIDER', false)).not.toContain('Eski Faturayı Kullan')
     expect(invoiceFailureGuidance('EINVOICE_RECIPIENT_REQUIRES_EFATURA')).toContain('manuel fatura')
     expect(invoiceFailureReason('EINVOICE_RECIPIENT_REVIEW_REQUIRED')).toContain('mükellef sorgusu yapılamadı')
     expect(invoiceFailureReason('EINVOICE_TARGET_ALIAS_UNRESOLVED')).toContain('etiket')

@@ -22,6 +22,13 @@ Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.c
 | `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
 | `ops.push_kind_preferences` | Süresiz; kullanıcı ayarı |
 
+## Sorun kayıtları
+
+`ops.operational_issues`: aynı saatlik tur 30 gündür yeniden görülmeyen açık kaydı kapatır, kapanalı 30 gün geçen kaydı siler
+(`OperationalIssueRetentionService.cs` › `OperationalIssueRetentionService`). E-Faturam'ın kendi kimliğini kullandığını söyleyen uyarı
+(`INVOICE_PROVIDER_UUID_MISMATCH`) bunun dışındadır: yaşlandığı için kapanmaz ve silinmez. Panel "E-Faturam'da bulunamadı" yanıtına o
+bağlantıda güvenmemesi gerektiğini bu kayıttan bilir; kayıt silinse aynı siparişe ikinci fatura kesilebilirdi.
+
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 
 Müşteri adı, adresi ve telefonu süresiz saklanır (sahip kararı, 6 Aralık 2026: "Süre olmasın"). Sipariş, paket, iade ve

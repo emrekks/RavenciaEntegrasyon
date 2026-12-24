@@ -34,6 +34,37 @@ internal static class InvoiceNoInvoiceDueReader
         return result;
     }
 
+    /// <summary>
+    /// Owner, 23 Dec 2026 ("Hiç Fatura Olmasın"): the order was certainly cancelled with every package, so it gets no invoice at
+    /// all, not even with "Yine de Kes". Every current package is stored as cancelled; without a current package the order's own
+    /// status must say cancelled. Never while a split package's successor is not read yet, and never from cancelled lines alone.
+    /// </summary>
+    public static async Task<bool> EveryPackageCancelledAsync(AppDbContext db, Guid tenantId, Guid orderId, CancellationToken cancellationToken)
+    {
+        var statuses = await MarketplaceSalesService.CurrentShipmentPackages(db)
+            .Where(package => package.TenantId == tenantId && package.OrderId == orderId)
+            .Select(package => package.Status).ToListAsync(cancellationToken);
+        if (statuses.Any(status => status != ShipmentPackageStatus.Cancelled)) return false;
+        if (statuses.Count == 0)
+        {
+            var orderStatus = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && order.Id == orderId)
+                .Select(order => order.DerivedStatus).SingleOrDefaultAsync(cancellationToken);
+            if (DashboardMetricPolicy.IsInvoiceEligibleOrder(orderStatus)) return false;
+        }
+        return !await SplitChildPendingAsync(db, tenantId, orderId, cancellationToken);
+    }
+
+    // The order holds a package the marketplace reports as a split parent (ShipmentPackageSupersession: Trendyol / n11
+    // "UnPacked", stored as Cancelled) that no read package names as its origin yet: the new package of the split is not
+    // synced, so "every line cancelled" may only be temporary. Read from the stored statuses only, never inferred.
+    public static async Task<bool> SplitChildPendingAsync(AppDbContext db, Guid tenantId, Guid orderId, CancellationToken cancellationToken)
+    {
+        var packages = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId)
+            .Select(x => new { x.ExternalPackageId, x.RawStatus, x.OriginExternalPackageId }).ToListAsync(cancellationToken);
+        return packages.Any(parent => ShipmentPackageSupersession.IsSplitParentRawStatus(parent.RawStatus)
+            && !packages.Any(child => child.OriginExternalPackageId == parent.ExternalPackageId && child.ExternalPackageId != parent.ExternalPackageId));
+    }
+
     /// <summary>What the orders say now (InvoiceNoInvoiceDuePolicy.OrderKind), before any invoice is looked at.</summary>
     public static async Task<Dictionary<Guid, NoInvoiceDueKind>> OrderKindsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken)
     {

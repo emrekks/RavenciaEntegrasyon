@@ -20,8 +20,12 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         await WithWorldAsync(world, async () =>
         {
             var blocked = await RowAsync(world);
-            Assert.Equal((false, InvoiceNoInvoiceDuePolicy.CancelledMessage, "CANCELLED", false), (blocked.CanConfirm, blocked.BlockedReason, blocked.NoInvoiceDue, blocked.NoInvoiceDueAcknowledged));
-            if (rawStatus == ShipmentPackageSupersession.LocallyUnpackedRawStatus) return;
+            // Unpacked in the panel, no package is left and the order itself says cancelled: no invoice at all (owner, 23 Dec 2026).
+            // Reported as a split by the marketplace, a new package may still come: the owner may go on as before.
+            var forGood = rawStatus == ShipmentPackageSupersession.LocallyUnpackedRawStatus;
+            Assert.Equal((false, forGood ? InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage : InvoiceNoInvoiceDuePolicy.CancelledMessage, "CANCELLED", false, forGood),
+                (blocked.CanConfirm, blocked.BlockedReason, blocked.NoInvoiceDue, blocked.NoInvoiceDueAcknowledged, blocked.NoInvoiceDueForGood));
+            if (forGood) return;
             var whole = await RowAsync(world, acknowledge: true);
             Assert.True(whole.CanConfirm, whole.BlockedReason);
             Assert.Equal(("CANCELLED", true, 120m), (whole.NoInvoiceDue, whole.NoInvoiceDueAcknowledged, whole.PayableTotal));

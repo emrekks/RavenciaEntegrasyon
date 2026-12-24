@@ -284,7 +284,7 @@ public sealed class InvoiceWorkspaceReaderDirectTests
 
     private static WorkspaceCandidate Candidate(InvoiceStatus? invoiceStatus = null, string? lastErrorCode = null, string label = "FATURA_YOK", ReturnDocumentNote? note = null,
         InvoiceReviewMark? mark = null, WorkspaceOrderClass? orderClass = null, string? manualInvoiceStatus = null, MarketplaceInvoiceStatus marketplaceInvoice = MarketplaceInvoiceStatus.NotInvoiced,
-        Guid? invoiceId = null)
+        Guid? invoiceId = null, bool replacedFound = false)
     {
         var orderId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
@@ -295,7 +295,7 @@ public sealed class InvoiceWorkspaceReaderDirectTests
             new WorkspaceConnectionProjection(connectionId, PlatformCodes.Trendyol, "Trendyol", true, "PRODUCTION"),
             invoiceStatus is { } status ? new WorkspaceInvoiceProjection(invoiceId ?? Guid.NewGuid(), orderId, packageId, status, null, lastErrorCode, null, At, null, false) : null,
             label, CanCreateInvoice: invoiceStatus is null, IsDueSoon: false, DeliveredAt: At, InvoiceDueAt: null, Amount: 120m, CustomerName: "", InvoiceCreationEnabled: true,
-            Mark: mark, ReturnDocument: note, Class: orderClass);
+            Mark: mark, ReturnDocument: note, Class: orderClass, ReplacedInvoiceFound: replacedFound);
     }
 
     private static InvoiceReviewMark Mark(string reasonKey, Guid? invoiceId = null) => new() { ReasonKey = reasonKey, InvoiceId = invoiceId };
@@ -328,6 +328,31 @@ public sealed class InvoiceWorkspaceReaderDirectTests
         Assert.Equal(Dec(expected), InvoiceWorkspaceReader.KeptAmount(Dec(amount), share is null ? null : Dec(share)));
 
     private static decimal Dec(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+
+    // K2-4: the order's set-aside invoice turned up at E-Faturam. A row without a reason of its own gets this one; a row with one keeps
+    // it and says both, and a mark made for the own reason alone no longer holds.
+    [Fact]
+    public void An_old_invoice_found_at_the_provider_is_a_review_reason_of_its_own_or_beside_the_rows_reason()
+    {
+        var invoiceId = Guid.NewGuid();
+        var completed = Candidate(InvoiceStatus.Completed, replacedFound: true, invoiceId: invoiceId);
+        Assert.Equal(("replaced-invoice-found", "replaced-invoice-found:"), (InvoiceWorkspaceReader.WorkspaceReviewReason(completed), InvoiceWorkspaceReader.WorkspaceReviewKey(completed)));
+        Assert.Null(InvoiceWorkspaceReader.WorkspaceReviewReason(Candidate(InvoiceStatus.Completed)));
+        Assert.True(InvoiceWorkspaceReader.IsReviewMarked(completed with { Mark = Mark("replaced-invoice-found:", invoiceId) }));
+
+        const string own = "creation-refused:EFATURAM_REQUEST_REJECTED";
+        var refused = Candidate(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", mark: Mark(own, invoiceId), invoiceId: invoiceId);
+        Assert.True(InvoiceWorkspaceReader.IsReviewMarked(refused));
+        var both = refused with { ReplacedInvoiceFound = true };
+        Assert.Equal("creation-refused", InvoiceWorkspaceReader.WorkspaceReviewReason(both));
+        Assert.Equal(own + "+old-invoice", InvoiceWorkspaceReader.WorkspaceReviewKey(both));
+        Assert.False(InvoiceWorkspaceReader.IsReviewMarked(both));
+        Assert.EndsWith("fazla olanı portalda iptal edin.", InvoiceReviewReasonTexts.Help("creation-refused", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, false, replacedInvoiceFound: true), StringComparison.Ordinal);
+        // The new invoice stopped for that very reason says it once.
+        var stopped = Candidate(InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.FoundCode, replacedFound: true);
+        Assert.Equal("result-unknown:INVOICE_REPLACED_DRAFT_AT_PROVIDER", InvoiceWorkspaceReader.WorkspaceReviewKey(stopped));
+        Assert.DoesNotContain("Ayrıca", InvoiceReviewReasonTexts.Help("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.FoundCode, null, false, replacedInvoiceFound: true), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_problem_state_of_the_invoice_is_the_first_review_reason_and_its_key_carries_the_code()

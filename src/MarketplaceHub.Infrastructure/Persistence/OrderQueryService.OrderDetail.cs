@@ -41,7 +41,7 @@ internal sealed partial class OrderQueryService
         var invoices = await db.Invoices.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
         var displayPackage = SelectDisplayPackage(packages, connection?.PlatformCode);
         var invoice = packages.Select(x => invoices.FirstOrDefault(invoice => invoice.PackageId == x.Id)).FirstOrDefault(x => x is not null)

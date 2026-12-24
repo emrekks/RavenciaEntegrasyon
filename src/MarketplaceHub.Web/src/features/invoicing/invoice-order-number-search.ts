@@ -6,3 +6,9 @@ export const uuidNotHonouredCode = 'EFATURAM_UUID_NOT_HONOURED'
 export function needsOrderNumberSearch(item: { invoiceErrorCode?: string | null }) {
   return item.invoiceErrorCode === uuidNotHonouredCode
 }
+
+// The row does not always tell it (the mark is the connection's): the server then refuses the plain statement with this code
+// (InvoiceProviderIdentityPolicy.OrderNumberSearchRequiredCode) and the dialog asks again for the search by order number.
+export function asksForOrderNumberSearch(error: unknown) {
+  return error instanceof Error && 'code' in error && error.code === 'INVOICE_ORDER_NUMBER_SEARCH_REQUIRED'
+}
