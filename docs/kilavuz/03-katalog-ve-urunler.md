@@ -138,7 +138,7 @@ Ayrıca **KDV Oranı** her kartta zorunludur (taslak hariç): yeni kart, satış
 durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync`). KDV'si boş bir kart Ürün Düzenle'de **boş ve
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
-fiyatı yazılmaz ve nedeni yazar; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
+fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
 Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
