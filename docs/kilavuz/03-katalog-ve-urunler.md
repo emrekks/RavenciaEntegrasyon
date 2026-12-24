@@ -910,6 +910,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe
   aktarılmış kart, panelden güncellendiyse gönderim başına bir kez kontrol edilir; hiç gönderimi yoksa durumunu katalog okumaları yazar:
   Trendyol'un onaysız listesinden gelen kartın sonucunu gece ürün doğrulaması da okur (`ImportedApprovalStates.cs` › `SettleWaitingAsync`).
+- **Sonucu alınamayan ilk gönderim**: pazaryeri gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk 24 saat
+  yayınlanmamış sayılmaz, kontrol sürer: pazaryeri ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
+  hâlâ yoksa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
 - **Trendyol'da artık olmayan onaylı ürün** (22 Ara 2026; `ApprovedListingAnswers.cs` › `ApprovedListingAnswers`): onay kontrolü daha önce onaylanmış bir
   varyantı Trendyol'un onaylı, onaysız ve arşiv listelerinin hiçbirinde bulamazsa 15 dakika sonra bir kez daha sorar; ikinci kez de yoksa bağı
   **Bulunamadı** olur, kart listede "Trendyol: Pazaryerinde Bulunamadı" (kırmızı) yazar ve bildirim kalır. Fiyat ve stok ilk "bulunamadı"
