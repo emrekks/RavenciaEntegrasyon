@@ -601,6 +601,17 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   (gece) okuma bütün satırları tutar. `MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows=true` eski davranışı (satır olarak
   tutma) geri getirir (`FullStockReconcileHourly.cs` › `DropSameRowsAsync`; `MarketplaceComparisonSameLedger.cs` › `MarketplaceComparisonSameLedger`;
   `HourlyReconcilePolicy.cs` › `HourlyReconcilePolicy`; `marketplace-comparison.ts` › `outcomeChips`).
+- **Günlük Stok ve Fiyat Özeti**: saatlik turun gönderip kapattığı farklar her sabah **08:30**'da (İstanbul; gece kontrolleri, 03:00-06:00 ilan
+  kontrolü ve 05:30 yedeği bitmiş olur) tek bildirimle anlatılır (zil ve telefon): "Dün (23 Aralık) 37 fark gönderildi ve kapandı, 2 fark kapanmadı."
+  Ayrıntı'da mağaza mağaza sayılar vardır. Sayı yoksa bildirim yok; worker öğlene (12:00) kadar kapalıysa o gün atlanır. Yalnız rapordur,
+  hiçbir şey göndermez. Günde bir tane olduğu için sorun ve iş uyarılarının günlük payından düşmez.
+  - **Gönderildi ve kapandı**: turun gönderdiği ve o gün (00:00-24:00) sonraki okumada kapandığı görülen fark (`CLOSED`, `CLOSED_PANEL_MOVED`).
+    Aynı beden günde iki kez farklı çıkıp kapandıysa iki fark sayılır.
+  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı için saatlik
+    gönderimi durdurulan ve günün son güvenilir okumasında hâlâ duran teklif.
+  - İki sayıya da girmeyen: doğrulama ya da fiyat onayı bekleyen, sonucu okunmayan (derin kontrolden hemen önceki turun gönderdikleri
+    dahil), yargılanan bir gönderim olmadan kaybolan fark ve derin kontrolün kendi farkları.
+  (`ReconcileDigestPolicy.cs` › `DayDue`; `ReconcileDigestNotices.cs` › `StoresAsync`; `WorkerUpkeepLoops.cs` › `RunIssueSyncAsync`).
 - **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
   duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin
   yarısından fazlası reddedildi ya da belirsiz kaldı, parti gönderilemedi) sahip 2 saat içinde Devam Et ya da Çalışmayı Bitir demezse

@@ -30,6 +30,9 @@ public static class PushText
     // Many different notices at once, told as one.
     public static string ManyBody(int notices) => $"{Panel}: {notices} Yeni Bildirim";
 
+    // A line the notice's kind builds from its card's own numbers (ReconcileDigestPolicy.PhoneText).
+    public static string PanelBody(string words) => $"{Panel}: {words}";
+
     // From the notice's own card: "subject" is one record, "items" is a list of them. Anything else is not guessed.
     public static PushCount CountOf(string? payloadJson)
     {
@@ -66,6 +69,7 @@ public static class PushText
         PushKinds.JobErrors => "İşlem Hatası",
         PushKinds.InvoiceErrors => "Fatura Hatası",
         PushKinds.OrderQuarantine => "Okunamayan Sipariş",
+        PushKinds.StockCheckDigest => ReconcileDigestPolicy.Title,
         _ => "Yeni Bildirim"
     };
 
