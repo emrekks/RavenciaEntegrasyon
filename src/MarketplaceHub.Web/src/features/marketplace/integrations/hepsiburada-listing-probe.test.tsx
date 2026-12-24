@@ -40,7 +40,7 @@ describe('HepsiburadaListingProbeButton', () => {
     await act(async () => { button.click() })
     expect(state.calls).toEqual([{ path: '/connections/c1/hepsiburada-listing-page-probe', method: 'POST' }])
     expect(document.body.textContent).toContain('Büyük sayfa kabul edildi')
-    expect(document.body.textContent).toContain('100\'luk sayfa: Kabul edildi, aynı ilanlar geldi, HTTP 200, 1 istek, 100 ilan, yanıttaki sayfa boyutu 100, toplam 1.237, 420 ms')
+    expect(document.body.textContent).toContain('100\'lük sayfa: Kabul edildi, aynı ilanlar geldi, HTTP 200, 1 istek, 100 ilan, yanıttaki sayfa boyutu 100, toplam 1.237, 420 ms')
     const undo = [...document.querySelectorAll('button')].find(item => item.textContent === '10\'luk Sayfaya Dön')!
     await act(async () => { undo.click() })
     expect(state.calls[1]).toEqual({ path: '/connections/c1/hepsiburada-listing-page-probe', method: 'DELETE' })

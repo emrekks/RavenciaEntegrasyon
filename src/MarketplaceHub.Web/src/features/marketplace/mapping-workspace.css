@@ -289,18 +289,6 @@
 .app-shell.stitch-shell main section.mapping-page .panel-category-picker [role="option"][aria-selected="true"] { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
 .app-shell.stitch-shell main section.mapping-page .mapping-category-builder > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 14px 0 0; color: var(--rv-color-muted);
   border-top: 1px solid var(--rv-color-border); font-size: 13px; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager > summary { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 6px 0 0; color: var(--rv-color-muted); background: none; border: 0; font-size: 13px;
-  cursor: pointer; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager > summary strong { color: var(--rv-color-ink); font-size: 13px; font-weight: 500; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager > summary small { display: none; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog:not(.mapping-local-manager-dialog-standalone) { display: grid; gap: 12px; padding: 16px; background: var(--rv-color-surface);
-  border: 1px solid var(--rv-color-border-strong); border-radius: 12px; box-shadow: var(--rv-shadow-modal, 0 16px 40px rgb(0 0 0 / 24%)); }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog > header { display: flex; align-items: flex-start; gap: 12px; padding: 0 0 12px; border-bottom: 1px solid var(--rv-color-border); }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog > header > div { display: grid; flex: 1; gap: 2px; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog > header strong { font-size: 16px; font-weight: 600; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog > header small { color: var(--rv-color-muted); font-size: 13px; }
-.app-shell.stitch-shell main section.mapping-page .mapping-local-manager-dialog > header > button { display: grid; width: 32px !important; min-width: 32px; height: 32px !important; min-height: 32px !important; place-items: center;
-  padding: 0 !important; color: var(--rv-color-muted); background: none; border: 0; box-shadow: none; }
 
 /* 3–4. Options and attributes: create row, record cards in two columns */
 .app-shell.stitch-shell main section.mapping-page .panel-attribute-create { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: end; gap: 8px; }
@@ -459,7 +447,6 @@
 .app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton { display: inline-block; height: 10px; vertical-align: middle; border-radius: 999px;
   background: linear-gradient(90deg, var(--rv-color-surface-soft), var(--rv-color-border), var(--rv-color-surface-soft)); background-size: 220% 100%; animation: rv-splash-shimmer var(--rv-motion-shimmer) linear infinite; }
 .app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton.is-count { width: 52px; }
-.app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton.is-time { width: 112px; }
 .app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton.is-name { width: 88px; }
 .app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton.is-cell { width: min(96px, 70%); }
 @media (prefers-reduced-motion: reduce) { .app-shell.stitch-shell main section.mapping-page .brand-reference-skeleton { animation: none; } }

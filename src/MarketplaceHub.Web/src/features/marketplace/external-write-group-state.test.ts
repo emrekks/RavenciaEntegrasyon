@@ -49,4 +49,11 @@ describe('externalWriteGroupState', () => {
   it('disables a group when none of its policies are available', () => {
     expect(externalWriteGroupState([], true, false)).toMatchObject({ disabled: true, label: 'Kapalı' })
   })
+
+  it('lets a half open group be closed while opening is blocked, but not before the evidence is read', () => {
+    const half = [{ enabled: true, requiresExternalWrites: true }, { enabled: false, requiresExternalWrites: true }]
+    expect(externalWriteGroupState(half, false, false)).toMatchObject({ blocked: true, enabled: false, disabled: false, label: 'Kısmen açık' })
+    expect(externalWriteGroupState(half, true, true)).toMatchObject({ blocked: true, disabled: false })
+    expect(externalWriteGroupState(half, true, true, true)).toMatchObject({ disabled: true, label: 'Yetenekler kontrol ediliyor' })
+  })
 })

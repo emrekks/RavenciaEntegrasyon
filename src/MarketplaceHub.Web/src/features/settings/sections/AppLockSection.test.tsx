@@ -33,7 +33,7 @@ describe('Uygulama Kilidi', () => {
     lockStatus.mockResolvedValue({ available: true, enabled })
     const host = await open()
     expect(host.querySelector('h3')?.textContent).toBe('Uygulama Kilidi')
-    expect(host.textContent).toContain('Uygulama açıldığında ve arka plandan dönüldüğünde Face ID ya da telefon parolası sorulur.')
+    expect(host.textContent).toContain('Uygulama açıldığında ve arka planda en az bir dakika kaldıktan sonra dönüldüğünde Face ID ya da telefon parolası sorulur.')
     expect(host.textContent).not.toContain(unavailableNote)
     expect(lockSwitch(host).checked).toBe(enabled)
     expect(lockSwitch(host).disabled).toBe(false)

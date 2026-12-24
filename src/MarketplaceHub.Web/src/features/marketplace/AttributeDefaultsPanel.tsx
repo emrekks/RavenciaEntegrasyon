@@ -54,8 +54,10 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
     retry: false
   })
   const activeValues = (values.data?.items ?? []).filter(item => item.isActive)
-  const shownValues = search.trim() ? filterValueCandidates(search, activeValues) : activeValues.slice(0, 24)
+  const foundValues = search.trim() ? filterValueCandidates(search, activeValues) : activeValues.slice(0, 24)
   const chosenValue = activeValues.find(item => item.externalId === valueId)
+  // The chosen value is what Kaydet sends: it stays in sight, first, when the search or the first 24 leave it out.
+  const shownValues = chosenValue && !foundValues.includes(chosenValue) ? [chosenValue, ...foundValues] : foundValues
 
   function reset() { setAttributeId(''); setSearch(''); setValueId(''); setCustomValue('') }
 
@@ -181,7 +183,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
                   {item.name}
                 </button>)
               }
-              {!shownValues.length && <p className="attribute-defaults-state">Aramayla eşleşen değer yok.</p>}
+              {!foundValues.length && <p className="attribute-defaults-state">Aramayla eşleşen değer yok.</p>}
             </div>)}
         {selected && <div className="attribute-defaults-actions">
           <button type="button" className="secondary" disabled={busy} onClick={reset}>Vazgeç</button>

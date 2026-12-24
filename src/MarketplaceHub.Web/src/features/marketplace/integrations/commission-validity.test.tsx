@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // One file of two periods (3 Gün and 4 Gün): the days it covers are 29 Ekim – 5 Kasım in Istanbul.
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, finishUpload: () => undefined as void }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -14,6 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
+    if (path.endsWith('/commission-tariffs') && method === 'POST') { await new Promise<void>(resolve => { apiState.finishUpload = resolve }); return { tariffs, alreadyUploaded: false, importedRows: 1, skippedRows: 0, warnings: [] } }
     if (path.endsWith('/commission-tariffs')) return tariffs
     if (path.endsWith('/period') && method === 'PUT') return tariffs
     if (path.includes('/selection')) return { bulk: null, tier: null, minRate: null, minAmount: null, maxRate: null, maxAmount: null, choices: [] }
@@ -109,5 +110,30 @@ describe('commission tariff validity days', () => {
     expect(client.getQueryState(['report-order-profit', 'q'])?.isInvalidated).toBe(false)
     expect(container.querySelector('.commission-period-edit')).toBeNull()
     expect(container.querySelector('.commission-message')?.textContent).toBe('Tarifenin geçerlilik tarihleri değiştirildi.')
+  })
+
+  // L47-6, L47-9, L47-10.
+  it('takes one file at a time, empties the days once it is read and has the promotion screens read again', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    client.setQueryData(['promotion-offer', 'c1', 'ADVANTAGE', 'x'], { rows: [] })
+    act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId="c1" platformName="Trendyol" /></QueryClientProvider>))
+    await settle()
+    const zone = container.querySelector<HTMLElement>('.commission-dropzone')!
+    pick(zone.querySelector<HTMLElement>('.commission-validity')!, '2026-11-02', '2026-11-08')
+    const drop = async (name: string) => {
+      const event = new Event('drop', { bubbles: true, cancelable: true })
+      Object.assign(event, { dataTransfer: { files: [new File(['x'], name)] } })
+      await act(async () => { zone.dispatchEvent(event) })
+    }
+    const uploads = () => apiState.calls.filter(call => call.method === 'POST' && call.path.endsWith('/commission-tariffs')).length
+    await drop('ilk.xlsx')
+    await drop('ikinci.xlsx')
+    expect(uploads()).toBe(1)
+    await act(async () => { apiState.finishUpload() })
+    await settle()
+    expect(container.querySelector('.commission-message')?.textContent).toBe('1 ürünün tarifesi yüklendi.')
+    expect(zone.querySelector('.commission-validity-hint')?.textContent).toBe('Önce geçerlilik başlangıcı ve bitişini seçin.')
+    expect(client.getQueryState(['promotion-offer', 'c1', 'ADVANTAGE', 'x'])?.isInvalidated).toBe(true)
   })
 })

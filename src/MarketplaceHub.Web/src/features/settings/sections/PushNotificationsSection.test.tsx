@@ -30,6 +30,8 @@ vi.mock('../../../shared/api/client', async importOriginal => {
 
 import { ApiRequestError } from '../../../shared/api/client'
 import { cleanup, click, render, settleWhileBusy, waitFor } from '../../../test/render'
+import { enablePush, refreshPush } from '../../../shared/native-push'
+import { dropPushConfirmation } from '../../../shared/native-push-device'
 import { fakePushShell, pushToken } from '../../../test/push-shell'
 import { PushNotificationsSection } from './PushNotificationsSection'
 
@@ -99,6 +101,19 @@ describe('this phone', () => {
     await waitFor(() => button(host, 'Bildirimleri Aç'))
     const device = { token: pushToken, environment: 'PRODUCTION' }
     expect(server.calls).toEqual([{ method: 'PUT', path: '/notifications/push/device', body: device }, { method: 'POST', path: '/notifications/push/device/remove', body: device }])
+  })
+  it('does not call the phone off while it is registered again after a changed password, and shows it on when that ends (F2-4)', async () => {
+    fakePushShell()
+    await enablePush()
+    dropPushConfirmation()
+    let answer = () => undefined as void
+    server.onWrite = () => new Promise(resolve => { answer = resolve })
+    const renewing = refreshPush()
+    const host = await open()
+    expect(host.querySelector('.ss-auth .ss-tag')).toBeNull()
+    expect(button(host, 'Bildirimleri Aç')).toBeUndefined()
+    await act(async () => { answer(); await renewing })
+    await waitFor(() => expect(host.querySelector('.ss-auth .ss-tag')?.textContent).toBe('Açık'))
   })
   it('says where to allow them when iOS denied, and offers the button again once allowed there', async () => {
     const shell = fakePushShell({ answer: 'denied' })
