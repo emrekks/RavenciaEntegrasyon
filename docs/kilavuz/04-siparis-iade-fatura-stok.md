@@ -525,7 +525,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
   gösterirse kayıt **İptal Edildi** olur; 29 ya da 405 gösterirse ve fatura e-Fatura ise kenara çekilir (durumu ve kodu kalır,
   iptal sayılmaz; e-Arşivde bu yol kapalıdır). Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden okunur
   (`REMOTE_REJECTED_NOW_ACCEPTED`); başka her okumada reddeder.
-- Kenara çekilen kayıt 30 gün boyunca günde bir okunur (yalnız durum okuması). Üç gün üst üste okunamazsa sahip zilde bir kez
+- Kenara çekilen kayıt 30 gün boyunca günde bir okunur (yalnız durum okuması). Okuma yeniden başarılı olunca uyarının sorun kaydı kendiliğinden
+  kapanır; sonra yine üç gün okunamazsa yeniden haber verilir. Üç gün üst üste okunamazsa sahip zilde bir kez
   uyarılır (`INVOICE_REJECTED_WATCH_UNREADABLE`; işareti bir operasyon sorunu kaydıdır). Bildirim kayıttan sonra yazılır; yazılamadıysa
   (hata ya da süreç kesildi) sonraki tarama, kayıt açık ve 1 günden genç olduğu sürece ve o kayıttan beri bu bildirimden hiç
   yazılmadıysa bir kez daha yazar. Okunmuş, kapatılmış ya da "İncelendi" işaretlenmiş bildirim ve Görüldü/Çözüldü yapılmış kayıt
