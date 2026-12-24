@@ -700,7 +700,7 @@ eşitleme kuralları, depo, fatura kuralları) bir sıfırlamada asla silinmez (
 | Ürünler | Yalnız bu bağlantıdan içe aktarılıp başka bağlantıda kullanılmayanlar; ortak ya da panelde oluşturulan ürün kalır, yalnız bağı gider | Bağlantının ürünleri; başka bağlantıda da bağı olan ürün kalır (`OperationalDataMaintenanceService.cs` › `DeleteProductsAsync`) |
 | Kimlik bilgileri, akış ayarları, fatura/konum/stok ayarları, kargo eşleşmeleri, webhook aboneliği | **Korunur** | Silinir; bağlantı listeden kalkar |
 | Stok | Siparişlerin düşürdüğü stok geri eklenmez; yeniden çekilen sipariş ikinci kez düşürmez | Silinen siparişlerin stoğu geri eklenmez |
-| Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa not gösterilir (2.6); başka yazma yok |
+| Pazaryerine/E-Faturam'a yazma | Yok | Yalnız webhook: Trendyol ve Shopify aboneliği kapatılır, olmazsa ya da yarım kalmış bir webhook açma isteği varsa not gösterilir (2.6); başka yazma yok |
 | Açık sorunlar | Bağlantıya/siparişe/faturaya ait açık sorunlar "Çözüldü" yapılır; bekleyen webhook kapatma/açma kayıtları (saatlik bakımın iş listesi) kalır (`OperationalDataMaintenanceService.FullReset.cs` › `DeleteFullResetRecordsAsync`) | — |
 
 - Tam Sıfırlama sonrası: "Otomatik eşitleme açıksa kayıtlar yeniden çekilir" (`ConnectionFullResetPanel.tsx` › `fullResetFinishedFeedback`). Eski
