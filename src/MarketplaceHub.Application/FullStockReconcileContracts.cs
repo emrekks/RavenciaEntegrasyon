@@ -145,6 +145,13 @@ public static class FullStockReconcilePolicy
     public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
     public static string RoundDedupKey(Guid runId) => $"{RoundPrefix(runId)}{Guid.CreateVersion7():N}";
 
+    // The correlation id of the jobs the schedule and the watchdog queue for a run: one per run, so a job's detail finds the jobs
+    // of its own run. Jobs queued before 24 Dec 2026 carry one fixed id for every run of every connection: it names no run.
+    public const string RunCorrelationPrefix = "full-stock-run:";
+    public static string RunCorrelation(Guid runId) => $"{RunCorrelationPrefix}{runId:N}";
+    public static bool NamesARun(string correlationId) => correlationId.StartsWith(RunCorrelationPrefix, StringComparison.Ordinal);
+    public static bool NamesNoRun(string correlationId) => correlationId is "full-stock-schedule" or "full-stock-watchdog";
+
     // The run a batch's key names; null for any other key.
     public static Guid? RunOfBatchKey(string? key)
     {

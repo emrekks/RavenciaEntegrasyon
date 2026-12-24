@@ -569,6 +569,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 - Ana sekmeler: **İşler**, **Loglar**, **Sorunlar**, **API Sağlık**, **Kuyruk ve Kota**, **Pazaryeri Karşılaştırması** (yalnız Sahip ve Yönetici görür),
   **Bildirimler** (`operations/pages.tsx` › `mainTab`).
+- **Zamanlanmış Stok ve Fiyat Kontrolü'nün işleri** (turlar ve partiler) çalışmanın kendi kimliğini taşır: iş ayrıntısı yalnız o çalışmanın
+  işlerini sayar, öteki kontrollerin işlerini okumaz (`FullStockReconcileContracts.cs` › `RunCorrelation`; `JobDetailReader.cs` › `DetailAsync`).
 - **İşler kategori sekmeleri** (`job-categories.ts` › `jobCategoryTabs`): Tüm İşlemler; Sipariş/Kargo (sipariş, paket, kargo, etiket,
   webhook; fatura işleri hariç); Fiyat/Stok; Ürün/Yayın (ürün, katalog, içe aktarma, yayın; görsel arşivi de burada);
   Katalog Listeleri (kategori, marka ve özellik listeleri); Müşteri Soruları; Faturalar (fatura, E-Faturam; paket fatura kontrolü ve
