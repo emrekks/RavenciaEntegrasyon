@@ -252,7 +252,7 @@ export type ReportStockSummary = {
   pricedUnits: number; missingPriceUnits: number; profit: number | null; margin: number | null; profitOnCost: number | null; soldUnits: number
   dailySales: number | null; coverDays: number | null; deadVariants: number; deadUnits: number; deadCapital: number
 }
-export type ReportStockGroup = { key: string; label: string; known: boolean; products: number; variants: number; units: number; capital: number; value: number | null; pricedUnits: number; soldUnits: number; coverDays: number | null }
+export type ReportStockGroup = { key: string; label: string; known: boolean; products: number; variants: number; units: number; capital: number; value: number | null; pricedUnits: number; costedUnits: number; soldUnits: number; coverDays: number | null }
 export type ReportStockPlatform = { connectionId: string; platformCode: string; storeName: string; isTest: boolean; offers: number; activeOffers: number; listedUnits: number
   unlistedUnits: number; value: number | null; pricedUnits: number; averagePrice: number | null }
 export type ReportStockItem = { key: string; productId: string; variantId: string | null; title: string; options: string | null; modelCode: string | null; category: string

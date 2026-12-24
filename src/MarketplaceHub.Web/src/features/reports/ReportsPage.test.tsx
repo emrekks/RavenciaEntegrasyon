@@ -1183,6 +1183,10 @@ describe('ReportsPage', () => {
     expect(body(page)).toContain('Kategori Bazlı Stok')
     expect(body(page)).not.toContain('Fiyat Kaynağı')
     expect(body(page)).toContain('Ölü Stok')
+    // L53-4: a category with a unit without a cost has no margin, one without any cost no capital either; never a ₺0 cost.
+    const category = (label: string) => [...[...page.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Kategori Bazlı Stok'))!.querySelectorAll('tbody tr')].find(row => row.textContent?.includes(label))?.textContent
+    expect(category('Kısmen Maliyetli')).toContain('₺100,00₺500,00—')
+    expect(category('Maliyetsiz')).toContain('—₺700,00—')
     // The unpriced band stays last and muted.
     const bands = [...page.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Fiyat Bantları'))!
     const rows = [...bands.querySelectorAll('tbody tr')]
@@ -1281,14 +1285,14 @@ describe('ReportsPage', () => {
 })
 
 const stockGroup = (key: string, label: string, units: number, capital: number, value: number | null, known = true) =>
-  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, soldUnits: 3, coverDays: 60 })
+  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, costedUnits: units, soldUnits: 3, coverDays: 60 })
 const inventory: ReportInventory = {
   generatedAt: '2026-10-31T09:00:00Z', from: '2026-10-02', to: '2026-10-31', periodDays: 30, deadDays: 90,
   summary: { units: 6, availableUnits: 6, products: 1, stockedProducts: 1, variants: 3, stockedVariants: 2, emptyVariants: 1, lowStockProducts: 0, capital: 1200, capitalExVat: 1090.91,
     missingCostVariants: 1, missingCostUnits: 2, value: 5000, pricedUnits: 6, missingPriceUnits: 0, profit: 2000, margin: 0.625, profitOnCost: 1.6667, soldUnits: 3, dailySales: 0.1,
     coverDays: 60, deadVariants: 1, deadUnits: 2, deadCapital: 0 },
   platforms: [{ connectionId: 's1', platformCode: 'TRENDYOL', storeName: 'Trendyol', isTest: false, offers: 2, activeOffers: 2, listedUnits: 6, unlistedUnits: 0, value: 5000, pricedUnits: 6, averagePrice: 833.33 }],
-  categories: [stockGroup('Bluz', 'Bluz', 6, 1200, 5000)],
+  categories: [stockGroup('Bluz', 'Bluz', 6, 1200, 5000), { ...stockGroup('k', 'Kısmen Maliyetli', 2, 100, 500), costedUnits: 1 }, { ...stockGroup('y', 'Maliyetsiz', 2, 0, 700), costedUnits: 0 }],
   colors: [stockGroup('Siyah', 'Siyah', 4, 1200, 3200), stockGroup('Beyaz', 'Beyaz', 2, 0, 1800)],
   sizes: [stockGroup('M', 'M', 6, 1200, 5000)],
   priceBands: [stockGroup('band-2', '750 – 1.000 TL', 6, 1200, 5000), stockGroup('none', 'Fiyatı Yok', 1, 100, null, false)],

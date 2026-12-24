@@ -53598,6 +53598,7 @@
           "units",
           "capital",
           "pricedUnits",
+          "costedUnits",
           "soldUnits"
         ],
         "type": "object",
@@ -53635,6 +53636,10 @@
             "format": "double"
           },
           "pricedUnits": {
+            "type": "number",
+            "format": "double"
+          },
+          "costedUnits": {
             "type": "number",
             "format": "double"
           },

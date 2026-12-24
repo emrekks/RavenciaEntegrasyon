@@ -209,7 +209,7 @@ function stockGroupColumns(header: string, withProducts: boolean, costHidden: bo
     ...products,
     { key: 'variants', header: 'Varyant', numeric: true, value: row => row.variants, render: row => formatCount(row.variants) },
     { key: 'units', header: 'Adet', numeric: true, value: row => row.units, render: row => formatNumber(row.units) },
-    { key: 'capital', header: 'Sermaye', numeric: true, value: row => row.capital, render: row => formatTl(row.capital) },
+    { key: 'capital', header: 'Sermaye', numeric: true, value: stockCapital, render: row => formatTl(stockCapital(row)) },
     { key: 'value', header: 'Satış Değeri', numeric: true, value: row => row.value, render: row => formatTl(row.value) },
     { key: 'margin', header: 'Marj', numeric: true, value: stockMargin, render: row => formatPercent(stockMargin(row)) },
     { key: 'sold', header: 'Dönem Satışı', numeric: true, value: row => row.soldUnits, render: row => formatNumber(row.soldUnits) },
@@ -217,9 +217,11 @@ function stockGroupColumns(header: string, withProducts: boolean, costHidden: bo
   ] as Column<ReportStockGroup>[]).filter(column => !costHidden || (column.key !== 'capital' && column.key !== 'margin'))
 }
 
-// A bucket's margin over its value, only where every stocked unit of it is priced (the capital of unpriced units would
-// lower it).
-const stockMargin = (row: ReportStockGroup) => row.value !== null && row.value > 0 && row.pricedUnits === row.units ? (row.value - row.capital) / row.value : null
+// L53-4: a bucket none of whose units has a cost has an unknown capital, not ₺0.
+const stockCapital = (row: ReportStockGroup) => row.units > 0 && row.costedUnits === 0 ? null : row.capital
+// A bucket's margin over its value, only where every stocked unit of it is priced and costed (the capital of unpriced units would
+// lower it, a unit without a cost would raise it).
+const stockMargin = (row: ReportStockGroup) => row.value !== null && row.value > 0 && row.pricedUnits === row.units && row.costedUnits === row.units ? (row.value - row.capital) / row.value : null
 
 const stockPlatformColumns: Column<ReportStockPlatform>[] = [
   { key: 'store', header: 'Mağaza', value: row => row.storeName, render: row => <span className="reports-cell-label"><PlatformSquareMark code={row.platformCode} name={platformName(row.platformCode)} />{row.storeName}

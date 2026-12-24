@@ -5133,6 +5133,7 @@ export type ReportStockGroupView = {
   capital: number
   value?: null | number
   pricedUnits: number
+  costedUnits: number
   soldUnits: number
   coverDays?: null | number
 }
