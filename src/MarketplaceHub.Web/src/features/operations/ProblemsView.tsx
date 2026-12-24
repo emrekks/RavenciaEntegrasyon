@@ -129,6 +129,8 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     })
     if (accepted && problem.connectionId && problem.subject) actions.unlink.mutate({ connectionId: problem.connectionId, variantId: problem.subject, undo: false })
   }
+  // The button stays until the undo went through.
+  const undoUnlink = () => { if (undo) actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) }) }
   const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) })), { value: OTHER_KIND, label: 'Diğer (Sayılmaz)' }]
   const platformOptions = [{ value: '', label: 'Tüm Pazaryerleri' }, ...platformDisplayOrder.map(code => ({ value: code, label: platformDisplayName(code) }))]
   return <>
@@ -167,7 +169,8 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     {actions.error && <p className="rr-lead md-error" role="alert">{actions.error instanceof Error ? actions.error.message : 'İşlem yapılamadı.'}</p>}
     {
       canAct && undo && <p className="rr-lead md-undo"
-        role="status">Eşleştirme kaldırıldı; bu varyanta gönderim yapılmaz. <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={() => actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) })}>Geri Al</button>
+        role="status">Eşleştirme kaldırıldı; bu varyanta gönderim yapılmaz.{' '}
+        <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={undoUnlink}>Geri Al</button>
       </p>
     }
     <Body query={query} empty={!data?.items.length}>{data && <>
