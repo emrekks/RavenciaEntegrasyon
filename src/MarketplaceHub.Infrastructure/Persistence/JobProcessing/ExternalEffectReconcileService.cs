@@ -185,7 +185,8 @@ internal sealed class ExternalEffectReconcileService(
         return ExternalEffectJudgement.ReturnClaim(stored.Status, stored.RawStatus);
     }
 
-    // The order as this read brought it, stored; null when it could not be read.
+    // The order as this read brought it, stored; null when it could not be read, or when the ingestion refused the read (a line
+    // missing or without a package, an invalid quantity): nothing of it is stored, so the panel's old state judges nothing.
     private async Task<RemoteOrder?> RefreshOrderAsync(Guid tenantId, Guid connectionId, Guid orderId, string purpose, string correlationId, CancellationToken cancellationToken)
     {
         var order = await db.Orders.AsNoTracking()
@@ -197,7 +198,6 @@ internal sealed class ExternalEffectReconcileService(
         var remote = await orders.GetAsync(Context(tenantId, connectionId, correlationId, purpose), order.ExternalOrderId, order.Hint, cancellationToken);
         if (!remote.IsSuccess) { TrackResultFailure(remote.Error); return null; }
         TrackReceived();
-        await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken);
-        return remote.Value;
+        return await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken) ? remote.Value : null;
     }
 }
