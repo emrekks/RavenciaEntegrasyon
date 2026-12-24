@@ -795,8 +795,7 @@ internal sealed partial class CatalogImportService
         var categoryContext = sync.CategoryReferences is null ? null
             : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken,
                 keepPanelRequirements: isShopify || isHepsiburada || flatCatalog);
-        run.ProductUnaddedSizeCount = 0;
-        run.ProductImportedNewVariantCount = 0;
+        (run.ProductUnaddedSizeCount, run.ProductImportedNewVariantCount) = (0, 0);
         var changed = await UpsertCatalogProduct(tenantId, connectionId, snapshot, categoryContext, inventoryPolicy, cancellationToken, saveChanges: false, onlyNewVariants: newOnly && productAlreadyLinked, observeOnly: isShopify || isHepsiburada || flatCatalog, preferBarcode: isShopify, matchBySku: isN11, onlyExistingVariants: existingOnly && isShopify, updateExistingProducts: updateExistingProducts, overwriteLocalChanges: ProductImportMergePolicy.OverwriteLocalChanges(updateExistingProducts, singleLookup, existingOnly, isShopify || isHepsiburada || flatCatalog, fullScanRequested: fullScan && updateExistingProductsRequested), updatePrices: updatePrices, updateStock: updateStock, isHepsiburada: isHepsiburada, observedPlatformName: isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : null, createdAt: CatalogImportOrdering.RemoteCreatedAt(snapshot, catalogOrderStamp) ?? catalogOrderStamp.AddMilliseconds(-sync.CatalogOrderPosition++), allowNewProduct: !existingOnly, onlyAddExternalVariantIds: newOnlyAddIds, brandMappedByExternalId: ConnectionReferencePlan.SupportsBrands(connection.PlatformCode));
         if (existingProductExternalIds?.Add(snapshot.ExternalProductId) == true) attemptAddedProductIds.Add(snapshot.ExternalProductId);
         if (existingVariantExternalIds is not null)
@@ -811,7 +810,8 @@ internal sealed partial class CatalogImportService
             else if (changed) run.NewSizeCount += run.ProductImportedNewVariantCount;
             else run.AlreadyInPanelCount++;
         }
-        RecordProductRead(snapshot, !changed ? JobReadOutcomes.Unchanged : productAlreadyLinked ? JobReadOutcomes.Updated : JobReadOutcomes.New, run.ProductUnaddedSizeCount > 0 ? UnaddedSizesNote(run.ProductUnaddedSizeCount) : null);
+        RecordProductRead(snapshot, ImportedReadOutcome.Of(db, connectionId, snapshot, changed, productAlreadyLinked, updateExistingProducts && !(isShopify || isHepsiburada || flatCatalog)),
+            run.ProductUnaddedSizeCount > 0 ? UnaddedSizesNote(run.ProductUnaddedSizeCount) : null);
     }
 
     private async Task SaveImportedModel(ProductSync sync, string modelKey, List<RemoteCatalogProduct> snapshotGroups, ModelAttempt attempt, CancellationToken cancellationToken)

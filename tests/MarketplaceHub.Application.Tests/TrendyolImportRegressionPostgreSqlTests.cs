@@ -452,6 +452,43 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_NEW_SIZES_NOT_IMPORTED" && row.Status == IssueStatus.Open));
     }
 
+    // "Mevcut Ürün Bilgilerini Güncelle" writes what the marketplace holds also when the listing itself did not change since
+    // the last pull: over a panel edit (edited), and over a card a plain pull had left as it was while it noted the listing's
+    // new payload (the card's own version never moved, so nothing but the ticked option says it is behind).
+    [PostgreSqlTheory]
+    [InlineData(true, "{\"full\":true,\"updateExistingProducts\":true}")]
+    [InlineData(false, "{\"full\":true,\"updateExistingProducts\":true}")]
+    [InlineData(true, "{\"productLookup\":\"MZ051BYC\",\"updateExistingProducts\":true}")]
+    public async Task UpdateExisting_WritesAnUnchangedListingToo(bool edited, string payload)
+    {
+        var seed = await SeedAsync();
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Siyah")])), "{\"full\":true}");
+        var barcode = Barcode(ColourIndex("Siyah"), 1);
+        var latest = edited ? Spec("Siyah") : Spec("Siyah") with { StockCodePrefix = "YENI" };
+        if (edited)
+            await using (var db = fixture.CreateContext())
+            {
+                var variant = await db.ProductVariants.SingleAsync(row => row.TenantId == seed.TenantId && row.Barcode == barcode);
+                (variant.Sku, variant.SkuNormalized) = ("PANEL-M", "PANEL-M");
+                (await db.Products.SingleAsync(row => row.Id == variant.ProductId)).Version++;
+                await db.SaveChangesAsync();
+                await CatalogLocalEdits.MarkLinksDirtyAsync(db, seed.TenantId, [variant.ProductId], CatalogLocalEdits.ProductField, CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+        else
+            await RunAsync(seed, new TrendyolCatalogPort(Read([latest])), "{\"full\":true,\"updateExistingProducts\":false}");
+        async Task<string> SkuAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return (await db.ProductVariants.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.Barcode == barcode)).Sku;
+        }
+        Assert.Equal(edited ? "PANEL-M" : StockCode(ColourIndex("Siyah"), 1), await SkuAsync());
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read([latest])), payload);
+
+        Assert.Equal(edited ? StockCode(ColourIndex("Siyah"), 1) : $"YENI-{ColourIndex("Siyah") * 10 + 1:00}", await SkuAsync());
+    }
+
     [PostgreSqlFact]
     public async Task NewOnlyImport_OpensTheNewTrendyolSize_WithoutTouchingTheOwnerEditedCard()
     {
