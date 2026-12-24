@@ -768,11 +768,10 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     // unchanged; see ConnectionRetestPolicy.
     internal async Task<int> RetestTransientDraftsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var tested = PlatformProfile.ConnectionCodes;
         var drafts = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestTransientDraftsAsync", "PlatformCredential@ScheduledJobProducer.RetestTransientDraftsAsync").AsNoTracking()
             .Where(x => x.Status == "DRAFT" && x.LastTestedAt != null && x.LastErrorCode != null
-                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
-                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
-                    || x.PlatformCode == PlatformCodes.TrendyolEFaturam)
+                && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new
             {
@@ -809,11 +808,10 @@ public sealed partial class ScheduledJobProducer(AppDbContext db, TimeProvider t
     // leased like any other, so it waits out the connection's quota or refusal backoff.
     internal async Task<int> RetestFailedOperationalConnectionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var tested = PlatformProfile.ConnectionCodes;
         var failing = await db.PlatformConnections.AcrossTenants("PlatformConnection@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "PlatformCredential@ScheduledJobProducer.RetestFailedOperationalConnectionsAsync").AsNoTracking()
             .Where(x => (x.Status == "ACTIVE" || x.Status == "VERIFIED") && x.LastErrorCode != null && x.LastErrorCode != ""
-                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Shopify || x.PlatformCode == PlatformCodes.Hepsiburada
-                    || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm
-                    || x.PlatformCode == PlatformCodes.TrendyolEFaturam)
+                && tested.Contains(x.PlatformCode)
                 && db.PlatformCredentials.Any(credential => credential.ConnectionId == x.Id && credential.RevokedAt == null))
             .Select(x => new { x.TenantId, x.Id, x.PlatformCode, x.Status, x.LastErrorCode, x.LastTestedAt, x.LastSuccessAt })
             .ToListAsync(cancellationToken);

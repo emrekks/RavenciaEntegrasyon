@@ -120,7 +120,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
             .OrderBy(x => x.Status == "ACTIVE" ? 0 : 1)
             .Select(x => x.ExternalSubscriptionId).FirstOrDefaultAsync(cancellationToken);
         // An opening whose answer never came has no marketplace id to remove, yet the marketplace may hold it.
-        var unclear = connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Shopify && await db.WebhookSubscriptions.AsNoTracking()
+        var unclear = await db.WebhookSubscriptions.AsNoTracking()
             .AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.Status == "ACTIVE" && x.ExternalSubscriptionId == null, cancellationToken)
             ? $"{MarketplaceDisplayNames.Of(connection.PlatformCode)} webhook açma isteğinin sonucu belirsiz kalmıştı; {MarketplaceDisplayNames.Of(connection.PlatformCode)} tarafında panelin webhook kaydı duruyorsa silin."
             : null;
