@@ -88,7 +88,8 @@ internal static class ProductImportRetryPolicy
 
     // One job per try of a failure: a try is queued once, whatever happens to its job. The failure is named by what started it, the
     // moment the model's PRODUCT_IMPORT_FAILED issue opened for the first try and the job that failed for the next ones, so a model that
-    // recovered and fails again is tried again (a finished job is kept for 30 days), while one that goes on failing is not.
+    // recovered and fails again is tried again (a finished product import job is never removed: JobRetentionService.KeptJobTypes), while one
+    // that goes on failing is not.
     public static string JobDedupKey(Guid connectionId, string lookupKey, int attempt, string failure) =>
         $"product-import-retry:{connectionId:N}:{TextValues.Sha256Hex(lookupKey)[..24]}:{attempt}:{failure}";
 }
