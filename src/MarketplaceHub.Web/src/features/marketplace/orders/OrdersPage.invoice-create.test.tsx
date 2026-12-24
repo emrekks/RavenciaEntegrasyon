@@ -2,7 +2,7 @@ import { act } from 'react'
 import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, until } from '../../../test/render'
+import { byText, cleanup, render, until } from '../../../test/render'
 
 // L49-1: Fatura Oluştur looked the order's marketplace connection up among the E-Faturam connections, so no provider was
 // ever found and the window said "Fatura Önizlemesi Açılamadı" on every order.
@@ -18,7 +18,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const connections = () => ({ items: [store('N11'), store('SHOPIFY'), { ...store('TRENDYOL_EFATURAM'), id: 'e-invoice', ...state.eInvoice }], nextCursor: null, hasMore: false })
   const answer = async (path: string, init?: RequestInit) => {
-    if (init?.method === 'POST') { state.posts.push({ path, body: String(init.body) }); return [] }
+    if (init?.method === 'POST') { state.posts.push({ path, body: String(init.body) }); return path.endsWith('/instant-process') ? new Promise(() => undefined) : [] }
     if (path.startsWith('/orders?')) return { items: [order('n1', 'N11'), order('s1', 'SHOPIFY')], nextCursor: null, hasMore: false, totalCount: 2 }
     if (path === '/orders/n1') return order('n1', 'N11')
     if (path.startsWith('/orders/facets')) return { platforms: {}, cargos: {} }
@@ -35,11 +35,15 @@ import { OrdersPage } from './OrdersPage'
 
 afterEach(() => { cleanup(); state.posts.length = 0; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
 
-async function openInvoiceMenu(orderNumber: string) {
+async function openRow(orderNumber: string) {
   const { host } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>)
   const row = () => [...host.querySelectorAll<HTMLTableRowElement>('tbody tr')].find(candidate => candidate.textContent?.includes(orderNumber))
   await until(row, 'the order row')
-  await act(async () => { row()!.querySelector<HTMLButtonElement>('.rr-inv-trigger')!.click() })
+  return row()!
+}
+async function openInvoiceMenu(orderNumber: string) {
+  const row = await openRow(orderNumber)
+  await act(async () => { row.querySelector<HTMLButtonElement>('.rr-inv-trigger')!.click() })
   return [...document.querySelectorAll<HTMLButtonElement>('[role="menu"][aria-label$="fatura işlemleri"] [role="menuitem"]')]
 }
 async function pressCreate() {
@@ -62,5 +66,25 @@ describe('Fatura Oluştur on Siparişler', () => {
     await pressCreate()
     await until(() => document.body.textContent?.includes('Fatura Önizlemesi Açılamadı'), 'the refusal')
     expect(state.posts).toEqual([])
+  })
+
+  // V8b-2: on a Shopify order it opened the very window Fatura Yükle opens; the panel issues no Shopify invoice.
+  it('is not offered on a Shopify order, which keeps Fatura Yükle', async () => {
+    const items = (await openInvoiceMenu('NO-s1')).map(item => item.textContent)
+    expect(items).toEqual(['Fatura Bilgileri', 'Fatura Durumunu Değiştir', 'Fatura Yükle'])
+  })
+})
+
+// L49-11: the notice of a running "İşleme Al" went away after five seconds although the marketplace had not answered yet.
+describe('İşleme Al on Siparişler', () => {
+  afterEach(() => { vi.useRealTimers() })
+  it('keeps its notice while the marketplace has not answered', async () => {
+    const row = await openRow('NO-n1')
+    await act(async () => { byText<HTMLButtonElement>(row, 'button.rr-trigger', 'İşlemler').click() })
+    vi.useFakeTimers()
+    await act(async () => { byText<HTMLButtonElement>(document.body, '[role="menuitem"]', 'İşleme Al').click() })
+    expect(document.body.textContent).toContain('Pazaryeri Yanıtı Bekleniyor')
+    await act(async () => { await vi.advanceTimersByTimeAsync(12_000) })
+    expect(document.body.textContent).toContain('Pazaryeri Yanıtı Bekleniyor')
   })
 })

@@ -320,7 +320,7 @@ export function OrdersPage() {
     if (processingOrderId) return
     setMenu(null)
     setProcessingOrderId(item.id)
-    showBulkNotice(`Sipariş ${displayOrderNumber(item.orderNumber)} API yanıtı bekleniyor…`, 'info')
+    showBulkNotice(`Sipariş ${displayOrderNumber(item.orderNumber)} pazaryeri yanıtı bekleniyor…`, 'pending')
     try {
       // One key per order version: a double click or a resend after a lost answer reaches the same request record; after
       // an HTTP answer the next attempt gets a fresh key.
@@ -367,7 +367,7 @@ export function OrdersPage() {
   const rowActions = useStableHandlers<OrderRowActions>({
     select: (id, checked) => updateSelection(id, checked),
     menuChange: (id, kind) => setMenu(kind ? { orderId: id, kind } : null),
-    invoiceCreate: item => { setMenu(null); if (item.platformCode === 'SHOPIFY') setInvoiceUploadOrder(item); else setInvoiceDraftOrder(item) },
+    invoiceCreate: item => { setMenu(null); setInvoiceDraftOrder(item) },
     invoiceDetails: item => { setMenu(null); setInvoiceInfoOrder(item) },
     invoiceUpload: item => { setMenu(null); setInvoiceUploadOrder(item) },
     courierChange: item => { setMenu(null); setCourierOrder({ item, items: [item] }) },
