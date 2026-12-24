@@ -658,5 +658,9 @@ _Son doğrulama: 9 Aralık 2026._
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama
   onayına düşer, reddedilebilir.
+- Muhasebe ve Salt Okunur soruları ve hazır cevapları okur; **Yenile**, cevap kutusu ve hazır cevap düzenleme onlarda yoktur,
+  sayfayı açmaları eşitleme başlatmaz (`QuestionsPage.tsx` › `canAnswer`).
+- Hazır cevap, elle yazılmış metnin yerine ancak onaydan sonra geçer. Liste yenilenemezse okunmuş sorular ekranda kalır ve altta
+  "liste yenilenemedi" yazar.
 - Eşitleme 2 dakikada bir; uzun süre yeni soru gelmeyen bağlantıda seyrekleşir (her yarım saatte aralık ikiye katlanır, en çok 10 dakika; `ScheduleCadencePolicies.cs` › `QuestionCadencePolicy`). İş, İşlem Takibi'nde **Sorular**
   sekmesinde görünür (`job-categories.ts` › `jobCategoryOf`).
