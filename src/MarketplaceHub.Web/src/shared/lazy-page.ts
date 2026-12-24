@@ -31,6 +31,27 @@ export async function reloadIfBuildReplaced(): Promise<boolean> {
   return current !== null && ownBuildEntry !== null && current !== ownBuildEntry && reloadForNewBuild()
 }
 
+// Loads that answer for their own failure, under way now.
+let ownFailures = 0
+
+/** Runs a download whose failure the caller tells itself: listenForPreloadErrors leaves it alone until it has ended. */
+export function loadWithoutReload<T>(load: () => Promise<T>): Promise<T> {
+  ownFailures++
+  return load().finally(() => { ownFailures-- })
+}
+
+/**
+ * The code of a screen or a window could not be downloaded: load the new build when a deploy replaced this one. Vite announces every
+ * failed import() with this event before the import rejects, so a catch at the import alone does not keep the page. The failure itself
+ * goes on to whoever asked (never event.preventDefault(): the import would then answer with no module), so a short network drop is
+ * tried again (lazyPage). Returns the stop.
+ */
+export function listenForPreloadErrors() {
+  const failed = () => { if (!ownFailures) void reloadIfBuildReplaced() }
+  window.addEventListener('vite:preloadError', failed)
+  return () => window.removeEventListener('vite:preloadError', failed)
+}
+
 // A dropped connection for a moment: the download is tried again after half a second and after 1.5 seconds more.
 const loadRetryDelaysMs: readonly number[] = [500, 1500]
 

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const calls = vi.hoisted(() => ({
-  reload: vi.fn(() => Promise.resolve(false)),
+  serverBuild: vi.fn(() => Promise.resolve(null)),
   links: vi.fn((_navigate: (path: string) => void) => () => undefined),
   push: vi.fn((_navigate: (path: string) => void) => () => undefined),
   withPush: vi.fn((start: (push: unknown) => () => void) => start({ installPushNavigation: calls.push }))
 }))
 vi.mock('./app/App', () => ({ App: () => null }))
-vi.mock('./shared/lazy-page', async original => ({ ...await original<typeof import('./shared/lazy-page')>(), reloadIfBuildReplaced: calls.reload }))
+vi.mock('./shared/new-build', async original => ({ ...await original<typeof import('./shared/new-build')>(), readServerEntry: calls.serverBuild }))
 vi.mock('./shared/native-windows', async original => ({ ...await original<typeof import('./shared/native-windows')>(), installNativeLinkHandling: calls.links }))
 vi.mock('./shared/native-push-device', async original => ({ ...await original<typeof import('./shared/native-push-device')>(), withPush: calls.withPush }))
 
@@ -25,7 +25,8 @@ describe('what main.tsx installs', () => {
 
     const failed = new Event('vite:preloadError', { cancelable: true })
     window.dispatchEvent(failed)
-    expect(calls.reload).toHaveBeenCalledTimes(1)
+    // The page asks which build the server runs before it reloads (lazy-page.ts).
+    expect(calls.serverBuild).toHaveBeenCalledTimes(1)
     // Prevented, Vite would answer the import with no module at all and the retry would never run.
     expect(failed.defaultPrevented).toBe(false)
   })
