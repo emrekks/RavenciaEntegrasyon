@@ -49,6 +49,24 @@ public sealed class PazaramaAnswersPostgreSqlTests(PostgreSqlTenantIsolationFixt
         }
     }
 
+    // 25-8: the first item went through and the second did not: the answer says so by its code, so the order is read back.
+    [PostgreSqlTheory]
+    [InlineData(500, true)]
+    [InlineData(429, false)]
+    public async Task APickingThatStopsPartWay_NamesItselfPartlyApplied(int secondStatus, bool partly)
+    {
+        const string first = "d6da388c-f465-4f9c-8800-afc9271b801b", second = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+        var writes = 0;
+        await using var db = fixture.CreateContext();
+        var (client, context) = await ClientAsync(db, new Handler(path => !path.Contains("updateOrderStatus", StringComparison.Ordinal) || ++writes == 1 ? (200, """{"success":true,"data":true}""") : (secondStatus, "{}")));
+
+        var result = await client.ExecutePackageActionAsync(context, new PackageActionCommand("order:7001", "PICKING", $$"""{"lines":[{"lineId":"{{first}}"},{"lineId":"{{second}}"}]}"""), CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.StartsWith("1 kalem işlendi, sonrası tamamlanamadı: ", result.Error!.SafeMessage, StringComparison.Ordinal);
+        Assert.Equal(partly, ActionJobService.PartlyAccepted(result.Error.Code));
+    }
+
     private static async Task<(PazaramaHttpClient Client, AdapterContext Context)> ClientAsync(AppDbContext db, Handler handler)
     {
         var now = DateTimeOffset.UtcNow;
