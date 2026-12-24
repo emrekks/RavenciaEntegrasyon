@@ -3,8 +3,8 @@
 // (each line's ordered quantity less what was cancelled of it); hovering lists the products per store.
 // "İşleme Alınan" is the same set as the "İşleme Alınanlar" tab (taken into processing, not yet handed to the carrier)
 // and reads and hovers the same way as Yeni Sipariş.
-// "Geciken" turns red and pulses softly while there is any. "Mikro İhracat Sipariş" counts today's micro-export
-// orders not yet handed to the carrier (placed on the Istanbul day, whatever the list's filters are: the orders the row's flag icon marks); hovering
+// "Geciken" turns red and pulses softly while there is any. "Mikro İhracat Sipariş" counts the micro-export
+// orders not yet handed to the carrier (of any day, whatever the list's filters are: the orders the row's flag icon marks); hovering
 // lists their countries. "İptal" shows today (the
 // Istanbul day): "N Paket" for every order cancelled today, whole or in part, as the Genel Bakış card counts them, and while
 // orders were cancelled in part a chip "N Kısmi İptal | M Adet" (the units cancelled of them) that pulses like Geciken.
