@@ -89,12 +89,12 @@ export function InvoiceInfoModal({ item, onClose }: { item: Order; onClose: () =
     </>}
   </RrModal>
 }
-export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { item: Order; providers: Connection[]; onClose: () => void; onFeedback: IntegrationFeedbackHandler }) {
+export function InvoiceDraftModal({ item, connections, onClose, onFeedback }: { item: Order; connections: Connection[]; onClose: () => void; onFeedback: IntegrationFeedbackHandler }) {
   const client = useQueryClient()
   const detail = useQuery({ queryKey: orderDetailQueryKey(item.id), queryFn: ({ signal }) => hubApi<ApiAnswer<'getOrdersById'>>(`/orders/${item.id}`, { signal }) })
   const order = detail.data
-  const marketplace = providers.find(connection => connection.id === order?.connectionId)
-  const provider = invoiceProviderForEnvironment(providers, marketplace?.environment)
+  // The order's own marketplace connection gives the environment the E-Faturam connection must share (as on Faturalar).
+  const provider = invoiceProviderForEnvironment(connections, connections.find(connection => connection.id === item.connectionId)?.environment)
   const packageId = order ? orderDisplayShipment(order)?.id : undefined
   // The window's states before the preview: reading the order, a failed read, and an order the preview cannot open yet.
   const closeFoot = <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>
@@ -115,7 +115,7 @@ export function InvoiceDraftModal({ item, providers, onClose, onFeedback }: { it
   }>
     <p className="rr-callout rr-warn"
       role="status">
-      {!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : `Sipariş ortamında (${marketplace?.environment ?? 'bilinmiyor'}) etkin ve credential’ı olan E-Faturam bağlantısı bulunamadı.`}
+      {!packageId ? 'Fatura için pazaryeri paket bilgisi henüz yok. Paket eşitlemesinden sonra yeniden deneyin.' : 'Bu sipariş için etkin bir E-Faturam bağlantısı bulunamadı. Entegrasyonlar sayfasından kontrol edin.'}
     </p>
   </RrModal>
   const target: InvoicePreviewTarget = { orderId: order.id, packageId, providerConnectionId: provider.id }
