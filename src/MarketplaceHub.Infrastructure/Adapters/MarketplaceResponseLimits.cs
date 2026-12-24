@@ -50,7 +50,9 @@ internal static class MarketplaceResponseLimits
         var charset = content.Headers.ContentType?.CharSet?.Trim('"', ' ');
         if (string.IsNullOrWhiteSpace(charset)) return Encoding.UTF8;
         try { return Encoding.GetEncoding(charset); }
-        catch (ArgumentException) { return Encoding.UTF8; }
+        // An older page set .NET does not know by itself (windows-1254, iso-8859-9: a Turkish gateway's page) is read with it;
+        // a name nobody knows is read as UTF-8.
+        catch (ArgumentException) { return CodePagesEncodingProvider.Instance.GetEncoding(charset) ?? Encoding.UTF8; }
     }
 
     private static HttpRequestException TooLarge(long maxBytes) =>

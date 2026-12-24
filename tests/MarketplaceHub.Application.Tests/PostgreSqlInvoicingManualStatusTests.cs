@@ -171,6 +171,47 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
         }
     }
 
+    // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one, and neither the
+    // refused nor the cancelled filter lists the order. The last invoice refused still lists it.
+    [PostgreSqlTheory]
+    [InlineData(InvoiceStatus.Rejected, "REPLACED", "FATURA_REDDEDILDI")]
+    [InlineData(InvoiceStatus.Rejected, "SALE", "FATURA_REDDEDILDI")]
+    [InlineData(InvoiceStatus.CancelledLocal, "REPLACED", "FATURA_IPTAL")]
+    public async Task AnEndedInvoiceWithANewerOneNoLongerListsItsOrder(InvoiceStatus ended, string purpose, string filter)
+    {
+        var seed = NewSeed("u6-replaced", "TRENDYOL", null);
+        var old = NewInvoice(seed, ended);
+        old.SequencePurpose = purpose;
+        old.InvoiceNumber = null;
+        // Two sale invoices side by side: an old one of the whole order, from before one order was held to one sale invoice.
+        if (purpose == "SALE") (old.PackageId, old.OrderFiscalGuarded) = (null, false);
+        old.CreatedAt = DateTimeOffset.UtcNow.AddHours(-2);
+        await SeedAsync(seed, db => db.Invoices.Add(old));
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Single((await NewSalesService(db).OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items);
+
+            var issued = NewInvoice(seed, InvoiceStatus.Completed);
+            issued.CreatedAt = old.CreatedAt.AddHours(1);
+            await using (var db = fixture.CreateContext())
+            {
+                db.Invoices.Add(issued);
+                await db.SaveChangesAsync();
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var sales = NewSalesService(db);
+                Assert.Equal("FATURA_KONTROLDE", Assert.Single((await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(), CancellationToken.None)).Items).InvoiceStatus);
+                Assert.Empty((await sales.OrdersAsync(seed.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items);
+            }
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private async Task AssertSameLabelAsync(string platformCode, string? manualStatus, string expected)
     {
         var seed = NewSeed("s2-label", platformCode, manualStatus);

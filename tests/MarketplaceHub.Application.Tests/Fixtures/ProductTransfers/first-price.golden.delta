@@ -1,7 +1,7 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: draft-and-required.golden.json
 =4  Runs[0].Value
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -17,7 +17,7 @@
 -    {
 -      "Step": 3,
 -      "Value": null,
--      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-A-M stok kodlu varyantın ürünü taslak değil; Desi zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+-      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
 -      "State": "fd74de823c066b70"
@@ -26,31 +26,29 @@
 -      "Step": 4,
 =3  Runs[0].Value.CostsCleared
 ~        "CostsCleared": 0,
-=1  Runs[0].Value.DesiCleared
-~        "DesiCleared": 0,
-=1  Runs[0].Value.PricesUpdated
+=2  Runs[0].Value.PricesUpdated
 ~        "PricesUpdated": 1,
 =4  Runs[0].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
 ~        "PanelPricesUpdated": 1,
 =9  Runs[0].State
-~      "State": "50d30bfd09b137e7"
+~      "State": "1bcab11ea231f918"
 =2  Runs[1].Step
 ~      "Step": 2,
 +      "Value": null,
 +      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %40. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "50d30bfd09b137e7"
++      "State": "1bcab11ea231f918"
 +    },
 +    {
 +      "Step": 3,
-=11  Runs[2].Value.ModelCodesUpdated
+=10  Runs[2].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 0,
 =1  Runs[2].Value.PanelPricesUpdated
 ~        "PanelPricesUpdated": 1,
 =9  Runs[2].State
-~      "State": "5e596e8153e8749f"
+~      "State": "c2133366cb153447"
 +    },
 +    {
 +      "Step": 4,
@@ -58,11 +56,11 @@
 +      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %94. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "5e596e8153e8749f"
++      "State": "c2133366cb153447"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 2; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 2; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 1; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 1; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =99  Tables[ChannelOffer].Rows[1].ListPrice
 ~          "ListPrice": 9500.0000,
 ~          "PriceVersion": 3,
@@ -92,7 +90,7 @@
 +          "SalePrice": 500.0000,
 +          "TenantId": "tenant"
 +        },
-@ 332-343 "id1"→"id2"  Tables[ChannelPriceHistory].Rows[1]
+@ 330-341 "id1"→"id2"  Tables[ChannelPriceHistory].Rows[1]
 =5
 ~          "ListPrice": 9000.0000,
 ~          "OfferId": "offer:D-1@N11",
@@ -111,7 +109,7 @@
 +          "SalePrice": 7000.0000,
 +          "TenantId": "tenant"
 +        },
-@ 356-367 "id3"→"id4"  Tables[ChannelPriceHistory].Rows[3]
+@ 354-365 "id3"→"id4"  Tables[ChannelPriceHistory].Rows[3]
 =6
 ~          "OfferId": "offer:D-1@TRENDYOL",
 =4
@@ -166,7 +164,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 454-497 "p2:v2"→"p3:v3"  Tables[IntegrationJob].Rows[1]
+@ 452-495 "p2:v2"→"p3:v3"  Tables[IntegrationJob].Rows[1]
 =10
 ~          "Id": "id6",
 =12
@@ -188,18 +186,7 @@
 ~          "NewListPrice": 9000.0000,
 ~          "NewSalePrice": 5000.0000,
 =7  Tables[ProductChangeEntry].Rows[0].PreviousValue
-~          "PreviousValue": null,
-=9  Tables[ProductChangeEntry].Rows[1].Field
-~          "Field": null,
-~          "Id": "id8",
-~          "Kind": "DEFAULT_PRICE",
-~          "NewListPrice": 9500.0000,
-~          "NewSalePrice": 7000.0000,
-=4  Tables[ProductChangeEntry].Rows[1].PreviousListPrice
-~          "PreviousListPrice": 9000.0000,
-~          "PreviousSalePrice": 5000.0000,
-=1  Tables[ProductChangeEntry].Rows[1].PreviousValue
--          "PreviousValue": "1,5",
+-          "PreviousValue": "90,00 ₺",
 -          "ProductId": "card:D",
 -          "Source": "FILE_IMPORT",
 -          "TenantId": "tenant",
@@ -210,7 +197,7 @@
 -          "ConnectionId": null,
 -          "CorrelationId": "golden-correlation",
 -          "Field": "MODEL_CODE",
--          "Id": "id3",
+-          "Id": "id2",
 -          "Kind": "FIELD",
 -          "NewListPrice": null,
 -          "NewSalePrice": null,
@@ -221,30 +208,18 @@
 -          "PreviousListPrice": null,
 -          "PreviousSalePrice": null,
 -          "PreviousStatus": null,
-=5  Tables[ProductChangeEntry].Rows[1]
--        },
--        {
--          "ActorUserId": "user",
--          "ConnectionId": null,
--          "CorrelationId": "golden-correlation",
--          "Field": "MODEL_CODE",
--          "Id": "id4",
--          "Kind": "FIELD",
--          "NewListPrice": null,
--          "NewSalePrice": null,
--          "NewStatus": null,
--          "NewValue": null,
--          "Note": null,
--          "OccurredAt": "T+00:00:00",
--          "PreviousListPrice": null,
--          "PreviousSalePrice": null,
--          "PreviousStatus": null,
--          "PreviousValue": "DR1",
--          "ProductId": "card:D",
--          "Source": "FILE_IMPORT",
--          "TenantId": "tenant",
--          "VariantId": "variant:D-1"
-=78  Tables[ProductModel].Rows[3].Id
+=10  Tables[ProductChangeEntry].Rows[1].Field
+~          "Field": null,
+~          "Id": "id8",
+~          "Kind": "DEFAULT_PRICE",
+~          "NewListPrice": 9500.0000,
+~          "NewSalePrice": 7000.0000,
+=4  Tables[ProductChangeEntry].Rows[1].PreviousListPrice
+~          "PreviousListPrice": 9000.0000,
+~          "PreviousSalePrice": 5000.0000,
+=1  Tables[ProductChangeEntry].Rows[1].PreviousValue
+~          "PreviousValue": null,
+=82  Tables[ProductModel].Rows[3].Id
 ~          "Id": "model:DR1:Ravencia",
 ~          "ModelCode": "DR1",
 ~          "ModelCodeKey": "DR1",

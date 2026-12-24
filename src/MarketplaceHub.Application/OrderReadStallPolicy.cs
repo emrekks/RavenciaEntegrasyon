@@ -27,8 +27,9 @@ public static class OrderReadStallPolicy
     // when that is later: the connection's activation (its newest activation import job, created when Aktifleştir switched it
     // on) or the order flow's switch (ConnectionSyncPolicy.EnabledAt). A connection off for a week is not stalled the minute it
     // is back on (review B1, 7 Dec 2026: PlatformConnection.DisabledAt is when it was switched OFF, kept after re-enabling,
-    // and was wrongly used here). A connection whose hot read never completed is not judged (its first import shows its own
-    // progress), and the caller skips one whose activation import is still running.
+    // and was wrongly used here). A connection whose hot read never completed is not judged here (null); the
+    // caller skips one whose activation import is still running and gives the end of that import as the last read after it
+    // (OrderReadStalls), so a new store whose orders never start to arrive is noticed.
     public static bool IsStalled(DateTimeOffset? lastSuccessAt, DateTimeOffset? activeSince, DateTimeOffset now, TimeSpan threshold) =>
         lastSuccessAt is { } success && now - Since(success, activeSince) > threshold;
 

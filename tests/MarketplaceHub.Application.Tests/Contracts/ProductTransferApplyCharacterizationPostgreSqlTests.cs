@@ -394,14 +394,14 @@ public sealed partial class ProductTransferApplyCharacterizationPostgreSqlTests(
                     Apply(c => Command([], [Card(c, "E", "Tek Varyant Gömlek Yeni"), Card(c, "B", description: "Mavi renge yeni açıklama")])),
                     Apply(c => Command([], [Card(c, "D", brand: "  RAVENCİA ")]))
                 ];
-            // A draft may lose its desi, model code and cost; a card on sale or closed may not.
+            // A draft may lose its model code and cost, a card on sale or closed only its cost; no card loses its desi.
             case "draft-and-required":
                 return
                 [
                     Apply(c => Command([Change(c, "E-1", setDesi: true, desi: null)])),
                     Apply(c => Command([Change(c, "E-1", setCode: true, code: null)])),
                     Apply(c => Command([Change(c, "D-1", setDesi: true, desi: null, setCode: true, code: null, setCost: true, cost: null), Change(c, "A-M", setDesi: true, desi: null)])),
-                    Apply(c => Command([Change(c, "D-1", setDesi: true, desi: null, setCode: true, code: null, setCost: true, cost: null)])),
+                    Apply(c => Command([Change(c, "D-1", setCode: true, code: null, setCost: true, cost: null)])),
                     Apply(c => Command([Change(c, "D-1", setCode: true, code: "DR2")]))
                 ];
             // The model rules: a brand a model cannot take, a code another product holds, a code on only some rows of a card, a
@@ -467,7 +467,7 @@ public sealed partial class ProductTransferApplyCharacterizationPostgreSqlTests(
                         Change(c, "C-L", setCode: true, code: "TL201", setCost: true, cost: null),
                         Change(c, "C-M", setCode: true, code: "TL201"),
                         Change(c, "E-1", panel: Panel(340m, 480m), stock: Stock(c, "E-1", 2m)),
-                        Change(c, "D-1", setDesi: true, desi: null, setCode: true, code: null)
+                        Change(c, "D-1", setCode: true, code: null)
                     ],
                     [
                         Card(c, "A", "Kadın Siyah Etek Plus", 18m, "Yeni Marka X", "<p>Karma açıklama</p><script>x</script>"),

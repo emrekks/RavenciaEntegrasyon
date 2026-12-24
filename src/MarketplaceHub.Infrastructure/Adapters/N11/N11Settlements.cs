@@ -53,7 +53,7 @@ public static class N11SettlementMapper
                 Day(N11HttpClient.Child(element, "settlementDate")), Day(N11HttpClient.Child(element, "remittanceDate")), N11HttpClient.Child(element, "status"),
                 DayTotal(element, "paymentAmount"), DayTotal(element, "deductionAmount"), DayTotal(element, "settlementAmount")))
             .ToList();
-        return new(items, page, PageCount(response.Descendants().FirstOrDefault(x => x.Name.LocalName == "settlementListData")));
+        return new(items, page, PageCount(response.Descendants().FirstOrDefault(x => x.Name.LocalName == "settlementListData"), page, items.Count));
     }
 
     // A line without an order item id, a settlement amount (what n11 pays for it, the payout's figure) or a payment
@@ -100,7 +100,7 @@ public static class N11SettlementMapper
                 Date(N11HttpClient.Child(element, "completedDate")), Day(N11HttpClient.Child(element, "settlementDate")), Day(N11HttpClient.Child(element, "remittanceDate")),
                 Day(N11HttpClient.Child(element, "paymentDate")), RawJson(element)));
         }
-        return new(items, page, PageCount(list), N11HttpClient.Child(summary, "status"), skipped);
+        return new(items, page, PageCount(list, page, items.Count + skipped.Count), N11HttpClient.Child(summary, "status"), skipped);
     }
 
     // The line's own fields as JSON, without the buyer's.
@@ -108,10 +108,13 @@ public static class N11SettlementMapper
         JsonSerializer.Serialize(element.Elements().Where(x => !Personal.Contains(x.Name.LocalName) && !x.HasElements)
             .GroupBy(x => x.Name.LocalName).ToDictionary(group => group.Key, group => group.First().Value.Trim()));
 
-    private static int PageCount(XElement? container)
+    // Without n11's own page count a full page has a page after it and a short one is the last (B-2: no page count is not
+    // "last page"); the handler's MaximumPages ends a walk that never does.
+    private static int PageCount(XElement? container, int page, int rows)
     {
         var metadata = container?.Elements().FirstOrDefault(x => x.Name.LocalName is "metadata" or "pagingData");
-        return int.TryParse(N11HttpClient.Child(metadata, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
+        return int.TryParse(N11HttpClient.Child(metadata, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count
+            : page + (rows >= N11HttpClient.SettlementPageSize ? 2 : 1);
     }
 
     // A day total n11 leaves out is 0. A value that is there but cannot be read (O5: "1234,50", which the invariant

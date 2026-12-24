@@ -113,6 +113,35 @@ public sealed class ActionJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await run.MatchesAsync($"ActionJobs/{platform.ToLowerInvariant()}-shipment_action-{scenario}.golden.json");
     }
 
+    // n11 judges each line of the picking on its own: some taken, some refused. The job still ends refused, but the order is
+    // read back at once, so the panel shows what n11 holds.
+    [PostgreSqlFact]
+    public async Task APickingN11TookOnlyInPartReadsTheOrderBackBeforeItIsReportedRefused()
+    {
+        var run = await SeedAsync("N11", writesOn: true, claim: false);
+        var jobId = run.NewId();
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var packageId = await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.Id).SingleAsync();
+            var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, packageId, "PICKING", "{\"lines\":[{\"lineId\":1,\"quantity\":2}]}"));
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ShipmentAction, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-shipment:{jobId:N}", EffectIdempotencyKey = $"shipment-action:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
+            db.PlatformCapabilities.Add(new PlatformCapability { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, Code = MarketplaceCapabilities.ShipmentWrite, SupportLevel = CapabilitySupportLevel.Unknown, ApiVersion = "V1", Environment = "PRODUCTION", StoreScope = "store-golden", Version = 0 });
+            await db.SaveChangesAsync();
+        }
+        string payloadJson;
+        await using (var db = fixture.CreateContext())
+            payloadJson = await db.IntegrationJobs.Where(x => x.Id == jobId).Select(x => x.PayloadJson).SingleAsync();
+        var port = new GoldenMarketplace();
+        port.Answers["orders.PackageAction"] = _ => AdapterResult<PackageActionResult>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "N11_PACKAGE_ACTION_PARTLY_REJECTED", 422));
+        port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(Order("Picking"));
+
+        var result = await run.RunAsync("send", MarketplaceJobTypes.ShipmentAction, port, payloadJson, jobId);
+
+        Assert.Equal((false, "N11_PACKAGE_ACTION_PARTLY_REJECTED"), (result.Succeeded, result.ErrorCode));
+        await using var check = fixture.CreateContext();
+        Assert.Equal(ShipmentPackageStatus.Processing, (await check.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).Status);
+    }
+
     // ---- RETURN_ACTION -------------------------------------------------------------------------------------------------
 
     public static TheoryData<string> ReturnScenarios => new()

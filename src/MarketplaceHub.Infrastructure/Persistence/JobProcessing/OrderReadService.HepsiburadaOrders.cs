@@ -118,14 +118,15 @@ internal sealed partial class OrderReadService
             foreach (var _ in page.Value!.Items) TrackReceived();
             // A paid-order line the list could not map stops neither the page nor the job: its order was read by number
             // instead, or is named here and read again later (HepsiburadaHttpClient.PollAsync).
-            foreach (var issue in page.Value.Issues ?? [])
+            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd)).ToList();
+            foreach (var issue in pageIssues)
                 await RecordIssue(tenantId, $"order-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
-            NoteRefusedOrders(page.Value.Issues);
+            NoteRefusedOrders(pageIssues);
             var importableOrders = page.Value.Items
                 .Where(order => HepsiburadaOrderHistoryPolicy.ShouldImportPaidOrder(order, state.AnchorEnd))
                 .ToArray();
             await UpsertOrders(tenantId, connectionId, importableOrders, cancellationToken);
-            await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Value.Issues, cancellationToken);
+            await QuarantineRefusedOrdersAsync(tenantId, connectionId, pageIssues, cancellationToken);
 
             // ISLEYICI-9 round 10: a list that names the offset just read as the next one, or never ends, stops here with its
             // own code. The position saved after the previous page stays, the watermark does not move, and the next run

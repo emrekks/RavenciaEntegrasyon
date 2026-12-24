@@ -729,6 +729,8 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         return JobExecutionResult.Success();
     }
 
+    internal const string ShopifyHiddenCode = "SHOPIFY_PRODUCT_HIDDEN";
+
     // Shopify answers each SKU at once. Every SKU missing from the store resets the card to unpublished; every SKU on
     // an active product makes it live. A draft product or a SKU not shown yet waits for the next check; anything else
     // (a read that fails, an archived product, an unknown status) leaves the state for a person to look at instead of guessing. A model family shares one Shopify product, so no product
@@ -755,10 +757,6 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
                 jobs.TrackResultFailure(result.Error);
                 var adapterResult = JobExecutionResult.FromAdapterError(result.Error!);
                 if (adapterResult.Kind == JobCompletionKind.Retry) return adapterResult;
-                // The product is in Shopify but Shopify refused its Online Store publication: a known outcome with
-                // Shopify's own reason, not something to guess about.
-                if (ShopifyFamilySend.IsPublishOnlyFailure(result.Error!.Code))
-                    return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "BLOCKED", result.Error.Code, JobExecutionResult.Blocked(result.Error.Code, result.Error.SafeMessage, result.Error.RemoteRequestId), cancellationToken);
                 return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", result.Error!.Code, JobExecutionResult.ManualReview(result.Error.Code, result.Error.SafeMessage, result.Error.RemoteRequestId), cancellationToken);
             }
             remote.Add(result.Value!);
@@ -801,6 +799,10 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         profile.BumpVersion();
         await jobs.RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings, null, cancellationToken, payload.PayloadHash, states);
         await CreatedOfferPrices.SaveAndRecordAsync(db, tenantId, connectionId, payload.ProductId, payload.PayloadHash, [.. candidates.Select(x => new CreatedOfferPrices.Approved(x.VariantId))], cancellationToken);
-        return JobExecutionResult.Success();
+        // Right after a send Shopify may still answer from before its publication: nothing is said then.
+        return remote.Any(status => status.Hidden)
+            && !await ShopifyPublicationHistory.SentLatelyAsync(db, tenantId, connectionId, [.. candidates.Select(x => x.ExternalSku!)], timeProvider.GetUtcNow(), cancellationToken)
+            ? JobExecutionResult.SuccessWithNote(ShopifyHiddenCode, "Ürün Shopify'da etkin ama Online Store'da gizli; panel görünürlüğüne dokunmadı. Göstermek için Shopify yönetim panelinde ürünü Online Store kanalında yayınlayın.")
+            : JobExecutionResult.Success();
     }
 }

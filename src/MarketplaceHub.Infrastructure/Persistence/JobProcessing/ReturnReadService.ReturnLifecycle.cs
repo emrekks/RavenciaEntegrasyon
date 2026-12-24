@@ -138,7 +138,7 @@ internal sealed partial class ReturnReadService
             }
         }
         // What Hepsiburada listed per status in this pass, kept for diagnosis; the follow-up itself keeps no cursor.
-        SyncCursorWrites.SetCursor(cursor, JsonSerializer.Serialize(new { at = now, open = open.Select(claim => claim.ExternalClaimId), seen, unresolved = pending.Keys }));
+        SyncCursorWrites.SetCursor(cursor, HepsiburadaFollowUpNote.Text(now, open.Select(claim => claim.ExternalClaimId).ToArray(), seen, pending.Keys));
         SyncCursorWrites.MarkSuccess(cursor, timeProvider.GetUtcNow());
         cursor.LastError = null;
         cursor.LastErrorAt = null;
