@@ -15,6 +15,7 @@ import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
 import './product-transfer.css'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { PanelPriceFillPanel } from './PanelPriceFillPanel'
+import { StockSkips, StockUncompared } from './ProductTransferStockSkips'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { READONLY_EXPORT_NOTE, useIsReadOnlyRole, useLacksElevatedRole } from '../../elevated-role'
 
@@ -258,6 +259,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       <span className="pci-done-mark"><RrIcon name="check" size={20} /></span>
       <strong>{appliedTotal(done) === 0 ? 'Değerler zaten güncel' : 'Değişiklikler kaydedildi'}</strong>
       <p>{appliedTotal(done) === 0 ? 'Dosyadaki değerler panelde zaten aynıydı; hiçbir şey değişmedi.' : appliedText(done)}</p>
+      <StockSkips skips={result?.stockSkips} />
     </div> : result ? <>{guard}<PreviewView preview={result} picker={picker} problemCount={problemCount} pending={preview.isPending} error={apply.error ?? preview.error} /></> : <>
       <PanelPriceFillPanel />
       <ol className="pci-steps">
@@ -383,7 +385,7 @@ function FieldPicker({
     })}</div>
     {fields.length === 0 && <p className="pci-error" role="alert">En az bir alan seçin.</p>}
     {locked && <p className="pci-note" role="note">{ELEVATED_FIELD_NOTE}</p>}
-    {fields.includes('STOCK') && <p className="pci-note" role="note"><b>Stok</b>, ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir.</p>}
+    {fields.includes('STOCK') && <p className="pci-note" role="note"><b>Stok</b>, ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir. Dosyayı indirdikten sonra stoğu değişen satırlar atlanır.</p>}
     {
       fields.includes('PRICES') && <p className="pci-note"
         role="note">
@@ -492,6 +494,8 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
     <p className="pci-file"><RrIcon name="doc" /><span><b>{preview.fileName}</b>, {count(preview.totalRows)} satır okundu{pending ? ', yeniden önizleniyor…' : ''}</span></p>
     <div className="pci-stats" role="list" aria-label="Önizleme özeti">{stats.map(([label, value, tone]) => <div key={label} role="listitem" className={`pci-stat is-${tone}`}><small>{label}</small><strong>{count(value)}</strong></div>)}</div>
     {picker}
+    <StockSkips skips={preview.stockSkips} />
+    <StockUncompared rows={preview.stockUncompared} />
     {clearParts.length > 0 && <p className="pci-note" role="note">{clearParts.join(', ')} silinecek.</p>}
     {problemCount > 0 && <p className="pci-note" role="note">Eşleşmeyen, belirsiz ve hatalı satırlar kaydedilmez. Düzeltmek için dosyayı değiştirip yeniden yükleyin; diğer satırları şimdi kaydedebilirsiniz.</p>}
     {error ? <p className="pci-error" role="alert">{error instanceof Error ? error.message : 'Değişiklikler kaydedilemedi.'}</p> : null}

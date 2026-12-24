@@ -769,7 +769,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Dışa aktarma** (**Excel'e Aktar**): kapsam **Tüm Varyantlar**, **Maliyeti Eksik Olanlar**, **Desisi Eksik Olanlar**.
 1 satır = 1 varyant; arşivlenmemiş ürün ve varyantlar. Kolonlar: Ürün Adı, Varyant, Stok Kodu, Barkod, Model Kodu, Marka,
 Kategori, Durum, Panel Satış Fiyatı, Panel Liste Fiyatı, KDV Oranı, Stok (ana depo), Maliyet (₺), Desi, **Açıklama**; her
-mağaza için "<Mağaza> Satış Fiyatı" ve "<Mağaza> Liste Fiyatı" (`ProductTransferService.cs` › `ExportAsync`). Açıklama sütunu modelin
+mağaza için "<Mağaza> Satış Fiyatı" ve "<Mağaza> Liste Fiyatı"; en sonda **İndirilen Stok**, dosya indirilirkenki stok (`ProductTransferService.cs` › `ExportAsync`). Açıklama sütunu modelin
 açıklamasını her satıra yazar; Excel hücresinin sınırını (32.767 karakter) aşan açıklama boş bırakılır ve notlarda modeliyle
 adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceğini anlatan notlardır.
 
@@ -822,6 +822,11 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 - **Panel Fiyatı** değişen bedenin panel fiyatını izleyen teklifleri (Özel Fiyat kapalı; seçimi kaydedilmemişse bedenin
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
+- **Stok, indirilen stokla karşılaştırılır** (sahip kararı, 24 Ara 2026: "Değişen Satırlar Atlansın";
+  `ProductTransferDownloadedStock.cs` › `Skip`). Stok hücresi İndirilen Stok ile aynıysa stok yazılmaz, satırın öteki alanları yazılır. Hücre
+  değiştirilmiş ve panelin stoğu indirmeden sonra değişmişse satırın tamamı atlanır; önizleme ve sonuç atlanan satırları indirilen, dosyadaki ve
+  şimdiki stokla listeler. İndirilen Stok sütunu olmayan (eski) dosyada ya da bu hücresi boş satırda stok karşılaştırılamaz: dosyadaki sayı
+  yazılır ve önizleme "N satırın stoğu karşılaştırılamadı" diye uyarır.
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
   stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
   Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;

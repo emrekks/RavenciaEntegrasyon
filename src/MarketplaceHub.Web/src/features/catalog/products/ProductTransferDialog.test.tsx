@@ -88,6 +88,7 @@ vi.mock('../../../shared/api', async importOriginal => {
           message: null
         }
       ],
+      stockSkips: [{ rowNumber: 7, sku: 'ABC-07', productTitle: 'Etek', variantLabel: 'Beden: S', downloadedStock: 10, fileStock: 12, currentStock: 7 }], stockUncompared: 1,
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, stock: { expectedOnHand: 3, onHand: 8 }, prices: [{ offerId: 'o1', version: 5, salePrice: 450, listPrice: 500 }] }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'PRICES') return {
@@ -365,12 +366,18 @@ describe('ProductTransferDialog', () => {
     expect(row.textContent).toContain('Trendyol')
     expect(row.textContent).toMatch(/₺450,00/)
     expect(document.body.querySelector('.pci-tbl thead')!.textContent).not.toContain('Maliyet')
+    // L43-5: the rows whose stock moved after the download are listed, and those that could not be compared are said.
+    const skipped = 'Satır 7, Etek, Beden: S, ABC-07: indirirken 10, dosyada 12, şimdi 7'
+    expect(document.body.textContent).toContain('1 satır atlandı:')
+    expect(document.body.textContent).toContain(skipped)
+    expect(document.body.textContent).toContain('1 satırın stoğu karşılaştırılamadı.')
 
     await act(async () => { button('Değişiklikleri Kaydet (1)')!.click() })
     await settle()
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string).changes[0]).toMatchObject({ setCost: false, setDesi: false, stock: { expectedOnHand: 3, onHand: 8 } })
     expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi')
+    expect(document.body.textContent).toContain(skipped)
   })
 
   // SEC-003: stock, store and panel prices and brands are the owner's and administrators' to import.

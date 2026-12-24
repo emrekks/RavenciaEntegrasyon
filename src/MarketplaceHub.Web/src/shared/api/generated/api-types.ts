@@ -4032,6 +4032,8 @@ export type ProductTransferImportPreview = {
   priceGuardTripped: boolean
   priceGuardChanges: number
   priceGuardLargestShare: number
+  stockSkips?: null | ProductTransferStockSkip[]
+  stockUncompared: number
 }
 
 export type ProductTransferPanelPriceChange = {
@@ -4109,6 +4111,16 @@ export type ProductTransferRowView = {
 export type ProductTransferStockChange = {
   expectedOnHand: number | string
   onHand: number | string
+}
+
+export type ProductTransferStockSkip = {
+  rowNumber: number
+  sku: string
+  productTitle: string
+  variantLabel?: null | string
+  downloadedStock: number
+  fileStock: number
+  currentStock: number
 }
 
 export type ProductTransferStoreView = {
