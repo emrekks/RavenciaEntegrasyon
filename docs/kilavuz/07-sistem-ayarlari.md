@@ -56,6 +56,10 @@ geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` 
 - Bütün telefonlarının bildirim kaydı silinir. Değişiklik iPhone uygulamasında yapıldıysa ve bildirimler açıksa o telefon sorulmadan
   yeniden kaydolur; diğer telefonlar yeniden giriş ister.
 
+**Yeni Cihazdan Giriş**: hesabın son 90 günde giriş yapmadığı bir cihaz ya da ağdan tamamlanan giriş kişinin bildirimlerine, Sahip ve
+Yöneticide Alarm Bildirimleri kuruluysa e-postaya da düşer. 90 gündür hiç giriş yapılmadıysa hesabın bütün geçmişine bakılır; hesabın
+ilk girişi bildirilmez (`NewSignInNotice.cs` › `AfterSignInAsync`).
+
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
 onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
