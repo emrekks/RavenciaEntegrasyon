@@ -1004,6 +1004,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
   hiç onaylanmamış ürün 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
+- **Trendyol'da sonucu alınamayan ilk gönderim**: Trendyol gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk
+  24 saat yayınlanmamış sayılmaz, kontrol sürer: Trendyol ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
+  hiçbir bedeni bulunamazsa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
 - **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
   onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
   ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da
@@ -1111,8 +1114,8 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 | Platform | Gönderilebilen | Not |
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
-| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
-| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
+| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | panelde boş olan garanti ve desi gönderilmez, Hepsiburada'daki değer kalır (`HepsiburadaProductUpdateComposer.cs` › `UpdateItem`); Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
+| Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok; kuyrukta bekleyen yayın, gönderildiği andaki panel fiyatı ve stoğuyla gider (`ShopifyFreshOffer.cs` › `Apply`) |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |
 | PttAVM | Ad, Açıklama, Görseller, Garanti, Desi, Teslimat, KDV; Fiyat + Stok | özellik gitmez; **Manuel Dış Yazmalar** izni gerekir |

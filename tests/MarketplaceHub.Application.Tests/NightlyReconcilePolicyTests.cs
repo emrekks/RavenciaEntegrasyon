@@ -114,6 +114,9 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal(NightlyReconcileOutcomes.PriceHeldFirst, Code(Facts(fields: [new(Sale, 500, null, 450)], held: FullStockReconcilePolicy.FirstPriceHeld)));
         Assert.Equal(NightlyReconcileOutcomes.PriceHeldGuard, Code(Facts(null, [new(Sale, 500, null, 450)], held: FullStockReconcilePolicy.GuardHeld, excluded: true)));
         Assert.Equal(NightlyReconcileOutcomes.NotProvenUnreadable, Code(Facts(found: false)));
+        // VG2-2: the proof read finished without the variant: the product is not on the marketplace's list.
+        Assert.Equal(NightlyReconcileOutcomes.NotProvenNotListed, Code(Facts(found: false) with { NotListed = true }));
+        Assert.Equal(("NOT_PROVEN", "Kanıtlanamadı: ürün pazaryeri listesinde yok"), (NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.NotProvenNotListed), NightlyReconcileOutcomes.Label(NightlyReconcileOutcomes.NotProvenNotListed)));
         Assert.Equal(NightlyReconcileOutcomes.NotProvenUnreadable, Code(Facts(fields: [new(Stock, 5, 5, null)])));
         Assert.Equal(NightlyReconcileOutcomes.NotProvenEnded, Code(Facts(ended: true)));
         Assert.Equal(NightlyReconcileOutcomes.NotProvenReadFailed, Code(Facts(readFailed: true)));
@@ -211,6 +214,8 @@ public sealed class NightlyReconcilePolicyTests
         var view = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 1, null, 3012, 2940, 41, 30, 14, 25, 6, 66, 39, 2, 1, 3, 0, [], OutsideDiff: 4);
         Assert.Equal("3.012 okundu, 2.940 aynı, 41 fark (30 stok / 14 fiyat), 3.012 gönderildi, 39 kapandı, 2 kapanmadı, 3 kanıtlanamadı, 31 okunamadı, 1 fiyat onay bekliyor, fark dışında 4 (kaçak 0)",
             NightlySummaryText.Line(FullStockReconcileModes.Shadow, 3012, view));
+        Assert.Contains("3 kanıtlanamadı (2 tanesi pazaryeri listesinde yok), ", NightlySummaryText.Line(FullStockReconcileModes.Diff, 41,
+            view with { Outcomes = [new(NightlyReconcileOutcomes.NotProvenNotListed, "", "NOT_PROVEN", 2)] }), StringComparison.Ordinal);
         var fellBack = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, "Okuma başarısız: yetki.", null, null, null, null, null, null, null, null, null, null, null, null, null, []);
         Assert.Equal("3.012 gönderildi, tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
@@ -225,6 +230,7 @@ public sealed class NightlyReconcilePolicyTests
     [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.Different, 1, true, false)]
     [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.UnreadableSent, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.NotProvenUnreadable, NightlyReadKinds.Different, 1, false, true)]
+    [InlineData(NightlyReconcileOutcomes.NotProvenNotListed, NightlyReadKinds.Missing, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.NoRow, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.Unit, null, false, false)]
     [InlineData(NightlyReconcileOutcomes.Closed, NightlyReadKinds.Different, 1, false, false)]

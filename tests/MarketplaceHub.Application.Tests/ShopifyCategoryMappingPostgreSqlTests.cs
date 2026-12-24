@@ -41,6 +41,75 @@ public sealed class ShopifyCategoryMappingPostgreSqlTests(PostgreSqlTenantIsolat
         await seed.Transaction.RollbackAsync();
     }
 
+    // L05-3: the price and the stock moved while the publication waited in the queue: what goes out, and what the job keeps for
+    // its answer, are the panel's values of the send.
+    [PostgreSqlFact]
+    public async Task AQueuedPublication_GoesOutWithThePriceAndStockOfItsSend()
+    {
+        var seed = await SeedAsync();
+        await using var db = seed.Db;
+        db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, SnapshotId = seed.Categories.Id, LocalId = seed.CategoryId, ExternalId = "Kadın Bluz", Status = "VERIFIED", VerifiedAt = fixture.Now, Version = 1 });
+        await db.SaveChangesAsync();
+        await db.PlatformConnections.Where(x => x.Id == seed.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.SettingsJson, """{"ExternalWritesEnabled":true}"""));
+        db.ChangeTracker.Clear();
+        var draft = (await new ShopifyProductPublicationComposer(db, new ConfigurationBuilder().Build()).BuildAsync(seed.Tenant.Id, seed.Product.Id, seed.Connection.Id, CancellationToken.None)).Value!;
+        var jobId = Guid.CreateVersion7();
+        db.IntegrationJobs.Add(new IntegrationJob
+        {
+            Id = jobId,
+            TenantId = seed.Tenant.Id,
+            ConnectionId = seed.Connection.Id,
+            JobType = MarketplaceJobTypes.ProductCreate,
+            ResourceType = "product",
+            OperationType = "publish",
+            TriggerType = "user",
+            PayloadJson = JsonSerializer.Serialize(new ProductPublicationJobPayload(jobId, seed.Product.Id, draft.ProfileId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, null, null)),
+            PayloadVersion = 1,
+            PayloadHash = "h",
+            JobDedupKey = $"product-create:{jobId:N}",
+            EffectIdempotencyKey = $"create:{jobId:N}",
+            Status = JobStatus.Leased,
+            CorrelationId = "l05-3",
+            AvailableAt = fixture.Now,
+            CreatedAt = fixture.Now,
+            Version = 1
+        });
+        await db.SaveChangesAsync();
+        await db.ChannelOffers.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.SalePrice, 700m));
+        await db.InventoryItems.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 2m).SetProperty(x => x.Available, 2m));
+        db.ChangeTracker.Clear();
+        var port = System.Reflection.DispatchProxy.Create<IProductPort, SentPayload>();
+
+        var payloadJson = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).PayloadJson;
+        var result = await new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!,
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider)
+            .ProcessAsync(seed.Tenant.Id, seed.Connection.Id, MarketplaceJobTypes.ProductCreate, payloadJson, "l05-3", CancellationToken.None, jobId);
+
+        Assert.True(((SentPayload)(object)port).Sent is not null, $"{result}");
+        using var sent = JsonDocument.Parse(((SentPayload)(object)port).Sent!.PayloadJson);
+        var variant = sent.RootElement.GetProperty("variants")[0];
+        Assert.Equal((2, 700m), (variant.GetProperty("inventoryQuantity").GetInt32(), decimal.Parse(variant.GetProperty("price").GetString()!, System.Globalization.CultureInfo.InvariantCulture)));
+        db.ChangeTracker.Clear();
+        var kept = JsonSerializer.Deserialize<ProductPublicationJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).PayloadJson)!;
+        Assert.Equal(("POLL", draft.PayloadHash), (kept.Phase, kept.PayloadHash));
+        using var keptPayload = JsonDocument.Parse(kept.PayloadJson);
+        Assert.Equal(variant.GetRawText(), keptPayload.RootElement.GetProperty("variants")[0].GetRawText());
+        await seed.Transaction.RollbackAsync();
+    }
+
+    // A port that takes the create and keeps what it was sent.
+    public class SentPayload : System.Reflection.DispatchProxy
+    {
+        public ProductPublication? Sent { get; private set; }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name != nameof(IProductPort.CreateAsync)) throw new NotSupportedException(targetMethod.Name);
+            Sent = (ProductPublication)args![1]!;
+            return Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new RemoteOperationRef("shopify-completed:x", "CREATE", DateTimeOffset.UtcNow)));
+        }
+    }
+
     [PostgreSqlFact]
     public async Task ATypedProductType_JoinsTheList_AndAKnownOneKeepsTheStoreSpelling()
     {

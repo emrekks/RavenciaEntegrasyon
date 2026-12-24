@@ -167,6 +167,8 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
   bir payla…"); akış açıklamaları bağlantının kendi pazaryerinin adını söyler (N11'deki, PttAVM'deki, Trendyol'daki…).
   Kapalı akış veri çekmez; açınca kaldığı yerden devam eder. Trendyol, Hepsiburada ve Shopify'da aynı sekmede **Webhook**
   paneli de vardır (`IntegrationPages.tsx` › `InstantNotificationsPanel`).
+  Akış penceresindeki "Açık Kuyruk İşi" ve "En Eski Açık İş" bekleyen, çalışan ve yeniden denenecek işleri sayar; engellenip durmuş iş kuyrukta değildir
+  (`ConnectionSyncPolicies.cs` › `openJobStatuses`).
 - **Pazaryerine Yazma**: **Dış Yazma Ana Anahtarı** ve altında **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok
   Gönderimleri) ile **Manuel Dış Yazmalar** (Kargo ve Etiket İşlemleri + İade Kararları; PttAVM'de kendi **Manuel Dış
   Yazmalar** akışı) (`IntegrationPages.tsx` › `IntegrationDetailWorkspace`). Yarısı açık kalan grup, açmak engelliyken de anahtarından
@@ -574,12 +576,16 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
+- **Kanıtlanamayan teklif**: kanıt okuması bitti ama ürünü pazaryerinin listesinde görmediyse nedeni "Kanıtlanamadı: ürün pazaryeri
+  listesinde yok" yazar ve gecenin özet satırı kaç tanesinin böyle olduğunu söyler; ürün listede olup değeri okunamadıysa "kanıt
+  okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.
 - **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
   alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da açık fark
   bulmayan saatlik tur kaydı kapatır. Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
   saydığı farklardansa açık tutar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
-  kaç gece sürerse sürsün. Gece satırları 30 gün saklanır: satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
+  kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
+  (`MarketplaceComparisonRetention.cs` › `NightlyDefault`): satırları silinmiş farkın hangi varyantta olduğu bilinmez, yalnız sayısı taşınır; o fark
   kapansa bile hiç okunamayan başka varyant varken kayıt açık kalabilir (`FullStockReconcileIssues.cs` › `UnansweredAsync`). Gece ve saatlik tur,
   gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
