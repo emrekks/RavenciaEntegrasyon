@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useMemo, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, type InitialEntry } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -78,6 +78,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
+import { DockContext } from '../../../shared/components/dock-actions'
 import { pressEnter, settleWhileBusy } from '../../../test/render'
 
 let busyClient: QueryClient | null = null
@@ -111,14 +112,23 @@ function setValue(input: HTMLInputElement, value: string) {
   act(() => { setter.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })) })
 }
 
-async function renderAt(entry: InitialEntry) {
+// The phone's task bar: the shell takes the page's buttons out of the form and draws them at the bottom of the screen.
+function PhoneDock({ children }: { children: ReactNode }) {
+  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null)
+  const [topId, setTopId] = useState<string | null>(null)
+  const host = useMemo(() => ({ phone: true, actionsEl, infoEl: null, topId, register: (id: string) => { setTopId(id); return () => setTopId(null) } }), [actionsEl, topId])
+  return <DockContext.Provider value={host}>{children}<div id="phone-dock" ref={setActionsEl} /></DockContext.Provider>
+}
+
+async function renderAt(entry: InitialEntry, phone = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><main><Routes>
+    const pages = <main><Routes>
       <Route path="/products/new" element={<NewProductPage />} />
       <Route path="/products/:id" element={<ProductDetailPage />} />
-    </Routes></main></MemoryRouter></QueryClientProvider>)
+    </Routes></main>
+    root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}>{phone ? <PhoneDock>{pages}</PhoneDock> : pages}</MemoryRouter></QueryClientProvider>)
   })
   await settle()
 }
@@ -190,6 +200,20 @@ describe('Enter never publishes', () => {
     box('#enter-probe').form!.addEventListener('submit', () => { submitted++ }, true)
     await enterIn('#enter-probe')
     expect([submitted, writes()]).toEqual([0, []])
+  })
+
+  it('creates no draft of a half-written new product from the phone keyboard, on any step', async () => {
+    await renderAt('/products/new', true)
+    // On a phone Taslak Olarak Kaydet is the form's first submit button until the last step.
+    expect(document.querySelector('#phone-dock .product-submit-draft')).not.toBeNull()
+    let submitted = 0
+    box('.product-title-field input').form!.addEventListener('submit', () => { submitted++ }, true)
+    setValue(box('.product-title-field input'), 'Yarım Ürün')
+    for (const number of [1, 2, 3, 4]) {
+      await step(number)
+      await enterIn('.product-title-field input')
+      expect([number, submitted, writes()]).toEqual([number, 0, []])
+    }
   })
 
   it('does nothing in the Yayınla window', async () => {

@@ -46,7 +46,7 @@ import { EditorDialogs } from './EditorDialogs'
 import { EditorWindows } from './EditorWindows'
 import { EditorOptionsSection } from './EditorOptionsSection'
 import { EditorStepTabs } from './EditorStepTabs'
-import { ATTRIBUTES_STEP, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
@@ -287,7 +287,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       dismissProductError
     }
       onKeyDown={
-      event => { if (event.key === 'Enter' && enterDoesNothing(event.target, event.currentTarget, publishOnly || (!editProductId && wizardStep === PUBLISH_STEP))) event.preventDefault() }
+      event => { if (event.key === 'Enter' && enterDoesNothing(event.target, event.currentTarget, publishOnly || !editProductId)) event.preventDefault() }
     }
       noValidate>
     {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5; editor-enter.ts says where it does nothing).
