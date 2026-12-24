@@ -24,9 +24,11 @@ internal sealed class ExternalEffectReconcileService(
     ReturnIngestionService returnIngestion,
     JobRunContext run)
 {
+    private const string NotAppliedMessage = "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.";
+
     // What the moved code used from the processor: the same classes and helpers the processor calls.
-    private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
-        issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
+    private Task RecordEffectIssue(ExternalEffectRecord effect, string code, string summary, CancellationToken cancellationToken) =>
+        ExternalEffectIssues.RecordAsync(db, issues, effect, code, summary, timeProvider.GetUtcNow(), cancellationToken);
 
     private Task ResolveIssue(Guid tenantId, string key, CancellationToken cancellationToken) =>
         issues.ResolveAsync(tenantId, key, timeProvider.GetUtcNow(), cancellationToken);
@@ -102,17 +104,19 @@ internal sealed class ExternalEffectReconcileService(
                 // The owner may decide again. The approval may still show later (ReturnNotAppliedDecisions), so its
                 // "Stoğa Ekle" is kept: the next claim read that shows it approved adds the stock.
                 if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = ReturnPendingStockPolicy.NotAppliedCode; decision.CompletedAt = now; }
-                await RecordIssue(tenantId, $"external-effect:{effect.Id}", "EXTERNAL_EFFECT_NOT_APPLIED",
-                    "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.", cancellationToken);
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.NotAppliedCode,
+                    NotAppliedMessage, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.Success();
+                // The check did its work, the action did not: the job says so and the bell tells the owner.
+                await ExternalEffectNotAppliedNotice.RaiseAsync(db, effect, now, cancellationToken);
+                return JobExecutionResult.SuccessWithNote(ReturnPendingStockPolicy.NotAppliedCode, NotAppliedMessage);
             case ExternalEffectOutcome.Unresolved:
                 effect.CompletedAt = now;
                 effect.Outcome = ExternalEffectReconcilePolicy.UnresolvedOutcome;
                 // The decision must not stay "in progress" forever: it fails
                 // with a code the next claim read can still upgrade to success.
                 if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
-                await RecordIssue(tenantId, $"external-effect:{effect.Id}", "EXTERNAL_EFFECT_UNRESOLVED",
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode,
                     "Pazaryerine gönderilen işlemin sonucu tekrarlanan doğrulamada kesinleşmedi; pazaryeri panelinden kontrol edin.", cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
