@@ -231,10 +231,6 @@ public static partial class InvoicingEndpoints
         api.MapGet("/invoices/{invoiceId:guid}/documents/latest/content", async (Guid invoiceId, HttpContext http, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            // Provider documents are typed as PDF, whereas manually uploaded
-            // PDF files are intentionally stored as MANUAL_UPLOAD. Both are
-            // valid invoice documents and the latest one must be downloadable
-            // from the order card.
             var documentId = await documents.LatestDocumentIdAsync(tenant.TenantId, invoiceId, http.RequestAborted);
             return documentId is { } id ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, id, http.RequestAborted), http) : Problem(http, new("INVOICE_PDF_NOT_READY", "Faturanın PDF belgesi henüz arşivlenmedi.", 404));
         }).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");

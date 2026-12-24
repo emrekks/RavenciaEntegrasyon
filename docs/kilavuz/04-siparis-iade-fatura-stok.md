@@ -595,7 +595,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   satır okunmamış sayılır ve kayıt silinmez (`OperationalIssueRetentionService.cs` › `DeleteResolvedAsync`). Satırlarından biri hiçbir sipariş satırına bağlı olmayan
   faturayı da tarama geri almaz. Pazaryeri teslim edilmiş pakete iptal derse panel bunu kabul etmez, sipariş incelemeye düşer ve link gönderilmez.
 
-**Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
+**Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Belgesini Aç** E-Faturam'dan gelen son belgeyi
+açar; elle yüklenmiş dosya yalnız E-Faturam belgesi yoksa açılır, varsa fatura detayındaki **Belgeler** listesindedir (`InvoiceDocumentReadService.cs` › `LatestDocumentIdAsync`). Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF
 değilse "henüz hazır değil" sayılıp yeniden denenir); özel/yerel IP adresleri engellenir
 (`SafeRemoteDocumentDownloader.cs` › `SafeRemoteDocumentDownloader`). Pazaryerindeki fatura bağlantısı yalnız durum "faturalandı" ve adres güvenli
