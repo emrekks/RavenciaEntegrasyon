@@ -43,6 +43,27 @@ public sealed class PushTextTests
     public void TheSourceNamesThePlatformOnce(string? platform, string? store, string expected) =>
         Assert.Equal(expected, PushText.Body("NEW_ORDERS", platform, store, new(3)));
 
+    // An order with only some of its products cancelled is not told as a cancelled order.
+    [Theory]
+    [InlineData(1, false, 1, "1 Kısmi İptal")]
+    [InlineData(3, false, 1, "2 Sipariş İptal Edildi, 1 Kısmi İptal")]
+    [InlineData(50, true, 50, "50+ Kısmi İptal")]
+    [InlineData(50, true, 10, "40+ Sipariş İptal Edildi, 10+ Kısmi İptal")]
+    public void PartialCancellationsAreNamedApart(int number, bool atLeast, int partial, string words) =>
+        Assert.Equal($"Trendyol Ravencia: {words}", PushText.Body("CANCELLED_ORDERS", "TRENDYOL", "Ravencia", new(number, atLeast, partial)));
+
+    // The card as CancelledOrderNotice writes it: a partial cancellation is marked in its record's label.
+    [Fact]
+    public void ThePartialCancellationsComeFromTheCard()
+    {
+        var whole = new NewOrderNotice.NoticeSubject("order", "1", "998870001", "/orders");
+        var part = new NewOrderNotice.NoticeSubject("order", "2", "998870002" + CancelledOrderNoticePolicy.PartialLabelSuffix, "/orders");
+        Assert.Equal(new PushCount(1, Partial: 1), PushText.CountOf(JsonSerializer.Serialize(new { subject = part }, NewOrderNotice.PayloadJson)));
+        var both = PushText.CountOf(JsonSerializer.Serialize(new { items = new[] { whole, part } }, NewOrderNotice.PayloadJson));
+        Assert.Equal(new PushCount(2, Partial: 1), both);
+        Assert.Equal(new PushCount(3, Partial: 1), PushCount.Sum([both, new(1)]));
+    }
+
     [Fact]
     public void ManyNoticesAreOneLine() => Assert.Equal("Ravencia: 12 Yeni Bildirim", PushText.ManyBody(12));
 

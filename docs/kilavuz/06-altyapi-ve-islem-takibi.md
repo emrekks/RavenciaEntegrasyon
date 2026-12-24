@@ -688,6 +688,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
     Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
     turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
+  - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
+    Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
   - Metin tür, pazaryeri, mağaza ve (yeni siparişte ve iptalde) sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
