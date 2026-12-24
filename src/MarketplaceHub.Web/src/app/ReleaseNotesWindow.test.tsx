@@ -105,6 +105,18 @@ describe('the Sürüm Notları window', () => {
     expect(row('İlk satır.').querySelector('em')!.textContent).toBe('İkinci satır.')
   })
 
+  it('a title cut in its row stands whole in the opened part, seen but not read out twice; one that fits is not repeated', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.textContent === 'Yurt Dışı Fatura' ? 300 : 0 })
+    try {
+      await open()
+      await press(row('Yurt Dışı Fatura'))
+      await press(row('Sürüm Penceresi'))
+      expect(texts('.rn-full-title')).toEqual(['Yurt Dışı Fatura'])
+      expect(dialog()!.querySelector('.rn-full-title')!.getAttribute('aria-hidden')).toBe('true')
+      expect(row('Yurt Dışı Fatura').querySelector('.rn-title')!.textContent).toBe('Yurt Dışı Fatura')
+    } finally { width.mockRestore() }
+  })
+
   it('a search opens the rows that match only in their details, and clearing it brings back the rows as they were', async () => {
     const expanded = () => texts('.rn-note h4 > button[aria-expanded="true"] .rn-title')
     await open()
