@@ -6,7 +6,7 @@ import { byText, cleanup, render, until } from '../../../test/render'
 
 // L49-1: Fatura Oluştur looked the order's marketplace connection up among the E-Faturam connections, so no provider was
 // ever found and the window said "Fatura Önizlemesi Açılamadı" on every order.
-const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true } }))
+const state = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: string }>, eInvoice: { environment: 'PRODUCTION', hasCredential: true }, cancelledFirst: false }))
 const order = vi.hoisted(() => (id: string, platformCode: string) => ({
   id, orderNumber: `NO-${id}`, derivedStatus: 'NEW', currency: 'TRY', grossAmount: 100, discountAmount: 0, netAmount: 100, orderedAt: '2026-12-20T10:00:00Z', lineCount: 1, packageCount: 1, version: 1,
   connectionId: `store-${platformCode}`, platformCode, platformDisplayName: platformCode, shipmentDueAt: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceId: null,
@@ -20,7 +20,10 @@ vi.mock('../../../shared/api', async importOriginal => {
   const answer = async (path: string, init?: RequestInit) => {
     if (init?.method === 'POST') { state.posts.push({ path, body: String(init.body) }); return path.endsWith('/instant-process') ? new Promise(() => undefined) : [] }
     if (path.startsWith('/orders?')) return { items: [order('n1', 'N11'), order('s1', 'SHOPIFY'), order('t1', 'TRENDYOL')], nextCursor: null, hasMore: false, totalCount: 3 }
-    if (path === '/orders/n1') return order('n1', 'N11')
+    if (path === '/orders/n1') {
+      const detail = order('n1', 'N11')
+      return state.cancelledFirst ? { ...detail, packages: [{ ...detail.packages[0], id: 'p-cancelled', status: 'CANCELLED' }, ...detail.packages] } : detail
+    }
     if (path.startsWith('/orders/facets')) return { platforms: {}, cargos: {} }
     if (path.startsWith('/dashboard/cancellations')) return { stores: [] }
     if (path.startsWith('/dashboard/bootstrap')) return { channels: [] }
@@ -33,7 +36,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { OrdersPage } from './OrdersPage'
 
-afterEach(() => { cleanup(); state.posts.length = 0; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
+afterEach(() => { cleanup(); state.posts.length = 0; state.cancelledFirst = false; state.eInvoice = { environment: 'PRODUCTION', hasCredential: true } })
 
 async function openRow(orderNumber: string) {
   const { host } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>)
@@ -59,6 +62,13 @@ describe('Fatura Oluştur on Siparişler', () => {
     expect(document.body.textContent).toContain('Fatura Oluşturma Önizlemesi')
     expect(state.posts.map(post => post.path)).toEqual(['/invoice-workspace/preview'])
     expect(JSON.parse(state.posts[0].body)).toMatchObject({ items: [{ orderId: 'n1', packageId: 'p-n1', providerConnectionId: 'e-invoice' }] })
+  })
+
+  it('previews the first package that is not cancelled', async () => {
+    state.cancelledFirst = true
+    await pressCreate()
+    await until(() => state.posts.length, 'the preview request')
+    expect(JSON.parse(state.posts[0].body)).toMatchObject({ items: [{ packageId: 'p-n1' }] })
   })
 
   it('says that the preview cannot open when E-Faturam is only connected in the other environment', async () => {

@@ -12,7 +12,7 @@ import { InvoiceWorkspacePreviewModal, type InvoicePreviewTarget } from '../../.
 import { fromDateTimeLocal } from '../../../../shared/format-date'
 import { formatMoney } from '../../../../shared/format-money'
 import { orderDetailQueryKey } from '../order-query-keys'
-import { Connection, Order, displayOrderNumber, orderDisplayShipment } from '../../shared'
+import { Connection, Order, displayOrderNumber } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { printPage } from '../../../../shared/native-windows'
 import { usePrint } from '../../use-print'
@@ -95,7 +95,8 @@ export function InvoiceDraftModal({ item, connections, onClose, onFeedback }: { 
   const order = detail.data
   // The order's own marketplace connection gives the environment the E-Faturam connection must share (as on Faturalar).
   const provider = invoiceProviderForEnvironment(connections, connections.find(connection => connection.id === item.connectionId)?.environment)
-  const packageId = order ? orderDisplayShipment(order)?.id : undefined
+  // The server refuses a cancelled package (INVOICE_PACKAGE_NOT_ELIGIBLE), and the first one may be cancelled.
+  const packageId = (order?.packages?.find(item => item.status !== 'CANCELLED') ?? order?.packages?.[0])?.id
   // The window's states before the preview: reading the order, a failed read, and an order the preview cannot open yet.
   const closeFoot = <><span className="rr-note" /><button type="button" className="rr-btn" onClick={onClose}>Kapat</button></>
   if (detail.isLoading) return <RrModal title="Fatura Önizlemesi" size="xl" onClose={onClose}><RrLoading text="Sipariş, paket ve fatura verileri okunuyor…" /></RrModal>
