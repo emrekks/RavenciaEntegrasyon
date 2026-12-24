@@ -4,8 +4,8 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // A "Stoğa Ekle" kept while the marketplace's answer to an approval was unclear: applied once the line is approved
-// (by the panel's call or by the marketplace itself), dropped when the line is rejected or cancelled or the decision
-// clearly did not reach the marketplace, kept waiting otherwise.
+// (by the panel's call or by the marketplace itself), dropped when the line is rejected or cancelled or the
+// marketplace refused the decision, kept waiting otherwise.
 public sealed class ReturnPendingStockPolicyTests
 {
     [Theory]
@@ -23,8 +23,11 @@ public sealed class ReturnPendingStockPolicyTests
     [InlineData("MANUAL_REVIEW", "RETURN_ACTION_READBACK_CONFLICT", ReturnClaimStatus.Rejected, "Rejected", ReturnPendingStockVerdict.Drop)]
     [InlineData("MANUAL_REVIEW", "EXTERNAL_EFFECT_VERIFYING", ReturnClaimStatus.Rejected, null, ReturnPendingStockVerdict.Drop)]
     [InlineData("MANUAL_REVIEW", "EXTERNAL_EFFECT_VERIFYING", ReturnClaimStatus.Cancelled, "Accepted", ReturnPendingStockVerdict.Drop)]
-    // A decision that clearly did not reach the marketplace drops its choice even on a later approval.
-    [InlineData("FAILED", "EXTERNAL_EFFECT_NOT_APPLIED", ReturnClaimStatus.Approved, "Accepted", ReturnPendingStockVerdict.Drop)]
+    // An approval that only looked not applied two minutes after it was sent keeps its choice for the read that shows it.
+    [InlineData("FAILED", "EXTERNAL_EFFECT_NOT_APPLIED", ReturnClaimStatus.Approved, "Accepted", ReturnPendingStockVerdict.Apply)]
+    [InlineData("FAILED", "EXTERNAL_EFFECT_NOT_APPLIED", ReturnClaimStatus.ActionRequired, "WaitingInAction", ReturnPendingStockVerdict.Wait)]
+    [InlineData("FAILED", "EXTERNAL_EFFECT_NOT_APPLIED", ReturnClaimStatus.Rejected, "Rejected", ReturnPendingStockVerdict.Drop)]
+    // A decision the marketplace refused drops its choice even on a later approval.
     [InlineData("FAILED", "TRENDYOL_VALIDATION", ReturnClaimStatus.Approved, "Accepted", ReturnPendingStockVerdict.Drop)]
     public void A_pending_stock_choice_follows_the_line_outcome(string decisionStatus, string? errorCode, ReturnClaimStatus claimStatus, string? lineStatus, ReturnPendingStockVerdict expected) =>
         Assert.Equal(expected, ReturnPendingStockPolicy.Settle(decisionStatus, errorCode, claimStatus, lineStatus));

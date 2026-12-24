@@ -13,7 +13,7 @@ const preview = {
   desiUpdates: 0, stockUpdates: 0, priceUpdates: 0, unchanged: 0, skipped: 0, unmatched: 0, ambiguous: 0, errors: 0,
   rows: [row('UPDATE', 'SET'), row('LATER', 'RENAME')], rowsTruncated: false, changes: [], productChanges: null,
   titleUpdates: 0, barcodeUpdates: 0, modelCodeUpdates: 0, modelCodeClears: 0, panelPriceUpdates: 0, vatUpdates: 0, brandUpdates: 0, descriptionUpdates: 0,
-  priceGuardTripped: false, priceGuardChanges: 0, priceGuardLargestShare: 0
+  priceGuardTripped: false, priceGuardChanges: 0, priceGuardLargestShare: 0, stockSkips: null, stockUncompared: 0
 }
 
 describe('the product transfer preview as the dialog reads it', () => {

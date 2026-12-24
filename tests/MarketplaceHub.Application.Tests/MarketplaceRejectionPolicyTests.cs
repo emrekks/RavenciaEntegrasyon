@@ -13,6 +13,11 @@ public sealed class MarketplaceRejectionPolicyTests
     [InlineData("PRODUCT_BATCH_REJECTED", true)]
     [InlineData("HEPSIBURADA_PRODUCT_REJECTED", true)]
     [InlineData("PRODUCT_UPDATE_REJECTED: varyant reddedildi", true)]
+    // L32-2: some of a product's sizes refused is the same business answer as all of them.
+    [InlineData("PRODUCT_APPROVAL_PARTIAL_REJECTION", true)]
+    [InlineData("PRODUCT_BATCH_PARTIAL_FAILURE", true)]
+    [InlineData("PRODUCT_UPDATE_PARTIAL_FAILURE", true)]
+    [InlineData("PRODUCT_ARCHIVE_PARTIAL_FAILURE", true)]
     [InlineData("HEPSIBURADA_CREDENTIALS_REJECTED", false)]
     [InlineData("PAZARAMA_REQUEST_REJECTED", false)]
     [InlineData("HEPSIBURADA_RATE_LIMITED", false)]

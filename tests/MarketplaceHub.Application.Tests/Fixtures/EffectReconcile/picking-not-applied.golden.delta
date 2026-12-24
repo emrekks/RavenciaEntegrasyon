@@ -1,5 +1,8 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
-=16  Runs[check].Calls
+=7  Runs[check].Result.ErrorCode
+~        "ErrorCode": "EXTERNAL_EFFECT_NOT_APPLIED",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
+=7  Runs[check].Calls
 ~      "Calls": [
 +        "orders.GetHinted key=golden-effect:picking:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":null}"
 +      ]
@@ -26,7 +29,7 @@
 +          "ResolutionKind": null,
 +          "ResolvedAt": null,
 +          "Status": "Open",
-+          "Subject": null,
++          "Subject": "PICKING:package-P1:",
 +          "Summary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
 +          "TenantId": "tenant"
 =12  Tables[Order].Rows[0].CustomerSearchStamp
@@ -35,4 +38,30 @@
 ~          "Id": "id3",
 =17  Tables[PackageLineAllocation].Rows[0].Id
 ~          "Id": "id4",
-=78
+=10  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Sorunlara Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:effect:effect",
++          "Count": 1,
++          "CreatedAt": "T+00:00:01",
++          "DismissedAt": null,
++          "Href": "/jobs?sekme=sorunlar",
++          "Id": "id5",
++          "Message": "Siparişi işleme alma isteği yanıtsız kalmıştı; pazaryerinden yapılan okumada uygulanmamış görünüyor. Panelden yeniden deneyebilirsiniz.",
++          "Payload": null,
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "İşlem Uygulanmamış Görünüyor",
++          "UpdatedAt": "T+00:00:01",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=68

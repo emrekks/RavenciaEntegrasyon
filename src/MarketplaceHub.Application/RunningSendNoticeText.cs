@@ -74,7 +74,8 @@ public static class RunningSendNoticeText
 
     private static Words WordsOf(string operation) => operation switch
     {
-        RunningSendPolicy.Publish => new("Ürün Yayını", "yayınlandı", "yayınlanamadı"),
+        // Sent, not published: the job ends when the marketplace takes the batch, its approval can still be open.
+        RunningSendPolicy.Publish => new("Ürün Yayını", "gönderildi", "yayınlanamadı"),
         RunningSendPolicy.Update => new("Ürün Bilgisi Güncellemesi", "güncellendi", "güncellenemedi"),
         RunningSendPolicy.Pictures => new("Görsel Gönderimi", "gönderildi", "gönderilemedi"),
         RunningSendPolicy.Price => new("Fiyat Gönderimi", "gönderildi", "gönderilemedi"),
