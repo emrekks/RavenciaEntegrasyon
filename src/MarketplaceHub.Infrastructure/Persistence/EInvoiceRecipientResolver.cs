@@ -51,6 +51,9 @@ internal static class EInvoiceRecipientResolver
         // A Hepsiburada buyer whose kind is not clear waits for the owner (16 Nov 2026): no lookup, no invoice.
         if (TrendyolEFaturamCanonicalPayload.IsRecipientKindAmbiguous(customerSnapshotJson, invoiceAddressSnapshotJson))
             return new(marketplaceType, true, "", new(marketplaceType, null, null, null, InvoiceIssuePolicy.RecipientKindUnknown));
+        // Nor is a buyer abroad looked up: there is no invoice for it here (L06-5).
+        if (TrendyolEFaturamRecipientReader.NamesAnUnknownCountry(invoiceAddressSnapshotJson))
+            return new(marketplaceType, true, "", new(marketplaceType, null, null, null, InvoiceIssuePolicy.RecipientCountryUnknown));
         // The identity the e-Invoice would be sent to (never the consumer placeholder) and the buyer kind. The kind the
         // marketplace states decides (report item 12); without it the wider reading (a VKN, a company name next to a tax
         // or identity number) still asks the taxpayer lookup.

@@ -8,6 +8,7 @@ public sealed class InvoiceSubmitJobRetryPolicyTests
 {
     [Theory]
     [InlineData("EFATURAM_FISCAL_PAYLOAD_INVALID")]
+    [InlineData("EFATURAM_RECIPIENT_COUNTRY_UNKNOWN")]
     [InlineData("EFATURAM_REQUEST_REJECTED")]
     [InlineData("EFATURAM_APPLICATION_NOT_ACTIVE")]
     public void SafePreProviderFailureIsResetBeforeRetry(string errorCode)

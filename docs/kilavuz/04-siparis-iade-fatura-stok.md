@@ -437,8 +437,8 @@ _Son doğrulama: 9 Aralık 2026._
   ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez. Denetim her kesim yolunda aynıdır: ilk kesim, otomatik
   yeniden deneme, fatura detayındaki **E-Faturam'a Gönder** ve İşlem Takibi'ndeki yeniden deneme.
 - **Alıcının ülkesi**: adreste ülke kodu varsa odur; adres Türkiye diyorsa ya da ülke yazmıyorsa Türkiye. Shopify ülkeyi yalnız adıyla bildirir;
-  adres başka bir ülke adı taşıyorsa fatura Türkiye yazılarak kesilmez, durur (`EFATURAM_RECIPIENT_COUNTRY_UNKNOWN`;
-  `TrendyolEFaturamRecipientReader.cs` › `CountryCode`).
+  adres başka bir ülke adı taşıyorsa fatura Türkiye yazılarak kesilmez: önizleme onaylatmaz ve nedenini söyler, taslak denetimi ve kesim de durur
+  (`EFATURAM_RECIPIENT_COUNTRY_UNKNOWN`; `TrendyolEFaturamRecipientReader.cs` › `CountryCode`; `EInvoiceRecipientResolver.cs` › `Subject`).
 - **İnternet satış bilgisindeki ödeme** (Shopify): hediye kartı ve mağaza kredisi "Diğer" yazılır, kredi kartı değil
   (`TrendyolEFaturamCanonicalPayload.cs` › `ShopifyPaymentMeans`).
 - **Gönderime "bulunamadı" (404) yanıtı** faturanın oluşup oluşmadığını söylemez: fatura **Fatura Sonucu Belirsiz** olur, zil çalar ve E-Faturam'dan

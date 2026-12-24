@@ -373,6 +373,7 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_RECIPIENT_TAX_ID_INVALID"] = "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).",
         ["EFATURAM_RECIPIENT_KIND_UNKNOWN"] = "Hepsiburada alıcının bireysel mi kurumsal mı olduğunu açıkça bildirmedi; alıcı türü belirsiz olduğu için fatura kesilmedi.",
         ["EFATURAM_RECIPIENT_PLACEHOLDER_FOR_CORPORATE"] = "Siparişte geçerli bir şirket vergi numarası var ama fatura 11111111111 ile kesilecekti; yanlış alıcıya fatura kesilmedi.",
+        ["EFATURAM_RECIPIENT_COUNTRY_UNKNOWN"] = "Fatura adresi Türkiye dışında; fatura Türkiye yazılarak kesilmez.",
         ["EFATURAM_OPERATION_FORBIDDEN"] = "E-Faturam hesabı bu işlem için yetkili değil; fatura oluşturulmadı.",
         ["CAPABILITY_NOT_VERIFIED"] = "E-Faturam dış gönderim izni kapalı; fatura oluşturulmadı.",
         ["INVOICE_ADJUSTMENT_REQUIRED"] = "Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.",
