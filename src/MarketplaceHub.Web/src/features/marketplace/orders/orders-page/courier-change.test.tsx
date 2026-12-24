@@ -38,5 +38,19 @@ it('sends only the refused packages again', async () => {
   api.refuse.delete('p2')
   await press()
   expect(api.sent).toEqual(['p2'])
+  // p3 still waits for Trendyol: the window stays and says so instead of closing on the success.
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.body.textContent).toContain('1 paket güncellendi. 1 paket Trendyol yanıtını bekliyor')
+})
+
+it('closes once the refused package goes through and none waits', async () => {
+  api.refuse.set('p2', new ApiRequestError('Paket kargoda.', 422, 'REFUSED'))
+  const onClose = vi.fn()
+  const items = ['p1', 'p2'].map(order)
+  render(<QueryClientProvider client={new QueryClient()}><CourierChangeModal item={items[0]} items={items} onClose={onClose} onConfirmed={() => undefined} /></QueryClientProvider>)
+  const press = () => act(async () => { byText<HTMLButtonElement>(document.body, 'button.rr-primary', 'İşlemi Yap').click() })
+  await press()
+  api.refuse.clear()
+  await press()
   expect(onClose).toHaveBeenCalledOnce()
 })
