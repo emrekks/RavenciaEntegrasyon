@@ -29,11 +29,13 @@ internal sealed class JobDetailReader(AppDbContext db)
         var currentOrder = await OrderContext(job, cancellationToken);
         var invoice = await InvoiceContext(job, cancellationToken);
         var related = db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == job.TenantId && x.CorrelationId == job.CorrelationId);
-        // A product job shares its correlation id with every card of its send (a bulk publish: up to a thousand) and has
-        // no order: only their number is read, not the jobs and their payloads.
-        var productJob = JobModelGroupPolicy.IsGrouped(job.JobType);
-        var relatedJobs = productJob ? [] : await related.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
-        var relatedCount = productJob ? await related.CountAsync(cancellationToken) : relatedJobs.Count;
+        // A product job shares its correlation id with every card of its send (a bulk publish: up to a thousand), a scheduled
+        // stock check's job with its run's rounds and batches; neither has an order: only their number is read, not the jobs
+        // and their payloads. An older check job's fixed id is every check's of every connection: it is related to none.
+        var countOnly = JobModelGroupPolicy.IsGrouped(job.JobType) || FullStockReconcilePolicy.NamesARun(job.CorrelationId);
+        var alone = FullStockReconcilePolicy.NamesNoRun(job.CorrelationId);
+        var relatedJobs = countOnly || alone ? [] : await related.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
+        var relatedCount = alone ? 1 : countOnly ? await related.CountAsync(cancellationToken) : relatedJobs.Count;
         var relatedOrders = new List<JobOrderContextView>();
         foreach (var relatedJob in relatedJobs)
         {

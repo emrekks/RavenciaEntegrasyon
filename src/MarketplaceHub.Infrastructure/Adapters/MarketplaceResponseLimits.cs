@@ -45,6 +45,13 @@ internal static class MarketplaceResponseLimits
         return await reader.ReadToEndAsync(cancellationToken);
     }
 
+    // The same reading of a body already in the content's buffer (LoadIntoBufferAsync), which stays readable afterwards.
+    internal static async Task<string> ReadBufferedStringAsync(this HttpContent content, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(new MemoryStream(await content.ReadAsByteArrayAsync(cancellationToken)), Charset(content), detectEncodingFromByteOrderMarks: true);
+        return await reader.ReadToEndAsync(cancellationToken);
+    }
+
     private static Encoding Charset(HttpContent content)
     {
         var charset = content.Headers.ContentType?.CharSet?.Trim('"', ' ');

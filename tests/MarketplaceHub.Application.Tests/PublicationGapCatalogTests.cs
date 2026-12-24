@@ -17,7 +17,8 @@ public sealed partial class PublicationGapCatalogTests
     [
         "ProductPublicationComposer.cs", "HepsiburadaProductPublicationComposer.cs", "N11ProductPublicationComposer.cs", "PazaramaProductPublicationComposer.cs",
         "PttAvmProductPublicationComposer.cs", "ShopifyProductPublicationComposer.cs", "ProductUpdateComposer.cs", "AttributeFieldConflict.cs", "BrandMappingRequirement.cs",
-        "CategoryMappingRequirement.cs", "ProductWarranty.cs", "PublicationOfferPlan.cs", "PublicationUnsentVariants.cs", "PublicationValueRefusal.cs"
+        "CategoryMappingRequirement.cs", "ProductWarranty.cs", "PublicationOfferPlan.cs", "PublicationUnsentVariants.cs", "PublicationValueRefusal.cs",
+        "ShopifyMovedAddress.cs"
     ];
 
     // A code is written as Fail("CODE", Refuse("CODE", new("CODE", ... or as a constant named …Code.
@@ -81,6 +82,16 @@ public sealed partial class PublicationGapCatalogTests
         var unknown = PublicationGapCatalog.Of(new("SOMETHING_NEW", "Yeni kural.", 422), brand, null);
         Assert.Equal(("BLOCK", "Yeni kural.", "NONE"), (unknown.Severity, unknown.Message, unknown.Fix));
     }
+
+    // L44-3: a refusal about the card's own record is the product's: Eksikleri Gider names its model and the store stays countable.
+    [Theory]
+    [InlineData("LISTING_PROFILE_REQUIRED")]
+    [InlineData("LISTING_PROFILE_DISABLED")]
+    [InlineData("SHOPIFY_PRODUCT_NOT_PANEL_OWNED")]
+    [InlineData("SHOPIFY_PRODUCT_ADDRESS_CHANGED")]
+    [InlineData("PRODUCT_APPROVAL_CONTENT_SPLIT")]
+    public void ARefusalOfTheCardItselfIsNotTheStores(string code) =>
+        Assert.Equal(PublicationGapScopes.Product, PublicationGapCatalog.Of(new(code, "x", 409), null, null).Scope);
 
     // The store checks and the shared build of CatalogPublicationService.
     private static string PublishMethods()

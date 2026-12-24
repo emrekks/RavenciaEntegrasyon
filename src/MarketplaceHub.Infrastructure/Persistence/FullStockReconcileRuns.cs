@@ -805,7 +805,7 @@ internal static class FullStockReconcileRuns
                 var run = NewNightlyRun(schedule.TenantId, connection.Id, mode, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now);
                 run.Cycle = cycle;
                 db.FullStockReconcileRuns.Add(run);
-                await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
+                await QueueRoundAsync(db, run, FullStockReconcilePolicy.RunCorrelation(run.Id), now, now, null, cancellationToken);
             }
             else skipped = FullStockReconcilePolicy.SkippedNothingReason;
         }
@@ -819,7 +819,7 @@ internal static class FullStockReconcileRuns
                 var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now,
                     heldPrices: held, heldReason: heldReason);
                 db.FullStockReconcileRuns.Add(run);
-                await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
+                await QueueRoundAsync(db, run, FullStockReconcilePolicy.RunCorrelation(run.Id), now, now, null, cancellationToken);
             }
             else skipped = FullStockReconcilePolicy.SkippedNothingReason;
         }
@@ -900,7 +900,7 @@ internal static class FullStockReconcileRuns
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, dueNow), cancellationToken) > 0)
             changed++;
         var before = db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added);
-        await QueueRoundAsync(db, run, "full-stock-watchdog", now, now, null, cancellationToken);
+        await QueueRoundAsync(db, run, FullStockReconcilePolicy.RunCorrelation(run.Id), now, now, null, cancellationToken);
         if (db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added) > before)
         {
             await db.SaveChangesAsync(cancellationToken);

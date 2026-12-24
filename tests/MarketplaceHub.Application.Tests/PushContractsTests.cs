@@ -25,6 +25,7 @@ public sealed class PushContractsTests
         { FullStockReconcilePolicy.NoticeKeyPrefix + "x", "JOB_ERRORS" },
         { OrderQuarantinePolicy.NoticeKey(Id), "ORDER_QUARANTINE" },
         { OrderQuarantinePolicy.EarlierNoticeKey(Id), "ORDER_QUARANTINE" },
+        { ReconcileDigestPolicy.ClientKey(new DateOnly(2026, 12, 23)), "STOCK_CHECK_DIGEST" },
     };
 
     [Theory]
@@ -58,6 +59,7 @@ public sealed class PushContractsTests
     [InlineData("NEW_ORDERS", "INFO", true)]
     [InlineData("CANCELLED_ORDERS", "WARNING", true)]
     [InlineData("ORDER_QUARANTINE", "WARNING", true)]
+    [InlineData("STOCK_CHECK_DIGEST", "SUCCESS", true)]
     [InlineData("SOMETHING_ELSE", "ERROR", false)]
     public void OnlyTheErrorKindsAskForAnError(string kind, string severity, bool qualifies) => Assert.Equal(qualifies, PushKinds.Qualifies(kind, severity, "job-alert:20261223:x"));
 
@@ -76,7 +78,7 @@ public sealed class PushContractsTests
     [Fact]
     public void QuarantineIsTheOnlyKindThatStartsOffAndIsElevated()
     {
-        Assert.Equal(["NEW_ORDERS", "CANCELLED_ORDERS", "JOB_ERRORS", "INVOICE_ERRORS", "ORDER_QUARANTINE"], PushKinds.All.Select(kind => kind.Code));
+        Assert.Equal(["NEW_ORDERS", "CANCELLED_ORDERS", "JOB_ERRORS", "INVOICE_ERRORS", "STOCK_CHECK_DIGEST", "ORDER_QUARANTINE"], PushKinds.All.Select(kind => kind.Code));
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code != "ORDER_QUARANTINE", kind.DefaultOn));
         Assert.All(PushKinds.All, kind => Assert.Equal(kind.Code == "ORDER_QUARANTINE", kind.ElevatedOnly));
     }

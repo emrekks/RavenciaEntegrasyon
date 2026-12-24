@@ -383,14 +383,14 @@ public sealed partial class ScheduledJobProducer
             policy.BumpVersion();
         }
 
-        var jobs = await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.DisableExternalWriteAutomationAsync")
+        var jobs = (await db.IntegrationJobs.AcrossTenants("IntegrationJob@ScheduledJobProducer.DisableExternalWriteAutomationAsync")
             .Where(x => connectionIds.Contains(x.ConnectionId!.Value)
                 && (x.JobType == MarketplaceJobTypes.StockReconciliation
                     || x.JobType == MarketplaceJobTypes.PriceInventorySync
                     || x.JobType == MarketplaceJobTypes.StockProjectionDispatch
                     || blockedHepsiburadaIds.Contains(x.ConnectionId!.Value) && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate))
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken)).Where(job => !SentPriceStockJobs.AwaitsAnswer(job)).ToList();
         var now = timeProvider.GetUtcNow();
         foreach (var job in jobs)
             JobStateMachine.Cancel(db, job, now, code: null, summary: null, JobEvent.Publish);

@@ -68,7 +68,7 @@
   "src/features/catalog/products-responsive.css": {
     "important": 24,
     "rootBumps": 0,
-    "classRepeats": 9,
+    "classRepeats": 8,
     "legacy": true
   },
   "src/features/catalog/products-sade.css": {

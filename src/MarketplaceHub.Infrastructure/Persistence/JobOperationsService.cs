@@ -453,15 +453,15 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             "Sipariş durum taraması", "Açık siparişlerin paket ve taşıma durumları kontrol edilerek yerel durum güncellendi.");
         if (type == MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation) return new("Tarama türü", "Trendyol kargo bilgi taraması", "Teslim edilen Trendyol paketlerinin kargo bilgileri salt okunur olarak yenilendi.");
         if (type == InvoicingJobTypes.InvoiceSubmit
-            && (job.LastErrorCode == "EFATURAM_FISCAL_PAYLOAD_INVALID"
+            && (job.LastErrorCode is "EFATURAM_FISCAL_PAYLOAD_INVALID" or InvoiceIssuePolicy.RecipientCountryUnknownCode
                 || job.LastErrorCode == "EFATURAM_REQUEST_REJECTED"))
         {
-            var detail = job.LastErrorSummary switch
+            var detail = (job.LastErrorCode == InvoiceIssuePolicy.RecipientCountryUnknownCode ? job.LastErrorCode : job.LastErrorSummary) switch
             {
                 "EFATURAM_RECIPIENT_TAX_ID_REQUIRED" => "Alıcı için gerekli vergi kimlik numarası bulunamadı. Bireysel e-Arşiv alıcılarında 11111111111 kullanılır; kurumsal alıcı için şirket VKN'si, e-Fatura alıcısı için gerçek TCKN gerekir. Eksik şirket veya alıcı bilgisi pazaryeri fatura adresine girilip sipariş eşitlendikten sonra yeniden deneyin. Bu fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientKindUnknownCode => InvoiceIssuePolicy.RecipientKindUnknown.Message + " Fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode => InvoiceIssuePolicy.RecipientPlaceholderForCorporate.Message + " Fatura kesilmiş sayılmaz.",
-                TrendyolEFaturamRecipientReader.CountryUnknownCode => "Fatura adresi Türkiye dışında bir ülkede; fatura Türkiye yazılarak kesilmedi. Bu fatura kesilmiş sayılmaz.",
+                InvoiceIssuePolicy.RecipientCountryUnknownCode => InvoiceIssuePolicy.RecipientCountryUnknown.Message + " Fatura kesilmiş sayılmaz.",
                 "EFATURAM_RECIPIENT_TAX_ID_PLACEHOLDER_NOT_ALLOWED" => "Bu eski denemede 11111111111 nedeniyle fatura gönderilmedi. Bireysel e-Arşiv alıcılarında bu değer kullanılır; kurumsal ve e-Fatura alıcılarında gerçek VKN/TCKN gerekir. Sipariş bilgilerini güncelleyip fatura denemesini yeniden kuyruğa alın. Fatura kesilmiş sayılmaz.",
                 _ => "E-Faturam isteği kabul etmedi. Bu kayıt fatura olarak kesilmiş sayılmaz; hata ayrıntısındaki alıcı/fatura bilgileri düzeltilip güvenli yeniden deneme yapılmalıdır."
             };

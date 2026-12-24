@@ -243,6 +243,10 @@ describe('one problem count', () => {
     // A stock and price check that paused or stopped completing, one record per store, without a count.
     expect(PROBLEM_KINDS).toContain('RECONCILE_STALLED')
     expect(problemKindName('RECONCILE_STALLED')).toBe('Duran Stok ve Fiyat Kontrolü')
+    expect(PROBLEM_KINDS).toContain('RECONCILE_CAPPED')
+    expect(problemKindName('RECONCILE_CAPPED')).toBe('Fark Sınırında Duran Kontrol')
+    expect(problemSubject({ kind: 'RECONCILE_CAPPED', subject: 'STOCK_CHECK_HOURLY', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
+    expect(problemSpan({ kind: 'RECONCILE_CAPPED', occurrenceCount: 150, firstSeenAt: '2026-12-20T21:07:00Z', reopenedAt: null })).toBe('150 teklif, 21.12.2026 tarihinden beri')
     expect(problemSubject({ kind: 'RECONCILE_STALLED', subject: 'STOCK_CHECK_HOURLY', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
     expect(problemSpan({ kind: 'RECONCILE_STALLED', occurrenceCount: 2, firstSeenAt: '2026-12-20T21:07:00Z', reopenedAt: null })).toBe('21.12.2026 tarihinden beri')
     // OPS-010: a stalled new-order read, one record per store, without a count.

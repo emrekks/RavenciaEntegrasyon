@@ -402,6 +402,29 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // L06-5: a buyer abroad is stopped before the owner approves, a stopped record of the order too; nobody is asked about the buyer.
+    [PostgreSqlFact]
+    public async Task Preview_OfABuyerAbroadCannotBeConfirmedAndSaysWhy()
+    {
+        foreach (var stopped in new[] { false, true })
+        {
+            var world = NewWorld($"wf-preview-abroad-{stopped}");
+            world.Order.InvoiceAddressSnapshotJson = """{"firstName":"Zeynep","lastName":"Kaya","address1":"Örnek Str. 1","city":"Berlin","district":"Mitte","country":"Germany"}""";
+            world.Order.Derived();
+            await WithWorldAsync(world, async () =>
+            {
+                var row = await RowAsync(world);
+                Assert.Equal((false, InvoiceIssuePolicy.RecipientCountryUnknown.Message), (row.CanConfirm, row.BlockedReason));
+                Assert.NotEqual("QUEUED", (await ConfirmOneAsync(world, row, "wf-abroad")).Status);
+                Assert.False(await ReadAsync(db => db.IntegrationJobs.AnyAsync(x => x.TenantId == world.Tenant.Id)));
+            }, db =>
+            {
+                if (!stopped) return;
+                db.Invoices.Add(NewInvoice(world, InvoiceStatus.Rejected, InvoiceIssuePolicy.RecipientCountryUnknownCode, issued: false));
+            });
+        }
+    }
+
     [PostgreSqlFact]
     public async Task Preview_RefusesACorporateBuyerWithoutAValidTaxNumber()
     {

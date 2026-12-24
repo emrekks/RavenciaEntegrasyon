@@ -12,6 +12,7 @@ public static class PushKinds
     public const string JobErrors = "JOB_ERRORS";
     public const string InvoiceErrors = "INVOICE_ERRORS";
     public const string OrderQuarantine = "ORDER_QUARANTINE";
+    public const string StockCheckDigest = "STOCK_CHECK_DIGEST";
 
     public static IReadOnlyList<PushKind> All { get; } =
     [
@@ -19,6 +20,7 @@ public static class PushKinds
         new(CancelledOrders, "İptal Edilen Siparişler", DefaultOn: true, ElevatedOnly: false),
         new(JobErrors, "İşlem Hataları", DefaultOn: true, ElevatedOnly: false),
         new(InvoiceErrors, "Fatura Hataları", DefaultOn: true, ElevatedOnly: false),
+        new(StockCheckDigest, ReconcileDigestPolicy.Title, DefaultOn: true, ElevatedOnly: false),
         // The bell shows the quarantine notices to the owner and administrators only (PanelNotificationService).
         new(OrderQuarantine, "Okunamayan Siparişler", DefaultOn: false, ElevatedOnly: true),
     ];
@@ -31,6 +33,7 @@ public static class PushKinds
         if (Starts(CancelledOrderNoticePolicy.KeyPrefix)) return CancelledOrders;
         if (Starts(InvoiceProblemNoticePolicy.KeyPrefix) || JobFailureAlertPolicy.IsInvoiceKey(clientKey)) return InvoiceErrors;
         if (Starts(JobFailureAlertPolicy.KeyPrefix)) return JobErrors;
+        if (Starts(ReconcileDigestPolicy.KeyPrefix)) return StockCheckDigest;
         return Starts(OrderQuarantinePolicy.KeyPrefix) ? OrderQuarantine : null;
     }
 
@@ -42,7 +45,7 @@ public static class PushKinds
     {
         InvoiceErrors when InvoiceProblemNoticePolicy.IsResultUnknownKey(clientKey) => InvoiceProblemNoticePolicy.OpenSeverities.Contains(severity),
         JobErrors or InvoiceErrors => severity == PanelNotificationSeverities.Error,
-        NewOrders or CancelledOrders or OrderQuarantine => true,
+        NewOrders or CancelledOrders or OrderQuarantine or StockCheckDigest => true,
         _ => false
     };
 }

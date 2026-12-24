@@ -77,9 +77,9 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
         return receivers;
     }
 
-    // The invoice can no longer be drafted again from the order as it is now (InvoiceDeliveryPolicies.CanRetryPreProviderFailure).
+    // The invoice can no longer be drafted again from the order as it is now (InvoiceDeliveryPolicies.TakesNewApproval), as the preview reads it.
     private static bool IsIssued(WorkspaceInvoiceProjection invoice) =>
-        !InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
+        !InvoiceDeliveryPolicies.TakesNewApproval(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference);
 
     // The answers the preview's taxpayer lookups left (the cache is kept per E-Faturam connection, so any other connection has
     // none), from the working connections in the row's environment: the one the preview of that row uses. With two such
