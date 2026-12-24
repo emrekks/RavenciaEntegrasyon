@@ -57,6 +57,13 @@ public sealed class SyncCadencePolicyTests
         Assert.Equal((86_400, 259_200), (SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MinimumSeconds, SyncCadencePolicy.For("TRENDYOL", "REFERENCE_DATA")!.MaximumSeconds));
     }
 
+    [Theory]
+    [InlineData(21_600, 86_400)]
+    [InlineData(43_200, 86_400)]
+    [InlineData(172_800, 172_800)]
+    public void A_reference_interval_saved_below_a_day_is_shown_as_the_day_it_really_keeps(int saved, int kept) =>
+        Assert.Equal(kept, SyncCadencePolicy.EffectiveSeconds("TRENDYOL", "REFERENCE_DATA", "PRODUCTION", saved, true, null, false, null, Now));
+
     [Fact]
     public void Trendyol_order_quota_keeps_new_order_reads_at_one_minute_or_more()
     {

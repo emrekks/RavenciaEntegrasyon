@@ -375,12 +375,14 @@ public static class SyncCadencePolicy
     public static int IdleSeconds(string? platformCode, string resourceType, int baseSeconds, int? configuredSeconds) =>
         Math.Max(baseSeconds, configuredSeconds ?? DefaultIdleSeconds(platformCode, resourceType) ?? baseSeconds);
 
-    // The interval the scheduler keeps this pass: the base (a return read never below its ten-minute floor), thinned
+    // The interval the scheduler keeps this pass: the base (a return read never below its ten-minute floor, a reference read never below a day), thinned
     // out while the idle rule applies, and never below the test-environment floor. The return inputs only matter to
     // RETURNS; webhookHealthy there means Hepsiburada's notifications carry the claims and are healthy.
     public static int EffectiveSeconds(string? platformCode, string resourceType, string? environment, int baseSeconds, bool idleEnabled, int? idleSeconds, bool webhookHealthy, DateTimeOffset? lastQuestionAt, DateTimeOffset now, bool hasOpenReturns = true, DateTimeOffset? lastNewReturnAt = null)
     {
-        var interval = resourceType == "RETURNS" ? Math.Max(baseSeconds, ReturnCadencePolicy.BaseSeconds) : baseSeconds;
+        // An interval of 6 or 12 hours saved before the reference read got its one slot a day still reads once a day.
+        var floor = resourceType switch { "RETURNS" => ReturnCadencePolicy.BaseSeconds, "REFERENCE_DATA" => DailyScheduleWindowPolicy.DailyIntervalSeconds, _ => 0 };
+        var interval = Math.Max(baseSeconds, floor);
         if (idleEnabled)
         {
             var kind = IdleKind(platformCode, resourceType);
