@@ -53,6 +53,8 @@ public static class ProductFamilyNewColorCard
         foreach (var character in value)
         {
             if (character is 'ı' or 'i' or 'İ' or 'I') { folded.Append('I'); continue; }
+            // Half of a character outside the basic plane (an emoji): kept as it is, it cannot be normalized alone.
+            if (char.IsSurrogate(character)) { folded.Append(character); continue; }
             var decomposed = character.ToString().Normalize(NormalizationForm.FormD);
             folded.Append(char.ToUpperInvariant(decomposed[0]));
         }
