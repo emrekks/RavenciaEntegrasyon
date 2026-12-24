@@ -50,6 +50,27 @@ export function frequencyOptionsFor(platformCode?: string | null): Array<{ value
   return platformCode === 'PTTAVM' ? frequencyOptions.filter(option => !subDaily(option.value)) : frequencyOptions
 }
 
+// A closed schedule keeps no frequency or hourly method on the server (Kapalı is a frequency of its own). This browser keeps
+// what was closed, with the version of the closed record: it is given back only while that very record is the stored one, so
+// a schedule changed elsewhere since is never overwritten with an older choice.
+type Schedule = FullStockOverview['schedule']
+
+/** What switching the control on again brings back: the closed schedule's frequency and hourly method, else Günde Bir. */
+export function reopenedSchedule(connectionId: string, schedule: Schedule): { frequency: string; cycleMode?: string | null } {
+  if (schedule.frequency !== 'OFF') return schedule
+  try {
+    const kept = JSON.parse(localStorage.getItem('rv-full-stock:' + connectionId) ?? '{}') as { frequency?: string; cycleMode?: string | null; version?: unknown }
+    if (kept.frequency && kept.version === schedule.version) return { frequency: kept.frequency, cycleMode: kept.cycleMode }
+  } catch { /* storage off or unreadable: the default */ }
+  return { frequency: 'DAILY' }
+}
+
+export function keepClosedSchedule(connectionId: string, before: Schedule, saved: Schedule) {
+  if (saved.frequency !== 'OFF') return
+  const { frequency, cycleMode } = reopenedSchedule(connectionId, before)
+  try { localStorage.setItem('rv-full-stock:' + connectionId, JSON.stringify({ frequency, cycleMode, version: saved.version })) } catch { /* storage off */ }
+}
+
 export const cycleModeOptions: Array<{ value: string; label: string }> = [
   { value: 'SHADOW', label: 'Gölge (Yalnız Ölç)' },
   { value: 'DIFF', label: 'Yalnız Farkı Gönder' }

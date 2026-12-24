@@ -350,7 +350,8 @@ public static class SyncCadencePolicy
             (_, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT" or "STOCK_RECONCILE_SHORT") => new(900, 21_600, "Sipariş ve iadelerde son 24 saati baştan okur; bekleyen stok ve fiyat gönderiminde gönderilemeyenleri yeniden gönderir."),
             (_, "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM" or "STOCK_RECONCILE_MEDIUM") => new(3600, 86_400, "Orta kontrol son günleri baştan okur."),
             (_, "ORDER_RECONCILE_DAILY" or "RETURN_RECONCILE_DAILY" or "STOCK_RECONCILE_DAILY") => new(21_600, 259_200, "Geniş kontrol son 90 günü baştan okur."),
-            (_, "REFERENCE_DATA") => new(21_600, 259_200, "Kategori ağacı ve marka listesi büyüktür; varsayılan günde bir okumadır, 6 saat ile 3 gün arasında seçilebilir."),
+            // Never below a day: the read has one slot a day (ReferenceReadSchedulePolicy), a shorter interval changed nothing.
+            (_, "REFERENCE_DATA") => new(86_400, 259_200, "Kategori ağacı ve marka listesi büyüktür; en sık günde bir, 06:00–10:00 arasında okunur."),
             (_, "FINANCE") => new(3600, 259_200, "Cari hesap hareketleri gün içinde birkaç kez değişir."),
             _ => new(60, 259_200, "Uygulama sınırı.")
         };
@@ -374,12 +375,14 @@ public static class SyncCadencePolicy
     public static int IdleSeconds(string? platformCode, string resourceType, int baseSeconds, int? configuredSeconds) =>
         Math.Max(baseSeconds, configuredSeconds ?? DefaultIdleSeconds(platformCode, resourceType) ?? baseSeconds);
 
-    // The interval the scheduler keeps this pass: the base (a return read never below its ten-minute floor), thinned
+    // The interval the scheduler keeps this pass: the base (a return read never below its ten-minute floor, a reference read never below a day), thinned
     // out while the idle rule applies, and never below the test-environment floor. The return inputs only matter to
     // RETURNS; webhookHealthy there means Hepsiburada's notifications carry the claims and are healthy.
     public static int EffectiveSeconds(string? platformCode, string resourceType, string? environment, int baseSeconds, bool idleEnabled, int? idleSeconds, bool webhookHealthy, DateTimeOffset? lastQuestionAt, DateTimeOffset now, bool hasOpenReturns = true, DateTimeOffset? lastNewReturnAt = null)
     {
-        var interval = resourceType == "RETURNS" ? Math.Max(baseSeconds, ReturnCadencePolicy.BaseSeconds) : baseSeconds;
+        // An interval of 6 or 12 hours saved before the reference read got its one slot a day still reads once a day.
+        var floor = resourceType switch { "RETURNS" => ReturnCadencePolicy.BaseSeconds, "REFERENCE_DATA" => DailyScheduleWindowPolicy.DailyIntervalSeconds, _ => 0 };
+        var interval = Math.Max(baseSeconds, floor);
         if (idleEnabled)
         {
             var kind = IdleKind(platformCode, resourceType);

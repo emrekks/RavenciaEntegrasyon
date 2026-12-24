@@ -35,4 +35,54 @@ describe('commission tariff selection save', () => {
     // Another tariff never waited.
     await expect(selectionSaveSettled(selectionSaveKey('c1', 't2'))).resolves.toBeUndefined()
   })
+
+  // L48-09: a pick taken back while the save of it was on its way left "Kaydediliyor…" on the screen and the pick on the server.
+  function mount(save: (body: string) => Promise<unknown>) {
+    const plan = { pick: (_value: string) => undefined as void, status: '' }
+    function Plan() {
+      const [serialized, setSerialized] = useState('A')
+      plan.pick = setSerialized
+      plan.status = useSavedSelection(save, serialized, null).status
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(<Plan />))
+    return { plan, root }
+  }
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('sends the picks again when they go back to the saved ones during a save, and ends as saved', async () => {
+    vi.useFakeTimers()
+    const finish: Array<() => void> = []
+    const save = vi.fn((_body: string) => new Promise<void>(resolve => { finish.push(resolve) }))
+    const { plan, root } = mount(save)
+    act(() => plan.pick('B'))
+    await wait(600)
+    expect(plan.status).toBe('saving')
+    act(() => plan.pick('A'))
+    await act(async () => { finish[0]() })
+    await wait(600)
+    expect(save.mock.calls.map(call => call[0])).toEqual(['B', 'A'])
+    await act(async () => { finish[1]() })
+    expect(plan.status).toBe('saved')
+    act(() => root.unmount())
+    vi.useRealTimers()
+  })
+
+  it('ends as saved when a pick made during a save is taken back before it was sent', async () => {
+    vi.useFakeTimers()
+    let finish = () => undefined as void
+    const save = vi.fn((_body: string) => new Promise<void>(resolve => { finish = resolve }))
+    const { plan, root } = mount(save)
+    act(() => plan.pick('B'))
+    await wait(600)
+    act(() => plan.pick('C'))
+    await act(async () => { finish() })
+    act(() => plan.pick('B'))
+    await wait(600)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(plan.status).toBe('saved')
+    act(() => root.unmount())
+    vi.useRealTimers()
+  })
 })

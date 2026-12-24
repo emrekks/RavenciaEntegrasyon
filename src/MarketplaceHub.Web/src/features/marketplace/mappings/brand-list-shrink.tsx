@@ -47,7 +47,7 @@ export function BrandListShrinkNotice({ connectionId, platformLabel }: { connect
   })
   const toastView = toast && <MessageToast message={toast.message} kind={toast.kind} onClose={() => setToast(null)} />
   if (!shrink.data) return toastView || null
-  const approved = shrink.data.approvedAt && shrink.data.approvalExpiresAt
+  // Past its 48 hours an approval counts for nothing on the server: the notice asks for a new one.
   const live = isLiveShrinkApproval(shrink.data)
   return <>
     {toastView}
@@ -55,12 +55,12 @@ export function BrandListShrinkNotice({ connectionId, platformLabel }: { connect
       <div>
         <strong>{platformLabel} Marka Listesi Küçüldü, Uygulanmadı</strong>
         <p>{shrink.data.summary}</p>
-        {approved
+        {live
           ? <small>Küçülme onaylandı ({formatDateTime(shrink.data.approvedAt!)}); sonraki okuma bir kez uygular. Onay {formatDateTime(shrink.data.approvalExpiresAt!)} tarihine kadar geçerli.</small>
           : lacksRole ? <small>Onayı yalnız sahip ya da yönetici verebilir.</small> : null}
         {approve.isError && <small role="alert">{approve.error instanceof Error ? approve.error.message : 'Onay kaydedilemedi.'}</small>}
       </div>
-      {!approved && !lacksRole && <button type="button" className="secondary" disabled={approve.isPending} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Küçülmeyi Onayla'}</button>}
+      {!live && !lacksRole && <button type="button" className="secondary" disabled={approve.isPending} onClick={() => approve.mutate()}>{approve.isPending ? 'Onaylanıyor…' : 'Küçülmeyi Onayla'}</button>}
       {live && !lacksRole && <button type="button" className="secondary" disabled={revoke.isPending} onClick={() => revoke.mutate()}>{revoke.isPending ? 'Geri Alınıyor…' : 'Onayı Geri Al'}</button>}
     </div>
   </>

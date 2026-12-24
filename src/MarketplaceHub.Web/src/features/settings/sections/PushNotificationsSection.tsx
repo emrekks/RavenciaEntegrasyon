@@ -6,7 +6,7 @@ import type { PushKindsRequest } from '../../../shared/api/generated/api-types'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { LoadingState } from '../../../shared/components'
 import { isNativeApp } from '../../../shared/native-app'
-import { disablePush, enablePush, pushPermission, PushRegistrationError, type PushPermission } from '../../../shared/native-push'
+import { disablePush, enablePush, pushPermission, PushRegistrationError, settledPushTurnedOn, type PushPermission } from '../../../shared/native-push'
 import { pushTurnedOn } from '../../../shared/native-push-device'
 import { SettingsGlyph, SettingsIcon, SettingsPaneHead, SettingsSwitch } from '../settings-ui'
 
@@ -47,9 +47,14 @@ function phoneNote(permission: PushPermission | null, on: boolean, configured: b
 function PhoneCard({ configured }: { configured: boolean }) {
   const [permission, setPermission] = useState<PushPermission | null>(null)
   const [on, setOn] = useState(pushTurnedOn)
+  // Until a registration under way has ended, a phone that is not on yet is not called off either.
+  const [settled, setSettled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const read = useCallback(() => { pushPermission().then(setPermission).catch(() => undefined) }, [])
+  const read = useCallback(() => {
+    pushPermission().then(setPermission).catch(() => undefined)
+    void settledPushTurnedOn().then(now => { setOn(now); setSettled(true) })
+  }, [])
   // Read again on the way back from iPhone Ayarları, where the person may have changed the permission.
   useEffect(() => {
     read()
@@ -68,7 +73,7 @@ function PhoneCard({ configured }: { configured: boolean }) {
       setBusy(false)
     }
   }
-  const known = permission !== null && permission !== 'unavailable'
+  const known = permission !== null && permission !== 'unavailable' && (on || settled)
   const active = on && permission === 'granted'
   // A phone that is on can always be turned off; turning on needs iOS's leave and a server that sends.
   const offered = known && (on || configured && permission !== 'denied')

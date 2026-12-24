@@ -160,6 +160,8 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
   useEffect(() => { if (opensOn) rememberTariff({ connectionId, tariffId: opensOn }) }, [connectionId, opensOn])
   // The tariff the tab opened on by itself has no rows to read any more: forget it instead of asking for it again.
   useEffect(() => { if (opensOn && rows.isError) forgetTariff() }, [opensOn, rows.isError])
+  // Avantajlı Ürün Etiketi and Flash Ürünler work their commission out from these tariffs: they are read again too.
+  const refresh = () => Promise.all([queryKeys.commissionTariffs, queryKeys.promotionOffer].map(key => client.invalidateQueries({ queryKey: key(connectionId) })))
   const upload = useMutation({
     mutationFn: ({ file, days }: { file: File; days: ValidityDays }) => {
       const body = new FormData()
@@ -172,6 +174,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
       setSelected(defaultPeriod(result.tariffs)?.id ?? null)
       setWeek(false)
       setPage(0)
+      setUploadDays({ from: '', to: '' })
       setMessage(result.alreadyUploaded
         ? { kind: 'info', text: 'Bu dosya bu dönem için daha önce yüklenmiş; mevcut tarife gösteriliyor.', warnings: result.warnings }
         : {
@@ -179,7 +182,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
           text: `${result.importedRows.toLocaleString('tr-TR')} ürünün tarifesi yüklendi${result.skippedRows ? `; ${result.skippedRows.toLocaleString('tr-TR')} satır okunamadı` : ''}.`,
           warnings: result.warnings
         })
-      await client.invalidateQueries({ queryKey: queryKeys.commissionTariffs(connectionId) })
+      await refresh()
     },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarife yüklenemedi.' })
   })
@@ -191,7 +194,7 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
     onSuccess: async () => {
       setSelected(null)
       setMessage({ kind: 'success', text: 'Tarife silindi.' })
-      await client.invalidateQueries({ queryKey: queryKeys.commissionTariffs(connectionId) })
+      await refresh()
     },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarife silinemedi.' })
   })
@@ -203,12 +206,13 @@ export function CommissionTariffsPanel({ connectionId, platformName }: { connect
     onSuccess: async () => {
       setEditing(null)
       setMessage({ kind: 'success', text: 'Tarifenin geçerlilik tarihleri değiştirildi.' })
-      await client.invalidateQueries({ queryKey: queryKeys.commissionTariffs(connectionId) })
+      await refresh()
     },
     onError: reason => setMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Tarihler değiştirilemedi.' })
   })
   const choose = (file: File | undefined) => {
-    if (!file) return
+    // One file at a time: a second one dropped meanwhile would go up beside it.
+    if (!file || upload.isPending) return
     if (uploadProblem) { setMessage({ kind: 'error', text: uploadProblem }); return }
     if (!file.name.toLowerCase().endsWith('.xlsx')) { setMessage({ kind: 'error', text: 'Yalnız pazaryerinden indirilen .xlsx tarife dosyası yüklenebilir.' }); return }
     setMessage(null)

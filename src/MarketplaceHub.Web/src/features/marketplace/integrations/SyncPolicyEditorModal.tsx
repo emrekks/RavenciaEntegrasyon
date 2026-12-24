@@ -90,7 +90,8 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
           <em className="cs-switch-state">{effectiveEnabled ? 'Açık' : 'Kapalı'}</em>
           <input type="checkbox" role="switch" className="cs-switch" checked={effectiveEnabled} onChange={event => setEnabled(event.target.checked)} disabled={externalWriteBlocked} />
         </label>
-        <div className="sync-policy-modal-fields">
+        {/* Yayın Kontrolü runs once a night in its own window (ListingVerificationPolicy): neither setting would change it. */}
+        {policy.resourceType !== 'LISTING_VERIFY' && <div className="sync-policy-modal-fields">
           <label htmlFor="sync-policy-interval">
             <span>Kontrol Sıklığı</span>
             <PanelSelect id="sync-policy-interval"
@@ -131,7 +132,7 @@ export function SyncPolicyEditorModal({ policy, platformCode, label, intervals, 
               ]
             } />
           </label>
-        </div>
+        </div>}
         {
           cadence && <p className="sync-policy-modal-cadence">
             <strong>{cadence.heldReason ? `Şu an çalışmıyor (${cadence.heldReason}).` : `Şu an ${cadenceShortText(cadence.effectiveIntervalSeconds)} arayla çalışıyor${cadenceNote(cadence) ? `, ${cadenceNote(cadence)}` : ''}.`}</strong>

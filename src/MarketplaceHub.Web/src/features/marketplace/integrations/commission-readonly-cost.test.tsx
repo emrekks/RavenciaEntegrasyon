@@ -38,6 +38,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { queryKeys } from '../../../shared/api/query-keys'
 import { CommissionTariffsPanel } from './CommissionTariffsPanel'
+import { BulkPicker } from './commission-tariffs/TariffFilters'
 import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
@@ -126,5 +127,23 @@ describe('commission tariff rows for READONLY', () => {
   it('still shows the product cost on a phone card to a working role', async () => {
     await show('ACCOUNTING', true)
     expect(container.querySelector('.commission-card .technical-text')?.textContent).toBe('B1, Maliyet 154,00 ₺')
+  })
+
+  // L48-15: the server refuses a pick of these roles (RoleAuthorizationMiddleware), so nothing on the screen offers one.
+  it.each(['READONLY', 'ACCOUNTING'])('offers no pick to %s', async role => {
+    await show(role, false)
+    const switches = [...container.querySelectorAll<HTMLButtonElement>('.commission-switch')]
+    expect(switches.length).toBeGreaterThan(0)
+    expect(switches.every(button => button.disabled)).toBe(true)
+    expect(container.querySelector<HTMLInputElement>('.commission-own input')!.disabled).toBe(true)
+    expect(container.textContent).not.toContain('Toplu Seçim')
+  })
+
+  // L47-8: "12.125" reads as twelve thousand one hundred and twenty-five.
+  it('shows the applied Toplu Seçim value with a decimal comma', async () => {
+    const bulk = { kind: 'tier' as const, tier: 1, minRate: 12.125, minAmount: null, maxRate: null, maxAmount: null }
+    act(() => root.render(<BulkPicker bulk={bulk} onApply={() => undefined} onClearColumn={() => undefined} onClearAll={() => undefined} />))
+    act(() => container.querySelector<HTMLButtonElement>('.commission-bulk-trigger')!.click())
+    expect(container.querySelector<HTMLInputElement>('.commission-bulk-popover input[inputmode=decimal]')!.value).toBe('12,125')
   })
 })
