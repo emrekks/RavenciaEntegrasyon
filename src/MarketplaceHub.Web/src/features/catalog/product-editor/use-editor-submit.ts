@@ -273,7 +273,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
-      warnings.push(...offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly))
+      const priceWarnings = offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly)
       const unwrittenPriceIds = [...connectionsKeepingTypedPrice(offerFailures), ...(typedOnly.size ? [] : unsentTypedIds)]
       channelPricingKeptOnReseed.current = editProductId ? keptChannelPricingDrafts(channelPricing, unwrittenPriceIds) : null
       // A variant price written is the offer's now; kept, a later Kaydet would write it over a price saved meanwhile.
@@ -306,7 +306,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             productChanged: productChangedAtSubmit,
             savedParts: completed,
             versionRetried: productVersionRetryUsed,
-            saveWarnings: warnings, saveHints: hints,
+            saveWarnings: warnings, priceWarnings, saveHints: hints,
             publishRequested: !saveAndStay && !createOnly,
             publications,
             publicationErrors,

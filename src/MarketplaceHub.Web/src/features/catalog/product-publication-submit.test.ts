@@ -226,6 +226,16 @@ describe('product save feedback', () => {
     expect(feedback.title).toBe('Aktarım Başladı')
   })
 
+  // L41-6 (owner, 14 Nov 2026: a part went, a part did not: a warning).
+  it('is a warning when a marketplace refused its price and the others went, an error when nothing went', () => {
+    const priceWarnings = ['N11: fiyat yazılamadığı için bu platforma gönderilmedi. SKU-1: fiyat yazılmadı.']
+    const sent = productSaveFeedback(save({ priceWarnings, priceRefused: ['N11'], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] }))
+    expect(sent).toMatchObject({ kind: 'warning', persistent: true, record: true, title: 'Yayın Kısmen Başlatıldı' })
+    expect(sent.lines).toContain(priceWarnings[0])
+    expect(productSaveFeedback(save({ priceWarnings, priceRefused: ['N11'] })).kind).toBe('error')
+    expect(productSaveFeedback(save({ priceWarnings, priceRefused: ['N11'], saveWarnings: ['Stok kaydedilemedi: SKU-1: stok değişti.'], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] })).kind).toBe('error')
+  })
+
   it('makes a stock that was not saved an error even when the publication started', () => {
     const feedback = productSaveFeedback(save({ saveWarnings: ['Stok kaydedilemedi: SKU-1: stok değişti.'], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] }))
     expect(feedback).toMatchObject({ kind: 'error', persistent: true })

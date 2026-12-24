@@ -623,7 +623,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(requests.filter(request => request.path === '/products/p1/publication-jobs').map(request => request.body?.connectionId)).toEqual(['ty'])
     expect(requests.some(request => request.path === '/products/p1/listing-profiles/n11')).toBe(false)
     const result = fixture.state.toasts.find(toast => Array.isArray(toast.lines) && (toast.lines as string[]).some(line => line.startsWith('N11: fiyat yazılamadığı')))
-    expect(result, JSON.stringify(fixture.state.toasts)).toMatchObject({ kind: 'error' })
+    expect(result, JSON.stringify(fixture.state.toasts)).toMatchObject({ kind: 'warning' })
     expect((result!.lines as string[]).find(line => line.startsWith('N11:'))).toBe('N11: fiyat yazılamadığı için bu platforma gönderilmedi. RYP006-SY-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-SY-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-S: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin. RYP006-BD-M: N11 fiyatı bu form açıkken başka bir işlemle değişti; fiyat yazılmadı. Sayfayı yenileyip tekrar deneyin.')
     expect((result!.lines as string[]).some(line => line.startsWith('Trendyol:'))).toBe(true)
   })
