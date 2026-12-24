@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { characterCount, collectReleaseNotes, keptReleaseNotes, readReleaseNoteFiles, readReleaseNotes, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
+import { characterCount, collectReleaseHistory, collectReleaseNotes, keptReleaseNotes, parseReleaseNote, readReleaseNoteFiles, readReleaseNotes, releaseNoteProblems, releaseNotesPlugin } from './release-notes.mjs'
 
 const file = (name, text = 'Bir satır') => ({ name, text })
 
@@ -88,9 +88,11 @@ describe('release notes', () => {
       expect(JSON.parse(config.define.__RV_RELEASE_NOTE_IDS__)).toEqual(['2026-12-18-yeni', '2026-12-01-eski'])
       const emitted = []
       plugin.generateBundle.call({ emitFile: asset => emitted.push(asset) })
-      expect(emitted).toHaveLength(1)
+      expect(emitted).toHaveLength(2)
       expect(emitted[0].fileName).toBe('release-notes.json')
       expect(JSON.parse(emitted[0].source)[0]).toEqual({ id: '2026-12-18-yeni', date: '2026-12-18', lines: ['Yeni satır'] })
+      expect(emitted[1].fileName).toBe('release-notes-all.json')
+      expect(JSON.parse(emitted[1].source)[1]).toMatchObject({ id: '2026-12-01-eski', category: 'Genel', title: 'Eski satır' })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
@@ -99,5 +101,61 @@ describe('release notes', () => {
   it('reads the shipped notes (their rules are check:release-note\'s)', () => {
     expect(readReleaseNotes().length).toBeGreaterThan(0)
     expect(readReleaseNoteFiles().length).toBeGreaterThan(readReleaseNotes().length - 1)
+  })
+
+  const detailed = `Kategori: Faturalar
+Tür: Düzeltme
+Başlık: Yurt Dışı Adresli Siparişte Fatura
+
+Özet bir
+Özet iki
+
+Ayrıntı:
+Birinci paragrafın ilk satırı
+ve devamı.
+
+İkinci paragraf.
+- Madde bir
+- Madde iki
+  devamı
+`
+
+  it('reads the header, the short lines and the details of a detailed note', () => {
+    const parsed = { category: 'Faturalar', kind: 'Düzeltme', title: 'Yurt Dışı Adresli Siparişte Fatura', lines: ['Özet bir', 'Özet iki'],
+      details: ['Birinci paragrafın ilk satırı ve devamı.', 'İkinci paragraf.', '- Madde bir', '- Madde iki devamı'] }
+    expect(parseReleaseNote(detailed)).toEqual(parsed)
+    expect(parseReleaseNote(`\uFEFF${detailed.replaceAll('\n', '\r\n')}`)).toEqual(parsed)
+    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed }])
+    // The card's list stays as it was: the short lines alone.
+    expect(collectReleaseNotes([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', lines: ['Özet bir', 'Özet iki'] }])
+  })
+
+  it('falls back for a short note and for a header that is wrong, and keeps "Sorunlar: …" a short line', () => {
+    const fallback = { category: 'Genel', kind: 'İyileştirme', title: 'Sorunlar: kısa', lines: ['Sorunlar: kısa', 'İki'], details: ['Sorunlar: kısa', 'İki'] }
+    expect(collectReleaseHistory([file('2026-12-18-a.md', 'Sorunlar: kısa\nİki\n')])[0]).toMatchObject(fallback)
+    expect(collectReleaseHistory([file('2026-12-18-a.md', 'Kategori: Yok Böyle\nTür:\nBaşlık:\n\nSorunlar: kısa\nİki\n')])[0]).toMatchObject(fallback)
+  })
+
+  it('keeps every note in the history, past the card\'s limit', () => {
+    const files = Array.from({ length: keptReleaseNotes + 5 }, (_, index) => file(`2026-12-18-n${index}.md`))
+    expect(collectReleaseHistory(files)).toHaveLength(keptReleaseNotes + 5)
+  })
+
+  it('asks the header and the details of notes from 26 December on, not of earlier ones', () => {
+    expect(releaseNoteProblems([file('2026-12-25-a.md')])).toEqual([])
+    const missing = releaseNoteProblems([file('2026-12-26-a.md')]).join('\n')
+    for (const part of [/Kategori must be/, /Tür must be/, /Başlık is missing/, /at least one paragraph/]) expect(missing).toMatch(part)
+    expect(releaseNoteProblems([file('2026-12-26-a.md', detailed)])).toEqual([])
+    expect(releaseNoteProblems([file('2027-01-02-a.md', detailed.replace(/Ayrıntı:[^]*/, 'Ayrıntı:\n- Yalnız madde\n'))]).join()).toMatch(/at least one paragraph/)
+  })
+
+  it('checks a written header, the title and the details whatever the date', () => {
+    const problems = (from, to) => releaseNoteProblems([file('2026-12-20-a.md', detailed.replace(from, to))]).join('\n')
+    expect(problems('Faturalar', 'Fatura')).toMatch(/Kategori must be one of.*found "Fatura"/)
+    expect(problems('Düzeltme', 'Hata')).toMatch(/Tür must be one of.*found "Hata"/)
+    expect(problems(/Başlık: .*/, `Başlık: ${'A'.repeat(71)}`)).toMatch(/71 characters, at most 70/)
+    expect(problems(/Başlık: .*/, 'Başlık: Yurt dışı Fatura')).toMatch(/Title Case \("dışı"\)/)
+    expect(problems(/Başlık: .*/, 'Başlık: Stok ve Fiyat iPhone’a da Geliyor')).toBe('')
+    expect(problems('İkinci paragraf.', 'İkinci · paragraf.')).toMatch(/middle dot/)
   })
 })
