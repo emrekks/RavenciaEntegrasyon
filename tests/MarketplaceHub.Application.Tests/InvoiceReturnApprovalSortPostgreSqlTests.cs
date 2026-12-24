@@ -22,6 +22,9 @@ public sealed class InvoiceReturnApprovalSortPostgreSqlTests(PostgreSqlTenantIso
         var orders = Enumerable.Range(0, 22).Select(index => NewOrder(tenant.Id, marketplace.Id, index)).ToList();
         var packages = orders.Select((order, index) => NewPackage(order, index)).ToList();
         var (multi, single, unfilled, waiting) = (orders[0], orders[1], orders[2], orders[3]);
+        // An exchange made has an approval date on the Returns page, but no approved or completed claim: no date here.
+        var exchange = NewClaim(orders[4], ReturnClaimStatus.Rejected, fixture.Now);
+        (exchange.CustomerRequest, exchange.ResolvedWith) = (ReturnCustomerRequestPolicy.Change, ReturnCustomerRequestPolicy.Change);
         // The save fills each claim's ApprovedAt (ReturnCardColumns): without an approval record, its last change.
         var unfilledClaim = NewClaim(unfilled, ReturnClaimStatus.Approved, fixture.Now.AddDays(-4));
         var claims = new[]
@@ -31,6 +34,7 @@ public sealed class InvoiceReturnApprovalSortPostgreSqlTests(PostgreSqlTenantIso
             NewClaim(multi, ReturnClaimStatus.Completed, fixture.Now.AddDays(-1)),
             NewClaim(single, ReturnClaimStatus.Approved, fixture.Now.AddDays(-2)),
             unfilledClaim,
+            exchange,
             // A claim still waiting has no approval: the row has no date and is never given one.
             NewClaim(waiting, ReturnClaimStatus.Requested, fixture.Now)
         };

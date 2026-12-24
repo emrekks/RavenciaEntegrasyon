@@ -64,7 +64,7 @@ internal static class TrendyolErrorMapper
             using var document = JsonDocument.Parse(responseBody);
             var candidates = new List<string?>();
             Add(document.RootElement, candidates);
-            if (document.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
                 foreach (var error in errors.EnumerateArray()) Add(error, candidates);
             return candidates.Select(Normalize).FirstOrDefault(value => value is not null);
         }

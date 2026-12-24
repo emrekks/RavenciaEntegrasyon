@@ -100,6 +100,9 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
                     ActivatedAt = db.IntegrationJobs
                         .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix))
                         .Max(job => (DateTimeOffset?)job.CreatedAt),
+                    EndedAt = db.IntegrationJobs
+                        .Where(job => job.TenantId == connection.TenantId && job.ConnectionId == connection.Id && job.JobDedupKey.StartsWith(bootstrapPrefix))
+                        .Max(job => job.CompletedAt ?? (DateTimeOffset?)job.CreatedAt),
                     cursor.LastSuccessAt
                 })
             .ToListAsync();
@@ -108,8 +111,8 @@ public sealed class OrderReadStallJudgeEquivalencePostgreSqlTests(PostgreSqlTena
             var threshold = OrderReadStallPolicy.Threshold(row.PlatformCode, row.IntervalSeconds, row.IdleBackoffEnabled, row.IdleIntervalSeconds);
             var activeSince = OrderReadStallPolicy.Later(row.ActivatedAt, row.EnabledAt);
             return new OrderReadStalls.Judged(row.TenantId, row.ConnectionId, row.PlatformCode, row.LastSuccessAt,
-                row.LastSuccessAt is { } success ? OrderReadStallPolicy.Since(success, activeSince) : activeSince ?? now, threshold,
-                OrderReadStallPolicy.IsStalled(row.LastSuccessAt, activeSince, now, threshold));
+                (row.LastSuccessAt ?? row.EndedAt) is { } success ? OrderReadStallPolicy.Since(success, activeSince) : activeSince ?? now, threshold,
+                OrderReadStallPolicy.IsStalled(row.LastSuccessAt ?? row.EndedAt, activeSince, now, threshold));
         }).ToList();
     }
 

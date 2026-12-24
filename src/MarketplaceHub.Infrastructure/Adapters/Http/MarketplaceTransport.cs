@@ -50,7 +50,7 @@ internal sealed record MarketplaceTransport(string ClientName, string CodePrefix
         try
         {
             response = await clients.CreateBoundedClient(ClientName).SendAsync(request, timeout.Token);
-            var body = await response.Content.ReadAsStringAsync(timeout.Token);
+            var body = await response.Content.ReadBoundedStringAsync(timeout.Token);
             return new(response, body, null, null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

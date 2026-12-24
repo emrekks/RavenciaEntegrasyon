@@ -203,7 +203,7 @@ public sealed partial class ShopifyHttpClient
         string inventoryItemId, string locationId, int quantity, int compareQuantity, CancellationToken cancellationToken)
     {
         var effect = string.IsNullOrWhiteSpace(context.IdempotencyKey) ? Guid.NewGuid().ToString("N") : context.IdempotencyKey;
-        var key = IdempotencyKey(InventoryKeySource(effect, barcode, inventoryItemId, locationId, quantity));
+        var key = IdempotencyKey(InventoryKeySource(effect, barcode, inventoryItemId, locationId, quantity, compareQuantity));
         return QueryAsync(shop, InventorySetQuantitiesMutation,
             new
             {
@@ -219,13 +219,13 @@ public sealed partial class ShopifyHttpClient
             cancellationToken);
     }
 
-    // IND-006 (audit of 6 Dec 2026): the key names what the write sets (the item, the location and the quantity), not only the
-    // effect and the barcode. A retry after an unclear answer that sends the same quantity keeps the key (Shopify answers it
-    // once); one that sends another quantity (the panel moved meanwhile) is a new write with a new key, so Shopify's answer to
-    // the earlier quantity is never taken for the new one. changeFromQuantity is left out: it is the guard read just before
-    // each attempt (it differs on a true retry when the first attempt landed), not part of what is written.
-    internal static string InventoryKeySource(string effect, string barcode, string inventoryItemId, string locationId, int quantity) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{effect}:{barcode}:inventory:{inventoryItemId}:{locationId}:{quantity}");
+    // IND-006 (audit of 6 Dec 2026): the key names every value the write sends (the item, the location, the quantity and the
+    // changeFromQuantity guard), not only the effect and the barcode. Shopify's fingerprint of a key covers all input fields
+    // and the same key with any other value is refused with IDEMPOTENCY_KEY_PARAMETER_MISMATCH (marketplace-docs/shopify.md),
+    // so a retry that reads the same stock keeps the key (answered once) and one that reads another stock (the first attempt
+    // landed, or a sale came between) is a new write. That is safe: the quantity is absolute and guarded by the stock just read.
+    internal static string InventoryKeySource(string effect, string barcode, string inventoryItemId, string locationId, int quantity, int changeFromQuantity) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{effect}:{barcode}:inventory:{inventoryItemId}:{locationId}:{changeFromQuantity}>{quantity}");
 
     internal static string IdempotencyKey(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 }

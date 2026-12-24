@@ -363,7 +363,9 @@ public static class ImportedDesi
         _ => null
     };
 }
-public sealed record RemotePublicationStatus(string Barcode, string Status, string? ExternalProductId, string? ExternalVariantId, string? RejectionCode, string RawJson);
+// Hidden: approved, but its store's own channel does not show it (Shopify's Online Store); told, not an error.
+public sealed record RemotePublicationStatus(string Barcode, string Status, string? ExternalProductId, string? ExternalVariantId, string? RejectionCode, string RawJson,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Hidden = false);
 public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Barcode = null, string? ProductMainId = null, string? ContentId = null, string? ProductUrl = null, bool IncludePendingApproval = false, bool CatalogStructure = false,
     // Shopify only (Pazaryeri Karşılaştırması): each variant's inventory levels are read beside the page, so the stock of
     // the location the send writes to is known (RemoteCatalogVariant.InventoryLevels, StockReadNote).

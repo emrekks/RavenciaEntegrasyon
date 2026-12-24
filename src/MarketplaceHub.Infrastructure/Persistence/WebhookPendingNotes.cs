@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,18 +22,33 @@ internal sealed class WebhookPendingNotes(AppDbContext db, TimeProvider timeProv
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolvedAt, now), cancellationToken);
     }
 
+    // Before a retry calls the marketplace: a note that is already open keeps its reason (and the owner's "Görüldü" on it), it
+    // is what brings the next retry; without one, this one is there should the call be cut off midway.
+    public async Task BeginAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
+    {
+        if (!await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == key && x.Status != IssueStatus.Resolved, cancellationToken))
+            await NoteAsync(tenantId, key, code, summary, cancellationToken);
+    }
+
+    // The mark rules are SeenMarks': a note that opens again, or takes another reason, is to be seen again.
     public async Task NoteAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         if (summary.Length > 1000) summary = summary[..1000];
-        var touched = await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == key)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.Status, IssueStatus.Open)
-                .SetProperty(x => x.Code, code)
-                .SetProperty(x => x.Summary, summary)
-                .SetProperty(x => x.LastSeenAt, now)
-                .SetProperty(x => x.ResolvedAt, (DateTimeOffset?)null)
-                .SetProperty(x => x.OccurrenceCount, x => x.OccurrenceCount + 1), cancellationToken);
+        var stored = await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+        var reopened = stored?.Status == IssueStatus.Resolved;
+        var touched = stored is null ? 0 : await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.DedupeKey == key)
+            .ExecuteUpdateAsync(setters =>
+            {
+                setters.SetProperty(x => x.Status, IssueStatus.Open)
+                    .SetProperty(x => x.Code, code)
+                    .SetProperty(x => x.Summary, summary)
+                    .SetProperty(x => x.LastSeenAt, now)
+                    .SetProperty(x => x.ResolvedAt, (DateTimeOffset?)null)
+                    .SetProperty(x => x.OccurrenceCount, x => x.OccurrenceCount + 1);
+                if (reopened) setters.SetProperty(x => x.ReopenedAt, now).SetProperty(x => x.ResolutionKind, (string?)null);
+                if (reopened || SeenMarks.NoteMarkOutlived(stored, code, summary)) SeenMarks.UndoneByNewFailure(setters);
+            }, cancellationToken);
         if (touched > 0) return;
         db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = code, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -46,5 +62,30 @@ internal sealed class WebhookPendingNotes(AppDbContext db, TimeProvider timeProv
         if (!await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == key && x.Status != IssueStatus.Resolved, cancellationToken)) return;
         var name = await db.PlatformConnections.Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).SingleAsync(cancellationToken);
         await NoteAsync(tenantId, key, "WEBHOOK_RESUME_FAILED", $"{name}: {InstantNotificationTexts.NotRestored(platform, reason)}", cancellationToken);
+    }
+
+    // The hourly check broke off with an error of its own while the write switches are on. The "writes off" note must not go on
+    // blaming a switch. A registration the check had closed to open it anew (PAUSED) gets the resume note the retry works from,
+    // or nothing would open it again.
+    public async Task CheckFailedAsync(PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        const string reason = "panelin denetimi beklenmeyen bir hatayla yarıda kaldı";
+        var platform = MarketplaceDisplayNames.Of(connection.PlatformCode, "Pazaryeri");
+        try
+        {
+            db.ChangeTracker.Clear();
+            if (await db.WebhookSubscriptions.AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.Status == InstantNotificationService.PausedStatus, cancellationToken)
+                && !await db.WebhookSubscriptions.AnyAsync(x => x.TenantId == connection.TenantId && x.ConnectionId == connection.Id && x.Status == "ACTIVE" && x.ExternalSubscriptionId != null, cancellationToken))
+            {
+                await NoteAsync(connection.TenantId, InstantNotificationService.ResumePendingKey(connection.Id), "WEBHOOK_RESUME_FAILED",
+                    $"{connection.DisplayName}: {InstantNotificationTexts.NotResumed(platform, reason, null)}", cancellationToken);
+                await ResolveAsync(connection.TenantId, InstantNotificationService.WritesOffPendingKey(connection.Id), cancellationToken);
+            }
+            else await NotRestoredAsync(connection.TenantId, connection.Id, platform, reason, cancellationToken);
+        }
+        // The database itself does not answer (DatabaseFaults): the caller has logged the first error, the next hour writes the note.
+        catch (System.Data.Common.DbException) { db.ChangeTracker.Clear(); }
+        catch (DbUpdateException) { db.ChangeTracker.Clear(); }
+        catch (InvalidOperationException) { db.ChangeTracker.Clear(); }
     }
 }

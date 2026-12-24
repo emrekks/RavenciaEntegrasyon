@@ -898,7 +898,8 @@ internal sealed class InvoiceWorkspaceReader(AppDbContext db, TimeProvider timeP
     {
         if (orderIds.Length == 0) return [];
         var rows = await db.ReturnClaims.AsNoTracking()
-            .Where(claim => claim.TenantId == tenantId && orderIds.Contains(claim.OrderId))
+            // ApprovedAt also dates an exchange made (a rejected claim); this sort takes only approved and completed claims.
+            .Where(claim => claim.TenantId == tenantId && orderIds.Contains(claim.OrderId) && (claim.Status == ReturnClaimStatus.Approved || claim.Status == ReturnClaimStatus.Completed))
             .Select(claim => new
             {
                 claim.OrderId,

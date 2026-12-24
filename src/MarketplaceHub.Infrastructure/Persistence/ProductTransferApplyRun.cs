@@ -42,13 +42,15 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     private Dictionary<Guid, Guid?> modelOfDesi = null!;
     private DateTimeOffset now;
     private Guid applyId;
-    private int costsUpdated, costsCleared, desiUpdated, desiCleared, stocksUpdated, pricesUpdated;
+    private int costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated;
     private int descriptionsUpdated, titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated;
     private HashSet<Guid> written = null!;
     private HashSet<Guid> products = null!;
     private HashSet<Guid> touchedProducts = null!;
     private HashSet<Guid> contentProducts = null!;
     private HashSet<(Guid ProductId, Guid? VariantId, string Field)> fromModel = null!;
+    // The cards the upload gives another model-code key, with that key (null: the code is removed).
+    private readonly Dictionary<Guid, string?> recodedCards = [];
     private List<StockProjectionChange> projections = null!;
     private List<Guid> stockSetItemIds = null!;
     private List<ChannelOffer> repricedOffers = null!;
@@ -67,6 +69,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         if (CheckAgainstPreview() is { } stale) return stale;
         if (await CheckBarcodesAsync() is { } barcodeTaken) return barcodeTaken;
         if (await CheckModelCodesAsync() is { } codeRefused) return codeRefused;
+        if (await CheckModelSplitsAsync() is { } splitRefused) return splitRefused;
         if (await CheckModelFieldsAsync() is { } fieldRefused) return fieldRefused;
         if (await CheckDesiAsync() is { } desiRefused) return desiRefused;
 
@@ -81,7 +84,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         await WriteBrandsAsync();
         await GiveDesiToSiblingsAsync();
         touchedProducts.UnionWith(contentProducts);
-        if (written.Count == 0 && touchedProducts.Count == 0) return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0, 0));
+        if (written.Count == 0 && touchedProducts.Count == 0) return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0));
         await TouchProductsAndQueueSendsAsync();
         await RecordImportAsync();
         return await SaveAsync(transaction);
@@ -186,22 +189,21 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return shownCard;
     }
 
-    // A card on sale or closed keeps its desi and model code.
+    // No card loses its desi (the model keeps it, ModelMirror); a card on sale or closed keeps its model code (ProductRequiredFields).
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckRequiredFieldsAsync()
     {
-        // A card on sale or closed keeps its desi and model code (ProductRequiredFields); only a draft may lose them.
-        var clearingIds = changes.Where(change => change.SetDesi && change.Desi is null || change.SetModelCode && change.ModelCode is null).Select(change => byId[change.VariantId].ProductId).Distinct().ToArray();
+        if (changes.FirstOrDefault(change => change.SetDesi && change.Desi is null) is { } desiless)
+            return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_REQUIRED_FIELD",
+                $"{byId[desiless.VariantId].Sku}: {ProductRequiredFields.DesiNotRemovable} Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.", 422);
+        var clearingIds = changes.Where(change => change.SetModelCode && change.ModelCode is null).Select(change => byId[change.VariantId].ProductId).Distinct().ToArray();
         var nonDraftIds = new HashSet<Guid>();
         foreach (var chunk in clearingIds.Chunk(Chunk))
             nonDraftIds.UnionWith(await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && chunk.Contains(product.Id) && product.Status != ProductStatus.Draft)
                 .Select(product => product.Id).ToListAsync(cancellationToken));
-        if (changes.FirstOrDefault(change => nonDraftIds.Contains(byId[change.VariantId].ProductId) && (change.SetDesi && change.Desi is null || change.SetModelCode && change.ModelCode is null)) is { } emptying)
-        {
-            var emptied = ProductRequiredFields.Label(emptying.SetDesi && emptying.Desi is null ? ProductRequiredFields.Desi : ProductRequiredFields.ModelCode);
+        if (changes.FirstOrDefault(change => nonDraftIds.Contains(byId[change.VariantId].ProductId) && change.SetModelCode && change.ModelCode is null) is { } emptying)
             return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_REQUIRED_FIELD",
-                $"{byId[emptying.VariantId].Sku} stok kodlu varyantın ürünü taslak değil; {emptied} zorunlu alandır ve silinemez. "
+                $"{byId[emptying.VariantId].Sku} stok kodlu varyantın ürünü taslak değil; {ProductRequiredFields.Label(ProductRequiredFields.ModelCode)} zorunlu alandır ve silinemez. "
                 + "Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.", 422);
-        }
         return null;
     }
 
@@ -328,14 +330,22 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             foreach (var card in cardRows.GroupBy(row => row.ProductId))
             {
                 var finals = card.Select(row => askedCodes.TryGetValue(row.Id, out var asked) ? asked : row.ModelCode).ToList();
-                if (finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).Count() > 1)
+                var keysAfter = finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+                if (keysAfter.Count > 1)
                     return ServiceResult<ProductTransferApplyResult>.Fail(ProductEditorRules.ModelCodeMixedCode,
                         "Model kodu bir kartın tüm satırlarında birlikte değişir; dosya bir kartın yalnız bazı satırlarına yeni model kodu yazıyor. "
                         + "Hiçbir değişiklik kaydedilmedi; ürünün tüm satırlarına aynı model kodunu yazıp yeniden yükleyin.", 422);
+                if (keysAfter.Count == 0 || card.All(row => ProductFamilyKeyPolicy.ModelCodeKey(row.ModelCode) != keysAfter[0])) recodedCards[card.Key] = keysAfter.FirstOrDefault();
             }
         }
         return null;
     }
+
+    // 21-4: a model whose colours part in this upload (the preview refuses it; checked again here).
+    private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelSplitsAsync() =>
+        await ProductTransferModelSplit.RefusalAsync(db, tenantId, recodedCards, productChanges, changes.Where(change => change.SetDesi && change.Desi is not null).Select(change => byId[change.VariantId].ProductId),
+            cancellationToken) is { } refusal
+            ? ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode, refusal + " Hiçbir değişiklik kaydedilmedi.", 422) : null;
 
     // The name, VAT and description of one model.
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelFieldsAsync()
@@ -455,7 +465,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             {
                 db.GiveModelDesi(variant, change.Desi);
                 shownDesi[variant.Id] = change.Desi;
-                if (change.Desi is null) desiCleared++; else desiUpdated++;
+                desiUpdated++;
             }
             if (change.Barcode is { } barcode && variant.Barcode != barcode)
             {
@@ -773,7 +783,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             TargetType = "ProductVariant",
             TargetId = null,
             Reason = $"Ürün dosyası içe aktarıldı: {written.Count} varyant ({products.Count} ürün); maliyet {costsUpdated} güncellendi, {costsCleared} silindi; "
-                + $"desi {desiUpdated} güncellendi, {desiCleared} silindi; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
+                + $"desi {desiUpdated}; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
                 + $"ürün adı {titlesUpdated}; açıklama {descriptionsUpdated}; barkod {barcodesUpdated}; model kodu {modelCodesUpdated} güncellendi, {modelCodesCleared} silindi; "
                 + $"panel fiyatı {panelPricesUpdated}; KDV {vatUpdated}; marka {brandsUpdated} ürün kartı ({brandsCreated} yeni marka).",
             CorrelationId = correlationId,
@@ -830,7 +840,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_BARCODE_TAKEN", "Yazılmak istenen bir barkod kayıt sırasında başka bir varyanta verildi; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.", 409);
         }
         return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(
-            written.Count, costsUpdated, costsCleared, desiUpdated, desiCleared, stocksUpdated, pricesUpdated, products.Count,
+            written.Count, costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated, products.Count,
             titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated,
             ModelMirror.ColoursReached(db.ModelMirrorReport), descriptionsUpdated));
     }

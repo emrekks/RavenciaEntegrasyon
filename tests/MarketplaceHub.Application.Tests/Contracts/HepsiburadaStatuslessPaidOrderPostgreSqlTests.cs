@@ -1,0 +1,73 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests.Contracts;
+
+// The paid-order list carries Open and Unpacked orders. An item without any status used to be passed over in silence: the
+// order is named in an issue and read by its number; one of another named status stays out as before.
+[Collection("postgres-integration")]
+public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private static readonly DateTimeOffset Start = JobGolden.Start;
+
+    private static RemoteOrder Remote(string number, string? status) =>
+        new(number, number, Start.AddHours(-3), Start.AddHours(-3), "TRY", 50m, 0m, 50m, "{\"customerFirstName\":\"Golden\"}", "{}", "{}",
+            [new RemoteOrderLine($"{number}-1", "SKU-H1", null, "Ürün", 1m, 50m, 20m, status ?? "")], [], "{}")
+        { LifecycleStatus = status };
+
+    [PostgreSqlFact]
+    public async Task AnOrderListedWithoutAStatusIsSaidAndReadByItsNumber()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        var port = new GoldenMarketplace();
+        var read = new List<string>();
+        var known = false;
+        port.Answers["orders.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new([Remote("4000000004", null), Remote("4000000005", "ClaimCreated")], null, false, 2));
+        port.Answers["packages.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrderPackage>>.Success(new([], null, false, 0));
+        AdapterResult<RemoteOrder> Get(object?[] args)
+        {
+            read.Add((string)args[0]!);
+            return known ? AdapterResult<RemoteOrder>.Success(Remote((string)args[0]!, "Open")) : AdapterResult<RemoteOrder>.Failure(GoldenMarketplace.Error(AdapterErrorClass.NotFound, "ORDER_NOT_FOUND", 404));
+        }
+        port.Answers["orders.Get"] = Get;
+        port.Answers["orders.GetHinted"] = Get;
+
+        for (var pass = 0; pass < 40 && read.Count == 0; pass++)
+        {
+            await run.RunAsync($"read-{pass}", MarketplaceJobTypes.HepsiburadaOrderSync, port, "{}", Guid.CreateVersion7());
+            run.Clock.Advance(TimeSpan.FromMinutes(5));
+        }
+
+        Assert.All(read, number => Assert.Equal("4000000004", number));
+        Assert.NotEmpty(read);
+        await using (var db = fixture.CreateContext())
+        {
+            var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode);
+            Assert.Contains("4000000004", issue.Summary, StringComparison.Ordinal);
+            Assert.Contains("durum bilgisi olmadan", issue.Summary, StringComparison.Ordinal);
+            Assert.False(await db.Orders.AnyAsync(x => x.TenantId == run.Tenant.Id));
+        }
+
+        // The read by number answers with the order and its status: it is stored and the issue closes.
+        known = true;
+        for (var pass = 0; pass < 40 && !await StoredAsync(run); pass++)
+        {
+            await run.RunAsync($"again-{pass}", MarketplaceJobTypes.HepsiburadaOrderSync, port, "{}", Guid.CreateVersion7());
+            run.Clock.Advance(TimeSpan.FromHours(1));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal("NEW", (await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id)).DerivedStatus);
+            Assert.False(await db.OrderQuarantine.AnyAsync(x => x.TenantId == run.Tenant.Id && x.Status != "RESOLVED"));
+        }
+    }
+
+    private async Task<bool> StoredAsync(GoldenRun run)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.Orders.AnyAsync(x => x.TenantId == run.Tenant.Id);
+    }
+}
