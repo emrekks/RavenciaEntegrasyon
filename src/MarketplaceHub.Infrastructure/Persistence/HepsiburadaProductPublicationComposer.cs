@@ -300,7 +300,8 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         // The outbound price carries VAT for an offer kept without it and is rounded to the two
         // decimals Hepsiburada accepts, so a four-decimal panel price no longer blocks the import.
         var salePrice = PriceInventoryComposer.OutboundSalePrice(offer);
-        if (state.VatRequired && offer.VatRate is null && state.Run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return Stop(unrated);
+        if (state.VatRequired && offer.VatRate is null && state.Gaps is { } gaps) gaps.VatMissing();
+        else if (state.VatRequired && offer.VatRate is null && state.Run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return Stop(unrated);
         var vatRate = offer.VatRate ?? 0m;
         if (state.VatRequired && (vatRate < 0 || vatRate > 100 || decimal.Truncate(vatRate) != vatRate))
             if (state.Run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı 0-100 arasında tam sayı olmalıdır."), variant.Sku) is { } refusal) return Stop(refusal);

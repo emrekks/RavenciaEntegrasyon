@@ -76,7 +76,7 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
         Task<ServiceResult<ProductUpdateDraft>> UpdateAsync(bool withVat) => platform == "PTTAVM"
             ? new PttAvmProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, withVat ? [ProductUpdateFields.Description, ProductUpdateFields.VatRate] : [ProductUpdateFields.Description], CancellationToken.None)
-            : new HepsiburadaProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, CancellationToken.None, new ProductUpdateSections(false, false, Delivery: true, Hepsiburada: withVat));
+            : new HepsiburadaProductUpdateComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, CancellationToken.None, new ProductUpdateSections(false, false, Delivery: !withVat, Hepsiburada: withVat));
 
         var sent = await UpdateAsync(withVat: false);
         Assert.True(sent.Succeeded, sent.Error?.Message);
@@ -105,14 +105,17 @@ public sealed class ProductSendVatRatePostgreSqlTests(PostgreSqlTenantIsolationF
         await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
         var held = await UpdateAsync();
         Assert.True(held.Succeeded, held.Error?.Message);
-        Assert.Equal(OfferModelVat.HeldPackageMessage, held.Value!.Held?.Message);
+        Assert.Equal("Ürün bilgileri gönderilmedi, tek pakette gidiyor ve KDV Oranı girilmemiş olduğu için paket tamamlanmıyor. Yalnız Teslimat Süresi gidiyor. Ürünü açıp KDV Oranı seçip kaydedin.", held.Value!.Held?.Message);
+        Assert.Contains("WARRANTY", held.Value.Held!.Fields);
         Assert.DoesNotContain("kdv", System.Text.Json.JsonSerializer.Serialize(held.Value.Publication), StringComparison.Ordinal);
         Assert.Equal(whole.Value.Publication.ApprovedDeliveryPayloadJson, held.Value.Publication.ApprovedDeliveryPayloadJson);
         Assert.Equal("VAT_RATE_REQUIRED", (await UpdateAsync(delivery: false)).Error?.Code);
 
         await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DeliveryDays, (int?)null));
         var neither = (await UpdateAsync()).Error;
-        Assert.Equal(("VAT_RATE_REQUIRED", OfferModelVat.HeldPackageAloneMessage), (neither?.Code, neither?.Message));
+        Assert.Equal("VAT_RATE_REQUIRED", neither?.Code);
+        Assert.Contains("KDV Oranı girilmemiş", neither!.Message, StringComparison.Ordinal);
+        Assert.Contains(RequiredAttributeGaps.DeliveryEmptyMessage, neither.Message, StringComparison.Ordinal);
     }
 
     // A price kept without VAT cannot be told without the rate: the refusal names the rate, not the price.

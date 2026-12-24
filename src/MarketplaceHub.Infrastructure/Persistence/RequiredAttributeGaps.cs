@@ -11,7 +11,12 @@ internal sealed class RequiredAttributeGaps
     private readonly List<string> unmapped = [];
     private readonly List<string> empty = [];
 
-    public bool Any => unmapped.Count > 0 || empty.Count > 0;
+    private bool vatMissing;
+
+    public bool Any => unmapped.Count > 0 || empty.Count > 0 || vatMissing;
+
+    // Hepsiburada's package carries the product model's KDV rate (OfferModelVat): without one it waits as for an empty attribute.
+    public void VatMissing() => vatMissing = true;
 
     public void Unmapped(string attribute) => Add(unmapped, attribute);
 
@@ -35,7 +40,7 @@ internal sealed class RequiredAttributeGaps
     public ServiceResult<ProductUpdateDraft> ListPackageRefusal() => ServiceResult<ProductUpdateDraft>.Fail(Code,
         $"Ürünler listesinden güncellemede ürün bilgileri Hepsiburada'ya tek pakette gider; {Reason} gönderilmedi. {ToDo} Ürün Adı ve Açıklama, ürünün düzenleme ekranındaki Hızlı Güncelle ile tek başına gider.", 422);
 
-    private string Code => empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED";
+    private string Code => empty.Count > 0 ? "REQUIRED_ATTRIBUTE_MISSING" : unmapped.Count > 0 ? "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED" : OfferModelVat.RequiredCode;
 
     public ProductUpdateHeld HeldAttributes() =>
         new($"Kategori Özellikleri gönderilmedi, {Reason} liste tamamlanmıyor. Seçilen öteki bilgiler gidiyor. {ToDo}", [ProductUpdateFields.Attributes]);
@@ -44,12 +49,15 @@ internal sealed class RequiredAttributeGaps
         new($"Ürün bilgileri gönderilmedi, tek pakette gidiyor ve {Reason} paket tamamlanmıyor. Yalnız Teslimat Süresi gidiyor. {ToDo}", fields);
 
     // "Menşei zorunlu ve boş olduğu için", "Kumaş zorunlu ve eşlenmemiş olduğu için"
-    private string Reason => string.Join(", ", new[] { Named(empty, "zorunlu ve boş"), Named(unmapped, "zorunlu ve eşlenmemiş") }.OfType<string>()) + " olduğu için";
+    private string Reason => string.Join(", ", new[] { Named(empty, "zorunlu ve boş"), Named(unmapped, "zorunlu ve eşlenmemiş"), vatMissing ? "KDV Oranı girilmemiş" : null }.OfType<string>()) + " olduğu için";
 
-    private string ToDo => (empty.Count > 0, unmapped.Count > 0) switch
+    private string ToDo => string.Join(" ", new[] { AttributesToDo, vatMissing ? "Ürünü açıp KDV Oranı seçip kaydedin." : null }.OfType<string>());
+
+    private string? AttributesToDo => (empty.Count > 0, unmapped.Count > 0) switch
     {
         (true, true) => "Boş alanı ürünün Kategori Özellikleri'nde doldurun, eşlenmemişi Eşleştirmeler › Kategori Eşleme'de eşleyin.",
         (true, false) => "Ürünün Kategori Özellikleri'nde doldurun.",
+        (false, false) => null,
         _ => "Eşleştirmeler › Kategori Eşleme'de eşleyin."
     };
 

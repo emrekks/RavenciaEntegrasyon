@@ -13,10 +13,6 @@ internal static class OfferModelVat
 
     public static string RequiredMessage(string sku) => $"'{sku.Trim()}' için ürün modelinin KDV oranı girilmemiş; ürünü açıp KDV Oranı seçip kaydedin.";
 
-    // Hepsiburada's product package without the rate: the dispatch time goes without it, or cannot go either (the card has none).
-    public const string HeldPackageMessage = "Ürün bilgileri gönderilmedi, tek pakette gidiyor ve ürün modelinin KDV oranı girilmemiş. Yalnız Teslimat Süresi gidiyor. Ürünü açıp KDV Oranı seçip kaydedin.";
-    public const string HeldPackageAloneMessage = "Hepsiburada bu değişikliği ürünün bütün bilgileriyle alır; ürün modelinin KDV oranı girilmemiş, ürün kartında teslimat süresi de yok. Ürünü açıp ikisini de girip kaydedin.";
-
     // PttAVM's price and stock: the panel sends its stock only with a price, and a product's sizes only together, so an unknown price
     // holds the stock and the sizes beside it (siblings) too.
     public static string PttAvmHeldMessage(string sku, bool siblings) =>
