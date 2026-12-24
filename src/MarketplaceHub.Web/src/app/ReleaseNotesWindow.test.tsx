@@ -4,7 +4,8 @@ import { releaseNoteCategories } from '../../scripts/release-notes.mjs'
 import { ToastStackProvider } from '../shared/components/ToastStack'
 import { openReleaseNotes } from '../shared/release-notes-seen'
 import { cleanup, render } from '../test/render'
-import { ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
+import { listenForPreloadErrors } from '../shared/lazy-page'
+import { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
 import { categoryOrder, type ReleaseHistoryNote } from './ReleaseNotesWindow'
 
 // node:fs without @types/node, as bottom-nav.test.tsx does.
@@ -175,6 +176,28 @@ describe('the Sürüm Notları button', () => {
     await press(trigger())
     expect(dialog()).toBeNull()
     expect(document.body.textContent).toContain('Sürüm Notları Açılamadı')
+  })
+
+  it('its failed download never reloads the page, though the build announces it; another chunk\'s still does', async () => {
+    // What Vite's preload does with a failed import(): the event first, then the rejection unless a listener prevented it.
+    const failedDownload = async () => {
+      await Promise.resolve()
+      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: new TypeError('Importing a module script failed.') })
+      window.dispatchEvent(event)
+      if (!event.defaultPrevented) throw event.payload
+      return undefined as never
+    }
+    const reloads = () => sessionStorage.getItem('rv-reloaded-for-new-build') !== null
+    sessionStorage.clear()
+    const stop = listenForPreloadErrors()
+    try {
+      draw(() => loadReleaseNotesWindow(failedDownload))
+      await press(trigger())
+      expect(document.body.textContent).toContain('Sürüm Notları Açılamadı')
+      expect(reloads()).toBe(false)
+      await failedDownload()
+      expect(reloads()).toBe(true)
+    } finally { stop(); sessionStorage.clear() }
   })
 
   it('stays out of the first load: nothing is read before a press, and only a dynamic import names the window', () => {

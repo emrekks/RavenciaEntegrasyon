@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useToastStack } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
+import { loadWithoutReload } from '../shared/lazy-page'
 import { knownReleaseNoteIds } from '../shared/release-notes'
 import { countReleases, onOpenReleaseNotes, onReleasesSeen, openReleaseNotes, unseenReleases } from '../shared/release-notes-seen'
 
@@ -8,7 +9,8 @@ import { countReleases, onOpenReleaseNotes, onReleasesSeen, openReleaseNotes, un
 // The window's code and styles are a chunk of their own and its notes are read when it opens; only the button is in the first load.
 type ReleaseNotesWindow = typeof import('./ReleaseNotesWindow').ReleaseNotesWindow
 let loadedWindow: ReleaseNotesWindow | null = null
-export const loadReleaseNotesWindow = () => import('./ReleaseNotesWindow').then(module => { loadedWindow = module.ReleaseNotesWindow })
+const importWindow = () => import('./ReleaseNotesWindow')
+export const loadReleaseNotesWindow = (load = importWindow) => loadWithoutReload(load).then(module => { loadedWindow = module.ReleaseNotesWindow })
 
 export function ReleaseNotesButton({ known = knownReleaseNoteIds }: { known?: readonly string[] }) {
   const [, readAgain] = useReducer((count: number) => count + 1, 0)
