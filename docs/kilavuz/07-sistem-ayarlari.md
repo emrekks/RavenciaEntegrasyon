@@ -276,7 +276,8 @@ _Son doğrulama: 9 Aralık 2026._
 _Son doğrulama: 9 Aralık 2026._
 
 - **Roller**: Sahip (`OWNER`), Yönetici (`ADMINISTRATOR`), İşletme (`OPERATIONS`), Muhasebe (`ACCOUNTING`), Salt Okunur
-  (`READONLY`) (`RoleAuthorizationMiddleware.cs` › `Normalize`).
+  (`READONLY`) (`RoleAuthorizationMiddleware.cs` › `Normalize`). Veritabanında bu beşinden biri olmayan bir rol Salt Okunur sayılır
+  (`IdentityModelConfiguration.cs` › `MembershipRoleConverter`).
 - **Kullanıcı yönetimi: Ayarlar › Kullanıcılar** (sahip kararı, 13 Kas 2026; **yalnız Sahip ve Yönetici**, okuma dahil;
   `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
   ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
