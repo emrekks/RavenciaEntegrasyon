@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - closed: a line judged CLOSED or CLOSED_PANEL_MOVED that a send of its run carried;
 // - open: an offer whose newest judgement of the day is a real open one (NightlyReconcileOutcomes.CountsAsProblem) or that the
 //   cycles stopped sending after three sends (HOURLY_DAMPED), and that the day's last trusted read still lists.
-// Told in neither: what waits for confirmation or an approval, what no later read judged (the cycle before the day's deep run
+// Told in neither: what waits for confirmation or an approval, what a cycle stopped at its cap held (ReconcileCaps tells it), what no later read judged (the cycle before the day's deep run
 // among them), a difference that went away without a judged send. The deep run's lines have their own record (ReconcileOpenDiff).
 public static class ReconcileDigestNotices
 {

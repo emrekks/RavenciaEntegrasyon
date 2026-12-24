@@ -614,7 +614,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı için saatlik
     gönderimi durdurulan ve günün son güvenilir okumasında hâlâ duran teklif.
   - İki sayıya da girmeyen: doğrulama ya da fiyat onayı bekleyen, sonucu okunmayan (derin kontrolden hemen önceki turun gönderdikleri
-    dahil), yargılanan bir gönderim olmadan kaybolan fark ve derin kontrolün kendi farkları.
+    dahil), yargılanan bir gönderim olmadan kaybolan fark, derin kontrolün kendi farkları ve fark sınırında duran turun beklettiği farklar
+    (`BREAKER_HELD`). O gün başka sayı yoksa özet gelmez; durumu **Fark Sınırında Duran Kontrol** kaydı anlatır.
   (`ReconcileDigestPolicy.cs` › `DayDue`; `ReconcileDigestNotices.cs` › `StoresAsync`; `WorkerUpkeepLoops.cs` › `RunIssueSyncAsync`).
 - **Duraklayan kontrol sonraki kontrolleri kilitlemez**: bir bağlantıda aynı anda tek açık çalışma olabilir (sürüyor ya da
   duraklatıldı); açık çalışma varken zamanı gelen kontrol atlanır. Zamanlamanın başlattığı bir çalışma kendiliğinden duraklarsa (partinin

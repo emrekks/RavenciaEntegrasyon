@@ -94,7 +94,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task ADayWithoutAFigure_TellsNothing()
     {
         var seed = await SeedAsync();
-        await DigestRunAsync(seed, seed.Run.Connection.Id, OnTheFourth(10), OnTheFourth(10), [("A-M", HourlyDecisions.WaitConfirmation, null)]);
+        await DigestRunAsync(seed, seed.Run.Connection.Id, OnTheFourth(10), OnTheFourth(10), [("A-M", HourlyDecisions.WaitConfirmation, null), ("B-S", HourlyDecisions.BreakerHeld, null)]);
         Assert.Null(await DigestAsync(seed, DigestMorning));
     }
 
