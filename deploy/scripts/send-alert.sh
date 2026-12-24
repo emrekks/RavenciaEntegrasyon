@@ -65,14 +65,21 @@ send_webhook() {
   fi
 }
 
+# a***@example.com: enough to tell the addresses apart in the journal, not the address itself.
+masked_address() {
+  printf '%s***@%s' "${1:0:1}" "${1#*@}"
+}
+
+# One message per recipient, each naming all of them in To: an address the server refuses (or one failed delivery) must not
+# keep the alert from the others, and curl stops the whole message at the first refused RCPT. Delivered to at least one: the
+# alert is out (status 0) and the addresses it did not reach are named, masked; delivered to none: the channel failed.
 send_email() {
-  local from="$1" recipients_line="$2" password="$3" subject encoded_subject status=0 recipient
+  local from="$1" recipients_line="$2" password="$3" subject encoded_subject mail status recipient delivered=0
   local address_pattern='^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
-  local -a recipients rcpt_args=()
+  local -a recipients
   IFS=',' read -r -a recipients <<<"$recipients_line"
   for recipient in "${recipients[@]}"; do
     [[ "$recipient" =~ $address_pattern ]] || { recipients=(); break; }
-    rcpt_args+=(--mail-rcpt "$recipient")
   done
   [[ "$from" =~ $address_pattern && ${#recipients[@]} -gt 0 && -n "$password" ]] \
     || { echo "alert_smtp.txt needs three lines: sender address, recipient address(es) separated by commas, app password; e-mail alert skipped." >&2; return 1; }
@@ -83,7 +90,7 @@ send_email() {
   local user_value="$from:$password"
   user_value="${user_value//\\/\\\\}"
   user_value="${user_value//\"/\\\"}"
-  {
+  mail="$(
     printf 'From: Ravencia <%s>\n' "$from"
     printf 'To: %s\n' "$(printf '<%s>, ' "${recipients[@]}" | sed 's/, $//')"
     printf 'Subject: %s\n' "$encoded_subject"
@@ -95,9 +102,15 @@ send_email() {
     printf '\n'
     printf '%s\n' "$message"
     printf '\n-- \n%s, %s\n' "$host_name" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-  } | curl --silent --show-error --max-time 30 --retry 2 --retry-delay 5 --ssl-reqd --crlf \
-        --config <(printf 'user = "%s"\n' "$user_value") --url "$smtp_url" --mail-from "$from" "${rcpt_args[@]}" --upload-file - || status=$?
-  (( status == 0 )) || { echo "E-mail alert could not be delivered (curl exit $status)." >&2; return 1; }
+  )"
+  for recipient in "${recipients[@]}"; do
+    status=0
+    printf '%s\n' "$mail" | curl --silent --show-error --max-time 30 --retry 2 --retry-delay 5 --ssl-reqd --crlf \
+      --config <(printf 'user = "%s"\n' "$user_value") --url "$smtp_url" --mail-from "$from" --mail-rcpt "$recipient" --upload-file - || status=$?
+    if (( status == 0 )); then delivered=$((delivered + 1))
+    else echo "E-mail alert could not be delivered to $(masked_address "$recipient") (curl exit $status)." >&2; fi
+  done
+  (( delivered > 0 )) || { echo "E-mail alert reached none of its ${#recipients[@]} recipient(s)." >&2; return 1; }
 }
 
 # The panel's settings when the API answers (alert-settings-sync.sh also refreshes the host copies), else the cache,

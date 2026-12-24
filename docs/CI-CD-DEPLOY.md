@@ -963,6 +963,8 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   `smtps://smtp.gmail.com:465`'e RFC 5322 ileti (From, To, `[Ravencia] <ilk 80 karakter>` konusu, Date, UTF-8
   gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e bir boruyla
   verilir (`--config <(…)`; `ps`'te görünmez, diske yazılmaz, dolu diskte de çalışır). Test: `tests/ops/test-send-alert.sh` (sahte curl).
+  Her alıcıya ayrı ileti gider (To başlığı hepsini sayar): sunucunun reddettiği bir adres ötekilerin alarmını durdurmaz. Ulaşmayan
+  adres günlüğe gizlenerek yazılır (`a***@alan.com`); en az bir alıcıya ulaştıysa çıkış 0, hiçbirine ulaşmadıysa 1'dir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
   için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.

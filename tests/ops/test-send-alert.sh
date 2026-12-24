@@ -52,6 +52,8 @@ if [[ -n "$config" ]]; then
 fi
 find "${TMPDIR:-/nonexistent}" -mindepth 1 > "$dir/temporary" 2>/dev/null || true
 if printf '%s\n' "$@" | grep -qx -- '--upload-file'; then cat > "$dir/stdin"; fi
+# FAKE_CURL_REFUSED: the server refuses this recipient (curl's exit 55).
+if [[ -n "${FAKE_CURL_REFUSED:-}" ]] && printf '%s\n' "$@" | grep -qxF -- "$FAKE_CURL_REFUSED"; then exit 55; fi
 exit "${FAKE_CURL_EXIT:-0}"
 STUB
 chmod +x "$bin/curl"
@@ -153,7 +155,9 @@ assert_eq 0 "$exit_code" "panel settings: exit 0"
 argv="$(cat "$calls/0/argv")"
 assert_contains "$argv" "panel@gmail.com" "panel settings: panel sender"
 assert_contains "$argv" "first@example.com" "panel settings: first recipient"
-assert_contains "$argv" "second@example.com" "panel settings: second recipient"
+assert_not_contains "$argv" "second@example.com" "panel settings: one recipient per message"
+assert_contains "$(cat "$calls/1/argv")" "second@example.com" "panel settings: second recipient, in a message of its own"
+assert_contains "$(cat "$calls/1/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: the second message names both too"
 assert_contains "$(cat "$calls/0/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: both recipients in To"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$work/cache/alert_smtp.txt")" "panel settings: cache refreshed"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$smtp")" "panel settings: host file refreshed"
@@ -214,5 +218,22 @@ unset FAKE_PANEL_FILE
 run_alert "No channel"
 assert_eq 0 "$exit_code" "panel empty, no host file: exit 0"
 assert_contains "$output" "No alert channel is configured" "panel empty, no host file: no channel"
+
+# L30-6: one refused address does not keep the alert from the others, and the journal names it masked.
+unset FAKE_PANEL_FILE
+rm -f -- "$work/cache/alert_smtp.txt" "$webhook"
+printf 'sender@gmail.com\nowner@example.com,gone@example.org,third@example.com\n%s\n' "$password" > "$smtp"
+export FAKE_CURL_REFUSED="gone@example.org"
+run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "a refused recipient: the alert is out (exit 0)"
+assert_eq 3 "$call_count" "a refused recipient: every recipient is tried"
+assert_contains "$(cat "$calls/2/argv")" "third@example.com" "a refused recipient: the one after it still gets the alert"
+assert_contains "$output" "could not be delivered to g***@example.org (curl exit 55)" "a refused recipient: named masked"
+assert_not_contains "$output" "gone@example.org" "a refused recipient: the address itself is not written"
+printf 'sender@gmail.com\ngone@example.org\n%s\n' "$password" > "$smtp"
+run_alert "Disk dolu"
+assert_eq 1 "$exit_code" "every recipient refused: the channel failed (exit 1)"
+assert_contains "$output" "reached none of its 1 recipient(s)" "every recipient refused: said so"
+unset FAKE_CURL_REFUSED
 
 finish "send-alert"
