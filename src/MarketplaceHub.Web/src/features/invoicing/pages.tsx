@@ -88,7 +88,7 @@ import {
   isProviderRejectedInvoice,
   invoiceSendActions
 } from './invoice-workspace-model'
-import { AdjustmentRequiredCallout, InvoiceOrderNumber, InvoiceProductSummary, Badge, InvoiceDetailLineImage, ReturnDocumentCallout, SaleReturnCallout } from './InvoiceWorkspaceParts'
+import { InvoiceListStale, AdjustmentRequiredCallout, InvoiceOrderNumber, InvoiceProductSummary, Badge, InvoiceDetailLineImage, ReturnDocumentCallout, SaleReturnCallout } from './InvoiceWorkspaceParts'
 import { InvoiceReferenceActionsMenu } from './InvoiceReferenceActionsMenu'
 import { OldInvoiceModal } from './OldInvoiceModal'
 import { InvoiceDetailAddresses, InvoiceRecipientSection } from './InvoiceRecipientParts'
@@ -407,7 +407,7 @@ export function InvoicesPage() {
     </div>
     <section key={tabSlide.key} className={`invoice-reference-workspace${tabSlide.className ? ` ${tabSlide.className}` : ''}`}>
       <header><div><h2>{activeTabLabel}</h2><p>Filtreleme sonuçları: {pageData ? pageData.totalCount.toLocaleString('tr-TR') : '—'} paket</p></div><span className="rr invoice-page-size"><RrPageSize value={pageSize} sizes={[20, 50, 100, 200]} onChange={setPageSize} /></span></header>
-      {query.isPending ? <div className="invoice-reference-state"><Busy /></div> : query.isError ? <div className="invoice-reference-state"><ErrorBox error={query.error} onRetry={() => void query.refetch()} /></div> : <><div ref={progressiveInvoices.containerRef} className={`invoice-reference-table${query.isPlaceholderData ? ' is-stale-data' : ''}`} role="table" aria-busy={query.isPlaceholderData || undefined}>
+      {query.isError && pageData && <InvoiceListStale busy={query.isFetching} onRetry={() => void query.refetch()} />}{query.isPending ? <div className="invoice-reference-state"><Busy /></div> : query.isError && !pageData ? <div className="invoice-reference-state"><ErrorBox error={query.error} onRetry={() => void query.refetch()} /></div> : <><div ref={progressiveInvoices.containerRef} className={`invoice-reference-table${query.isPlaceholderData ? ' is-stale-data' : ''}`} role="table" aria-busy={query.isPlaceholderData || undefined}>
         <div className="invoice-reference-head" role="row">
           <div className="invoice-reference-platform-heading"><label className="invoice-reference-select-all"><input type="checkbox" aria-label="Bu sayfadaki tüm siparişleri seç" checked={allVisibleSelected} disabled={!pageItems.length} onChange={() => selection.toggleMany(pageItems.map(item => item.packageId), !allVisibleSelected)} /><span className="sr-only">Tüm Siparişleri Seç</span></label><strong>Sipariş Bilgileri</strong>{/* The orders page's platform popover; rr-layer gives it that page's look. */}<span className="rr-layer invoice-platform-pop"><RrAnchor trigger={(open, toggle) => <button type="button" className={`order-column-filter-trigger${selectedPlatforms?.length ? ' is-active' : ''}`} aria-label="Platform filtresini aç" aria-expanded={open} onClick={toggle}><svg className="order-filter-funnel" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.2V18l-4 1v-6.8L4 5z" /></svg></button>}>{() => <ReturnPlatformPop title="Platform" options={platformOptions} counts={pageData ? pageData.platformCounts ?? undefined : null} selected={selectedPlatforms ?? []} onChange={pickPlatformsNow} />}</RrAnchor></span></div>
           <strong>Alıcı</strong>

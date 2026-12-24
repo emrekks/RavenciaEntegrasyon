@@ -30,7 +30,7 @@ let busyClient: QueryClient | null = null
 let container: HTMLDivElement
 let root: Root
 
-async function open(role = 'ADMINISTRATOR', onNotice: (message: string, kind: string, context?: { record?: boolean }) => void = () => {}) {
+async function open(role = 'ADMINISTRATOR', onNotice: (message: string, kind: string, context?: { record?: boolean; title?: string }) => void = () => {}) {
   const client = new QueryClient()
   busyClient = client
   client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role, state: 'ACTIVE', tenantId: 'tenant-1' })
@@ -164,6 +164,25 @@ describe('InvoiceWorkspacePreviewModal', () => {
       expect(notices[0][0]).toBe('pending')
       expect(notices[notices.length - 1]).toEqual(['success', '#PTTEM-UTEST0001-181026 nolu siparişin faturası kesildi.'])
       expect(hubPollMock).toHaveBeenCalledWith('/invoices/inv-1')
+    } finally { vi.useRealTimers() }
+  })
+
+  // L102-1: E-Faturam answered a state the panel does not know, at once or while the invoice is followed.
+  const unrecognised = 'E-Faturam panelin tanımadığı bir durum bildirdi; faturanın sonucu bilinmiyor. E-Faturam portalında kontrol edin.'
+  it.each([
+    ['in the answer', { status: 'UNKNOWN_RESULT', errorCode: 'REMOTE_STATUS_MAPPING_REQUIRED', message: unrecognised }, 0],
+    ['while followed', { status: 'SUBMITTED', message: "Fatura E-Faturam'a gönderildi; sonucu bekleniyor." }, 1]
+  ])('says an unrecognised E-Faturam state %s as unknown, not as cut or refused', async (_when, answer, reads) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      confirmAnswer.value = { items: [{ packageId: 'pkg-1', invoiceId: 'inv-1', jobId: null, action: 'CREATE_AND_SUBMIT', errorCode: null, ...answer }] }
+      hubPollMock.mockReset().mockResolvedValue({ status: 'MANUAL_REVIEW', lastErrorCode: 'REMOTE_STATUS_MAPPING_REQUIRED', issuedAtProvider: true })
+      const notices: Array<[string, string, string | undefined, boolean | undefined]> = []
+      await open('ADMINISTRATOR', (text, kind, context) => notices.push([kind, text, context?.title, context?.record]))
+      await act(async () => { confirmButton().click() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(4200) })
+      expect(notices[notices.length - 1]).toEqual(['info', `#PTTEM-UTEST0001-181026 nolu sipariş: ${unrecognised}`, 'Fatura Durumu Tanınmadı', true])
+      expect(hubPollMock.mock.calls.filter(call => call[0] === '/invoices/inv-1')).toHaveLength(reads)
     } finally { vi.useRealTimers() }
   })
 

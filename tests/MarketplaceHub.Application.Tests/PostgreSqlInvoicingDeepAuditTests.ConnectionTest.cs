@@ -17,11 +17,14 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     [InlineData(AdapterErrorClass.RateLimit, "ACTIVE")]
     [InlineData(AdapterErrorClass.Validation, "ACTIVE")]
     [InlineData(AdapterErrorClass.Authentication, "DRAFT")]
-    public async Task AFailedConnectionTestTakesTheConnectionOutOfUseOnlyWhenTheCredentialWasRefused(AdapterErrorClass error, string expected)
+    // The panel's own recovery test never takes the connection out of use.
+    [InlineData(AdapterErrorClass.Authentication, "ACTIVE", "auto-recovery")]
+    public async Task AFailedConnectionTestTakesTheConnectionOutOfUseOnlyWhenTheCredentialWasRefused(AdapterErrorClass error, string expected, string trigger = "user")
     {
-        var seed = NewUnsentSeed($"conn-test-{error}");
+        var seed = NewUnsentSeed($"conn-test-{error}-{trigger}");
         seed.Provider.Status = "ACTIVE";
         seed.Provider.LastSuccessAt = fixture.Now.AddDays(-1);
+        seed.Provider.LastErrorCode = "EFATURAM_TIMEOUT";
         await SeedAsync(seed, _ => { });
         try
         {
@@ -29,7 +32,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
             await using (var db = fixture.CreateContext())
             {
                 var result = await InvoicingJobProcessorGraph.Create(db, provider, UnverifiedRead(), null!, fixture.TimeProvider, new ConfigurationBuilder().Build(), new EphemeralDataProtectionProvider())
-                    .ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.ConnectionTest, "{}", "conn-test", CancellationToken.None);
+                    .ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.ConnectionTest, $$"""{"trigger":"{{trigger}}"}""", "conn-test", CancellationToken.None);
                 Assert.Equal((false, "TEST_ERROR"), (result.Succeeded, result.ErrorCode));
             }
             await using var verification = fixture.CreateContext();

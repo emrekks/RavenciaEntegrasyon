@@ -67,12 +67,13 @@ export function useShippingLabelSettings() {
 
   async function save(next: ShippingLabelSettings, overVersion?: number) {
     const normalized = normalizeShippingLabelSettings(next)
+    // D9: a stored setting is written only over the version read (If-Match). The version is the one the draft was made
+    // from, so a draft kept over newer settings is refused, not written over them. Settings that could not be read are
+    // not written at all (L54-04): the draft stands on this browser's copy and would replace them.
+    if (!query.data) throw new Error('Kayıtlı kargo ayarları okunamadı.')
     let saved: ShippingLabelSettingsEnvelope
     try {
-      // D9: a stored setting is written only over the version read (If-Match); one not read yet is read first. The
-      // version is the one the draft was made from, so a draft kept over newer settings is refused, not written over them.
-      const current = query.data ?? await client.fetchQuery({ queryKey: shippingLabelSettingsQueryKey, queryFn: ({ signal }) => hubApi<ApiAnswer<'getSettingsShippingLabel'>>('/settings/shipping-label', { signal }) })
-      saved = await hubApi<ApiAnswer<'putSettingsShippingLabel'>>('/settings/shipping-label', { method: 'PUT', headers: settingsIfMatch(overVersion ?? base?.version ?? current?.version), body: JSON.stringify(normalized) })
+      saved = await hubApi<ApiAnswer<'putSettingsShippingLabel'>>('/settings/shipping-label', { method: 'PUT', headers: settingsIfMatch(overVersion ?? base?.version ?? query.data.version), body: JSON.stringify(normalized) })
     } catch (error) {
       // changed elsewhere meanwhile: read the current settings; the draft stays and the newer copy waits as a conflict
       if (error instanceof ApiRequestError && (error.status === 412 || error.status === 428)) void client.invalidateQueries({ queryKey: shippingLabelSettingsQueryKey })

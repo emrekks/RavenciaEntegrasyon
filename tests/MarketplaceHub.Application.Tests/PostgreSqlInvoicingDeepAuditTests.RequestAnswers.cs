@@ -126,6 +126,29 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
         }
     }
 
+    // L102-1: E-Faturam's state is not one the panel knows; the answer says that the result is unknown, with the record's reference and without.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnUnrecognisedProviderState_IsToldAsUnknown_NeitherCutNorRefused(bool referenced)
+    {
+        var seed = NewSeed($"unmapped-{referenced}".ToLowerInvariant(), InvoiceStatus.ManualReview);
+        seed.Invoice.LastErrorCode = "REMOTE_STATUS_MAPPING_REQUIRED";
+        if (!referenced) (seed.Invoice.ExternalReference, seed.Invoice.InvoiceNumber) = (null, null);
+        var jobId = Guid.Empty;
+        await SeedAsync(seed, db => jobId = JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceReconcile, InvoicePayload(seed), $"unmapped:{seed.Invoice.Id}", "unmapped", fixture.Now.AddMinutes(-1))).Id);
+        try
+        {
+            var outcome = await RequestRunAsync(seed, jobId, new StepProvider { OnStatus = _ => "999" }, new CommandHook(), CancellationToken.None);
+            Assert.Equal((InvoiceInlineRunner.UnknownResultStatus, "REMOTE_STATUS_MAPPING_REQUIRED"), (outcome.Status, outcome.ErrorCode));
+            Assert.Contains("sonucu bilinmiyor", outcome.Message);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Stopped before the request and the database away to its end: this call still knows that nothing left, so no "kesilmiş olabilir".
     [PostgreSqlFact]
     public async Task AStopBeforeTheRequestWithTheDatabaseAway_DoesNotClaimThatTheInvoiceMayBeCut()

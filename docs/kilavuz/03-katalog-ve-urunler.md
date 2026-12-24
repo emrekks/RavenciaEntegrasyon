@@ -335,7 +335,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   `PlatformSaleMark.tsx`), satırın İşlemler ›
   **Satış Durumunu Güncelle** (o modelin bütün pazaryerlerini listeleyen pencere; yön pencerede seçilir) veya seçim çubuğunda Durum ›
   **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
-  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır.
+  Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır; o da yalnız Sahip ve Yönetici'nindir,
+  diğer rollerde düğmeleri kapalıdır ve nedenini yazar (`PlatformSendPanels.tsx` › `PazaramaSaleStatusPanel`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı
@@ -700,7 +701,8 @@ yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli.
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
 durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
-ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür.
+ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür. Kayıtlı varsayılan ancak
+onaydan sonra kaldırılır.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;
@@ -760,7 +762,9 @@ yok · Çakışma.
   kutuları hiç göstermez, karışık seçimde "Yalnız Trendyol ve Shopify'da uygulanır." notunu yazar; gözlem kipindeki platform
   için "panelde var olan ürünün bilgisi, fiyatı ve stoğu yazılmaz" notu çıkar (`product-import-options.ts` › `productImportOptionVisibility`).
 - Trendyol'da Mevcut Ürünleri Güncelle modunda hiçbir kutu işaretli değilse **Çekimi Başlat** pasif olur.
-- Bir bağlantıda aynı anda tek ürün çekimi çalışır (`PRODUCT_SYNC_ALREADY_RUNNING`).
+- Bir bağlantıda aynı anda tek ürün çekimi çalışır; ikincisi reddedilir (`PRODUCT_SYNC_ALREADY_RUNNING`). Mağazada süren başka
+  bir ürün işi (ürün gönderme, onay kontrolü, Yayın Kontrolü, Pazaryeri Karşılaştırması) varsa çekim sıraya girer ve o bitince
+  başlar (`SalesJobService.Jobs.cs` › `Enqueue`); bildirim "Ürün Çekimi Kuyruğa Alındı" der ve bunu söyler.
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
 - Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,

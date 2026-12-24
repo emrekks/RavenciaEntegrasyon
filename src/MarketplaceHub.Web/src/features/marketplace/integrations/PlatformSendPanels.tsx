@@ -7,6 +7,7 @@ import { TitleHint, useConfirmDialog } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { useJobOutcomeNotice } from '../../../shared/job-outcome-notice'
 import { failureNotice } from '../../../shared/notifications'
+import { useLacksElevatedRole } from '../../elevated-role'
 import { IntegrationFeedback } from '../shared'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { queryKeys } from '../../../shared/api/query-keys'
@@ -30,7 +31,13 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
     },
     onError: reason => setFeedback(failureNotice(reason, 'Satışa açma/kapatma başlatılamadı.'))
   })
-  const blocked = !writesEnabled || !connectionActive || codes.length === 0 || codes.length > 100 || send.isPending
+  // The server lets only the owner and administrators do this, as on the products page (RoleAuthorizationMiddleware.IsSaleStatusChange).
+  const closedReason = useLacksElevatedRole()
+    ? 'Yalnız hesap sahibi ve yöneticiler değiştirebilir.'
+    : !connectionActive
+      ? 'İşlem için bağlantı aktif veya doğrulanmış olmalı.'
+      : writesEnabled ? undefined : 'İşlem için yukarıdaki dış yazma anahtarını açın.'
+  const blocked = closedReason !== undefined || codes.length === 0 || codes.length > 100 || send.isPending
   const [confirm, confirmDialog] = useConfirmDialog()
   const confirmAndSend = async (close: boolean) => {
     const accepted = await confirm(close
@@ -40,11 +47,11 @@ export function PazaramaSaleStatusPanel({ connectionId, writesEnabled, connectio
   }
   return <section className="panel n11-price-stock-send">{confirmDialog}
     <h2>Pazarama’da Satışa Aç / Kapat<TitleHint label="Pazarama’da Satışa Aç / Kapat">Bir varyanta bağlı Pazarama barkodlarını girin; en fazla 100, boşluk, virgül veya satır sonuyla ayırın.</TitleHint></h2>
-    {(!connectionActive || !writesEnabled) && <p>{!connectionActive ? 'İşlem için bağlantı aktif veya doğrulanmış olmalı.' : 'İşlem için yukarıdaki dış yazma anahtarını açın.'}</p>}
+    {closedReason && <p>{closedReason}</p>}
     <label>Barkodlar<textarea value={barcodes} onChange={event => setBarcodes(event.target.value)} rows={3} placeholder="Örn. 1101010103531" autoComplete="off" /></label>
     <div className="n11-price-stock-send-actions">
-      <button type="button" className="secondary" disabled={blocked} onClick={() => void confirmAndSend(true)}>Satışa Kapat</button>
-      <button type="button" disabled={blocked} onClick={() => void confirmAndSend(false)}>Satışa Aç</button>
+      <button type="button" className="secondary" disabled={blocked} title={closedReason} onClick={() => void confirmAndSend(true)}>Satışa Kapat</button>
+      <button type="button" disabled={blocked} title={closedReason} onClick={() => void confirmAndSend(false)}>Satışa Aç</button>
     </div>
     <IntegrationFeedbackToast feedback={feedback} connectionId={connectionId} onClose={() => setFeedback(null)} />
   </section>

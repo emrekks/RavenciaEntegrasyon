@@ -17,13 +17,22 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 ln -s "$tests_dir/ship-actions-gh-stub.sh" "$work/bin/gh"
-# A clock that is FAKE_SKEW_MS behind for the ticket times (date +%s%3N); every other date call is the real one.
+# A clock that is FAKE_SKEW_MS behind for the ticket times (date +%s%3N); every other date call is the real one. With
+# FAKE_CLOCK (a file of epoch seconds) `date +%s` reads that file and `sleep` moves it on at once, so an hour's wait takes
+# seconds.
 real_date="$(command -v date)"
 cat > "$work/bin/date" <<EOF
 #!/usr/bin/env bash
+if [[ -n "\${FAKE_CLOCK:-}" && " \$* " == *" +%s "* ]]; then cat "\$FAKE_CLOCK"; exit; fi
 if [[ " \$* " == *" +%s%3N "* ]]; then echo \$((\$("$real_date" -u +%s%3N) - \${FAKE_SKEW_MS:-0})); else exec "$real_date" "\$@"; fi
 EOF
-chmod +x "$work/bin/date"
+real_sleep="$(command -v sleep)"
+cat > "$work/bin/sleep" <<EOF
+#!/usr/bin/env bash
+[[ -n "\${FAKE_CLOCK:-}" ]] || exec "$real_sleep" "\$@"
+echo \$((\$(cat "\$FAKE_CLOCK") + \$1)) > "\$FAKE_CLOCK"
+EOF
+chmod +x "$work/bin/date" "$work/bin/sleep"
 export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_API_RETRY_SECONDS=0
 queue="$repository_root/.github/ship/queue.sh"
 main="0123456789abcdef0123456789abcdef01234567"
@@ -286,5 +295,50 @@ out="$(q 1703 wait 2>&1)"
 assert_contains "$out" "ship lock: held by this run" "with only a newer ticket behind it, it takes the lock"
 assert_eq "" "$(runs_read)" "without reading the newer one's state"
 q 1703 leave >/dev/null
+
+# How often ships that wait together ask GitHub, at the default intervals: the calls of one hour while every ship's own Validate
+# still runs (the most they ask). Every run of the repository shares one hourly limit, so the intervals must not shrink unseen.
+fresh hour
+sha="89abcdef0123456789abcdef0123456789abcdef"
+hour_calls() { # hour_calls <name> <command...>: runs it with the default intervals on a clock of its own, prints its call count
+  local name="$1"
+  shift
+  rm -f "$FAKE_GH_STATE/calls.log"
+  date +%s > "$work/clock-$name"
+  FAKE_CLOCK="$work/clock-$name" env -u SHIP_QUEUE_POLL_SECONDS -u SHIP_QUEUE_CONFIRM_SECONDS "$@" > "$work/out-$name" 2>&1 || true
+  wc -l < "$FAKE_GH_STATE/calls.log"
+}
+mkdir -p "$FAKE_GH_STATE/answers" "$FAKE_GH_STATE/refs/heads/ship-lock"
+for n in 1 2 3; do
+  run "180$n" "in_progress 1 Ship t$n"
+  run "189$n" "in_progress 1 Validate"
+  printf '{"workflow_runs":[{"id":189%s,"name":"Validate"}]}\n' "$n" \
+    > "$FAKE_GH_STATE/answers/GET_actions_runs_branch_codex_t${n}_head_sha_${sha}_per_page_10.1"
+  q "180$n" enter "$main" >/dev/null
+done
+tickets=("$FAKE_GH_STATE"/refs/heads/ship-queue/*)
+tickets=("${tickets[@]##*/}")
+echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-lock/${tickets[0]}"
+train="$repository_root/.github/ship/train.sh"
+waiter() {
+  hour_calls "wait-$1" env GITHUB_RUN_ID="180$1" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-180$1" \
+    SHIP_QUEUE_MAX_WAIT_SECONDS=3600 bash "$train" wait "$sha" "codex/t$1"
+}
+second="$(waiter 2)"
+third="$(waiter 3)"
+assert_contains "$(cat "$work/out-wait-3")" "not pushed: waited 60 min for the ship lock" "a ship waited an hour behind two others"
+# The first one holds the lock and watches its train's Validate with the other two on board (120 looks, 30 s apart).
+cat > "$work/hold.sh" <<EOF
+source "$train"
+ship_sha=$sha ship_branch=codex/t1 own_ticket=${tickets[0]} train_vid=1891
+m_ticket=(${tickets[1]} ${tickets[2]}) m_sha=($sha $sha) m_branch=(codex/t2 codex/t3) included=(0 1)
+SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=120 watch_train $sha codex/train-x
+EOF
+holder="$(hour_calls hold env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/hold.sh")"
+assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship that holds the lock watched its train for an hour"
+echo "  GitHub calls in an hour: a waiting ship $second, another $third, the one that holds the lock $holder"
+if ((second <= 140 && third <= 140)); then pass "a waiting ship asks GitHub at most 140 times an hour"; else fail "a waiting ship asks GitHub at most 140 times an hour ($second, $third)"; fi
+total=$((second + third + holder))
+if ((total <= 650)); then pass "three ships together ask at most 650 times an hour"; else fail "three ships together ask at most 650 times an hour ($total)"; fi
 
 finish "ship actions queue"

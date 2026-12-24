@@ -293,7 +293,8 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
   **çıkış 2** ile reddedilir. Konu ve gövde sabit şablonlardır (Türkçe; tür, kısa/tam sha ve
   `https://github.com/emrekks/RavenciaEntegrasyon/actions/runs/<id>` bağlantısı); çalıştırıcıdan serbest metin gelmez.
   Alarm deploy kilidini beklemez (başarısız deploy onu hâlâ tutuyor olabilir), ayrı `~/deploy-logs/.alert-lock` kullanır.
-  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her deploy yenilenir), yoksa repodan
+  `send-alert.sh` önce root'a ait kopyadan (`/usr/local/lib/ravencia/deploy/scripts/`, her tam deploy yenilenir; yalnız-web yayını
+  yenilemez, `deploy/scripts` değişince yayın zaten tam olur), yoksa repodan
   çalışır.
 - **Tekrar yok:** tür+sha başına bir e-posta (`~/deploy-logs/alerts/<tür>-<sha>`, 30 günden eskiler silinir); aynı koşunun
   yeniden çalıştırılması "already sent; not sent again" der. Teslim edilemeyen alarm işaret bırakmaz, sonraki deneme gönderir.
@@ -957,7 +958,8 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     `alert-settings-sync.sh --print` ile önce paneli sorar (`GET /internal/alert-settings`, loopback üzerinden;
     Caddy ve API bunu yalnız sunucunun kendi ağlarına ve `deploy/secrets/alert_sync_token.txt`'teki belirteçle
     açar), cevap gelirse `/var/lib/ravencia-alerts/alert_smtp.txt` önbelleğini yeniler; gelmezse önbelleği, o da yoksa
-    `deploy/secrets/alert_smtp.txt`'i kullanır. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
+    `deploy/secrets/alert_smtp.txt`'i kullanır. Geçici dosya yazılamadığında (dolu ya da salt okunur disk) panel sorulamaz,
+    alarm aynı kopyalarla gider. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
     aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
@@ -967,15 +969,21 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   (virgülle), 16 karakterlik Gmail uygulama şifresi (boşluksuz). Gönderen bir **@gmail.com** adresi
   olmalı (`@ravencia.com` adına gönderim SPF/DMARC yüzünden spama düşer). `curl --ssl-reqd` ile
   `smtps://smtp.gmail.com:465`'e RFC 5322 ileti (From, To, `[Ravencia] <ilk 80 karakter>` konusu, Date, UTF-8
-  gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e 0600 geçici bir config dosyasıyla
-  verilir (`ps`'te görünmez). Test: `tests/ops/test-send-alert.sh` (sahte curl).
+  gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e bir boruyla
+  verilir (`--config <(…)`; `ps`'te görünmez, diske yazılmaz, dolu diskte de çalışır). Test: `tests/ops/test-send-alert.sh` (sahte curl).
+  Her alıcıya ayrı ileti gider (To başlığı hepsini sayar): sunucunun reddettiği bir adres ötekilerin alarmını durdurmaz. Ulaşmayan
+  adres günlüğe gizlenerek yazılır (`a***@alan.com`); en az bir alıcıya ulaştıysa çıkış 0, hiçbirine ulaşmadıysa 1'dir.
+  Posta sunucusuna ulaşılamaz, sunucu yanıt vermez ya da girişi reddederse (curl 6, 7, 28, 35, 67) öteki alıcılar denenmez;
+  e-postanın toplamı en çok 50 sn sürer (`email_budget`). Sohbet webhook'u e-postadan önce gönderilir, e-postanın sonucuna bağlı değildir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
   için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
 
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
-kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz.
+kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
+sayılmaz (dosya var ama okunamıyor, ya da geçici dosya yazılamıyor ve kopya da yok): `send-alert.sh` `The alert e-mail
+settings could not be read …` yazıp 1 ile çıkar, healthwatch alarmı gönderilmiş saymaz ve sonraki turda yeniden dener.
 
 Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start ravencia-alert@deneme.service` ve
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
@@ -1217,8 +1225,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 1. İstek: `codex/<konu>` dalının ucu (`sha=… branch=…`); verilen sha uç değilse durur. Gizli değerler eksikse gerçek yayın durur,
    kuru çalıştırma hangisinin eksik olduğunu yazıp sürer. `-f 'inputs[train]=false'` (`SHIP_TRAIN=0 ship.sh`) yayını trensiz
    gönderir (`(no train)`).
-2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın her dakika
-   (`SHIP_TRAIN_CHECK_SECONDS`) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
+2. Gerçek yayın Validate'ini beklemeden hemen kuyruğa girer; dalın Validate'i bu arada koşar ve yayın sıra beklerken her
+   turda (iki dakikada bir, adım 3) ona bakar: kırmızıya dönerse `validate=1` ve başarısız işlerin adlarıyla durur, trene binmez. Yeşili
    beklemez: treni süren yayın onu trenle birlikte doğrular, tek başına giden yayın kilidi aldıktan sonra bekler (adım 5). Kuru
    çalıştırma kuyruğa girmez, dalın Validate'ini bekler.
 3. Kuyruk (`.github/ship/queue.sh`): her yayın bir bilet alır, `ship-queue/<ms>-<çalışma>-<deneme>` dalı; en eski bilet `main`'e
@@ -1237,7 +1245,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    170 dk sonra (`SHIP_QUEUE_BUDGET_MINUTES`; işin 350 dakikalık sınırının
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
-   kaybolurdu.
+   kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
+   Bekleyen bir yayın GitHub'a saatte yaklaşık 135, kilidi tutup iki yayını trene alan yaklaşık 365 istek gönderir (üçü birlikte
+   yaklaşık 635): depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını paylaşır. İstek sayısını
+   `tests/ops/test-ship-actions-queue.sh` sabitler.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da

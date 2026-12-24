@@ -198,7 +198,7 @@ function joinWords(parts: string[]) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ve ${parts[parts.length - 1]}` : parts[0] ?? ''
 }
 
-/** The body of the "Ürün Çekimi Başladı" toast, written as sentences instead of a chain of fragments. */
+/** The body of the "Ürün Çekimi Kuyruğa Alındı" toast, written as sentences instead of a chain of fragments. */
 export function productImportStartedMessage(input: ProductImportStartedInput): string {
   const included = [input.includeArchived ? (input.includeDrafts ? 'arşivdekiler ve taslaklar' : 'arşivdekiler') : '', input.includePendingApproval ? 'onay bekleyenler' : ''].filter(Boolean)
   const where = input.connectionCount === 1 ? 'Mağazadaki' : `${input.connectionCount} mağazadaki`
@@ -206,5 +206,5 @@ export function productImportStartedMessage(input: ProductImportStartedInput): s
   const kept: string[] = []
   if (input.contentChoice !== null) kept.push(`Paneldeki mevcut ürün bilgileri ${input.contentChoice ? 'güncellenecek' : 'değişmeyecek'}.`)
   if (input.priceStock) kept.push(`Mevcut fiyatlar ${input.priceStock.updatePrices ? 'güncellenecek' : 'korunacak'}, mevcut stoklar ${input.priceStock.updateStock ? 'güncellenecek' : 'korunacak'}.`)
-  return [first, ...kept, 'İlerlemeyi İşlem Takibi’nden izleyebilirsiniz.'].join(' ')
+  return [first, ...kept, 'Mağazada süren bir ürün işi varsa çekim o bitince başlar; ilerlemeyi İşlem Takibi’nden izleyebilirsiniz.'].join(' ')
 }

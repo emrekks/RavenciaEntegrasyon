@@ -337,6 +337,28 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.False(await Registered(here));
     }
 
+    // The phone the password is changed on registers itself at the same moment: the change waits for the registration (both take the
+    // session first), so neither runs into the other's locks, and the registration made before the change goes with it.
+    [PostgreSqlFact]
+    public async Task APasswordChangeWaitsForItsOwnPhonesRegistrationUnderWay()
+    {
+        var (user, here, _) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        using var __ = client;
+        var session = await FirstSessionOf(user.Id);
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var registering = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session} FOR SHARE""");
+        var change = client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = NewPassword }));
+        await UntilARequestWaitsFor(db);
+        await PushDeviceStore.RegisterAsync(db, fixture.TenantId, user.Id, here, PushEnvironments.Production, DateTimeOffset.UtcNow, CancellationToken.None);
+        await registering.CommitAsync();
+        using var changed = await change;
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.False(await Registered(here));
+    }
+
     // The registration passed the sign-in check while its session was still live; the session ends before it is stored.
     [PostgreSqlFact]
     public async Task ARegistrationInFlightWhenItsSessionIsRevokedIsRefused()

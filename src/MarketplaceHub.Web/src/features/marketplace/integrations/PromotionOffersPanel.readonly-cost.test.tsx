@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // READONLY sees no cost or profit (CostProfitVisibility): costPrice, costLow/costHigh, every price's remaining and costs and the
 // Plus gain are null. READONLY sees no Maliyet in the row codes, no profit badge, no Fark column or count, no profit filter, and
 // never "Maliyet girilmemiş / eksik"; a working role sees everything as before.
-const apiState = vi.hoisted(() => ({ readonly: false }))
+const apiState = vi.hoisted(() => ({ readonly: false, uploads: 0 }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const respond = async (path: string) => {
+  const respond = async (path: string, init?: RequestInit) => {
+    // An upload that is still on its way.
+    if (init?.method === 'POST') { apiState.uploads++; return new Promise(() => undefined) }
     const costs = apiState.readonly ? null : { cost: 160, cargo: 98.34, serviceFee: 13.19, stoppage: 3.5, netVat: 1.2, vatRate: 10 }
     const price = (value: number, remaining: number) => ({ price: value, rate: 14.1, commission: 56.4, remaining: apiState.readonly ? null : remaining, costs })
     const summary = (kind: string) => ({ kind, fileName: 'f.xlsx', uploadedAt: '2026-11-01T00:00:00Z', periodText: null, rowCount: 1, matchedRowCount: 1 })
@@ -105,5 +107,18 @@ describe('promotion offers for READONLY', () => {
   it('Flash: a working role sees the cost range', async () => {
     await show('OWNER', 'FLASH')
     expect(table().querySelector('.promotion-code')?.textContent).toContain('2 beden, Maliyet 150,00 ₺ – 170,00 ₺')
+  })
+
+  it.each(['PLUS', 'ADVANTAGE', 'FLASH'] as const)('%s takes no second file while the first one is uploading (L47-9)', async kind => {
+    await show('OWNER', kind)
+    apiState.uploads = 0
+    const drop = async () => {
+      const event = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { files: [new File(['x'], 'teklif.xlsx')] } })
+      await act(async () => { container.querySelector('.commission-dropzone')!.dispatchEvent(event) })
+    }
+    await drop()
+    expect(container.querySelector('.commission-dropzone strong')?.textContent).toBe('Dosya okunuyor…')
+    await drop()
+    expect(apiState.uploads).toBe(1)
   })
 })
