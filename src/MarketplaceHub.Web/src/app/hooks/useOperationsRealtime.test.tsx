@@ -180,14 +180,17 @@ describe('announcements through the connection', () => {
 
   it('ignores an announcement it has already handled', async () => {
     const client = new QueryClient()
+    const counts = watch(client, ['jobs', 'counts'])
     const attention = watch(client, ['jobs', 'attention'])
     const { announce } = await listen(client)
     announce(jobEvent('same', 'DEAD'))
     await vi.advanceTimersByTimeAsync(300)
-    expect(attention.count).toBe(2)
+    expect(counts.count).toBe(2)
     announce(jobEvent('same', 'DEAD'))
     await vi.advanceTimersByTimeAsync(300)
-    expect(attention.count).toBe(2)
+    expect(counts.count).toBe(2)
+    // L52-4: the bell's background notices follow no job event; they keep their own poll.
+    expect(attention.count).toBe(1)
   })
 
   it('refreshes the job a screen has open at every change, without the 15 s wait', async () => {
@@ -299,7 +302,7 @@ describe('coming back from the background', () => {
   const focusRead = { staleTime: 30_000, refetchOnWindowFocus: true }
   // The overview as it stands: the queries of the live roots that read on focus, the counts, and one with no announcements.
   const overview = (client: QueryClient) => ({
-    live: [['dashboard', 'performance'], ['dashboard', 'integration-matrix'], ['dashboard', 'cancellations'], ['products', 'summary'], ['jobs', 'attention'], ...realtimeBackedPollKeys].map(key => watch(client, key, focusRead)),
+    live: [['dashboard', 'performance'], ['dashboard', 'integration-matrix'], ['dashboard', 'cancellations'], ['products', 'summary'], ['jobs', 'counts'], ...realtimeBackedPollKeys].map(key => watch(client, key, focusRead)),
     payouts: watch(client, ['reports-payouts', ''], focusRead),
   })
   const start = async () => {
