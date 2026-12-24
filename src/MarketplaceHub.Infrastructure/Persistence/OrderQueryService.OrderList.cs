@@ -343,7 +343,10 @@ internal sealed partial class OrderQueryService
             .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
         var notOnPlatformInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
-        var needsReviewInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
+        // A replaced record counts only while the order has no invoice of its own: the row then shows it.
+        var shownInvoices = activeProviderInvoices.Where(i => i.SequencePurpose != "REPLACED"
+            || !activeProviderInvoices.Any(own => own.OrderId == i.OrderId && own.SequencePurpose != "REPLACED"));
+        var needsReviewInvoiceOrderIds = shownInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
         return invoice switch
         {
             "FATURA_KESILDI" => query.Where(x => fullyDeliveredInvoiceOrderIds.Contains(x.Id)),
@@ -357,17 +360,14 @@ internal sealed partial class OrderQueryService
             "FATURA_PLATFORMA_AKTARILMADI" => query.Where(x => notOnPlatformInvoiceOrderIds.Contains(x.Id)),
             "FATURA_INCELEME_GEREKLI" => query.Where(x => needsReviewInvoiceOrderIds.Contains(x.Id)),
             "FATURA_REDDEDILDI" => query.Where(x => !needsReviewInvoiceOrderIds.Contains(x.Id) && (
-                db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
-                    && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
+                shownInvoices.Any(i => i.OrderId == x.Id
                     && (i.Status == InvoiceStatus.Rejected || i.Status == InvoiceStatus.ValidationFailed || i.Status == InvoiceStatus.ManualReview))
                 || currentPackages.Any(package => package.TenantId == x.TenantId && package.OrderId == x.Id && package.ManualInvoiceStatus == null && package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Rejected))),
             // The provider may hold the invoice: neither rejected nor issued until it is checked.
             "FATURA_BELIRSIZ" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && i.Status == InvoiceStatus.UnknownResult)),
-            // A replaced record counts only while the order has no invoice of its own: the row then shows it.
-            "FATURA_IPTAL" => query.Where(x => activeProviderInvoices.Any(i => i.OrderId == x.Id
-                && (i.SequencePurpose != "REPLACED" || !activeProviderInvoices.Any(own => own.OrderId == x.Id && own.SequencePurpose != "REPLACED"))
+            "FATURA_IPTAL" => query.Where(x => shownInvoices.Any(i => i.OrderId == x.Id
                 && (i.Status == InvoiceStatus.Cancelled || i.Status == InvoiceStatus.CancelledLocal))),
             "FATURA_PLATFORMA_BEKLIYOR" => query.Where(x => db.Invoices.Any(i => i.TenantId == x.TenantId && i.OrderId == x.Id && i.OriginalInvoiceId == null && i.SequencePurpose == "SALE"
                 && db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))

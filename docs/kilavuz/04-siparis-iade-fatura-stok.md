@@ -352,6 +352,8 @@ _Son doğrulama: 9 Aralık 2026._
   incelemesini bekleyen fatura Siparişler'de de Faturalar'da da **İnceleme Gerekli** okunur, "Faturası Mevcut" değil; fatura numarası
   satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,
   `InvoiceWorkspaceLabels.cs` › `WorkspaceInvoiceStatus`).
+  Siparişler'in İnceleme Gerekli, Fatura Oluşturulamadı ve Fatura İptal süzgeçleri satırdaki faturaya bakar: siparişin kendi
+  faturası varken yerine yenisi açılmış eski kayıt sayılmaz (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
 - **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
   Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
   AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin

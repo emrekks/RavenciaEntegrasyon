@@ -446,6 +446,29 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // The old invoice waits for review with its number, next to the draft that replaced it: the row shows the draft, so neither
+    // "İnceleme Gerekli" nor "Reddedildi" lists the order for the old one. Without an invoice of its own it is listed.
+    [PostgreSqlFact]
+    public async Task OldInvoice_InReviewWithItsNumber_DoesNotPutTheOrderInAFilterItsRowDoesNotShow()
+    {
+        var world = NewWorld("keep-old-review-filter");
+        await WithWorldAsync(world, async () =>
+        {
+            var (oldId, newId) = await StoppedForOldInvoiceAsync(world);
+            await using var db = fixture.CreateContext();
+            await db.Invoices.Where(x => x.Id == oldId).ExecuteUpdateAsync(x => x.SetProperty(i => i.InvoiceNumber, PortalNumber).SetProperty(i => i.Status, InvoiceStatus.ManualReview));
+            await db.Invoices.Where(x => x.Id == newId).ExecuteUpdateAsync(x => x.SetProperty(i => i.Status, InvoiceStatus.Submitted));
+            var sales = new MarketplaceSalesService(db, new CursorCodec(world.Protection, fixture.TimeProvider), new ConfigurationBuilder().AddInMemoryCollection(OpenWrites).Build(), null!, null!, null!, null!, fixture.TimeProvider);
+            async Task<int> ListedAsync(string filter) =>
+                (await sales.OrdersAsync(world.Tenant.Id, 50, 1, null, new OrderListQuery(Invoice: filter), CancellationToken.None)).Items.Count;
+
+            Assert.Equal((0, 0), (await ListedAsync("FATURA_INCELEME_GEREKLI"), await ListedAsync("FATURA_REDDEDILDI")));
+
+            await db.Invoices.Where(x => x.Id == newId).ExecuteUpdateAsync(x => x.SetProperty(i => i.SequencePurpose, "REPLACED").SetProperty(i => i.OrderFiscalGuarded, false));
+            Assert.Equal((1, 0), (await ListedAsync("FATURA_INCELEME_GEREKLI"), await ListedAsync("FATURA_REDDEDILDI")));
+        });
+    }
+
     // Offered only while the draft waits for the old invoice; another pair, or a receiver the panel cannot read, is refused.
     [PostgreSqlFact]
     public async Task OldInvoice_IsRefusedOutsideItsOneSituation()
