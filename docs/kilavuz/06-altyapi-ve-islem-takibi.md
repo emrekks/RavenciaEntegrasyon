@@ -701,7 +701,7 @@ _Son doğrulama: 9 Aralık 2026._
     bildirim gönderilmiş sayılmaz; kurulunca yalnız son iki saatin, telefon kaydolduktan sonra gelmiş bildirimleri yukarıdaki yığılma
     kuralıyla gider, daha eskisi hiç gitmez. Kullanılamayan anahtar en çok 15 dakikada bir uyarı yazar.
     Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
-- **Çalışanlar** (üst çubukta zilin sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
+- **Çalışanlar** (üst çubukta zilin yanında, Sürüm Notları'nın sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
   kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
   pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).
   Biten iş listeden ve sayaçtan hemen kalkar, açık kartı da kapanır; liste boşsa "Çalışan İşlem Yok" yazar. Sonuç zile düşer:
