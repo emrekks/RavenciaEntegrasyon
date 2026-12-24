@@ -1,5 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -36,16 +37,16 @@ import type { IntegrationFeedback } from '../marketplace/shared'
 // The job types that delete data (JobTypeRegistry.DestructiveJobTypes): Manuel Yeniden Dene is not offered for them.
 const destructiveJobTypes: ReadonlySet<string> = new Set(['PANEL_FACTORY_RESET', 'CONNECTION_FULL_RESET'])
 
-const OperationLogs = lazy(() => import('./OperationLogs'))
-const ProblemsView = lazy(() => import('./ProblemsView'))
-const ApiHealthView = lazy(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
-const QueueQuotaView = lazy(() => import('./QueueQuotaView'))
-const NotificationCenter = lazy(() => import('./NotificationCenter'))
-const MarketplaceComparison = lazy(() => import('./MarketplaceComparison'))
+const OperationLogs = lazyPage(() => import('./OperationLogs'))
+const ProblemsView = lazyPage(() => import('./ProblemsView'))
+const ApiHealthView = lazyPage(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
+const QueueQuotaView = lazyPage(() => import('./QueueQuotaView'))
+const NotificationCenter = lazyPage(() => import('./NotificationCenter'))
+const MarketplaceComparison = lazyPage(() => import('./MarketplaceComparison'))
 // İş detayı › Gidenler ve Değişenler, loaded when a price/stock or product import job is opened.
-const JobChanges = lazy(() => import('./JobChanges'))
+const JobChanges = lazyPage(() => import('./JobChanges'))
 // A model's colour cards of one send as one row (JobModelGroupRows), loaded the first time the list holds one.
-const JobModelGroupRows = lazy(() => import('./JobModelGroupRows'))
+const JobModelGroupRows = lazyPage(() => import('./JobModelGroupRows'))
 
 // E-Faturam is the invoicing provider; every other code is a marketplace.
 const jobPlatformLabel = (code: string) => code === 'TRENDYOL_EFATURAM' ? platformDisplayNames.TRENDYOL_EFATURAM : marketplacePlatformLabel(code)
@@ -512,6 +513,7 @@ export function JobsPage({ me }: { me: Me }) {
     queryFn: ({ signal }) => hubPoll<JobPage>(`/jobs/page${jobLookupQueryString(lookupTerm ?? '')}`, { signal }),
     enabled: Boolean(lookupTerm)
   })
+  const lookupFailed = Boolean(lookupTerm) && lookup.isError
   const lookupItems = useMemo(() => lookupTerm ? lookup.data?.items ?? [] : [], [lookupTerm, lookup.data])
   const lookupIds = useMemo(() => new Set(lookupItems.map(job => job.id)), [lookupItems])
   // A whole job id opens its detail once the lookup found it (once per term, so closing the drawer keeps it closed).
@@ -591,7 +593,7 @@ export function JobsPage({ me }: { me: Me }) {
   const bulkCount = useMemo(() => bulkSeenCount(countRows, jobCategoryMatcher(category), { search, status, chips: statusChips }), [countRows, category, search, status, statusChips])
   // The status counts cover the open category tab, as the list below them does (the tab counts cover every category).
   const statusSummary = useMemo(() => jobStatusSummary(countRows, jobCategoryMatcher(category)), [countRows, category])
-  const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
+  const [successCount, runningCount, waitingCount, errorCount, cancelledCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error', 'cancelled'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
   const categoryCounts = useMemo(() => new Map(jobCategoryTabs.map(tab => [tab.key, countRows.reduce((total, row) => total + (tab.match(row.jobType) ? row.count : 0), 0)])), [countRows])
   const refreshJobs = () => {
     void Promise.all([
@@ -636,7 +638,7 @@ export function JobsPage({ me }: { me: Me }) {
           <span {...statusChipProps('waiting')}><JobStateGlyph tone="waiting" />Bekliyor <strong>{waitingCount.count ?? 0}</strong></span>
           <span {...statusChipProps('error')}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{!list.isLoading && statusSummary.seenErrors > 0 && <span title="Görüldü olarak işaretlenen hatalar Hata sayısına girmez; listede “Görüldü” etiketiyle durur; Görülenleri Gizle onları listeden çıkarır.">({statusSummary.seenErrors} görüldü)</span>}</span>
           {/* Always shown like the others: appearing once the counts arrive pushed the table down on phones. */}
-          <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{statusSummary.cancelled}</strong></span>
+          <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{cancelledCount.count ?? 0}</strong></span>
         </div>
         <div className="jobs-reference-toolbar-actions">
           {/* "Tümü Görüldü" and "Görülenleri Gizle" (owner, 21 Dec 2026): the bulk mark of the filtered unseen
@@ -656,7 +658,11 @@ export function JobsPage({ me }: { me: Me }) {
             // Until the model row's code arrives, its newest job shows as a plain row.
             ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} ack={ackActions} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} ack={ackActions} />} /></Suspense>
             : <JobListRow key={row.id} job={row} onOpen={setSelectedId} ack={ackActions} />)}
-          {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || moreOnServer} onClear={clearFilters} filteredHint={moreOnServer ? 'Yüklenen işlemlerde eşleşen yok; daha eskileri için sonraki sayfaya geçin.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'} emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
+          {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || hideSeen || moreOnServer}
+            onClear={() => clearFilters({ chips: [], hideSeen: false })}
+            filteredHint={lookupFailed ? 'Bu numara eski işlemler arasında aranamadı. Yenile düğmesiyle yeniden deneyin.'
+              : moreOnServer ? 'Yüklenen işlemlerde eşleşen yok; daha eskileri için sonraki sayfaya geçin.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'}
+            emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
         </tbody></table></div>
         {(filtered.length > 0 || moreOnServer) && <Pagination page={currentPage} totalPages={totalPages} openEnded={moreOnServer}
           loading={reading} onPageChange={setPageNumber} onNext={goToNextPage} ariaLabel="İş sayfaları"

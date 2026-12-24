@@ -35,12 +35,6 @@
 :is(main .rr.rr-products, .rr-layer) .rr-varcell small { color: var(--rr-subtle); font-size: 12px; }
 :is(main .rr.rr-products, .rr-layer) .rr-vtip { left: 50%; width: 280px; transform: translateX(-50%); }
 :is(main .rr.rr-products, .rr-layer) .rr-vt-h { font-size: 12px; font-weight: 600; color: var(--rr-muted); }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow span { display: grid; justify-items: center; gap: 1px; padding: 6px 4px; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 7px; }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow small { color: var(--rr-muted); font-size: 11.5px; }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow b { font-size: 13px; font-weight: 600; }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow .rr-low b { color: var(--rr-warn); }
-:is(main .rr.rr-products, .rr-layer) .rr-vrow .rr-empty b { color: var(--rr-bad); }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn { display: grid; justify-items: center; gap: 1px; white-space: nowrap; padding: 4px 8px; color: var(--rr-ink); background: none; border: 1px solid transparent; border-radius: 7px;
   cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer) .rr-qbtn:hover { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }

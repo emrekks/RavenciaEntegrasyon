@@ -88,6 +88,7 @@ vi.mock('../../../shared/api', async importOriginal => {
           message: null
         }
       ],
+      stockSkips: [{ rowNumber: 7, sku: 'ABC-07', productTitle: 'Etek', variantLabel: 'Beden: S', downloadedStock: 10, fileStock: 12, currentStock: 7 }], stockUncompared: 1,
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, stock: { expectedOnHand: 3, onHand: 8 }, prices: [{ offerId: 'o1', version: 5, salePrice: 450, listPrice: 500 }] }]
     }
     if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'PRICES') return {
@@ -183,7 +184,8 @@ vi.mock('../../../shared/api', async importOriginal => {
       stocksUpdated: 0,
       pricesUpdated: 0,
       products: 1,
-      titlesUpdated: 1
+      titlesUpdated: 1,
+      vatUpdated: 1
     }
     if (path === '/products/transfer/apply') return JSON.parse(init?.body as string).changes.length === 1
       ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
@@ -309,6 +311,8 @@ describe('ProductTransferDialog', () => {
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string)).toEqual({ changes: [], productChanges: [{ productId: 'p1', version: 3, title: 'Yeni Gömlek', vatRate: null }] })
     expect(document.body.textContent).toContain('1 ürün adı güncellendi')
+    // A VAT rate saved here reaches no listing by itself; the result says so.
+    expect(document.body.textContent).toContain('İlanlara yeni oran, Ürün Bilgilerini Güncelle ile KDV Oranı’nı gönderdiğinizde gider.')
   })
 
   it('refuses a file that is neither .xlsx nor .csv without uploading it', async () => {
@@ -365,12 +369,20 @@ describe('ProductTransferDialog', () => {
     expect(row.textContent).toContain('Trendyol')
     expect(row.textContent).toMatch(/₺450,00/)
     expect(document.body.querySelector('.pci-tbl thead')!.textContent).not.toContain('Maliyet')
+    // L43-5: the rows whose stock moved after the download are listed, and those that could not be compared are said.
+    const skipped = 'Satır 7, Etek, Beden: S, ABC-07: indirirken 10, dosyada 12, şimdi 7'
+    expect(document.body.textContent).toContain('1 satır atlandı:')
+    expect(document.body.textContent).toContain('Bu satırlardaki fiyat, ad gibi öteki değişiklikler de kaydedilmeyecek.')
+    expect(document.body.textContent).toContain(skipped)
+    expect(document.body.textContent).toContain('1 satırın stoğu karşılaştırılamadı.')
 
     await act(async () => { button('Değişiklikleri Kaydet (1)')!.click() })
     await settle()
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string).changes[0]).toMatchObject({ setCost: false, setDesi: false, stock: { expectedOnHand: 3, onHand: 8 } })
     expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi')
+    expect(document.body.textContent).toContain(skipped)
+    expect(document.body.textContent).toContain('Bu satırlardaki fiyat, ad gibi öteki değişiklikler de kaydedilmedi.')
   })
 
   // SEC-003: stock, store and panel prices and brands are the owner's and administrators' to import.

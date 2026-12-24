@@ -58,10 +58,12 @@ describe('signOut in a browser', () => {
     expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
     expect(replace.mock.calls[0][0]).toMatch(/^\/\?signedOut=\d+$/)
   })
-  it.each([['is refused', async () => Response.json({}, { status: 401 })], ['gets no answer', async () => { throw new TypeError('network') }]])('leaves all the same when the request %s', async (_how, answer) => {
+  it.each([['is refused', 'signedOut', async () => Response.json({}, { status: 401 })], ['gets no answer', 'signOutFailed', async () => { throw new TypeError('network') }],
+    ['meets a server error', 'signOutFailed', async () => Response.json({}, { status: 500 })]])('leaves all the same when the request %s, by the address %s', async (_how, param, answer) => {
     answerLogout = answer
     await left()
     expect(leftBehind).toEqual(['ravencia.sidebarPinned'])
+    expect(replace.mock.calls[0][0]).toMatch(new RegExp(`^/\\?${param}=\\d+$`))
   })
 })
 

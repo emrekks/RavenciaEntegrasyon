@@ -1,5 +1,8 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: return-reject-claim-in-transit.golden.json
-=23  Tables[OperationalIssue].Table
+=7  Runs[check].Result.ErrorCode
+~        "ErrorCode": "EXTERNAL_EFFECT_NOT_APPLIED",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
+=14  Tables[OperationalIssue].Table
 ~      "Table": "OperationalIssue",
 =2  Tables[OperationalIssue].Rows[0].AcknowledgedAt
 ~          "AcknowledgedAt": null,
@@ -22,7 +25,7 @@
 +          "ResolutionKind": null,
 +          "ResolvedAt": null,
 +          "Status": "Open",
-+          "Subject": null,
++          "Subject": "RETURN_REJECT:claim:",
 +          "Summary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
 +          "TenantId": "tenant"
 =12  Tables[Order].Rows[0].CustomerSearchStamp
@@ -33,7 +36,33 @@
 ~          "Id": "id4",
 =11  Tables[PackageLineAllocation].Rows[1].Id
 ~          "Id": "id5",
-=51  Tables[ReturnClaim].Rows[0].RawStatus
+=10  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Sorunlara Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:effect:effect",
++          "Count": 1,
++          "CreatedAt": "T+00:00:01",
++          "DismissedAt": null,
++          "Href": "/jobs?sekme=sorunlar",
++          "Id": "id6",
++          "Message": "İade reddi yanıtsız kalmıştı; pazaryerinden yapılan okumada uygulanmamış görünüyor. Panelden yeniden deneyebilirsiniz.",
++          "Payload": null,
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "İşlem Uygulanmamış Görünüyor",
++          "UpdatedAt": "T+00:00:01",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=41  Tables[ReturnClaim].Rows[0].RawStatus
 ~          "RawStatus": "WaitingInAction",
 =13  Tables[ReturnClaim].Rows[0].Status
 ~          "Status": "ActionRequired",
@@ -45,11 +74,11 @@
 =6  Tables[ReturnDecision].Rows[0].Status
 ~          "Status": "FAILED",
 =15  Tables[ReturnLine].Rows[0].Id
-~          "Id": "id6",
+~          "Id": "id7",
 =3  Tables[ReturnLine].Rows[0].RawStatus
 ~          "RawStatus": "WaitingInAction",
 =8  Tables[ReturnLine].Rows[1].Id
-~          "Id": "id7",
+~          "Id": "id8",
 =3  Tables[ReturnLine].Rows[1].RawStatus
 ~          "RawStatus": "WaitingInAction",
 =52

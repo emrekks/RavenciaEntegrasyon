@@ -1,8 +1,8 @@
+import { variantCodeMatchKey } from './platform-code-rules'
+
 type ProductIdentifier = { sku: string; barcode: string | null }
 
-function normalizeIdentifier(value: string | null | undefined) {
-  return value?.trim().toLocaleUpperCase('tr-TR') ?? ''
-}
+const normalizeIdentifier = (value: string | null | undefined) => variantCodeMatchKey(value ?? '')
 
 export function productCopyIdentifierConflicts(source: readonly ProductIdentifier[], draft: readonly ProductIdentifier[]) {
   const sourceSkus = new Set(source.map(item => normalizeIdentifier(item.sku)).filter(Boolean))

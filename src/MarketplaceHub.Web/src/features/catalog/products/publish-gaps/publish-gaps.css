@@ -9,7 +9,6 @@
   /* The parts every step shares, in the order the list before the steps had them: a store's name, a settled row, a mapped category
      and its change, the small buttons, the foot's unsaved badge (a choice not saved yet has the window's purple around its picker),
      a row's note, the buttons and the waiting line. */
-  .pg-store { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pg-settled { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--rv-color-muted); font-size: 13.5px; }
   .pg-settled.is-mapped { color: var(--rv-color-accent); }
   .pg-current { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 36px; }

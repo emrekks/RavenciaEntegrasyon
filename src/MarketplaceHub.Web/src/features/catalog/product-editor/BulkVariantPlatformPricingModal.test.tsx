@@ -32,7 +32,7 @@ afterEach(() => {
   container.remove()
 })
 
-function render(onSave = vi.fn(), title = 'Elbise') {
+function render(onSave = vi.fn(), title = 'Elbise', onClose = vi.fn()) {
   act(() => {
     root.render(<BulkVariantPlatformPricingModal row={
       row
@@ -59,9 +59,7 @@ function render(onSave = vi.fn(), title = 'Elbise') {
       saving={
       false
     }
-      onClose={
-      vi.fn()
-    }
+      onClose={onClose}
       onSave={
       onSave
     } />)
@@ -79,6 +77,32 @@ function type(input: HTMLInputElement, value: string) {
 const saveButton = () => [...document.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent === 'Kaydet')!
 
 describe('BulkVariantPlatformPricingModal', () => {
+  // L40-6: typed prices went with Esc, the × and Vazgeç without a word.
+  it('asks before Vazgeç, × or Esc throws typed prices away, and closes at once when none is typed', async () => {
+    const onClose = vi.fn()
+    render(vi.fn(), 'Elbise', onClose)
+    const footButton = (root: ParentNode, label: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === label)!
+    const question = () => document.querySelector('.rv-confirm-dialog')
+    await act(async () => footButton(document.querySelector('.variant-platform-pricing-modal footer')!, 'Vazgeç').click())
+    expect(onClose).toHaveBeenCalledTimes(1)
+    type(document.querySelector<HTMLInputElement>('input[aria-label="Renk: Kırmızı Trendyol satış fiyatı"]')!, '85')
+    const ways = [
+      () => footButton(document.querySelector('.variant-platform-pricing-modal footer')!, 'Vazgeç').click(),
+      () => document.querySelector<HTMLButtonElement>('.variant-platform-pricing-modal .modal-close')!.click(),
+      () => { document.querySelector('.variant-platform-pricing-modal')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) }
+    ]
+    for (const way of ways) {
+      await act(async () => way())
+      expect(question()!.textContent).toContain('Yazdığınız Fiyatlar Silinsin mi?')
+      await act(async () => footButton(question()!, 'Vazgeç').click())
+      expect(question()).toBeNull()
+    }
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await act(async () => ways[1]())
+    await act(async () => footButton(question()!, 'Sil ve Kapat').click())
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps a typed price across renders and enables Kaydet', () => {
     const onSave = vi.fn()
     render(onSave)

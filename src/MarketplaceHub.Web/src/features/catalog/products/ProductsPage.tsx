@@ -3,7 +3,8 @@ import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -32,7 +33,7 @@ import { ViewTabsWithMore, viewTabLabel } from '../../../shared/view-tabs'
 import { PendingRows, useProgressiveRows } from '../../../shared/progressive-rows'
 import { ProductPriceCell } from './ProductPriceCell'
 import { readUrlNumber, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
-import { useCursorPager } from '../../../shared/list/useCursorPager'
+import { useListRowsState, useProductListPager } from './use-product-list-pager'
 import { useListSelection } from '../../../shared/list/useListSelection'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { ProductTransferDialog } from './ProductTransferDialog'
@@ -56,15 +57,15 @@ import type { BulkHandlers, BulkScope } from './bulk-actions'
 import { selectionModelGroups, type BulkTarget } from './bulk-selection'
 import { BulkStatusModal, type BulkStatusRequest } from './BulkStatusModal'
 // Loaded with the editor's stylesheet only when a bulk publication opens, like a row's publish popup.
-const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
-const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
-const BulkFieldDialog = lazy(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
+const BulkPublishDialog = lazyPage(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
+const BulkPlatformUpdateDialog = lazyPage(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
+const BulkFieldDialog = lazyPage(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
 // Fiyat / Stok Düzenle over a whole filter: one rule for every variant in place of the quick edit's matrix.
-const FilterPriceStockWindow = lazy(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
-const StockResendDialog = lazy(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
-const ProductSaleFlow = lazy(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
+const FilterPriceStockWindow = lazyPage(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
+const StockResendDialog = lazyPage(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
+const ProductSaleFlow = lazyPage(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
-const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
+const ProductComparison = lazyPage(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
 const stockResendMenuLabel = 'Stok ve Fiyatı Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
@@ -124,7 +125,7 @@ async function fetchProductPage(limit: number, filters: ProductListFilters, afte
   return hubPoll<ApiResponse<'getProducts'>>(`/products?${params.toString()}`, { signal }).then(readProductListPage)
 }
 // The editor's publish step, loaded only when a row's "Platformlarda Yayınla" opens it in a popup.
-const ProductPublishPopup = lazy(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
+const ProductPublishPopup = lazyPage(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
 
 // What a row's buttons do, given its group: one object for the page's life (ProductsPage keeps it pointing at the
 // latest handlers), so a row draws again only when its own group, picture priority or selection changes, not on every
@@ -307,14 +308,10 @@ export function ProductsPage() {
   const [productImportIncludePendingApproval, setProductImportIncludePendingApproval] = useState(false)
   const productFilters = useMemo<ProductListFilters>(() => ({ search: searchFilter, status, platform, stock, tags, sort: productCatalogSortValue(catalogSort) }), [searchFilter, status, platform, stock, tags, catalogSort])
   const productFilterKey = JSON.stringify(productFilters)
-  // Another filter, search, status tab, sort or page size goes back to page 1 and forgets the cursors (useCursorPager),
-  // and clears the selection with the copies of the picked cards; the picks stay across the pages of the same list (W6:
-  // Ürünler on purpose, its bulk actions work on every card picked).
+  // Another filter, search, status tab, sort or page size goes back to page 1 (useProductListPager) and clears the selection with the
+  // copies of the picked cards; the picks stay across the pages of the same list (W6: Ürünler's bulk actions work on every card picked).
   const productListKey = `${productFilterKey}|${pageSize}`
-  const pager = useCursorPager({ resetKey: productListKey, initialPage: initialList.pageNumber, initialCursors: initialList.pageCursors })
-  // The list on screen now, for a read that began on the list before (Tümünü Seç, a jump to a page): it must not touch this one.
-  const listKeyNow = useRef(productListKey)
-  listKeyNow.current = productListKey
+  const { pager, pagerKey, keyNow: listKeyNow, restart } = useProductListPager(productListKey, initialList.pageNumber, initialList.pageCursors)
   const { page: pageNumber, setPage: setPageNumber, cursor: pageCursor, rememberCursor } = pager
   const selection = useListSelection({ filterKey: productListKey, onReset: () => { setSelectedProductCache({}); setAllProductsSelected(false) } })
   const { selectedIds: selectedProductIds, set: setSelectedProductIds } = selection
@@ -327,6 +324,7 @@ export function ProductsPage() {
     refetchInterval: 60_000,
     refetchIntervalInBackground: false
   })
+  const rowsOfOtherList = useListRowsState(query, productListKey, restart)
   const summaryQuery = useQuery({ queryKey: queryKeys.products('summary'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsSummary'>>('/products/summary', { signal }), staleTime: 30_000, refetchOnWindowFocus: true })
   // The summary has no draft or archived counts; a one-item page carries the total.
   const draftCountQuery = useQuery({ queryKey: queryKeys.products('count', 'DRAFT'), queryFn: ({ signal }) => fetchProductPage(1, { search: '', status: 'DRAFT', platform: '', stock: '', sort: '' }, null, signal), staleTime: 60_000 })
@@ -344,6 +342,7 @@ export function ProductsPage() {
   const productImportChoiceMissing = productImportNeedsChoice({ method: productImportMethod, mode: productImportMode, hasTrendyol: selectedImportPlatforms.some(code => code.trim().toUpperCase() === 'TRENDYOL'), showUpdateExisting: productImportOptions.showUpdateExisting, ...productImportChoices })
   useEffect(() => { if (!productImportOptions.showExistingMode && productImportMode === 'EXISTING_ONLY') setProductImportMode('MAPPING_ONLY') }, [productImportOptions.showExistingMode, productImportMode])
   const totalCount = query.data?.totalCount ?? products.length; const totalPages = Math.max(1, Math.ceil(totalCount / pageSize)); const currentPage = Math.min(pageNumber, totalPages); const pageProducts = useMemo(() => currentPage === pageNumber ? products : [], [currentPage, pageNumber, products]); const pageProductGroups = useMemo(() => productRowsAsCards(pageProducts), [pageProducts])
+  const catalogCount = query.data ? `Toplam ${totalCount.toLocaleString('tr-TR')} model` : query.isError ? 'Ürünler okunamadı' : 'Yükleniyor…'
   const activeProductSyncJobs = useMemo(() => filterActiveProductSyncJobs(productSyncJobsQuery.data ?? []), [productSyncJobsQuery.data])
   const cancelProductSync = useMutation({ mutationFn: (jobId: string) => hubApi(`/jobs/${jobId}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': `cancel-product-import:${jobId}` } }), onSuccess: () => { void productSyncJobsQuery.refetch(); void client.invalidateQueries({ queryKey: queryKeys.jobs() }) } })
   const pageCopyOf = (id: string) => products.find(product => product.id === id) ?? selectedProductCache[id]
@@ -527,7 +526,7 @@ export function ProductsPage() {
     })
   }
   function toggleAllVisible() {
-    const pageIds = new Set(pageProducts.map(product => product.id))
+    if (rowsOfOtherList) return; const pageIds = new Set(pageProducts.map(product => product.id))
     if (allProductsSelected) {
       setSelectedProductIds([])
       setSelectedProductCache({})
@@ -547,7 +546,7 @@ export function ProductsPage() {
     if (selectingAllProducts || !hasMoreProductsToSelect) return
     setSelectingAllProducts(true)
     try {
-      const selectListKey = productListKey
+      const selectListKey = pagerKey
       const all = readProductListPage(await loadAllPages<ProductListItem>(`/products?${productFilterParams(productFilters).toString()}`, 200))
       // Another filter, sort or page size meanwhile cleared the selection; the list before must not come back into it.
       if (listKeyNow.current !== selectListKey) { showProductToast('Ürünler Seçilmedi', 'Siz beklerken liste değişti. Yeni listeyi seçmek için Tümünü Seç’e yeniden basın.', 'info'); return }
@@ -575,7 +574,7 @@ export function ProductsPage() {
     if (pager.knows(target)) { setPageNumber(target); return }
     setPageJumping(true)
     // The cursors read on the way belong to this list; a filter changed meanwhile drops them.
-    const jumpListKey = productListKey
+    const jumpListKey = pagerKey
     try {
       let cursor = pager.cursorOf(2)
       for (let page = 2; page <= target; page += 1) {
@@ -742,7 +741,7 @@ export function ProductsPage() {
       </div></RrFilterCard>
     </div>
     {(query.error ?? summaryQuery.error ?? connectionsQuery.error) && <RrError error={query.error ?? summaryQuery.error ?? connectionsQuery.error} onRetry={() => { void query.refetch(); void summaryQuery.refetch() }} />}
-    <div className="rr-panel"><div className={`rr-panel-h${bulkHeadOpen ? ' rr-pbulk pbulk-head' : ''}`}><div><h2>Ürün Kataloğu</h2><p>Toplam {totalCount.toLocaleString('tr-TR')} model
+    <div className="rr-panel"><div className={`rr-panel-h${bulkHeadOpen ? ' rr-pbulk pbulk-head' : ''}`}><div><h2>Ürün Kataloğu</h2><p>{catalogCount}
         <TagSelectAllLink tags={tags} count={totalCount} done={allProductsSelected || allVisibleSelected && !hasMoreProductsToSelect} busy={selectingAllProducts}
           onSelect={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} /></p>
       </div><ProductFilterBulk count={totalCount} active={Boolean(searchFilter || status || platform || stock || tags)} phone={dockPhone} filterKey={productFilterParams(productFilters).toString()}
@@ -750,7 +749,7 @@ export function ProductsPage() {
           filters: { status, setStatus, stock, setStock, tags, setTags, platform, setPlatform, search, setSearch, platforms } }} />
       <RrPageSize remember="products" value={pageSize} sizes={[20, 50, 100]} onChange={setPageSize} label={!dockPhone} /></div>
       {selectedProductIds.length > 0 && hasMoreProductsToSelect && <div className="rr-xsel" role="status"><span><b>{allProductsSelected ? 'Tüm modeller seçildi.' : `${selectedProductCardCount.toLocaleString('tr-TR')} model seçildi.`}</b> {allProductsSelected ? `${selectedProductIds.length.toLocaleString('tr-TR')} renk kartı toplu işlemlere dahil.` : 'Diğer sayfalardaki modeller seçime dahil değil.'}</span>{allProductsSelected ? <button type="button" className="rr-btn rr-link" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}>Seçimi Temizle</button> : <button type="button" className="rr-btn rr-link" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Tüm Sayfalar Seçiliyor…' : `Tüm ${totalCount.toLocaleString('tr-TR')} Modeli Seç`}</button>}</div>}
-      <div ref={productListRef} onFocus={revealFocusedInTable} className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined}>{query.isLoading && !pageProducts.length ? <RrLoading text="Ürünler yükleniyor…" /> : <table className="rr-tbl rr-ptbl">
+      <div ref={productListRef} onFocus={revealFocusedInTable} className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined} inert={rowsOfOtherList || undefined}>{query.isLoading && !pageProducts.length ? <RrLoading text="Ürünler yükleniyor…" /> : <table className="rr-tbl rr-ptbl">
         <colgroup><col className="rr-c-pd" /><col className="rr-c-var" /><col className="rr-c-pr" /><col className="rr-c-st" /><col className="rr-c-pl" /><col className="rr-c-status" /><col className="rr-c-act" /></colgroup>
         <thead><tr>
           <RrHeadCell label="Ürün Detayı" extra={<input type="checkbox" className="rr-cb" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label={`${pageProductGroups.length} modelin tümünü seç`} style={{ marginRight: 8 }} />} />
@@ -761,7 +760,7 @@ export function ProductsPage() {
           <RrHeadCell label="Durum" active={Boolean(status)} pop={columnPop('Ürün Durumu', productStatusOptions, status, setStatus, true)} />
           <RrHeadCell label="İşlemler" />
         </tr></thead>
-        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock || tags)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} updateConnections={updateConnections} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
+        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? !query.isError && <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock || tags)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} updateConnections={updateConnections} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
       </table>}</div>
       {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => void goToPage(currentPage - 1)} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: pageProductGroups.length, total: totalCount, noun: "model" })} ariaLabel="Ürün sayfaları" />}
     </div>

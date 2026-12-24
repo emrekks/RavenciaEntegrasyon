@@ -45,7 +45,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Bağlantıyı Sil** | Bağlantının verisini, ardından ayarlarını, anahtarlarını ve satırını kaldırır; kesilmiş mali fatura varsa reddedilir | "sıfırla" |
 | **Veritabanı Temizliği** | Sistem Ayarları › Veri'deki kategori bazlı silme | "veri sıfırlama" |
 | **Paneli Tamamen Sıfırla** | 19 kategorinin hepsini silen tek iş (`PANEL_FACTORY_RESET`) | "fabrika ayarı", "Tam Sıfırlama" |
-| İşleyiş ayarı | Stok kuralları, depo ve depo eşleşmeleri, kargo eşleşmeleri, eşitleme kuralları, fatura kuralları, Excel kolon profilleri; hiçbir sıfırlamada silinmez | "veri" demek; Kalanlar listesinde aramak |
+| İşleyiş ayarı | Stok kuralları, depo ve depo eşleşmeleri, kargo eşleşmeleri, eşitleme kuralları, fatura kuralları; hiçbir sıfırlamada silinmez | "veri" demek; Kalanlar listesinde aramak |
 
 **Katalog**
 
@@ -111,7 +111,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Maliyeti Olan Ciro** | Maliyeti girili satırların müşteride kalan adetlerinin satış tutarı; Net Ciro gibi iadeler **düşülmüş** | "net ciro" |
 | **Ürün Maliyeti** | Maliyet × müşteride kalan adet; maliyet KDV dahil varsayılır | "alış fiyatı toplamı" |
 | **Masraflar Sonrası** | Toplam Ciro − iade − komisyon − kargo − kesintiler | "Brüt Kâr", "hakediş" |
-| **Net Kâr** / **Tahmini Net Kâr** / **Tahmini Zarar** | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler | "kesin kâr" |
+| **Net Kâr** / **Tahmini Net Kâr** / **Net Zarar** / **Tahmini Zarar** | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler | "kesin kâr" |
 | Brüt Kâr | Ekranda karşılığı yok (kart kaldırıldı) | Raporlardan "Brüt Kâr" okumak |
 | **Kâr Marjı** (Raporlar Genel Bakış) = **Net Kâr / Satış Fiyatı Oranı** | Net Kâr ÷ Net Ciro | Sipariş Kârlılığı'ndaki **Sipariş Kâr Marjı** ile aynı sanmak |
 | **Maliyete Göre Kâr** = **Net Kâr / Ürün Maliyeti Oranı**; tarifede **Kâr Oranı** | Kâr ÷ ürün maliyeti | "marj" |

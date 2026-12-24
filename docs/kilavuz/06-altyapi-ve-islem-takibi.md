@@ -222,7 +222,7 @@ bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.t
 | İnceleme Bekliyor | `MANUAL_REVIEW` | Sonuç belirsiz ya da beklenmeyen veri; insan kararı gerekir. |
 | Başarılı | `SUCCEEDED` | Bitti ("yapılacak bir şey yoktu" notuyla da olabilir). |
 | Deneme Limiti Doldu | `DEAD` | Deneme hakkı bitti ya da açıkça ölü işaretlendi (eskiden bazı yerlerde "Hata" ya da "Ölen İş" yazılırdı; çiplerde Hata sayılır). |
-| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti. |
+| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). |
 
 Durum çipleri: **Başarılı**, **Çalışıyor** (Çalışıyor + Devam Ediyor), **Bekliyor** (Bekliyor + Yeniden Denenecek), **Hata** (Engellendi +
 İnceleme Bekliyor + Deneme Limiti Doldu; "görüldü" işaretlenenler Hata sayısına girmez, yanında ayrı yazılır), **İptal** (`job-status-summary.ts` › `jobStatusChip`; çipler `operations/pages.tsx` › `statusChipProps`). Deneme satırında ayrıca "bekliyor" sonucu vardır:
@@ -326,7 +326,7 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/
-iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); sürüm taşıyan stok/fiyat işleri 90 gün; webhook gelen kutusu
+iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); stok/fiyat gönderimleri (stok ve fiyat değişikliği, düzeltme, yeniden gönderim, tam kontrol partisi: `VersionedGuardKeys`) 90 gün; webhook gelen kutusu
 işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 30 gün (`JobRetentionService.cs` › `RateLimitUsageRetention`). Sorun sayaçlarının hâlâ saydığı
 (görüldü işaretlenmemiş, sonradan başarıyla kapanmamış) hatalı iş yaşına bakılmadan silinmez. (canlı, 12 Kas: 1074 Tamamlandı, 1 İnceleme Bekliyor.)
 
@@ -479,7 +479,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), fatura onayı gibi uzun süren işlemlerde de biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). Anahtarını saklayan ekranlarda yanıtı kaybolan isteğin tekrarı hız sınırına ya da oturum denetimine takılırsa veya sunucu hatası (5xx) alırsa anahtar değişmez, sonraki basış ilk sonucu alır (`idempotency.ts` › `answeredUnderKey`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). "Uygulanmamış" yalnız okuma değişmesi gereken durumu gösterirse denir: paketi, durumu ya da kargo firmasını getirmeyen okuma ve Trendyol'un kendi incelemesindeki iade (`InAnalysis`, `WaitingFraudCheck`) "bilinmiyor" sayılır (`ExternalEffectJudgement.cs` › `ExternalEffectJudgement`). İade listesinin onayladığı karar doğrulama işiyle başarısıza dönmez. İşlem uygulanmamış çıkarsa doğrulama işi bunu notuyla yazar ve zil bir kez **İşlem Uygulanmamış Görünüyor** der; toplu iade kararını toplu işlemin bitiş bildirimi anlatır (`ExternalEffectNotAppliedNotice.cs` › `ExternalEffectNotAppliedNotice`). Bu işlemlerin ve kabul edilip geri okunamayan paket ya da iade işlemlerinin Sorunlar kaydı, nedeni kalkınca aynı süpürmede kendiliğinden kapanır: paket işleme alınmış ya da kargo firması değişmiş görünür, iade sonuçlanır, sipariş yeniden okunur (`ExternalEffectIssues.cs` › `CloseSettledAsync`). |
 
 ## 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -506,7 +506,7 @@ healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür 
 | Zamanlanmış yedek | Günde iki kez **11:59 ve 23:30 İstanbul** (08:59 ve 20:30 UTC; akşam seti 18 Aralık 2026’dan beri 23:30, gece yarısı Drive kopyasına yetişsin diye); kaçarsa açılışta telafi (`deploy/systemd/ravencia-backup.timer`) |
 | Deploy yedeği | Her deploy'da taze, doğrulanmış set |
 | İçerik | Veritabanı dökümü, yüklenen dosyalar + şifreleme anahtarları, SHA256SUMS (manifest de içinde, 13 Kas'tan beri), manifest; yazıldıktan sonra doğrulanır, doğrulama geçince sete `.verified` işareti yazılır |
-| Google Drive yedeği (panel) | Her gece bir kez tam 00:00 İstanbul (21:00 UTC), 23:30 setinden yarım saat sonra (sahip, 18 Aralık 2026; 11:59 seti yalnız sunucuda kalır; akşam seti o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler, `OffsiteBackupContracts.cs` › `AwaitsTonightsSet`; başarısız deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir; `OffsiteBackupContracts.cs` › `DailySlots`). Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs` › `OffsiteBackupCopier`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:30 İstanbul) ya da deploy yedeğiyle oluşur |
+| Google Drive yedeği (panel) | Her gece bir kez tam 00:00 İstanbul (21:00 UTC), 23:30 setinden yarım saat sonra (sahip, 18 Aralık 2026; 11:59 seti yalnız sunucuda kalır; akşam seti o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler, `OffsiteBackupContracts.cs` › `AwaitsTonightsSet`; başarısız deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir; `OffsiteBackupContracts.cs` › `DailySlots`). Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5, şifreleme anahtarı) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs` › `OffsiteBackupCopier`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:30 İstanbul) ya da deploy yedeğiyle oluşur |
 | Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; bitmiş son 6 ayın her birinden en yeni set (`deploy/backup/backup.sh` › `prune_expired_backups`) |
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
@@ -576,12 +576,25 @@ _Son doğrulama: 9 Aralık 2026._
   Fatura Süresi Taraması da); Finans ve Hakediş; İadeler; Sistem (test, yetki kontrolü, sıfırlama — Ayarlar › Veri'nin `PANEL_FACTORY_RESET` işi de
   burada, "Panel Verisi Sıfırlama" adıyla — ve gönderim sonucu doğrulama).
 - Süzgeçler: **Zaman Aralığı**, **Yön** (Okuma / Yazma / Bildirim / Panel İçi), durum çipleri ve ayrıntılı **Durum** (6.3).
-  Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+  Boş listenin **Temizle**'si durum çiplerini ve Görülenleri Gizle'yi de kaldırır. Filtreler ve sayfa adreste tutulur; geri tuşu ve paylaşılan bağlantı aynı görünümü açar (`jobs-url-state.ts` › `JobsViewState`).
+- **İşler listesinin yenilenmesi**: liste 30 sn'de bir ve iş duyurularında yenilenir. Daha eski sayfalar okunduysa yalnız ilk sayfa yeniden okunur;
+  yeni gelen işlerin ilk sayfadan aşağı ittiği satırlar listede kalır, arada bir sayfadan çok iş geldiyse eski sayfalar baştan okunur
+  (`job-list-query.ts` › `withFreshFirstPage`).
 - **Sorunlar satırının metni** (sahip kararı 22 Ara 2026): bir satır iki kısa cümledir: ne oldu (kaç varyant, ortak neden bir kez),
   altında ne yapılacağı ya da "Varyant varyant nedenler İşi Aç'ta." Varyantlar nedenlerine göre gruplanır, en çok iki neden ve
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
+- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası (Bulunamayan İlan ya da Gönderilemeyen
+  Teklif) "…, Siyah, 3 beden" diye bir satırda toplanır; **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
+  Kayıtlar beden başına kalır: sekme ve menü sayıları bedenleri sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+- **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
+- **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
+  işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
+- **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
+  mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
+  (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:
+  bulunamayan her varyantın kendi "Bulunamayan İlan" kaydı vardır (`OperationalProblemService.cs` › `Others`).
 - **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
   durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
   ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
@@ -600,8 +613,10 @@ _Son doğrulama: 9 Aralık 2026._
 - **Loglar**: **Ürün Hareketleri** (stok, fiyat, durum, iade hareketleri; 3.14) ve **Pazaryeri Gönderimleri** (pazaryerine
   gönderilen fiyat ve stok satırları) (`OperationLogs.tsx` › `views`).
 - Bazı düğmeler yalnız Sahip ve Yönetici'ye açılır (`operations/pages.tsx` › `elevated`).
+- **Pazaryeri Karşılaştırması**'nın Farklı Alanlar sütunu fiyat, adet, KDV ve desiyi sayı biçiminde, barkod, stok kodu ve adı yazıldığı gibi
+  gösterir (`marketplace-comparison.ts` › `cellText`). Durdur isteği hata alırsa düğme yeniden açılır ve yeni bir istek gönderir.
 - **Kuyruk ve Kota** (sahip kararı, 13 Kas 2026; salt okunur, 30 sn'de bir yenilenir): worker şeritlerinin doluluğu (çalışan iş / yuva,
-  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre, her mağazanın pazaryeri kotasının son saatteki kullanımı
+  yuvayı bekleyen), seçilen pencerenin işleri duruma ve iş tipine göre (pencere her okumada şu andan geriye sayılır), her mağazanın pazaryeri kotasının son saatteki kullanımı
   (`QueueQuotaView.tsx` › `QueueQuotaView`; uçlar `/jobs/metrics`, `/jobs/metrics/lanes`, `/jobs/metrics/quota`, `/jobs/counts`:
   `JobEndpoints.cs` › `/metrics/quota`).
 - **Şerit modeli ve dağıtıcı** (Kuyruk Faz 2, 27 Kas 2026; `Worker:LaneModel`; geçiş, doğrulama sorguları ve geri dönüş
@@ -668,13 +683,16 @@ _Son doğrulama: 9 Aralık 2026._
   - Ölçüm: denemenin `Lane` sütunu yeni şerit adını (`kullanici`, `siparis-okuma` ...), `Borrowed` "şeridin kendi payının
     (ayrılmış + pay) dışında çalıştı" bilgisini yazar. `WaitSlotMs` dağıtıcıda slot için beklemedir: bütün bekleme eksi kilit,
     geri çekilme ve kota bekletmesi (sayım ve kira gecikmeleri, engelli şeridin yeniden deneme aralığı dahil; nedeni bilinmeyen
-    bekleme kalmaz).
+    bekleme kalmaz). İki worker kopyası çalışırken aynı mağazanın öteki kopyada süren işini beklemek de kilittir: işin kirasından
+    sonra veritabanındaki denemelerden okunur ve `WaitSlotMs`'ten `WaitLockMs`'e geçer (`OtherCopyLockWaits.cs` › `ApplyAsync`;
+    1 saniyeden kısa beklemeler ve kuyruğa geri verilen çalışmalar hariç).
   - Kanıt: `QueueReplayTests` iki modeli aynı sahte saat ve kira modeliyle oynatır (5 tohum, ortanca ve en düşük-en yüksek
     bant; canlı 27 Kas 13:33-19:43 penceresi esnek modelde canlının p95 ve maksına tolerans içinde oturur).
 - **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;
   zilden temizlenenler "Zilden Kaldırıldı" etiketiyle, hesap geneli uyarılar "Herkese" etiketiyle kalır. Yeniden eskiye, sayfada
   50 kayıt; kategori, önem, tarih, durum (Okunmuş/Okunmamış) ve arama süzgeçleri vardır; ilk sayfa 30 sn'de bir yenilenir.
-  Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
+  Arka plan uyarıları (süresi dolan ürün onayı, duran Google Drive yedeği) 5 dk'da bir ve panele dönünce okunur, iş duyuruları bu okumayı
+  tetiklemez (`realtime-query-keys.ts` › `skipsRealtimeRefetch`). Okundu işareti kaydedilemezse liste üstünde yazar, bildirim zilde de okunmamış kalır. Salt Okunur dahil her rol bildirimleri okur; yazma ve okundu işaretleme çalışan rollerindir. 7 günü geçen satırı Worker'ın
   saatlik temizliği siler (`NotificationCenter.tsx` › `NotificationCenter`; `NotificationEndpoints.cs` › `MapNotificationEndpoints`; `PanelNotificationContracts.cs` › `PanelNotificationPolicy`;
   `JobRetentionService.cs` › `PurgePanelNotificationsAsync`; `RoleAuthorizationMiddleware.cs` › `WorkingRoles`).
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
@@ -689,6 +707,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
     Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
     turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
+  - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
+    Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
   - Metin tür, pazaryeri, mağaza ve (yeni siparişte ve iptalde) sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
@@ -701,7 +721,7 @@ _Son doğrulama: 9 Aralık 2026._
     bildirim gönderilmiş sayılmaz; kurulunca yalnız son iki saatin, telefon kaydolduktan sonra gelmiş bildirimleri yukarıdaki yığılma
     kuralıyla gider, daha eskisi hiç gitmez. Kullanılamayan anahtar en çok 15 dakikada bir uyarı yazar.
     Döngüyü kapatan ayar: `Worker:Push:Enabled` = false (worker açılırken okunur).
-- **Çalışanlar** (üst çubukta zilin sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
+- **Çalışanlar** (üst çubukta zilin yanında, Sürüm Notları'nın sağındaki simge; sahip kararı, 20 Ara 2026: "sonuçlar bildirim kutusunda olsun, buradan
   kalksın"): yalnız **süren** işleri listeler ve sayar: toplu iade kararı (arka plan işlemi) ile kişinin panelden başlattığı
   pazaryeri gönderimleri (Yayınla, Ürün Bilgilerini Güncelle, görsel gönderimi, Stok ve Fiyatı Gönder, Satışa Aç / Kapat).
   Biten iş listeden ve sayaçtan hemen kalkar, açık kartı da kapanır; liste boşsa "Çalışan İşlem Yok" yazar. Sonuç zile düşer:
@@ -711,7 +731,7 @@ _Son doğrulama: 9 Aralık 2026._
     sayfa yenilendi, gönderim tarayıcının 30 dakikalık takibinden uzun sürdü) sunucu anlatır: gönderimin son işi kuyruğa
     girdikten 35 dk ve bittikten 1 dk sonra, gönderim başına tek ortak bildirim (`send-result:`). Başlık işlem ve sonuç
     ("Ürün Bilgisi Güncellemesi Kısmen Tamamlandı"), metin model ya da ürün sayısı, pazaryeri, kaç kartın gittiği ve
-    gitmeyenlerin nedeni; bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
+    gitmeyenlerin nedeni (biten Yayınla "gönderildi" diye yazılır, "yayınlandı" denmez: pazaryeri onayı sürüyor olabilir); bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
     Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer; işi biten ama sonucu bilinmeyen gönderim
     "gönderildi ama sonucu bilinmiyor" diye bilgi olarak düşer, tamamlandı demez. Yeni bir güncellemenin yerini aldığı gönderim
     anlatılmaz (yenisi anlatır); otomatik gönderimler (gece, sipariş stoku, fiyat değişikliği) hiç anlatılmaz.

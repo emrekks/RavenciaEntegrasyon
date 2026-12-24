@@ -75,11 +75,15 @@ export function hubPoll<T>(path: string, init?: RequestInit): Promise<T> {
 // Every fetch of a token sets a new cookie, so several requests renewing at once (a product import sends one per
 // store) would each overwrite the cookie the others' tokens match. One renewal is shared, and a request refused with
 // a token that was already replaced takes the new one instead of renewing again.
+const csrfTimeoutMs = 30_000
 let csrfRenewal: Promise<string> | null = null
 async function csrf(refusedToken?: string) {
   if (csrfToken && csrfToken !== refusedToken) return csrfToken
   csrfRenewal ??= (async () => {
-    const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
+    // Every write of the tab waits for this one answer, so it may not wait forever; the write itself was not sent.
+    const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(csrfTimeoutMs) }).catch((error: unknown) => {
+      throw (error as { name?: string }).name === 'TimeoutError' ? new ApiRequestError(clientTimeoutMessage, 0, clientTimeoutCode) : error
+    })
     if (!response.ok) throw new Error('Güvenlik anahtarı alınamadı.')
     csrfToken = (await response.json() as { token: string }).token
     return csrfToken
@@ -116,9 +120,12 @@ export function fetchPanelShell(): Promise<Response> {
   return fetch('/', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
-/** The release notes of the build the server runs now (shared/release-notes.ts), past every cache and without the session, as the shell. */
-export function fetchReleaseNotes(): Promise<Response> {
-  return fetch('/release-notes.json', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
+/**
+ * The release notes of the build the server runs now, past every cache and without the session, as the shell: the card's short list
+ * (shared/release-notes.ts), or every note with its details for the Sürüm Notları window.
+ */
+export function fetchReleaseNotes(list = ''): Promise<Response> {
+  return fetch(`/release-notes${list}.json`, { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000) })
 }
 
 /** A data file the build emitted under /assets with a content hash (the sales map outlines): no session, the browser's cache kept. */
@@ -288,9 +295,19 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
   }
 }
 
+/** How long a file may take, its download included: a large export is written while the person waits. */
+export const fileTimeoutMs = 5 * 60_000
+
 // A file the server writes (an Excel export), refused the way hubApi refuses: its bytes and the name it gives.
 export async function hubFile(path: string, init?: RequestInit): Promise<{ blob: Blob; fileName: string | null; headers: Headers }> {
   if (sessionHold) throw sessionHeldError()
+  const deadline = requestDeadline({ ...init, timeoutMs: fileTimeoutMs })!
+  try { return await readFile(path, { ...init, signal: deadline.signal }) } catch (error) {
+    throw deadline.timedOut() ? new ApiRequestError(clientTimeoutMessage, 0, clientTimeoutCode) : error
+  } finally { deadline.dispose() }
+}
+
+async function readFile(path: string, init: RequestInit) {
   const response = await fetchWithCsrf(`/api/v1${path}`, automaticReadInit(init))
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as ApiProblem

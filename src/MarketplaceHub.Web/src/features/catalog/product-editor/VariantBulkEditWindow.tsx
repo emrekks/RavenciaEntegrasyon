@@ -23,6 +23,7 @@ export function VariantBulkEditWindow({ field, variantRows, filterGroups, onAppl
   const [filterSelections, setFilterSelections] = useState<VariantFilterSelections>({})
   const matchingCount = useMemo(() => filterVariantsByOptions(variantRows, filterGroups, filterSelections, rowMatchesVariantMediaValue).length, [variantRows, filterGroups, filterSelections])
   const label = variantBulkEditLabels[field]
+  const apply = () => setError(onApply(mode, value, filterSelections) ?? '')
   return <DialogSurface as="section" onClose={onClose} id="variant-bulk-edit-dialog" className="workspace-modal variant-bulk-edit-modal" aria-labelledby="variant-bulk-edit-title" onMouseDown={event => event.stopPropagation()}>
       <header>
         <div><p className="eyebrow">Varyantlar</p><h2 id="variant-bulk-edit-title">Toplu {label} Değiştir<TitleHint label={`Toplu ${label} Değiştir`}>Filtrelerle eşleşen varyant satırlarına uygulanır.</TitleHint></h2></div>
@@ -95,6 +96,9 @@ export function VariantBulkEditWindow({ field, variantRows, filterGroups, onAppl
             aria-describedby={
             error ? 'variant-bulk-edit-help variant-bulk-edit-error' : 'variant-bulk-edit-help'
           }
+            onKeyDown={
+            event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (matchingCount) apply() } }
+          }
             onChange={
             event => { setValue(event.target.value); setError('') }
           } />
@@ -105,6 +109,6 @@ export function VariantBulkEditWindow({ field, variantRows, filterGroups, onAppl
         </small>
         {error && <p id="variant-bulk-edit-error" className="variant-bulk-edit-error" role="alert">{error}</p>}
       </div>
-      <footer><button type="button" className="secondary" onClick={onClose}>Vazgeç</button><button type="button" onClick={() => setError(onApply(mode, value, filterSelections) ?? '')} disabled={!matchingCount}>Uygula</button></footer>
+      <footer><button type="button" className="secondary" onClick={onClose}>Vazgeç</button><button type="button" onClick={apply} disabled={!matchingCount}>Uygula</button></footer>
     </DialogSurface>
 }

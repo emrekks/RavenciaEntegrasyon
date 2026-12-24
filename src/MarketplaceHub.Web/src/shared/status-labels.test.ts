@@ -30,6 +30,8 @@ describe('invoice status labels', () => {
     expect(invoiceStatusLabel('FATURA_INCELENECEK')).toBe('İncelenecek')
     expect(invoiceStatusTone('FATURA_INCELEME_GEREKLI')).toBe('warning')
     expect(invoiceStatusTone('FATURA_INCELENECEK')).toBe('warning')
+    // 38-2: as the list colours it.
+    expect(invoiceStatusTone('FATURA_YENIDEN_DENENECEK')).toBe('info')
     expect(invoiceStatusLabel('MARKETPLACE_FAILED')).toBe('Fatura İletilemedi')
     expect(invoiceStatusLabel('MANUAL_REVIEW')).toBe('Fatura Oluşturulamadı')
     expect(invoiceStatusLabel('REJECTED')).toBe('Fatura Oluşturulamadı')

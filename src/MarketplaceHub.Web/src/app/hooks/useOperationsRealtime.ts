@@ -29,6 +29,8 @@ export function useOperationsRealtime(enabled: boolean) {
     let retryTimer: number | null = null
     let flushTimer: number | null = null
     let connection: HubConnection | null = null
+    // One build for tries that overlap (the tab shown while the client still loads); a failed one is built again.
+    let building: Promise<HubConnection> | null = null
     let signedOut: (error: unknown) => boolean = () => false
     const seenEvents = new RecentOperationEventIds()
     const pendingResources = new Set<string>()
@@ -89,7 +91,7 @@ export function useOperationsRealtime(enabled: boolean) {
     const start = async () => {
       if (stopped) return
       try {
-        connection ??= await build()
+        connection ??= await (building ??= build().finally(() => { building = null }))
         if (stopped || connection.state !== 'Disconnected') return
         await connection.start()
         failures = 0

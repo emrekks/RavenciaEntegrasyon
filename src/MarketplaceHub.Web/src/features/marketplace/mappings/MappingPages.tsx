@@ -45,6 +45,7 @@ import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
 import { useMappingNotificationConnection, MappingDeleteIcon, type LocalCategory, type LocalAttribute, type CatalogMapping, MappingViewTabs, wait, isOptionAttribute, cleanMarketplaceCategoryPath, categoryMappingStatus } from './mapping-pages/mapping-shared'
 import { CategoryAttributeWorkspaceModal, SavedCategoryCell, PanelAttributeLibraryBuilder, CategoryAttributeWorkspace } from './mapping-pages/CategoryAttributeWorkspace'
 import { BrandMappingPage } from './mapping-pages/BrandMappingPage'
+import { ReferenceListShrinkNotices } from './brand-list-shrink'
 export { SearchableSelect } from './mapping-pages/mapping-shared'
 export { ProductCategoryFieldsDialog } from './mapping-pages/CategoryAttributeWorkspace'
 export { OptionMappingCard, WebColorMappingCard } from './mapping-pages/ValueMappingEditors'
@@ -321,6 +322,7 @@ function CategoryMappingWorkspace() {
       <div className="mapping-category-platform-tabs mapping-platform-tabs rv-tabs rv-view-tabs" role="tablist" aria-label="Kategori eşleştirme pazaryeri">
         {mappingPlatformDefinitions.map(platform => <MappingPlatformTab key={platform.code} code={platform.code} label={platform.label} available={activeMappingConnections.some(item => item.platformCode.toUpperCase() === platform.code)} selected={selectedPlatformCode === platform.code} activeTitle={`${platform.label} kategorilerini göster`} onSelect={() => selectMappingPlatform(platform.code)} />)}
       </div>
+      {connectionId && <ReferenceListShrinkNotices connectionId={connectionId} platformLabel={mappingPlatformLabel(selectedPlatformCode)} />}
       {!connectionId && !connections.isLoading && !selectedPlatformConnections.length && (autoSelectedConnectionPlatform.current || !activeMappingConnections.length) ? <div className="unknown mapping-connection-empty" role="status"><strong>{selectedPlatform.label} bağlantısı gerekli</strong><p>Kategori referanslarını alıp eşleme yapabilmek için önce aktif bir {selectedPlatform.label} bağlantısı kurun.</p><Link className="button-link" to="/integrations">Entegrasyonlara Git</Link></div> : <div className="mapping-reference-refresh-row">{selectedPlatformConnections.length > 1 && <label className="mapping-reference-connection-select" htmlFor="mapping-store-connection">Bağlantı<PanelSelect id="mapping-store-connection" ariaLabel="Mağaza bağlantısı" value={connectionId} onChange={selectMappingConnection} options={selectedPlatformConnections.map(item => ({ value: item.id, label: `${item.displayName}, ${item.environment === 'PRODUCTION' ? 'Canlı' : 'Stage'}, ${item.externalStoreId}` }))} /></label>}</div>}
     </>
   )

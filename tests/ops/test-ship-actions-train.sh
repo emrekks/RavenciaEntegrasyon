@@ -283,6 +283,35 @@ wait
 assert_eq "alone" "$(kv 722 mode)" "the ship it had taken along goes on alone"
 assert_eq 1 "$(cancels)" "and cancels nothing"
 
+# The branch Validates of the ships a green train took to main are cancelled when they still run; a finished one is left alone.
+setup cancel-shipped
+branch a a.txt a in_progress
+branch b b.txt b success
+branch c c.txt c in_progress
+echo 900 > "$FAKE_GH_STATE/train-validate"
+set_run 900 success
+blocker
+ship_run 731 a SHIP_CANCEL_TOKEN=owner
+ship_run 732 b SHIP_CANCEL_TOKEN=owner
+ship_run 733 c SHIP_CANCEL_TOKEN=owner
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "train carried carried $train_sha" "$(kv 731 mode) $(kv 732 mode) $(kv 733 mode) $(kv 733 sha)" "a green train reaches main while two branch Validates still run"
+assert_eq "${vid_of[a]} ${vid_of[c]}" "$(sed -n 's#^POST .*actions/runs/\([0-9]*\)/cancel.*#\1#p' "$FAKE_GH_STATE/calls.log" | sort -n | tr '\n' ' ' | sed 's/ $//')" \
+  "those two are cancelled, once each, and nothing else"
+assert_contains "$(out 731)" "train: codex/c is on main; its own validate run ${vid_of[c]} cancelled" "and the train says so"
+
+# A waiting ship whose Validate was cancelled that way, but whose mark could not be read, finds its commit on main.
+setup cancelled-on-main
+branch a a.txt a failure
+(cd "$s/dev" && git push --quiet origin "${sha_of[a]}:refs/heads/main")
+blocker
+ship_run 741 a
+wait
+assert_eq "0 carried ${sha_of[a]}" "$(rc 741) $(kv 741 mode) $(kv 741 sha)" "a cancelled Validate of a commit that is on main does not stop its ship"
+unblock
+
 # --- SHIP_TRAIN=0: never taken along, never takes anyone along ------------------------------------------------------------
 setup off
 branch a a.txt a success

@@ -84,7 +84,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
     }
 
     // ARC-010 D6: the shared store keeps one brand list per marketplace and environment, and a connection without a list of its own yet
-    // is held against it by the shrink rule (ConnectionReferenceRows.BrandShrinkBaselineAsync). These tests pin one connection's list from
+    // is held against it by the shrink rule (ConnectionReferenceRows.ShrinkBaselineAsync). These tests pin one connection's list from
     // its first read, so each connection reads a marketplace list of its own: an environment no other test of the class uses (Trendyol
     // STAGE was shared by all of them, and another test's 60 000 brands in the store refused a first read of 300 as a shrink).
     private static PlatformConnection NewBrandListConnection(Tenant tenant, string? environment = null)
@@ -273,7 +273,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         }
     }
 
-    // The shrink rule (ReferenceSyncService.AllowedBrandListDrop): max(50, up to 100k: min(20 %, 2,000), above: 2 %).
+    // The shrink rule (ReferenceListShrink.AllowedDrop): max(50, up to 100k: min(20 %, 2,000), above: 2 %).
     [Theory]
     [InlineData(4, 50)]
     [InlineData(200, 50)]
@@ -286,10 +286,10 @@ public sealed partial class PostgreSqlTenantIsolationTests
     [InlineData(2_000_000, 40_000)]
     public void BrandDiff_TheShrinkRuleAllowsTwentyPercentOnSmallListsAndTwoPercentOnLargeOnes(int currentCount, int allowedDrop)
     {
-        Assert.Equal(allowedDrop, ReferenceSyncService.AllowedBrandListDrop(currentCount));
-        Assert.True(ReferenceSyncService.IsTrustedBrandListSize(Math.Max(1, currentCount - allowedDrop), currentCount));
-        if (currentCount - allowedDrop - 1 > 0) Assert.False(ReferenceSyncService.IsTrustedBrandListSize(currentCount - allowedDrop - 1, currentCount));
-        Assert.False(ReferenceSyncService.IsTrustedBrandListSize(0, currentCount));
+        Assert.Equal(allowedDrop, ReferenceListShrink.AllowedDrop(currentCount));
+        Assert.True(ReferenceListShrink.IsTrustedSize(Math.Max(1, currentCount - allowedDrop), currentCount));
+        if (currentCount - allowedDrop - 1 > 0) Assert.False(ReferenceListShrink.IsTrustedSize(currentCount - allowedDrop - 1, currentCount));
+        Assert.False(ReferenceListShrink.IsTrustedSize(0, currentCount));
     }
 
     [Fact]
@@ -297,11 +297,11 @@ public sealed partial class PostgreSqlTenantIsolationTests
     {
         var now = DateTimeOffset.UtcNow;
         OperationalIssue Issue(IssueStatus status, double hoursAgo) => new() { Id = Guid.NewGuid(), DedupeKey = "k", Code = "REFERENCE_LIST_SHRANK", Summary = "s", Status = status, LastSeenAt = now.AddHours(-hoursAgo) };
-        Assert.True(ReferenceSyncService.IsLiveShrinkApproval(Issue(IssueStatus.Acknowledged, 47.9), now));
-        Assert.False(ReferenceSyncService.IsLiveShrinkApproval(Issue(IssueStatus.Acknowledged, 48.1), now));
-        Assert.False(ReferenceSyncService.IsLiveShrinkApproval(Issue(IssueStatus.Open, 1), now));
-        Assert.False(ReferenceSyncService.IsLiveShrinkApproval(Issue(IssueStatus.Resolved, 1), now));
-        Assert.False(ReferenceSyncService.IsLiveShrinkApproval(null, now));
+        Assert.True(ReferenceListShrink.IsLiveApproval(Issue(IssueStatus.Acknowledged, 47.9), now));
+        Assert.False(ReferenceListShrink.IsLiveApproval(Issue(IssueStatus.Acknowledged, 48.1), now));
+        Assert.False(ReferenceListShrink.IsLiveApproval(Issue(IssueStatus.Open, 1), now));
+        Assert.False(ReferenceListShrink.IsLiveApproval(Issue(IssueStatus.Resolved, 1), now));
+        Assert.False(ReferenceListShrink.IsLiveApproval(null, now));
     }
 
     // A brand the owner mapped: what the composers and the mapping pages resolve through its mapping (the mapping on the

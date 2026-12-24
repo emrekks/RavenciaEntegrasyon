@@ -7,6 +7,7 @@ import { autoWebColorIssues, isOptionRequirement, type CategoryRequirement } fro
 import { isProductDeliveryDays } from './product-delivery-days'
 import { missingRequiredEditorFields, type RequiredEditorField } from './required-fields'
 import { parseProductDesi, productDesiTooLarge, productDesiTooLargeMessage } from '../product-desi'
+import { shortModelCodePlatforms, shortTitlePlatforms, variantCodeMatchKey, webColorPlatforms } from '../platform-code-rules'
 import { productMediaUrlIssue } from '../product-media-url'
 import { productCopyIdentifierConflicts } from '../product-copy-identifiers'
 import { draftBlockingIssues, unreadableNumberIssues } from '../product-draft'
@@ -45,7 +46,10 @@ export type EditorSaveValidationInput = EditorValidationInput & {
   // The copy source's variants (a copy may not keep its codes), or null on a new card or an edit.
   copySourceVariants: ReadonlyArray<{ sku: string; barcode: string | null }> | null
   // The marketplaces picked for publishing, with their name and the card's price there.
-  selectedChannels: Array<{ id: string; name: string; draft: ChannelPricingDraft }>
+  selectedChannels: Array<{ id: string; name: string; platformCode: string; draft: ChannelPricingDraft }>
+  // Set by Hızlı Güncelle, which sends to its own stores and not the ones picked for publishing: the marketplaces this save sends the
+  // card's product fields to (none for price and stock alone, which ask nothing of the card).
+  updatePlatformCodes?: string[]
   // Every marketplace switched to Özel Fiyat (its card price is its own), selected or not.
   // variantsPriced: every variant has a price of its own there (Toplu Düzenle), so the card's amount is not asked.
   customChannels?: CustomChannel[]
@@ -61,6 +65,9 @@ export type EditorValidationMode =
   // requireAttributes false: the category's empty required attributes do not stop it (an update of a card already out of draft);
   // emptyRequiredAttributes names them. Left out, they stop with the complete catalogue.
   | { kind: 'save'; requireCompleteCatalog: boolean; requirePublicationReadiness: boolean; requireAttributes?: boolean }
+
+// What a save says of a card out of draft whose KDV Oranı is empty: nothing that needs it goes on, the rest is saved.
+export const EMPTY_VAT_HINT = 'KDV Oranı zorunlu ve boş. Pazaryerine göndermek ve fiyat hesaplamak için KDV Oranı seçin.'
 
 export type EditorValidation = {
   // The required fields left empty (prices of 0 included), in the page's and the server's order.
@@ -100,6 +107,7 @@ export function emptyRequiredAttributesHint(input: RequiredAttributeInput & Pick
   return names.length ? `${names.join(', ')} zorunlu ve boş. Mağazanın varsayılanı yoksa bu alanı isteyen gönderim, doldurulana kadar gitmez.` : undefined
 }
 
+export const deliveryDaysIssue = 'Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.'
 const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
   !Number.isInteger(Number(form.warrantyMonths)) || Number(form.warrantyMonths) < 0 || Number(form.warrantyMonths) > 240
 ) ? 'Garanti süresi 0-240 ay arasında tam sayı olmalıdır.' : null
@@ -148,19 +156,24 @@ function draftIssues(input: EditorSaveValidationInput) {
   if (media) issues.push(media)
   const warranty = warrantyIssue(input.form)
   if (warranty) issues.push(warranty)
+  // A draft may lack its delivery days, but one that is typed and refused (45) is not turned into 1 unseen (L100-3).
+  if (input.form.deliveryDays.trim() && !isProductDeliveryDays(input.form.deliveryDays)) issues.push(deliveryDaysIssue)
   return issues
 }
 
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
+  // Web Color stops only a save that sends the card's fields to a marketplace that has it: one picked for publishing, or in Hızlı
+  // Güncelle one of its stores (the server refuses that send too, after the product is saved).
+  const checkWebColor = requireCompleteCatalog && (input.updatePlatformCodes ?? input.selectedChannels.map(channel => channel.platformCode)).some(code => webColorPlatforms[code])
   const issues: string[] = []; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
   ) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')
-  if (requireCompleteCatalog && !webColor.autoEnabled && (!webColorRequirement || !webColor.manualValueId)) issues.push('Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.')
+  if (checkWebColor && !webColor.autoEnabled && (!webColorRequirement || !webColor.manualValueId)) issues.push('Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.')
   if (!webColor.autoEnabled && webColorRequirement && webColor.manualValueId && !webColorRequirement.attribute.values.some(value => value.id === webColor.manualValueId)) issues.push('Manuel Web Color için seçilen değer geçerli değil.')
   // Automatic Web Color reads each row's own Renk, as the publish checks and the server do (publication-readiness).
-  if (requireCompleteCatalog && webColor.autoEnabled && webColorRequirement) issues.push(...autoWebColorIssues({ variantRows: rows, variantAttributeIds, attributeSelections }, input.colorOptionRequirement))
+  if (checkWebColor && webColor.autoEnabled && webColorRequirement) issues.push(...autoWebColorIssues({ variantRows: rows, variantAttributeIds, attributeSelections }, input.colorOptionRequirement))
   if (!form.title.trim()) issues.push('Ürün adı zorunludur.')
   if (input.cardPriceIssue) issues.push(input.cardPriceIssue)
   if (input.automaticBarcodes && !form.modelCode.trim()) issues.push('Otomatik barkod oluşturmak için model kodu zorunludur.')
@@ -176,9 +189,9 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   const publicationMediaRefs = rowMediaUrls(input)
   const media = invalidMediaUrlIssue(publicationMediaRefs)
   if (media) issues.push(media)
-  const skus = rows.map(row => row.sku.trim().toLocaleUpperCase('tr-TR')); if (skus.some(value => !value)) issues.push('Tüm varyantlarda stok kodu zorunludur.'); if (new Set(skus).size !== skus.length) issues.push('Stok kodları benzersiz olmalıdır.')
+  const skus = rows.map(row => variantCodeMatchKey(row.sku)); if (rows.some(row => !row.sku.trim())) issues.push('Tüm varyantlarda stok kodu zorunludur.'); if (new Set(skus).size !== skus.length) issues.push('Stok kodları benzersiz olmalıdır.')
   const signatures = rows.map(row => row.optionSignature); if (new Set(signatures).size !== signatures.length) issues.push('Aynı varyant kombinasyonu iki kez oluşturulamaz.')
-  const barcodes = rows.map(row => row.barcode.trim()).filter(Boolean); if (new Set(barcodes.map(value => value.toLocaleUpperCase('tr-TR'))).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
+  const barcodes = rows.map(row => row.barcode.trim()).filter(Boolean); if (new Set(barcodes.map(variantCodeMatchKey)).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
   if (input.copySourceVariants) {
     const conflicts = productCopyIdentifierConflicts(input.copySourceVariants, rows)
     if (conflicts.barcodes) issues.push('Kaynak ürünün barkodları zaten kayıtlı. Yeni ürünü oluşturmak için çakışan barkodları değiştirin.')
@@ -197,17 +210,18 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   if (productDesiTooLarge(form.desi)) issues.push(productDesiTooLargeMessage)
   const warranty = warrantyIssue(form)
   if (warranty) issues.push(warranty)
-  if (!isProductDeliveryDays(form.deliveryDays)) issues.push('Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.')
+  if (!isProductDeliveryDays(form.deliveryDays)) issues.push(deliveryDaysIssue)
   if (requireCompleteCatalog && requirePublicationReadiness && input.selectedChannels.length) {
-    if (!form.brandId) issues.push('Trendyol yayını için marka zorunludur.');
-    if (!form.modelCode.trim() || form.modelCode.trim().length > 40) issues.push('Trendyol yayını için en fazla 40 karakterlik model kodu zorunludur.');
-    if (form.title.trim().length > 100) issues.push('Trendyol ürün başlığı en fazla 100 karakter olabilir.')
+    if (!form.brandId) issues.push('Yayınlamak için marka zorunludur.');
+    if (!form.modelCode.trim()) issues.push('Yayınlamak için model kodu zorunludur.')
+    if (form.modelCode.trim().length > 40 && input.selectedChannels.some(channel => shortModelCodePlatforms[channel.platformCode])) issues.push('Trendyol için model kodu en fazla 40 karakter olabilir.');
+    const shortTitles = [...new Set(input.selectedChannels.flatMap(channel => shortTitlePlatforms[channel.platformCode] ?? []))]
+    if (shortTitles.length && form.title.trim().length > 100) issues.push(`${shortTitles.join(' ve ')} için ürün adı en fazla 100 karakter olabilir.`)
     const publicMediaUrls = publicProductMediaUrls(publicationMediaRefs)
     const hasLocalPublicationMedia = input.mediaFileCount > 0 || publicationMediaRefs.some(isStoredProductMediaUrl)
-    if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Trendyol yayını için en az bir ürün görseli ekleyin.')
+    if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Yayınlamak için en az bir ürün görseli ekleyin.')
     if (publicMediaUrls.some(url => !url.startsWith('https://'))) issues.push('Tüm görsel adresleri HTTPS olmalıdır.')
-    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Trendyol yayını için her varyantta geçerli ve benzersiz barkod zorunludur.');
-    if (rows.some(row => row.salePrice <= 0)) issues.push('Trendyol yayını için satış fiyatı sıfırdan büyük olmalıdır.')
+    if (rows.some(row => !row.barcode.trim() || !/^[a-zA-Z0-9._-]+$/.test(row.barcode.trim()))) issues.push('Yayınlamak için her varyantta geçerli ve benzersiz barkod zorunludur.')
     for (const channel of input.selectedChannels) {
       const listPrice = readMoneyField(channelFieldKey(channel.id, 'listPrice'), channel.draft.listPrice); const salePrice = readMoneyField(channelFieldKey(channel.id, 'salePrice'), channel.draft.salePrice)
       if (!Number.isFinite(listPrice) || !Number.isFinite(salePrice) || salePrice <= 0 || listPrice < salePrice) issues.push(`${channel.name} için liste fiyatı satış fiyatından küçük olamaz; satış fiyatı sıfırdan büyük olmalıdır.`)

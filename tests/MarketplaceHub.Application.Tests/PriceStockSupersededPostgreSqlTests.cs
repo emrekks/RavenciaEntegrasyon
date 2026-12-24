@@ -1336,6 +1336,96 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // L05-4: 5 is confirmed, the send of 4 is cut off, and the panel wants 5 again: the marketplace holds it, so nothing is
+    // sent and no answer would ever close the "not sent" record; the 15-minute pass closes it.
+    [PostgreSqlFact]
+    public async Task Shopify_ACutValueTakenBack_ClosesItsNotSentRecordWithoutASend()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        var pushes = marketplace.Operations.Count;
+        await CatchUpAsync(seed, marketplace, "still-due");
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+        await SetSafetyStockAsync(seed, 0m);
+        await CatchUpAsync(seed, marketplace, "taken-back");
+        Assert.Equal(pushes, marketplace.Operations.Count);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
+    // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the
+    // offer out), or the build itself failed and says nothing of the offers: the "not sent" record stays.
+    [PostgreSqlTheory]
+    [InlineData("price-owed")]
+    [InlineData("build-failed")]
+    public async Task Shopify_ACutValueTakenBack_KeepsItsRecord_WhileThePriceIsOwedOrTheBuildFails(string why)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        await SetSafetyStockAsync(seed, 0m);
+        await using (var db = fixture.CreateContext())
+        {
+            if (why == "price-owed")
+            {
+                await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+                await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+            }
+            else await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "PASSIVE"));
+        }
+        Assert.Null(await CatchUpAsync(seed, marketplace, why));
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+    }
+
+    // 27-4: a refused code's record closes with the next send of the code the marketplace takes.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("SHOPIFY")]
+    [InlineData("PAZARAMA")]
+    public async Task ARefusedCodesRecord_ClosesOnceTheMarketplaceTakesALaterSend(string platform)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync(platform);
+        var marketplace = new Marketplace(platform) { EveryLine = RefusedLine(platform) };
+        await SendToEndAsync(seed, marketplace, await QueueManualSendAsync(seed), "refused");
+        Assert.Equal(1, await OpenLineIssuesAsync(seed));
+
+        marketplace.EveryLine = null;
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(20));
+        await SetStockAsync(seed, 6m, 2);
+        Assert.True((await SendToEndAsync(seed, marketplace, await QueueManualSendAsync(seed), "taken")).Succeeded);
+        Assert.Equal(0, await OpenLineIssuesAsync(seed));
+    }
+
+    // An older send the marketplace takes only after a newer one was refused says nothing of the newer values.
+    [PostgreSqlFact]
+    public async Task ARefusedCodesRecord_StaysOpen_WhenAnOlderSendIsTakenLate()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("N11");
+        var marketplace = new Marketplace("N11");
+        var older = await QueueManualSendAsync(seed);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, older, "older-submit")).Kind);
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+        await SetStockAsync(seed, 6m, 2);
+        marketplace.LineAnswers["op-2"] = RefusedLine("N11");
+        await SendToEndAsync(seed, marketplace, await QueueManualSendAsync(seed), "newer");
+        Assert.Equal(1, await OpenLineIssuesAsync(seed));
+        marketplace.Release(1);
+        Assert.True((await RunOnceAsync(seed, marketplace, older, "older-poll")).Succeeded);
+        Assert.Equal(1, await OpenLineIssuesAsync(seed));
+    }
+
+    private static RemoteOperationLine RefusedLine(string platform) =>
+        new(platform == "HEPSIBURADA" ? Sku : Barcode, false, null, platform == "PAZARAMA" ? "PAZARAMA_PRICE_STOCK_REJECTED" : $"{platform}_LINE_REJECTED", false, "Satır reddedildi");
+
+    private async Task<int> OpenLineIssuesAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var prefix = $"price-inventory:{seed.Run.Connection.Id}:{Barcode}:";
+        return await db.OperationalIssues.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.DedupeKey.StartsWith(prefix) && x.Status != IssueStatus.Resolved);
+    }
+
     private static readonly RemoteOperationLine PriceOnlyLine = new(Barcode, false, null, PriceStockService.PriceOnlyAppliedCode, true, "PRICE_ONLY_APPLIED");
     private static readonly RemoteOperationLine NotSentLine = new(Barcode, false, null, "SHOPIFY_RATE_LIMITED", true, PriceStockService.NotSentLineStatus);
 

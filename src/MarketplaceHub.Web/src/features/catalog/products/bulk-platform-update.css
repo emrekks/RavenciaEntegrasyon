@@ -7,6 +7,8 @@
 .app-shell.stitch-shell main .bulk-platform-update-products > ul > li small { flex: 0 0 auto; color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .bulk-platform-update-products > ul > li > .publish-platform-status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .bulk-platform-update-more { color: var(--rv-color-muted); font-size: 12.5px; }
+/* Beside what could not be read. */
+.app-shell.stitch-shell main .bulk-platform-update-products .bulk-platform-update-retry { flex: none; height: 36px; min-height: 0; padding: 0 12px; border-radius: 7px; font-size: 13px; white-space: nowrap; }
 @media (max-width: 640px) {
   .app-shell.stitch-shell main .bulk-platform-update-products > ul > li { flex-direction: column; align-items: flex-start; gap: 4px; padding-block: 8px; }
 }

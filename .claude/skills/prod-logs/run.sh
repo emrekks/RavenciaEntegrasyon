@@ -51,9 +51,9 @@ encoded_pattern() { [ -z "$pattern" ] || printf '%s' "$pattern" | base64 -w0; }
 pattern_slot() { if [ -n "$pattern" ]; then encoded_pattern; else printf -- '-'; fi; }
 
 case "${1:-}" in
-  status) remote status ;;
+  status) [ $# -eq 1 ] || usage; remote status ;;
   # The image of the running caddy, api and worker, one line each (ship.sh's live check; several copies comma-joined).
-  images) remote images ;;
+  images) [ $# -eq 1 ] || usage; remote images ;;
   host)
     shift; since="6h"; parse_opts "$@"; only_opts host ""
     remote host "$since"
@@ -79,7 +79,7 @@ case "${1:-}" in
   # The slowest statements from pg_stat_statements (needs the server's ravencia-ro to be reinstalled after 16 Nov 2026).
   top-queries)
     limit="${2:-20}"
-    [[ "$limit" =~ ^[0-9]{1,3}$ ]] || usage
+    { [ $# -le 2 ] && [[ "$limit" =~ ^[0-9]{1,3}$ ]]; } || usage
     remote top-queries "$limit"
     ;;
   *) usage ;;

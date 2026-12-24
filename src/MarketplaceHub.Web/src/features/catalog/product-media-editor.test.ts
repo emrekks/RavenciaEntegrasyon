@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isStoredProductMediaUrl, mediaImageKey, mediaRefsEqual, mediaUrlsInPreferredOrder, modelCodeForExistingVariant, publicProductMediaUrls, reorderItems, reorderMediaUrls, uniqueMediaUrls } from './product-media-editor'
+import { isStoredProductMediaUrl, mediaImageKey, mediaRefsEqual, mediaUrlsInPreferredOrder, modelCodeForExistingVariant, publicProductMediaUrls, reorderItems, uniqueMediaUrls } from './product-media-editor'
 
 describe('product media editing', () => {
   it('does not import a family image when it is outside the editable product media list', () => {
     const productMedia = ['https://cdn.example.test/product.jpg']
 
-    expect(reorderMediaUrls(productMedia, 0, 1)).toBe(productMedia)
+    expect(reorderItems(productMedia, 0, 1)).toBe(productMedia)
   })
 
   it('reorders only URLs owned by the editable media list', () => {
-    expect(reorderMediaUrls(['first.jpg', 'second.jpg', 'third.jpg'], 2, 0))
+    expect(reorderItems(['first.jpg', 'second.jpg', 'third.jpg'], 2, 0))
       .toEqual(['third.jpg', 'first.jpg', 'second.jpg'])
   })
 
@@ -22,15 +22,15 @@ describe('product media editing', () => {
   })
 
   it('supports repeated reorders by stable positions, including repeated image URLs', () => {
-    const first = reorderMediaUrls(['same.jpg', 'same.jpg', 'third.jpg'], 2, 0)
+    const first = reorderItems(['same.jpg', 'same.jpg', 'third.jpg'], 2, 0)
 
     expect(first).toEqual(['third.jpg', 'same.jpg', 'same.jpg'])
-    expect(reorderMediaUrls(first, 2, 0)).toEqual(['same.jpg', 'third.jpg', 'same.jpg'])
+    expect(reorderItems(first, 2, 0)).toEqual(['same.jpg', 'third.jpg', 'same.jpg'])
   })
 
   it('reorders a mixed product and family gallery as one visible sequence', () => {
     const visible = ['gray-front.jpg', 'gray-side.jpg', 'green-front.jpg', 'navy-front.jpg']
-    const reordered = reorderMediaUrls(visible, 3, 1)
+    const reordered = reorderItems(visible, 3, 1)
 
     expect(reordered).toEqual(['gray-front.jpg', 'navy-front.jpg', 'gray-side.jpg', 'green-front.jpg'])
     expect(mediaUrlsInPreferredOrder(['gray-front.jpg', 'gray-side.jpg'], reordered))

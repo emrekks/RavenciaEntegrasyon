@@ -237,6 +237,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
   const only = single ? records[0] : undefined
   const onlyState = only ? stateOf(only) : undefined
 
+  const retry = checks.failed > 0 && !submitting && <button type="button" className="secondary bulk-platform-update-retry" onClick={checks.retry}>Yeniden Dene</button>
   return <><PlatformUpdateDialog
     eyebrow={single ? '' : 'Toplu İşlem'}
     targets={targets}
@@ -257,6 +258,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
         <li>
           <span><strong title={only.title}>{only.title}</strong>{only.modelCode && <small>{only.modelCode}</small>}</span>
           <span className={`publish-platform-status status-${onlyState.tone}`}><i aria-hidden="true" />{onlyState.text}</span>
+          {retry}
         </li>
       </ul>
     </section> : <section className="platform-update-section bulk-platform-update-products" aria-labelledby="bulk-platform-update-products-title">
@@ -266,6 +268,7 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, scope = 'selec
           <small>{checking ? `${format(modelCount(records.filter(record => record.read)))} / ${format(modelCount(records))} model kontrol edildi` : [`${format(modelCount(sendable.filter(record => !pictureHeld.includes(record))))} model hazır`,
             pictureHeld.length ? `${format(modelCount(pictureHeld))} görseli eşlenmemiş` : '', heldBack.length ? `${format(modelCount(heldBack))} gönderilmez` : ''].filter(Boolean).join(', ')}</small>
         </div>
+        {retry}
       </header>
       <ul aria-label="Güncellenecek ürünler">
         {shownRecords.map(record => {

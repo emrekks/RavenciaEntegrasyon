@@ -131,11 +131,15 @@ public static class TrendyolTariffWorkbook
         return (output.ToArray(), filled, conflicts);
     }
 
+    // A row's pick with the rate of the band its price is in. A price between two of the row's bands has no known rate: the
+    // commission cell stays empty, never 0 %.
+    internal static (decimal Price, decimal? Rate) Chosen(CommissionTariffRow row, decimal price) => (price, CommissionTariffBands.BandFor(row, price)?.Rate);
+
     // The workbook written again from a tariff's stored rows when its uploaded file is not kept: Trendyol's columns in
     // its order for a one-period tariff, the picks in the price and choice columns. The file's display-only columns the
     // panel never stored (the customer's price, Plus price, promotions, external ids) are left empty. ChoiceDays: a row's
     // choice when it is not the tariff's own period (picked at the same price in every period of the file: "7 Günlük").
-    public static (byte[] Content, int Filled) Write(int days, IReadOnlyList<CommissionTariffRow> rows, string periodText, IReadOnlyDictionary<Guid, (decimal Price, decimal Rate)> picks,
+    public static (byte[] Content, int Filled) Write(int days, IReadOnlyList<CommissionTariffRow> rows, string periodText, IReadOnlyDictionary<Guid, (decimal Price, decimal? Rate)> picks,
         IReadOnlyDictionary<Guid, int>? choiceDays = null)
     {
         var choice = ChoiceFor(days, []);

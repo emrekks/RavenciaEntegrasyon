@@ -11,7 +11,7 @@ import { UiIcon } from '../../shared/components/UiIcon'
 import { dashboardOperationalLinks, dayCancellationsLink } from '../../shared/dashboard-operational-links'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { RrIcon, RrLogo } from '../../shared/ui/rr-components'
-import { saveFailedMessage, saveText } from '../../shared/save-file'
+import { saveCancelled, saveFailedMessage, saveText } from '../../shared/save-file'
 import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import './dashboard-sade.css'
 import { formatIstanbul, istanbulDateKey } from '../../shared/format-date'
@@ -336,7 +336,7 @@ export function DashboardPage() {
     try {
       await saveText(report.content, report.name, 'text/csv;charset=utf-8')
       setToast({ kind: 'success', message: `${report.name} indirildi (${report.columns.join(', ')}).` })
-    } catch { setToast({ kind: 'error', message: saveFailedMessage }) }
+    } catch (reason) { if (!saveCancelled(reason)) setToast({ kind: 'error', message: saveFailedMessage }) }
   }
 
   return <section className="content f3 rr rr-dashboard" aria-label="Genel Bakış">

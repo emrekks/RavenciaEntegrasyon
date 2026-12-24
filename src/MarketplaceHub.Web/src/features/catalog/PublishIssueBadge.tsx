@@ -45,7 +45,7 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
   onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
-  // While any gap list is open the other badges and status tips stay quiet (publish-platform-issues.css, publication-status-tooltip.css: html[data-rv-issue-open]).
+  // While any gap list is open the other badges stay quiet (publish-platform-issues.css: html[data-rv-issue-open]).
   useRootMark('data-rv-issue-open', open ? '' : null)
   // A fix or an action that opens a window renders once more, so the effect below starts watching for its close.
   const [, setReturnWatch] = useState(0)

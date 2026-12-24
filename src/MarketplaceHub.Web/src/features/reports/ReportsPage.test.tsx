@@ -361,7 +361,7 @@ describe('ReportsPage', () => {
     expect(loss.querySelector('.reports-hover-tip')?.textContent ?? loss.textContent).toContain('satışı aşan tahmini zarar')
     expect(page.querySelector('.reports-bridge > li.is-end .reports-hover-tip')?.textContent).toContain('satışı aşan tahmini zarar')
     // The previous period read no statement, so its profit is not set against this one.
-    expect(loss.textContent).toContain('Önceki dönem: ₺0')
+    expect([loss.textContent?.includes('Önceki dönem: —'), loss.querySelector('.reports-delta')?.textContent, loss.querySelector('.reports-delta')?.getAttribute('title')]).toEqual([true, '—', 'İki dönem karşılaştırılamıyor'])
     // The advertising spend is told from the deductions tied to no order.
     expect(hero(page, 'ads')).toBe('₺5.000 / sınır %5')
     // TACoS: the spend over Trendyol's net revenue (₺250), not every platform's.
@@ -684,7 +684,7 @@ describe('ReportsPage', () => {
     expect(strip.classList.contains('is-5')).toBe(true)
     expect(strip.getAttribute('aria-label')).toBe('Kârlılığın göstergeleri')
     expect([...strip.querySelectorAll('.reports-kpi-label')].map(label => label.textContent)).toEqual([
-      'Net Ciro', 'Maliyeti Olan Ciro', 'Net Kâr', 'Net Kâr / Satış Fiyatı Oranı', 'Net Kâr / Ürün Maliyeti Oranı'])
+      'Net Ciro', 'Maliyeti Olan Ciro', 'Tahmini Net Kâr', 'Net Kâr / Satış Fiyatı Oranı', 'Net Kâr / Ürün Maliyeti Oranı'])
     // 350 of sales less 100 back: 250 of Net Ciro; 200 of it carries a cost; the same 127 of net profit as the overview and
     // Kâr Hesabı, 50,8 % of Net Ciro and 158,8 % of the cost of 80. Each against the previous period: 200 of Net Ciro, 150
     // costed, 160 net.
@@ -730,11 +730,11 @@ describe('ReportsPage', () => {
     expect(texts(page, '.reports-card-bridge .reports-bridge-gaps > div')).toContain('Maliyeti Girili1 adet eksik, maliyeti tahmini%95,0')
   })
 
-  it('shows the profit without an estimate when every kept unit has a cost (100 %)', async () => {
+  it('marks a profit whose deductions were not read Tahmini, and names them, though every kept unit has a cost', async () => {
     const page = await open('', { ...report, cost: { ...report.cost, keptRevenue: 200 } })
     const figures = page.querySelectorAll('.reports-kpis > div')
-    expect(figures[1].querySelector('.reports-kpi-label')?.textContent).toBe('Net Kâr')
-    expect(figures[1].textContent).toContain('₺127')
+    expect(figures[1].querySelector('.reports-kpi-label')?.textContent).toBe('Tahmini Net Kâr')
+    for (const text of ['₺127', 'Tahmin: Komisyon.', 'Düşülemeyen: Komisyon (bir kısmı), Kargo Faturası, Hizmet Bedeli, Stopaj, Reklam, Ceza, Net KDV.']) expect(figures[1].textContent).toContain(text)
     expect(figures[1].textContent).not.toContain('tahmin edilerek')
   })
 
@@ -1270,7 +1270,7 @@ describe('ReportsPage', () => {
 })
 
 const stockGroup = (key: string, label: string, units: number, capital: number, value: number | null, known = true) =>
-  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, soldUnits: 3, coverDays: 60 })
+  ({ key, label, known, products: 1, variants: 1, units, capital, value, pricedUnits: value === null ? 0 : units, costedUnits: units, soldUnits: 3, coverDays: 60 })
 const inventory: ReportInventory = {
   generatedAt: '2026-10-31T09:00:00Z', from: '2026-10-02', to: '2026-10-31', periodDays: 30, deadDays: 90,
   summary: { units: 6, availableUnits: 6, products: 1, stockedProducts: 1, variants: 3, stockedVariants: 2, emptyVariants: 1, lowStockProducts: 0, capital: 1200, capitalExVat: 1090.91,

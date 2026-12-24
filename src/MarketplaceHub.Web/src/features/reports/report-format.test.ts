@@ -43,7 +43,10 @@ describe('report formatting', () => {
     // Something against nothing is new, nothing against something is a full fall, nothing against nothing no change.
     expect(change(5, 0)).toEqual({ text: 'Yeni', direction: 'up' })
     expect(change(0, 5)).toEqual({ text: '−%100', direction: 'down' })
-    expect(change(0, 0)).toBeNull()
+    expect(change(0, 0)).toEqual({ text: '%0', direction: 'flat' })
+    // Not known on one side: no comparison (L104-1), never "%0".
+    expect(change(5, null)).toBeNull()
+    expect(change(null, 5)).toBeNull()
     expect(change(0.05, 0.03, 'rate')).toEqual({ text: '+2,0 puan', direction: 'up' })
     expect(change(null, 3)).toBeNull()
   })
@@ -75,6 +78,10 @@ describe('report formatting', () => {
     const rows = [{ label: 'Bilinmiyor', value: 99, known: false }, { label: 'Ankara', value: 1, known: true }, { label: 'İzmir', value: 5, known: true }]
     expect(sortRows(rows, row => row.value, 'desc', row => !row.known).map(row => row.label)).toEqual(['İzmir', 'Ankara', 'Bilinmiyor'])
     expect(sortRows(rows, row => row.value, 'asc', row => !row.known).map(row => row.label)).toEqual(['Ankara', 'İzmir', 'Bilinmiyor'])
+    // L53-6: a value that is not known ("—") stays under the known ones, whichever way the column is sorted.
+    const days = [{ label: 'a', value: null }, { label: 'b', value: 5 }, { label: 'c', value: 90 }]
+    expect(sortRows(days, row => row.value, 'desc', () => false).map(row => row.label)).toEqual(['c', 'b', 'a'])
+    expect(sortRows(days, row => row.value, 'asc', () => false).map(row => row.label)).toEqual(['b', 'c', 'a'])
   })
 
   afterEach(() => { vi.useRealTimers() })

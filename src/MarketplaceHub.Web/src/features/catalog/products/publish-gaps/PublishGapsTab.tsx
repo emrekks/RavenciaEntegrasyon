@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyPage } from '../../../../shared/lazy-page'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { hubApi } from '../../../../shared/api'
@@ -24,8 +25,8 @@ import type { ConnectionGap, FieldMappingGap, GapSummary, ProductFieldGap, Varia
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
 
-const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
-const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
+const FieldFillWindow = lazyPage(() => import('./FieldFillWindow'))
+const VariantImageWindow = lazyPage(() => import('./VariantImageWindow'))
 
 // "Eksikleri Gider" of the bulk publish window, step by step (owner, 18 Dec 2026, design A): the selected stores on the left with a plain
 // status, the chosen store's steps on the right, numbered, each saving its own choices; what the products lack is filled once, under
@@ -98,11 +99,15 @@ export default function PublishGapsTab({ active, readiness, connections, product
   const store = stores.find(item => item.id === selected)
   const steps = stepsOf(selected)
   const allReady = done && total === 0 && gaps.waiting.length === 0 && work.count === 0
-  const sideStores: SideItem[] = stores.map(item => ({ ...item, status: storeStatus(stepsOf(item.id), !done || readiness.rechecking.has(item.id)) }))
+  const sideStores: SideItem[] = stores.map(item => ({
+    ...item, status: storeStatus(stepsOf(item.id), !done || readiness.rechecking.has(item.id), gaps.waiting.some(place => place.connectionId === item.id), gaps.checks.some(check => check.storeIds.includes(item.id)))
+  }))
+  // Why the chosen store is not called ready though no step of it is left.
+  const held = sideStores.find(item => item.id === selected && item.status.tone !== 'ok' && !open(item.id).length)?.status
   const productItem: SideItem | null = stepsOf(productsView).length ? { id: productsView, name: 'Ürün Bilgileri', status: productStatus(open(productsView), views.get(productsView) ?? []) } : null
   const name = store?.name ?? 'Ürün Bilgileri'
   const stepsDone = steps.filter(step => step.state === 'done').length
-  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? 'Hepsi hazır' : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : `${name} için eksik yok`
+  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? 'Hepsi hazır' : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : held ? `${name}: ${held.text}` : `${name} için eksik yok`
   const status = work.progress ? `Kaydediliyor: ${count(work.progress.done)} / ${count(work.progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…' : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
   // Checks again what the view lists, and only that.
@@ -113,8 +118,9 @@ export default function PublishGapsTab({ active, readiness, connections, product
         : <div className="pg-layout">
           <GapSide stores={sideStores} products={productItem} selected={selected} onSelect={onFilter} />
           <section className="pg-main" aria-label={name}>
-            <MainHead name={name} platformCode={store?.platformCode} note={store ? undefined : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={recheck} />
-            {!steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
+            <MainHead name={name} platformCode={store?.platformCode} note={store ? steps.length ? undefined : held?.text : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={recheck} />
+            {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />Bazı kayıtlar okunamadı. Soldan Ürün Bilgileri’ni açıp Yeniden Dene’ye basın.</p>}
+            {!held && !steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
               <span><b>{allReady ? 'Hepsi hazır' : `${name} hazır`}</b>{allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
             <GapSteps key={selected} view={selected} steps={steps} store={store} stores={stores} gaps={gaps} work={work} canSave={canSave} busy={busy} pictures={pictures} imageRead={imageRead}
               onMapField={setFieldGap} onMapBrand={setBrandGap} onFill={setFilling} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
@@ -135,9 +141,10 @@ export default function PublishGapsTab({ active, readiness, connections, product
   </>
 }
 
-// "2 ürün eksik": the models the products' own steps hold back.
+// "2 ürün eksik": the models the products' own steps hold back; "1 kayıt okunamadı" when nothing else is left.
 function productStatus(open: readonly ShownStep[], live: Parameters<typeof modelsHeld>[0]): SideItem['status'] {
-  return open.length ? { tone: 'warning', text: `${count(modelsHeld(live))} ürün eksik` } : { tone: 'ok', text: 'Hazır' }
+  const { models, unread } = modelsHeld(live)
+  return open.length ? { tone: 'warning', text: models ? `${count(models)} ürün eksik` : `${count(unread)} kayıt okunamadı` } : { tone: 'ok', text: 'Hazır' }
 }
 
 // A store goes by its platform's name, or by its own where two stores share a platform.

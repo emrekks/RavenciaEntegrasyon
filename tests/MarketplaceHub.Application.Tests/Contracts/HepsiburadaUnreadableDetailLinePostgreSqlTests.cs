@@ -108,6 +108,61 @@ public sealed class HepsiburadaUnreadableDetailLinePostgreSqlTests(PostgreSqlTen
         Assert.Equal((0, 0), await StateAsync());
     }
 
+    // An older read settles only the lines it names: a cancelled line that was never missing, or one of two missing lines, does
+    // not clear the count of a line the read says nothing about.
+    [PostgreSqlTheory]
+    [InlineData("H9")]
+    [InlineData("H2")]
+    public async Task AnOlderReadLowersTheCountByNoMoreThanTheLinesItSettles(string cancelled)
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        async Task<(int Count, int OpenIssues, bool Blocked)> StateAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var package = await db.ShipmentPackages.SingleAsync(x => x.TenantId == run.Tenant.Id);
+            return (package.UnreadableLineCount,
+                await db.OperationalIssues.CountAsync(x => x.TenantId == run.Tenant.Id && x.Code == UnreadableOrderLines.IssueCode && x.Status != IssueStatus.Resolved),
+                await InvoicePreIssueCheck.HasUnreadableLinesAsync(db, run.Tenant.Id, package.OrderId, CancellationToken.None));
+        }
+        await StoreAsync(run, Remote(["H1"], [new("H2", "PKG-A"), new("H3", "PKG-A")], Shipped("PKG-A")));
+
+        await StoreAsync(run, Remote(["H1"], [new(cancelled, null, Cancelled: true)]) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal((1, 1, true), await StateAsync());
+
+        // The line the order already holds is not a missing one, cancelled or not.
+        await StoreAsync(run, Remote(["H1"], [new("H1", null, Cancelled: true)]) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal((1, 1, true), await StateAsync());
+
+        await StoreAsync(run, Remote(["H1", "H3"], []) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal((0, 0, false), await StateAsync());
+    }
+
+    // The same without a package, where the order's issue holds the count.
+    [PostgreSqlFact]
+    public async Task AnOlderReadClosesTheOrderIssueOnlyWhenEveryMissingLineIsSettled()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        async Task<(IssueStatus Status, bool SaysTwo, bool SaysOne)> IssueAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var issue = await db.OperationalIssues.SingleAsync(x => x.TenantId == run.Tenant.Id && x.DedupeKey == UnreadableOrderLines.OrderIssueKey(run.Connection.Id, OrderNumber));
+            return (issue.Status, issue.Summary.Contains(": 2 ürün", StringComparison.Ordinal), issue.Summary.Contains(": 1 ürün", StringComparison.Ordinal));
+        }
+        await StoreAsync(run, Remote(["H1"], [new("H2", null), new("H3", null)]));
+        Assert.Equal((IssueStatus.Open, true, false), await IssueAsync());
+
+        await StoreAsync(run, Remote(["H1"], []) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal((IssueStatus.Open, true, false), await IssueAsync());
+
+        await StoreAsync(run, Remote(["H1"], [new("H2", null, Cancelled: true)]) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal((IssueStatus.Open, false, true), await IssueAsync());
+
+        await StoreAsync(run, Remote(["H1", "H3"], []) with { LastModifiedAt = Start.AddHours(-5) });
+        Assert.Equal(IssueStatus.Resolved, (await IssueAsync()).Status);
+    }
+
     // The total Hepsiburada states stays while a line is missing: the known lines alone would understate it.
     [PostgreSqlFact]
     public async Task AnOrderWithoutAPackageKeepsItsStatedAmountWhileALineIsMissing()
