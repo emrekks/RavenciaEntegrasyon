@@ -10,4 +10,5 @@ Pazaryeri bir isteği yanıtsız bırakınca panel sonucu birkaç kez okuyup ö�
 
 - İşlemin uygulanıp uygulanmadığını pazaryeri panelinden kontrol et. Panel hiçbir şeyi kendiliğinden yeniden göndermez.
 - Baktığın işi İşlem Takibi'nde görüldü işaretleyebilirsin; o zaman Hata sayısından çıkar.
+- Sonuç sonradan belli olursa inceleme ve Sorunlar kaydı kendiliğinden kapanır.
 - Toplu iade kararlarını yine toplu işlemin kendi bildirimi anlatır. Bu bildirim telefona gitmez.

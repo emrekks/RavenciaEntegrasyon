@@ -93,6 +93,55 @@ public sealed class ExternalEffectUnresolvedPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Single(await BellsAsync(run));
     }
 
+    // An outcome that shows later takes the whole problem away: the action's record closes, its check no longer waits for
+    // review, and the second record that stood for the waiting check goes with it. While nothing shows, and when the record
+    // only grew old, the check stays.
+    [PostgreSqlTheory]
+    [InlineData("shown", true)]
+    [InlineData("not-shown", false)]
+    [InlineData("grown-old", false)]
+    public async Task AnOutcomeThatShowsLater_ClosesItsCheck_AndBothProblems(string later, bool closes)
+    {
+        var run = await SeedAsync();
+        var effect = Effect(run, "panel-key", "PICKING", Start.AddMinutes(-40));
+        (effect.CompletedAt, effect.Outcome) = (Start.AddMinutes(-2), ExternalEffectReconcilePolicy.UnresolvedOutcome);
+        var job = Check(effect, ExternalEffectReconcilePolicy.JobDedupKey(effect.Id), JobStatus.ManualReview, "EXTERNAL_EFFECT_UNRESOLVED");
+        await AddAsync(effect, job);
+        await using (var db = fixture.CreateContext())
+        {
+            await ExternalEffectIssues.RecordAsync(db, new IssueRecorder(db), effect, "EXTERNAL_EFFECT_UNRESOLVED", ExternalEffectUnresolvedNotice.Summary, Start.AddMinutes(-2), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal((JobStatus.ManualReview, IssueStatus.Open, IssueStatus.Open), await SweepAndSyncAsync(run, effect, job));
+
+        await using (var db = fixture.CreateContext())
+        {
+            if (later == "shown")
+                await db.ShipmentPackages.Where(x => x.Id == packageId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ShipmentPackageStatus.Processing));
+            if (later == "grown-old")
+                await db.OperationalIssues.Where(x => x.TenantId == run.Tenant.Id && x.DedupeKey == ExternalEffectIssues.Key(effect)).ExecuteUpdateAsync(set => set
+                    .SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolutionKind, OperationalIssueKinds.ResolvedStale));
+        }
+        var (check, record, waiting) = await SweepAndSyncAsync(run, effect, job);
+        Assert.Equal(closes ? JobStatus.Cancelled : JobStatus.ManualReview, check);
+        Assert.Equal(later == "not-shown" ? IssueStatus.Open : IssueStatus.Resolved, record);
+        Assert.Equal(closes ? IssueStatus.Resolved : IssueStatus.Open, waiting);
+    }
+
+    // The check's status, the action's own problem record and the one of the check that waits (JOB_PARTIAL).
+    private async Task<(JobStatus Check, IssueStatus Record, IssueStatus Waiting)> SweepAndSyncAsync(GoldenRun run, ExternalEffectRecord effect, IntegrationJob job)
+    {
+        await using (var db = fixture.CreateContext())
+            await new ExternalEffectSweep(db, new FrozenClock(Start)).SweepAsync(CancellationToken.None);
+        await using (var db = fixture.CreateContext())
+            await new OperationalIssueSync(db, new FrozenClock(Start)).RunAsync(CancellationToken.None);
+        await using var check = fixture.CreateContext();
+        var records = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == run.Tenant.Id).ToListAsync();
+        return ((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id && x.Id == job.Id)).Status,
+            records.Single(x => x.DedupeKey == ExternalEffectIssues.Key(effect)).Status,
+            records.Single(x => x.Kind == OperationalIssueKinds.JobPartial).Status);
+    }
+
     private async Task<GoldenRun> SeedAsync()
     {
         var run = new GoldenRun(fixture, "TRENDYOL");

@@ -80,7 +80,9 @@ public sealed class ExternalEffectSweep(AppDbContext db, TimeProvider timeProvid
     {
         var now = timeProvider.GetUtcNow();
         // The problem records of earlier actions whose reason is gone close here, before anything new is judged.
+        // The checks that waited for review over them close with them.
         var changed = await ExternalEffectIssues.CloseSettledAsync(db, now, cancellationToken);
+        changed += await ExternalEffectReviewClosure.CloseAsync(db, now, cancellationToken);
         var verifyBefore = now - ExternalEffectReconcilePolicy.MinimumAgeForNotApplied;
         // Only records with work left are taken: one whose verification job is still queued or running, or
         // an old record not yet due to be closed, is skipped, so a backlog of those cannot keep newer

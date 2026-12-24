@@ -26,7 +26,9 @@ internal static class ExternalEffectIssues
     private static readonly ReturnClaimStatus[] Decided = [ReturnClaimStatus.Approved, ReturnClaimStatus.Completed, ReturnClaimStatus.Rejected,
         ReturnClaimStatus.Disputed, ReturnClaimStatus.Cancelled];
 
-    public static string Key(ExternalEffectRecord effect) => $"external-effect:{effect.Id}";
+    public static string Key(ExternalEffectRecord effect) => Key(effect.Id);
+
+    public static string Key(Guid effectId) => $"external-effect:{effectId}";
 
     // Null for a record without its context, or when the expected value does not fit.
     public static string? Subject(ExternalEffectRecord effect)

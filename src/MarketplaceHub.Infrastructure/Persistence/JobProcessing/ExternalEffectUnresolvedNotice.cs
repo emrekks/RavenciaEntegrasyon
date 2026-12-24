@@ -23,12 +23,14 @@ internal static class ExternalEffectUnresolvedNotice
     public static JobExecutionResult Review() => JobExecutionResult.ManualReview(ReturnPendingStockPolicy.UnresolvedCode, Summary);
 
     // The check run again (the owner's "Manuel Yeniden Dene", or a run cut off after its save) on a record already closed: it
-    // still waits for review while the record's problem is open, and is done once that closed or the action was confirmed.
+    // still waits for review while the record's problem is open (or closed for its age alone), and is done once that closed or the
+    // action was confirmed.
     public static async Task<JobExecutionResult> AgainAsync(AppDbContext db, ExternalEffectRecord effect, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var key = ExternalEffectIssues.Key(effect);
         if (effect.Outcome != ExternalEffectReconcilePolicy.UnresolvedOutcome
-            || !await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == effect.TenantId && x.DedupeKey == key && x.Status != IssueStatus.Resolved, cancellationToken))
+            || !await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == effect.TenantId && x.DedupeKey == key
+                && (x.Status != IssueStatus.Resolved || x.ResolutionKind == OperationalIssueKinds.ResolvedStale), cancellationToken))
             return JobExecutionResult.Success();
         await RaiseAsync(db, effect, now, cancellationToken);
         return Review();
