@@ -49,7 +49,8 @@ panel oturumunun kuralları değişmez.
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
 Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
 paroladan farklıdır; yaygın, ardışık ya da adı veya e-postayı içeren parola kabul edilmez (`PasswordPolicy.cs` › `IsAcceptable`). Yanlış
-geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`):
+geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`; hepsi tek adımda: biri
+yapılamazsa parola da eskisi gibi kalır):
 
 - Kişinin diğer bütün oturumları kapanır, bu cihazdaki oturum sürer. Doğrulama açıksa ve bu oturumda henüz kod girilmediyse panel
   önce iki adımlı doğrulama ekranını gösterir.
