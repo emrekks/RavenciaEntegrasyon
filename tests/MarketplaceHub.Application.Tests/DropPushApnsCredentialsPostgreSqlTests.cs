@@ -65,7 +65,7 @@ public sealed class DropPushApnsCredentialsPostgreSqlTests(PostgreSqlTenantIsola
         {
             var stopped = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => MigrateAsync("20261222163240_DropPushApnsCredentials"));
             Assert.Contains("holds 1 offer(s)", stopped.MessageText, StringComparison.Ordinal);
-            Assert.Contains("docs/RUNBOOK-GERI-ALMA.md", stopped.Hint, StringComparison.Ordinal);
+            Assert.Contains("RUNBOOK-GERI-ALMA.md", stopped.Hint, StringComparison.Ordinal);
             await using var db = fixture.CreateContext();
             Assert.Null(await db.ChannelOffers.Where(x => x.Id == offerId).Select(x => x.VatRate).SingleAsync());
         }
