@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchReleaseNotes } from '../shared/api/client'
 import { EmptyState } from '../shared/components/EmptyState'
 import { SearchInput } from '../shared/components/SearchInput'
@@ -67,17 +67,32 @@ function Details({ blocks }: { blocks: readonly string[] }) {
 /** One change: its kind, title and, where there is room, its first short line; a press opens the details under it. */
 function Note({ note, open, onToggle }: { note: ReleaseHistoryNote; open: boolean; onToggle: () => void }) {
   const details = useId()
+  const title = useRef<HTMLSpanElement>(null)
+  const [cut, setCut] = useState(false)
+  // The row is one line at every width: a title that does not fit is read in full at the top of the opened part.
+  useLayoutEffect(() => {
+    const line = title.current
+    if (!open || !line) return
+    const measure = () => setCut(line.scrollWidth > line.clientWidth)
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(line)
+    return () => observer?.disconnect()
+  }, [open])
   // A short note without a title of its own is titled with its first line: that line is not repeated beside it.
   const summary = note.lines.find(line => line !== note.title)
   return <article className="rn-note">
     <h4><button type="button" aria-expanded={open} aria-controls={open ? details : undefined} onClick={onToggle}>
       <span className="rn-row">
         <span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span>
-        <span className="rn-row-text"><span className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
+        <span className="rn-row-text"><span ref={title} className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
         <UiIcon name="chevronDown" size={16} />
       </span>
     </button></h4>
-    {open && <div id={details} className="rn-note-text"><Details blocks={note.details} /></div>}
+    {open && <div id={details} className="rn-note-text">
+      {cut && note.details[0] !== note.title && <p className="rn-full-title" aria-hidden="true">{note.title}</p>}
+      <Details blocks={note.details} />
+    </div>}
   </article>
 }
 

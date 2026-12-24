@@ -72,7 +72,7 @@ _Son doğrulama: 20 Aralık 2026._
   özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
   - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
     kategoriye göre ince satırlar: tür (Yeni, İyileştirme, Düzeltme), başlık ve yer kaldıkça kısa özet. Satıra basınca ayrıntılı anlatım altında açılır, yeniden
-    basınca kapanır; birkaç satır birlikte açık kalabilir (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
+    basınca kapanır; birkaç satır birlikte açık kalabilir. Satıra sığmayan başlık "…" ile kesilir, tamamı açılan kısmın başında yazar (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
   - Üstte tek satırda arama, **Kategori** ve **Tür** listeleri (yanlarında kaç değişiklik olduğu) durur; üçü de bütün sürümlere bakar,
     listede yalnız sonucu olan sürümler kalır. Aramanın getirdiği sürüm, üstüne tıklanmadıkça görüldü sayılmaz.
     Aranan söz başlıkta değil ayrıntıdaysa satır açık gelir; arama silinince satırlar eski hâline döner.
