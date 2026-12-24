@@ -125,7 +125,8 @@ export function ImageLightboxModal({ image, onClose }: { image: LightboxImage; o
 }
 export type ParsedVariantOption = { name: string; value: string }
 export function normalizeVariantOptionName(name: string) {
-  return name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR')
+  // "Size" upper-cased in Turkish is "SİZE": the dot goes, so an English name is known too.
+  return name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I')
 }
 export function isWebColorOptionName(name: string) {
   return ['WEBCOLOR', 'WEBCOLOUR', 'WEBRENK'].includes(normalizeVariantOptionName(name))
@@ -163,7 +164,7 @@ export const standardSizeOrder = new Map([
   ['2XL', 7], ['3XL', 8], ['4XL', 9], ['5XL', 10], ['6XL', 11], ['7XL', 12], ['8XL', 13], ['9XL', 14]
 ])
 export function optionValueSortRank(attributeName: string, rawValue: string) {
-  const name = attributeName.replace(/[\s-]+/g, '').toLocaleUpperCase('tr-TR')
+  const name = normalizeVariantOptionName(attributeName)
   const value = cleanOptionValue(rawValue).toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim()
   const compactValue = value.replace(/\s+/g, '')
   if (!['BEDEN', 'SIZE', 'SIZ', 'NUMARA', 'NUMBER'].includes(name)) return { bucket: 0, primary: 0, secondary: 0, text: value }
