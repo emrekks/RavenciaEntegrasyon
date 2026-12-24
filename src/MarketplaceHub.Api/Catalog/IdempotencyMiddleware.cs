@@ -301,7 +301,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                 // A refused request (4xx) may have changed tracked entities before it refused; only the idempotency
                 // record is saved, so a "nothing was saved" answer stays true.
                 if (context.Response.StatusCode >= 400) DetachAllBut(db, record);
-                await db.SaveChangesAsync(CancellationToken.None);
+                await ApiIdempotencyRecordSave.SaveAsync(db, record);
             }
             else
             {
@@ -363,13 +363,17 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         record.ExpiresAt = now.AddDays(7);
         try
         {
-            await db.SaveChangesAsync(CancellationToken.None);
+            await ApiIdempotencyRecordSave.SaveAsync(db, record);
         }
         catch (DbUpdateException)
         {
             // Preserve the endpoint's original response/exception. The row
             // remains IN_PROGRESS when this durable recovery marker itself
             // cannot be written and will be retried by the expiry sweep.
+        }
+        catch (System.Data.Common.DbException)
+        {
+            // As above: the row written by its id (ApiIdempotencyRecordSave) fails with the database's own exception.
         }
     }
 }

@@ -389,6 +389,51 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         finally { await CleanupAsync(seed); }
     }
 
+    // IDEM-1, 72-2: the save drops everything its context tracks, and its answer is kept all the same: a repeat of the key gets it without
+    // a second check. The kept copy, unlike the first answer, holds none of the keys the marketplace quoted.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_repeated_save_gets_the_first_refusal_with_the_keys_masked_and_asks_the_marketplace_once(bool working)
+    {
+        var seed = await SeedAsync(working);
+        var calls = new Calls { Quote = true };
+        try
+        {
+            using var host = Host(Outcome.Refuse, calls);
+            var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+            using (client)
+            {
+                var key = Guid.NewGuid().ToString();
+                async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync()
+                {
+                    var request = SaveRequest(seed.ConnectionId, csrf, 1, key: false);
+                    request.Headers.Add("Idempotency-Key", key);
+                    using var response = await client.SendAsync(request);
+                    return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+                }
+                var first = await SendAsync();
+                var again = await SendAsync();
+
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, HttpStatusCode.UnprocessableEntity, 1), (first.Status, again.Status, calls.Tests));
+                Assert.Contains(NewPassword, first.Body.GetProperty("title").GetString(), StringComparison.Ordinal);
+                Assert.Equal(working ? ConnectionCredentialSave.CheckRefusedCode : ConnectionCredentialSave.SavedUnverifiedCode, again.Body.GetProperty("code").GetString());
+                Assert.Contains(InlineRunSecrets.Mask, again.Body.GetProperty("title").GetString(), StringComparison.Ordinal);
+            }
+            await using var db = NewContext();
+            var id = seed.ConnectionId.ToString("D");
+            var record = await db.ApiIdempotencyRecords.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.RouteTemplate.Contains(id));
+            Assert.Equal(("COMPLETED", (int?)422), (record.State, record.ResponseStatus));
+            var title = JsonDocument.Parse(record.ResponseBody!).RootElement.GetProperty("title").GetString()!;
+            foreach (var form in Forms)
+            {
+                Assert.DoesNotContain(form, record.ResponseBody!, StringComparison.Ordinal);
+                Assert.DoesNotContain(form, title, StringComparison.Ordinal);
+            }
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
     private async Task<List<(string Action, string Reason)>> AuditAsync(Guid connectionId)
     {
         await using var db = NewContext();

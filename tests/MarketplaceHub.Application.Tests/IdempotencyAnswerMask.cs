@@ -20,6 +20,9 @@ public sealed class IdempotentAnswerSecretsTests
     {
         Assert.True(IdempotentAnswerSecrets.MayQuote(422, "{}"));
         Assert.True(IdempotentAnswerSecrets.MayQuote(200, """{"kind":"Blocked","errorSummary":"ret"}"""));
+        // Fatura Kes answers 200 with each invoice's outcome; a refused one carries the provider's words in its message.
+        Assert.True(IdempotentAnswerSecrets.MayQuote(200, """{"items":[{"status":"FAILED","message":"ret","errorCode":"EFATURAM_VALIDATION"}]}"""));
+        Assert.False(IdempotentAnswerSecrets.MayQuote(200, """{"items":[{"status":"COMPLETED","message":"kesildi","errorCode":null}]}"""));
         Assert.False(IdempotentAnswerSecrets.MayQuote(200, """{"kind":"Success","errorSummary":null}"""));
         Assert.False(IdempotentAnswerSecrets.MayQuote(201, """{"displayName":"Mağaza"}"""));
     }
