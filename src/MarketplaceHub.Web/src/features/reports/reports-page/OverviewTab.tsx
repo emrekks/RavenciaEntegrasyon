@@ -84,7 +84,7 @@ export const Overview = memo(function Overview({ data, onMore }: { data: ReportS
     <div className={`reports-hero-grid${cards.length % 3 === 2 ? ' is-ragged' : ''}`}>
       {cards.map((card, index) => <Deferred key={card.key} name={`hero-${card.key}`} estimate={heroEstimate(card.rows.length)} boxStyle={heroSpan(index, cards.length)}><HeroCard card={card} onMore={onMore} /></Deferred>)}
     </div>
-    <AdReportModal open={adsOpen} onClose={() => setAdsOpen(false)} data={ads.data} />
+    <AdReportModal open={adsOpen} onClose={() => setAdsOpen(false)} data={ads.data} error={ads.error} onRetry={() => void ads.refetch()} />
   </div>
 })
 

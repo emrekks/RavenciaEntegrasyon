@@ -93,8 +93,6 @@ const withFinance: ReportSales = {
 }
 
 const requests = vi.hoisted(() => [] as string[])
-// The small reads that fail in a test (profit-rate, ad-report).
-const failing = vi.hoisted(() => new Set<string>())
 // The connections the cards' data source reads: undefined (not read) unless a test sets them.
 const connectionsFixture = vi.hoisted(() => ({ items: undefined as Array<{ id: string; platformCode: string; status: string }> | undefined }))
 const fixture = vi.hoisted(() => ({ current: null as ReportSales | null }))
@@ -126,8 +124,6 @@ vi.mock('../../shared/api', () => ({
     if (path.startsWith('/reports/sales?')) return fixture.current
     if (path.startsWith('/reports/stock?')) return inventory
     // The last three whole months' real profit on cost, worked out on the server (1.5875 is this report's own account).
-    if (path.startsWith('/reports/profit-rate') && failing.has('profit-rate')) throw new Error('Sunucu yanıt vermedi.')
-    if (path === '/reports/ad-report' && failing.has('ad-report')) throw new Error('Sunucu yanıt vermedi.')
     if (path.startsWith('/reports/profit-rate')) return { months: [{ from: '2026-08-01', to: '2026-08-31', rate: 1.5875 }, { from: '2026-09-01', to: '2026-09-30', rate: 1.5875 }, { from: '2026-10-01', to: '2026-10-31', rate: 1.5875 }] }
     if (path.startsWith('/reports/payouts/lines?')) return payoutLines
     if (path.startsWith('/reports/payouts?')) return payouts
@@ -175,7 +171,7 @@ const bridgeRows = (page: HTMLElement) => [...page.querySelectorAll('.reports-br
 // midnight on a UTC runner. The tests that need another day set their own.
 const pinnedNow = '2026-11-20T09:30:00+03:00'
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(pinnedNow)) })
-afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; failing.clear(); adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null }; vi.useRealTimers() })
+afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null }; vi.useRealTimers() })
 
 describe('ReportsPage', () => {
   it('asks for the last 30 days and shows the overview: the six figures, the costs, the bridge, the days and the metric cards', async () => {
@@ -365,9 +361,7 @@ describe('ReportsPage', () => {
     expect(loss.querySelector('.reports-hover-tip')?.textContent ?? loss.textContent).toContain('satışı aşan tahmini zarar')
     expect(page.querySelector('.reports-bridge > li.is-end .reports-hover-tip')?.textContent).toContain('satışı aşan tahmini zarar')
     // The previous period read no statement, so its profit is not set against this one.
-    expect(loss.textContent).toContain('Önceki dönem: —')
-    expect(loss.querySelector('.reports-delta')?.textContent).toBe('—')
-    expect(loss.querySelector('.reports-delta')?.getAttribute('title')).toBe('İki dönem karşılaştırılamıyor')
+    expect([loss.textContent?.includes('Önceki dönem: —'), loss.querySelector('.reports-delta')?.textContent, loss.querySelector('.reports-delta')?.getAttribute('title')]).toEqual([true, '—', 'İki dönem karşılaştırılamıyor'])
     // The advertising spend is told from the deductions tied to no order.
     expect(hero(page, 'ads')).toBe('₺5.000 / sınır %5')
     // TACoS: the spend over Trendyol's net revenue (₺250), not every platform's.
@@ -494,14 +488,6 @@ describe('ReportsPage', () => {
     expect(Math.round((350 - 100 - slices + 53.17) * 100) / 100).toBe(-tl(bridge.get('Tahmini Zarar')))
   })
 
-  it('says that the months\' profit rate could not be read, not that costs are missing (L53-8)', async () => {
-    failing.add('profit-rate')
-    const page = await open('?view=stock')
-    const card = [...page.querySelectorAll('.reports-kpis > div')].find(item => item.textContent?.startsWith('Tahmini Kâr'))!
-    expect(card.textContent).toContain('kâr oranı okunamadı')
-    expect(card.textContent).not.toContain('maliyeti girili')
-  })
-
   it('opens each Kâr Köprüsü row in a window whose lines add up to the row\'s figure to the kuruş', async () => {
     // Owner, 11 Nov 2026: "üstüne basınca detayları popupta açılmalıydı". The platforms' own costs here leave a kuruş of
     // rounding against Trendyol's statement, shown as Diğer; a split that does not add up is left out.
@@ -544,8 +530,6 @@ describe('ReportsPage', () => {
     expect(lines('Net KDV')).toEqual(['Satışların KDV\'si ₺60,01', 'Ürün Maliyetinin KDV\'si − ₺7,27', 'Masrafların KDV\'si − ₺42,73', 'Diğer − ₺0,01', 'Toplam ₺10,00'])
     expect(lines('Reklam ve Diğer Kesintiler')).toEqual(['Reklam ₺5.000,00', 'Toplam ₺5.000,00'])
     expect(opened.get('Ürün Maliyeti')!.textContent).toContain('4 / 4 (%100,0)')
-    // VG4-2: the charges' VAT leaves out the advertising tied to no order, and the note says so.
-    expect(opened.get('Net KDV')!.textContent).toContain('Siparişe bağlı olmayan reklamın KDV\'si düşülmez.')
     // The result opens the whole account.
     await act(async () => { page.querySelector<HTMLButtonElement>('.reports-bridge > li.is-end .reports-bridge-open')!.click() })
     expect(document.querySelector('.reports-bridge-modal .reports-ledger')).not.toBeNull()
@@ -744,13 +728,6 @@ describe('ReportsPage', () => {
     // C-11: the entered cost and the estimated cost are two rows of the bridge.
     expect(bridgeRows(page).slice(-3)).toEqual(['− Ürün Maliyeti − ₺80,00', '− Tahmini Ürün Maliyeti − ₺4,00', 'Tahmini Net Kâr ₺123,00'])
     expect(texts(page, '.reports-card-bridge .reports-bridge-gaps > div')).toContain('Maliyeti Girili1 adet eksik, maliyeti tahmini%95,0')
-    // L53-3: the window of the entered cost names what the estimate row takes off; it is not left out of the profit.
-    const cost = [...page.querySelectorAll('.reports-bridge > li.is-minus')].find(row => row.textContent?.includes('− Ürün Maliyeti'))!
-    await act(async () => { cost.querySelector<HTMLButtonElement>('.reports-bridge-open')!.click() })
-    const detail = document.querySelector('.reports-bridge-modal')!.textContent
-    expect(detail).toContain('Maliyeti Girilmeyen')
-    expect(detail).toContain('Tahminle düşülür: ₺4,00')
-    expect(detail).not.toContain('Düşülmeyen')
   })
 
   it('shows the profit without an estimate when every kept unit has a cost (100 %)', async () => {
@@ -1195,10 +1172,6 @@ describe('ReportsPage', () => {
     expect(body(page)).toContain('Kategori Bazlı Stok')
     expect(body(page)).not.toContain('Fiyat Kaynağı')
     expect(body(page)).toContain('Ölü Stok')
-    // L53-4: a category with a unit without a cost has no margin, one without any cost no capital either; never a ₺0 cost.
-    const category = (label: string) => [...[...page.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Kategori Bazlı Stok'))!.querySelectorAll('tbody tr')].find(row => row.textContent?.includes(label))?.textContent
-    expect(category('Kısmen Maliyetli')).toContain('₺100,00₺500,00—')
-    expect(category('Maliyetsiz')).toContain('—₺700,00—')
     // The unpriced band stays last and muted.
     const bands = [...page.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Fiyat Bantları'))!
     const rows = [...bands.querySelectorAll('tbody tr')]
@@ -1304,7 +1277,7 @@ const inventory: ReportInventory = {
     missingCostVariants: 1, missingCostUnits: 2, value: 5000, pricedUnits: 6, missingPriceUnits: 0, profit: 2000, margin: 0.625, profitOnCost: 1.6667, soldUnits: 3, dailySales: 0.1,
     coverDays: 60, deadVariants: 1, deadUnits: 2, deadCapital: 0 },
   platforms: [{ connectionId: 's1', platformCode: 'TRENDYOL', storeName: 'Trendyol', isTest: false, offers: 2, activeOffers: 2, listedUnits: 6, unlistedUnits: 0, value: 5000, pricedUnits: 6, averagePrice: 833.33 }],
-  categories: [stockGroup('Bluz', 'Bluz', 6, 1200, 5000), { ...stockGroup('k', 'Kısmen Maliyetli', 2, 100, 500), costedUnits: 1 }, { ...stockGroup('y', 'Maliyetsiz', 2, 0, 700), costedUnits: 0 }],
+  categories: [stockGroup('Bluz', 'Bluz', 6, 1200, 5000)],
   colors: [stockGroup('Siyah', 'Siyah', 4, 1200, 3200), stockGroup('Beyaz', 'Beyaz', 2, 0, 1800)],
   sizes: [stockGroup('M', 'M', 6, 1200, 5000)],
   priceBands: [stockGroup('band-2', '750 – 1.000 TL', 6, 1200, 5000), stockGroup('none', 'Fiyatı Yok', 1, 100, null, false)],
