@@ -99,7 +99,6 @@ main .rr, .rr-layer {
 @layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 5px; color: var(--rr-ink); white-space: nowrap; background: none; border: 1px solid var(--rr-line-strong);
   border-radius: 7px; font-size: 12px; font-weight: 500; } }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-badge .rr-st { width: 13px; height: 13px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-badge .rr-st.rr-dial { width: 15px; height: 15px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-badge.rr-bad { color: var(--rr-bad); border-color: color-mix(in srgb, var(--rr-bad) 40%, var(--rr-line-strong)); }
 @layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-logo { width: 28px; height: 28px; flex: none; object-fit: contain; border-radius: 6px; } }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-logo.rr-lg { width: 36px; height: 36px; border-radius: 8px; }
@@ -135,16 +134,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-sep { height: 1px; margin: 4px 6px; background: var(--rr-line); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pop .rr-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--rr-line); margin-top: 6px; color: var(--rr-subtle);
   font-size: 12px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal { display: grid; grid-template-columns: 132px 252px; gap: 8px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-presets { display: grid; align-content: start; gap: 2px; padding-right: 8px; border-right: 1px solid var(--rr-line); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-mh { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; font-weight: 600; font-size: 13px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12px; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid b { color: var(--rr-subtle); font-weight: 500; padding: 4px 0; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span { display: grid; place-items: center; height: 32px; border-radius: 7px; cursor: pointer; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span:hover { background: var(--rv-hover, var(--rr-soft)); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span.rr-in-range { background: var(--rr-primary-soft); border-radius: 0; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span.rr-edge { color: #fff; background: var(--rr-primary); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span.rr-off { color: var(--rr-subtle); opacity: .45; cursor: default; }
 @layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-tip { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 48px); padding: 10px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong);
   border-radius: 12px; box-shadow: 0 18px 50px rgb(0 0 0 / 45%); display: grid; gap: 8px; } }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-tip .rr-li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 12px; }
@@ -201,7 +190,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ocard > .rr-finalized-row { padding: 12px 16px 0; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-finalized { max-width: 320px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-finalized > select.rr-in[aria-invalid="true"] { border-color: var(--rr-warn, var(--rr-line-strong)); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 12px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-drop { display: grid; justify-items: center; gap: 6px; padding: 20px; text-align: center; border: 1px dashed var(--rr-line-strong); border-radius: 12px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-drop small { color: var(--rr-muted); }
@@ -307,7 +295,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-thumb.rr-lg { width: 52px; height: 78px; }
 @layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-thumb .rr-qb { position: absolute; right: -6px; top: -6px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 4px; color: #fff; background: var(--rr-primary);
   border: 2px solid var(--rr-surface); border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1; } }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-prodsum { color: var(--rr-muted); font-size: 12px; text-decoration: underline dotted; text-underline-offset: 3px; cursor: default; overflow-wrap: anywhere; }
 @layer legacy { :is(main .rr.rr, .rr-layer.rr-layer) .rr-cargocell { display: grid; gap: 4px; justify-items: start; min-width: 0; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-cargocell small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rr-muted); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-cargocell .rr-muted { color: var(--rr-subtle); font-size: 12px; } }
@@ -327,8 +314,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-statuscell .rr-due-line { display: flex; align-items: flex-start; gap: 5px; color: var(--rr-muted); font-size: 12px; line-height: 1.4; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-statuscell .rr-due-line .rr-ico { margin-top: 1px; color: var(--rr-warn); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-statuscell .rr-due-line.rr-crit { color: var(--rr-warn); }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-rowacts { display: grid; gap: 6px; justify-items: start; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-rowacts .rr-btn { height: 36px; padding: 0 10px; font-size: 12.5px; }
 /* The shared pager (shared/components/Pager.tsx), one look on every list and window: the record summary on the left, then
    the 36 px page squares between the arrows and "Sayfaya Git" behind a hairline. The active page is the violet selection;
    a "…" gap takes a square's box; disabled arrows fade. `:is(main, .rr-layer) .rr.rr-pager` outweighs the rr button
@@ -488,8 +473,6 @@ main .rr, .rr-layer {
 @layer legacy { @media (max-width: 760px) { :is(main .rr.rr, .rr-layer.rr-layer) .rr-kv { grid-template-columns: minmax(128px, 40%) minmax(0, 1fr); } } }
 @media (max-width: 760px) { :is(main .rr.rr, .rr-layer.rr-layer) .rr-dgrid { grid-template-columns: 1fr; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-dgrid .rr-full { grid-column: auto; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal { grid-template-columns: 1fr; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-presets { grid-template-columns: repeat(3, 1fr); border-right: 0; padding-right: 0; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-apr-h,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-apr-r { grid-template-columns: 1fr; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-apr-h > span:last-child { display: none; }
@@ -793,7 +776,6 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-opt:hover,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-menu > button:hover:not(:disabled),
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button:hover:not(.rr-on),
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-cal .rr-grid span:hover,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-trigger:hover,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-switch:hover,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ghost:hover { background: var(--rv-hover, var(--rr-hover)); }
@@ -1289,7 +1271,6 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl :is(td[data-l="Alıcı"] .rr-cust b, .rr-p
    header's label never runs under its filter icon (the header keeps 38px free on its right). */
 main .rr.rr.rr-returns .rr-tbl.rr-tbl td { overflow-wrap: break-word; word-break: normal; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-num { overflow-wrap: anywhere; } } }
-@media (min-width: 1025px) { main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; } }
 @layer legacy { @media (min-width: 1025px) { main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-cargocell small { max-width: 100%; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; text-align: center; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-ring b, main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-ring small { overflow-wrap: break-word; word-break: normal; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-ring > span { min-width: 0; }
@@ -1339,7 +1320,6 @@ main .rr.rr.rr-orders .rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl { --rr-f
 }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td { overflow-wrap: break-word; word-break: normal; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-num { overflow-wrap: anywhere; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-cargocell small { max-width: 100%; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 /* owner, 14 Nov: the order cell lines and the tracking number stay on one line (no break inside a number) */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(.rr-ordercell small, .rr-cargocell small.rr-num:not(.rr-shipdate):not(.rr-cargo-long)) { white-space: nowrap; overflow-wrap: normal; }
@@ -1380,7 +1360,7 @@ main .rr.rr.rr.rr.rr.rr-returns .rr-tbl.rr-tbl.rr-tbl .rr-reasoncell > small { -
 @layer legacy { @media (min-width: 1025px) { /* 25 Nov: a Bilgiler "Label: value" line (Barkod, Stok Kodu, Model Kodu...) stays on one line while it fits; when it does not, the code breaks
    inside the line (no ellipsis, the code stays readable) and never runs into the next column. */
 main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white-space: normal; overflow-wrap: anywhere; } } }
-@media (min-width: 1025px) { :root:root:root:root main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: normal; white-space: nowrap; }
+@media (min-width: 1025px) {
 :root:root:root:root main .rr.rr.rr-returns .rr-tbl.rr-tbl td[data-l="Alıcı"] .rr-cust b { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
 /* owner, 14 Nov night: the first column is not pinned - it scrolls with the rest of the table. */
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl :is(thead th:first-child, tbody td:first-child) { position: static; left: auto; z-index: auto; }

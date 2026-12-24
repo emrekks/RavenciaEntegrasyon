@@ -151,9 +151,6 @@
    scrolling (icons off, Araçlar was cut off), the three overview facts stand side by side, and each data flow is one
    row under the desktop column heads (Akış, Durum, Son Başarılı) instead of four stacked lines. */
 @media (min-width: 761px) and (max-width: 860px) {
-  html body .app-shell.stitch-shell main .cs-workspace .cs-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  html body .app-shell.stitch-shell main .cs-workspace .cs-stats > div { border-top: 0; border-left: 1px solid var(--rv-color-border); }
-  html body .app-shell.stitch-shell main .cs-workspace .cs-stats > div:first-child { border-left: 0; }
   /* The status cell keeps the 250 px its one-line text needs ("Otomatik Fiyat/Stok Yazma Kapalı", area-d.css); at
      ~800 px a 1fr share of the row let it run into Son Başarılı. The flow name gives way (ellipsis). */
   html body .app-shell.stitch-shell main .cs-workspace .cs-frow.cs-frow { grid-template-columns: minmax(0, 1.1fr) minmax(250px, 1fr) 150px 92px; grid-template-areas: none; gap: 14px; padding: 6px 16px; }

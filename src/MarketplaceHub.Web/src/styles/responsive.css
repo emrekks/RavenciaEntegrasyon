@@ -9,11 +9,6 @@
   .app-shell.stitch-shell main .content > * { min-width: 0; }
 }
 
-/* Pagination: the record count and the page controls wrap instead of overflowing. */
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main :has(> .rv-pagination) { flex-wrap: wrap; align-items: stretch; row-gap: 8px; }
-}
-
 /* Popups on phones are bottom sheets: the box, the header/footer layout and the footer buttons are one shared rule in phone-spacing.css
    (owner, 6 Dec 2026). What stays here is the backdrop and the header padding. html body raises the selectors above the feature-specific popup sizes. */
 @media (max-width: 760px) {
@@ -33,12 +28,6 @@
   :root:not([data-theme="light"]) .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row, .rv-question-card) .order-platform-logo {
     filter: invert(1) hue-rotate(180deg);
   }
-}
-
-/* Page size control: a compact "[20] / sayfa" at the right of the list heading instead of a label,
-   a stretched select and a lone word spread across the row. */
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main :has(> .invoice-reference-page-size) { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 }
 /* Revenue chart on phones: the whole drawing fits the card width (no sideways scroll, so the page
    never drifts right). Axis labels get a larger drawing-unit size and every other date is hidden
@@ -60,7 +49,7 @@
 
 /* Invoices: the column filter chips in the table header move into the phone filter sheet too. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .invoice-reference-head :is(.order-column-filter, .platform-multi-select-field) { display: none !important; }
+  html body .app-shell.stitch-shell main .invoice-reference-head :is(.order-column-filter) { display: none !important; }
 }
 
 /* Phones: no copy icon next to order numbers — tapping the number copies it (the "Kopyalandı"
@@ -132,13 +121,12 @@
 
 /* Tab strips scroll inside themselves on phones; they never widen the page (grid/flex parents may shrink below their content). */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .content > *,
-  html body .app-shell.stitch-shell main :is(.orders-reference-filter-shell, .returns-reference-filter-shell) > * { min-width: 0; max-width: 100%; }
-  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .rv-questions-tabs) {
+  html body .app-shell.stitch-shell main .content > * { min-width: 0; max-width: 100%; }
+  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .rv-questions-tabs) {
     box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
   }
-  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .rv-questions-tabs)::-webkit-scrollbar { display: none; }
-  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .rv-questions-tabs) > * { flex: 0 0 auto; }
+  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .rv-questions-tabs)::-webkit-scrollbar { display: none; }
+  html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .mapping-view-tabs, .rv-questions-tabs) > * { flex: 0 0 auto; }
   html body .app-shell.stitch-shell main { overflow-x: clip; }
 }
 
@@ -147,14 +135,13 @@
   html body .app-shell.stitch-shell main > .content, html body .app-shell.stitch-shell main > section.content { display: grid; align-content: start; gap: 8px; }
   html body .app-shell.stitch-shell main > .content > * { margin-top: 0; margin-bottom: 0; }
   html body .app-shell.stitch-shell main .page-heading { margin: 0; padding-bottom: 8px; gap: 8px; }
-  html body .app-shell.stitch-shell main :is(.orders-reference-filter-shell, .returns-reference-filter-shell) { margin: 0; gap: 8px; }
   html body .app-shell.stitch-shell main :is(.rv-tabs, .order-tabs, .return-reference-tabs, .invoice-reference-tabs, .rv-questions-tabs) { margin: 0; }
 }
 
 /* Selected cards repaint immediately (some touch browsers hold the paint until the next scroll). */
 @keyframes rv-select-pop { 0% { transform: scale(.985); } 100% { transform: scale(1); } }
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row, .product-catalog-item).is-selected { animation: rv-select-pop .18s ease-out; will-change: transform, background-color; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row).is-selected { animation: rv-select-pop .18s ease-out; will-change: transform, background-color; }
 }
 
 /* Heading actions, final rules. One action: full width. Two: halves. Three: two text buttons plus one
@@ -185,7 +172,6 @@
    App.tsx authFitsOneScreen — keep the two queries equal), decorative copy dropped. */
 @media (max-width: 640px) and (min-height: 560px) {
   .rv-auth-page { box-sizing: border-box; height: 100dvh; min-height: 0; overflow: hidden; }
-  .rv-auth-page :is(.rv-auth-lede, .rv-auth-kicker, .rv-auth-page-footer) { display: none; }
   .rv-auth-page .rv-auth-hero-brand { min-height: 0; margin-bottom: 8px; }
 }
 .app-shell.stitch-shell > aside .nav-count.is-warn { color: var(--rv-color-warning); background: color-mix(in srgb, var(--rv-color-warning) 14%, transparent); border-color: transparent; }
