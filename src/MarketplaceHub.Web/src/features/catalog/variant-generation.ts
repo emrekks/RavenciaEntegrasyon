@@ -1,3 +1,5 @@
+import { variantCodeMatchKey } from './platform-code-rules'
+
 type VariantGenerationDefaultsInput = {
   modelCode: string
   sequence: number
@@ -176,7 +178,8 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
 }): T[] {
   const { key, sort, keepExisting, automaticBarcodes, modelCode, fallbackSalePrice, fallbackListPrice } = options
   const held = new Set(current.map(row => key(row.optionSignature)))
-  const knownBarcodes = new Set(current.map(row => row.barcode.trim()).filter(Boolean))
+  // The number is the barcode and the stock code: neither may be held by a row, compared as the server compares them.
+  const known = new Set(current.flatMap(row => [row.barcode, row.sku]).map(variantCodeMatchKey))
   let nextSequence = current.length + 1
   const additions: T[] = []
   for (const row of generated) {
@@ -185,8 +188,8 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
     held.add(rowKey)
     if (automaticBarcodes && keepExisting) {
       let defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-      while (knownBarcodes.has(defaults.barcode)) defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-      knownBarcodes.add(defaults.barcode)
+      while (known.has(variantCodeMatchKey(defaults.barcode))) defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
+      known.add(variantCodeMatchKey(defaults.barcode))
       additions.push({ ...row, ...defaults })
     } else additions.push(row)
   }

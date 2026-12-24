@@ -55,6 +55,13 @@ describe('adding variant combinations', () => {
     }
   })
 
+  // L45-06: the number was looked for among the barcodes only and is written as the stock code too.
+  it('gives a new row of a saved product a number no barcode and no stock code holds', () => {
+    const current = [row('a', 'Beden:L', { sku: 'MZ070-02', barcode: '8680001234567' }), row('b', 'Beden:M', { sku: 'mz070-03', barcode: 'MZ070-04' })]
+    const merged = mergeGeneratedVariantRows(current, [row('c', 'Beden:S')], { key: variantOptionSetKey, sort: byKey, keepExisting: true, automaticBarcodes: true, modelCode: 'MZ070', fallbackSalePrice: 0, fallbackListPrice: 0 })
+    expect(merged.find(item => item.key === 'c')).toMatchObject({ sku: 'MZ070-05', barcode: 'MZ070-05' })
+  })
+
   it('never repeats a combination generated twice', () => {
     const merged = mergeGeneratedVariantRows([], [row('a', 'Renk:Zümrüt'), row('b', 'Renk:ZÜMRÜT')], { key: variantOptionSetKey, sort: byKey, keepExisting: true, automaticBarcodes: false, modelCode: '', fallbackSalePrice: 0, fallbackListPrice: 0 })
     expect(merged.map(item => item.key)).toEqual(['a'])
