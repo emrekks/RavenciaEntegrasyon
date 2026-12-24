@@ -72,6 +72,50 @@ public sealed class OffsiteBackupRepairPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.True((await service.GetAsync(tenantId, CancellationToken.None)).NextRunAt > clock.Now.AddHours(1));
     }
 
+    // A folder chosen by its ID is the owner's choice: no new one is made. Said on the settings page, recorded once per loss.
+    [PostgreSqlFact]
+    public async Task ADeletedFolderChosenByItsId_IsRecordedOnce_AndSaidOnTheSettingsPage()
+    {
+        await using var db = fixture.CreateContext();
+        var google = new FakeGoogleDrive { Folder = "folder-by-id-1" };
+        var clock = new OffsiteClock(new DateTimeOffset(2026, 11, 13, 22, 30, 0, TimeSpan.Zero));
+        var (service, copier, tenantId, root, _) = await ConnectedAsync(db, google, clock);
+        using var disposed = root;
+        root.WriteSet("20261113T085900Z");
+        await service.SaveAsync(tenantId, Guid.CreateVersion7(), "t", new(true, OffsiteBackupRulesTests.Recipient, "ID", "folder-by-id-1", 14, 12, ClientId, null), null, CancellationToken.None);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Task<int> GoneAsync() => db.AuditLogs.CountAsync(x => x.TenantId == tenantId && x.Action == "OFFSITE_BACKUP_FOLDER_GONE");
+        // What a 15-minute WAL delta turn does first.
+        async Task TurnAsync()
+        {
+            clock.Now = clock.Now.AddMinutes(15);
+            var context = await ContextAsync(service, tenantId);
+            Assert.Equal("DRIVE_FOLDER_UNREACHABLE", (await Assert.ThrowsAsync<GoogleDriveException>(() => service.ResolveFolderAsync(context, "access", CancellationToken.None))).Code);
+        }
+
+        google.Folder = null;
+        await TurnAsync();
+        Assert.Equal(clock.Now, (await service.GetAsync(tenantId, CancellationToken.None)).NextRunAt);
+        clock.Now = clock.Now.AddMinutes(1);
+        Assert.Equal(OffsiteBackupRunResult.Failed, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        var view = await service.GetAsync(tenantId, CancellationToken.None);
+        Assert.Contains("yedek klasörü bulunamadı", view.LastError, StringComparison.Ordinal);
+        Assert.Contains("yeniden seçin", view.LastError, StringComparison.Ordinal);
+        Assert.Equal((1, "ID", "folder-by-id-1"), (view.ConsecutiveFailures, view.FolderMode, view.FolderValue));
+        await TurnAsync();
+        await TurnAsync();
+        // The turns do not bring the failed copy forward: its own retry times hold.
+        Assert.Null((await service.LoadAsync(tenantId, CancellationToken.None)).State.RequestedAt is { } asked && asked > view.LastAttemptAt ? "asked again" : null);
+        Assert.Equal(1, await GoneAsync());
+
+        // Back from the trash: it works again, and another loss is another record.
+        google.Folder = "folder-by-id-1";
+        Assert.Equal("folder-by-id-1", await service.ResolveFolderAsync(await ContextAsync(service, tenantId), "access", CancellationToken.None));
+        google.Folder = null;
+        await TurnAsync();
+        Assert.Equal(2, await GoneAsync());
+    }
+
     // L10-02: under another age key the set is sent again; the copy only the old key opens is kept, also by a later send.
     [PostgreSqlFact]
     public async Task AnotherAgeKey_SendsTheSameSetAgain_AndKeepsTheCopyTheOldKeyOpens()

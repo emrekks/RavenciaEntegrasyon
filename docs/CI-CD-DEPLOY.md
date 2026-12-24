@@ -687,7 +687,8 @@ Nasıl çalışır:
   ID'sini saklar. Her gönderim ve **Bağlantıyı Test Et** klasörün hâlâ durduğuna bakar: silinmiş ya da Drive'ın çöp kutusuna
   atılmışsa aynı adla yeni klasör açılır, kopyalar oraya gider, tam yedek gece 00:00'ı beklemeden bir dakika içinde oraya gönderilir (Otomatik
   Gönderim açıksa) ve denetim kaydına `OFFSITE_BACKUP_FOLDER_GONE` yazılır; silinen
-  klasördeki eski kopyalar geri gelmez (`OffsiteBackupSettingsService.cs` › `ResolveFolderAsync`). "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
+  klasördeki eski kopyalar geri gelmez (`OffsiteBackupSettingsService.cs` › `ResolveFolderAsync`). Klasör ID'siyle seçilmişse yenisi açılmaz: tam yedek hemen denenir,
+  "klasör bulunamadı, yeniden seçin" hatası panelde görünür; denetim kaydı kayıp başına bir kez yazılır. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
   da elle açılan klasörü göremez.
 - **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;

@@ -99,6 +99,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("authError")] public string? AuthError { get; set; }
         [JsonPropertyName("folderId")] public string? FolderId { get; set; }
         [JsonPropertyName("folderKey")] public string? FolderKey { get; set; }
+        // Since when the recorded folder is known to be gone: told once (OFFSITE_BACKUP_FOLDER_GONE), not by every 15-minute turn.
+        [JsonPropertyName("folderGoneAt")] public DateTimeOffset? FolderGoneAt { get; set; }
         [JsonPropertyName("pendingStateHash")] public string? PendingStateHash { get; set; }
         [JsonPropertyName("pendingVerifierProtected")] public string? PendingVerifierProtected { get; set; }
         [JsonPropertyName("pendingUserId")] public Guid? PendingUserId { get; set; }
@@ -529,19 +531,26 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     // asks for one, or the new folder would hold only deltas, which nothing opens without a set, until midnight.
     public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken, bool fullCopy = false)
     {
-        var replaced = false;
-        if (context.FolderId is { Length: > 0 } known)
+        var replaced = context.FolderId is { Length: > 0 };
+        var (settings, state) = await LoadAsync(context.TenantId, cancellationToken);
+        var askCopy = replaced && !fullCopy && settings?.Enabled == true;
+        if (replaced)
         {
-            if (await google.FolderExistsAsync(accessToken, known, cancellationToken)) return known;
-            Audit(context.TenantId, null, $"offsite-folder:{context.TenantId:N}", "OFFSITE_BACKUP_FOLDER_GONE", "Kayıtlı Drive yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda); klasör yeniden aranıyor.");
-            await db.SaveChangesAsync(cancellationToken);
-            replaced = true;
+            if (await google.FolderExistsAsync(accessToken, context.FolderId!, cancellationToken))
+            {
+                // Taken back out of the trash.
+                if (state.FolderGoneAt is not null) await MutateStateAsync(context.TenantId, value => { value.FolderGoneAt = null; return true; }, cancellationToken);
+                return context.FolderId!;
+            }
+            await FolderGoneAsync(context, askCopy && context.FolderMode == OffsiteBackupRules.FolderModeId, cancellationToken);
         }
         string folderId;
         if (context.FolderMode == OffsiteBackupRules.FolderModeId)
         {
             if (!await google.FolderExistsAsync(accessToken, context.FolderValue, cancellationToken))
-                throw new GoogleDriveException("DRIVE_FOLDER_UNREACHABLE", "Girilen klasör ID'sine erişilemiyor: drive.file yalnız uygulamanın kendi oluşturduğu klasörleri görür. Klasör adı seçeneğini kullanın.");
+                throw new GoogleDriveException("DRIVE_FOLDER_UNREACHABLE", replaced
+                    ? "Drive'daki yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda). Klasör ve Saklama'dan yeniden seçin: Uygulama Klasörü yeni bir klasör açar."
+                    : "Girilen klasör ID'sine erişilemiyor: drive.file yalnız uygulamanın kendi oluşturduğu klasörleri görür. Klasör adı seçeneğini kullanın.");
             folderId = context.FolderValue;
         }
         else
@@ -549,17 +558,35 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             folderId = await google.FindFolderAsync(accessToken, context.FolderValue, cancellationToken) ?? await google.CreateFolderAsync(accessToken, context.FolderValue, cancellationToken);
         }
         var key = $"{context.ConnectionId:N}|{context.FolderMode}|{context.FolderValue}";
-        var askCopy = replaced && !fullCopy && (await LoadAsync(context.TenantId, cancellationToken)).Settings?.Enabled == true;
         var now = timeProvider.GetUtcNow();
         await MutateStateAsync(context.TenantId, value =>
         {
             if (value.ConnectionId != context.ConnectionId) return false;
             value.FolderId = folderId;
             value.FolderKey = key;
+            value.FolderGoneAt = null;
             if (askCopy) value.RequestedAt = now;
             return true;
         }, cancellationToken);
         return folderId;
+    }
+
+    // The first caller that finds the folder gone records it. askCopy (a folder given by its ID, which only the owner can replace):
+    // the full copy runs now and fails on it, so the settings page says so within a minute, not at midnight.
+    private async Task FolderGoneAsync(OffsiteBackupRunContext context, bool askCopy, CancellationToken cancellationToken)
+    {
+        var first = false;
+        var now = timeProvider.GetUtcNow();
+        await MutateStateAsync(context.TenantId, value =>
+        {
+            if (value.ConnectionId != context.ConnectionId || value.FolderGoneAt is not null) return first = false;
+            value.FolderGoneAt = now;
+            if (askCopy) value.RequestedAt = now;
+            return first = true;
+        }, cancellationToken);
+        if (!first) return;
+        Audit(context.TenantId, null, $"offsite-folder:{context.TenantId:N}", "OFFSITE_BACKUP_FOLDER_GONE", "Kayıtlı Drive yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda).");
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // Stops every run until the owner reconnects; returns whether this was the change (the first time).
@@ -634,6 +661,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         state.AuthError = null;
         state.FolderId = null;
         state.FolderKey = null;
+        state.FolderGoneAt = null;
         state.PendingStateHash = null;
         state.PendingVerifierProtected = null;
         state.PendingUserId = null;
