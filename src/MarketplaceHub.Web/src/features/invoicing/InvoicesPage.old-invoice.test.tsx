@@ -8,12 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const invoiceFixtures = [
   { id: 'inv-3', orderId: 'order-3', packageId: 'trendyol-package-3', orderNumber: 'TY-1003', customerName: 'Zeynep Demir', orderedAt: '2026-10-04T12:00:00Z', shipmentStatus: 'NEW', deliveredAt: null, invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Aras', cargoTrackingNumber: 'TRK-3', invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [{ sku: 'TY-SKU-3', barcode: null, description: 'Kısmi iade ürünü', quantity: 2, unitPrice: 249.5, vatRate: 20, imageUrl: null, returnedQuantity: 1 }], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: null, platformInvoiceStatus: 'NOT_INVOICED', allowedActions: ['CHECK_PLATFORM'], platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-ty-1003', externalPackageNumber: 'package-ty-3', saleReturnScope: 'PARTIAL', saleReturnNote: 'İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).', returnChip: 'KISMI_IPTAL', movedToReturns: false, issueBlockCode: 'INVOICE_DISCOUNT_NOT_ALLOCATABLE' },
 ]
-const apiState = vi.hoisted(() => ({ oldInvoice: null as unknown, useOldRequests: [] as unknown[], useOldError: null as string | null, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }> }))
+const apiState = vi.hoisted(() => ({ oldInvoice: null as unknown, useOldRequests: [] as unknown[], useOldError: null as string | null, noRemoteRequests: [] as Array<{ confirmed: boolean; searchedByOrderNumber: boolean }>, listFails: false }))
 
 vi.mock('../../shared/api', () => ({
   get hubPoll() { return (this as unknown as { hubApi: unknown }).hubApi },
   hubApi: vi.fn(async (path: string, init?: RequestInit) => {
     if (path.startsWith('/invoice-workspace/page?')) {
+      if (apiState.listFails) throw new Error('Sunucuya ulaşılamadı.')
       return {
         items: invoiceFixtures.map(item => ({ ...item })), totalCount: invoiceFixtures.length, pageNumber: 1, pageSize: 20, totalPages: 1, uninvoicedCount: 1, invoicedCount: 0, dueSoonCount: 1, reviewCount: 1,
         totalPackageCount: 1, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['NEW'], cargoProviders: ['Aras'], invoiceStatuses: ['FATURA_BEKLIYOR']
@@ -47,7 +48,7 @@ async function settle() { await settleWhileBusy(busyExcept(client, {}), 1, 15) }
 
 beforeEach(async () => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  Object.assign(apiState, { oldInvoice: null, useOldRequests: [], useOldError: null, noRemoteRequests: [] })
+  Object.assign(apiState, { oldInvoice: null, useOldRequests: [], useOldError: null, noRemoteRequests: [], listFails: false })
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -171,5 +172,32 @@ describe('InvoicesPage, the order\'s old invoice', () => {
       expect(apiState.noRemoteRequests).toEqual([{ confirmed: true, searchedByOrderNumber: false }, { confirmed: true, searchedByOrderNumber: true }])
       expect(document.body.querySelector('.invoice-confirm-modal')).toBeNull()
     } finally { invoiceFixtures.splice(-rows.length, rows.length) }
+  })
+})
+
+describe('InvoicesPage list when its refresh fails (L51-6)', () => {
+  const heading = () => container.querySelector('.invoice-reference-workspace > header p')?.textContent
+
+  it('keeps the packages already read and says the list is not renewed, until a read answers again', async () => {
+    expect(heading()).toBe('Filtreleme sonuçları: 1 paket')
+    apiState.listFails = true
+    await act(async () => { await client.refetchQueries() })
+    await settle()
+    expect(container.querySelectorAll('.invoice-reference-row')).toHaveLength(1)
+    expect(container.textContent).not.toContain('Sunucuya ulaşılamadı.')
+    expect(heading()).toBe('Filtreleme sonuçları: 1 paket, liste yenilenemedi')
+    apiState.listFails = false
+    await act(async () => { await client.refetchQueries() })
+    await settle()
+    expect(heading()).toBe('Filtreleme sonuçları: 1 paket')
+  })
+
+  it('shows the error when nothing was read', async () => {
+    apiState.listFails = true
+    await act(async () => { await client.resetQueries() })
+    await settle()
+    expect(container.querySelectorAll('.invoice-reference-row')).toHaveLength(0)
+    expect(container.textContent).toContain('Sunucuya ulaşılamadı.')
+    expect(heading()).toBe('Filtreleme sonuçları: — paket')
   })
 })
