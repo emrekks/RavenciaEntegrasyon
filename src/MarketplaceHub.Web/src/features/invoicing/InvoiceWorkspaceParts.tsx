@@ -109,3 +109,11 @@ export function ReturnDocumentCallout({ note }: { note: string }) {
 export function SaleReturnCallout({ scope, note }: { scope: SaleReturnScope; note: string }) {
   return <div className="invoice-detail-callout invoice-return-document" role="status"><UiIcon name="alert" /><span><strong>{saleReturnTitle(scope)}</strong> {note}</span></div>
 }
+
+/** The list's refresh failed: the rows are the last ones read. Its own row below the header, which phones hide. */
+export function InvoiceListStale({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
+  return <div className="rr invoice-list-stale" role="status">
+    <span>Liste yenilenemedi, son okunan paketler gösteriliyor.</span>
+    <button type="button" className="rr-btn" disabled={busy} onClick={onRetry}>Tekrar Dene</button>
+  </div>
+}

@@ -177,6 +177,7 @@ describe('InvoicesPage, the order\'s old invoice', () => {
 
 describe('InvoicesPage list when its refresh fails (L51-6)', () => {
   const heading = () => container.querySelector('.invoice-reference-workspace > header p')?.textContent
+  const stale = () => container.querySelector('.invoice-list-stale')
 
   it('keeps the packages already read and says the list is not renewed, until a read answers again', async () => {
     expect(heading()).toBe('Filtreleme sonuçları: 1 paket')
@@ -185,11 +186,13 @@ describe('InvoicesPage list when its refresh fails (L51-6)', () => {
     await settle()
     expect(container.querySelectorAll('.invoice-reference-row')).toHaveLength(1)
     expect(container.textContent).not.toContain('Sunucuya ulaşılamadı.')
-    expect(heading()).toBe('Filtreleme sonuçları: 1 paket, liste yenilenemedi')
+    expect(heading()).toBe('Filtreleme sonuçları: 1 paket')
+    expect(stale()?.textContent).toContain('Liste yenilenemedi')
     apiState.listFails = false
-    await act(async () => { await client.refetchQueries() })
+    await act(async () => { stale()!.querySelector('button')!.click() })
     await settle()
     expect(heading()).toBe('Filtreleme sonuçları: 1 paket')
+    expect(stale()).toBeNull()
   })
 
   it('shows the error when nothing was read', async () => {
@@ -199,5 +202,6 @@ describe('InvoicesPage list when its refresh fails (L51-6)', () => {
     expect(container.querySelectorAll('.invoice-reference-row')).toHaveLength(0)
     expect(container.textContent).toContain('Sunucuya ulaşılamadı.')
     expect(heading()).toBe('Filtreleme sonuçları: — paket')
+    expect(stale()).toBeNull()
   })
 })

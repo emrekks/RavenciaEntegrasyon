@@ -397,7 +397,7 @@ _Son doğrulama: 9 Aralık 2026._
   iade taleplerinin en son onay tarihiyle (İadeler sayfasının "En Yeni Onay" tarihi) sıralanır; onayı olmayan satırlar iki
   yönde de sona gelir, tarih uydurulmaz. Başka sekmeye geçince o sekme varsayılan sırayla açılır. (`InvoiceWorkspaceReader.cs`
   › `OrderWorkspacePoolAsync`; `InvoiceSortSelect.tsx` › `invoiceSortOptionsFor`)
-- Liste yenilenemezse okunmuş paketler ekranda kalır ve sonuç satırında "liste yenilenemedi" yazar; hata kutusu ancak hiçbir liste
+- Liste yenilenemezse okunmuş paketler ekranda kalır; listenin üstünde "Liste yenilenemedi" yazısı ve **Tekrar Dene** çıkar; hata kutusu ancak hiçbir liste
   okunamamışsa çıkar.
 - Toplu işlemler: "Toplu Fatura Oluştur (n)", "Fatura Durumunu Güncelle (n)" (Shopify siparişleri), İncelenecekler'de "Çözüldü Olarak İşaretle (n)" ve "İşareti Kaldır (n)".
 - **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura

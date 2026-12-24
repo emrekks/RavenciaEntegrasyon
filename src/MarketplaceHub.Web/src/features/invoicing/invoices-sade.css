@@ -459,3 +459,5 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
 
 /* Phone tap target: the document link in the details window is 28 px high (the base rule in design-system.css says 26). */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-document-link, .app-shell.stitch-shell main .invoice-detail-modal .invoice-document-link { min-height: 28px; }
+/* The list's refresh failed: the note and its Tekrar Dene above the rows already read. */
+@layer features { .invoice-list-stale { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; color: var(--rv-color-muted); font-size: 13px; } }
