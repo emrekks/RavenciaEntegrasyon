@@ -64,6 +64,16 @@ internal sealed class WebhookPendingNotes(AppDbContext db, TimeProvider timeProv
         await NoteAsync(tenantId, key, "WEBHOOK_RESUME_FAILED", $"{name}: {InstantNotificationTexts.NotRestored(platform, reason)}", cancellationToken);
     }
 
+    // The hourly check read Trendyol's list: the webhook is active there, or it is gone. A gone one is not made again unasked: the
+    // note tells the owner to close and open it, and stays until a check finds it active or the owner opens or closes it.
+    public Task ListedAsync(PlatformConnection connection, bool gone, string? closedSwitch, CancellationToken cancellationToken)
+    {
+        var key = InstantNotificationService.WritesOffPendingKey(connection.Id);
+        if (!gone) return ResolveAsync(connection.TenantId, key, cancellationToken);
+        var platform = MarketplaceDisplayNames.Of(connection.PlatformCode, "Pazaryeri");
+        return NoteAsync(connection.TenantId, key, "WEBHOOK_RESUME_FAILED", $"{connection.DisplayName}: {InstantNotificationTexts.Gone(platform, closedSwitch)}", cancellationToken);
+    }
+
     // The hourly check broke off with an error of its own while the write switches are on. The "writes off" note must not go on
     // blaming a switch. A registration the check had closed to open it anew (PAUSED) gets the resume note the retry works from,
     // or nothing would open it again.

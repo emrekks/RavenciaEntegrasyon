@@ -9,9 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // one the order list gives the row (OrderQueryService.OrdersAsync): the export state of the one rule (MicroExportRule, with
 // the connection's platform whatever its status, as the list reads it) and the invoice label of the package the label is
 // for (a common-label job's own package; for "label printed" the order's displayed package, SelectDisplayPackage), with the
-// list's invoice choice (that package's invoice, else any package's, else the order's) and its delivery evidence. It reads
-// only the orders, their packages and invoices, not the whole order detail, and a batch of orders (a bulk print) in one
-// read per table.
+// list's invoice choice (that package's invoice, else any package's, else the order's; a replaced record on any package only
+// while the order has no invoice of its own) and its delivery evidence. It reads only the orders, their packages and
+// invoices, not the whole order detail, and a batch of orders (a bulk print) in one read per table.
 internal static class LabelInvoiceGate
 {
     // Null: the label may be printed.
@@ -56,7 +56,8 @@ internal static class LabelInvoiceGate
             var packages = packagesByOrder[order.Id].Where(package => !OrderQueryService.IsShopifyRemainderPackage(order.PlatformCode, package.ExternalPackageId)).ToList();
             var package = packageIds is not null && packageIds.TryGetValue(order.Id, out var id) ? packages.FirstOrDefault(x => x.Id == id) : SelectDisplayPackage(packages, order.PlatformCode);
             var invoices = invoicesByOrder[order.Id].ToList();
-            Invoice? ForPackage(Guid candidate) => invoices.FirstOrDefault(x => x.PackageId == candidate);
+            // The own invoices sort first: a replaced record counts only when the first one is a replaced record too.
+            Invoice? ForPackage(Guid candidate) => invoices.FirstOrDefault(x => x.PackageId == candidate && (x.SequencePurpose == "REPLACED") == (invoices[0].SequencePurpose == "REPLACED"));
             var invoice = (package is not null ? ForPackage(package.Id) : null)
                 ?? packages.Select(x => ForPackage(x.Id)).FirstOrDefault(x => x is not null)
                 ?? invoices.FirstOrDefault();

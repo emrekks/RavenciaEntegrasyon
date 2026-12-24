@@ -178,11 +178,11 @@ public static class OffsetCursor
         if (string.IsNullOrWhiteSpace(after)) return null;
         string text;
         try { text = System.Text.Encoding.ASCII.GetString(Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(after.Trim())); }
-        catch (FormatException) { throw new ArgumentException("after geçerli bir sayfa imleci değil."); }
+        catch (FormatException) { throw new RequestArgumentException("after geçerli bir sayfa imleci değil."); }
         if (!text.StartsWith(Prefix, StringComparison.Ordinal)
             || !int.TryParse(text.AsSpan(Prefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var offset))
-            throw new ArgumentException("after geçerli bir sayfa imleci değil.");
-        if (pageSize < 1 || offset % pageSize != 0) throw new ArgumentException("after bu limit ile kullanılamaz; imleci aldığınız limit ile isteyin.");
+            throw new RequestArgumentException("after geçerli bir sayfa imleci değil.");
+        if (pageSize < 1 || offset % pageSize != 0) throw new RequestArgumentException("after bu limit ile kullanılamaz; imleci aldığınız limit ile isteyin.");
         return offset / pageSize;
     }
 
@@ -194,7 +194,7 @@ public static class OffsetCursor
     public static void RefuseWhereOrderIsNotTotal(string? after, bool orderIsTotal)
     {
         if (!orderIsTotal && !string.IsNullOrWhiteSpace(after))
-            throw new ArgumentException("after bu sıralamada kullanılamaz: sıralama eşit değerleri sabit bir sıraya koymuyor; page kullanın.");
+            throw new RequestArgumentException("after bu sıralamada kullanılamaz: sıralama eşit değerleri sabit bir sıraya koymuyor; page kullanın.");
     }
 }
 

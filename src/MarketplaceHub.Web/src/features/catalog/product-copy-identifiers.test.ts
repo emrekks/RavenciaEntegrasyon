@@ -21,6 +21,10 @@ describe('product copy identifier conflicts', () => {
     ])).toEqual({ skus: false, barcodes: false })
   })
 
+  it('flags a code with an i whatever its case (99-3)', () => {
+    expect(productCopyIdentifierConflicts([{ sku: 'KIRMIZI-1', barcode: null }], [{ sku: 'kirmizi-1', barcode: null }])).toEqual({ skus: true, barcodes: false })
+  })
+
   it('ignores empty barcode values', () => {
     expect(productCopyIdentifierConflicts(source, [{ sku: 'NEW-SKU', barcode: null }])).toEqual({ skus: false, barcodes: false })
   })

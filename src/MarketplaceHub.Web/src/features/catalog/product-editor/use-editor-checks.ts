@@ -8,7 +8,8 @@ import { requiredFieldMessage, requiredFieldsMessage, type RequiredEditorField }
 import { customChannelIssues, emptyRequiredAttributesHint, validateEditor, type EditorSaveValidationInput } from './validate-editor'
 import { everyVariantStaged } from './marketplace-channel-pricing'
 import { VariantDraft } from './editor-types'
-import type { EditorProps } from './editor-types'
+import type { EditorProps, ProductUpdateRequest } from './editor-types'
+import { platformUpdatePlan } from './platform-update-fields'
 import type { EditorStateResult } from './use-editor-state'
 import type { EditorMediaPointerResult } from './use-editor-media-pointer'
 import type { EditorDirtyStateResult } from './use-editor-dirty-state'
@@ -109,14 +110,19 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
       form, automaticBarcodes: automaticBarcodeGeneration, hasVariants: variantRows.length > 1, rows, editing: Boolean(editProductId), initialDesi: initialEditDesi.current, cardPriceIssue: cardPriceDefaults.issue,
       variantAttributeIds, requirements: mappedRequirements, colorOptionRequirement, webColorRequirement, webColor: { autoEnabled: webColorAutoEnabled, manualValueId: manualWebColorValueId }, attributeSelections, attributeTextValues,
       mediaUrls, mediaFileCount: mediaFiles.length, copySourceVariants: duplicateProductId && productToCopy.data ? productToCopy.data.variants : null,
-      selectedChannels: selectedChannelIds.map(connectionId => ({ id: connectionId, name: (connections.data?.items ?? []).find(item => item.id === connectionId)?.displayName ?? 'Seçili kanal', draft: channelPriceDraft(connectionId) })),
+      selectedChannels: selectedChannelIds.map(connectionId => {
+        const connection = (connections.data?.items ?? []).find(item => item.id === connectionId)
+        return { id: connectionId, name: connection?.displayName ?? 'Seçili kanal', platformCode: connection?.platformCode ?? '', draft: channelPriceDraft(connectionId) }
+      }),
       customChannels,
       calculateDesi
     }
   }
   // Answers the category's empty required attributes a save goes on with (requireAttributes false), as the line it says.
-  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true, requireAttributes = requireCompleteCatalog) {
-    const input = saveValidationInput(rows)
+  function validate(rows: VariantDraft[], requireCompleteCatalog = true, requirePublicationReadiness = true, requireAttributes = requireCompleteCatalog, update?: ProductUpdateRequest | null) {
+    const updatePlatformCodes = update ? (connections.data?.items ?? [])
+      .filter(item => update.connectionIds.includes(item.id) && platformUpdatePlan(item.platformCode, update.fields).productFields.length).map(item => item.platformCode) : undefined
+    const input = { ...saveValidationInput(rows), updatePlatformCodes }
     const { issues } = validateEditor(input, { kind: 'save', requireCompleteCatalog, requirePublicationReadiness, requireAttributes })
     if (issues.length) throw new Error(issues.join(' '))
     return requireAttributes ? undefined : emptyRequiredAttributesHint(input)

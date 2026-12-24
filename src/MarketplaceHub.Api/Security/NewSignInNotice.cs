@@ -78,7 +78,7 @@ public readonly record struct SignInDevice(string Browser, string System, string
 }
 
 // IND-002 (c): a completed sign-in (password, and the second factor when it is on) from a device this account has not
-// completed a sign-in from in the last Lookback is announced: in the person's own notification center (İşlem Takibi ›
+// completed a sign-in from in the last Lookback (in its whole history when nobody signed in since) is announced: in the person's own notification center (İşlem Takibi ›
 // Bildirimler), and for an owner or administrator also by the Alarm Bildirimleri e-mail when one is set up. "Not seen":
 // no earlier completed sign-in of the account carries the same device key (SignInDevice). An account without any keyed
 // sign-in yet (every account right after this shipped) only starts its history and is not announced.

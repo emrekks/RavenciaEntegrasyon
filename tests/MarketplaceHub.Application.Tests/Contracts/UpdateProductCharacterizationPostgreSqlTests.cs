@@ -43,6 +43,20 @@ public sealed class UpdateProductCharacterizationPostgreSqlTests(PostgreSqlTenan
         JobGolden.Matches($"ProductUpdates/{scenario}.golden.json", new { Runs = world.Runs, Tables = await JobGolden.TablesAsync(check, world.TenantId, world.Known) }, world.Known);
     }
 
+    // Owner, 24 Dec 2026: a card already out of draft whose model has no KDV saves what does not need it, and gets no rate for it.
+    [PostgreSqlFact]
+    public async Task ACardOutOfDraftSavesWithoutAVat()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var world = await World.CreateAsync(fixture);
+        await world.CreateCard("A", "Bluz Siyah", "Siyah", "BLZ-SY");
+        await world.Raw($"""UPDATE catalog.product_models SET "VatRate" = NULL, "VatInclusion" = NULL WHERE "TenantId" = {world.TenantId}""");
+        await world.Update("rename", "A", v => Card(v, title: "Bluz Siyah Yeni", status: "ACTIVE"));
+        await using var check = world.Context();
+        var card = await EffectiveCatalog.Products(check).SingleAsync(x => x.Id == world.IdOf("A"));
+        Assert.Equal(("Bluz Siyah Yeni", ProductStatus.Active, (decimal?)null, (string?)null), (card.Title, card.Status, card.VatRate, card.VatInclusion));
+    }
+
     private static Task Run(string scenario, World w) => scenario switch
     {
         "card-fields" => CardFields(w),

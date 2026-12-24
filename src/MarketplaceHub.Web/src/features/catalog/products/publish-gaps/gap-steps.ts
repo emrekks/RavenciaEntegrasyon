@@ -132,14 +132,16 @@ export function stepChoices(step: GapStep | undefined, waiting: readonly ChoiceI
   return []
 }
 
-// The models a view's steps hold back ("2 ürün eksik"); a record that could not be read counts as itself.
+// What a view's steps hold back: "2 ürün eksik", the models that lack something; with none, the records that could not be read (nothing
+// is known about them, so they are not called lacking).
 export function modelsHeld(steps: readonly GapStep[]) {
   const models = new Set<string>()
+  const unread = new Set<string>()
   const add = (model: GapModel) => models.add(model.key)
   for (const step of steps) {
     if (step.kind === 'product') for (const gap of step.gaps) gap.models.forEach(add)
     if (step.kind === 'images') for (const gap of step.gaps) add(gap.model)
-    if (step.kind === 'blocked') for (const check of step.checks) for (const id of check.productIds) models.add(`record:${id}`)
+    if (step.kind === 'blocked') for (const check of step.checks) for (const id of check.productIds) unread.add(id)
   }
-  return models.size
+  return { models: models.size, unread: unread.size }
 }

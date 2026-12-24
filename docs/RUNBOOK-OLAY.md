@@ -82,6 +82,9 @@ sudo docker exec -e MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED=true $(sudo docker ps 
   dotnet api/MarketplaceHub.Api.dll identity reset-mfa <e-posta> "olay-<tarih>: <neden>"
 ```
 
+Eksik ya da yanlış yazılan komut hiçbir şey değiştirmez: doğru yazımı basar ve 2 koduyla biter (`CommandLine.cs` › `Refusal`).
+Gerekçe tırnak içinde tek parça olmalıdır.
+
 Tüm kullanıcıların tüm oturumları (herkes yeniden giriş yapar):
 
 ```bash

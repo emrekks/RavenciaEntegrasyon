@@ -117,7 +117,7 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             // "Diğer": the kind-less issue is listed on request, never counted.
             var others = await service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, OperationalProblems.OtherKind, null, 1, 50), CancellationToken.None);
             Assert.Equal((OperationalProblems.OtherKind, null), (Assert.Single(others.Items).Kind, Assert.Single(others.Items).Subject));
-            await Assert.ThrowsAsync<ArgumentException>(() => service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, "INVOICE_REVIEW", null, 1, 50), CancellationToken.None));
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, "INVOICE_REVIEW", null, 1, 50), CancellationToken.None));
         }
     }
 

@@ -876,7 +876,6 @@ public sealed class InstantNotificationService(
     }
 
     private readonly WebhookPendingNotes notes = new(db, timeProvider);
-
     private Task<int> ResolvePendingAsync(Guid tenantId, string key, CancellationToken cancellationToken) => notes.ResolveAsync(tenantId, key, cancellationToken);
 
     private Task NotePendingAsync(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) => notes.NoteAsync(tenantId, key, code, summary, cancellationToken);
@@ -919,7 +918,8 @@ public sealed class InstantNotificationService(
                 var match = remote.Value!.FirstOrDefault(webhook => webhook.Id == subscription.ExternalSubscriptionId);
                 if (match is null || match.Status == "ACTIVE")
                 {
-                    await ResolvePendingAsync(subscription.TenantId, WritesOffPendingKey(subscription.ConnectionId), cancellationToken);
+                    var gone = match is null && await StillOpenAsync(subscription.TenantId, subscription.ConnectionId, subscription.Id, cancellationToken);
+                    await notes.ListedAsync(subscription.Connection, gone, ClosedSwitch(subscription.Connection), cancellationToken);
                     continue;
                 }
                 // Read again right before activating: a Pasife Al made while this pass ran has set the webhook passive on

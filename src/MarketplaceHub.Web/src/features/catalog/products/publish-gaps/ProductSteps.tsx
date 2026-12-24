@@ -21,7 +21,7 @@ export function fieldNeed(gap: ProductFieldGap, stores: readonly GapStore[]) {
 
 // "2 ürünün Materyal bilgisi boş", or the fields when a store's step holds several.
 export function productStepText(gaps: readonly ProductFieldGap[]) {
-  if (gaps.length === 1) return `${count(gaps[0].models.length)} ürünün ${gaps[0].label} bilgisi ${gaps[0].problem === 'empty' ? 'boş' : 'eksik'}`
+  if (gaps.length === 1) return `${count(gaps[0].models.length)} ürünün ${gaps[0].label} bilgisi ${gaps[0].models.every(model => model.problem === 'empty') ? 'boş' : 'eksik'}`
   return `${gaps.map(gap => gap.label).join(', ')} eksik`
 }
 
@@ -69,8 +69,8 @@ function ProductFieldTable({ gap, need, here, refusals, busy, pictures, onFill, 
       const reason = refusals.get(fieldModelKey(gap, model))
       return <div key={model.key} className="pg-prow" role="group" aria-label={model.code}>
         <ModelName model={model} pictures={pictures} />
-        <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{gap.problem === 'empty' ? `${gap.label} boş` : model.detail}</span>
-        <span className="pg-actions">{gap.problem === 'setup'
+        <span className="pg-state"><span className="pg-dot" aria-hidden="true" />{model.problem === 'empty' ? `${gap.label} boş` : model.detail}</span>
+        <span className="pg-actions">{model.problem === 'setup'
           ? <a className="pg-button" href="/mappings/categories" target="_blank" rel="noreferrer" onClick={() => onOpened(model.productIds)}>Eşleştirmeleri Aç<UiIcon name="externalLink" size={14} /></a>
           : writable.has(model.key)
             ? <button type="button" className="pg-button" aria-label={`${model.code}: ${gap.label} doldur`} aria-haspopup="dialog" disabled={busy} onClick={() => onFill({ ...gap, models: [model] })}>Doldur</button>
