@@ -3,7 +3,8 @@ import { Pager, pagerSummary } from '../../../shared/components/Pager'
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { platformDisplayNames, platformDisplayOrder, takesSaleStatus } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,15 +57,15 @@ import type { BulkHandlers, BulkScope } from './bulk-actions'
 import { selectionModelGroups, type BulkTarget } from './bulk-selection'
 import { BulkStatusModal, type BulkStatusRequest } from './BulkStatusModal'
 // Loaded with the editor's stylesheet only when a bulk publication opens, like a row's publish popup.
-const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
-const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
-const BulkFieldDialog = lazy(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
+const BulkPublishDialog = lazyPage(() => import('./BulkPublishDialog').then(module => ({ default: module.BulkPublishDialog })))
+const BulkPlatformUpdateDialog = lazyPage(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
+const BulkFieldDialog = lazyPage(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
 // Fiyat / Stok Düzenle over a whole filter: one rule for every variant in place of the quick edit's matrix.
-const FilterPriceStockWindow = lazy(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
-const StockResendDialog = lazy(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
-const ProductSaleFlow = lazy(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
+const FilterPriceStockWindow = lazyPage(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
+const StockResendDialog = lazyPage(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
+const ProductSaleFlow = lazyPage(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
-const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
+const ProductComparison = lazyPage(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
 const stockResendMenuLabel = 'Stok ve Fiyatı Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
@@ -124,7 +125,7 @@ async function fetchProductPage(limit: number, filters: ProductListFilters, afte
   return hubPoll<ApiResponse<'getProducts'>>(`/products?${params.toString()}`, { signal }).then(readProductListPage)
 }
 // The editor's publish step, loaded only when a row's "Platformlarda Yayınla" opens it in a popup.
-const ProductPublishPopup = lazy(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
+const ProductPublishPopup = lazyPage(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
 
 // What a row's buttons do, given its group: one object for the page's life (ProductsPage keeps it pointing at the
 // latest handlers), so a row draws again only when its own group, picture priority or selection changes, not on every

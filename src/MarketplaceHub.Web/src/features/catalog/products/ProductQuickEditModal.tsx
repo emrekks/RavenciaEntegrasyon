@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { variantOptionParts } from '../variant-option-label'
 import { colourFirstOptions } from '../variant-option-matching'
 import { hubApi } from '../../../shared/api'
@@ -56,9 +57,9 @@ function selectionSummary(variants: Array<Pick<Variant, 'optionSignature' | 'sku
 }
 // The variant's colour (its first option), size (the second, or the only one), barcode and SKU, for the bell entry of a save.
 // What is only needed after an action is loaded then: the floating bar (once something is selected), the text after Uygula, the bell entry of a save.
-const ImageLightboxModal = lazy(() => import('../shared').then(module => ({ default: module.ImageLightboxModal })))
-const AdjustNotes = lazy(() => import('./AdjustNotes').then(module => ({ default: module.AdjustNotes })))
-const QuickEditBar = lazy(() => import('./QuickEditBar').then(module => ({ default: module.QuickEditBar })))
+const ImageLightboxModal = lazyPage(() => import('../shared').then(module => ({ default: module.ImageLightboxModal })))
+const AdjustNotes = lazyPage(() => import('./AdjustNotes').then(module => ({ default: module.AdjustNotes })))
+const QuickEditBar = lazyPage(() => import('./QuickEditBar').then(module => ({ default: module.QuickEditBar })))
 function variantInfoOf(variant: Pick<Variant, 'optionSignature' | 'barcode' | 'sku'> | undefined): VariantInfo {
   const values = variantAxisParts(variant?.optionSignature).map(part => part.value)
   return { color: values.length > 1 ? values[0] : '', size: values.length > 1 ? values[1] : values[0] ?? '', barcode: variant?.barcode ?? null, sku: variant?.sku ?? '' }

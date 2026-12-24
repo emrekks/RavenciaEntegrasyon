@@ -74,6 +74,18 @@ describe('the notification center sink', () => {
     expect(sent).toEqual([])
   })
 
+  it('keeps what an ended session refused and sends it once the person is back (L37-02)', async () => {
+    let signedIn = false
+    const held = vi.fn((path: string, body: unknown) => signedIn ? send(path, body) : Promise.reject(new ApiRequestError('Oturum doldu', 401)))
+    stop = startNotificationCenterSink(held)
+    appendNotification({ message: 'Bir.', kind: 'error', title: 'Bir', record: true })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(sent).toEqual([])
+    signedIn = true
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(sent.flatMap(request => request.body.items ?? [])).toHaveLength(1)
+  })
+
   it('stops for the session on a refusal a repeat cannot fix, and retries any other failure', async () => {
     const refused = vi.fn(() => Promise.reject(new ApiRequestError('Yetki yok', 403)))
     stop = startNotificationCenterSink(refused)

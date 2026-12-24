@@ -2,7 +2,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { Modal } from '../../shared/components'
+import { ErrorBox, Modal } from '../../shared/components'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { formatIstanbul } from '../../shared/format-date'
@@ -56,7 +56,7 @@ export function adReportRow(data: AdReports | undefined, failed: boolean, now = 
 type Message = { kind: 'success' | 'error' | 'info' | 'warning'; text: string; warnings?: string[] }
 
 // The report in a window: what it says in total (labelled a campaign total with its date), the campaigns, and the upload.
-export function AdReportModal({ open, onClose, data }: { open: boolean; onClose: () => void; data: AdReports | undefined }) {
+export function AdReportModal({ open, onClose, data, error, onRetry }: { open: boolean; onClose: () => void; data: AdReports | undefined; error: unknown; onRetry: () => void }) {
   const client = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   const stores = data?.stores ?? []
@@ -104,6 +104,7 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
         </p>
       })}
       {totals ? <dl className="reports-ad-figures">{figures.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>
+        : error && !data ? <ErrorBox error={error} onRetry={onRetry} />
         : <p className="reports-empty">{data ? 'Rapor yüklenmedi.' : 'Yükleniyor…'}</p>}
       <p className="reports-note">Cari hesaptaki Trendyol Reklamı (Reklam Bedeli) reklam bütçesi yükleme ve faturaların tarihine göredir; bu rapor ise tıklamalara harcanan tutarı gösterir. İkisi ayrı tutulur, toplanmaz.</p>
       {reports.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-ad-campaigns">

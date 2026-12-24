@@ -35,7 +35,7 @@ const orders = (value: number) => `${count(value)} sipariş`
 
 // The summary over the list in the KPI boxes of the other tabs (owner, 7 Nov 2026), the values as before: the orders'
 // own charges only, the deductions tied to no order are taken off Kârlılık's Net Kâr, not here.
-function summaryKpis(data: OrderProfitPage): Kpi[] {
+export function summaryKpis(data: OrderProfitPage): Kpi[] {
   const profitTone = data.profit === null ? undefined : data.profit < 0 ? 'bad' : 'good'
   const missing = (key: string, label: string, value: number, tip: string): Kpi[] => value > 0
     ? [{ key, label, value, format: orders, tone: 'warn', icon: 'alertTriangle', note: 'kârı hesaplanmaz', tip }] : []
@@ -47,7 +47,7 @@ function summaryKpis(data: OrderProfitPage): Kpi[] {
     { key: 'profit', label: 'Siparişlerin Kârı', value: data.profit, format: money, icon: 'wallet', tone: profitTone, note: 'reklam ve cezalar hariç',
       tip: 'Kârı bilinen siparişlerin toplam kârı; siparişe bağlı olmayan reklam ve cezalar düşülmez.' },
     { key: 'margin', label: 'Sipariş Kâr Marjı', value: data.margin, format: value => percent(value), icon: 'percent', note: `${money(data.profitAmount)} tutar üzerinden`,
-      tip: 'Kârı bilinen siparişlerin kârının, aynı siparişlerin tutarına oranı; reklam ve cezalar düşülmez. Genel Bakış\'taki Kâr Marjı ise Net Kâr\'ın bütün satışlara oranıdır.' },
+      tip: 'Kârı bilinen siparişlerin kârının, aynı siparişlerin tutarına oranı; reklam ve cezalar düşülmez. Genel Bakış\'taki Kâr Marjı ise Net Kâr\'ın iadeler düşülmüş Net Ciro\'ya oranıdır.' },
     ...missing('cost', 'Maliyeti Eksik', data.missingCost, 'Ürün maliyeti girilmemiş siparişler; kârları hesaplanmaz.'),
     ...missing('cargo', 'Kargosu Bilinmeyen', data.missingCargo, 'Kargo faturası gelmeyen ve tarifeyle tahmin edilemeyen siparişler; kârları hesaplanmaz.'),
     ...missing('commission', 'Komisyonu Eksik', data.missingCommission ?? 0, 'Komisyon oranı bilinmeyen siparişler; kârları hesaplanmaz.')
@@ -145,7 +145,9 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
     {data && <div className="reports-order-summary"><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
     {result.isLoading && <Busy />}
     {result.isError && <ErrorBox error={result.error} onRetry={() => void result.refetch()} />}
-    {data && data.items.length === 0 && <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>}
+    {data && data.items.length === 0 && (applied.trim()
+      ? <EmptyState icon="search" title="Sonuç Yok">Bu dönemde aramanıza uyan sipariş yok.</EmptyState>
+      : <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>)}
     {data && data.items.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-order-table">
       <thead>
         <tr>

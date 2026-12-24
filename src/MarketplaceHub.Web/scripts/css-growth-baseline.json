@@ -537,9 +537,9 @@
     "important": 15,
     "rootBumps": 16,
     "classRepeats": 5,
-    "unlayered": 30,
-    "declarations": 95,
-    "selectors": 33
+    "unlayered": 28,
+    "declarations": 90,
+    "selectors": 31
   },
   "src/styles/audit-products.css": {
     "important": 2,
@@ -551,8 +551,8 @@
   },
   "src/styles/components/rr-components.css": {
     "important": 74,
-    "rootBumps": 158,
-    "classRepeats": 2141,
+    "rootBumps": 152,
+    "classRepeats": 2099,
     "legacy": true
   },
   "src/styles/design-cleanup.css": {
@@ -591,9 +591,9 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1149,
-    "declarations": 8302,
-    "selectors": 2988
+    "unlayered": 1120,
+    "declarations": 8103,
+    "selectors": 2910
   },
   "src/styles/info-hover.css": {
     "important": 0,
@@ -607,9 +607,9 @@
     "important": 42,
     "rootBumps": 0,
     "classRepeats": 4,
-    "unlayered": 43,
-    "declarations": 160,
-    "selectors": 49
+    "unlayered": 42,
+    "declarations": 157,
+    "selectors": 48
   },
   "src/styles/motion.css": {
     "important": 1,
@@ -657,12 +657,12 @@
     "selectors": 93
   },
   "src/styles/responsive.css": {
-    "important": 13,
+    "important": 12,
     "rootBumps": 0,
-    "classRepeats": 3,
-    "unlayered": 149,
-    "declarations": 460,
-    "selectors": 177
+    "classRepeats": 2,
+    "unlayered": 143,
+    "declarations": 446,
+    "selectors": 170
   },
   "src/styles/segments.css": {
     "important": 36,
@@ -676,9 +676,9 @@
     "important": 17,
     "rootBumps": 0,
     "classRepeats": 49,
-    "unlayered": 119,
-    "declarations": 249,
-    "selectors": 121
+    "unlayered": 116,
+    "declarations": 245,
+    "selectors": 118
   },
   "src/styles/tablet-ops.css": {
     "important": 3,

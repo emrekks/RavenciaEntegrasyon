@@ -11,4 +11,3 @@ Ayrıntı:
 - Değişiklikler Siparişler, Faturalar, Ürünler ve Katalog gibi kategorilere ayrılır; her biri Yeni, İyileştirme ya da Düzeltme olarak işaretlidir.
 - Arama kutusu ve kategori seçimi bütün sürümlerde arar.
 - Henüz açmadığın sürümler listede noktayla, düğmede sayıyla görünür. Tümünü Görüldü Yap hepsini tek seferde kapatır.
-- Yeni Sürüm Hazır kartındaki Tüm Sürüm Notları da aynı pencereyi açar.

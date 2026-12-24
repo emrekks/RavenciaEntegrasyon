@@ -187,6 +187,7 @@ export function moneyOrMissing(value: number, ordersWithAmount: number) { return
 
 // The change against the previous period. A rate is compared by its difference in percentage points, written as such
 // (13,7 % to 11,8 % is "−1,9 puan"), so it is not read as a relative change; a count or amount as a percentage.
+// Null: one of the two is not known, so they cannot be compared ("—", never "%0").
 export type Change = { text: string; direction: 'up' | 'down' | 'flat' }
 export function change(current: number | null | undefined, previous: number | null | undefined, kind: 'value' | 'rate' = 'value'): Change | null {
   if (current === null || current === undefined || previous === null || previous === undefined) return null
@@ -196,9 +197,9 @@ export function change(current: number | null | undefined, previous: number | nu
     return { text: `${points > 0 ? '+' : '−'}${trNumber(Math.abs(points), { maximumFractionDigits: 1, minimumFractionDigits: 1 })} puan`, direction: points > 0 ? 'up' : 'down' }
   }
   // Something against nothing in the previous period is new ("▲ Yeni", no "+∞%"); nothing against nothing has no
-  // change (the pill's "■ %0").
-  if (previous === 0) return current > 0 ? { text: newChangeText, direction: 'up' } : null
-  const percent = (current - previous) / Math.abs(previous) * 100
+  // change (the pill's "■ %0"), a loss against nothing has no percentage either ("—").
+  if (previous === 0 && current !== 0) return current > 0 ? { text: newChangeText, direction: 'up' } : null
+  const percent = previous === 0 ? 0 : (current - previous) / Math.abs(previous) * 100
   if (Math.abs(percent) < 0.05) return { text: '%0', direction: 'flat' }
   return { text: `${percent > 0 ? '+' : '−'}%${trNumber(Math.abs(percent), { maximumFractionDigits: 1 })}`, direction: percent > 0 ? 'up' : 'down' }
 }
@@ -227,14 +228,15 @@ export function downloadCsv(name: string, content: string) {
   return saveText(content, name, 'text/csv;charset=utf-8')
 }
 
-// "Bilinmiyor" rows always come last, whatever the sort.
+// "Bilinmiyor" rows always come last, whatever the sort; of the rest, a row without the value ("—") comes after those that have it.
 export function sortRows<T>(rows: T[], value: (row: T) => number | string | null, direction: 'asc' | 'desc', unknown: (row: T) => boolean) {
   return [...rows].sort((left, right) => {
     const unknownOrder = Number(unknown(left)) - Number(unknown(right))
     if (unknownOrder !== 0) return unknownOrder
     const a = value(left)
     const b = value(right)
-    const order = a === null ? 1 : b === null ? -1 : typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')
+    if (a === null || b === null) return Number(a === null) - Number(b === null)
+    const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'tr')
     return direction === 'asc' ? order : -order
   })
 }
@@ -250,7 +252,8 @@ export type ReportStockSummary = {
   pricedUnits: number; missingPriceUnits: number; profit: number | null; margin: number | null; profitOnCost: number | null; soldUnits: number
   dailySales: number | null; coverDays: number | null; deadVariants: number; deadUnits: number; deadCapital: number
 }
-export type ReportStockGroup = { key: string; label: string; known: boolean; products: number; variants: number; units: number; capital: number; value: number | null; pricedUnits: number; soldUnits: number; coverDays: number | null }
+export type ReportStockGroup = { key: string; label: string; known: boolean; products: number; variants: number; units: number; capital: number
+  value: number | null; pricedUnits: number; costedUnits: number; soldUnits: number; coverDays: number | null }
 export type ReportStockPlatform = { connectionId: string; platformCode: string; storeName: string; isTest: boolean; offers: number; activeOffers: number; listedUnits: number
   unlistedUnits: number; value: number | null; pricedUnits: number; averagePrice: number | null }
 export type ReportStockItem = { key: string; productId: string; variantId: string | null; title: string; options: string | null; modelCode: string | null; category: string

@@ -147,7 +147,7 @@ public sealed class CostProfitVisibilityTests
     public void Readonly_gets_the_stock_report_without_capital_profit_or_margins_and_keeps_units_and_values()
     {
         var item = new ReportStockItemView("k", Guid.NewGuid(), null, "Elbise", null, "MZ", "Elbise", null, 10m, 800m, 3000m, 2m, 1m, 30m);
-        var group = new ReportStockGroupView("g", "Elbise", true, 1, 1, 10m, 800m, 3000m, 10m, 2m, 30m);
+        var group = new ReportStockGroupView("g", "Elbise", true, 1, 1, 10m, 800m, 3000m, 10m, 10m, 2m, 30m);
         var summary = new ReportStockSummaryView(10m, 10m, 1, 1, 1, 1, 0, 0, 800m, 727m, 1, 2m, 3000m, 10m, 0m, 2200m, 73m, 275m, 2m, 0.1m, 100m, 1, 4m, 320m);
         var view = new ReportInventoryView(DateTimeOffset.UtcNow, new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), 30, 60, summary, [], [group], [group], [group], [group], [group], [item], [item], []);
 

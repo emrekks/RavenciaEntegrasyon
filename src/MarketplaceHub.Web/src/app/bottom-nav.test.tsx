@@ -497,6 +497,23 @@ describe('task mode', () => {
 
 // The shell reads the dock's state from <html> (shared/root-mark.ts): a :has() on the shell, html or body restyled the whole page on every row selection.
 describe('dock state on <html>', () => {
+  it('marks a bar drawn in the page (data-rv-bottom-bar) until the last one is gone; a bar in the phone\'s dock does not', () => {
+    const marked = () => document.documentElement.hasAttribute('data-rv-bottom-bar')
+    const page = (first: boolean, second: boolean, phone = false) => <MemoryRouter><Harness phone={phone}>
+      {first && <StickyActionBar label="Kaydetme">Kaydet</StickyActionBar>}{second && <StickyActionBar label="Seçim">Sil</StickyActionBar>}
+    </Harness></MemoryRouter>
+    const { rerender } = render(page(false, false))
+    expect(marked()).toBe(false)
+    rerender(page(true, true))
+    expect(marked()).toBe(true)
+    rerender(page(false, true))
+    expect(marked()).toBe(true)
+    rerender(page(false, false))
+    expect(marked()).toBe(false)
+    rerender(page(true, false, true))
+    expect(marked()).toBe(false)
+  })
+
   const mode = () => document.documentElement.getAttribute('data-rv-dock-mode')
   const rows = () => document.documentElement.getAttribute('data-rv-dock-rows')
   it('marks task mode and the warning row while a sticky bar is open, drops both while the menu is open and when the bar closes or the dock goes', () => {

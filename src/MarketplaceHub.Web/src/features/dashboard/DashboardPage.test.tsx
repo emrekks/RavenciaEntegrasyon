@@ -105,6 +105,24 @@ afterEach(() => {
 })
 
 describe('DashboardPage', () => {
+  it('its figures count up from nought, as on the other screens; the second figure beside one does not', async () => {
+    payoutState.answer = payoutAnswer({ day: '2026-12-03', amount: 1250.5, platformCode: 'TRENDYOL' }, [], true)
+    const media = window.matchMedia
+    window.matchMedia = (query: string) => ({ ...media(query), matches: false })
+    // No frame runs: every figure stays where its counting starts.
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    try {
+      await render()
+      expect(card('Bekleyen Siparişler')).toBe('0Paket | 35 Adet Ürün')
+      expect(card('Bugünkü Hakediş') ?? card('Gelecek Hakediş')).toMatch(/^₺0,00/)
+      const active = [...container.querySelectorAll('.rr-kc')].find(item => item.querySelector('small')!.textContent === 'Aktif Ürün')!
+      expect(active.querySelector('strong')!.textContent).toBe('0')
+    } finally {
+      window.matchMedia = media
+      vi.restoreAllMocks()
+    }
+  })
+
   it('shows the counts it read', async () => {
     await render()
     expect(card('Bekleyen Siparişler')).toBe('4Paket | 35 Adet Ürün')

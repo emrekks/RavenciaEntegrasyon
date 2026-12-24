@@ -163,14 +163,16 @@ const problem = (id, code, kind, extra = {}) => ({
   firstSeenAt: ist('2026-10-18 10:00'), lastSeenAt: ist('2026-10-20 08:10'), occurrenceCount: 1, reopenedAt: null, resolvedAt: null, resolutionKind: null,
   acknowledgedAt: null, acknowledgedByName: null, lastJobId: null, errorCode: null, productId: null, productTitle: null, variantLabel: null, sku: null, linkHealth: null, canResolve: false, ...extra,
 })
+// Three sizes of one colour with the same error: one row that opens (problem-groups.ts).
+const missingSize = (id, size) => problem(id, 'HEPSIBURADA', 'LISTING_MISSING', { subject: `v-${size}`, productId: 'p-1', productTitle: 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise', variantLabel: `Bej / ${size}`, sku: `MZ050YNC-${size}`, linkHealth: 'NOT_FOUND', headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' })
 const problems = [
-  problem('pb-1', 'HEPSIBURADA', 'LISTING_MISSING', { subject: 'v-1', productId: 'p-1', productTitle: 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise', variantLabel: 'Bej / 38', sku: 'MZ050YNC-38', linkHealth: 'NOT_FOUND', headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' }),
+  missingSize('pb-1', '38'), missingSize('pb-1b', '40'), missingSize('pb-1c', '42'),
   problem('pb-2', 'HEPSIBURADA', 'JOB_FAILED', { subject: 'PRICE_INVENTORY_SYNC', occurrenceCount: 4, lastJobId: 'job-03', errorCode: 'PRICE_INVENTORY_REJECTED', headline: 'İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç’ta.' }),
   problem('pb-3', 'TRENDYOL', 'JOB_PARTIAL', { subject: 'PRICE_INVENTORY_SYNC', occurrenceCount: 2, lastJobId: 'job-04', canResolve: true, reopenedAt: ist('2026-10-19 12:00'), headline: 'İş kısmen tamamlandı; kararınızı bekliyor. Ayrıntı İşi Aç’ta.' }),
   problem('pb-4', 'N11', 'SYNC_FAILING', { subject: 'ORDERS_HOT', occurrenceCount: 5, headline: 'Sipariş okuma art arda 5 kez başarısız oldu.' }),
 ]
-const problemCounts = { open: 4, seen: 1, history: 6, connections: [
-  { connectionId: connectionIds.HEPSIBURADA, open: 2, seen: 1 }, { connectionId: connectionIds.TRENDYOL, open: 1, seen: 0 }, { connectionId: connectionIds.N11, open: 1, seen: 0 },
+const problemCounts = { open: 6, seen: 1, history: 6, connections: [
+  { connectionId: connectionIds.HEPSIBURADA, open: 4, seen: 1 }, { connectionId: connectionIds.TRENDYOL, open: 1, seen: 0 }, { connectionId: connectionIds.N11, open: 1, seen: 0 },
 ] }
 const problemsPage = ({ url }) => {
   const connectionId = url.searchParams.get('connectionId')

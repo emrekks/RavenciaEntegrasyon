@@ -107,6 +107,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipariş Kârlılığı, Ürünler, Stok, Operasyon (yanında
 "İptal %"), Müşteriler, Coğrafya. Dönem ve Platform süzgeci tüm sekmelere uygulanır; **Hakediş dönemden bağımsızdır**.
+Kartlardaki **CSV** düğmesinin dosya adı dönemi taşır (`rapor-en-cok-satanlar-2026-11-01-2026-11-30.csv`; `report-parts.tsx` › `CsvButton`).
+Tablolar sütun başlığına basınca sıralanır; değeri bilinmeyen ("—") satır her iki yönde de altta kalır (`report-format.ts` › `sortRows`).
 Önbellek: bugüne değen dönem 60 sn, kapanmış dönem 1 saate kadar (o günlerin kaydı değişirse hemen düşer)
 (`ReportCache.cs` › `OpenLifetime`; `ReportCache.cs` › `ClosedLifetime`).
 
@@ -115,7 +117,7 @@ Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipari�
 | Kart | Formül |
 |---|---|
 | **Net Ciro** | Toplam Ciro − İade Edilen Tutar (TRY); iptaller yok, **iadeler düşülmüş** (sahip, 14 Kas 2026). Alt satır "Toplam … · İade …" (`OverviewTab.tsx`) |
-| **Net Kâr** / **Tahmini Net Kâr** / **Tahmini Zarar** | 5.3.2'deki Net Kâr; "Sipariş başına" = Net Kâr ÷ tutarı olan sipariş. Maliyet hiç girilmemişse "Maliyet girilmemiş", müşteride kalan adetlerin %95'inden azının maliyeti girili ise **"Maliyet Eksik"**; %95–%100 arasında kâr gösterilir ve **Tahmini** yazar (`report-parts.tsx` › `moneyBreakdown`; `report-parts.tsx` › `profitReason`; `report-parts.tsx` › `profitLabel`) |
+| **Net Kâr** / **Tahmini Net Kâr** / **Net Zarar** / **Tahmini Zarar** | 5.3.2'deki Net Kâr; "Sipariş başına" = Net Kâr ÷ tutarı olan sipariş. Maliyet hiç girilmemişse "Maliyet girilmemiş", müşteride kalan adetlerin %95'inden azının maliyeti girili ise **"Maliyet Eksik"**; %95 ve üstünde kâr gösterilir. Adı her kartta, Kâr Köprüsü'nde ve Kâr Hesabı'nda aynıdır (sahip kararı, 24 Ara 2026): her maliyet ve kesinti gerçek rakamsa **Net Kâr**; bir ürünün maliyeti ya da bir kesinti eksik ya da tahminse **Tahmini Net Kâr** (kargo, faturası gelene kadar tahmindir; Hepsiburada, N11, Pazarama, PttAVM ve Shopify'da hep tarifeden tahmindir). Kartın ipucu tahminleri ("Tahmin: Kargo.") ve eksikleri ("Düşülemeyen: Komisyon (bir kısmı), Kargo (3 sipariş).") ayrı sayar. Net KDV öteki rakamlardan hesaplanır, tek başına tahmin sayılmaz. Satışların bir kısmında komisyon oranı bilinmiyorsa, gerçek komisyon kaydı gelmiş olsa bile ad temkinli kalır: **Tahmini** ("Komisyon (bir kısmı)"). Zararda da aynı kural: **Net Zarar** ya da **Tahmini Zarar** (`profit-name.ts` › `profitLabel`; `report-parts.tsx` › `moneyBreakdown`; `report-parts.tsx` › `profitReason`) |
 | **Kâr Marjı** | Net Kâr ÷ Net Ciro; alt satır "Reklam öncesi" = (Net Kâr + Trendyol reklamı) ÷ Net Ciro |
 | **Maliyete Göre Kâr** | Net Kâr ÷ Ürün Maliyeti |
 | **Sipariş** | İptal edilmemiş sipariş sayısı (tutarsızlar dahil); alt satır iptal sayısı · sepet |
@@ -142,7 +144,7 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 | **Maliyet Öncesi Kalan** (Kâr Köprüsü, maliyet girilmemişken) | Masraflar Sonrası − Net KDV − Reklam ve Diğer Kesintiler; ürün maliyeti düşülmeden. "Masraflar Sonrası" adı yalnız KDV öncesi tutardır (iki farklı tutar aynı adı taşımaz). | — | `ProfitBridge.tsx` › `ProfitLedger` |
 | **Net KDV** | Yurt içi satışların KDV'si − ürün maliyetinin KDV'si − pazaryeri giderlerinin %20 KDV'si; eksiyse devreden KDV'dir, kârı artırır | kalan satış | `ReportCosts.cs` › `ReportCosts.Build` |
 | **Reklam ve Diğer Kesintiler** | Siparişe bağlı olmayan Trendyol kesintileri: Reklam, Ceza, Erken Ödeme Kesintisi, Diğer Kesinti; işlem tarihine göre | — | `report-parts.tsx` › `unlinkedTitle` |
-| **Net Kâr** = **Tahmini Net Kâr** | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler. **Müşteride kalan adetlerin en az %95'inin maliyeti girili değilse Net Kâr gösterilmez** ("Maliyet Eksik"; hiçbiri girili değilse "Maliyet girilmemiş"); **%95 ve üstünde** kâr gösterilir, eksik adetlerin maliyeti satış payına göre tahmin edilir ve kart **Tahmini Net Kâr** yazar. Aynı koşul Kâr Köprüsü'nde Ürün Maliyeti adımını ve Stok'taki aylık kâr oranını da kapatır. Eksiyse kart adı **Tahmini Zarar**. | — | `report-parts.tsx` › `moneyBreakdown`; `report-parts.tsx` › `profitReason`; `report-parts.tsx` › `profitLabel`; `ReportProfitRate.cs` › `ReportProfitCost`; `ReportProfitRate.cs` › `ReportProfitRate.Of` |
+| **Net Kâr** (bir maliyet ya da kesinti eksik ya da tahminse **Tahmini Net Kâr**) | Masraflar Sonrası − Net KDV − Ürün Maliyeti − Reklam ve Diğer Kesintiler. **Müşteride kalan adetlerin en az %95'inin maliyeti girili değilse Net Kâr gösterilmez** ("Maliyet Eksik"; hiçbiri girili değilse "Maliyet girilmemiş"); **%95 ve üstünde** kâr gösterilir, eksik adetlerin maliyeti satış payına göre tahmin edilir ve ad **Tahmini Net Kâr** olur. Aynı koşul Kâr Köprüsü'nde Ürün Maliyeti adımını ve Stok'taki aylık kâr oranını da kapatır. Eksiyse ad aynı kuralla **Net Zarar** ya da **Tahmini Zarar**. | — | `report-parts.tsx` › `moneyBreakdown`; `report-parts.tsx` › `profitReason`; `profit-name.ts` › `profitLabel`; `ReportProfitRate.cs` › `ReportProfitCost`; `ReportProfitRate.cs` › `ReportProfitRate.Of` |
 | **Net Kâr / Satış Fiyatı Oranı** = Genel Bakış'taki **Kâr Marjı** | Net Kâr ÷ Net Ciro | — | `report-parts.tsx` › `moneyBreakdown` |
 | **Net Kâr / Ürün Maliyeti Oranı** = **Maliyete Göre Kâr** | Net Kâr ÷ Ürün Maliyeti | — | `OverviewTab.tsx` › `onCost` |
 
@@ -163,6 +165,11 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
   stopaj, reklam, ceza düşülmez ve açıklamada yazılır.
 - Masraf Kalemleri (halka) ile Kâr Köprüsü aynı rakamları kullanır; her kategori bir kez sayılır.
 - İki dönemden biri Trendyol cari hesabını okumuş, diğeri okumamışsa kârlar karşılaştırılmaz ("—").
+- Bu dönemin ya da önceki dönemin bir rakamı bilinmiyorsa (ör. önceki dönemde maliyet eksik) değişim rozeti "—" yazar; "%0" yalnız gerçekten
+  değişmeyen rakamdadır (`report-format.ts` › `change`). Bilinmeyen önceki kâr "Önceki dönem: —" yazılır, ₺0 değil (`report-parts.tsx` › `previousProfit`).
+- Önceki dönem seçili mağazaların ilk siparişinden önce başlıyorsa hiçbir kart karşılaştırma yapmaz, "—" yazar; Satış Haritası'nın dört
+  rakamı, il listesi ve il ayrıntısı da aynı kurala uyar (`SalesMap.tsx` › `useChange`). Harita çizimi inmezse "Harita Yüklenemedi", Sipariş
+  Kârlılığı'nda aranan bulunamazsa "Sonuç Yok" yazar; ikisi "Sipariş Yok" ile karışmaz.
 - **Net Kâr maliyet kapsamına bağlıdır** (sahip kararı, 13 Kas 2026):
   kesintiler tüm satışlardan düşüldüğü için maliyetin küçük bir kısmıyla hesaplanan kâr olduğundan yüksek çıkardı. Müşteride kalan
   adetlerin **en az %95'inin maliyeti girili** ise kâr hesaplanır; **eksik adetlerin maliyeti satış payına göre tahmin edilir**
@@ -173,9 +180,16 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 - **Maliyet KDV dahil kabul edilir**: Net KDV maliyetin içindeki KDV'yi düşer. Maliyet KDV hariç girilirse Net Kâr
   olduğundan yüksek çıkar; Ürün Maliyeti, Net KDV ve Promosyon ipuçları bu varsayımı yazar (`ReportCosts.cs` › `Vat`;
   `report-parts.tsx` › `costMeaning`; `PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
+- **Sipariş Başına Kargo** (Genel Bakış) ortalamadır: toplam kargo ÷ sipariş. Kârlılık'taki **En Sık Kargo Tutarı** ise faturalarda en çok görülen
+  tutardır; tahminler onu kullanır (`SalesTables.tsx` › `averagePerOrder`). Kâr Köprüsü'nde Ürün Maliyeti penceresi maliyeti girilmeyen adetlerin
+  tahminle düşüldüğünü, tutarıyla yazar. **En Sık Neden** oranı bütün kayıtlara göredir, nedeni bilinmeyenler de sayılır.
+- **Masrafların KDV'si** komisyon, kargo ve hizmet bedelinindir; bir siparişe bağlı olmayan reklamın KDV'si Net KDV'den düşülmez.
+- **Stok** sekmesinin Kategori ve Fiyat Bandı tablolarında Marj, yalnız satırdaki bütün adetlerin hem fiyatı hem maliyeti girili ise
+  yazılır, yoksa "—"; hiçbir adedinin maliyeti girili değilse Sermaye de "—" olur (`StockReport.tsx` › `stockMargin`; `ReportStock.cs` › `Group`).
+  Geçmiş ayların kâr oranı okunamazsa Tahmini Kâr kartı "Okunamadı" yazar; "Hesaplanamadı" yalnız maliyet eksikliğindedir.
 - İade edilen ürünün maliyeti düşülmez (stoğa döndüğü varsayılır); hasarlı iade için ayrı kalem yok.
 - **Sipariş Kârlılığı** sekmesindeki kart **Sipariş Kâr Marjı** adını taşır: yalnız kârı bilinen siparişlerin kârı ÷ onların
-  tutarı, reklam ve cezalar hariç; ipucu Genel Bakış'taki Kâr Marjı'ndan farkını yazar (`OrderProfitability.tsx` › `summaryKpis`).
+  tutarı, reklam ve cezalar hariç; ipucu Genel Bakış'taki Kâr Marjı'ndan farkını yazar: o, Net Kâr'ı Net Ciro'ya böler (`OrderProfitability.tsx` › `summaryKpis`).
 
 **5.3.3 Maliyetin kaynağı**
 
@@ -274,7 +288,7 @@ içeriyor olabilir; içeriyorsa panel o ödemeyi olduğundan düşük gösterir.
 (kampanya)" satırı **Trendyol Reklam Raporu** penceresini açar. Satıcı Trendyol Reklam Yönetimi'nden indirdiği "Ürün
 Reklamları Raporum" .xlsx dosyasını yükler; **her yükleme ayrı saklanır, mağaza başına en yenisi gösterilir**. Rakamlar
 kampanyaların **başından rapor anına kadarki** toplamlardır; seçili dönemin rakamı değildir ve Net Kâr'dan düşülen
-"Trendyol Reklamı" ile **toplanmaz**. 7 günden eski rapor "eski" işaretlenir (`AdReport.tsx` › `staleDays`; `AdReportService.cs` › `LatestAsync`).
+"Trendyol Reklamı" ile **toplanmaz**. Rapor okunamazsa pencere bunu söyler ve kendiliğinden yeniden dener. 7 günden eski rapor "eski" işaretlenir (`AdReport.tsx` › `staleDays`; `AdReportService.cs` › `LatestAsync`).
 Kârlılıktaki **Trendyol Reklamı** cari hesaptaki reklam bedelidir; Reklam Payı = bu tutar ÷ ciro.
 
 ## 5.4 Promosyon

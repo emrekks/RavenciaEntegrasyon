@@ -8,6 +8,8 @@ type Props = {
   /** A new value (the page address) clears the error, so leaving a broken screen works without a reload. */
   resetKey?: unknown
   title?: string
+  /** Shown instead of the box: a part the panel can do without. */
+  fallback?: ReactNode
 }
 type State = { failed: boolean; error: unknown }
 
@@ -28,13 +30,15 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   // A screen whose code failed to download is downloaded again (lazy-page.ts), not served the stored failure.
+  // Code that React.lazy itself keeps as failed can only come with a new page.
   private retry() {
-    retryFailedLazyPages()
+    if (!retryFailedLazyPages() && isChunkLoadError(this.state.error)) { window.location.reload(); return }
     this.setState({ failed: false, error: null })
   }
 
   render() {
     if (!this.state.failed) return this.props.children
+    if (this.props.fallback !== undefined) return this.props.fallback
     return <div className="rv-state is-error" role="alert">
       <span className="rv-state-mark" aria-hidden="true"><UiIcon name="alert" size={22} /></span>
       <strong>{this.props.title ?? 'Bu ekran açılamadı'}</strong>

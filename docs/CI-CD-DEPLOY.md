@@ -1568,7 +1568,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
-  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes.json` ("Yeni Sürüm Hazır" kartı, en yeni 100 notun kısa satırları) ve `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy ikisini de `no-store` ile sunar.
+  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy onu `no-store` ile sunar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.

@@ -76,3 +76,15 @@ describe('notice toast', () => {
     expect(view.querySelector('p')?.textContent).toBe(stillRunningMessage)
   })
 })
+
+it('shows the same failure again when it happens a second time (L37-06)', () => {
+  vi.useFakeTimers()
+  const toast = (error: unknown) => <ErrorToast title="Görsel Yüklenemedi" error={error} />
+  const view = render(toast(new Error('Dosya okunamadı.')))
+  act(() => { vi.advanceTimersByTime(9000) })
+  expect(view.textContent).not.toContain('Dosya okunamadı.')
+  act(() => root!.render(toast(undefined)))
+  act(() => root!.render(toast(new Error('Dosya okunamadı.'))))
+  expect(view.textContent).toContain('Dosya okunamadı.')
+  vi.useRealTimers()
+})

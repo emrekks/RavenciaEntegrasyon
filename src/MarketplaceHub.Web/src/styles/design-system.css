@@ -273,7 +273,7 @@
   .panel-title { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rv-space-4); margin-bottom: var(--rv-space-5); }
   .panel-title > div { min-width: 0; }
   .panel-title p { margin-bottom: 0; }
-  .grid, .cards, .detail-grid, .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rv-space-4); align-items: start; }
+  .grid, .cards, .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rv-space-4); align-items: start; }
   .grid article, .cards article { min-width: 0; }
   .cards article { display: grid; gap: var(--rv-space-2); }
   .cards article > div { display: grid; min-width: 0; gap: 2px; }
@@ -285,10 +285,6 @@
   .spaced { margin-block: var(--rv-space-5); }
   .back { display: inline-flex; align-items: center; gap: var(--rv-space-2); margin-bottom: var(--rv-space-4); color: var(--rv-color-muted); text-decoration: none; font-weight: 700; }
   .back:hover { color: var(--rv-color-primary); }
-  .tree-list { display: grid; gap: var(--rv-space-2); margin-top: var(--rv-space-4); }
-  .tree-list > article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--rv-space-3); min-width: 0; padding: var(--rv-space-3) var(--rv-space-4); color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-md); }
-  .tree-list > article > div { display: grid; min-width: 0; gap: 2px; }
-  .tree-list > article :where(strong, small) { min-width: 0; overflow-wrap: anywhere; }
 }
 
 @layer components {
@@ -412,11 +408,6 @@
   /* Round like the order, return and invoice selections: 17px, filled violet with a white tick when chosen. */
   .invoice-reference-platform-heading { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 4px; }
   .invoice-reference-platform-heading > strong { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
-  .product-variant-value { display: inline-flex; flex: 0 0 auto; min-height: 22px; align-items: center; gap: 5px; padding: 2px 6px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-sm); font-size: var(--rv-font-size-xs); line-height: 1.2; white-space: nowrap; }
-  .product-variant-value b { color: var(--rv-color-primary); font-family: var(--rv-font-mono); font-size: 13px; font-weight: 800; }
-  .product-variant-value.is-low b { color: var(--rv-color-warning); }
-  .product-variant-value.is-healthy b { color: var(--rv-color-accent); }
-  .product-variant-value.is-empty b { color: var(--rv-color-danger); }
   .product-status-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Mapping keeps its catalog scope fixed, but still exposes the optional
      Trendyol approval-pending scan. */
@@ -431,7 +422,6 @@
   .order-platform-logo { display: block; width: 96px; height: 32px; max-width: 100%; box-sizing: border-box; padding: 0; object-fit: contain; object-position: center; background: transparent; border-radius: 0; }
   .order-platform-logo.platform-logo-trendyol-efaturam { padding: 2px 5px; }
   .order-platform-fallback { min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: var(--rv-font-size-xs); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-  :is(.product-image-button, .clickable-thumb):hover { border-color: color-mix(in srgb, var(--rv-color-primary) 70%, #0000); box-shadow: 0 0 0 2px color-mix(in srgb, var(--rv-color-primary) 10%, #0000); }
   .order-reference-delivery-label { color: var(--rv-color-muted); font-size: var(--rv-font-size-xs); }
   .order-reference-delivery-value { overflow-wrap: anywhere; }
   .order-reference-delivery-value { font-size: var(--rv-font-size-xs); line-height: 1.25; }
@@ -1115,13 +1105,13 @@
   /* Shared interaction language for the revised workspace surfaces. */
 
   /* Canonical workspace navigation. */
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) { display: flex; width: fit-content; max-width: 100%; min-width: 0; align-items: center; gap: 4px; overflow-x: auto; margin: 0 0 20px; padding: 4px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-md); }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a) { display: inline-flex; flex: 0 0 auto; width: auto; min-width: 0; min-height: 34px; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; color: var(--rv-color-muted); background: transparent; border: 0; border-radius: var(--rv-radius-sm); box-shadow: none; font-size: var(--rv-font-size-sm); font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); border-color: transparent; box-shadow: none; }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) { color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-bottom-color: transparent; box-shadow: 0 1px 4px rgb(0 0 0 / 12%); }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) :is(.status-tab-label, .rv-tab-label) { color: inherit; font-size: inherit; font-weight: inherit; white-space: nowrap; }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) :is(.status-tab-count, .rv-tab-count, .jobs-reference-tab-count) { display: inline-flex; min-width: 24px; min-height: 22px; align-items: center; justify-content: center; padding: 2px 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) .status-tab-unit { font-size: 11px; color: var(--rv-color-muted); }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) { display: flex; width: fit-content; max-width: 100%; min-width: 0; align-items: center; gap: 4px; overflow-x: auto; margin: 0 0 20px; padding: 4px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-md); }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a) { display: inline-flex; flex: 0 0 auto; width: auto; min-width: 0; min-height: 34px; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; color: var(--rv-color-muted); background: transparent; border: 0; border-radius: var(--rv-radius-sm); box-shadow: none; font-size: var(--rv-font-size-sm); font-weight: 600; line-height: 1.4; white-space: nowrap; text-decoration: none; }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):hover { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-raised)); border-color: transparent; box-shadow: none; }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) { color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-bottom-color: transparent; box-shadow: 0 1px 4px rgb(0 0 0 / 12%); }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) :is(.status-tab-label, .rv-tab-label) { color: inherit; font-size: inherit; font-weight: inherit; white-space: nowrap; }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) :is(.status-tab-count, .rv-tab-count) { display: inline-flex; min-width: 24px; min-height: 22px; align-items: center; justify-content: center; padding: 2px 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-soft); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) .status-tab-unit { font-size: 11px; color: var(--rv-color-muted); }
   .rv-mobile-menu-toggle { display: none; }
   .rv-mobile-navigation { display: grid; gap: 6px; }
   .rv-mobile-navigation a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; color: var(--rv-color-muted); text-decoration: none; border-radius: var(--rv-radius-md); }
@@ -1319,7 +1309,7 @@
   .jobs-reference-section-heading > span { text-align: left; }
   .jobs-reference-batch-list article { grid-template-columns: minmax(0, 1fr) auto; }
   .jobs-reference-batch-list article > b { grid-column: 2; }
-  .form-grid, .detail-grid, .split, .grid, .cards { grid-template-columns: 1fr; }
+  .form-grid, .split, .grid, .cards { grid-template-columns: 1fr; }
   .brand-mapping-pair-grid { grid-template-columns: 1fr; }
   .brand-mapping-pair-grid > .mapping-side.local, .brand-mapping-pair-grid > .mapping-link-rail, .brand-mapping-pair-grid > .mapping-side.remote { grid-column: 1; }
   .mapping-link-rail { display: flex; align-items: center; justify-content: center; gap: var(--rv-space-2); padding-block: var(--rv-space-1); }
@@ -1448,7 +1438,7 @@
 .content > .integration-reference-heading,
 .content > .jobs-reference-heading,
 .content > .mapping-reference-heading { margin-bottom: 0; }
-.content > :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) { margin-bottom: 0; }
+.content > :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) { margin-bottom: 0; }
 .sidebar-profile-copy { justify-items: center; text-align: center; }
 .sidebar-profile-copy strong { font-size: var(--rv-font-size-md); }
 
@@ -1494,12 +1484,12 @@
 .mapping-section-heading h2 .ui-icon, .mapping-saved-card > header h2 .ui-icon { flex: 0 0 18px; }
 .mapping-saved-card > header { margin-bottom: 0; }
 
-:is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) {
+:is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) {
   color: var(--rv-color-ink);
   background: color-mix(in srgb, var(--rv-color-primary) 18%, var(--rv-color-surface-raised));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--rv-color-primary) 35%, transparent), 0 2px 8px rgb(0 0 0 / 16%);
 }
-:is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) :is(.status-tab-count, .rv-tab-count, .jobs-reference-tab-count) {
+:is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):is(.active, .is-active, [aria-selected="true"]) :is(.status-tab-count, .rv-tab-count) {
   color: var(--rv-color-ink);
   background: var(--rv-color-surface);
   border-color: color-mix(in srgb, var(--rv-color-primary) 42%, var(--rv-color-border));
@@ -1715,8 +1705,6 @@ button,
 .mapping-reference-connection-select select { width: min(100%, 23rem); min-width: 12rem; flex: 1 1 auto; }
 .mapping-connection-empty > p { max-width: 42rem; }
 .brand-library-list .category-chip-remove { width: 24px; min-width: 24px; height: 24px; min-height: 24px; color: var(--rv-color-muted); background: transparent; border-left-color: var(--rv-color-border); border-radius: 0 var(--rv-radius-sm) var(--rv-radius-sm) 0; }
-.brand-mapping-pair-grid > .mapping-side.local .mapping-side-head small { max-width: 34rem; font-size: 0; line-height: 1.45; }
-.brand-mapping-pair-grid > .mapping-side.local .mapping-side-head small::after { content: 'İlk adımda ürün kataloğunuzdaki yerel markayı seçin. Ardından sağdaki güncel pazar yeri referansından karşılığını belirleyerek eşleştirmeyi kaydedin.'; font-size: var(--rv-font-size-xs); }
 .mapping-local-category-builder { display: grid; gap: var(--rv-space-4); }
 .mapping-local-category-builder .category-library-list { display: flex; max-height: 220px; flex-wrap: wrap; gap: var(--rv-space-2); overflow: auto; }
 .mapping-local-category-builder .category-library-list > span { display: flex; width: fit-content; max-width: 100%; min-width: 0; align-items: center; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-sm); }
@@ -2163,7 +2151,7 @@ button,
 /* Button labels use one consistent medium weight throughout the workspace. */
 
 /* Every tablist uses the same 36px control height as a standard button. */
-:is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs, .shipping-designer-format-tabs, .shipping-designer-inspector-tabs) {
+:is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) {
   height: var(--rv-control-height-md);
   min-height: var(--rv-control-height-md);
   box-sizing: border-box;
@@ -2227,19 +2215,6 @@ button,
 .rv-auth-login-top i,
 .rv-auth-footer i {
   animation: rv-auth-status-pulse 2.4s ease-in-out infinite;
-}
-
-.rv-auth-network-label {
-  position: absolute;
-  top: 3%;
-  left: 50%;
-  color: color-mix(in srgb, var(--rv-color-primary) 62%, var(--rv-color-muted));
-  font-family: var(--rv-font-mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .18em;
-  white-space: nowrap;
-  transform: translateX(-50%);
 }
 
 .rv-auth-system-status i,
@@ -2532,10 +2507,6 @@ button,
   .rv-auth-footer i {
     animation: none;
   }
-}
-
-@media (max-width: 700px) {
-  .rv-auth-network-label { display: none; }
 }
 
 /* Centered authentication composition with an ambient integration signal field. */
@@ -2995,7 +2966,7 @@ small,
 
 /* Design step 1: above the phone layout every plain button is a 36px control (13px, primary 600 / secondary 500) like
    the rr-btn; phones keep the 44px touch targets. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .app-shell.stitch-shell main :where(button:not(.modal-close):not(.row-menu-trigger):not(.order-column-filter-trigger):not(.platform-multi-select-trigger.is-compact):not(.product-delete-button):not(.logout-link):not(.sidebar-pin-toggle):not(.rv-icon-button):not([class*="rv-topbar"]):not(.variant-media-option)) {
     min-height: 36px;
     padding-block: 0;
@@ -3034,7 +3005,7 @@ small,
 
 /* Above the phone layout a button, an icon button and the top bar's controls are standard 36px controls (CLAUDE.md UI);
    phones keep the 44px touch targets above. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .rv-button:not(.rv-icon-button),
   .app-shell.stitch-shell main .rv-button:not(.rv-icon-button),
   .app-shell.stitch-shell .rv-topbar :is(.rv-topbar-theme, .rv-topbar-search) {
@@ -3053,7 +3024,7 @@ small,
   .app-shell.stitch-shell .rv-topbar .rv-topbar-theme { height: var(--rv-control-height-md); }
 }
 
-.app-shell.stitch-shell main :is(.searchable-select-trigger, .category-attribute-select-trigger, .variant-filter-select-trigger, .appearance-theme-trigger) {
+.app-shell.stitch-shell main :is(.searchable-select-trigger, .category-attribute-select-trigger, .variant-filter-select-trigger) {
   min-height: 46px;
   padding: 11px 12px;
   border-radius: var(--rv-radius-md);
@@ -3061,7 +3032,7 @@ small,
   line-height: 1.5;
 }
 
-.app-shell.stitch-shell main :is(.searchable-select-options > button, .appearance-theme-menu > button, .integration-filter-menu button, .reference-menu-popover a, .reference-menu-popover button) {
+.app-shell.stitch-shell main :is(.searchable-select-options > button, .integration-filter-menu button, .reference-menu-popover a, .reference-menu-popover button) {
   min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--rv-radius-md);
@@ -3069,7 +3040,7 @@ small,
   line-height: 1.3;
 }
 
-.app-shell.stitch-shell main :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs, .shipping-designer-format-tabs, .shipping-designer-inspector-tabs) {
+.app-shell.stitch-shell main :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) {
   height: auto;
   min-height: 0;
   gap: 4px;
@@ -3077,7 +3048,7 @@ small,
   border-radius: var(--rv-radius-md);
 }
 
-.app-shell.stitch-shell main :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs, .shipping-designer-format-tabs, .shipping-designer-inspector-tabs) > :is(button, a) {
+.app-shell.stitch-shell main :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a) {
   min-height: 36px;
   padding: 6px 12px;
   border-radius: 7px;
@@ -3085,7 +3056,7 @@ small,
   line-height: 1.5;
 }
 
-.app-shell.stitch-shell main :is(.sync-mode-switch, .rich-text-mode-switch) > button {
+.app-shell.stitch-shell main :is(.rich-text-mode-switch) > button {
   min-height: 36px;
   padding: 6px 12px;
   border-radius: 7px;
@@ -3354,7 +3325,7 @@ small,
   padding: var(--rv-page-padding-inline);
 }
 
-.app-shell.stitch-shell > main > :is(.content.f3, .rv-page-wide) {
+.app-shell.stitch-shell > main > :is(.content.f3) {
   max-width: var(--rv-content-wide-max-width);
 }
 
@@ -3632,7 +3603,7 @@ small,
 }
 
 /* Design step 1: the card menu rows are 36px controls above the phone layout; Bağlantıyı Sil and Verileri Sıfırla read as danger. */
-@media (min-width: 769px) {
+@media (min-width: 761px) {
   .app-shell.stitch-shell main .reference-menu-popover :is(a, button) { min-height: 36px; padding-block: 0; font-size: 13px; }
 }
 .app-shell.stitch-shell main .reference-menu-popover button.is-danger { color: var(--rv-color-danger); }
@@ -3734,7 +3705,7 @@ small,
 }
 
 @media (min-width: 1600px) {
-  .app-shell.stitch-shell > main > :is(.content.f3, .rv-page-wide) {
+  .app-shell.stitch-shell > main > :is(.content.f3) {
     width: min(100%, var(--rv-content-wide-max-width));
   }
 }
@@ -3868,7 +3839,7 @@ small,
   min-height: 96px;
 }
 
-.app-shell.stitch-shell main :is(.searchable-select-trigger, .category-attribute-select-trigger, .variant-filter-select-trigger, .appearance-theme-trigger) {
+.app-shell.stitch-shell main :is(.searchable-select-trigger, .category-attribute-select-trigger, .variant-filter-select-trigger) {
   min-height: var(--rv-control-height-md);
   padding-block: 10px;
 }
@@ -4318,37 +4289,6 @@ small,
 .app-shell.stitch-shell main .integration-settings-modal > .integration-inline-workspace > .split > form.form-panel > label {
   display: grid;
   gap: var(--rv-space-2);
-}
-
-.app-shell.stitch-shell main .connection-settings-panel {
-  display: grid;
-  gap: var(--rv-space-5);
-}
-
-.app-shell.stitch-shell main .connection-settings-section {
-  display: grid;
-  align-content: start;
-  gap: var(--rv-space-3);
-}
-
-.app-shell.stitch-shell main .connection-settings-section > p {
-  margin: 0;
-  color: var(--rv-color-muted);
-}
-
-.app-shell.stitch-shell main .connection-settings-section > form,
-.app-shell.stitch-shell main .connection-settings-section > label {
-  display: grid;
-  gap: var(--rv-space-3);
-}
-
-.app-shell.stitch-shell main .connection-settings-section > form > label {
-  display: grid;
-  gap: var(--rv-space-2);
-}
-
-.app-shell.stitch-shell main .connection-settings-divider {
-  border-top: 1px solid var(--rv-color-border);
 }
 
 .app-shell.stitch-shell main .integration-write-toggle {
@@ -5204,35 +5144,6 @@ small,
   transition: background var(--rv-duration-fast) var(--rv-ease-standard), border-color var(--rv-duration-fast) var(--rv-ease-standard);
 }
 
-/* Keep connection settings useful without turning each field into a full-width bar. */
-.app-shell.stitch-shell main .connection-settings-panel {
-  gap: var(--rv-space-4);
-  padding: var(--rv-space-4);
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > .connection-settings-section:first-child,
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section {
-  box-sizing: border-box;
-  padding: var(--rv-space-4);
-  background: var(--rv-color-surface-raised);
-  border: 1px solid var(--rv-color-border);
-  border-radius: var(--rv-radius-md);
-}
-
-.app-shell.stitch-shell main .connection-settings-divider {
-  display: none;
-}
-
-.app-shell.stitch-shell main .connection-settings-section > h2 {
-  margin: 0;
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > .connection-settings-section:first-child > form {
-  display: grid;
-  grid-template-columns: 1fr;
-  align-items: start;
-}
-
 .app-shell.stitch-shell main .connection-settings-input-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -5251,63 +5162,15 @@ small,
   font-size: var(--rv-font-size-sm);
 }
 
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: var(--rv-space-3);
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section.is-shopify {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section.is-shopify > label {
-  grid-column: 1 / -1;
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section.is-shopify > button {
-  width: auto;
-  min-width: 190px;
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section > h2,
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section > p {
-  grid-column: 1 / -1;
-}
-
-.app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section > button {
-  width: 100%;
-  min-width: 0;
-}
-
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .connection-settings-input-row,
-  .app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section {
+  .app-shell.stitch-shell main .connection-settings-input-row {
     grid-template-columns: 1fr;
   }
 
   .app-shell.stitch-shell main .connection-settings-input-row > button {
     width: 100%;
   }
-
-  .app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section > h2,
-  .app-shell.stitch-shell main .connection-settings-panel > form.connection-settings-section > p {
-    grid-column: auto;
-  }
 }
-
-.app-shell.stitch-shell main .connection-settings-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--rv-space-3);
-}
-
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main .connection-settings-fields { grid-template-columns: 1fr; }
-}
-
-/* The store and environment a connection was added for cannot change; the field only shows it. */
-.app-shell.stitch-shell main .connection-settings-fields input[readonly] { color: var(--rv-color-muted); background: var(--rv-color-surface-raised); cursor: default; }
 
 /* Keep the fixed topbar stacking context above catalog cards. The notification
    history can grow over the metric row, so its child z-index is not enough if
@@ -5342,7 +5205,7 @@ small,
 .app-shell.stitch-shell main .invoice-status-label.rv-badge-success > i { background: var(--rv-color-accent); }
 .app-shell.stitch-shell main .invoice-status-label.rv-badge-danger > i { background: var(--rv-color-danger); }
 
-.app-shell.stitch-shell main :is(.invoice-document-link, .invoice-menu-view) {
+.app-shell.stitch-shell main :is(.invoice-document-link) {
   color: var(--rv-color-accent);
 }
 
@@ -5694,7 +5557,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .publish-platform-warning li b { color: var(--rv-color-warning); }
 
 /* A single shared status-label scale keeps badges aligned throughout the app. */
-.app-shell.stitch-shell main :is(.tag, .badge, .rv-badge, .pill, .invoice-status, .invoice-status-label, .product-list-status, .publish-platform-status, .mapping-table-status, .trendyol-badge, .security-state, .jobs-reference-status, .integration-detail-write-status) {
+.app-shell.stitch-shell main :is(.tag, .badge, .rv-badge, .pill, .invoice-status, .invoice-status-label, .publish-platform-status, .mapping-table-status, .jobs-reference-status, .integration-detail-write-status) {
   display: inline-flex;
   min-height: 26px;
   max-width: 100%;
@@ -5866,50 +5729,15 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 .invoice-workspace-preview-card + .invoice-workspace-preview-card { margin-top: 16px; }
 .invoice-workspace-preview-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .invoice-workspace-preview-heading > div { display: grid; gap: 4px; }
-.invoice-workspace-preview-heading > div span, .invoice-workspace-preview-facts dt, .invoice-workspace-preview-line small { color: var(--rv-color-muted); font-size: 12px; }
-/* Facts: four columns on desktop (name, tax number, invoice type, send date; the address over two
-   columns beside the package and carrier), two on tablets, one on phones. Every tile of a row has the
-   same height. */
-.invoice-workspace-preview-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 10px; margin: 0; }
-.invoice-workspace-preview-facts > div { display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 64px; padding: 10px 12px; border: 1px solid var(--rv-color-border); border-radius: 7px; background: var(--rv-color-surface-soft); }
-.invoice-workspace-preview-facts > .is-name { order: 1; }
-.invoice-workspace-preview-facts > .is-tax { order: 2; }
-.invoice-workspace-preview-facts > .is-type { order: 3; }
-.invoice-workspace-preview-facts > .is-taxpayer { order: 4; }
-.invoice-workspace-preview-facts > .is-date { order: 4; }
-.invoice-workspace-preview-alias { display: block; margin-top: 2px; color: var(--rv-color-muted); font-size: 12px; font-weight: 400; }
-.invoice-workspace-preview-facts > .is-address { order: 5; grid-column: span 2; }
-.invoice-workspace-preview-facts > .is-package { order: 6; }
-.invoice-workspace-preview-facts > .is-carrier { order: 7; }
-.invoice-workspace-preview-facts dt { margin: 0; }
-.invoice-workspace-preview-facts dd { margin: 0; color: var(--rv-color-ink); font-size: 14px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
- }@media (max-width: 1024px) {
-  @layer features { .invoice-workspace-preview-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
- }}
-@layer features { .invoice-workspace-preview-lines { overflow-x: auto; border: 1px solid var(--rv-color-border-strong); border-radius: 12px; }
-.invoice-workspace-preview-line { display: grid; grid-template-columns: minmax(260px, 2.4fr) repeat(5, minmax(86px, .8fr)); align-items: stretch; min-width: 760px; border-top: 1px solid var(--rv-color-border); }
- }.invoice-workspace-preview-line > * { display: flex; align-items: center; padding: 12px 14px; min-width: 0; }
+.invoice-workspace-preview-heading > div span { color: var(--rv-color-muted); font-size: 12px; }
+ }
 /* Not "> * + *": a rule ending in a universal sibling made the browser restyle ~3 500 elements of a list page whenever anything
    was added to it (the phone menu, windows). :where keeps the old weight. */
-@layer features { .invoice-workspace-preview-line > :where(:not(:first-child)) { justify-content: flex-end; border-left: 1px solid var(--rv-color-border); text-align: right; }
-.invoice-workspace-preview-line-head { border-top: 0; background: var(--rv-color-surface-raised); color: var(--rv-color-ink); font-size: 13px; }
- }.invoice-workspace-preview-line-head > * { font-weight: 600; padding-block: 10px; }
 @layer features { .invoice-workspace-preview-targets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px; color: var(--rv-color-muted); font-size: 13px; }
 .invoice-workspace-preview-package { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; background: var(--rv-color-surface-raised); color: var(--rv-color-ink); font-weight: 600; }
-.invoice-workspace-preview-carrier { display: flex; align-items: center; gap: 10px; }
-.invoice-workspace-preview-carrier .cargo-provider-icon { height: 26px; width: auto; max-width: 84px; object-fit: contain; }
-.invoice-workspace-preview-product { gap: 12px; }
-.invoice-workspace-preview-product > span:last-child { display: grid; gap: 3px; min-width: 0; }
-.invoice-workspace-preview-thumb { flex: none; display: grid; place-items: center; width: 52px; height: 78px; overflow: hidden; border: 1px solid var(--rv-color-border); border-radius: 6px; background: var(--rv-color-surface-soft); color: var(--rv-color-subtle); }
-.invoice-workspace-preview-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.invoice-workspace-preview-total { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 20px; }
-.invoice-workspace-preview-total span { display: grid; gap: 3px; color: var(--rv-color-muted); font-size: 12px; }
-.invoice-workspace-preview-total strong { color: var(--rv-color-ink); font-size: 14px; font-variant-numeric: tabular-nums; }
-.invoice-workspace-preview-total span:last-child strong { color: var(--rv-color-primary); font-size: 17px; }
 .invoice-workspace-preview-blocked { margin: 0; padding: 12px; border-radius: 7px; color: var(--rv-color-warning); background: var(--rv-color-warning-soft); }
  }@media (max-width: 680px) {
-  @layer features { .invoice-workspace-preview-facts { grid-template-columns: minmax(0, 1fr); }
-  .invoice-workspace-preview-facts > .is-address { grid-column: auto; }
+  @layer features {
   .invoice-workspace-preview-heading { flex-direction: column; }
  }}
 @layer features { .invoice-upload-context > div {
@@ -6221,10 +6049,10 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
  }}
 @layer features { .app-shell.stitch-shell main .mapping-saved-table .mapping-row-actions .mapping-feature-button { height: 36px; min-height: 36px; box-sizing: border-box; }
 .app-shell.stitch-shell main .mapping-saved-table .mapping-row-actions .mapping-delete-button { width: 34px; height: 34px; min-width: 34px; min-height: 34px; box-sizing: border-box; padding: 0; }
- }.app-shell.stitch-shell main .mapping-reference-card :is(.mapping-table-status, .trendyol-badge) { height: 34px; min-height: 34px; box-sizing: border-box; color: var(--rv-color-ink); border: 0; font-weight: 500; }
+ }.app-shell.stitch-shell main .mapping-reference-card :is(.mapping-table-status) { height: 34px; min-height: 34px; box-sizing: border-box; color: var(--rv-color-ink); border: 0; font-weight: 500; }
 
 /* Empty state under a kept table header: even breathing room on every side. */
-@layer features { .app-shell.stitch-shell main :is(.invoice-reference-table > .invoice-reference-state, .return-reference-empty, .order-filter-empty) {
+@layer features { .app-shell.stitch-shell main :is(.invoice-reference-table > .invoice-reference-state) {
   display: grid;
   place-items: center;
   min-height: 260px;
@@ -6232,7 +6060,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 }
 
 /* Table headers: one colour and weight (the labels are written in Title Case in the source). */
-.app-shell.stitch-shell main :is(.invoice-reference-head, .order-reference-head, .return-reference-head) :is(strong, .order-column-filter-label) {
+.app-shell.stitch-shell main :is(.invoice-reference-head) :is(strong, .order-column-filter-label) {
   color: var(--rv-color-ink);
   font-weight: 500;
   letter-spacing: 0;
@@ -6244,7 +6072,7 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
  }
 /* Light theme interaction language. Hovers are quiet tonal changes, colour is kept for the active state and focus:
    list-like items get a faint ink tint, outlined controls darken their border, cards and rows settle on the raised tone. */
-:root[data-theme="light"] .app-shell.stitch-shell > aside :is(nav, .settings-nav) a:hover:not(.active), :root[data-theme="light"] .app-shell.stitch-shell > aside .logout-link:hover:not(.active), :root[data-theme="light"] .row-menu > div button:hover, :root[data-theme="light"] .order-column-filter-popover button:hover, :root[data-theme="light"] .integration-filter-menu button:hover, :root[data-theme="light"] .reference-menu-popover :is(a, button):hover:not(:disabled), :root[data-theme="light"] .panel-category-picker [role="option"]:hover, :root[data-theme="light"] .date-range-picker-grid > button:hover, :root[data-theme="light"] :is(.rv-tabs, .settings-tabs, .invoice-reference-tabs, .mapping-view-tabs, .mapping-section-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):not(.active, .is-active, [aria-selected="true"]):hover {
+:root[data-theme="light"] .app-shell.stitch-shell > aside :is(nav, .settings-nav) a:hover:not(.active), :root[data-theme="light"] .app-shell.stitch-shell > aside .logout-link:hover:not(.active), :root[data-theme="light"] .row-menu > div button:hover, :root[data-theme="light"] .order-column-filter-popover button:hover, :root[data-theme="light"] .integration-filter-menu button:hover, :root[data-theme="light"] .reference-menu-popover :is(a, button):hover:not(:disabled), :root[data-theme="light"] .panel-category-picker [role="option"]:hover, :root[data-theme="light"] .date-range-picker-grid > button:hover, :root[data-theme="light"] :is(.rv-tabs, .invoice-reference-tabs, .mapping-view-tabs, .order-tabs, .return-reference-tabs, .mapping-saved-tabs, .mapping-platform-tabs) > :is(button, a):not(.active, .is-active, [aria-selected="true"]):hover {
   color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-hover-fill)); border-color: transparent; box-shadow: none;
 }
 :root[data-theme="light"] .app-shell.stitch-shell main :where(input, select, textarea):hover:not(:disabled) {
@@ -6256,14 +6084,6 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 }
 :root[data-theme="light"] .app-shell.stitch-shell main :is(.order-reference-table > .order-reference-row, .return-reference-table > .return-reference-row, .order-reference-row, .return-reference-row):hover {
   background: var(--rv-hover, var(--rv-hover-solid)); border-color: var(--rv-color-border); box-shadow: none;
-}
-
-/* Filter bars: a caption is never smaller or lighter than the value under it (13px caption, 13px value). */
-.app-shell.stitch-shell main :is(.orders-control-bar, .invoice-reference-filters, .return-reference-filters, .rv-questions-filters) :is(label, .orders-control-label, .platform-multi-select-label, .date-range-picker-label, .invoice-sort-caption) {
-  color: var(--rv-color-muted); font-size: 13px; font-weight: 600;
-}
-.app-shell.stitch-shell main :is(.orders-control-bar, .invoice-reference-filters, .return-reference-filters, .rv-questions-filters) :is(input, select, .platform-multi-select-trigger, .date-range-picker-trigger, .invoice-sort-trigger) {
-  font-size: 13px; font-weight: 500;
 }
 
 /* Passive / hidden integration cards: quiet, single-surface layout; the status pill and one muted line carry the state. */
@@ -6377,10 +6197,10 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 
 /* Connection settings drawer: calm hierarchy — muted kickers, one surface per section, key facts as a hairline-divided row. */
 .integration-settings-modal .eyebrow { color: var(--rv-color-muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; }
-.integration-settings-modal :is(.integration-detail-section, .integration-detail-write-panel) { display: grid; gap: var(--rv-space-4); padding: var(--rv-space-5); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg); box-shadow: none; }
-.integration-settings-modal :is(.integration-detail-section-heading, .integration-detail-write-heading) { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rv-space-3); }
-.integration-settings-modal :is(.integration-detail-section-heading, .integration-detail-write-heading) h2 { margin: 2px 0 4px; font-size: 16px; font-weight: 600; }
-.integration-settings-modal :is(.integration-detail-section-heading, .integration-detail-write-heading) p:not(.eyebrow) { margin: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; }
+.integration-settings-modal :is(.integration-detail-write-panel) { display: grid; gap: var(--rv-space-4); padding: var(--rv-space-5); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: var(--rv-radius-lg); box-shadow: none; }
+.integration-settings-modal :is(.integration-detail-write-heading) { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rv-space-3); }
+.integration-settings-modal :is(.integration-detail-write-heading) h2 { margin: 2px 0 4px; font-size: 16px; font-weight: 600; }
+.integration-settings-modal :is(.integration-detail-write-heading) p:not(.eyebrow) { margin: 0; color: var(--rv-color-muted); font-size: 13px; line-height: 1.45; }
 
 
 /* Passive / hidden integration cards: a solid rule closes the status block above the footer. */
@@ -6409,7 +6229,7 @@ html { scrollbar-gutter: stable; }
 @supports (-moz-appearance: none) { * { scrollbar-width: thin; scrollbar-color: transparent transparent; } .is-scrolling, .is-scrollbar-hover { scrollbar-color: var(--rv-color-border-strong) transparent; } }
 
 /* One page gutter for every screen, as on the new-design pages: 28px top and bottom, 24px sides. */
-.app-shell.stitch-shell > main > .content { padding: 28px 24px !important; }
+.app-shell.stitch-shell > main > .content { padding: 28px 24px calc(28px + var(--rv-page-end-room, 0px)) !important; }
 @media (max-width: 760px) { .app-shell.stitch-shell > main > .content { padding: 16px !important; } }
 
 /* Phones: the top bar stays at the top of the screen; scrolling down slides it away and scrolling up brings it back
@@ -6425,14 +6245,15 @@ html { scrollbar-gutter: stable; }
 
 /* One count box everywhere, the side menu's (filter option counts too): 22px high, soft fill, strong border, 6px corners, 11.5px medium figures.
    Warning counts keep their own colours and only take the shape. */
-html body :is(.nav-count, .rv-tab-count, .ss-count, .cs-count, .cm-count, .qi-count, .rr-count, .mc-count, .jobs-reference-tab-count, .category-attribute-count, .low-stock-family-count, .rr-opt-count:not(.is-loading)) { box-sizing: border-box !important; min-width: 22px !important; height: 22px !important; align-items: center; justify-content: center; place-items: center; padding: 1.5px 6px 0 !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 7px !important; font-size: 11.5px !important; font-weight: 500 !important; line-height: 1 !important; font-variant-numeric: tabular-nums; }
-html body :is(.nav-count, .rv-tab-count, .ss-count, .cs-count, .cm-count, .qi-count, .rr-count, .jobs-reference-tab-count, .category-attribute-count, .low-stock-family-count, .rr-opt-count:not(.is-loading)):not(.is-warn, .rr-warn) { color: var(--rv-color-ink) !important; background: var(--rv-color-surface-soft) !important; }
+html body :is(.nav-count, .rv-tab-count, .ss-count, .cs-count, .cm-count, .qi-count, .rr-count, .mc-count, .rr-opt-count:not(.is-loading)) { box-sizing: border-box !important; min-width: 22px !important; height: 22px !important; align-items: center; justify-content: center; place-items: center; padding: 1.5px 6px 0 !important; border: 1px solid var(--rv-color-border-strong) !important; border-radius: 7px !important; font-size: 11.5px !important; font-weight: 500 !important; line-height: 1 !important; font-variant-numeric: tabular-nums; }
+html body :is(.nav-count, .rv-tab-count, .ss-count, .cs-count, .cm-count, .qi-count, .rr-count, .rr-opt-count:not(.is-loading)):not(.is-warn, .rr-warn) { color: var(--rv-color-ink) !important; background: var(--rv-color-surface-soft) !important; }
 /* The column-filter counts ended up as plain blocks, which left their digits at the top of the box. */
 html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 
 /* Page headings, one look on every page: the line under the title is left out, the small label and the title are
-   larger, and the heading buttons sit on the title's line. */
-.app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(h1 + p) { display: none !important; }
+   larger, and the heading buttons sit on the title's line. A detail page's own line (.lede: the invoice's number and type, the
+   package's number) stays. */
+.app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(h1 + p:not(.lede)) { display: none !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) :is(.rr-crumb, .eyebrow, .qi-crumb, .ss-crumb) { font-size: 13px !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head, .ss-page-head, .mapping-reference-heading) h1 { margin: 2px 0 0 !important; font-size: 24px !important; line-height: 1.25 !important; }
 .app-shell.stitch-shell main :is(section.content > .rr-ph, .page-heading, .rv-page-head, .qi-head) { align-items: flex-end !important; }
@@ -6459,7 +6280,7 @@ html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 @media (max-width: 760px) {
   .app-shell.stitch-shell main section.content { row-gap: 12px; }
   .app-shell.stitch-shell main section.content :is(.panel, .rr-panel, .product-step-card) { padding: 12px; }
-  .app-shell.stitch-shell main :is(.product-publish-step .publish-selection-footer, .settings-sticky-actions, .shipping-settings-actions) { position: static; box-shadow: none; backdrop-filter: none; }
+  .app-shell.stitch-shell main :is(.product-publish-step .publish-selection-footer) { position: static; box-shadow: none; backdrop-filter: none; }
 }
 
 /* Field help texts (the small note after a field) no longer sit under every input: they show as a tip above the field
@@ -6533,7 +6354,7 @@ html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 
 /* Segmented controls (period, filter and step pickers) across the panel: every option keeps its label in its middle,
    whatever width it is given (equal columns, or stretched on a phone). */
-:is(.rr-seg, .ss-seg, .ss-seg2, .ss-seg3, .qi-seg, .reports-segmented) button { justify-content: center; text-align: center; }
+:is(.rr-seg, .ss-seg, .ss-seg2, .ss-seg3, .reports-segmented) button { justify-content: center; text-align: center; }
 
 /* Opening and closing a collapsed menu on hover: the inside keeps its open layout and only the edge moves. Icons stay
    put and labels never squeeze or move (no growing width, no ellipsis, no slide): the edge uncovers them, each fading in
@@ -6623,9 +6444,9 @@ html body .rr-opt-count:not(.is-loading) { display: inline-flex !important; }
 
 /* "Temizle" is the same framed button on every page, like the lists' Temizle (.rr-btn): surface fill, strong
    border, 36px, 7px corners. While there is nothing to clear it stays framed and only fades. */
-html body .app-shell.stitch-shell main :is(.invoice-reference-filter-reset, .commission-filter-clear):is(.invoice-reference-filter-reset, .commission-filter-clear) { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; padding: 0 12px; white-space: nowrap; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500; }
-html body .app-shell.stitch-shell main :is(.invoice-reference-filter-reset, .commission-filter-clear):is(.invoice-reference-filter-reset, .commission-filter-clear):hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-raised)); }
-html body .app-shell.stitch-shell main :is(.invoice-reference-filter-reset, .commission-filter-clear):is(.invoice-reference-filter-reset, .commission-filter-clear):disabled { background: var(--rv-color-surface); opacity: .5; cursor: default; }
+html body .app-shell.stitch-shell main :is(.commission-filter-clear):is(.commission-filter-clear) { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; padding: 0 12px; white-space: nowrap; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; cursor: pointer; font-size: 13px; font-weight: 500; }
+html body .app-shell.stitch-shell main :is(.commission-filter-clear):is(.commission-filter-clear):hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-raised)); }
+html body .app-shell.stitch-shell main :is(.commission-filter-clear):is(.commission-filter-clear):disabled { background: var(--rv-color-surface); opacity: .5; cursor: default; }
 
 /* Temizle in the filter cards looks like Faturalar' while there is nothing to clear: framed and faded. */
 html body main .rr .rr-fbtns .rr-btn.rr-clear:disabled { opacity: .5; cursor: not-allowed; }
@@ -6699,7 +6520,7 @@ html body main .rr .rr-fbtns .rr-btn.rr-clear:disabled { opacity: .5; cursor: no
        right edge lines up with the top bar's last button (24 px from the window), as the left edge does with the menu. */
     padding-inline-end: max(12px, calc((100% - var(--rv-page-max)) / 2 + 12px)) !important;
   }
-  .app-shell.stitch-shell.stitch-shell > main > :is(.content.f3, .rv-page-wide) { --rv-page-max: var(--rv-content-wide-max-width); }
+  .app-shell.stitch-shell.stitch-shell > main > :is(.content.f3) { --rv-page-max: var(--rv-content-wide-max-width); }
   /* A sticky bar keeps to the scroller's padding box, so it is pulled down over the page's bottom padding to sit on the
      window's bottom edge (and to meet the menu's profile line). */
   .app-shell.stitch-shell.stitch-shell > main > :is(.content, .rv-page) .rv-action-bar.rv-action-bar { bottom: calc(-1 * var(--rv-page-pad-b, 28px)); }

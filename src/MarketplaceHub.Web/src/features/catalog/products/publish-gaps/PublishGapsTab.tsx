@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyPage } from '../../../../shared/lazy-page'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiAnswer } from '../../../../shared/api/api-answer'
 import { hubApi } from '../../../../shared/api'
@@ -24,8 +25,8 @@ import type { ConnectionGap, FieldMappingGap, GapSummary, ProductFieldGap, Varia
 import { useGapChoices } from './use-gap-choices'
 import './publish-gaps.css'
 
-const FieldFillWindow = lazy(() => import('./FieldFillWindow'))
-const VariantImageWindow = lazy(() => import('./VariantImageWindow'))
+const FieldFillWindow = lazyPage(() => import('./FieldFillWindow'))
+const VariantImageWindow = lazyPage(() => import('./VariantImageWindow'))
 
 // "Eksikleri Gider" of the bulk publish window, step by step (owner, 18 Dec 2026, design A): the selected stores on the left with a plain
 // status, the chosen store's steps on the right, numbered, each saving its own choices; what the products lack is filled once, under
