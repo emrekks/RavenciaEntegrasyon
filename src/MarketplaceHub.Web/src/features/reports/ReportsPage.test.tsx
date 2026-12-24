@@ -532,6 +532,8 @@ describe('ReportsPage', () => {
     expect(lines('Net KDV')).toEqual(['Satışların KDV\'si ₺60,01', 'Ürün Maliyetinin KDV\'si − ₺7,27', 'Masrafların KDV\'si − ₺42,73', 'Diğer − ₺0,01', 'Toplam ₺10,00'])
     expect(lines('Reklam ve Diğer Kesintiler')).toEqual(['Reklam ₺5.000,00', 'Toplam ₺5.000,00'])
     expect(opened.get('Ürün Maliyeti')!.textContent).toContain('4 / 4 (%100,0)')
+    // VG4-2: the charges' VAT leaves out the advertising tied to no order, and the note says so.
+    expect(opened.get('Net KDV')!.textContent).toContain('Siparişe bağlı olmayan reklamın KDV\'si düşülmez.')
     // The result opens the whole account.
     await act(async () => { page.querySelector<HTMLButtonElement>('.reports-bridge > li.is-end .reports-bridge-open')!.click() })
     expect(document.querySelector('.reports-bridge-modal .reports-ledger')).not.toBeNull()
@@ -730,6 +732,13 @@ describe('ReportsPage', () => {
     // C-11: the entered cost and the estimated cost are two rows of the bridge.
     expect(bridgeRows(page).slice(-3)).toEqual(['− Ürün Maliyeti − ₺80,00', '− Tahmini Ürün Maliyeti − ₺4,00', 'Tahmini Net Kâr ₺123,00'])
     expect(texts(page, '.reports-card-bridge .reports-bridge-gaps > div')).toContain('Maliyeti Girili1 adet eksik, maliyeti tahmini%95,0')
+    // L53-3: the window of the entered cost names what the estimate row takes off; it is not left out of the profit.
+    const cost = [...page.querySelectorAll('.reports-bridge > li.is-minus')].find(row => row.textContent?.includes('− Ürün Maliyeti'))!
+    await act(async () => { cost.querySelector<HTMLButtonElement>('.reports-bridge-open')!.click() })
+    const detail = document.querySelector('.reports-bridge-modal')!.textContent
+    expect(detail).toContain('Maliyeti Girilmeyen')
+    expect(detail).toContain('Tahminle düşülür: ₺4,00')
+    expect(detail).not.toContain('Düşülmeyen')
   })
 
   it('shows the profit without an estimate when every kept unit has a cost (100 %)', async () => {

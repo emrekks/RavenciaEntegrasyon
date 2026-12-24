@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { EmptyState, Modal, UiIcon } from '../../../shared/components'
 import { RrModal } from '../../../shared/ui/rr-components'
-import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, type ReportCosts, type ReportSales } from '../report-format'
+import { formatCount, formatNumber, formatPercent, formatTl, platformColor, platformName, profitCost, type ReportCosts, type ReportSales } from '../report-format'
 import { Progress } from '../report-visuals'
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import {
@@ -229,7 +229,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     return { groups: groups(kinds([
       { key: 'sales', label: 'Satışların KDV\'si', value: vat.salesVat, note: 'Yurt içi satışların, iadeler düşülmüş KDV\'si.' },
       { key: 'cost', label: 'Ürün Maliyetinin KDV\'si', value: -vat.productCostVat, note: 'Maliyeti girili satılan ürünlerin alış KDV\'si, maliyet KDV dahil kabul edilerek; düşülür.' },
-      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo, hizmet bedeli ve reklamın KDV\'si; düşülür.' }
+      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo ve hizmet bedelinin KDV\'si; düşülür. Siparişe bağlı olmayan reklamın KDV\'si düşülmez.' }
     ])), facts: [] }
   }
   if (key === 'cost') {
@@ -238,7 +238,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
       facts: [
         { label: 'Maliyeti Girili Adet', value: `${formatCount(cost.costedQuantity)} / ${formatCount(cost.keptQuantity)} (${formatPercent(cost.coverage)})` },
         { label: 'Maliyeti Girili Satış', value: formatTl(cost.costedRevenue) },
-        ...((cost.coverage ?? 1) < 1 ? [{ label: 'Düşülmeyen', value: 'Maliyeti girilmeyen ürünlerin maliyeti' }] : [])
+        ...((cost.coverage ?? 1) < 1 ? [{ label: 'Maliyeti Girilmeyen', value: `Tahminle düşülür: ${formatTl(profitCost(cost).estimated)}` }] : [])
       ] }
   }
   if (key === 'unlinked') {

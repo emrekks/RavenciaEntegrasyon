@@ -176,9 +176,13 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 - **Maliyet KDV dahil kabul edilir**: Net KDV maliyetin içindeki KDV'yi düşer. Maliyet KDV hariç girilirse Net Kâr
   olduğundan yüksek çıkar; Ürün Maliyeti, Net KDV ve Promosyon ipuçları bu varsayımı yazar (`ReportCosts.cs` › `Vat`;
   `report-parts.tsx` › `costMeaning`; `PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
+- **Sipariş Başına Kargo** (Genel Bakış) ortalamadır: toplam kargo ÷ sipariş. Kârlılık'taki **En Sık Kargo Tutarı** ise faturalarda en çok görülen
+  tutardır; tahminler onu kullanır (`SalesTables.tsx` › `averagePerOrder`). Kâr Köprüsü'nde Ürün Maliyeti penceresi maliyeti girilmeyen adetlerin
+  tahminle düşüldüğünü, tutarıyla yazar. **En Sık Neden** oranı bütün kayıtlara göredir, nedeni bilinmeyenler de sayılır.
+- **Masrafların KDV'si** komisyon, kargo ve hizmet bedelinindir; bir siparişe bağlı olmayan reklamın KDV'si Net KDV'den düşülmez.
 - İade edilen ürünün maliyeti düşülmez (stoğa döndüğü varsayılır); hasarlı iade için ayrı kalem yok.
 - **Sipariş Kârlılığı** sekmesindeki kart **Sipariş Kâr Marjı** adını taşır: yalnız kârı bilinen siparişlerin kârı ÷ onların
-  tutarı, reklam ve cezalar hariç; ipucu Genel Bakış'taki Kâr Marjı'ndan farkını yazar (`OrderProfitability.tsx` › `summaryKpis`).
+  tutarı, reklam ve cezalar hariç; ipucu Genel Bakış'taki Kâr Marjı'ndan farkını yazar: o, Net Kâr'ı Net Ciro'ya böler (`OrderProfitability.tsx` › `summaryKpis`).
 
 **5.3.3 Maliyetin kaynağı**
 

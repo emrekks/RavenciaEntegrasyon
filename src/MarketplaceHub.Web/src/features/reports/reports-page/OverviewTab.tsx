@@ -635,7 +635,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
   // The reason given most as a row: the reason and its share, cut with an ellipsis when long, whole in the explanation.
   const reasonRow = (key: string, reason: ReportReason | undefined, total: number, what: string, detail: DetailKey): HeroRow[] => reason
     ? [{ key, label: 'En Sık Neden', value: `${reason.reason} (${formatPercent(reason.count / total)})`, text: true, detail,
-      note: `${what} en sık verilen neden; nedeni bilinen kayıtların ${formatPercent(reason.count / total)} kadarı.\n${reason.reason}` }]
+      note: `${what} en sık verilen neden; nedeni bilinmeyenler de sayılınca bütün kayıtların ${formatPercent(reason.count / total)} kadarı.\n${reason.reason}` }]
     : []
 
   const all: HeroCardDef[] = [

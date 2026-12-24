@@ -1930,7 +1930,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </button>
 <span role="tooltip" class="reports-hover-tip">
 <b>En Sık Neden</b>
-<span>İade taleplerinde en sık verilen neden; nedeni bilinen kayıtların %70,6 kadarı.</span>
+<span>İade taleplerinde en sık verilen neden; nedeni bilinmeyenler de sayılınca bütün kayıtların %70,6 kadarı.</span>
 <span>Beden uymadı</span>
 </span>
 </li>
@@ -6024,7 +6024,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <span class="reports-kpi-note">
 <span class="reports-kpi-part">₺480.120 tutar üzerinden</span>
 </span>
-<span class="reports-sr">Kârı bilinen siparişlerin kârının, aynı siparişlerin tutarına oranı; reklam ve cezalar düşülmez. Genel Bakış'taki Kâr Marjı ise Net Kâr'ın bütün satışlara oranıdır.</span>
+<span class="reports-sr">Kârı bilinen siparişlerin kârının, aynı siparişlerin tutarına oranı; reklam ve cezalar düşülmez. Genel Bakış'taki Kâr Marjı ise Net Kâr'ın iadeler düşülmüş Net Ciro'ya oranıdır.</span>
 </div>
 <div class="is-warn">
 <i class="rv-card-bg" data-tone="warn" aria-hidden="true">
@@ -10095,7 +10095,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </div>
 <div class="reports-tip-host">
 <dt>
-<span class="reports-tip-label">Sipariş Başına Kargo<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="Sipariş Başına Kargo hakkında">
+<span class="reports-tip-label">En Sık Kargo Tutarı<button type="button" class="reports-tip-mark reports-tip-trigger" aria-label="En Sık Kargo Tutarı hakkında">
 <svg class="ui-icon ui-icon-infoCircle reports-qmark" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="2">
 </circle>
@@ -10109,8 +10109,8 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 </dt>
 <dd>₺72,00</dd>
 <span role="tooltip" class="reports-hover-tip">
-<b>Sipariş Başına Kargo</b>
-<span>Dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün faturalarında en sık kesilen kargo tutarı.</span>
+<b>En Sık Kargo Tutarı</b>
+<span>Dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün faturalarında en sık kesilen kargo tutarı. Genel Bakış'taki Sipariş Başına Kargo ise ortalamadır.</span>
 </span>
 </div>
 </dl>
