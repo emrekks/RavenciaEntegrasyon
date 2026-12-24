@@ -85,6 +85,7 @@ public sealed class ProductTransferImportTests
 
     [Theory]
     [InlineData("1.234")]
+    [InlineData("0.125")]
     [InlineData("12.345.678")]
     [InlineData("-5")]
     [InlineData("-12,5")]
@@ -176,7 +177,7 @@ public sealed class ProductTransferImportTests
         var c = Candidate("DUP 1", null, cost: 5m, desi: null);
         var d = Candidate("dup_1", null, cost: 6m, desi: null);
         var e = Candidate("E-1", "8690005", cost: 7m, desi: 1m);
-        var f = Candidate("F-1", "8690006", cost: 8m, desi: 3m) with { ProductDraft = true }; // only a draft may lose its desi
+        var f = Candidate("F-1", "8690006", cost: 8m, desi: 3m) with { ProductDraft = true };
         var g = Candidate("G-1", null, cost: 9.9999m, desi: 1.5m);
         var h = Candidate("H-1", null, cost: 1m, desi: 1m);
         var rows = new[]
@@ -187,7 +188,7 @@ public sealed class ProductTransferImportTests
             Row(5, "NOPE", "000", Set(1m), Empty),                          // nothing found → unmatched
             Row(6, "E-1", "8690006", Set(1m), Empty),                       // codes name different variants → error
             Row(7, "E-1", null, Set(7m), Set(1m)),                          // same as stored → unchanged
-            Row(8, "F-1", null, ProductTransferValue.Clear, ProductTransferValue.Clear), // clear both
+            Row(8, "F-1", null, ProductTransferValue.Clear, Empty),                      // clear the cost
             Row(9, null, null, Set(3m), Empty),                             // no code → error
             Row(10, "X", null, Empty, Empty),                               // nothing asked → skipped, not listed
             Row(11, "G-1", null, Set(10m), Set(1.5m)),                      // a stored four-decimal cost rounds to the file's → unchanged
@@ -197,14 +198,14 @@ public sealed class ProductTransferImportTests
         var preview = ProductTransferImportPlanner.Plan("urunler.xlsx", rows, [a, b, c, d, e, f, g, h]);
 
         Assert.Equal((11, 3, 2, 1, 1, 1, 3), (preview.TotalRows, preview.Updates, preview.Unchanged, preview.Skipped, preview.Unmatched, preview.Ambiguous, preview.Errors));
-        Assert.Equal((2, 1, 1, 1), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates, preview.DesiClears));
+        Assert.Equal((2, 1, 1), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates));
         Assert.Equal(["ERROR", "ERROR", "ERROR", "AMBIGUOUS", "UNMATCHED", "UPDATE", "UPDATE", "UPDATE", "UNCHANGED", "UNCHANGED"], preview.Rows.Select(row => row.Outcome));
         Assert.Equal(
             new[]
             {
                 new ProductTransferChange(a.VariantId, a.Version, true, 12.5m, true, 2m),
                 new ProductTransferChange(b.VariantId, b.Version, true, 0m, false, null),
-                new ProductTransferChange(f.VariantId, f.Version, true, null, true, null)
+                new ProductTransferChange(f.VariantId, f.Version, true, null, false, null)
             }.OrderBy(change => change.VariantId),
             preview.Changes.OrderBy(change => change.VariantId));
         var update = preview.Rows.Single(row => row.RowNumber == 2);
@@ -500,7 +501,7 @@ public sealed class ProductTransferImportTests
     public void AModelCodeIsSetOrRemoved_AndAPanelPriceKeepsItsListPriceAboveTheSalePrice()
     {
         var a = Candidate("A-1", null, null, null) with { ModelCode = "M-1", PanelSalePrice = 100m, PanelListPrice = 120m };
-        var b = Candidate("B-1", null, null, null) with { ModelCode = "M-1", PanelSalePrice = 100m, PanelListPrice = 120m, ProductDraft = true }; // only a draft may lose its model code
+        var b = Candidate("B-1", null, null, null) with { ModelCode = "M-3", PanelSalePrice = 100m, PanelListPrice = 120m, ProductDraft = true }; // only a draft may lose its model code
         var c = Candidate("C-1", null, null, null);
         var d = Candidate("D-1", null, null, null) with { PanelSalePrice = 100m, PanelListPrice = 120m };
         var e = Candidate("E-1", null, null, null) with { PanelSalePrice = 100m, PanelListPrice = 120m };
@@ -586,6 +587,77 @@ public sealed class ProductTransferImportTests
         Assert.All(names.Rows, row => Assert.Equal("UPDATE", row.Outcome));
     }
 
+    // 21-4: only a model whose colours part is refused. One new code for the model, a model of one card losing its code, and
+    // a card on sale whose code cannot be removed keep taking the other rows' values.
+    [Fact]
+    public void AModelField_IsRefusedOnlyWhenTheFilePartsTheModelsColours()
+    {
+        var siyah = Candidate("MZ700-S", null, null, null) with { ModelCode = "MZ700", VatRate = 10m, ProductDraft = true };
+        var mavi = Candidate("MZ700-M", null, null, null) with { ModelCode = "MZ700", VatRate = 10m, ProductDraft = true };
+        string[] Outcomes(ProductTransferValue siyahCode, ProductTransferValue maviCode, params ProductTransferCandidate[] catalog) =>
+            [.. ProductTransferImportPlanner.Plan("f.xlsx", new[] { new ProductTransferFileRow(2, "MZ700-S", null, Empty, Empty, ModelCode: siyahCode), new ProductTransferFileRow(3, "MZ700-M", null, Empty, Empty, ModelCode: maviCode, Vat: Set(20m)) }
+                .Where(row => catalog.Any(variant => variant.Sku == row.Sku)).ToList(), catalog, [ProductTransferFields.ModelCode, ProductTransferFields.Vat]).Rows.OrderBy(row => row.RowNumber).Select(row => row.Outcome)];
+
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(Text("N1"), Text("N2"), siyah, mavi));
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(ProductTransferValue.Clear, Text("MZ700"), siyah, mavi));
+        Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("n1"), siyah, mavi));
+        Assert.Equal(["UPDATE", "UPDATE"], Outcomes(Text("N1"), Text("MZ700"), siyah, mavi));
+        Assert.Equal(["UPDATE"], Outcomes(Empty, ProductTransferValue.Clear, mavi));
+        Assert.Equal(["ERROR", "ERROR"], Outcomes(ProductTransferValue.Clear, Empty, siyah, mavi)); // Mavi's VAT changes too
+        Assert.Equal(["ERROR", "UPDATE"], Outcomes(ProductTransferValue.Clear, Empty, siyah with { ProductDraft = false }, mavi with { ProductDraft = false }));
+    }
+
+    // 21-4: a file giving two colours two codes where one of the colours' rows is in error, at reading or against the catalogue: the
+    // other colour's code alone would move both. Every code change of the model is refused; the row in error keeps its own message.
+    [Theory]
+    [InlineData("cost unreadable")]
+    [InlineData("code unreadable")]
+    [InlineData("two rows of one size differ")]
+    [InlineData("no stock record")]
+    [InlineData("list price below the sale price")]
+    [InlineData("barcode of another size")]
+    [InlineData("code of a card on sale removed")]
+    public void ModelCodes_AreRefusedTogether_WhenARowOfTheSplitIsInError(string error)
+    {
+        var siyah = Candidate("MZ800-S", "1", null, null) with { ModelCode = "MZ800", PanelSalePrice = 10m, PanelListPrice = 20m, OnHand = 1m };
+        var mavi = Candidate("MZ800-M", "2", null, null) with { ModelCode = "MZ800", PanelSalePrice = 10m, PanelListPrice = 20m };
+        var other = Candidate("MZ801-S", "3", null, null) with { ModelCode = "MZ801" };
+        var blue = new ProductTransferFileRow(3, "MZ800-M", null, Empty, Empty, ModelCode: Text("N2"));
+        ProductTransferFileRow[] wrong = error switch
+        {
+            "cost unreadable" => [blue with { Cost = ProductTransferValue.Invalid("Maliyet okunamadı.") }],
+            "code unreadable" => [blue with { ModelCode = ProductTransferValue.Invalid("Kod okunamadı.") }],
+            "two rows of one size differ" => [blue, blue with { RowNumber = 9, ModelCode = Text("N3") }],
+            "no stock record" => [blue with { Stock = Set(5m) }],
+            "list price below the sale price" => [blue with { PanelList = Set(5m) }],
+            "barcode of another size" => [blue with { NewBarcode = Text("1") }],
+            _ => [blue with { ModelCode = ProductTransferValue.Clear }]
+        };
+        ProductTransferImportPreview Plan(params ProductTransferFileRow[] blueRows) => ProductTransferImportPlanner.Plan("f.xlsx",
+            [new ProductTransferFileRow(2, "MZ800-S", null, Empty, Empty, ModelCode: Text("N1")), .. blueRows, new ProductTransferFileRow(4, "MZ801-S", null, Empty, Empty, ModelCode: Text("N9"))],
+            [siyah, mavi, other], [ProductTransferFields.ModelCode, ProductTransferFields.Cost, ProductTransferFields.Stock, ProductTransferFields.PanelPrices, ProductTransferFields.Barcode]);
+
+        Assert.Equal(3, Plan(blue).Changes.Count);
+        var preview = Plan(wrong);
+        Assert.Equal(other.VariantId, Assert.Single(preview.Changes).VariantId); // another model's code is not held back
+        var failed = string.Join(", ", wrong.Select(row => row.RowNumber));
+        Assert.Equal($"Aynı modelin (MZ800) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş (satır 2, {failed}); ama bu satırlardan hatalı olanlar var (satır {failed}). "
+            + "Hatalı satır kaydedilmez ve rengi yanlış model koduna geçerdi; önce hatalı satırları düzeltip dosyayı yeniden yükleyin.", preview.Rows.Single(row => row.RowNumber == 2).Message);
+        Assert.All(preview.Rows.Where(row => row.RowNumber is 3 or 9), row => Assert.DoesNotContain("Aynı modelin", row.Message));
+        // One code for both colours, whichever row is in error, stays as it was: the model moves together.
+        if (error == "no stock record") Assert.Equal(2, Plan(blue with { ModelCode = Text("N1"), Stock = Set(5m) }).Changes.Count);
+    }
+
+    // 21-4: the model's other three fields have no column a file can write, so no file can carry them to another colour.
+    [Fact]
+    public void CategoryDeliveryDaysAndWarranty_AreNotReadFromAFile()
+    {
+        static MemoryStream Csv(string headers, string cells) => new(Encoding.UTF8.GetBytes($"{headers}\r\n{cells}\r\n"));
+        const string headers = "Stok Kodu;Kategori;Teslimat Süresi;Teslimat Süresi (Gün);Garanti;Garanti Süresi (Ay)";
+        Assert.Throws<InvalidDataException>(() => ProductTransferFileParser.ParseCsv(Csv(headers, "A-1;Etek;3;3;24;24")));
+        Assert.Equal([ProductTransferFields.Vat], ProductTransferFileParser.ParseCsv(Csv(headers + ";KDV Oranı", "A-1;Etek;3;3;24;24;%20")).AvailableFields);
+    }
+
     private static ProductTransferValue Empty => ProductTransferValue.Empty;
     private static ProductTransferValue Set(decimal value) => ProductTransferValue.Set(value);
     private static ProductTransferValue Text(string value) => ProductTransferValue.SetText(value);
@@ -639,7 +711,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
         var applied = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes), "transfer-test", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(2, 1, 1, 1, 0, 0, 0, 2, ModelColours: 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(2, 1, 1, 1, 0, 0, 2, ModelColours: 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var stored = await EffectiveCatalog.Variants(check).Where(x => x.TenantId == tenant.Id).OrderBy(x => x.Sku).ToListAsync();
@@ -652,7 +724,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         // The same changes again: every variant already holds its values, so nothing is written.
         await using var again = fixture.CreateContext();
         var repeat = await new ProductTransferService(again, fixture.TimeProvider).ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes), "transfer-test-2", CancellationToken.None);
-        Assert.Equal(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0, 0), repeat.Value);
+        Assert.Equal(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0), repeat.Value);
 
         // A preview read before another change is refused whole.
         await using var stale = fixture.CreateContext();
@@ -710,7 +782,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var userId = Guid.CreateVersion7();
         var applied = await service.ApplyAsync(tenant.Id, userId, new ApplyProductTransferCommand(preview.Value!.Changes), "transfer-stock", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(1, 0, 0, 0, 0, 1, 1, 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(1, 0, 0, 0, 1, 1, 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var storedItem = await check.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == item.Id);
@@ -859,7 +931,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
         var applied = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes, preview.Value.ProductChanges), "transfer-info", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(2, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, ModelColours: 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(2, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, ModelColours: 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var storedProduct = await EffectiveCatalog.Products(check).SingleAsync(x => x.Id == product.Id);

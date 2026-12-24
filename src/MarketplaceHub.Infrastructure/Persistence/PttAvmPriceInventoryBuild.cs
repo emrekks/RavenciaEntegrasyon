@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer, AppDbContext db, OfferWriteObservations? observations, TimeProvider? timeProvider)
 {
     // PTT AVM has no listing profile in the panel either: an offer is sent when its variant is linked to PTT AVM.
-    // Price (VAT inclusive, with the offer's VAT rate when PTT AVM accepts it) and stock go in one request; PTT AVM
+    // Price (VAT inclusive, with the model's VAT rate when PTT AVM accepts it) and stock go in one request; PTT AVM
     // has no separate list price. A product without variants goes by its own code with its stock. A product with
     // variants goes by its PTT AVM barcode (the model code the mapping keeps on the product link) with the variants
     // that changed, each named by its colour and size: the product price is the lowest variant price and each variant
@@ -88,7 +88,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
 
     // What every product of a PTT AVM build is judged with, and the items, lines and codes it gathers.
     private sealed record PttAvmContext(bool Automatic, List<InvalidPriceInventoryOffer> Invalid, Guid[]? Resend, bool ResendRideAlong,
-        IReadOnlyCollection<string>? PartialOnly, PttAvmPartialSend Partial, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> Cards, HashSet<Guid> ResendDrafts,
+        IReadOnlyCollection<string>? PartialOnly, PttAvmPartialSend Partial, IReadOnlyDictionary<Guid, CardPanelPrice> Cards, HashSet<Guid> ResendDrafts,
         OfferWriteModelDecider Model, List<PttAvmPriceInventoryRules.Item> Items, List<PriceInventoryPushLine> Lines, HashSet<string> SentBarcodes);
 
     // The PTT AVM product code each panel product goes by: its own product link, else its model's link (Model Kaydı Faz 2),
@@ -214,14 +214,17 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         if (pricedProduct.Stops) return BuildStep.Stop(pricedProduct.Answer);
         var (priced, productRefused, refusedSkus) = (pricedProduct.Value.Priced, pricedProduct.Value.ProductRefused, pricedProduct.Value.RefusedSkus);
         // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
+        // The refused variant's own entry holds the issue; the siblings point at it.
         if (productRefused && resend is not null)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
+        {
+            var refusedVariant = group.First(row => row.Variant.Sku == refusedSkus[0]).Variant.Id;
+            foreach (var entry in priced)
+                invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus), refusedVariant));
+        }
         if (productRefused || !priced.Any(x => x.Changed)) return BuildStep.Skip;
         // The retry pass holds no PTT AVM price (owner, 3 Dec 2026): PTT AVM takes no stock without its price and leaving
         // a product out would leave its stock unsent too (oversell risk), so its products go whole with their price.
         var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
-        if (resend is not null && productCode is null && priced.Count > 1)
-            foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
         var only = priced.Count == 1 ? priced[0] : default;
         // A product without variants: PTT AVM keeps it by the variant's own code. An old option-id link
         // ("FK4530/7101") names no product; it waits for the next product mapping.
@@ -233,8 +236,17 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             lines.Add(only.Line with { ExternalVariantId = barcode });
             return BuildStep.Continue;
         }
-        // A product with variants is sent by its PTT AVM barcode only; before the mapping recorded it, it waits.
-        if (productCode is null || !sentBarcodes.Add(productCode)) return BuildStep.Skip;
+        // A product with variants is sent by its PTT AVM barcode only; without one its change waits (nothing is settled) and is
+        // never a silent success: one issue per product, on its first variant, closed by the send that carries it. A resend
+        // answers every variant it selected.
+        if (productCode is null)
+        {
+            var holder = priced[0].Line.VariantId;
+            foreach (var entry in resend is null ? priced.Take(1) : priced)
+                invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, PriceStockOfferIssueCodes.PttAvmProductCodeMissing, StockResendPolicy.PttAvmProductCodeMissingMessage, holder));
+            return BuildStep.Skip;
+        }
+        if (!sentBarcodes.Add(productCode)) return BuildStep.Skip;
         return PttAvmFamilyItem(context, group, priced, productCode);
     }
 
@@ -281,7 +293,10 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             // PTT AVM refuses a price of 1 or less.
             if (PttAvmPriceRefused(row.Offer, salePrice))
             {
-                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
+                if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID",
+                        OfferModelVat.PriceUnknown(row.Offer, cards.GetValueOrDefault(row.Variant.ProductId).VatRate)
+                            ? OfferModelVat.PttAvmHeldMessage(row.Variant.Sku, group.Count() > 1)
+                            : PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return StageOutcome.Stop(refused);
                 productRefused = true;
                 refusedSkus.Add(row.Variant.Sku);
                 continue;

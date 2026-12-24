@@ -14,10 +14,10 @@ public sealed class HepsiburadaPackageStatusReconciliationPolicyTests
     {
         var last = Guid.CreateVersion7();
 
-        Assert.Equal(last, OrderReadService.HepsiburadaPackageReconcileAfter(OrderReadService.HepsiburadaPackageReconcileCursor(last)));
-        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter("50"));
-        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter(null));
-        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter("after-package:not-a-guid"));
+        Assert.Equal(last, OrderReconcileCursors.HepsiburadaPackageReconcileAfter(OrderReconcileCursors.HepsiburadaPackageReconcileCursor(last)));
+        Assert.Null(OrderReconcileCursors.HepsiburadaPackageReconcileAfter("50"));
+        Assert.Null(OrderReconcileCursors.HepsiburadaPackageReconcileAfter(null));
+        Assert.Null(OrderReconcileCursors.HepsiburadaPackageReconcileAfter("after-package:not-a-guid"));
     }
 
     [Fact]

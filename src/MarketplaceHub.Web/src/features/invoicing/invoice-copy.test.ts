@@ -12,8 +12,10 @@ import {
   invoiceTypeLabel,
   manualDeliveryIdempotencyKey,
   providerAnswerAwaitedStatus,
+  uncertainManualDeliveryNote,
   workspaceInvoiceStatusFilterLabel
 } from './invoice-copy'
+import { manualInvoiceDeliveryActionLabel } from './invoice-workspace-model'
 import { invoiceStatusFilterOptionLabel, reviewReasonLabel, reviewReasonLabels, reviewReasonTable } from './invoice-review-copy'
 import { invoiceWorkspaceStatus } from './invoice-workspace-status'
 import { reviewMarkFeedback } from './InvoiceReviewMark'
@@ -47,6 +49,10 @@ describe('invoice copy', () => {
   it('says per marketplace what "Fatura Bekliyor" does to an order whose invoice was cancelled', () => {
     expect(invoiceReopenNote(['TRENDYOL', 'SHOPIFY'])).toBeNull()
     expect(invoiceReopenNote(['N11'])).toContain('eskisinin yerine geçer')
+    expect(uncertainManualDeliveryNote('N11')).toContain('aynı fatura linki yeniden gönderilecek')
+    expect(uncertainManualDeliveryNote('TRENDYOL')).toContain('belge yeniden gönderilmeyecek')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'PTTAVM')).toBe('Kontrol Et ve Tekrar İlet')
+    expect(manualInvoiceDeliveryActionLabel('UNKNOWN', 'TRENDYOL')).toBe('Sonucu Denetle')
     expect(invoiceReopenNote(['PAZARAMA'])).not.toContain('PttAVM')
     expect(invoiceReopenNote(['PTTAVM'])).toContain('PttAVM satıcı panelinde')
     expect(invoiceReopenNote(['PTTAVM'])).not.toContain('N11 ve Pazarama')
@@ -96,7 +102,7 @@ describe('invoice copy', () => {
   // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): a reason never repeats a status label and never shows a raw code.
   it('gives every İncelenecekler reason a line of its own, not a status label and not a code', () => {
     // Owner, 1 Dec 2026: no 'fully-returned' reason any more; such an order is in "İptal ve İade", not in İncelenecekler.
-    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document']
+    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document', 'replaced-invoice-found']
     expect(Object.keys(reviewReasonLabels).toSorted()).toEqual(reasons.toSorted())
     const statuses = [
       'FATURA_PLATFORMA_AKTARILMADI',
@@ -133,7 +139,8 @@ describe('invoice copy', () => {
       'adjustment-required': ['Fatura Düzeltme Gerekli', 'Faturadan Sonra İptal ya da İade'],
       'creation-refused': ['Fatura Oluşturulamadı', 'Hiçbir Fatura Kesilmedi'],
       'shopify-unconfirmed': ['İncelenecek', 'Faturalandığı Bilinmiyor'],
-      'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi']
+      'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi'],
+      'replaced-invoice-found': ['Faturası Mevcut', 'Eski Fatura da Kesilmiş Görünüyor']
     })
     const notCreated = /Oluşturulamadı|Kesilmedi|Kesilmez/
     const created = /^Kesildi|Faturası Mevcut|Faturalı|Faturadan Sonra|İletilemedi/

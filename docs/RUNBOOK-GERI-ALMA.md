@@ -42,13 +42,23 @@ curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/healt
 bash deploy/scripts/rollback.sh <önceki-sürümün-SHA'sı>     # 12+ karakter, ör. releases.tsv'den
 ```
 
-Betik:
+Betik önce yayın kilidini alır (`~/deploy-logs/.lock`): süren bir deploy ya da aylık bakım varsa bunu yazıp bitmesini bekler
+(en çok 1 saat, `RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS`; dolarsa hiçbir şey değiştirmeden çıkış 75), o sırada gelen deploy da onu
+bekler. Deploy gerçekten asılı kaldıysa (en yeni `~/deploy-logs/deploy-*.log` ilerlemiyor) betik kilidi zorla almaz, süre
+dolunca 75 ile çıkar; beklemeden ilerlemek için kilidi tutan süreçleri bulun (`sudo fuser -v ~/deploy-logs/.lock`; `fuser` kurulu değilse
+`sudo find /proc/[0-9]*/fd -lname '*/deploy-logs/.lock' 2>/dev/null`, yoldaki sayı süreç numarasıdır; kilit,
+`fast-deploy.sh` ve başlattığı komutların hepsi bitince bırakılır), log'da migration'ın sürmediğini görün, o süreçleri `kill` ile
+sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket güncellemesi) sonlandırmayın, bekleyin. Sonra:
 
 1. SHA'nın checkout edilmiş `main` geçmişinde olduğunu doğrular.
 2. O sürümden bu yana `src/MarketplaceHub.Infrastructure/Persistence/Migrations` değiştiyse **durur**.
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
+   Var olan bir kolon boş bırakılabilir yapıldıysa da eski kod boş satırı okuyamaz: `inventory.channel_offers."VatRate"` tek bir
+   boş satır tutuyorsa `20261223171433_MakeChannelOfferVatNullable` öncesi koda **dönülmez** (teklif listesi ve fiyat-stok
+   gönderimi düşer), ileri düzeltilir. Önce say, sonuç 0 değilse dönme:
+   `SELECT count(*) FROM inventory.channel_offers WHERE "VatRate" IS NULL`
    Migration'la koşan bir C# veri onarımı değiştiyse durmaz, `::warning::` yazar: onarımın yazdığı veri kod geri alınınca geri dönmez;
    yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
@@ -56,7 +66,9 @@ Betik:
    OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
    ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
-5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`).
+5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`). Aradaki sürümler
+   yalnız web ise (api ve worker zaten o imajı çalıştırıyorsa) yalnız `caddy` değişir, api ve worker durmaz;
+   biri sağlıklı değilse ikisi de yeniden yaratılır.
 6. Readiness, Worker sağlığı ve ön yüzü doğrular; `releases.tsv`'ye `rollback` satırı yazar,
    `.last-success`'i geri alınan SHA'ya çeker ve önceki HEAD'i `~/deploy-logs/.hold`'a yazar.
 
@@ -132,9 +144,9 @@ Geçiş kontrol listesi, salt okunur doğrulama sorguları ve sayıyla yazılmı
 
 Yedekler `marketplacehub_backup_staging` volume'ündedir (`<UTC zaman damgası>/database.dump`,
 `private-volumes.tar.gz`, `SHA256SUMS`). Her deploy ve geri alma öncesinde taze set alınır; saklama:
-son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve 6 ayın
+son 72 saatin en yeni 5 seti + son 7 günün her yarım gününün en yeni seti + daha eski 4 haftanın ve bitmiş son 6 ayın
 her birinin en yeni seti; en yeni set her durumda kalır (`deploy/backup/backup.sh`, `BACKUP_KEEP_*`). Disk
-%85'i geçecekse en eski haftalık setler önce silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
+%85'i geçecekse önce en eski haftalık setler, yetmezse ayların setleri silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değildir.
 Drive kopyasının en son yüklediği set bunların hiçbirinde silinmez: deploy betikleri adını worker'ın yükleme kaydından
 okuyup yedek konteynerine `BACKUP_PROTECT_SETS` olarak verir; aylık Drive kayıt denetimi o seti yerelde arar. Bir gün
 çok deploy olsa da set yerinde kalır; sonraki Drive yüklemesinde koruma yeni sete geçer.
@@ -285,7 +297,9 @@ yedeğindeki age **açık** anahtarına şifreler (sunucu açamaz; düz kopya hi
 `offsite-extra/escrow/ravencia-secrets.tar.age` olarak bırakır. Worker'ın Drive kopyası bunu her sete
 `<set>/extra/escrow/` olarak ekler (yalnız age başlıklı `.age` dosyaları alınır). Emanet, dosyaların ya da age anahtarının
 parmak izini tutar; bir sertifika yenilenir, anahtar değişir ya da emanet yoksa "bayat" sayılır ve günlük zamanlayıcı
-yeniden üretir. Açmak, sunucuda repo kökünde:
+yeniden üretir. `install-apns-key.sh` emaneti kendisi yeniler (`lib.sh` `refresh_secrets_escrow`); dört dosyadan birini elle
+(ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten sonra health watch alarmını beklemeden
+`sudo systemctl start ravencia-secrets-escrow.service` çalıştırın. Açmak, sunucuda repo kökünde:
 ```bash
 sudo touch deploy/secrets/secrets_escrow.enabled && bash deploy/scripts/install-backup-timer.sh
 sudo systemctl start ravencia-secrets-escrow.service && journalctl -u ravencia-secrets-escrow -n 5   # "refreshed"

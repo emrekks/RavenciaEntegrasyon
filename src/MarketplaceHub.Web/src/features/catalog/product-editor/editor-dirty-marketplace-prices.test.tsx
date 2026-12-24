@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { settleUntilQuiet, settleWhileBusy } from '../../../test/render'
+import { settleUntilQuiet, settleWhileBusy, until } from '../../../test/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A store-specific price changed in "Pazaryerlerine Özel Fiyat" is an unsaved change of the editor.
@@ -39,17 +39,19 @@ const fixture = vi.hoisted(() => {
     options: {},
     attributes: []
   }
-  const state = { version: 1, holdWrites: false, description: 'x', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
+  const state = { version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
   const product = () => (
     {
       id: 'p1',
       version: state.version,
       title: 'Yonca Desen Elbise',
       description: state.description,
+      status: state.status,
       brandId: 'b1',
       categoryId: 'c1',
       warrantyMonths: 0,
-      status: 'ACTIVE',
+      vatRate: 20,
+      vatInclusion: 'INCLUDED',
       updatedAt: '2026-11-01T10:00:00Z',
       variants: [variant],
       primaryImageUrl: null,
@@ -102,6 +104,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
+import { ToastStackProvider } from '../../../shared/components/ToastStack'
 import { NewProductPage } from './ProductEditorPages'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -114,6 +117,7 @@ beforeEach(() => {
   fixture.state.version = 1
   fixture.state.holdWrites = false
   fixture.state.description = 'x'
+  fixture.state.status = 'ACTIVE'
   fixture.state.patches = []
   container = document.createElement('div')
   document.body.append(container)
@@ -148,12 +152,17 @@ async function openEditor() {
   await settle()
 }
 
-async function setTrendyolOwnPrice() {
-  const open = container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')
-  expect(open).not.toBeNull()
-  act(() => open!.click())
-  // The Özel Fiyat window is loaded on its first open.
+// The button comes with the store list, and the Özel Fiyat window is a chunk of its own, loaded on its first open.
+async function openPriceWindow() {
+  const button = () => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')
+  await until(button, 'the Pazaryerlerine Özel Fiyat button')
+  act(() => button()!.click())
+  await until(() => container.querySelector('.channel-pricing-modal'), 'the Özel Fiyat window')
   await settle(2)
+}
+
+async function setTrendyolOwnPrice() {
+  await openPriceWindow()
   const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')
   expect(toggle).not.toBeNull()
   act(() => toggle!.click())
@@ -243,6 +252,44 @@ describe('editor dirty state with marketplace prices', () => {
   })
 })
 
+// L40-1: on a one-variant product the row's price is what is sold; section 2's boxes changed only the card's own default.
+it('a one-variant product has one price: section 2 and the variant row change together, and Kaydet sends it', async () => {
+  await openEditor()
+  const card = (field: string) => container.querySelector<HTMLInputElement>(`input[data-gap-field="${field}"]`)!
+  const row = (label: string) => container.querySelector<HTMLInputElement>(`.variant-table-row input[aria-label$="${label}"]`)!
+  expect(unloadBlocked()).toBe(false)
+  setValue(card('listPrice'), '110')
+  setValue(card('salePrice'), '95')
+  await settle(2)
+  expect([row('liste fiyatı').value, row('satış fiyatı').value]).toEqual(['110', '95'])
+  setValue(row('satış fiyatı'), '96,5')
+  await settle(2)
+  expect(card('salePrice').value).toBe('96,5')
+  await act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(container.querySelector<HTMLButtonElement>('button[data-submit-intent="save"]')!) })
+  await settle()
+  const body = fixture.state.patches[0].body as { defaultSalePrice: number; variantUpdates: Array<{ defaultListPrice: number; defaultSalePrice: number }> }
+  expect(body.variantUpdates.map(update => [update.defaultListPrice, update.defaultSalePrice])).toEqual([[110, 96.5]])
+  expect(body.defaultSalePrice).toBe(96.5)
+})
+
+// L41-1: a draft keeps no marketplace price; the save says so, and what was typed stays in the form.
+it('a draft saved with an own price typed says the price is not saved and keeps it in the form', async () => {
+  fixture.state.status = 'DRAFT'
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await act(async () => { root.render(<QueryClientProvider client={client}><ToastStackProvider><MemoryRouter><main><NewProductPage editProductId="p1" /></main></MemoryRouter></ToastStackProvider></QueryClientProvider>) })
+  await settle()
+  await setTrendyolOwnPrice()
+  act(() => [...container.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal footer button')].find(button => button.textContent === 'Uygula')!.click())
+  await settle(2)
+  const draft = container.querySelector<HTMLButtonElement>('button[data-submit-intent="draft"]')!
+  await act(async () => { container.querySelector<HTMLFormElement>('#product-creation-form')!.requestSubmit(draft) })
+  await settle()
+  expect(fixture.state.patches).toHaveLength(1)
+  expect(document.body.textContent).toContain('Pazaryerlerine Özel Fiyat kaydedilmedi: taslak üründe pazaryeri fiyatı tutulmaz.')
+  await openPriceWindow()
+  expect([...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')].map(input => input.value)).toEqual(['150', '120'])
+})
+
 // Owner, 29 Nov 2026: Pazaryerlerine Özel Fiyat opens as a window. It opens on the editor's draft; Uygula keeps what was
 // changed in it (still unsaved until Kaydet); Vazgeç, Esc and the cross put back the draft it opened on, switch included.
 describe('the Pazaryerlerine Özel Fiyat window', () => {
@@ -251,11 +298,7 @@ describe('the Pazaryerlerine Özel Fiyat window', () => {
   const fields = () => [...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
   const footButton = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent === text)!
   const summary = () => container.querySelector('.marketplace-pricing-open small')?.textContent
-  async function open() {
-    act(() => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')!.click())
-    await settle(2)
-    expect(dialog()).not.toBeNull()
-  }
+  const open = openPriceWindow
   async function press(element: HTMLElement) { act(() => element.click()); await settle(2) }
 
   it('opens from the compact row in the price card, not inline, and Vazgeç takes back the switch and the prices', async () => {

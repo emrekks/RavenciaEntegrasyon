@@ -217,13 +217,12 @@ public sealed class TrendyolPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
         await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "Desi" = {1.5m} WHERE "TenantId" = {tenant.Id}""");
 
-        var offer1 = await db.ChannelOffers.SingleAsync(x => x.Id == largeOffer.Id);
-        offer1.VatRate = 18m;
-        await Save();
+        // The model's rate is the one sent; the offer's own never stops or changes a send (ProductSendVatRatePostgreSqlTests).
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "VatRate" = 18 WHERE "TenantId" = {tenant.Id}""");
         await Build("vat rate Trendyol does not take");
         await Build("vat rate Trendyol does not take, sales data optional", salesDataOptional: true);
-        offer1 = await db.ChannelOffers.SingleAsync(x => x.Id == largeOffer.Id);
-        offer1.VatRate = 10m;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "VatRate" = 10 WHERE "TenantId" = {tenant.Id}""");
+        var offer1 = await db.ChannelOffers.SingleAsync(x => x.Id == largeOffer.Id);
         offer1.Status = "INACTIVE";
         await Save();
         await Build("no active price");

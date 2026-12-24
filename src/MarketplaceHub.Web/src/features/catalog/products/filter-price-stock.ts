@@ -149,7 +149,7 @@ export function planFilterStock(items: readonly FilterVariantItem[], action: Sto
     const next = stockTarget(action, amount.value, current)
     if (next < 0) { skipped.add('Stoğu yetmiyor, sıfırın altına inemez', variant.sku); continue }
     if (next === current) { unchanged++; continue }
-    cells.push({ cardId: card.id, update: { variantId: variant.id, sku: variant.sku, onHand: next, expectedOnHand: current } })
+    cells.push({ cardId: card.id, update: { variantId: variant.id, sku: variant.sku, onHand: next, expectedOnHand: current, ...(action === 'SET' ? {} : { relative: true as const }) } })
   }
   return { ok: true, plan: { cells, skipped: skipped.list(), unchanged, amount: amount.value } }
 }

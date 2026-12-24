@@ -2,12 +2,13 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { hubApi } from '../../shared/api'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceDueText } from './invoice-due-text'
+import { isDeliveredInvoiceInReview } from './invoice-workspace-status'
 import { fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, statusLabel } from '../../shared/status-labels'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
 import { type InvoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
-import { invoiceFailureReason } from './invoice-failure-reasons'
+import { adjustmentRequiredCode, invoiceFailureReasonFor } from './invoice-failure-reasons'
 import { formatDate, fromDateTimeLocal } from '../../shared/format-date'
-import { type SaleReturnScope } from './invoice-copy'
+import { adjustmentRequiredStatus, manualDeliveryResendsLink, type SaleReturnScope } from './invoice-copy'
 import { personName } from '../../shared/person-name'
 
 // Platforms whose invoice state is kept by hand (the API server's ManualInvoiceStatusPlatforms): Shopify has no invoice
@@ -54,7 +55,8 @@ export function manualInvoiceDeliveryLabel(status: string | null) {
     default: return 'Henüz iletilmedi'
   }
 }
-export function manualInvoiceDeliveryActionLabel(status: string | null) {
+export function manualInvoiceDeliveryActionLabel(status: string | null, platformCode?: string | null) {
+  if (status && manualDeliveryResendsLink(platformCode)) return 'Kontrol Et ve Tekrar İlet'
   if (status === 'UNKNOWN' || status === 'STARTED') return 'Sonucu Denetle'
   if (status === 'MANUAL_REVIEW') return 'Pazaryeri Durumunu Denetle'
   if (status) return 'Kontrol Et ve Tekrar İlet'
@@ -84,11 +86,16 @@ export function orderRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind) 
   if (kind === 'cancelled') return 'Sipariş kapandı'
   return undefined
 }
+/** Why a failed row failed: a row in correction reads the correction reason of its document type, whatever code it carries. */
+export function invoiceRowFailureReason(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode' | 'invoiceType'>) {
+  return invoiceFailureReasonFor(item.invoiceStatus === adjustmentRequiredStatus ? adjustmentRequiredCode : item.invoiceErrorCode, item.invoiceType)
+}
 export function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind, failed: boolean) {
-  if (failed) return invoiceFailureReason(item.invoiceErrorCode ?? null)
+  if (failed) return invoiceRowFailureReason(item)
   if (kind === 'waiting') return item.invoiceDueAt ? invoiceDueText(item.invoiceDueAt).text : undefined
   if (kind === 'sending') return 'Yanıt bekleniyor'
-  if (kind === 'done') return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
+  // The invoice exists while it waits for the review, so its number stays in the row.
+  if (kind === 'done' || isDeliveredInvoiceInReview(item)) return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
   if (kind === 'cancelled') return item.invoiceStatus === fullyReturnedNoInvoiceStatus ? 'Tüm Ürünler İade Edildi' : item.invoiceStatus === fullyCancelledNoInvoiceStatus ? 'Tüm Ürünler İptal Edildi' : 'İptal Edildi'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_BILINMIYOR') return 'Pazaryeri bildirmiyor'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_DOGRULANAMADI') return 'Panelde yüklediyseniz işaretleyin'
@@ -194,6 +201,8 @@ export function hasProviderRefusal(item: Pick<InvoiceWorkspace, 'invoiceStatus' 
 // The provider holds a record of this invoice: "Sağlayıcıda Fatura Yok" is always refused there, so it is not offered.
 export function providerHoldsInvoiceRecord(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
   return hasProviderRefusal(item) || item.invoiceErrorCode === 'INVOICE_ISSUE_DATE_UNVERIFIED'
+    // The order's earlier invoice is at the provider (InvoiceReplacedDraftRead): "no invoice there" is not a way out of it.
+    || item.invoiceErrorCode === 'INVOICE_REPLACED_DRAFT_AT_PROVIDER'
 }
 // E-Faturam 105 (Reddedildi, "Yanıt verilenler için"): the buyer rejected the commercial invoice (InvoiceProblemNoticePolicy.
 // BuyerRejectedCode). The provider holds it and only an e-Archive is cancelled on the portal: no retry, no portal cancellation.

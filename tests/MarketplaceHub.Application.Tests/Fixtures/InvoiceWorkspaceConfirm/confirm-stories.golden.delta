@@ -139,6 +139,7 @@
 +      "208165BF025F SELECT o.\"CustomerSnapshotJson\", o.\"InvoiceAddressSnapshotJson\", o.\"ConnectionId\", o.\"Stor",
 +      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 +      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 +      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 +      "2B2A1FCD97FB SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
 +      "07BF7EA5DB69 SELECT i.\"Id\", i.\"DescriptionSnapshot\", i.\"DiscountAmount\", i.\"InvoiceId\", i.\"LineSequence",
@@ -167,6 +168,7 @@
 +      "208165BF025F SELECT o.\"CustomerSnapshotJson\", o.\"InvoiceAddressSnapshotJson\", o.\"ConnectionId\", o.\"Stor",
 +      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 +      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 +      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 +      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 +      "67541B1EC690 SELECT j.\"Id\" FROM integration.jobs AS j WHERE j.\"TenantId\" = @p0 AND j.\"JobType\" = @p1 AN",
@@ -174,7 +176,7 @@
 +      "-- COMMIT"
 +    ]
 +  },
-@ 50-199 "new-draft"→"bulk-stale-missing-and-two-drafts"  [bulk-stale-missing-and-two-drafts]
+@ 50-201 "new-draft"→"bulk-stale-missing-and-two-drafts"  [bulk-stale-missing-and-two-drafts]
 =8
 +      },
 +      {
@@ -279,7 +281,7 @@
 +      "BD8A82CB0E6E SELECT EXISTS ( SELECT 1 FROM integration.platform_credentials AS p WHERE p.\"TenantId\" = @",
 +      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 +      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
-=72
+=74
 +      "-- COMMIT",
 +      "-- BEGIN Serializable",
 +      "7A5989203D46 SELECT 1 AS \"Value\" FROM sales.orders WHERE \"TenantId\" = @p0 AND \"Id\" = @p1 FOR UPDATE",
@@ -340,6 +342,7 @@
 +      "208165BF025F SELECT o.\"CustomerSnapshotJson\", o.\"InvoiceAddressSnapshotJson\", o.\"ConnectionId\", o.\"Stor",
 +      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 +      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 +      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 +      "2B2A1FCD97FB SELECT i.\"Id\", i.\"AdjustmentRule\", i.\"AutoSubmit\", i.\"CreatedAt\", i.\"DueRule\", i.\"PackageS",
 +      "07BF7EA5DB69 SELECT i.\"Id\", i.\"DescriptionSnapshot\", i.\"DiscountAmount\", i.\"InvoiceId\", i.\"LineSequence",
@@ -368,12 +371,13 @@
 +      "208165BF025F SELECT o.\"CustomerSnapshotJson\", o.\"InvoiceAddressSnapshotJson\", o.\"ConnectionId\", o.\"Stor",
 +      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 +      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 +      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 +      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 +      "67541B1EC690 SELECT j.\"Id\" FROM integration.jobs AS j WHERE j.\"TenantId\" = @p0 AND j.\"JobType\" = @p1 AN",
 +      "52E937DE28EA UPDATE billing.invoices SET \"IssuedAt\" = @p0, \"Status\" = @p1, \"UpdatedAt\" = @p2, \"Version\"",
 =3
-@ 50-199 "new"→"conflict-then-a"  [conflict-then-a-draft]
+@ 50-201 "new"→"conflict-then-a"  [conflict-then-a-draft]
 =8
 +      },
 +      {
@@ -446,7 +450,7 @@
 +      "0888FB26175B SELECT o.\"Id\", o.\"Barcode\", o.\"CancelSeenAt\", o.\"CancelledAt\", o.\"CancelledQuantity\", o.\"D",
 +      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 +      "6394C3DE1B91 SELECT min(o.\"OccurredAt\") FROM sales.order_status_history AS o WHERE o.\"TenantId\" = @p0 A",
-=54
+=56
 +  {
 +    "Scenario": "blocked-row",
 @ 52-59 "true"→"false"  [blocked-row].Preview
@@ -456,7 +460,7 @@
 +    "Succeeded": true,
 +    "Refused": null,
 +    "Items": [
-@ 234-242 "030300000191"→"030500000007"  [blocked-row].Items[0]
+@ 236-244 "030300000191"→"030500000007"  [blocked-row].Items[0]
 =6
 ~        "Text": "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.",
 =1
@@ -496,7 +500,7 @@
 +    ],
 +    "Succeeded": true,
 +    "Refused": null,
-@ 748-758 "030500000007"→"030600000195"  [preview-refuses].Items
+@ 756-766 "030500000007"→"030600000195"  [preview-refuses].Items
 =7
 ~        "Text": "Seçilen paket bu siparişe ait değil.",
 =3
@@ -513,7 +517,7 @@
 +      "-- ROLLBACK"
 +    ]
 +  },
-@ 50-199 "new-draft"→"cancelled-acknowledged"  [cancelled-acknowledged]
+@ 50-201 "new-draft"→"cancelled-acknowledged"  [cancelled-acknowledged]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-030700000007",
 =1
@@ -528,24 +532,30 @@
 =2
 ~        "DedupKey": "INVOICE_SUBMIT:drafted-1:golden-confirm-307:order:6f1e0000000070008000030700000006:submit",
 ~        "CorrelationId": "corr-golden-307"
-=13
+=10
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
++      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
+=3
 ~      "5DC1217E0554 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =1
 -      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 =7
 +      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
-=12
+=10
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
++      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
+=2
 ~      "0BE447F03EE2 SELECT s.\"Id\", s.\"CargoBarcode\", s.\"CargoProviderExternalId\", s.\"CargoTrackingNumber\", s.\"",
 =4
 -      "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 =1
 -      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
-=20
--      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
-=27
--      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
+=21
+~      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
+=28
+~      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
 =6
-@ 783-816 "preview-refuses"→"cancelled-previewed-with-confirmed-without-acknowledgement"  [cancelled-previewed-with-confirmed-without-acknowledgement]
+@ 791-824 "preview-refuses"→"cancelled-previewed-with-confirmed-without-acknowledgement"  [cancelled-previewed-with-confirmed-without-acknowledgement]
 =4
 ~        "NextAction": "CREATE_AND_SUBMIT",
 ~        "CanConfirm": true,
@@ -558,8 +568,10 @@
 =13
 +      "0D0DF710898A SELECT o.\"Id\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = ANY (@p1) AND E",
 +      "8E427129CDF9 SELECT DISTINCT s.\"OrderId\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPA",
++      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
++      "7A280FFACC20 SELECT s.\"ExternalPackageId\", s.\"RawStatus\", s.\"OriginExternalPackageId\" FROM sales.shipme",
 =3
-@ 50-199 "new-draft"→"draft-fails-validation"  [draft-fails-validation]
+@ 50-201 "new-draft"→"draft-fails-validation"  [draft-fails-validation]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-030900000007",
 =1
@@ -586,25 +598,26 @@
 -        "CorrelationId": "corr-golden-302"
 -      }
 -    ],
-=68
+=69
 ~      "FC66A4B3B1CD UPDATE billing.invoices SET \"LastErrorCode\" = @p0, \"Status\" = @p1, \"UpdatedAt\" = @p2, \"Ver",
 =9
 -      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 =3
 ~      "-- COMMIT",
+~      "FA92893935D1 SELECT EXISTS ( SELECT 1 FROM billing.invoice_submission_attempts AS i WHERE i.\"TenantId\" ",
 ~      "86F92719493C WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
 ~      "D1204ACE7AC6 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
 ~      "376D3A0A6C66 SELECT o.\"OrderNumber\", c.\"PlatformCode\", c.\"DisplayName\", now() AS \"Now\" FROM sales.order",
 ~      "CDC6AEB4AB66 INSERT INTO ops.panel_notifications (\"Id\", \"TenantId\", \"UserId\", \"ClientKey\", \"Severity\", "
--      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 -      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
+-      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
 -      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 -      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 -      "67541B1EC690 SELECT j.\"Id\" FROM integration.jobs AS j WHERE j.\"TenantId\" = @p0 AND j.\"JobType\" = @p1 AN",
 -      "52E937DE28EA UPDATE billing.invoices SET \"IssuedAt\" = @p0, \"Status\" = @p1, \"UpdatedAt\" = @p2, \"Version\"",
 -      "-- COMMIT"
 =2
-@ 736-782 "blocked-row"→"accepted-delivery-queued"  [accepted-delivery-queued]
+@ 744-790 "blocked-row"→"accepted-delivery-queued"  [accepted-delivery-queued]
 =4
 ~        "NextAction": "DELIVERY_ONLY",
 ~        "CanConfirm": true,
@@ -664,7 +677,7 @@
 +      "9C3F901D47D4 UPDATE billing.invoices SET \"Status\" = @p0, \"UpdatedAt\" = @p1, \"Version\" = @p2 WHERE \"Id\" ",
 +      "-- COMMIT"
 =2
-@ 1134-1221 "delivery-queued"→"without-a-link"  [accepted-without-a-link]
+@ 1154-1241 "delivery-queued"→"without-a-link"  [accepted-without-a-link]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-031100000007",
 =1
@@ -699,7 +712,7 @@
 -      "9C3F901D47D4 UPDATE billing.invoices SET \"Status\" = @p0, \"UpdatedAt\" = @p1, \"Version\" = @p2 WHERE \"Id\" ",
 -      "-- COMMIT"
 =2
-@ 1222-1294 "accepted-without-a-link"→"completed"  [completed]
+@ 1242-1314 "accepted-without-a-link"→"completed"  [completed]
 =4
 ~        "NextAction": "NONE",
 ~        "CanConfirm": false,
@@ -722,7 +735,7 @@
 -      "EE700739F7E5 SELECT EXISTS ( SELECT 1 FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id\" = @p1 ",
 -      "539D11BC3DED SELECT EXISTS ( SELECT 1 FROM billing.invoice_documents AS i WHERE i.\"TenantId\" = @p0 AND ",
 =3
-@ 1295-1360 "completed"→"submitted"  [submitted]
+@ 1315-1380 "completed"→"submitted"  [submitted]
 =4
 ~        "NextAction": "WAIT",
 =9
@@ -733,7 +746,7 @@
 ~        "IdempotencyKey": "golden-invoice-313-60",
 ~        "OrderId": "6f1e0000-0000-7000-8000-031300000006",
 =33
-@ 1361-1426 "submitted"→"unknown-result"  [unknown-result]
+@ 1381-1446 "submitted"→"unknown-result"  [unknown-result]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-031400000007",
 =13
@@ -742,7 +755,7 @@
 ~        "IdempotencyKey": "golden-invoice-314-60",
 ~        "OrderId": "6f1e0000-0000-7000-8000-031400000006",
 =33
-@ 1427-1492 "unknown-result"→"marketplace-pending"  [marketplace-pending]
+@ 1447-1512 "unknown-result"→"marketplace-pending"  [marketplace-pending]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-031500000007",
 =13
@@ -751,7 +764,7 @@
 ~        "IdempotencyKey": "golden-invoice-315-60",
 ~        "OrderId": "6f1e0000-0000-7000-8000-031500000006",
 =33
-@ 1134-1221 "accepted-delivery-queued"→"refused-draft-resent"  [refused-draft-resent]
+@ 1154-1241 "accepted-delivery-queued"→"refused-draft-resent"  [refused-draft-resent]
 =4
 ~        "NextAction": "SUBMIT_RETRY",
 =9
@@ -797,13 +810,14 @@
 ~      "208165BF025F SELECT o.\"CustomerSnapshotJson\", o.\"InvoiceAddressSnapshotJson\", o.\"ConnectionId\", o.\"Stor",
 ~      "C5BF50E135AB SELECT p.\"PlatformCode\" FROM integration.platform_connections AS p WHERE p.\"TenantId\" = @p",
 ~      "201E40E92442 SELECT EXISTS ( SELECT 1 FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKE",
-~      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
+~      "9C26B1BDB1A6 SELECT s.\"Status\" FROM sales.shipment_packages AS s WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PA",
++      "6B58F8016AC6 SELECT o.\"Id\", o.\"DerivedStatus\" FROM sales.orders AS o WHERE o.\"TenantId\" = @p0 AND o.\"Id",
 =1
 -      "0CEAD6AECCAC SELECT m.\"Id\", m.\"AttemptNumber\", m.\"CompletedAt\", m.\"ConnectionId\", m.\"CreatedAt\", m.\"Del",
 =1
 ~      "28D9682E874B INSERT INTO ops.audit_logs (\"Action\", \"ActorUserId\", \"CorrelationId\", \"CreatedAt\", \"Reason",
 =3
-@ 1493-1558 "marketplace-pending"→"refused-draft-with-a-number"  [refused-draft-with-a-number]
+@ 1513-1578 "marketplace-pending"→"refused-draft-with-a-number"  [refused-draft-with-a-number]
 =4
 ~        "NextAction": "SUBMIT_RETRY",
 ~        "CanConfirm": true,
@@ -826,7 +840,7 @@
 +      "7FBD42CF8194 SELECT p.\"Id\", p.\"ApiVersion\", p.\"DisabledAt\", p.\"DisplayName\", p.\"Environment\", p.\"Extern",
 +      "C91C0F6C9B85 SELECT i.\"Id\", i.\"CreatedAt\", i.\"Currency\", i.\"DeliveryRetryAttempts\", i.\"DeliveryRetryNex",
 =3
-@ 50-199 "new-draft"→"refused-draft-redrafted"  [refused-draft-redrafted]
+@ 50-201 "new-draft"→"refused-draft-redrafted"  [refused-draft-redrafted]
 =4
 ~        "NextAction": "SUBMIT_RETRY",
 =2
@@ -883,12 +897,12 @@
 +      "FA92893935D1 SELECT EXISTS ( SELECT 1 FROM billing.invoice_submission_attempts AS i WHERE i.\"TenantId\" ",
 +      "08630922C0F8 SELECT j.\"Id\", j.\"AttemptCount\", j.\"AvailableAt\", j.\"CompletedAt\", j.\"ConflictCount\", j.\"C",
 +      "56521BD6320D INSERT INTO ops.audit_logs (\"Action\", \"ActorUserId\", \"CorrelationId\", \"CreatedAt\", \"Reason",
-=75
-@ 1657-1724 "a-number"→"an-open-attempt-held"  [refused-draft-with-an-open-attempt-held]
+=77
+@ 1678-1745 "a-number"→"an-open-attempt-held"  [refused-draft-with-an-open-attempt-held]
 =14
 ~        "PackageId": "6f1e0000-0000-7000-8000-031900000007",
 =4
-~        "Text": "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. Sağlayıcıdaki durumu uzlaştırın.",
+~        "Text": "Kayıtlı fatura tutarları güncel önizlemeyle eşleşmiyor ve önceki gönderimin sonucu kesin değil; fatura eski tutarla gönderilmedi. E-Faturam portalında arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçip yeni bilgilerle onaylayın.",
 =11
 ~        "IdempotencyKey": "invoice-workspace-order:6f1e0000000070008000031900000006",
 ~        "OrderId": "6f1e0000-0000-7000-8000-031900000006",
@@ -899,7 +913,7 @@
 +      "21C5CB3EC72E SELECT i.\"Id\", i.\"ContentHash\", i.\"CreatedAt\", i.\"InvoiceId\", i.\"ProtectedContent\", i.\"Rol",
 +      "FA92893935D1 SELECT EXISTS ( SELECT 1 FROM billing.invoice_submission_attempts AS i WHERE i.\"TenantId\" ",
 =3
-@ 1001-1133 "draft"→"refused-draft-redraft"  [refused-draft-redraft-fails-validation]
+@ 1019-1153 "draft"→"refused-draft-redraft"  [refused-draft-redraft-fails-validation]
 =4
 ~        "NextAction": "SUBMIT_RETRY",
 =2
@@ -927,8 +941,9 @@
 +      "FA92893935D1 SELECT EXISTS ( SELECT 1 FROM billing.invoice_submission_attempts AS i WHERE i.\"TenantId\" ",
 +      "08630922C0F8 SELECT j.\"Id\", j.\"AttemptCount\", j.\"AvailableAt\", j.\"CompletedAt\", j.\"ConflictCount\", j.\"C",
 +      "56521BD6320D INSERT INTO ops.audit_logs (\"Action\", \"ActorUserId\", \"CorrelationId\", \"CreatedAt\", \"Reason",
-=60
+=61
 ~      "-- ROLLBACK"
+-      "FA92893935D1 SELECT EXISTS ( SELECT 1 FROM billing.invoice_submission_attempts AS i WHERE i.\"TenantId\" ",
 -      "86F92719493C WITH removed AS ( DELETE FROM billing.invoice_review_marks WHERE \"TenantId\" = @p0 AND (CAS",
 -      "D1204ACE7AC6 WITH removed AS ( DELETE FROM billing.invoice_review_marks m WHERE m.\"TenantId\" = @p0 AND ",
 -      "376D3A0A6C66 SELECT o.\"OrderNumber\", c.\"PlatformCode\", c.\"DisplayName\", now() AS \"Now\" FROM sales.order",

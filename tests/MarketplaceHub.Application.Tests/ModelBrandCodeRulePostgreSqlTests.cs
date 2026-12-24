@@ -321,7 +321,8 @@ public sealed class ModelBrandCodeRulePostgreSqlTests(PostgreSqlTenantIsolationF
         var brandless = AddCard(db, seed, null, code, "Markasız Yeni", vat: null).Variant;
         Assert.Equal(20m, await processor.NewImportedOfferVatRateAsync(seed.Tenant.Id, connectionId, lavianNew.Id, null, CancellationToken.None));
         Assert.Equal(10m, await processor.NewImportedOfferVatRateAsync(seed.Tenant.Id, connectionId, ravenciaNew.Id, null, CancellationToken.None));
-        Assert.Equal(0m, await processor.NewImportedOfferVatRateAsync(seed.Tenant.Id, connectionId, brandless.Id, null, CancellationToken.None));
+        // Neither the marketplace nor a model gives a rate: unknown stays unknown, never 0.
+        Assert.Null(await processor.NewImportedOfferVatRateAsync(seed.Tenant.Id, connectionId, brandless.Id, null, CancellationToken.None));
     }
 
     // Finding 3: "Yeni Ürün" behind a model row another session holds waits ModelLockTimeout and then failed with a 500

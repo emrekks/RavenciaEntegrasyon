@@ -321,9 +321,15 @@
 +          "VariantId": "variant-PS-2"
 =16  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id7",
-=27  Tables[ProductModel].Rows[0].Id
+=8  Tables[Product].Rows[0].VatInclusion
+~          "VatInclusion": "INCLUDED",
+~          "VatRate": 20.0000,
+=17  Tables[ProductModel].Rows[0].Id
 ~          "Id": "id7",
-=69  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+=6  Tables[ProductModel].Rows[0].VatInclusion
+~          "VatInclusion": "INCLUDED",
+~          "VatRate": 20.0000,
+=61  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 1,
 =2  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id8",

@@ -460,6 +460,6 @@ describe('BulkPublishDialog head and VAT texts', () => {
   it('counts the colour cards with no VAT rate', async () => {
     const noVat = (id: string) => ({ ...(api.products[id] as object), vatRate: null })
     await render(['p7', 'p8'], [connection], [noVat('p7'), noVat('p8')])
-    expect(document.querySelector('.bulk-publish-vat small')?.textContent).toBe('2 renk kartında KDV oranı yok; mağazanın varsayılan KDV oranı yoksa gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.')
+    expect(document.querySelector('.bulk-publish-vat small')?.textContent).toBe('2 kaydın ürün modelinde KDV oranı yok; gönderilmez. Ürünü açıp KDV Oranı seçip kaydedin.')
   })
 })

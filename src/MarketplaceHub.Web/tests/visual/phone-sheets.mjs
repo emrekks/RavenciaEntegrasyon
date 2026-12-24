@@ -400,6 +400,7 @@ const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const records = []
 const failures = []
+const covered = []
 const kindsShot = new Set()
 const slug = text => text.replace(/[^a-z0-9-]+/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 50)
 
@@ -437,10 +438,10 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at.x, y: at.y })
   if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
   await page.waitForTimeout(450)
-  if (!page.url().includes(path.split('?')[0])) return { at, left: true }
+  if (!page.url().includes(path.split('?')[0])) return { at, covered: !pressable, left: true }
   let shut = false
   for (let wait = 0; pressable && (shut = await page.evaluate(stayedShut)) && wait < 10; wait += 1) await page.waitForTimeout(300)
-  return { at, shut }
+  return { at, covered: !pressable, shut }
 }
 
 const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => [route, size]))
@@ -467,7 +468,8 @@ async function worker() {
           if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
           const { at } = press
           if (!at) continue
-          if (press.left) { dirty = true; continue }
+          const label = `${name}@${width}x${height} "${opener.text || opener.kind}"`
+          if (press.left) { if (press.covered) covered.push(label); dirty = true; continue }
           if (press.shut) failures.push(`${name}@${width} "${opener.text || opener.kind}": nothing opened`)
           await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
           const windows = await page.evaluate(measureWindows, { phone })
@@ -481,6 +483,7 @@ async function worker() {
             }
           }
           const filterSheets = phone ? await page.evaluate(measureFilterSheets) : []
+          if (press.covered && !windows.length && !filterSheets.length) covered.push(label)
           for (const sheet of filterSheets) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
             for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
@@ -598,6 +601,7 @@ if (flag('top')) {
   for (const record of records) if (record.top && !seenTop.has(record.sig)) { seenTop.add(record.sig); const t = record.top; console.log(`top ${record.size} ${record.sig.slice(0, 60)}: sheet top ${t.sheetTop}, bar bottom ${t.barBottom}, bar buttons end ${t.buttonsBottom}, overlap ${t.overlap}px, buttons ${t.buttons}, under the dim ${t.covered}, blurred ${t.blurred}`) }
 }
 console.log(`${records.length} windows measured, ${kinds.size} kinds`)
+if (covered.length) console.log(`Openers under something else, so not judged when nothing opened (${covered.length}):\n  ${covered.join('\n  ')}`)
 for (const failure of failures.filter(line => flag('all') || !line.includes(' -> ') || line.includes('-> dock:') || line.includes(' scrolled ')).slice(0, flag('all') ? 500 : 20)) console.log(`  ${failure}`)
 console.log(failures.length ? `Phone sheet failures: ${failures.length}` : 'phone sheets ok')
 process.exitCode = failures.length ? 1 : 0

@@ -81,6 +81,10 @@ public static class InvoiceProblemNoticePolicy
     // invoice-problem:{invoice}:{state}:{n}; n counts the notices of that invoice and state (the next one is the highest n + 1).
     public static string KeyStem(Guid invoiceId, State state) => $"{KeyPrefix}{invoiceId:N}:{StateCode(state)}:";
 
+    /// <summary>Whether a notice's key is one of "Fatura Sonucu Belirsiz" (KeyStem).</summary>
+    public static bool IsResultUnknownKey(string clientKey) =>
+        clientKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && clientKey.Contains($":{StateCode(State.ResultUnknown)}:", StringComparison.Ordinal);
+
     public static string Title(State state) => state switch
     {
         State.DeliveryFailed => "Fatura İletilemedi",
@@ -111,6 +115,18 @@ public static class InvoiceProblemNoticePolicy
     private static readonly HashSet<string> AutomaticallyRetriedCreationCodes = new(StringComparer.Ordinal)
     {
         InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, "EFATURAM_RATE_LIMITED", "EFATURAM_CONFIGURATION_UNAVAILABLE"
+    };
+
+    /// <summary>
+    /// The stops whose own run sent nothing while an earlier send of the order may have issued an invoice, or did: a receiver or amount
+    /// changed after an uncertain send, a set-aside draft found (or not readable) at the provider, and a send held until the owner searched the
+    /// portal by the order number. The insufficient-credit refusal too: its 409 does not say that nothing was created. They never read as "no
+    /// invoice was issued" (InvoiceProblemNotices.MayStillExist), though the resend gates take them. The one list of such codes.
+    /// </summary>
+    public static readonly IReadOnlySet<string> UncertainResultCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        InvoiceIssuePolicy.PreIssueReceiverUncertainCode, InvoiceReplacedDraftPolicy.FoundCode, InvoiceReplacedDraftPolicy.UnreadCode,
+        InvoiceReplacedDraftPolicy.SearchRequiredCode, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode
     };
 
     // The owner's own "Sağlayıcıda Fatura Yok, Yeniden Gönder" puts the invoice in review on purpose.
@@ -212,7 +228,7 @@ public static class InvoiceProblemNoticePolicy
             State.DeliveryFailed => $"Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz, yeni fatura kesilmez." : "; yeni fatura kesilmez.")}",
             State.RetriesStopped => "Pazaryeri panelinde kontrol edin; fatura yoksa Faturalar sayfasından Tekrar Gönder ile iletin.",
             State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode => "E-Faturam portalında ve Faturalar sayfasında inceleyin.",
-            State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+            State.ResultUnknown when StoppedAfterUncertainSend(status, externalReference) =>
                 "E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
             State.ResultUnknown => "Faturalar sayfasında inceleyin.",
             State.ReviewRequired => "Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
@@ -222,6 +238,10 @@ public static class InvoiceProblemNoticePolicy
         };
         return $"{why} {next}";
     }
+
+    // An unknown result whose invoice stopped (in review, refused, held before the request), not one whose lost answer is still being read.
+    private static bool StoppedAfterUncertainSend(InvoiceStatus status, string? externalReference) =>
+        status != InvoiceStatus.UnknownResult && string.IsNullOrWhiteSpace(externalReference);
 
     // The bell's sentence of Why, with the order as its subject ("TEST-1001 numaralı Hepsiburada siparişinin faturası kesildi
     // ama pazaryerine iletilemedi. Neden: …"): the same facts as Why, which the Faturalar row keeps as it is.
@@ -236,7 +256,7 @@ public static class InvoiceProblemNoticePolicy
         State.RetriesStopped => $"{order} siparişinin faturasında pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason}",
         State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
             $"{order} siparişinin faturasının E-Faturam'daki durumu bilinmiyor: E-Faturam durumu panelin tanımadığı bir değerle bildirdi.",
-        State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+        State.ResultUnknown when StoppedAfterUncertainSend(status, externalReference) =>
             $"{order} siparişinin fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason}",
         State.ResultUnknown => $"{order} siparişi için E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
         State.ReviewRequired => $"{order} siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
@@ -257,7 +277,7 @@ public static class InvoiceProblemNoticePolicy
         State.RetriesStopped => $"faturanın pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason}",
         State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
             "E-Faturam faturanın durumunu panelin tanımadığı bir değerle bildirdi; faturanın E-Faturam'daki durumu bilinmiyor.",
-        State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+        State.ResultUnknown when StoppedAfterUncertainSend(status, externalReference) =>
             $"fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason}",
         State.ResultUnknown => $"E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
         State.ReviewRequired => $"fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
@@ -341,8 +361,13 @@ public static class InvoiceProblemNoticePolicy
         ["ORDER_LINE_VAT_RATE_UNKNOWN"] = "KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.",
         ["ORDER_LINE_UNREADABLE"] = "Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.",
         ["INVOICE_PRE_ISSUE_ORDER_CHANGED"] = "Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.",
+        ["INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN"] = "Faturanın alıcısı ya da tutarı onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı kendiliğinden yeni bilgilerle kesmez.",
+        [InvoiceReplacedDraftPolicy.FoundCode] = "E-Faturam’da bu siparişin kapatılan eski faturası da kesilmiş görünüyor; sipariş için iki geçerli fatura olabilir.",
+        [InvoiceReplacedDraftPolicy.UnreadCode] = "Bu siparişin kapatılan eski faturasının E-Faturam’da olup olmadığı okunamadı; yeni fatura gönderilmedi.",
+        [InvoiceReplacedDraftPolicy.SearchRequiredCode] = "E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; önceki gönderimin fatura oluşturup oluşturmadığını panel okuyamaz. Fatura gönderilmedi.",
+        [InvoiceReplacedDraftPolicy.WatchUnreadableCode] = "Yerine yenisi hazırlanan eski faturanın E-Faturam’daki günlük kontrolü üç gündür yapılamadı; eski fatura sonradan görünürse panel bunu göremeyebilir. E-Faturam portalında kontrol edin.",
         ["INVOICE_ORDER_FULLY_RETURNED"] = "Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.",
-        ["INVOICE_ORDER_FULLY_CANCELLED"] = "Siparişin bütün ürünleri iptal edildi. Yine de fatura kesmek için uyarıyı onaylamanız gerekir.",
+        ["INVOICE_ORDER_FULLY_CANCELLED"] = "Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.",
         ["INVOICE_DISCOUNT_NOT_ALLOCATABLE"] = "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.",
         ["HEPSIBURADA_INVOICE_INFO_MISSING"] = "Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.",
         ["EFATURAM_RECIPIENT_TAX_ID_INVALID"] = "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).",

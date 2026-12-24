@@ -51,10 +51,11 @@ public static class InvoiceSubmissionOutcomePolicy
     public static bool IsBeforeFiscalRequest(string? errorCode) => errorCode is SignInUnavailableCode;
 
     // A network, 5xx or conflict answer to the fiscal request itself may hide a created invoice, so the
-    // submission is not repeated blindly. A failure raised before the request is a plain retryable error.
+    // submission is not repeated blindly. Nor does a 404 say what became of it: E-Faturam documents none for a creation, so it is
+    // read back by the UUID and told to the owner like the others, not left "being sent" in silence (U-7). A failure raised before the request is a plain retryable error.
     public static bool IsOutcomeUnknown(AdapterError error) =>
         error.Code == UnreadableAnswerCode
-        || (error.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx or AdapterErrorClass.BusinessConflict
+        || (error.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx or AdapterErrorClass.BusinessConflict or AdapterErrorClass.NotFound
             && !IsBeforeFiscalRequest(error.Code));
 }
 
@@ -177,6 +178,16 @@ public static class InvoiceProviderRejectionPolicy
 
     public static string NowAcceptedRefusal =>
         "E-Faturam bu faturayı artık geçerli gösteriyor; yeni fatura kesimi açılmadı. Faturanın durumu E-Faturam'dan yeniden okunuyor ve fatura kabul edilmiş olarak devam edecek.";
+}
+
+/// <summary>The codes around a draft set aside on the owner's "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead).</summary>
+public static class InvoiceReplacedDraftPolicy
+{
+    public const string FoundCode = "INVOICE_REPLACED_DRAFT_AT_PROVIDER";
+    public const string UnreadCode = "INVOICE_REPLACED_DRAFT_UNREAD";
+    // Where the provider keeps its own ids, "not found" proves nothing: nothing is sent until the owner says he searched by the order number.
+    public const string SearchRequiredCode = "INVOICE_SEARCH_REQUIRED_BEFORE_SEND";
+    public const string WatchUnreadableCode = "INVOICE_REPLACED_DRAFT_WATCH_UNREADABLE";
 }
 
 /// <summary>

@@ -205,7 +205,7 @@ internal sealed partial class PriceStockService(
     internal static JobExecutionResult RefusedBatchResult(int refused, int stockOnlyApplied, string? operationId) =>
         stockOnlyApplied > 0 && refused == stockOnlyApplied
             ? JobExecutionResult.Blocked(StockWrittenPriceRefusedCode, "Pazar yeri stoğu yazdı, fiyatı reddetti.", operationId)
-            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", operationId);
+            : JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", operationId);
 
     private static JobExecutionResult? NotSentNote(int notSent) => notSent == 0 ? null
         : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_LINES_NOT_SENT", $"Gönderim yarıda kesildi; {notSent} satırın fiyatı veya stoğu gönderilmedi ve sonraki gönderimde yeniden gidecek.");
@@ -299,7 +299,7 @@ internal sealed partial class PriceStockService(
         await QueueListingLookupsForRefusedCodes(tenantId, connectionId, unknownCodes.Keys.ToArray(), cancellationToken);
         if (uncertain > 0) return UncertainLinesResult(uncertain, failed, payload.ExternalOperationId);
         if (failed == 0) return SupersededNote(superseded) ?? JobExecutionResult.Success();
-        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
     }
 
     // Lines the answer did not name are uncertain: the job asks for a look, saying how many, beside any refusals.
@@ -501,7 +501,7 @@ internal sealed partial class PriceStockService(
             // An offer the user has to fix stays visible as an issue instead of a blocked job (G: no silent freeze).
             if (PriceInventoryOfferIssues.IsOfferProblem(code))
             {
-                foreach (var invalid in composer.InvalidOffers)
+                foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                     await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
                 if (composer.InvalidOffers.Count == 0) await RecordOfferIssue(tenantId, connectionId, variantId, code, build.Error.Message, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
@@ -525,9 +525,9 @@ internal sealed partial class PriceStockService(
     // carries its values to its own place (StockDecreaseFirst.RaiseSameValuesAsync).
     private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, StockDispatchOrigin.LateAnswer? followUp = null, StockSendTier tier = StockSendTier.PriceOrIncrease)
     {
-        foreach (var invalid in draft.InvalidOffers)
+        foreach (var invalid in draft.InvalidOffers.Where(x => x.HoldsIssue))
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
-        await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
+        await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), timeProvider.GetUtcNow(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         if (followUp is not null)
         {
@@ -576,18 +576,6 @@ internal sealed partial class PriceStockService(
         return JobExecutionResult.Success();
     }
 
-    private async Task ResolveOfferIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
-    {
-        if (variantIds.Count == 0) return;
-        var keys = variantIds.Select(variantId => PriceInventoryOfferIssues.Key(connectionId, variantId)).ToArray();
-        var now = timeProvider.GetUtcNow();
-        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
-    }
-
     // F: the catch-up for every platform. One pass builds one batch of the offers whose price or stock was not sent
     // (the platform's own batch limit: Trendyol 1,000, N11 and Pazarama their request caps, Hepsiburada its upload
     // limit, PTT AVM 1,000 products) and queues one push, so the platform's request rate is one request per pass.
@@ -634,7 +622,7 @@ internal sealed partial class PriceStockService(
             if (code == "INVENTORY_REQUIRED")
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", code, build.Error.Message, cancellationToken);
             // Every offer the pass could send is one the user has to fix: each is reported by itself.
-            foreach (var invalid in composer.InvalidOffers)
+            foreach (var invalid in composer.InvalidOffers.Where(x => x.HoldsIssue))
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code)) return JobExecutionResult.Success();
@@ -716,7 +704,7 @@ internal sealed partial class PriceStockService(
         {
             var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
             await RecordIssue(tenantId, $"variant-link-rejected:{connectionId}", "VARIANT_LINK_REJECTED",
-                $"{MarketplacePlatformName(platformCode)}: {broken:N0} varyantın kodu fiyat-stok gönderiminde art arda iki kez pazaryerinde bulunamadı; bu varyantlara toplu fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden düzeltin.", cancellationToken);
+                $"{MarketplacePlatformName(platformCode)}: {TurkishNumber.Count(broken)} varyantın kodu fiyat-stok gönderiminde art arda iki kez pazaryerinde bulunamadı; bu varyantlara toplu fiyat ve stok gönderilmez. Kodu ürünün Varyant Eşleştirme penceresinden düzeltin.", cancellationToken);
         }
     }
 }

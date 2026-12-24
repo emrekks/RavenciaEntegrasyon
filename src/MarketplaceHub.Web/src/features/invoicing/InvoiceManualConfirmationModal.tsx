@@ -20,7 +20,13 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
     tone: 'warn' as const,
     note: 'Onaylarsanız faturanın durumu E-Faturam’dan yeniden okunur. Hâlâ hatalı belge (29 veya 405) görünüyorsa bu kayıt kapanır ve aynı siparişe yeni fatura kesebilirsiniz; başka bir durumda kayıt değiştirilmez. Yeni fatura ayrıca onayınızla kesilir.'
   },
-  noRemote: { title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder', confirm: 'Yeniden Gönderilebilir Yap', tone: 'danger' as const, note: 'Onaylarsanız bu fatura yeniden gönderilebilir hâle gelir. Portalda fatura varsa mükerrer fatura oluşur.' },
+  noRemote: {
+    title: 'Sağlayıcıda Fatura Yok, Yeniden Gönder',
+    confirm: 'Yeniden Gönderilebilir Yap',
+    tone: 'danger' as const,
+    note: 'Onaylarsanız fatura yeniden onayınıza açılır. Siparişin alıcısı ya da tutarı değiştiyse eski taslak kapanır ve fatura yeni bilgilerle hazırlanır. '
+      + 'Siz yeni önizlemeyi onaylamadan hiçbir şey gönderilmez. Portalda fatura varsa aynı siparişe iki fatura kesilmiş olur, sorumluluğu size aittir.'
+  },
   retryDelivery: {
     title: 'Tekrar Gönder',
     confirm: 'Tekrar Gönder',
@@ -30,9 +36,9 @@ const manualConfirmationCopy: Record<ManualConfirmationKind, { title: string; co
 }
 
 // The manual invoice confirmations, formerly browser dialogs: the order, the invoice and what the choice does.
-export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; onCancel: () => void; onConfirm: () => void }) {
+export function InvoiceManualConfirmationModal({ kind, item, orderNumberSearch = false, onCancel, onConfirm }: { kind: ManualConfirmationKind; item: InvoiceWorkspace; orderNumberSearch?: boolean; onCancel: () => void; onConfirm: () => void }) {
   const copy = manualConfirmationCopy[kind]
-  const searchRequired = kind === 'noRemote' && needsOrderNumberSearch(item)
+  const searchRequired = kind === 'noRemote' && (orderNumberSearch || needsOrderNumberSearch(item))
   const [searched, setSearched] = useState(false)
   const orderNumber = displayInvoiceOrderNumber(item.orderNumber)
   const description = kind === 'reviewDelivered'
@@ -46,7 +52,7 @@ export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm
       : kind === 'retryDelivery'
         ? `${orderNumber} siparişinin ${item.invoiceNumber ?? 'kesilmiş'} numaralı faturası pazaryerine şimdi yeniden iletilsin mi?`
         : searchRequired
-          ? `E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panel faturanın kesilmediğini bilemez. E-Faturam portalında ${orderNumber} sipariş numarasıyla arayıp fatura olmadığını gördünüz mü?`
+          ? `Panel bu bağlantıda faturanın kesilip kesilmediğini E-Faturam’dan okuyamıyor; yalnız sizin kontrolünüze güvenir. E-Faturam portalında ${orderNumber} sipariş numarasıyla arayıp fatura olmadığını gördünüz mü?`
           : `${orderNumber} için E-Faturam portalında fatura olmadığını doğruladınız mı?`
   return <Modal open
     title={
@@ -62,7 +68,7 @@ export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm
     footer={
     <>
       <button type="button" className="secondary" onClick={onCancel}>Vazgeç</button>
-      <button type="button" className={copy.tone === 'danger' ? 'destructive' : 'primary'} disabled={searchRequired && !searched} onClick={onConfirm}>{copy.confirm}</button>
+      <button type="button" className={copy.tone === 'danger' ? 'destructive' : 'primary'} disabled={kind === 'noRemote' && !searched} onClick={onConfirm}>{copy.confirm}</button>
     </>
   }>
     <div className="invoice-confirm-order">
@@ -71,6 +77,7 @@ export function InvoiceManualConfirmationModal({ kind, item, onCancel, onConfirm
       <InvoiceStatusBadge icon={<InvoiceGlyph kind={invoiceGlyphKind(item.invoiceStatus)} />} status={item.invoiceStatus} />
     </div>
     <p className={`invoice-confirm-note is-${copy.tone}`}><UiIcon name="alert" />{copy.note}</p>
-    {searchRequired && <label className="check"><input type="checkbox" checked={searched} onChange={event => setSearched(event.target.checked)} /> E-Faturam portalında {orderNumber} sipariş numarasıyla aradım, fatura yok.</label>}
+    {kind === 'noRemote' && <label className="check"><input type="checkbox" checked={searched} onChange={event => setSearched(event.target.checked)} />{' '}
+      {searchRequired ? `E-Faturam portalında ${orderNumber} sipariş numarasıyla aradım, fatura yok.` : 'E-Faturam’da baktım, bu fatura kesilmemiş.'}</label>}
   </Modal>
 }

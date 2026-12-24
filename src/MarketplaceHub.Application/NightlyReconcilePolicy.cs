@@ -36,14 +36,23 @@ public static class NightlyReconcileOutcomes
     public const string ProvenKey = "PROVEN";
 
     // A line that really did not close (phase A4): the marketplace still shows another value, refused it, answered unclear,
-    // or its batch never went, on a difference the read could see (its stock read). Not counted: a line not proven, a skipped
-    // listing, an offer outside the plan (already an OFFER_UNSENDABLE record), Trendyol's refused price (stock alone goes, by
-    // the owner's rule), a held first price, a listing the read did not list or could not read, a stock the marketplace keeps
-    // (Hepsiburada's depot) or one of several Shopify locations (their stock was not read).
-    public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend];
+    // its batch never went, or the send could not take the offer (scan of 22 Dec 2026, VG2-1: two PTT AVM sizes stayed off all
+    // night and nothing said so), on a difference the read could see (its stock read). Not counted: a line not proven, a skipped
+    // listing, Trendyol's refused price (stock alone goes, by the owner's rule), a held price that is all that differs, a
+    // listing the read did not list or could not read, a stock the marketplace keeps (Hepsiburada's depot) or one of several
+    // Shopify locations (their stock was not read). A PTT AVM product goes whole, so a held first price keeps its stock back
+    // too: when the stock also differs, its line is NOT_SENT_EXCLUDED and counts.
+    public static readonly IReadOnlyList<string> RealOpenCodes = [NotReflected, Rejected, UnknownResult, MissingSend, NotSentExcluded];
 
     public static bool CountsAsProblem(string? outcome, string? readOutcome, decimal? marketStockAtRead) =>
         outcome is not null && RealOpenCodes.Contains(outcome) && readOutcome == NightlyReadKinds.Different && marketStockAtRead is not null;
+
+    // A line that says nothing of the variant's difference (B13-1): its proof showed no value, or it was sent (or could not be)
+    // without the read having seen what the marketplace holds. A night of such lines never closes a difference an earlier
+    // night left open. A PTT AVM sibling that rode along was read as the same, so it is no unknown.
+    public static bool SaysNothing(string? outcome, string? readOutcome, decimal? marketStockAtRead) =>
+        outcome is not null && (NotProvenCodes.Contains(outcome)
+            || RealOpenCodes.Contains(outcome) && readOutcome != NightlyReadKinds.Unit && !CountsAsProblem(outcome, readOutcome, marketStockAtRead));
 
     public static readonly IReadOnlyList<string> ClosedCodes = [Closed, ClosedPanelMoved];
     public static readonly IReadOnlyList<string> ProblemCodes = [NotReflected, Rejected, UnknownResult, NotSentExcluded, TrendyolPriceRefused, SkippedBySend, MissingSend];
@@ -353,7 +362,11 @@ public static class NightlySummaryText
         return string.Join(", ", parts);
     }
 
-    public static string IssueSummary(int count) => $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı.";
+    // unanswered: differences earlier nights left open that this night could not read.
+    public static string IssueSummary(int count, int unanswered = 0) =>
+        unanswered == 0 ? $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı."
+        : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı;")
+            + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
 
     // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time.
     public static string ClosedByHourly(int count, DateTimeOffset localAt) =>

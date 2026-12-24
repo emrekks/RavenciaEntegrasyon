@@ -111,22 +111,26 @@ internal static class InvoiceLabelPolicy
 
     // The orders filter and the row label read an issued invoice with these same two rules (P4, 1 Nov 2026):
     // - not on the platform: the marketplace leg failed, or it stopped with an error while waiting;
-    // - needs review: the provider issued it (it has an external reference) and it stopped for review, for example
+    // - needs review: the provider issued it (it has an external reference or a number) and it stopped for review, for example
     //   because the marketplace already shows an invoice. That is not a refusal ("Reddedildi").
     internal static readonly Expression<Func<Invoice, bool>> IssuedInvoiceNotOnPlatform = invoice =>
         invoice.Status == InvoiceStatus.MarketplaceFailed
         || ((invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending) && invoice.LastErrorCode != null);
 
     internal static readonly Expression<Func<Invoice, bool>> IssuedInvoiceNeedsReview = invoice =>
-        invoice.Status == InvoiceStatus.ManualReview && invoice.ExternalReference != null && invoice.ExternalReference != "";
+        invoice.Status == InvoiceStatus.ManualReview
+        && (invoice.ExternalReference != null && invoice.ExternalReference != "" || invoice.InvoiceNumber != null && invoice.InvoiceNumber != "");
 
     internal static readonly Func<Invoice, bool> IsIssuedInvoiceNotOnPlatform = IssuedInvoiceNotOnPlatform.Compile();
-    internal static readonly Func<Invoice, bool> IsIssuedInvoiceNeedsReview = IssuedInvoiceNeedsReview.Compile();
+
+    // The same rule for a projection (the invoice page's row, InvoiceWorkspaceLabels.WorkspaceInvoiceStatus).
+    internal static bool IsIssuedInvoiceNeedsReview(InvoiceStatus status, string? externalReference, string? invoiceNumber) =>
+        status == InvoiceStatus.ManualReview && !(string.IsNullOrEmpty(externalReference) && string.IsNullOrEmpty(invoiceNumber));
 
     internal const string InvoiceNeedsReviewLabel = "FATURA_INCELEME_GEREKLI";
 
     internal static string? IssuedInvoiceLabel(Invoice invoice) =>
-        IsIssuedInvoiceNeedsReview(invoice) ? InvoiceNeedsReviewLabel
+        IsIssuedInvoiceNeedsReview(invoice.Status, invoice.ExternalReference, invoice.InvoiceNumber) ? InvoiceNeedsReviewLabel
         : IsIssuedInvoiceNotOnPlatform(invoice) ? "FATURA_PLATFORMA_AKTARILMADI"
         : null;
 

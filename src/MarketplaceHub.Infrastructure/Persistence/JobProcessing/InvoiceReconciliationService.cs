@@ -145,7 +145,7 @@ internal sealed partial class InvoiceReconciliationService(
             0,
             totalOrders,
             totalOrders == 0 ? 100 : 0,
-            totalOrders == 0 ? "Kontrol edilecek sipariş bulunamadı" : $"0 / {totalOrders:N0} sipariş kontrol edildi",
+            totalOrders == 0 ? "Kontrol edilecek sipariş bulunamadı" : $"0 / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi",
             cancellationToken);
 
         var (processedOrders, failedOrders, stoppedByTimeBudget) = await RunInvoiceCheckLoopAsync(check, timeBudget, batchStartedAt, cancellationToken);
@@ -399,7 +399,7 @@ internal sealed partial class InvoiceReconciliationService(
                         processedOrders,
                         totalOrders,
                         percent,
-                        $"{processedOrders:N0} / {totalOrders:N0} sipariş kontrol edildi",
+                        $"{TurkishNumber.Count(processedOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi",
                         cancellationToken,
                         isTrendyol ? null : check.ChangedOrders);
                 }
@@ -441,9 +441,7 @@ internal sealed partial class InvoiceReconciliationService(
         var (tenantId, connectionId, isTrendyol, invoiceCursor, totalOrders) = (check.TenantId, check.ConnectionId, check.IsTrendyol, check.Batch.InvoiceCursor, check.TotalOrders);
         if (check.IsHepsiburada)
         {
-            if (check.HepsiburadaInvoiceStatusUnavailable.Count == 0)
-                await ResolveIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:invoice-status-contract", cancellationToken);
-            // The missing-invoice list is read every run: it also names orders the panel lacks.
+            // The missing-invoice list is read every run: it also names orders the panel lacks. Its notice closes only on a complete read of it.
             await ReconcileHepsiburadaMissingInvoiceStatuses(tenantId, connectionId, check.CorrelationId, check.HepsiburadaInvoiceStatusUnavailable, cancellationToken);
         }
 
@@ -473,8 +471,8 @@ internal sealed partial class InvoiceReconciliationService(
             totalOrders == 0
                 ? "Kontrol edilecek sipariş bulunamadı"
                 : stoppedByTimeBudget
-                    ? $"{processedOrders:N0} / {totalOrders:N0} sipariş kontrol edildi; süre sınırı nedeniyle kalanlar sonraki taramada"
-                    : $"{totalOrders:N0} / {totalOrders:N0} sipariş kontrol edildi",
+                    ? $"{TurkishNumber.Count(processedOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi; süre sınırı nedeniyle kalanlar sonraki taramada"
+                    : $"{TurkishNumber.Count(totalOrders)} / {TurkishNumber.Count(totalOrders)} sipariş kontrol edildi",
             cancellationToken,
             isTrendyol ? null : check.ChangedOrders);
         return newlyFailed;
@@ -560,7 +558,7 @@ internal sealed partial class InvoiceReconciliationService(
             ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
         var wasOpen = existing is not null && existing.Status != IssueStatus.Resolved;
         await RecordIssue(tenantId, key, InvoiceCheckRun.PartialFailureCode,
-            $"{after.Count:N0} siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.", cancellationToken);
+            $"{TurkishNumber.Count(after.Count)} siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.", cancellationToken);
         if (db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } issue)
         {
             issue.ConnectionId ??= connectionId;
@@ -1250,6 +1248,7 @@ internal sealed partial class InvoiceReconciliationService(
         // Orders Hepsiburada lists without an invoice but the panel does not have (packaged before
         // the paid-order feed saw them) are read now.
         await ReadMissingHepsiburadaOrdersAsync(tenantId, connectionId, correlationId, missingInvoiceOrderNumbers, cancellationToken);
+        if (externalOrderIds.Count == 0) await ResolveIssue(tenantId, issueKey, cancellationToken);
         if (externalOrderIds.Count == 0) return;
 
         var ordersToReconcile = await db.Orders
@@ -1327,11 +1326,11 @@ internal sealed record InvoiceCheckRun(bool Unfinished, int FailedOrders, int Ch
 
     public JobExecutionResult TotalFailureResult() => JobExecutionResult.Blocked(
         TotalFailureCode,
-        $"Fatura durumu kontrolünde {CheckedOrders:N0} siparişin hiçbiri pazaryerinden okunamadı; sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
+        $"Fatura durumu kontrolünde {TurkishNumber.Count(CheckedOrders)} siparişin hiçbiri pazaryerinden okunamadı; sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
 
     public bool Partial => FailedOrders > 0;
 
-    public JobExecutionResult PartialResult() => JobExecutionResult.SuccessWithNote(
-        PartialFailureCode,
-        $"Fatura durumu kontrolünde {CheckedOrders:N0} siparişten {FailedOrders:N0} tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
+    public JobExecutionResult PartialResult() => JobExecutionResult.SuccessWithNote(PartialFailureCode,
+        $"Fatura durumu kontrolünde {TurkishNumber.Count(CheckedOrders)} siparişten {TurkishNumber.Count(FailedOrders)} tanesi pazaryerinden okunamadı; "
+            + $"okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
 }

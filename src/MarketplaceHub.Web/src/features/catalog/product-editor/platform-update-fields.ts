@@ -2,6 +2,8 @@
 // each marketplace takes them in the requests its API has, and a request always carries all of its fields. A card
 // therefore lists what really goes, including a field that was not picked but rides in the same request.
 
+import { hepsiburadaNarrowContentBulkEnabled, hepsiburadaNarrowFields } from './hepsiburada-narrow-content'
+
 export type PlatformUpdateField = 'TITLE' | 'DESCRIPTION' | 'IMAGES' | 'ATTRIBUTES' | 'WARRANTY' | 'DESI' | 'DELIVERY' | 'PRICE' | 'STOCK' | 'VAT_RATE'
 export type PlatformUpdateGroupKey = 'product' | 'shipping' | 'sales'
 
@@ -54,11 +56,12 @@ const fieldLabel = new Map(platformUpdateGroups.flatMap(group => group.fields.ma
 type PlatformUpdateRequest = { fields: PlatformUpdateField[]; sends: string[]; extra?: string[]; carries?: PlatformUpdateField[] }
 // wholeCard: the marketplace takes the product in one request (price and stock included), so whatever is picked goes as the
 // product request and nothing goes to the separate price and stock send.
-// picturesAlone: the request that goes in place of the one holding Görseller when Görseller is the only product field
-// picked (Hepsiburada since 12 Dec 2026: a narrow ticket-api item with the identity and the pictures, no category needed).
+// alone: the fields that go on their own in place of the request holding them when no other product field is picked (Hepsiburada: a
+// narrow ticket-api item with the identity and the picked fields, no category needed); aloneFromList: those that do so from the
+// Ürünler list's window too.
 // unapprovedWholeCard: a card the marketplace has not approved yet takes any product field as the whole card, pictures included
 // (Trendyol's unapproved-bulk-update, server ProductUpdateComposer); price and stock still go apart.
-type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean; picturesAlone?: PlatformUpdateRequest; unapprovedWholeCard?: boolean }
+type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string; wholeCard?: boolean; alone?: PlatformUpdateField[]; aloneFromList?: PlatformUpdateField[]; unapprovedWholeCard?: boolean }
 
 // From the adapters (TrendyolWriteComposers, HepsiburadaProductUpdateComposer, PriceInventoryComposer):
 // - Trendyol, approved product: content-bulk-update carries only the picked content fields (title, description,
@@ -67,8 +70,8 @@ type PlatformUpdateProfile = { requests: PlatformUpdateRequest[]; note?: string;
 //   partial update; no stock code or origin, a null would delete the field), delivery-info-bulk-update (the product card's Teslimat Süresi); price-and-inventory takes the price (list and sale
 //   together) and the stock apart. Trendyol takes no warranty.
 // - Hepsiburada: one product update per hbSku with name, description, barcode, attributes, VAT, warranty, desi and
-//   images (Görseller alone, no other product field picked: a narrow item with hbSku, merchantSku and the pictures,
-//   which needs no category mapping; HepsiburadaProductUpdateComposer.PicturesItem); the listing shipping-info upload takes the dispatch time (DispatchTime, the card's Teslimat Süresi) alone;
+//   images (Ürün Adı, Açıklama and Görseller alone, no other product field picked: a narrow item with hbSku, merchantSku and
+//   these, which needs no category mapping; HepsiburadaProductUpdateComposer.NarrowItem); the listing shipping-info upload takes the dispatch time (DispatchTime, the card's Teslimat Süresi) alone;
 //   inventory-uploads needs the stock beside the sale price, so a price pick sends the panel stock too, while stock-uploads
 //   takes the stock alone (review of 18 Dec 2026, F3). (The update has a video slot, but the publication never fills it,
 //   so no video goes.)
@@ -113,8 +116,10 @@ const profiles: Record<string, PlatformUpdateProfile> = {
       { fields: ['PRICE'], sends: ['Satış Fiyatı'], extra: ['Stok'], carries: ['STOCK'] },
       { fields: ['STOCK'], sends: ['Stok'] }
     ],
-    picturesAlone: { fields: ['IMAGES'], sends: ['Görseller'] },
-    note: 'Hepsiburada ürün bilgilerini tek pakette alır; yalnız Görseller seçilirse yalnız görseller gider (kategori eşlemesi gerekmez). Teslimat süresi (kargoya veriliş süresi) ayrı istekle gider.'
+    alone: hepsiburadaNarrowFields,
+    aloneFromList: hepsiburadaNarrowContentBulkEnabled ? hepsiburadaNarrowFields : ['IMAGES'],
+    note: 'Ürün düzenleme ekranında yalnız Ürün Adı, Açıklama ya da Görseller seçilirse yalnız seçilenler gider (kategori eşlemesi gerekmez); başka ürün bilgisi de seçilirse hepsi tek pakette gider. '
+      + 'Ürünler listesinden yalnız Görseller tek başına gider. Teslimat süresi (kargoya veriliş süresi) ayrı istekle gider.'
   },
   PAZARAMA: {
     requests: [
@@ -216,12 +221,19 @@ export function notTakenSentence(platformCode: string | null | undefined, skippe
   return profileOf(code) ? `${name} API ile ${what} güncellenmiyor.` : `${name} için panelde ürün bilgisi güncellemesi yok.`
 }
 
-export function platformUpdatePlan(platformCode: string, picked: Iterable<PlatformUpdateField>): PlatformUpdatePlan {
+// fromList: the send is the Ürünler list's (many products at once), where fewer fields go on their own (aloneFromList).
+export type PlatformUpdateScope = { fromList?: boolean }
+
+const picksAlone = (alone: PlatformUpdateField[] | undefined, picks: PlatformUpdateField[]) => Boolean(alone) && picks.length > 0 && picks.every(field => alone!.includes(field))
+
+export function platformUpdatePlan(platformCode: string, picked: Iterable<PlatformUpdateField>, { fromList = false }: PlatformUpdateScope = {}): PlatformUpdatePlan {
   const profile = profileOf(platformCode)
   const selection = new Set(picked)
   const productPicks = [...selection].filter(field => !salesPartKeys.has(field))
-  const picturesAlone = profile?.picturesAlone && productPicks.length === 1 && productPicks[0] === 'IMAGES' ? profile.picturesAlone : undefined
-  const profileRequests = (profile?.requests ?? []).map(request => picturesAlone && request.fields.includes('IMAGES') ? picturesAlone : request)
+  const alone = picksAlone(fromList ? profile?.aloneFromList : profile?.alone, productPicks)
+  const profileRequests = (profile?.requests ?? []).flatMap(request => alone && request.fields.some(field => productPicks.includes(field))
+    ? request.fields.filter(field => productPicks.includes(field)).map((field): PlatformUpdateRequest => ({ fields: [field], sends: [platformUpdateFieldLabel(field)] }))
+    : [request])
   const requests = profileRequests.filter(request => request.fields.some(field => selection.has(field)))
   const going = new Set(requests.flatMap(request => request.fields))
   const fields = platformUpdateFieldKeys.filter(field => going.has(field))
@@ -238,10 +250,17 @@ export function platformUpdatePlan(platformCode: string, picked: Iterable<Platfo
   }
 }
 
+// Whether the pick waits for the whole package only because it is sent from the Ürünler list: from the product's editor it goes alone.
+export function platformUpdateAloneOnlyInEditor(platformCode: string, picked: Iterable<PlatformUpdateField>) {
+  const profile = profileOf(platformCode)
+  const productPicks = [...new Set(picked)].filter(field => !salesPartKeys.has(field))
+  return picksAlone(profile?.alone, productPicks) && !picksAlone(profile?.aloneFromList, productPicks)
+}
+
 // Whether the save before this send writes the marketplace's price offers: only when what was picked is held on the
 // offer, the price, the stock (its safety stock) or the VAT rate, or the marketplace takes the whole card (Shopify). A send
 // of pictures alone writes no price (live 10 Nov 2026, MZ052BOD: Görseller alone wrote 4 offers and warned of 5 unpriced
-// variants); Hepsiburada's package carries the offer's VAT rate as it is.
+// variants); Hepsiburada's package carries the model's VAT rate, as every send does.
 const offerFieldKeys = new Set<PlatformUpdateField>(['PRICE', 'STOCK', 'VAT_RATE'])
 export function platformUpdateWritesOffers(platformCode: string, picked: Iterable<PlatformUpdateField>) {
   const selection = new Set(picked)
@@ -281,9 +300,9 @@ export function platformUpdateSendsWholeCard(platformCode: string) { return Bool
 // pictures); price and stock alone never do (they go to the price and stock send, also on an unapproved Trendyol card). Shopify takes
 // the whole card with the pictures on the product, where no colour needs its own (its publish check passes without variant pictures),
 // so it never waits.
-export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>, options: { trendyolUnapproved?: boolean } = {}) {
+export function platformUpdateSendsPictures(platformCode: string, picked: Iterable<PlatformUpdateField>, options: { trendyolUnapproved?: boolean } & PlatformUpdateScope = {}) {
   if (platformUpdateSendsWholeCard(platformCode)) return false
-  const plan = platformUpdatePlan(platformCode, picked)
+  const plan = platformUpdatePlan(platformCode, picked, options)
   return plan.fields.includes('IMAGES') || (Boolean(options.trendyolUnapproved) && Boolean(profileOf(platformCode)?.unapprovedWholeCard) && plan.productFields.length > 0)
 }
 

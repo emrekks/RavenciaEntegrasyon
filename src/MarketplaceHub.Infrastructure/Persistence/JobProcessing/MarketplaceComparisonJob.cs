@@ -81,7 +81,7 @@ internal sealed class MarketplaceComparisonJob(
                 // The marketplace's limit: only the comparison pauses and goes on from its cursor after the wait. It never
                 // backs the connection off (a quota result would hold the store's other work in its lock group too).
                 if (result.Error.Class == AdapterErrorClass.RateLimit)
-                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({comparison.PagesRead:N0} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
+                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
                 throw JobProcessingException.FromAdapter(result.Error!);
             }
             var page = result.Value!;
@@ -109,7 +109,7 @@ internal sealed class MarketplaceComparisonJob(
             slicePages++;
             if (!page.HasMore) break;
             if (slicePages >= PagesPerSlice || timeProvider.GetUtcNow() - sliceStarted >= SliceTime)
-                return JobExecutionResult.Continue($"Pazaryeri karşılaştırması sürüyor: {comparison.PagesRead:N0} sayfa, {comparison.ListingsRead:N0} ilan okundu.");
+                return JobExecutionResult.Continue($"Pazaryeri karşılaştırması sürüyor: {TurkishNumber.Count(comparison.PagesRead)} sayfa, {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu.");
         }
 
         var (linked, missing) = await RecordMissing(tenantId, connection, comparison, cancellationToken);
@@ -142,9 +142,11 @@ internal sealed class MarketplaceComparisonJob(
         await db.SaveChangesAsync(cancellationToken);
         // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
         await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);
-        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {comparison.ListingsRead:N0} ilan okundu; {comparison.Same:N0} aynı, {comparison.Different:N0} farklı, "
-            + $"{comparison.Unmatched:N0} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? missing.ToString("N0") : "hesaplanmadı")} panelde var pazaryerinde yok, {comparison.Skipped:N0} gönderimin atladığı ilanda farklı, {comparison.Unreadable:N0} okunamadı."
-            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({comparison.ListShifts:N0} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
+        var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {TurkishNumber.Count(comparison.ListingsRead)} ilan okundu; "
+            + $"{TurkishNumber.Count(comparison.Same)} aynı, {TurkishNumber.Count(comparison.Different)} farklı, "
+            + $"{TurkishNumber.Count(comparison.Unmatched)} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? TurkishNumber.Count(missing) : "hesaplanmadı")} panelde var pazaryerinde yok, "
+                + $"{TurkishNumber.Count(comparison.Skipped)} gönderimin atladığı ilanda farklı, {TurkishNumber.Count(comparison.Unreadable)} okunamadı."
+            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({TurkishNumber.Count(comparison.ListShifts)} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
             + " Hiçbir şey gönderilmedi.";
         return blocked is not null
             ? JobExecutionResult.Blocked(blocked, error)
@@ -636,14 +638,18 @@ internal sealed class MarketplaceComparisonJob(
         var connectionId = connection.Id;
         var ids = rows.Select(x => x.VariantId!.Value).Distinct().ToArray();
         var startedAt = comparison.StartedAt ?? comparison.CreatedAt;
-        var sendInFlight = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-            && (x.JobType == MarketplaceJobTypes.PriceInventorySync || x.JobType == MarketplaceJobTypes.StockProjectionDispatch || x.JobType == MarketplaceJobTypes.StockReconciliation)
-            && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
         var writesOpen = await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId))
             .Select(x => new { x.Id, x.VariantId, x.LastSentAt, x.LastStockProjectionVersion }).ToDictionaryAsync(x => x.VariantId, cancellationToken);
         // F4: the offer's last confirmation is its model row's (OfferConfirmed.At), LastSentAt only for an offer without one.
         var model = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Values.Select(x => x.Id), cancellationToken);
+        // "On its way" is said of the offer whose own stock is in a job still open, never because the store has some other job
+        // (V8a-2: two PTT AVM sizes that never went read "yolda" for days).
+        var carrying = model.Values.Select(x => x.StockInFlightJobId).OfType<Guid>().Distinct().ToArray();
+        var openJobs = carrying.Length == 0 ? [] : await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && carrying.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
+            .Select(x => x.Id).ToListAsync(cancellationToken);
+        var unsendable = await UnsendableAsync(db, tenantId, connectionId, ids, cancellationToken);
         var versions = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && ids.Contains(x.VariantId))
             .Select(x => new { x.VariantId, x.ProjectionVersion }).ToDictionaryAsync(x => x.VariantId, x => x.ProjectionVersion, cancellationToken);
         var since = startedAt - MarketplaceComparisonPolicy.OrderActivityMargin;
@@ -660,9 +666,24 @@ internal sealed class MarketplaceComparisonJob(
             offers.TryGetValue(variantId, out var offer);
             var pending = writesOpen && offer is not null && versions.TryGetValue(variantId, out var version) && offer.LastStockProjectionVersion != version;
             var lastSentAt = offer is null ? null : model.TryGetValue(offer.Id, out var state) ? OfferConfirmed.Model(state).At : offer.LastSentAt;
-            row.Note = MarketplaceComparisonPolicy.StockNote(sendInFlight, pending, lastSentAt, activity.TryGetValue(variantId, out var at) ? at : null, startedAt);
+            var sendInFlight = offer is not null && model.TryGetValue(offer.Id, out var lane) && lane.StockInFlightJobId is { } job && openJobs.Contains(job);
+            row.Note = MarketplaceComparisonPolicy.StockNote(sendInFlight, pending, lastSentAt, activity.TryGetValue(variantId, out var at) ? at : null, startedAt, unsendable.Contains(variantId));
         }
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // The variants whose offer has an open "cannot be sent" record; a PTT AVM product without its code has one for all its variants.
+    private static async Task<HashSet<Guid>> UnsendableAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken)
+    {
+        var open = (await PriceInventoryOfferIssues.Open(db, tenantId, PriceInventoryOfferIssues.ConnectionPrefix(connectionId)).Select(x => new { x.DedupeKey, x.Code }).ToListAsync(cancellationToken))
+            .Select(x => (PriceInventoryOfferIssues.Parse(x.DedupeKey)?.VariantId, x.Code)).Where(x => x.VariantId is not null).ToList();
+        var result = open.Select(x => x.VariantId!.Value).ToHashSet();
+        var holders = open.Where(x => x.Code == PriceStockOfferIssueCodes.PttAvmProductCodeMissing).Select(x => x.VariantId!.Value).ToArray();
+        if (holders.Length > 0)
+            result.UnionWith(await db.ProductVariants.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id) && db.ProductVariants.Any(holder => holder.TenantId == tenantId && holders.Contains(holder.Id) && holder.ProductId == x.ProductId))
+                .Select(x => x.Id).ToListAsync(cancellationToken));
+        return result;
     }
 
     // The listing's codes a link may carry; listing placeholders are never a code.

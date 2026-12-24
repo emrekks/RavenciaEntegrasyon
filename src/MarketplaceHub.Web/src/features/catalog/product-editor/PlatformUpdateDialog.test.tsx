@@ -42,6 +42,24 @@ const bulk = (section: number, label: string) => [...document.querySelectorAll('
 const groupCount = (index: number) => document.querySelectorAll('.platform-update-group-check small')[index]?.textContent
 
 describe('PlatformUpdateDialog', () => {
+  // Owner, 23 Dec 2026: Hepsiburada's name and description go on their own from the editor; the Ürünler list's window says they do not from there.
+  it('shows Hepsiburada’s description alone in the editor, and the whole package with its reason in the Ürünler list’s window', () => {
+    const draw = (fromList: boolean) => {
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      act(() => root?.render(<PlatformUpdateDialog targets={[target('hb', 'HEPSIBURADA')]} selectedIds={['hb']} onSelectedIdsChange={vi.fn()} fields={['DESCRIPTION']} onFieldsChange={vi.fn()} openGroups={allGroups} onOpenGroupsChange={vi.fn()}
+        submitting={false} fromList={fromList} onClose={vi.fn()} onSend={vi.fn()} />))
+      const sends = sendsOf('HEPSIBURADA')
+      act(() => root?.unmount()); root = undefined; document.body.innerHTML = ''
+      return sends
+    }
+    expect(draw(false)).toBe('GönderilecekAçıklama')
+    const list = draw(true)
+    expect(list).toContain('Kategori Özellikleri')
+    expect(list).toContain('Ürün Adı ve Açıklama buradan tek başına gitmez')
+  })
+
   it('shows only the fields the selected stores take, grouped, without naming stores beside a field (the cards below say what goes where)', () => {
     const groupNames = () => [...document.querySelectorAll('.platform-update-group-check strong')].map(node => node.textContent)
     const shownFor = (ids: string[]) => {
@@ -103,9 +121,13 @@ describe('PlatformUpdateDialog', () => {
     expect(card('TRENDYOL Mağaza')?.querySelector('.platform-update-sends dd')?.getAttribute('title')).toBe('Ürün Adı, Liste Fiyatı, Satış Fiyatı')
     expect(sendsOf('TRENDYOL Mağaza')).not.toContain('aynı istekte birlikte gider')
     // Hepsiburada's price takes the panel stock with it (inventory-uploads needs both, review of 18 Dec 2026): Stok rides along.
-    expect(chipsOf('HEPSIBURADA Mağaza')).toEqual(['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı', 'Satış Fiyatı', 'Renk / Beden', 'Menşei', 'Barkod', 'Stok'])
+    expect(chipsOf('HEPSIBURADA Mağaza')).toEqual(['Ürün Adı', 'Satış Fiyatı', 'Stok'])
     expect(chipsOf('SHOPIFY Mağaza')).toEqual([])
     expect(sendsOf('SHOPIFY Mağaza')).toContain('—')
+    act(() => root?.unmount()); root = undefined
+    // Another product field beside the name makes Hepsiburada's update the whole package.
+    render(['hb'], ['TITLE', 'DESI', 'PRICE'])
+    expect(chipsOf('HEPSIBURADA Mağaza')).toEqual(['Ürün Adı', 'Açıklama', 'Görseller', 'Kategori Özellikleri', 'Garanti Süresi', 'Desi', 'KDV Oranı', 'Satış Fiyatı', 'Renk / Beden', 'Menşei', 'Barkod', 'Stok'])
     act(() => root?.unmount()); root = undefined
     // A picked field the store does not take stays on its card, struck through, after what goes.
     render(['ty', 'pz'], ['TITLE', 'PRICE'])

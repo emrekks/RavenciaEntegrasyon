@@ -108,6 +108,11 @@ internal static class InvoiceDeliveryPolicies
         return new(externalPackageId, cargoProviderExternalId, statusOccurredAt);
     }
 
+    // The order's invoice record may go out, or be drafted again, on a new approval: the provider never created it. A draft whose own check
+    // failed (ValidationFailed) never left the panel, and checking it again reads the same frozen data, so it is always drafted again.
+    internal static bool TakesNewApproval(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
+        status == InvoiceStatus.ValidationFailed && string.IsNullOrWhiteSpace(externalReference) || CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+
     internal static bool CanRetryPreProviderFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
         string.IsNullOrWhiteSpace(externalReference)
         && (CanRetryLocalPayloadFailure(status, lastErrorCode, externalReference)
@@ -117,10 +122,13 @@ internal static class InvoiceDeliveryPolicies
                 or InvoiceIssuePolicy.EInvoiceRecipientReviewCode or InvoiceIssuePolicy.EInvoiceTaxpayerChangedCode
                 // The last check before issuing found the order changed (or a line's VAT rate unknown): nothing reached
                 // the provider and the invoice waits for the owner's new approval.
-                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
+                or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.PreIssueReceiverUncertainCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
                 or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
                 // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
                 or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode
+                // The order's set-aside draft was found at the provider, or could not be read there (InvoiceReplacedDraftRead), or an earlier
+                // send can only be ruled out by the owner's own search: nothing was sent now, and every retry checks it again first.
+                or InvoiceReplacedDraftPolicy.FoundCode or InvoiceReplacedDraftPolicy.UnreadCode or InvoiceReplacedDraftPolicy.SearchRequiredCode
                 // Or found an amount it could not verify without a guess (a discount no line explains).
                 or InvoiceSaleReturnPolicy.DiscountNotAllocatableCode));
 

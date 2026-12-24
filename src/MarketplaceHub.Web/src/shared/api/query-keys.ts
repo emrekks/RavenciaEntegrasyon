@@ -46,6 +46,8 @@ export const queryKeys = {
   // The bell's Çalışanlar tab (GET /notifications/background-runs) and the returns its runs hold: a return job's change reads them again.
   backgroundRuns: queryRoot('background-runs', ['returns']),
   invoiceWorkspacePage: queryRoot('invoice-workspace-page', ['orders', 'invoices', 'connections']),
+  // "Eski Faturayı Kullan": the difference one open window shows; it is not swapped under the owner while he reads it.
+  oldInvoice: queryRoot('old-invoice', []),
   invoiceWorkspaceSummary: queryRoot('invoice-workspace-summary', ['orders', 'invoices', 'connections']),
   // The operational cards and menu badges: a cheap snapshot read every data change refreshes; the worker announces
   // "dashboard" after it rebuilt the snapshot.

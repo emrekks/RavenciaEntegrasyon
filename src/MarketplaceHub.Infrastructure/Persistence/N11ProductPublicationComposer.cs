@@ -92,6 +92,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
+        OfferModelVat.Apply(offers, product.VatRate);
         if (offers.Count != variants.Count)
             if (run.Stops(Fail("CHANNEL_OFFER_REQUIRED", await SaleStatusScope.OfferRequiredMessageAsync(db, tenantId, connectionId, variantIds, PlatformCodes.N11, "'de", cancellationToken))) is { } refusal) return refusal;
         if (inventories.Count != variants.Count)
@@ -125,13 +126,15 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         {
             var stockCode = variant.Sku.Trim();
             var offer = offers[variant.Id];
+            // Before the price: without the rate a price kept without VAT is unknown, not wrong.
+            if (offer.VatRate is null && run.StopsVariant(Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku)), variant.Sku) is { } unrated) return unrated;
             var salePrice = N11PriceInventoryRules.Price(PriceInventoryComposer.OutboundSalePrice(offer));
             var listPrice = N11PriceInventoryRules.Price(PriceInventoryComposer.OutboundListPrice(offer));
-            if (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice)
+            if (!OfferModelVat.PriceUnknown(offer, offer.VatRate) && (!string.Equals(offer.Currency, "TRY", StringComparison.OrdinalIgnoreCase) || salePrice <= 0 || listPrice < salePrice))
                 if (run.StopsVariant(Fail("CHANNEL_OFFER_INVALID", $"'{variant.Sku}' için TRY para birimi ve listPrice >= salePrice > 0 kuralı sağlanmalıdır."), variant.Sku) is { } refusal) return refusal;
-            var vatRate = VatRate(offer.VatRate);
-            if (vatRate is null)
-                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder."), variant.Sku) is { } refusal) return refusal;
+            var vatRate = offer.VatRate is { } modelRate ? VatRate(modelRate) : null;
+            if (offer.VatRate is { } given && vatRate is null)
+                if (run.StopsVariant(Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {given.ToString("0.##", CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder."), variant.Sku) is { } refusal) return refusal;
 
             // Explicit variant media replaces the product gallery for that variant.
             var relevantMedia = PublicationVariantMedia.For(media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, colours, chartRow);
@@ -181,7 +184,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
     internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken,
-        PublicationDryRun? run = null)
+        PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null)
     {
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -235,7 +238,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
         var fieldDefaults = (await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken)).Where(field => field.ExternalAttributeId != BrandAttributeId).ToList();
         foreach (var required in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
-            if (run.Stops(Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return refusal;
+            if (gaps is not null) gaps.Unmapped(required.Name);
+            else if (run.Stops(Refuse<AttributeContext>("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu N11 özelliği '{required.Name}' eşlenmemiş.")) is { } refusal) return refusal;
 
         var brand = product.BrandId is Guid brandId
             ? await db.Brands.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == brandId && x.IsActive, cancellationToken)
@@ -262,8 +266,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
-    // marks required must be there.
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title, CancellationToken cancellationToken)
+    // marks required must be there; an update given gaps notes the missing ones and decides (RequiredAttributeGaps).
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title,
+        CancellationToken cancellationToken, RequiredAttributeGaps? gaps = null)
     {
         var tenantId = context.TenantId;
         var connectionId = context.ConnectionId;
@@ -337,7 +342,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .Where(x => x.IsRequired == true && (!long.TryParse(x.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredId) || !emittedIds.Contains(requiredId)))
             .Select(x => x.Name)
             .ToList();
-        if (missingRequired.Count > 0) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING",
+        gaps?.Empty(missingRequired);
+        if (missingRequired.Count > 0 && gaps is null) return Refuse<IReadOnlyList<N11SkuAttribute>>("REQUIRED_ATTRIBUTE_MISSING",
             $"'{variant.Sku}' için N11'in zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
         return ServiceResult<IReadOnlyList<N11SkuAttribute>>.Ok(attributes);
     }

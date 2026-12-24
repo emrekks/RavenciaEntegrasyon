@@ -124,6 +124,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Reads answered by a live marketplace call (IsLiveMarketplaceRead; each also refuses another site's request,
             // FetchMetadata.RequireSameOriginFetch).
             _ when IsLiveMarketplaceRead(area, last) => WorkingRoles,
+            // "Eski Faturayı Kullan": the comparison names the buyer of two invoices, for those who may decide on it.
+            "invoice-workspace" when last == "old-invoice" => ElevatedRoles,
             // A connection's Tam Sıfırlama counts and progress are for those who may run it (Ayarlar › Veri lists every
             // connection with them).
             "connections" when last == "full-reset" => ElevatedRoles,
@@ -179,7 +181,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             case "invoice-workspace":
                 // The owner's "Çözüldü Olarak İşaretle" on İncelenecekler (review-marks, review-marks/clear) is his statement too.
                 // So is "İadeler'e Taşı" / "Geri Al" (return-moves, return-moves/undo), a list placement he decides.
-                return last is "replace-cancelled-invoice" or "confirm-no-remote-invoice" or "confirm-marketplace-delivered" or "confirm" or "delivery-jobs" or "review-marks" or "return-moves"
+                return last is "replace-cancelled-invoice" or "confirm-no-remote-invoice" or "use-old-invoice" or "confirm-marketplace-delivered" or "confirm" or "delivery-jobs" or "review-marks" or "return-moves"
                     || last == "clear" && segments.Length >= 2 && segments[^2].Equals("review-marks", StringComparison.OrdinalIgnoreCase)
                     || last == "undo" && segments.Length >= 2 && segments[^2].Equals("return-moves", StringComparison.OrdinalIgnoreCase) ? ElevatedRoles : InvoiceRoles;
             // Order work (picking, packages, Shopify status, CSV import) is daily operational work; recording that a

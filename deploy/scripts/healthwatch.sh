@@ -23,7 +23,9 @@ set -Eeuo pipefail
 #     consecutive runs is restarted (at most every 30 minutes, and only while
 #     PostgreSQL itself is healthy, since restarting cannot fix a database outage).
 # A problem is alerted (send-alert.sh) after two consecutive failing runs, then
-# hourly while it lasts, and once more when it clears.
+# hourly while it lasts, and once more when it clears. An alert that reached no channel is not recorded as sent: the next
+# run tries again. When the state directory cannot be written (a full disk), nothing can be counted or remembered between
+# runs, so a problem is alerted without waiting for a second run, in the first five minutes of each hour.
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
@@ -41,7 +43,8 @@ source "$script_dir/lib.sh"
 # shellcheck source=/dev/null
 source "$script_dir/../backup/offsite-extra-lib.sh"
 
-now="$(date -u +%s)"
+# Test hook: RAVENCIA_HEALTHWATCH_NOW (epoch seconds).
+now="${RAVENCIA_HEALTHWATCH_NOW:-$(date -u +%s)}"
 # Test hook: RAVENCIA_HEALTHWATCH_UPTIME_FILE (a file in /proc/uptime format; a freshly booted CI runner is "still starting").
 uptime_seconds="$(cut -d. -f1 "${RAVENCIA_HEALTHWATCH_UPTIME_FILE:-/proc/uptime}")"
 if (( uptime_seconds < 600 )); then
@@ -52,8 +55,26 @@ fi
 read_state() {
   if [[ -s "$state_dir/$1" ]]; then cat -- "$state_dir/$1"; else printf '%s' "${2:-}"; fi
 }
-write_state() { printf '%s' "$2" > "$state_dir/$1"; }
-alert() { "$script_dir/send-alert.sh" "$1" || echo "Alert delivery failed: $1" >&2; }
+# Never ends the run: a full disk must not stop the alert that reports it. Through a rename, so a failed write keeps the old
+# value. state_ok turns false for the rest of the run.
+state_ok=true
+write_state() {
+  { printf '%s' "$2" > "$state_dir/.state.new" && mv -fT -- "$state_dir/.state.new" "$state_dir/$1"; } 2>/dev/null && return 0
+  state_ok=false
+  echo "Could not write $state_dir/$1." >&2
+}
+# With the state unwritable only the run in the first five minutes of the hour alerts (the timer runs every five).
+alert_without_state_due() { [[ "$state_ok" == false ]] && (( now % 3600 < 300 )); }
+# Succeeds when at least one channel took the alert (or none is configured, which send-alert.sh reports itself).
+alert() {
+  local output status=0
+  output="$("$script_dir/send-alert.sh" "$1" 2>&1)" || status=$?
+  [[ -z "$output" ]] || printf '%s\n' "$output" >&2
+  (( status != 0 )) || return 0
+  [[ "$output" != *"Alert delivered to "* ]] || return 0
+  echo "Alert delivery failed: $1" >&2
+  return 1
+}
 
 # The permanent record of the last run, for when no alert channel is set up (send-alert.sh then says "skipped" and nothing
 # reaches anyone): <state dir>/last.txt = the time, "ok" or "PROBLEMS", the run counter, whether an alert channel exists, and one
@@ -103,6 +124,8 @@ probe() {
 
 problems=()
 notes=()
+write_state last_run "$now"
+[[ "$state_ok" == true ]] || problems+=("the health watch cannot write its state in $state_dir (disk full or read-only)")
 probe /health/ready
 probe /health/queues
 # The edge's TLS certificate close to its end (OPS-017): Caddy renews it 30 days ahead, so fewer than
@@ -118,18 +141,19 @@ order_reads_status="$(curl "${resolve[@]}" --connect-timeout 3 --max-time 10 --s
 if [[ "$order_reads_status" == "503" ]]; then
   order_reads_runs="$(( $(read_state order_reads_failing_runs 0) + 1 ))"
   write_state order_reads_failing_runs "$order_reads_runs"
-  if (( order_reads_runs >= 2 )) && [[ "$(read_state order_reads_alerted false)" != true ]]; then
-    alert "New-order reads have stopped completing on at least one active store (/health/order-reads 503 for ~$(( order_reads_runs * 5 )) min); the store is listed in İşlem Takibi > Sorunlar (Duran Sipariş Okuması)."
-    write_state order_reads_alerted true
+  if { { (( order_reads_runs >= 2 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; } \
+    && [[ "$(read_state order_reads_alerted false)" != true ]]; then
+    if alert "New-order reads have stopped completing on at least one active store (/health/order-reads 503 for ~$(( order_reads_runs * 5 )) min); the store is listed in İşlem Takibi > Sorunlar (Duran Sipariş Okuması)."; then
+      write_state order_reads_alerted true
+    fi
   fi
-else
-  if [[ "$order_reads_status" == "200" && "$(read_state order_reads_alerted false)" == true ]]; then
-    alert "Recovered: new-order reads are completing again on every active store."
-  fi
-  if [[ "$order_reads_status" == "200" ]]; then
+elif [[ "$order_reads_status" == "200" ]]; then
+  # Unwritable state could not remember the recovery either: it is told once the state can be written again.
+  if [[ "$(read_state order_reads_alerted false)" == true && "$state_ok" == true ]] \
+    && alert "Recovered: new-order reads are completing again on every active store."; then
     write_state order_reads_alerted false
-    write_state order_reads_failing_runs 0
   fi
+  write_state order_reads_failing_runs 0
 fi
 # Every worker copy (A7, MARKETPLACEHUB_WORKER_REPLICAS, default 1) runs and is healthy: fewer running copies than set is a
 # problem of its own, so a second copy that stopped is not hidden behind a healthy first one.
@@ -333,13 +357,14 @@ if [[ "$api_health" == "unhealthy" ]]; then
   write_state api_unhealthy_runs "$api_unhealthy_runs"
   last_restart="$(read_state api_last_restart 0)"
   postgres_health="$(container_health postgres)"
-  if (( api_unhealthy_runs >= 2 && now - last_restart >= 1800 )); then
+  # Without a writable state the last restart could not be remembered and every run would restart the API.
+  if (( api_unhealthy_runs >= 2 && now - last_restart >= 1800 )) && [[ "$state_ok" == true ]]; then
     if [[ "$postgres_health" == "healthy" ]]; then
       echo "Restarting the unhealthy API container."
       "${sudo_cmd[@]}" docker restart --time 30 "$(service_container api)" >/dev/null
       write_state api_last_restart "$now"
       write_state api_unhealthy_runs 0
-      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min"
+      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min" || true
     else
       echo "API is unhealthy but PostgreSQL is $postgres_health; not restarting the API."
     fi
@@ -357,19 +382,20 @@ if ((${#problems[@]})); then
   write_state failing_runs "$failing_runs"
   echo "Unhealthy (run $failing_runs): $summary"
   write_last PROBLEMS "$failing_runs" "${problems[@]}" || echo "Could not write $state_dir/last.txt." >&2
-  if (( failing_runs >= 2 && now - last_alert >= 3600 )); then
-    alert "Health check failing for ~$(( failing_runs * 5 )) min: $summary"
-    write_state last_alert "$now"
-    write_state alerted true
+  if { (( failing_runs >= 2 && now - last_alert >= 3600 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; then
+    if alert "Health check failing for ~$(( failing_runs * 5 )) min: $summary"; then
+      write_state last_alert "$now"
+      write_state alerted true
+    fi
   fi
   exit 1
 fi
 
-if [[ "$(read_state alerted false)" == true ]]; then
-  alert "Recovered: /health/ready, /health/queues, API, Worker, TLS certificate, disk, connections and backup age are fine again."
+if [[ "$(read_state alerted false)" == true ]] \
+  && alert "Recovered: /health/ready, /health/queues, API, Worker, TLS certificate, disk, connections and backup age are fine again."; then
+  write_state alerted false
 fi
 write_state failing_runs 0
 write_state last_alert 0
-write_state alerted false
 write_last ok 0 || echo "Could not write $state_dir/last.txt." >&2
 echo "Healthy."

@@ -155,6 +155,14 @@ describe('quick price target', () => {
     const body = quickPriceBody(target, { id: 'v1', currency: null, vatRate: 20, vatInclusion: null, roundingMode: null, safetyStock: null }, { listPrice: 600, salePrice: 550 }, 'test')
     expect(body).toMatchObject({ connectionId: '', listPrice: 600, salePrice: 550, status: 'PASSIVE', vatRate: 20 })
   })
+
+  it('sends an unknown KDV as unknown, never a guessed rate', () => {
+    const target = quickPriceTarget(variant, 'conn-1', 2)
+    if (target.kind !== 'update') throw new Error('expected update')
+    const unknown = { ...target, offer: { ...target.offer, vatRate: null } }
+    const body = quickPriceBody(unknown, { id: 'v1', currency: null, vatRate: null, vatInclusion: null, roundingMode: null, safetyStock: null }, { listPrice: 600, salePrice: 550 }, 'test')
+    expect(body.vatRate).toBeNull()
+  })
 })
 
 describe('bulk edit offer prices', () => {

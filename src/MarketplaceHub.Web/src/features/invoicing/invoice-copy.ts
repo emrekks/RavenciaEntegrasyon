@@ -1,6 +1,6 @@
 import { invoiceStatusLabel } from '../../shared/status-labels'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../shared/idempotency'
-import { hasInvoiceFailureReason, invoiceFailureReason } from './invoice-failure-reasons'
+import { hasInvoiceFailureReason, invoiceFailureReason, invoiceFailureReasonFor } from './invoice-failure-reasons'
 import { formatDateTime } from '../../shared/format-date'
 
 // Turkish text for the codes the invoice pages receive from the server; a code without a text is shown readable, never raw.
@@ -17,6 +17,18 @@ export function invoiceAwaitsProviderAnswer(status: string | null | undefined, e
 // N11, Pazarama and PttAVM cannot report which invoice an order holds (MarketplaceInvoiceReopenPolicy): their
 // "Fatura Durumu Güncelle" sets the status by hand, and "Fatura Bekliyor" reopens a package whose invoice was cancelled.
 export const handSetInvoiceStatusPlatforms: ReadonlySet<string> = new Set(['N11', 'PAZARAMA', 'PTTAVM'])
+
+// A manual document whose earlier delivery is uncertain: these three cannot say for certain what they hold, so the panel sends
+// the same link again there (ManualOrderInvoiceDelivery); the others are only read.
+export function manualDeliveryResendsLink(platformCode: string | null | undefined) {
+  return handSetInvoiceStatusPlatforms.has(platformCode?.trim().toUpperCase() ?? '')
+}
+
+export function uncertainManualDeliveryNote(platformCode: string | null | undefined) {
+  return manualDeliveryResendsLink(platformCode)
+    ? 'Önceki iletimin sonucu belirsiz. Bu pazaryeri faturayı aldığını göstermezse aynı fatura linki yeniden gönderilecek; yeni fatura kesilmez.'
+    : 'Önceki iletimin sonucu belirsiz. Yalnızca pazaryeri durumu okunacak; belge yeniden gönderilmeyecek.'
+}
 
 // "Platformdan Bilgileri Güncelle" reads the order's invoice from the marketplace. Pazarama has no service that reads an
 // invoice link back, so the button stays visible but disabled there, with the reason.
@@ -85,9 +97,9 @@ export function invoiceTypeLabel(invoiceType: string | null | undefined) {
 }
 
 /** An invoice error code as text: the known codes by their reason, the rest as a labelled code. */
-export function invoiceErrorText(code: string | null | undefined) {
+export function invoiceErrorText(code: string | null | undefined, invoiceType?: string | null) {
   if (!code?.trim()) return 'Yok'
-  return hasInvoiceFailureReason(code) ? invoiceFailureReason(code) : `Hata kodu: ${code}`
+  return hasInvoiceFailureReason(code) ? invoiceFailureReasonFor(code, invoiceType) : `Hata kodu: ${code}`
 }
 
 /** The notice of "Yerel Doğrula": the invoice the server returns says whether the check passed (ValidationFailed, sent

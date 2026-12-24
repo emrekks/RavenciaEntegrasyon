@@ -26,7 +26,8 @@ internal sealed record N11UpdatePicks(bool Description, bool Attributes, bool Va
 // - DESCRIPTION: the listing's description override, else the product description.
 // - ATTRIBUTES: the attribute list a create would send (N11ProductPublicationComposer), because n11 asks for every
 //   attribute its category marks mandatory whenever attributes are sent. Brand and colour/size ride along unchanged.
-// - VAT_RATE: the n11 offer's VAT rate.
+//   With a mandatory one empty the list stays behind and the other picked fields go (RequiredAttributeGaps).
+// - VAT_RATE: the product model's VAT rate (OfferModelVat).
 // - DELIVERY: the product card's Teslimat Süresi (else the connection's preparing day) and the connection's shipment
 //   template, the same pair a create sends.
 // Price and stock do not go here: they go through the n11 price-stock task.
@@ -88,20 +89,20 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         }
 
         var variantIds = sendable.Select(x => x.Variant.Id).ToArray();
-        var offers = new Dictionary<Guid, ChannelOffer>();
+        // The rate sent is the model's, as in the create (OfferModelVat); a variant without an offer is not sold on this store.
+        var offers = new HashSet<Guid>();
         if (picks.VatRate)
         {
-            offers = (await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken))
-                .GroupBy(x => x.VariantId)
-                .ToDictionary(group => group.Key, group => group.OrderByDescending(x => x.Status == "ACTIVE").First());
+            offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).Select(x => x.VariantId).ToHashSetAsync(cancellationToken);
         }
 
         N11ProductPublicationComposer.AttributeContext? attributeContext = null;
         IReadOnlyList<N11ProductPublicationComposer.OptionRow> optionRows = [];
         var create = new N11ProductPublicationComposer(db, configuration);
+        var gaps = new RequiredAttributeGaps();
         if (picks.Attributes)
         {
-            var loaded = await create.LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken);
+            var loaded = await create.LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken, gaps: gaps);
             if (!loaded.Succeeded) return N11ProductPublicationComposer.Relay<N11ProductPublicationComposer.AttributeContext, ProductUpdateDraft>(loaded);
             attributeContext = loaded.Value!;
             optionRows = await create.LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
@@ -114,27 +115,34 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
             int? vatRate = null;
             if (picks.VatRate)
             {
-                if (!offers.TryGetValue(variant.Id, out var offer)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{variant.Sku}' için N11 teklifi yok; KDV oranı gönderilemedi.");
-                if (N11ProductPublicationComposer.VatRate(offer.VatRate) is not int rate)
-                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {offer.VatRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
+                if (!offers.Contains(variant.Id)) return Fail("CHANNEL_OFFER_REQUIRED", $"'{variant.Sku}' için N11 teklifi yok; KDV oranı gönderilemedi.");
+                if (product.VatRate is not { } modelRate) return Fail(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku));
+                if (N11ProductPublicationComposer.VatRate(modelRate) is not int rate)
+                    return Fail("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {modelRate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}; N11 yalnız 0, 1, 10 veya 20 kabul eder.");
                 vatRate = rate;
             }
             IReadOnlyList<N11SkuAttribute>? attributes = null;
             if (attributeContext is not null)
             {
-                var composed = await create.VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken);
+                var composed = await create.VariantAttributesAsync(attributeContext, optionRows, variant, title, cancellationToken, gaps);
                 if (!composed.Succeeded) return N11ProductPublicationComposer.Relay<IReadOnlyList<N11SkuAttribute>, ProductUpdateDraft>(composed);
                 attributes = composed.Value!;
             }
             skus.Add(new(stockCode, description, vatRate, preparingDay, shipmentTemplate, attributes));
         }
 
+        if (gaps.Any && picks is { Description: false, VatRate: false, Delivery: false })
+            return gaps.Refusal(ListingVerificationPolicy.PlatformName(PlatformCodes.N11), whole: false);
+        if (gaps.Any) skus = [.. skus.Select(sku => sku with { Attributes = null })];
         var payloadJson = Payload(N11PriceInventoryRules.Integrator, skus);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
         // The job runs it as the content phase of an approved product: one task, the variant and delivery phases empty.
         var publication = new ProductUpdatePublication(productId, "APPROVED", hash, "{}", payloadJson, EmptyItems, EmptyItems);
         var draftVariants = listings.Select(x => new PublicationVariantDraft(x.Variant.Id, x.Listing.ExternalSku ?? x.Variant.Sku, x.Listing.ExternalBarcode ?? "")).ToList();
-        return ServiceResult<ProductUpdateDraft>.Ok(new(profile.Id, publication, draftVariants));
+        return ServiceResult<ProductUpdateDraft>.Ok(new(profile.Id, publication, draftVariants)
+        {
+            Held = gaps.Any ? gaps.HeldAttributes() : null
+        });
     }
 
     // No list (an older client) is every field n11 takes; otherwise the picked ones n11 takes.

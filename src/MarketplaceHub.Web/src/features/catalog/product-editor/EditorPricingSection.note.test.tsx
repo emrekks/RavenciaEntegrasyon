@@ -20,7 +20,7 @@ const card = { code: 'trendyol', name: 'Trendyol', initial: 'T', tone: 'trendyol
 function editor(rows: Array<Record<string, unknown>>, edited: boolean, salePrice = '150') {
   return {
     editProductId: 'p1', form: { listPrice: '', salePrice: '', costPrice: '', vatRate: '', vatIncluded: false, stock: '' }, variantRows: rows, setVariantRows: () => undefined,
-    selectedChannelIds: ['c1'], channelPricing: { c1: { listPrice: '180', salePrice } }, fieldErrors: {}, setFieldErrors: () => undefined, updateField: () => undefined,
+    selectedChannelIds: ['c1'], channelPricing: { c1: { listPrice: '180', salePrice } }, variantChannelPricing: {}, fieldErrors: {}, setFieldErrors: () => undefined, updateField: () => undefined,
     requiredError: () => '', requiredFieldInvalid: () => false, variantStockTotal: 0, marketplacePricingOpen: true, setMarketplacePricingOpen: () => undefined,
     platformCards: [card], sizeChartSizes: [], sizeChartDisabledReason: '', showVariantStockTotal: false, updateVariantRow: () => undefined, applySizeChart: () => undefined,
     channelPricingBase: { current: {} }, setChannelPricing: () => undefined, toggleCustomChannelPrice: () => undefined, updateChannelPrice: () => undefined, channelPriceEdited: () => edited, channelPriceDraft: () => ({ listPrice: '180', salePrice })
@@ -72,6 +72,6 @@ describe('Fiyat, Stok ve Vergi hint', () => {
 
   it('leaves that out for a one-variant product', async () => {
     await render(editor([{ key: 'a' }], false))
-    expect(await hint()).toBe('Başlangıç değerleri varyantlara uygulanır.')
+    expect(await hint()).toBe('Tek varyantlı üründe buradaki fiyatlar satılan fiyattır; varyant tablosundaki fiyatla birlikte değişir.')
   })
 })

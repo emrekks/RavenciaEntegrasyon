@@ -73,9 +73,19 @@ public static class JobFailureAlerts
         var reviewed = stopped.Where(job => job.Status == "MANUAL_REVIEW" && InvoiceOf(job) is not null).ToList();
         var (reviewTenants, reviewInvoices) = (reviewed.Select(job => job.TenantId).Distinct().ToArray(), reviewed.Select(job => InvoiceOf(job)!.Value).Distinct().ToArray());
         var ofReviews = reviewed.Count == 0 ? [] : await db.Invoices.AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
-            .Select(x => new { x.TenantId, x.Id, x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt }).ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
+            .Select(x => new
+            {
+                x.TenantId,
+                x.Id,
+                x.Status,
+                x.LastErrorCode,
+                x.ExternalReference,
+                x.DeliveryRetryAttempts,
+                x.DeliveryRetryNextAt,
+                MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == x.TenantId && attempt.InvoiceId == x.Id)
+            }).ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
         var settled = reviewed.Where(job => ofReviews.TryGetValue((job.TenantId, InvoiceOf(job)!.Value), out var x) && !JobFailureAlertPolicy.ReviewStands(job.JobType, job.LastErrorCode, x.Status,
-            job.Announced ? null : InvoiceProblemNotices.StateOf(x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt))).ToHashSet();
+            job.Announced ? null : InvoiceProblemNotices.StateOf(x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt, x.MayHaveIssued))).ToHashSet();
         var candidates = stopped.Where(job => !settled.Contains(job))
             .Select(job =>
             {
@@ -132,7 +142,7 @@ public static class JobFailureAlerts
             var severity = JobFailureAlertPolicy.Severity(kind);
             var jobName = JobFailureAlertPolicy.JobName(job.JobType, job.JobDedupKey);
             // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike.
-            var payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İş Takibi", href,
+            var payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İşlem Takibi", href,
                 JobFailureAlertPolicy.ActionLabel, platformCode, job.ConnectionId?.ToString("D"), storeName, new AlertSubject("job", job.Id.ToString("D"), jobName, href), key, true, "Otomatik", job.LastErrorCode), PayloadJson);
             added += await ServerNotices.WriteAsync(db, new ServerNotices.Notice(job.TenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
                 href, JobFailureAlertPolicy.ActionLabel, platformCode, storeName, Payload: payload, At: utcNow), ServerNotices.Repeat.Keep, cancellationToken);
@@ -166,7 +176,7 @@ public static class JobFailureAlerts
         var count = counted.Count;
         var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count) : JobFailureAlertPolicy.SummaryMessage(count);
         var title = invoices ? JobFailureAlertPolicy.InvoiceSummaryTitle : JobFailureAlertPolicy.SummaryTitle;
-        var payload = JsonSerializer.Serialize(new { operation = "İş Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
+        var payload = JsonSerializer.Serialize(new { operation = "İşlem Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
         return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, title, message,
             JobFailureAlertPolicy.SummaryHref, JobFailureAlertPolicy.SummaryActionLabel, Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.Grow, cancellationToken) > 0 && existing is null ? 1 : 0;
     }

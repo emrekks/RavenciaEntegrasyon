@@ -107,6 +107,13 @@ public static class InvoiceIssuePolicy
     // approval: nothing was issued and the invoice waits for a new approval.
     public const string PreIssueChangedCode = "INVOICE_PRE_ISSUE_ORDER_CHANGED";
 
+    // The same check found the receiver or the amounts changed on an invoice whose earlier send has no certain result: a new approval alone
+    // cannot draft it again (it might be a second invoice), so the text names the owner's "Sağlayıcıda Fatura Yok" first.
+    public const string PreIssueReceiverUncertainCode = "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN";
+
+    public const string PreIssueUncertainWayOut = "Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı kendiliğinden yeni bilgilerle kesmez, eski bilgilerle de göndermedi. "
+        + "Fatura İncelenecekler'de bekliyor. E-Faturam portalında arayın; fatura yoksa “Sağlayıcıda Fatura Yok, Yeniden Gönder”i seçin, fatura yeni bilgilerle onayınıza gelir.";
+
     // Every unit of the order was returned (InvoiceSaleReturnPolicy, owner's rule of 6 Nov 2026): no sale invoice is
     // drafted, approved or issued for it, and no return invoice either.
     public static readonly InvoiceIssueRefusal OrderFullyReturned = new(InvoiceSaleReturnPolicy.FullyReturnedCode, InvoiceSaleReturnPolicy.FullyReturnedMessage);
@@ -117,6 +124,9 @@ public static class InvoiceIssuePolicy
 
     // Every line of the order was cancelled (InvoiceNoInvoiceDuePolicy, owner's rule of 1 Dec 2026): nothing is left to invoice.
     public static readonly InvoiceIssueRefusal OrderFullyCancelled = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledMessage);
+
+    // Every package was cancelled (owner's rule of 23 Dec 2026): never invoiced, the acknowledgement does not open it.
+    public static readonly InvoiceIssueRefusal OrderCancelledForGood = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledForGoodMessage);
 
     /// <summary>
     /// The VAT rate an invoice line takes: the marketplace's own rate when it reported one, else the product card's
@@ -217,10 +227,12 @@ public static class InvoiceIssuePolicy
         LineVatRateUnknownCode => LineVatRateUnknown.Message,
         OrderLineUnreadableCode => OrderLineUnreadable.Message,
         InvoiceSaleReturnPolicy.FullyReturnedCode => OrderFullyReturned.Message,
-        InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,
+        InvoiceNoInvoiceDuePolicy.CancelledCode => InvoiceNoInvoiceDuePolicy.CancelledReason,
         InvoiceSaleReturnPolicy.DiscountNotAllocatableCode => DiscountNotAllocatable.Message,
         PreIssueChangedCode =>
-            "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
+            "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, tutar ya da alıcı bilgisi). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
+        PreIssueReceiverUncertainCode =>
+            "Faturanın alıcısı ya da tutarı onaydan sonra değişti. " + PreIssueUncertainWayOut,
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         "INVOICE_LINES_INVALID" => "Faturada ürün satırı yok ya da bir satırın adedi veya tutarı geçersiz; fatura kesilmedi. Siparişin ürün satırlarını kontrol edin.",
         "INVOICE_TOTAL_MISMATCH" => "Fatura satırlarının toplamı ya da KDV'siz tutar ile KDV'nin toplamı faturanın ödenecek tutarını vermiyor; fatura kesilmedi. Siparişin tutarlarını kontrol edin.",

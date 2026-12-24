@@ -5,38 +5,41 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// ISLEYICI-2 (15 Nov 2026): a catalog import whose marketplace reports no VAT (Shopify never does) keeps the offer's VAT
-// instead of writing 0; a new offer takes the card's VAT, 0 only when neither is known.
+// The VAT a catalog import gives an offer: the model's, whatever the marketplace or the offer says; without one the marketplace's,
+// else the offer's as it was, else unknown (null), never 0.
 public sealed class CatalogImportVatTests
 {
     [Fact]
-    public void A_missing_remote_vat_keeps_the_offers_vat()
+    public void The_models_vat_wins_over_the_marketplaces_and_the_offers()
     {
-        Assert.Equal((20m, false), CatalogImportService.CatalogOfferVatRate(remote: null, offer: 20m, card: 10m));
+        Assert.Equal(10m, CatalogImportService.CatalogOfferVatRate(model: 10m, remote: null, offer: 20m));
+        Assert.Equal(10m, CatalogImportService.CatalogOfferVatRate(model: 10m, remote: 0m, offer: 0m));
     }
 
     [Fact]
-    public void A_reported_remote_vat_wins()
+    public void Without_a_model_vat_the_reported_one_is_taken_else_the_offers_stays()
     {
-        Assert.Equal((10m, false), CatalogImportService.CatalogOfferVatRate(remote: 10m, offer: 20m, card: 20m));
-        Assert.Equal((0m, false), CatalogImportService.CatalogOfferVatRate(remote: -1m, offer: 20m, card: null));
+        Assert.Equal(10m, CatalogImportService.CatalogOfferVatRate(model: null, remote: 10m, offer: 20m));
+        // A rate that cannot be one is unknown, not 0.
+        Assert.Equal(20m, CatalogImportService.CatalogOfferVatRate(model: null, remote: -1m, offer: 20m));
+        Assert.Null(CatalogImportService.CatalogOfferVatRate(model: null, remote: -1m, offer: null));
+        Assert.Equal(20m, CatalogImportService.CatalogOfferVatRate(model: null, remote: null, offer: 20m));
     }
 
     [Fact]
-    public void A_new_offer_takes_the_cards_vat_and_is_unknown_only_without_one()
+    public void A_vat_nobody_gives_stays_unknown_never_zero()
     {
-        Assert.Equal((20m, false), CatalogImportService.CatalogOfferVatRate(remote: null, offer: null, card: 20m));
-        Assert.Equal((0m, true), CatalogImportService.CatalogOfferVatRate(remote: null, offer: null, card: null));
+        Assert.Null(CatalogImportService.CatalogOfferVatRate(model: null, remote: null, offer: null));
     }
 }
 
-// ISLEYICI-2, the raw import / mapping path (SeedChannelOfferAsync): a new offer takes the marketplace's VAT, else the
-// card's, else 0 with the one OFFER_VAT_UNKNOWN issue of the connection.
+// ISLEYICI-2, the raw import / mapping path (SeedChannelOfferAsync): a new offer takes the model's VAT, else the
+// marketplace's, else none (unknown) with the one OFFER_VAT_UNKNOWN issue of the connection.
 [Collection("postgres-integration")]
 public sealed class CatalogImportVatPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
-    public async Task A_new_imported_offer_takes_the_remote_then_the_cards_vat_and_reports_only_an_unknown_one()
+    public async Task A_new_imported_offer_takes_the_models_then_the_remote_vat_and_reports_only_an_unknown_one()
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"vat-seed-{Guid.NewGuid():N}", DisplayName = "vat", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
@@ -60,12 +63,14 @@ public sealed class CatalogImportVatPostgreSqlTests(PostgreSqlTenantIsolationFix
                 new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), fixture.TimeProvider);
 
             Assert.Equal(20m, await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, bare.Id, 20m, CancellationToken.None));
+            Assert.Equal(10m, await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, carded.Id, 0m, CancellationToken.None));
             Assert.Equal(10m, await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, carded.Id, null, CancellationToken.None));
             Assert.Empty(db.OperationalIssues.Local);
-            Assert.Equal(0m, await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, bare.Id, null, CancellationToken.None));
-            Assert.Equal(0m, await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, bare.Id, null, CancellationToken.None));
+            Assert.Null(await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, bare.Id, null, CancellationToken.None));
+            Assert.Null(await processor.NewImportedOfferVatRateAsync(tenant.Id, connectionId, bare.Id, null, CancellationToken.None));
             var issue = Assert.Single(db.OperationalIssues.Local);
             Assert.Equal("OFFER_VAT_UNKNOWN", issue.Code);
+            Assert.DoesNotContain("%0", issue.Summary, StringComparison.Ordinal);
         }
         finally
         {
@@ -76,5 +81,30 @@ public sealed class CatalogImportVatPostgreSqlTests(PostgreSqlTenantIsolationFix
             await cleanup.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.Tenants.Where(x => x.Id == tenant.Id).ExecuteDeleteAsync();
         }
+    }
+
+    // A panel price that reaches an offer kept without VAT whose rate is unknown: what the marketplace holds cannot be told, so
+    // nothing is kept as known (before: 0).
+    [PostgreSqlFact]
+    public async Task A_repriced_offer_of_unknown_vat_keeps_no_known_price()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"vat-reprice-{Guid.NewGuid():N}", DisplayName = "vat", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var store = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "PRODUCTION", DisplayName = "N11", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Etek", Description = "Penye", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var code = $"VR-{Guid.NewGuid():N}"[..16];
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, Sku = code, SkuNormalized = code, OptionSignature = code, CreatedAt = now, UpdatedAt = now };
+        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, VariantId = variant.Id, ListPrice = 100m, SalePrice = 100m, Currency = "TRY", VatRate = null, VatInclusion = "EXCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = true };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.AddRange(tenant, store, card, variant, offer);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var repriced = await PanelPriceOffers.RepriceFollowersAsync(db, tenant.Id, new Dictionary<Guid, PanelPriceOffers.PanelPriceChange> { [variant.Id] = new(120m, null, 120m, null, true) }, new HashSet<Guid>(), "test", "SYSTEM:TEST", now, CancellationToken.None, keepSendMarks: true);
+
+        var moved = Assert.Single(repriced);
+        Assert.Equal((120m, (decimal?)null, (decimal?)null), (moved.SalePrice, moved.LastSentSalePrice, moved.LastSentListPrice));
     }
 }

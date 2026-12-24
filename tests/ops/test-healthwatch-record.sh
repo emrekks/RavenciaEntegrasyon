@@ -33,7 +33,18 @@ cat > "$work/bin/sudo" <<'EOF'
 [[ "${1:-}" == -n ]] && shift
 exec "$@"
 EOF
-printf '#!/usr/bin/env bash\nprintf 200\n' > "$work/bin/curl"
+# Probes answer 200 (ORDER_READS / QUEUES set another status); a call to an alert webhook is logged as one line and fails
+# while the file alert-down exists.
+cat > "$work/bin/curl" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *hooks.example.invalid*) [[ ! -e "$work/alert-down" ]] || exit 22; printf '%s\n' "\$*" >> "$work/alerts" ;;
+  *second.example.invalid*) exit 22 ;;
+  */health/order-reads*) printf '%s' "\${ORDER_READS:-200}" ;;
+  */health/queues*) printf '%s' "\${QUEUES:-200}" ;;
+  *) printf 200 ;;
+esac
+EOF
 printf '#!/usr/bin/env bash\nexit 1\n' > "$work/bin/openssl"
 cat > "$work/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
@@ -291,6 +302,47 @@ sed -e 's/(( EUID != 0 ))/(( 0 ))/' -e "s#/var/lib/ravencia-healthwatch/last.txt
 status=0; output="$(PATH="$work/ro-bin:$PATH" bash "$work/entrypoint.sh" "host 1h" 2>&1)" || status=$?
 assert_contains "$output" "== healthwatch (last run)" "host has a healthwatch section"
 assert_contains "$output" "alert channel: none configured" "and prints last.txt"
+
+# 7. Alerts through a channel (a webhook; the e-mail path has its own test): one that was not delivered is tried again.
+printf 'https://hooks.example.invalid/x\n' > "$work/webhook"
+alert_watch() { ORDER_READS="${ORDER_READS:-200}" QUEUES="${QUEUES:-200}" RAVENCIA_ALERT_URL_FILE="$work/webhook" RAVENCIA_ALERT_SMTP_FILE="${SMTP_FILE:-$work/no-smtp}" RAVENCIA_ALERT_SKIP_SYNC=true watch; }
+sent() { if [[ -e "$work/alerts" ]]; then grep -c "$1" "$work/alerts" || true; else echo 0; fi; }
+rm -rf "$work/state"; mkdir -p "$work/state"
+touch "$work/alert-down"
+for _ in 1 2; do ORDER_READS=503 alert_watch >/dev/null || true; done
+assert_eq "0" "$(sent 'order reads have stopped\|New-order reads')" "the order-read alert could not be delivered"
+rm -f "$work/alert-down"
+ORDER_READS=503 alert_watch >/dev/null || true
+assert_eq "1" "$(sent 'New-order reads')" "the next run sends the order-read alert that failed"
+ORDER_READS=503 alert_watch >/dev/null || true
+assert_eq "1" "$(sent 'New-order reads')" "and once delivered it is not repeated"
+touch "$work/alert-down"; alert_watch >/dev/null || true; rm -f "$work/alert-down"
+alert_watch >/dev/null || true; alert_watch >/dev/null || true
+assert_eq "1" "$(sent 'Recovered: new-order')" "a failed recovery message is sent by the next run, once"
+touch "$work/alert-down"
+for _ in 1 2; do QUEUES=503 alert_watch >/dev/null || true; done
+rm -f "$work/alert-down"
+for _ in 1 2; do QUEUES=503 alert_watch >/dev/null || true; done
+assert_eq "1" "$(sent 'Health check failing')" "a failed health alert is sent by the next run, then at most hourly"
+alert_watch >/dev/null || true
+# One of two channels down: somebody was told, so the alert is not repeated on every run.
+rm -f "$work/alerts"
+printf 'sender@example.com\nowner@example.com\nsecret\n' > "$work/smtp"
+for _ in 1 2 3 4; do RAVENCIA_ALERT_SMTP_URL=smtps://second.example.invalid SMTP_FILE="$work/smtp" QUEUES=503 alert_watch >/dev/null || true; done
+assert_eq "1" "$(sent 'Health check failing')" "one channel delivered, the other failed: not repeated"
+
+# 8. The state cannot be written (every write answers ENOSPC, as on a full disk): the alert still goes, once an hour.
+rm -rf "$work/state" "$work/alerts"; mkdir -p "$work/state"
+for name in .state.new failing_runs; do ln -s /dev/full "$work/state/$name"; done
+hour="$(( $(date +%s) / 3600 * 3600 ))"
+output="$(RAVENCIA_HEALTHWATCH_NOW="$((hour + 30))" QUEUES=503 alert_watch)" || true
+assert_eq "1" "$(sent 'Health check failing')" "a full disk does not stop the health alert ($output)"
+assert_eq "1" "$(sent 'cannot write its state')" "and the alert names the full disk"
+for minute in 5 30 55; do RAVENCIA_HEALTHWATCH_NOW="$((hour + minute * 60 + 30))" QUEUES=503 alert_watch >/dev/null || true; done
+assert_eq "1" "$(sent 'Health check failing')" "the later runs of the hour do not repeat it"
+rm -rf "$work/state"; mkdir -p "$work/state"
+printf 'x' > "$work/state/last.txt"
+
 rm -f "$work/state/last.txt"
 output="$(PATH="$work/ro-bin:$PATH" bash "$work/entrypoint.sh" "host 1h" 2>&1)" || true
 assert_contains "$output" "no record yet" "without a record it says so"

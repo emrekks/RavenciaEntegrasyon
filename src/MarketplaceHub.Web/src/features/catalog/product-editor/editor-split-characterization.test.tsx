@@ -276,4 +276,23 @@ describe('editor seeding and saving (characterization)', () => {
     expect(patch.ifMatch).toBe('"v2"')
     expect((patch.body as { title: string }).title).toBe('Yeni Ad')
   })
+
+  // L41-2: the removal took the version another tab's save had made, the banner went, and Kaydet wrote the old name back.
+  it('a saved picture removed after another tab renamed the product keeps the banner, and Kaydet does not write the old name back', async () => {
+    await openEditor()
+    setValue(container.querySelector<HTMLInputElement>('input[aria-label="Renk:Siyah stok"]')!, '7')
+    await settle(2)
+    fixture.state.title = 'Başka Sekmenin Adı'
+    fixture.state.version = 2
+    await act(async () => { await client.invalidateQueries({ queryKey: ['product', 'p1'] }) })
+    await settle()
+    expect(container.querySelector('.product-stale-banner')).not.toBeNull()
+    await act(async () => { container.querySelector<HTMLButtonElement>('button.image-remove-btn[aria-label="Görseli modelin tüm renklerinden hemen kaldır"]')!.click() })
+    await settle()
+    expect(writes()).toEqual(['DELETE /files/product-media-item'])
+    expect(container.querySelector('.product-stale-banner')).not.toBeNull()
+    await save()
+    expect(fixture.state.writes.find(write => write.method === 'PATCH')!.ifMatch).toBe('"v1"')
+    expect(fixture.state.title).toBe('Başka Sekmenin Adı')
+  })
 })

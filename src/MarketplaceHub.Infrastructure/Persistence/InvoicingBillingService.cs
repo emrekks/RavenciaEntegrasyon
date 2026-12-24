@@ -23,6 +23,7 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
     private readonly InvoiceReturnMoveService _returnMoves;
     private readonly InvoiceWorkspaceWorkflow _workflow;
     private readonly InvoiceOwnerStatements _ownerStatements;
+    private readonly InvoiceOldInvoiceAdoption _oldInvoice;
     private readonly InvoiceWorkspaceReader _workspaceReader;
     private readonly InvoiceDraftService _drafts;
 
@@ -36,7 +37,8 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
         InvoiceReturnMoveService returnMoves,
         InvoiceDraftService drafts,
         InvoiceWorkspaceWorkflow workflow,
-        InvoiceOwnerStatements ownerStatements)
+        InvoiceOwnerStatements ownerStatements,
+        InvoiceOldInvoiceAdoption oldInvoice)
     {
         this.db = db;
         this.cursors = cursors;
@@ -48,6 +50,7 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
         _drafts = drafts;
         _workflow = workflow;
         _ownerStatements = ownerStatements;
+        _oldInvoice = oldInvoice;
     }
 
     public Task<ServiceResult<InvoiceDetailView>> CreateDraftAsync(Guid tenantId, CreateInvoiceCommand command, string idempotencyKey, CancellationToken cancellationToken) =>
@@ -80,8 +83,14 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
     public Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken) =>
         _ownerStatements.ReplaceCancelledInvoiceAsync(tenantId, orderId, correlationId, cancellationToken);
 
-    public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false) =>
-        _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber);
+    public Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null) =>
+        _ownerStatements.ConfirmNoRemoteInvoiceAsync(tenantId, orderId, correlationId, cancellationToken, searchedByOrderNumber, actorUserId);
+
+    public Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
+        _oldInvoice.CompareAsync(tenantId, orderId, cancellationToken);
+
+    public Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string? oldInvoiceNumber, string correlationId, CancellationToken cancellationToken) =>
+        _oldInvoice.UseAsync(tenantId, actorUserId, orderId, oldInvoiceId, newInvoiceId, oldInvoiceNumber, correlationId, cancellationToken);
 
     public Task<ServiceResult<Guid>> EnqueueSubmitAsync(Guid tenantId, Guid id, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         _jobCommands.EnqueueSubmitAsync(tenantId, id, expectedVersion, idempotencyKey, correlationId, cancellationToken);
@@ -126,7 +135,13 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == order.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
         if (afterId != Guid.Empty) query = query.Where(x => x.Id.CompareTo(afterId) > 0);
-        if (EnumNames.TryParse<InvoiceStatus>(status, out var parsed)) query = query.Where(x => x.Status == parsed);
+        // The status by its name, with or without underscores; a word it does not know is refused, never answered with every invoice.
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!EnumNames.TryParse<InvoiceStatus>(status.Replace("_", "", StringComparison.Ordinal), out var parsed))
+                throw new ArgumentException("Fatura durumu tanınmadı.", nameof(status));
+            query = query.Where(x => x.Status == parsed);
+        }
         var rows = await query.OrderBy(x => x.Id).Take(limit + 1).ToListAsync(cancellationToken); var orderIds = rows.Select(x => x.OrderId).Distinct().ToList();
         var numbers = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.OrderNumber, cancellationToken);
         var packageIds = rows.Where(x => x.PackageId.HasValue).Select(x => x.PackageId!.Value).Distinct().ToArray();

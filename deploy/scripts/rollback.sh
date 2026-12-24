@@ -45,6 +45,24 @@ sudo_cmd=(sudo -n)
 source "$script_dir/lib.sh"
 # shellcheck source=/dev/null
 source "$script_dir/release-scope.sh"
+
+# One release change at a time: the lock ci-entrypoint.sh holds for a whole deploy (and monthly maintenance for its run). Taken
+# before HEAD is read, because the deploy waited for moves it. The automatic rollback runs inside that deploy and has
+# inherited the lock on descriptor 9; opening the file again would make it wait for its own parent.
+# deploy_state_dir is set by lib.sh:
+# shellcheck disable=SC2154
+deploy_lock="${RAVENCIA_DEPLOY_LOCK:-$deploy_state_dir/.lock}"
+lock_wait_seconds="${RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS:-3600}"
+[[ "$lock_wait_seconds" =~ ^[0-9]+$ ]] || { echo "RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS must be a whole number." >&2; exit 2; }
+if [[ ! /proc/self/fd/9 -ef "$deploy_lock" ]]; then
+  mkdir -p -- "$(dirname -- "$deploy_lock")"
+  exec 9>>"$deploy_lock"
+fi
+if ! flock --nonblock 9; then
+  echo "A deploy or the monthly maintenance is running; waiting up to ${lock_wait_seconds}s for it to finish (Ctrl+C to give up)."
+  flock --wait "$lock_wait_seconds" 9 || { echo "It is still running after ${lock_wait_seconds}s; nothing was rolled back." >&2; exit 75; }
+fi
+
 require_secret_files
 
 cd "$repository_root"
@@ -94,28 +112,48 @@ require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled
 invoice_marketplace_delivery_writes_enabled="$(read_write_switch MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$invoice_marketplace_delivery_writes_enabled"
 
+# A web-only release leaves api and worker on a container made from an older tag of the same image. Compose's config hash
+# holds the tag, so asking for the target's tag would recreate them (a stop of the panel's API and of the running jobs)
+# for the very same image: their own tag is asked for instead, and Compose then recreates them only when a setting changed.
+# Only while every copy is healthy: a rollback is also how a stuck api or worker is replaced, and then all are recreated,
+# even when the target's tag is the one they already carry.
+compose_app_image="$app_image"
+up_options=(--no-build --no-deps)
+replaced_app_image="$(running_service_image api)"
+target_image_id="$("${sudo_cmd[@]}" docker image inspect --format '{{.Id}}' "$app_image")"
+if [[ -n "$replaced_app_image" && "$replaced_app_image" == "$(running_service_image worker)" \
+  && "$(running_service_image_id api)" == "$target_image_id" && "$(running_service_image_id worker)" == "$target_image_id" \
+  && "$("${sudo_cmd[@]}" docker image inspect --format '{{.Id}}' "$replaced_app_image" 2>/dev/null)" == "$target_image_id" ]]; then
+  mapfile -t app_containers < <(running_service_containers api; running_service_containers worker)
+  app_health="$(workers_health "${app_containers[@]}")"
+  if [[ "$app_health" == healthy ]]; then
+    compose_app_image="$replaced_app_image"
+    echo "api and worker already run the image of $short_target; only caddy changes."
+  else
+    up_options+=(--force-recreate)
+    echo "api and worker already run the image of $short_target, but one of them is $app_health; they are recreated."
+  fi
+fi
+
 # The current compose files are used on purpose: secrets, networks and volumes
 # must stay those of the running stack; only the images change.
 # migrate_connection_env is set by require_secret_files (lib.sh).
 # shellcheck disable=SC2154
-compose=("${sudo_cmd[@]}" env "${migrate_connection_env[@]}" "MARKETPLACEHUB_APP_IMAGE=$app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
+compose=("${sudo_cmd[@]}" env "${migrate_connection_env[@]}" "MARKETPLACEHUB_APP_IMAGE=$compose_app_image" "MARKETPLACEHUB_EDGE_IMAGE=$edge_image" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
 "${compose[@]}" config --quiet
 
 if [[ "$skip_backup" == false ]]; then
   run_verified_backup
 fi
 
-replaced_app_image="$(running_service_image api)"
 echo "Rolling back from ${replaced_app_image:-<none>} to $app_image (no migration is run)."
 # --no-deps: the one-shot migrate service must not run with the older code.
-"${compose[@]}" up -d --no-build --no-deps api worker caddy
+"${compose[@]}" up -d "${up_options[@]}" api worker caddy
 verify_stack "${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
 
 record_release rollback "$full_target" "$app_image" "$edge_image"
 record_last_success "$full_target"
 # Scheduled/automatic deploys must not bring the rolled-back revision back.
-# deploy_state_dir is set by lib.sh:
-# shellcheck disable=SC2154
 hold_file="$deploy_state_dir/.hold"
 if [[ "$current_head" != "$full_target" ]]; then
   printf '%s\n' "$current_head" > "$hold_file"

@@ -223,8 +223,10 @@ gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzge
   kesintilere yazar; numarası olup ödemesi listelenmemiş kayıtlar o **gelecek ödemede** toplanır, günü kayıtların kendi ödeme
   günlerinin en geçi (geçmiş gün değil), bölgesi çoğunluğun bölgesidir (`PayoutsService.cs` › `Stage`).
 - Hepsiburada: durum `Paid` ise Ödendi, `WillBePaid` ise ödeme salısına kadar Tahmini, sonra Vadesi Geçti.
-- n11: durum kelimesi ödendi/paid diyorsa Ödendi, bekliyor/waiting diyorsa Tahmini; başka kelimede (canlıda hep "Success")
-  ödeme günü geçmişse Ödendi, değilse Tahmini.
+- n11: durum kelimesi ödendi/paid diyorsa Ödendi, bekliyor/waiting diyorsa Tahmini; başka her kelimede (n11'in havale
+  bekleyen gün için yazdığı `Wait_Remittance` de bunlardandır) ödeme günü (aşağıdaki tablo) geçmişse Ödendi, değilse
+  Tahmini. Bu yüzden n11'in hâlâ `Wait_Remittance` gösterdiği kayıt da ödeme günü geçince **Ödendi** görünür
+  (`PayoutBuilder.cs` › `Status`).
 - Pazarama: "Ödeme Yapıldı" Ödendi, "…bekliyor" Tahmini; "Satış" ve "İade" vadesi gelmemişse Tahmini, geçmişse Vadesi Geçti.
 
 **Ödeme günü kuralı** (`PayoutBuilder.cs` › `PayDay`; `PayoutBuilder.cs` › `ExpectDay`):
@@ -285,7 +287,10 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 **Ürün Komisyon Tarifesi**
 
 - Trendyol satıcı panelinden indirilen .xlsx (en çok 10 MiB) yüklenir; geçerli günler seçilir. Her satır için bantlar, her
-  bandın komisyonu ve kalan kâr, en çok kâr bırakan bant gösterilir.
+  bandın komisyonu ve kalan kâr, en çok kâr bırakan bant gösterilir. Metin olarak yazılmış, yalnız noktalı ve noktadan sonra
+  üç haneli sayı ("1.250") belirsizdir: satır alınmaz ve nedeni uyarıda yazar; Plus, Avantajlı Ürün Etiketi ve Flash dosyalarında
+  yalnız o değer bilinmiyor sayılır. Binlik olamayacak değer okunur: 0 ile başlayan sayı ("0.125") ve komisyon oranı ("21.500" = %21,5)
+  (`ImportFileReader.cs` › `AmbiguousNumber`).
 - **Yeni dosya eskisini değiştirir**: günleri yeni dosyayla **çakışan** ve **tüm günleri geçmiş** dosyalar aynı kayıtta
   silinir (satırları, seçimleri, dosyasıyla). Yürürlükte olup yeni dosyanın kapsamadığı günleri olan dosya bitene kadar
   kalır. Yükleme başarısızsa eskiler korunur. Ekranda: "Yeni dosya yüklenince önceki dosya ve satırları silinir; yürürlükteki
@@ -293,7 +298,7 @@ Sayfa **Promosyon** (üstte "Analiz"). Yalnız **Trendyol** mağazaları; silinm
 - **Excel İndir**: seçimleri Trendyol'un kendi tarife dosyasına yazar ("YENİ TSF (FİYAT GÜNCELLE)" ve "Tarife Seçimi");
   dosyayı Trendyol'a **satıcı kendisi** yükler. İki dönemli dosyada aynı fiyat "7 Günlük Fiyat" olarak yazılır.
 - Kâr = fiyat − komisyon − maliyet (güncel) − mağazanın kargo tarifesi − 13,19 TL hizmet bedeli − %1 stopaj − Net KDV.
-  Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
+  Maliyet, KDV ya da kargo tarifesinden biri yoksa kâr **bilinmiyor**; KDV ürün modelininkidir. "Kâr Oranı" = kâr ÷ maliyet (`UnitProfit.cs` › `UnitProfit`; `CommissionTariffService.cs` › `OnCost`).
   Panelin ipucu bunu aynen söyler (`PromotionOffersPanel.tsx` › `PromotionOffersPanel`).
 - Raporlardaki komisyon tarifeden değil, sipariş ve finans kayıtlarından gelir (sahip kararı, 13 Kas 2026; ipucu da böyle yazar,
   `CommissionTariffsPanel.tsx`).

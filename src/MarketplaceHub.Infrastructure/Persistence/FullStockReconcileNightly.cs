@@ -108,7 +108,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await FallBackAsync(db, configuration, run, connection, $"Okuma {readDeadline.TotalMinutes:0} dakikada bitmedi.", now, cancellationToken, HourlyBreakers.ReadDeadline);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa).", cancellationToken);
         }
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Error is null)
             return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, cancellationToken);
@@ -308,6 +308,7 @@ internal static class FullStockReconcileNightly
         run.ListingsRead = comparison.ListingsRead;
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         var different = selection.Choices.Where(choice => choice.Kind == NightlyReadKinds.Different).ToList();
+        await FullStockReconcileRuns.RecordRefusedAsync(db, tenantId, connection.Id, sending, different.Select(choice => choice.VariantId), now, cancellationToken);
         run.DiffCount = different.Count;
         run.DiffStockCount = different.Count(choice => choice.StockDiff);
         run.DiffPriceCount = different.Count(choice => choice.PriceDiff);
@@ -479,7 +480,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gecelik kontrol: kanıt okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gecelik kontrol: kanıt okunuyor ({TurkishNumber.Count(comparison.PagesRead)} sayfa).", cancellationToken);
         }
         if (comparison.Status != MarketplaceComparisonStatuses.Completed || comparison.Error is not null)
             return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);

@@ -70,7 +70,8 @@ public sealed record ProductTransferCandidate(
     decimal? VatRate = null,
     string? BrandName = null,
     bool ProductDraft = false,
-    string? Description = null)
+    string? Description = null,
+    bool ProductArchived = false)
 {
     public IReadOnlyList<ProductTransferOffer> StoreOffers => Offers ?? [];
 }
@@ -179,7 +180,7 @@ public static partial class ProductTransferFileParser
         var result = new List<ProductTransferFileRow>();
         foreach (var (rowNumber, cells, formulas) in rows)
         {
-            if (result.Count >= MaximumRows) throw new InvalidDataException($"Dosyada en fazla {MaximumRows:N0} satır olabilir; dosyayı bölerek yükleyin.");
+            if (result.Count >= MaximumRows) throw new InvalidDataException($"Dosyada en fazla {MarketplaceHub.Application.TurkishNumber.Count(MaximumRows)} satır olabilir; dosyayı bölerek yükleyin.");
             var skuText = Cell(cells, sku);
             var barcodeText = Cell(cells, barcode);
             // A formula's result is not read back (the reader never evaluates one): the seller pastes values instead.
@@ -370,8 +371,9 @@ public static partial class ProductTransferFileParser
     [GeneratedRegex(@"^-?\d{1,3}(\.\d{3})+$")]
     private static partial Regex AmbiguousThousands();
 
-    // The same refusal for the CSV product import (ImportFileReader); text is the cell without spaces.
-    internal static bool IsAmbiguousThousands(string text) => AmbiguousThousands().IsMatch(text);
+    // The same refusal for the tariff and promotion files (XlsxTableRow.AmbiguousNumber); text is the cell without spaces. "0.125"
+    // has no thousands and is read there; this file's own number columns (ParseNumber) keep refusing it.
+    internal static bool IsAmbiguousThousands(string text) => AmbiguousThousands().IsMatch(text) && text.TrimStart('-')[0] != '0';
 
     internal const string AmbiguousThousandsAdvice = "binlik ayıracı mı, ondalık mı? Binlik için 1234, ondalık için 1,234 yazın.";
 
@@ -403,7 +405,8 @@ public static class ProductTransferImportPlanner
 
     // Rows of one product that ask for different product-level values (title, VAT), and rows of one model asking for
     // different brands: the products and the message their rows get.
-    private sealed record ProductConflicts(Dictionary<Guid, string> Title, Dictionary<Guid, string> Vat, Dictionary<Guid, string> Brand, Dictionary<Guid, string> ModelCode, Dictionary<Guid, string> Desi, Dictionary<Guid, string> Description);
+    private sealed record ProductConflicts(Dictionary<Guid, string> Title, Dictionary<Guid, string> Vat, Dictionary<Guid, string> Brand, Dictionary<Guid, string> ModelCode, Dictionary<Guid, string> Desi, Dictionary<Guid, string> Description,
+        Dictionary<Guid, string> Split);
 
     public static ProductTransferImportPreview Plan(string fileName, IReadOnlyList<ProductTransferFileRow> rows,
         IReadOnlyList<ProductTransferCandidate> variants, IReadOnlyCollection<string>? fields = null,
@@ -450,21 +453,44 @@ public static class ProductTransferImportPlanner
         }
 
         var pendingRows = resolved.Where(item => item.Outcome == "PENDING").Select(item => (item.Row, Variant: item.Variant!)).ToList();
+        static bool TitleChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => TextChanged(item.Row.Title.Text, item.Variant.ProductTitle);
+        static bool VatChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => item.Variant.VatRate is not decimal storedVat || Rounded(storedVat) != item.Row.Vat.Amount;
+        static bool DescriptionChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => DescriptionChanged(item.Row.Description.Text, item.Variant.Description);
+        static bool DesiChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => item.Variant.Desi is not decimal storedDesi || Rounded(storedDesi) != item.Row.Desi.Amount;
+        static bool BrandChanges((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => Persistence.PanelBrandByName.Key(item.Row.Brand.Text) != Persistence.PanelBrandByName.Key(item.Variant.BrandName);
+        // The model's fields a file can write, in the order of its columns (category, delivery days and warranty have no column to
+        // write; a desi cannot be removed).
+        static List<string> ModelFieldsChanged((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) =>
+            [.. new (string Label, ProductTransferValue Value, Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), bool> Changes)[]
+        {
+            (Persistence.ProductTransferModelSplit.TitleLabel, item.Row.Title, TitleChanges),
+            (Persistence.ProductTransferModelSplit.BrandLabel, item.Row.Brand, BrandChanges), (Persistence.ProductTransferModelSplit.VatLabel, item.Row.Vat, VatChanges),
+            (Persistence.ProductTransferModelSplit.DesiLabel, item.Row.Desi, DesiChanges), (Persistence.ProductTransferModelSplit.DescriptionLabel, item.Row.Description, DescriptionChanges)
+        }.Where(field => field.Value.Kind == ProductTransferValueKind.Set && field.Changes(item)).Select(field => field.Label)];
         var conflicts = new ProductConflicts(
-            Disagreements(pendingRows, item => item.Row.Title, TitleKey, "ürün adı", item => TextChanged(item.Row.Title.Text, item.Variant.ProductTitle)),
-            Disagreements(pendingRows, item => item.Row.Vat, item => Key(item.Row.Vat), "KDV oranı", item => item.Variant.VatRate is not decimal storedVat || Rounded(storedVat) != item.Row.Vat.Amount),
+            Disagreements(pendingRows, item => item.Row.Title, TitleKey, "ürün adı", TitleChanges),
+            Disagreements(pendingRows, item => item.Row.Vat, item => Key(item.Row.Vat), "KDV oranı", VatChanges),
             BrandDisagreements(pendingRows),
             ModelCodeDisagreements(pendingRows, variants),
             // KATALOG-14 phase D5b: the desi is the model's too, one value on every size of every colour.
-            Disagreements(pendingRows, item => item.Row.Desi, item => Key(item.Row.Desi), "desi", item => item.Variant.Desi is not decimal storedDesi || Rounded(storedDesi) != item.Row.Desi.Amount),
+            Disagreements(pendingRows, item => item.Row.Desi, item => Key(item.Row.Desi), "desi", DesiChanges),
             // KATALOG-14 phase D5b (owner, 17 Nov 2026): the description is the model's, compared as it would be saved.
-            Disagreements(pendingRows, item => item.Row.Description, item => Clean(item.Row.Description.Text!).Value ?? item.Row.Description.Text!, "açıklama", item => DescriptionChanged(item.Row.Description.Text, item.Variant.Description)));
+            Disagreements(pendingRows, item => item.Row.Description, item => Clean(item.Row.Description.Text!).Value ?? item.Row.Description.Text!, "açıklama", DescriptionChanges),
+            []);
         // A barcode asked for by more than one variant in the file cannot be given to any of them.
         var barcodeClaims = pendingRows
             .Where(item => item.Row.NewBarcode.Kind == ProductTransferValueKind.Set && !string.Equals(item.Row.NewBarcode.Text, item.Variant.Barcode?.Trim(), StringComparison.Ordinal))
             .GroupBy(item => CatalogKeyNormalizer.Key(item.Row.NewBarcode.Text))
             .Where(group => group.Select(item => item.Variant.VariantId).Distinct().Count() > 1)
             .ToDictionary(group => group.Key, group => string.Join(", ", group.Select(item => item.Row.RowNumber)), StringComparer.Ordinal);
+
+        bool Fails(IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate? Variant, string Outcome, string? Message)> group) =>
+            group.Any(item => item.Outcome != "PENDING") || group.Select(item => Signature(item.Row)).Distinct(StringComparer.Ordinal).Count() > 1
+            || PlanRow(group[0].Row, group[0].Variant!, storeNames, byBarcode, barcodeClaims, conflicts, switchedOff, Clean).Error is not null;
+        var broken = SplitsWithErrors(resolved.Where(item => item.Variant is not null).GroupBy(item => item.Variant!.VariantId)
+            .SelectMany(group => group.Select(item => (item.Row, Variant: item.Variant!, Group: group.ToList()))).ToList(), Fails);
+        foreach (var (variantId, message) in ModelSplits(pendingRows.Where(item => !broken.Models.Contains(ModelOf(item.Variant))).ToList(), variants, ModelFieldsChanged).Concat(broken.Rows))
+            conflicts.Split[variantId] = message;
 
         // A variant named by more than one row is written only when every row asks for the same thing; otherwise none
         // of its rows is used, since which one the seller meant cannot be told.
@@ -538,7 +564,6 @@ public static class ProductTransferImportPlanner
             views.Count(view => view.CostChange == ProductTransferFieldChange.Set),
             views.Count(view => view.CostChange == ProductTransferFieldChange.Clear),
             views.Count(view => view.DesiChange == ProductTransferFieldChange.Set),
-            views.Count(view => view.DesiChange == ProductTransferFieldChange.Clear),
             views.Count(view => view.StockChange == ProductTransferFieldChange.Set),
             views.Sum(view => view.Prices.Count),
             Count("UNCHANGED"),
@@ -580,19 +605,85 @@ public static class ProductTransferImportPlanner
     // blank codes are not counted): its code-changing rows are refused. A card whose rows ask for no new code is not checked (a legacy mix stays as it is).
     private static Dictionary<Guid, string> ModelCodeDisagreements(IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate Variant)> rows, IReadOnlyList<ProductTransferCandidate> variants)
     {
+        var result = new Dictionary<Guid, string>();
+        foreach (var (card, _) in CodesAfterUpload(rows, variants).Where(card => card.Value.Length > 1))
+        {
+            var lines = string.Join(", ", rows.Where(item => item.Variant.ProductId == card && item.Row.ModelCode.Kind is ProductTransferValueKind.Set or ProductTransferValueKind.Clear)
+                .DistinctBy(item => item.Variant.VariantId).Select(item => item.Row.RowNumber).Order());
+            result[card] = $"Model kodu kartın tüm satırlarında birlikte değişir (satır {lines}); ürünün tüm satırlarına aynı model kodunu yazın.";
+        }
+        return result;
+    }
+
+    // The cards whose model code the file changes, each with the model-code keys it holds after the upload (blank codes not counted).
+    private static Dictionary<Guid, string[]> CodesAfterUpload(IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate Variant)> rows, IReadOnlyList<ProductTransferCandidate> variants)
+    {
         var asked = rows.Where(item => item.Row.ModelCode.Kind is ProductTransferValueKind.Set or ProductTransferValueKind.Clear)
             .GroupBy(item => item.Variant.VariantId).ToDictionary(group => group.Key, group => group.First());
-        static string? Asked(ProductTransferFileRow row) => row.ModelCode.Kind == ProductTransferValueKind.Set ? row.ModelCode.Text : null;
-        var changing = asked.Values.Where(item => ProductFamilyKeyPolicy.ModelCodeKey(Asked(item.Row)) != ProductFamilyKeyPolicy.ModelCodeKey(item.Variant.ModelCode))
-            .Select(item => item.Variant.ProductId).ToHashSet();
-        var result = new Dictionary<Guid, string>();
-        foreach (var card in variants.Where(variant => changing.Contains(variant.ProductId)).GroupBy(variant => variant.ProductId))
+        var changing = asked.Values.Where(ChangesModelCode).Select(item => item.Variant.ProductId).ToHashSet();
+        return variants.Where(variant => changing.Contains(variant.ProductId)).GroupBy(variant => variant.ProductId).ToDictionary(card => card.Key,
+            card => card.Select(variant => ProductFamilyKeyPolicy.ModelCodeKey(asked.TryGetValue(variant.VariantId, out var item) ? AskedCode(item.Row) : variant.ModelCode))
+                .OfType<string>().Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    private static string? AskedCode(ProductTransferFileRow row) => row.ModelCode.Kind == ProductTransferValueKind.Set ? row.ModelCode.Text : null;
+
+    private static bool ChangesModelCode((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => item.Row.ModelCode.Kind is ProductTransferValueKind.Set or ProductTransferValueKind.Clear
+        && ProductFamilyKeyPolicy.ModelCodeKey(AskedCode(item.Row)) != ProductFamilyKeyPolicy.ModelCodeKey(item.Variant.ModelCode);
+
+    // 21-4: a file that parts a model's colours while one of the rows changing a code is in error (at reading or against the
+    // catalogue): that row is not saved, so the apply would see the other codes only and move its colour to one of them. Every
+    // code change of the model is refused: the models, and their code-changing rows (by variant) with the message; a row in
+    // error keeps its own. A code cell that cannot be read counts as a code of its own.
+    private static (HashSet<string> Models, Dictionary<Guid, string> Rows) SplitsWithErrors<TGroup>(
+        IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate Variant, TGroup Group)> rows, Func<TGroup, bool> fails)
+    {
+        var (models, result) = (new HashSet<string>(StringComparer.Ordinal), new Dictionary<Guid, string>());
+        foreach (var model in rows.Where(item => item.Row.ModelCode.Kind == ProductTransferValueKind.Invalid || ChangesModelCode((item.Row, item.Variant)))
+                     .GroupBy(item => ModelOf(item.Variant), StringComparer.Ordinal))
         {
-            var finals = card.Select(variant => asked.TryGetValue(variant.VariantId, out var item) ? Asked(item.Row) : variant.ModelCode).ToList();
-            var keys = finals.Select(ProductFamilyKeyPolicy.ModelCodeKey).OfType<string>().Distinct(StringComparer.Ordinal).Count();
-            if (keys < 2) continue;
-            var lines = string.Join(", ", asked.Values.Where(item => item.Variant.ProductId == card.Key).Select(item => item.Row.RowNumber).Order());
-            result[card.Key] = $"Model kodu kartın tüm satırlarında birlikte değişir (satır {lines}); ürünün tüm satırlarına aynı model kodunu yazın.";
+            var codes = model.Select(item => item.Row.ModelCode.Kind == ProductTransferValueKind.Invalid ? "?" : ProductFamilyKeyPolicy.ModelCodeKey(AskedCode(item.Row)));
+            if (codes.Distinct(StringComparer.Ordinal).Count() < 2 || model.Select(item => item.Variant.ProductId).Distinct().Count() < 2) continue;
+            var failed = model.Where(item => fails(item.Group)).ToList();
+            if (failed.Count == 0) continue;
+            models.Add(model.Key);
+            static string Lines(IEnumerable<(ProductTransferFileRow Row, ProductTransferCandidate Variant, TGroup Group)> items) => $" (satır {string.Join(", ", items.Select(item => item.Row.RowNumber))})";
+            var first = model.First();
+            var message = Persistence.ProductTransferModelSplit.ErrorsMessage(ModelName((first.Row, first.Variant)), Lines(model), Lines(failed));
+            foreach (var item in model.Except(failed)) result[item.Variant.VariantId] = message;
+        }
+        return (models, result);
+    }
+
+    // 21-4: the rows of a model the file parts (ProductTransferModelSplit) that change its code or a field of the model, by variant,
+    // when a colour has no new code beside two outcomes or a field changes too. A card on sale or closed keeps its code,
+    // so its removal parts nothing; an archived colour is not asked for (the export leaves it out).
+    private static Dictionary<Guid, string> ModelSplits(IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate Variant)> rows, IReadOnlyList<ProductTransferCandidate> variants,
+        Func<(ProductTransferFileRow Row, ProductTransferCandidate Variant), List<string>> fieldsChanged)
+    {
+        var result = new Dictionary<Guid, string>();
+        var codesAfter = CodesAfterUpload(rows, variants);
+        if (codesAfter.Count == 0) return result;
+        var coloursOf = variants.Where(variant => !variant.ProductArchived).ToLookup(ModelOf, StringComparer.Ordinal);
+        foreach (var model in rows.GroupBy(item => ModelOf(item.Variant), StringComparer.Ordinal))
+        {
+            var oldKey = ProductFamilyKeyPolicy.ModelCodeKey(model.First().Variant.ModelCode);
+            // The cards the file re-codes; one asked for two codes is refused on its own (ModelCodeDisagreements), beside another
+            // re-coded card with every code of the model (SplitsWithErrors).
+            var recoded = model.Select(item => item.Variant).DistinctBy(variant => variant.ProductId)
+                .Where(variant => codesAfter.TryGetValue(variant.ProductId, out var codes) && (codes.Length == 0 ? variant.ProductDraft : codes.Length == 1 && codes[0] != oldKey))
+                .ToDictionary(variant => variant.ProductId, variant => codesAfter[variant.ProductId].FirstOrDefault());
+            var colours = coloursOf[model.Key].DistinctBy(variant => variant.ProductId).ToList();
+            var (leftIds, parts) = Persistence.ProductTransferModelSplit.Of([.. colours.Select(variant => variant.ProductId)], recoded);
+            var left = colours.Where(variant => leftIds.Contains(variant.ProductId))
+                .Select(variant => Persistence.ProductTransferModelSplit.ColourName(variant.VariantLabel, variant.ProductTitle)).ToList();
+            var fields = model.SelectMany(fieldsChanged).ToHashSet(StringComparer.Ordinal);
+            if (left.Count == 0 && !(parts && fields.Count > 0)) continue;
+            var refused = model.Where(item => ChangesModelCode(item) || fieldsChanged(item).Count > 0).ToList();
+            var lines = $" (satır {string.Join(", ", refused.Select(item => item.Row.RowNumber))})";
+            var message = left.Count > 0 ? Persistence.ProductTransferModelSplit.ColoursMessage(ModelName(model.First()), left, lines)
+                : Persistence.ProductTransferModelSplit.FieldsMessage(ModelName(model.First()), fields, lines);
+            foreach (var item in refused) result[item.Variant.VariantId] = message;
         }
         return result;
     }
@@ -622,8 +713,9 @@ public static class ProductTransferImportPlanner
 
     // The model a row's variant belongs to: its brand and its model code (owner, 17 Nov 2026: the same code under another
     // brand is another model); a card without a model code is a model of its own.
-    private static string ModelOf((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) =>
-        ProductFamilyKeyPolicy.ModelCodeKey(item.Variant.ModelCode) is { } key ? $"{Persistence.PanelBrandByName.Key(item.Variant.BrandName)}|{key}" : item.Variant.ProductId.ToString("N");
+    private static string ModelOf((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => ModelOf(item.Variant);
+    private static string ModelOf(ProductTransferCandidate variant) =>
+        ProductFamilyKeyPolicy.ModelCodeKey(variant.ModelCode) is { } key ? $"{Persistence.PanelBrandByName.Key(variant.BrandName)}|{key}" : variant.ProductId.ToString("N");
 
     // The model a refused row belongs to, as the owner knows it: its model code, else its card's name.
     private static string ModelName((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) =>
@@ -657,8 +749,8 @@ public static class ProductTransferImportPlanner
     {
         var cost = PlanField(row.Cost, variant.CostPrice);
         var desi = PlanField(row.Desi, variant.Desi);
-        // A card on sale or closed keeps its required fields (ProductRequiredFields); only a draft may lose its desi.
-        if (desi.Change == ProductTransferFieldChange.Clear && !variant.ProductDraft) return RowPlan.None with { Error = ProductRequiredFields.CannotEmpty(ProductRequiredFields.Desi) };
+        // The desi is the model's and an empty one never moves the model (ModelMirror), a draft's neither: its removal is refused.
+        if (desi.Change == ProductTransferFieldChange.Clear) return RowPlan.None with { Error = ProductRequiredFields.DesiNotRemovable };
         FieldPlan stock = default;
         if (row.Stock.Kind == ProductTransferValueKind.Set)
         {
@@ -680,6 +772,7 @@ public static class ProductTransferImportPlanner
             priceChanges.Add(new ProductTransferPriceChange(offer.OfferId, offer.Version, sale, list));
         }
 
+        if (conflicts.Split.TryGetValue(variant.VariantId, out var splitConflict)) return RowPlan.None with { Error = splitConflict };
         // Product-level fields: every row of the product must ask for the same value.
         if (row.Title.Kind == ProductTransferValueKind.Set && conflicts.Title.TryGetValue(variant.ProductId, out var titleConflict)) return RowPlan.None with { Error = titleConflict };
         if (row.Vat.Kind == ProductTransferValueKind.Set && conflicts.Vat.TryGetValue(variant.ProductId, out var vatConflict)) return RowPlan.None with { Error = vatConflict };

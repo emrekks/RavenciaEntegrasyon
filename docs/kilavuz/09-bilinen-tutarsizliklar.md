@@ -21,8 +21,6 @@ Karar değil, bilinen kalan işler ya da doğrulanamayanlar.
 1. **Etiket tasarım şablonları hesaba kaydedilir** (7.3); yalnız bu tarayıcıda eskiden kalmış kopya varsa bir kez taşınır. Hesapta kargo ayarı yokken Sahip/Yönetici olmayan
    kullanıcının tarayıcısındaki eski kopyanın sunucuya aktarımı hiç denenmez (7.3; `shipping-settings.ts` › `useShippingLabelSettings`;
    `ShippingLabelSection.tsx`).
-2. **İki adımlı doğrulama zorunluluğunun canlı değeri okunamadı**; Sahibin TOTP'si kurulmamışken yazma işleri çalıştığına göre
-   kapalı olduğu çıkarılıyor (7.1).
-3. **N11 iade sayfalaması**: kod 6 Aralık 2026'dan beri iç içe `pagingData` biçimini de okur ve sayfa sayısı yoksa dolu 20'lik sayfayı
+2. **N11 iade sayfalaması**: kod 6 Aralık 2026'dan beri iç içe `pagingData` biçimini de okur ve sayfa sayısı yoksa dolu 20'lik sayfayı
    izler; canlıda hangi biçimin geldiği doğrulanmadı (`N11Returns.cs` › `N11ReturnMapper`; `.claude/skills/marketplace-docs/n11.md` › "Windows and paging").
-4. **Bağlantıyı Sil sonrası kalan finans kayıtlarının raporlara etkisi** doğrulanmadı (2.7; `ConnectionLeftovers.cs` › `ConnectionLeftovers`).
+3. **Bağlantıyı Sil sonrası kalan finans kayıtlarının raporlara etkisi** doğrulanmadı (2.7; `ConnectionLeftovers.cs` › `ConnectionLeftovers`).

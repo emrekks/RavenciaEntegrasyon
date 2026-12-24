@@ -792,9 +792,9 @@ internal sealed partial class CatalogImportService
         var (catalogOrderStamp, writesWholeProducts, attemptAddedProductIds) = (sync.CatalogOrderStamp, sync.WritesWholeProducts, attempt.AddedProductIds);
         var (attemptAddedVariantIds, attemptWrittenProductIds) = (attempt.AddedVariantIds, attempt.WrittenProductIds);
         if (categoryReferencesWanted && !sync.CategoryReferencesLoaded) await LoadCategoryReferencesAsync(sync, cancellationToken);
-        var categoryContext = sync.CategoryReferences is null
-            ? null
-            : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken);
+        var categoryContext = sync.CategoryReferences is null ? null
+            : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken,
+                keepPanelRequirements: isShopify || isHepsiburada || flatCatalog);
         run.ProductUnaddedSizeCount = 0;
         run.ProductImportedNewVariantCount = 0;
         var changed = await UpsertCatalogProduct(tenantId, connectionId, snapshot, categoryContext, inventoryPolicy, cancellationToken, saveChanges: false, onlyNewVariants: newOnly && productAlreadyLinked, observeOnly: isShopify || isHepsiburada || flatCatalog, preferBarcode: isShopify, matchBySku: isN11, onlyExistingVariants: existingOnly && isShopify, updateExistingProducts: updateExistingProducts, overwriteLocalChanges: ProductImportMergePolicy.OverwriteLocalChanges(updateExistingProducts, singleLookup, existingOnly, isShopify || isHepsiburada || flatCatalog, fullScanRequested: fullScan && updateExistingProductsRequested), updatePrices: updatePrices, updateStock: updateStock, isHepsiburada: isHepsiburada, observedPlatformName: isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : null, createdAt: CatalogImportOrdering.RemoteCreatedAt(snapshot, catalogOrderStamp) ?? catalogOrderStamp.AddMilliseconds(-sync.CatalogOrderPosition++), allowNewProduct: !existingOnly, onlyAddExternalVariantIds: newOnlyAddIds, brandMappedByExternalId: ConnectionReferencePlan.SupportsBrands(connection.PlatformCode));
@@ -910,7 +910,7 @@ internal sealed partial class CatalogImportService
             var releaseKey = $"product-sync-watermark-released:{connectionId}";
             if (completed.Released)
                 await RecordIssue(tenantId, releaseKey, "PRODUCT_IMPORT_FAILED_LEFT_BEHIND",
-                    $"Bazı ürünler art arda {ProductImportScanPolicy.MaxHeldRuns} ürün çekiminde panele alınamadı; değişen ürün taraması bu ürünleri beklemeden ilerledi. Alınamayan ürünler Operasyon Sorunları'ndaki ürün çekim uyarılarında duruyor; Tam Katalog Taraması ya da tekil ürün çekimi onları yeniden okur.",
+                    $"Bazı ürünler art arda {ProductImportScanPolicy.MaxHeldRuns} ürün çekiminde panele alınamadı; değişen ürün taraması bu ürünleri beklemeden ilerledi. Alınamayan ürünler Operasyon Sorunları'ndaki ürün çekim uyarılarında duruyor; Tam Katalog Taraması ya da Tek Ürün Çekimi onları yeniden okur.",
                     cancellationToken);
             // A whole catalog read without a failed model has read the products left behind again.
             else if (failedModels == 0 && effectiveFullScan && !(newOnly || existingOnly || mappingOnly || optionsOnly))

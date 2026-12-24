@@ -21,11 +21,17 @@ type NoProblem = ApiAnswer<'postPriceStockMonitorByConnectionIdInvalidOffersNoPr
 type Attempts = ApiAnswer<'getApiHealthSignalsByConnectionIdAttempts'>
 
 const REASONS: Record<string, string> = {
-  CHANNEL_OFFER_INVALID: 'Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük',
+  CHANNEL_OFFER_INVALID: 'Fiyat, KDV ya da teklif bilgisi eksik',
   HEPSIBURADA_LISTING_LINK_REQUIRED: 'Hepsiburada ilan bağlantısı gerekli',
-  PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz'
+  PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz',
+  PTTAVM_PRODUCT_CODE_MISSING: 'PttAVM ürün kodu eksik'
 }
 export const reasonText = (code: string) => REASONS[code] ?? code
+// One code covers several refusals (a missing price, KDV, code or size): the row says the one the send wrote for this offer. Only the
+// plain price rule, written in field names, keeps the panel's own words.
+const PRICE_RULE = /listPrice|satış fiyatı gerekir\.$/
+export const offerReasonText = (code: string, summary?: string | null) => code !== 'CHANNEL_OFFER_INVALID' || !summary?.trim() ? reasonText(code)
+  : PRICE_RULE.test(summary.trim()) ? 'Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük' : summary.trim()
 
 const SIDES: Record<string, string> = { marketplace: 'Pazaryeri tarafı', ours: 'Bizim taraf', rateLimited: 'Kota sınırı', workflowOther: 'İş akışı beklemesi / diğer' }
 export const sideText = (value: string) => SIDES[value] ?? value
@@ -100,7 +106,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
           {canMark && <td className="md-pick"><input type="checkbox" className="rr-cb" aria-label={`${item.sku ?? item.barcode ?? 'Teklif'} seç`} checked={picked.includes(item.variantId)} onChange={() => toggle(item.variantId)} /></td>}
           <td><Identity barcode={item.barcode} sku={item.sku} /></td>
           <td><Product title={item.productTitle} variant={item.variantLabel} /></td>
-          <td title={item.reasonSummary}>{reasonText(item.reasonCode)}</td>
+          <td title={item.reasonSummary}>{offerReasonText(item.reasonCode, item.reasonSummary)}</td>
           <td className="md-num">{money(item.panelListPrice, item.currency)} / {money(item.panelSalePrice, item.currency)}</td>
           <td className="md-num">{money(item.offerListPrice, item.currency)} / {money(item.offerSalePrice, item.currency)}</td>
           <td className="md-act">{canMark && <button type="button" className="rr-btn rr-link" disabled={mark.isPending} onClick={() => mark.mutate([item.variantId])}>Sorun Yok</button>}{openProduct(item.productId)}</td></tr>)}

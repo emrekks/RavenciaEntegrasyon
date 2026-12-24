@@ -1,12 +1,23 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Two reads of the return list views (ReturnQueryService.ReturnViewsAsync): when each claim was approved, and which orders
-// are "Kısmen Onaylandı" over all their claims.
+// Reads of the Returns page: whether the store has a marketplace to list returns of, and two of its list views
+// (ReturnQueryService.ReturnViewsAsync): when each claim was approved, and which orders are "Kısmen Onaylandı" over all their claims.
 internal static class ReturnClaimReads
 {
+    // A working connection of any marketplace: the panel reads the returns of all six.
+    internal static Task<bool> HasOperationalConnectionAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var marketplaces = PlatformProfile.MarketplaceCodes;
+        return db.PlatformConnections.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId
+                && marketplaces.Contains(x.PlatformCode)
+                && (x.Status == ConnectionStatus.Active || x.Status == ConnectionStatus.Verified), cancellationToken);
+    }
+
     // The latest succeeded APPROVE decision of each claim; no read for no claims.
     internal static async Task<Dictionary<Guid, DateTimeOffset?>> ApprovedAtAsync(AppDbContext db, Guid tenantId, Guid[] claimIds, CancellationToken cancellationToken) =>
         claimIds.Length == 0

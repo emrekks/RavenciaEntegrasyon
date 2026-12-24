@@ -13,6 +13,8 @@ set +x -Eeuo pipefail
 # A second run replaces what differs. api and worker read the key at their start, and Compose re-creates them only when a setting changed:
 # the fingerprint is one, so every change (another key under the same Key ID too) is effective with the next deploy.
 # Refused while a deploy runs (it holds ~/deploy-logs/.lock).
+# production.env is part of the secrets escrow: where that is switched on it is made anew at the end (lib.sh refresh_secrets_escrow); a
+# failure there is a warning, the key stays installed.
 # Prints "installed" or "removed" with the Key ID, and never the key.
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -43,7 +45,7 @@ else
 fi
 "${sudo_cmd[@]}" true 2>/dev/null || refuse "This user cannot use sudo without a password; run it as the repository owner (ubuntu)."
 "${sudo_cmd[@]}" test -s "$environment_file" || refuse "deploy/secrets/production.env is missing: this is no installed server."
-# A deploy reads production.env and the key file: held until this script ends. Opened read-only, as in wait-for-deploy-lock.sh.
+# A deploy reads production.env and the key file: held until both are written. Opened read-only, as in wait-for-deploy-lock.sh.
 if [[ -e "$lock_file" ]]; then
   exec 9<"$lock_file"
   flock --nonblock 9 || refuse "A deploy is running; try again when it has finished."
@@ -56,6 +58,8 @@ if [[ "$1" == --remove ]]; then
   if [[ "$installed_settings" != "  " ]]; then write_settings; fi
   if [[ "$installed_key" != "$apns_key_not_installed" ]]; then printf '%s\n' "$apns_key_not_installed" | write_app_secret "$key_file"; fi
   echo "removed${installed_id:+ $installed_id}"
+  exec 9<&-
+  refresh_secrets_escrow
   exit 0
 fi
 
@@ -80,3 +84,5 @@ fingerprint="$(openssl pkey -pubout -outform DER 2>/dev/null <<<"$key" | sha256s
 if [[ "$installed_key" != "$key" ]]; then printf '%s\n' "$key" | write_app_secret "$key_file"; fi
 if [[ "$installed_settings" != "$key_id $team_id $fingerprint" ]]; then write_settings "$key_id" "$team_id" "$fingerprint"; fi
 echo "installed $key_id"
+exec 9<&-
+refresh_secrets_escrow

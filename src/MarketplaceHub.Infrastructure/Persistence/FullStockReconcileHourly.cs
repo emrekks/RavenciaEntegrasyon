@@ -111,7 +111,7 @@ internal static class FullStockReconcileHourly
         if (HourlyReconcilePolicy.ListingsDropped(comparison.ListingsRead, lastListings))
         {
             breaker = HourlyBreakers.ListingsDrop;
-            breakerNote = $"Okunan ilan {comparison.ListingsRead:N0}, son güvenilir okumada {lastListings:N0}.";
+            breakerNote = $"Okunan ilan {TurkishNumber.Count(comparison.ListingsRead)}, son güvenilir okumada {(lastListings is { } last ? TurkishNumber.Count(last) : "")}.";
         }
         else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {
@@ -162,6 +162,7 @@ internal static class FullStockReconcileHourly
 
         if (breaker != HourlyBreakers.ListingsDrop)
             await WriteLinesAsync(db, run, selection, byVariant, decisions, notes, shadow, breaker is not null, planned, now, cancellationToken);
+        await FullStockReconcileRuns.RecordRefusedAsync(db, tenantId, connectionId, plan, sendIds, now, cancellationToken);
         run.ListingsRead = comparison.ListingsRead;
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         // K7's cap counted the round's differences once, here; the parked raises' later judgement does not count them again.
@@ -366,6 +367,7 @@ internal static class FullStockReconcileHourly
                 : planned.Contains(line.VariantId) ? ((string?)null, (string?)null)
                 : (NightlyReconcileOutcomes.NotSentExcluded, "Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil).");
         }
+        await FullStockReconcileRuns.RecordRefusedAsync(db, run.TenantId, connection.Id, plan, released.Select(line => line.VariantId), now, cancellationToken);
         run.WouldSendCount = (run.WouldSendCount ?? 0) + plan.Lines.Count;
         run.OutcomeJson = JsonSerializer.Serialize(tally);
         run.UpdatedAt = now; run.BumpVersion();

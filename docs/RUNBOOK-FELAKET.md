@@ -156,8 +156,12 @@ uygulama ondan adım 8'de, API ve Worker başlamadan, süper olmayan role geçer
 biçimindedir. Telefon bildirimlerinin APNs anahtarı da emanette yoktur: emanetteki `production.env`
 yalnız kimliklerini ve parmak izini getirir, anahtar geri yüklemeden sonra `.p8` dosyasıyla `deploy/scripts/install-apns-key.sh`
 ile yeniden kurulur (`docs/CI-CD-DEPLOY.md`) ve sonraki deploy'da geçerli olur; 5a'daki `--remove` eski parmak izini sildiği için Compose bu
-kurulumu değişiklik olarak görür. O zamana kadar panel normal çalışır, yalnız telefon bildirimi gitmez ve API ile Worker
-bunu günlüğe bir uyarıyla yazar:
+kurulumu değişiklik olarak görür. O zamana kadar panel normal çalışır, yalnız telefon bildirimi gitmez. Bunun için uyarı
+çıkmaz: `--remove` kimlikleri de sildiğinden uygulama "anahtar kurulu değil" sayar ve yalnız Worker, başladıktan sonra bir kez,
+bilgi satırı yazar (`no APNs key is installed on this server`). Anahtarı kurmayı bu yüzden kendiniz hatırlayın.
+(5a'daki `--remove` atlanırsa kimlikler kalır ve API ile Worker açılışta `Push notifications are off` uyarısı yazar.)
+
+Parola, bağlantı ve alarm belirteci:
 
 ```bash
 cd ~/RavenciaEntegrasyon && install -d -m 0700 deploy/secrets

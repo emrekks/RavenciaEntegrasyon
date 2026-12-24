@@ -25,20 +25,23 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
     // IC-1: everything is only tracked here and stored by ScanDue's one last save, so a scan cut short stores nothing and its
     // retry counts once. ScanDue writes the returned notices after that save: they need no row of it (raw SQL reads the
     // existing order and inserts the notice), but a notice goes out only once its marker issue is stored, never without it.
+    // Owner, 23 Dec 2026: a draft set aside on his "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead) is watched the same way; one
+    // that turned up is read on for as long after it was found, until the provider reads it as cancelled.
     internal async Task<IReadOnlyList<InvoiceProblemNotices.Change>> QueueRejectedReplacementWatch(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         List<InvoiceProblemNotices.Change> notices = [];
         var since = now - InvoiceProviderRejectionPolicy.RejectedReplacementWatch;
         var replacedTargets = await db.AuditLogs.AsNoTracking()
-            .Where(log => log.TenantId == tenantId && log.Action == InvoiceProviderRejectionPolicy.ReplacedAuditAction && log.CreatedAt >= since && log.TargetId != null)
+            .Where(log => log.TenantId == tenantId && (log.Action == InvoiceProviderRejectionPolicy.ReplacedAuditAction || log.Action == InvoiceReplacedDraftRead.AuditAction) && log.CreatedAt >= since && log.TargetId != null)
             .Select(log => log.TargetId!)
             .Distinct()
             .ToListAsync(cancellationToken);
         var replacedIds = replacedTargets.Select(target => Guid.TryParse(target, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToList();
-        if (replacedIds.Count == 0) return notices;
         var candidates = await db.Invoices.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && replacedIds.Contains(x.Id) && x.Status == InvoiceStatus.Rejected && x.SequencePurpose == "REPLACED" && x.ExternalReference != null)
-            .Select(x => new { x.Id, x.OrderId, x.ProviderConnectionId, x.ExternalReference })
+            .Where(x => x.TenantId == tenantId && x.SequencePurpose == "REPLACED"
+                && (replacedIds.Contains(x.Id) && (x.Status == InvoiceStatus.Rejected && x.ExternalReference != null || x.Status == InvoiceStatus.CancelledLocal && x.LastErrorCode == InvoiceReplacedDraftRead.RedraftedCode)
+                    || x.Status == InvoiceStatus.ManualReview && x.LastErrorCode == InvoiceReplacedDraftRead.FoundCode && x.UpdatedAt >= since))
+            .Select(x => new { x.Id, x.OrderId, x.ProviderConnectionId, x.ExternalReference, x.Status })
             .ToListAsync(cancellationToken);
         var day = now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         foreach (var candidate in candidates)
@@ -51,8 +54,11 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
                 .Take(InvoiceProviderRejectionPolicy.RejectedWatchUnreadableDays)
                 .ToListAsync(cancellationToken);
             if (recent.Count > 0 && recent[0] is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) continue;
+            // The reads work again: the marker's condition cleared, and three new failed days are news once more.
+            if (recent.Count > 0 && recent[0] == JobStatus.Succeeded)
+                await new IssueRecorder(db).ResolveAsync(tenantId, MarkerKey(candidate.Id), now, cancellationToken);
             if (recent.Count == InvoiceProviderRejectionPolicy.RejectedWatchUnreadableDays && recent.All(status => status != JobStatus.Succeeded)
-                && await TellOwnerRejectedWatchUnreadable(tenantId, candidate.Id, candidate.OrderId, candidate.ExternalReference, now, cancellationToken) is { } notice)
+                && await TellOwnerRejectedWatchUnreadable(tenantId, candidate.Id, candidate.OrderId, candidate.ExternalReference, candidate.Status, now, cancellationToken) is { } notice)
                 notices.Add(notice);
             var dedup = $"{prefix}{day}";
             if (await Jobs.JobEnqueuer.KeyTakenAsync(db, tenantId, InvoicingJobTypes.InvoiceReconcile, dedup, cancellationToken)) continue;
@@ -63,24 +69,36 @@ internal sealed class InvoiceRejectedReplacementWatch(AppDbContext db)
         return notices;
     }
 
-    // Once per record: its operational issue is the marker (and stays listed), the bell notice says it. The issue is only
+    private static string MarkerKey(Guid invoiceId) => $"invoice-rejected-watch-unreadable:{invoiceId:N}";
+
+    // Once per run of failed days: its operational issue is the marker (and stays listed), the bell notice says it. The issue is only
     // tracked; the notice is returned for the scan to write after its save, so the marker is stored before the owner is told.
-    private async Task<InvoiceProblemNotices.Change?> TellOwnerRejectedWatchUnreadable(Guid tenantId, Guid invoiceId, Guid orderId, string? externalReference, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<InvoiceProblemNotices.Change?> TellOwnerRejectedWatchUnreadable(Guid tenantId, Guid invoiceId, Guid orderId, string? externalReference, InvoiceStatus status, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var key = $"invoice-rejected-watch-unreadable:{invoiceId:N}";
+        var refused = status == InvoiceStatus.Rejected;
+        var code = refused ? InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode : InvoiceReplacedDraftPolicy.WatchUnreadableCode;
+        var key = MarkerKey(invoiceId);
         var notice = new InvoiceProblemNotices.Change(tenantId, invoiceId, orderId, InvoiceProblemNoticePolicy.State.ResultUnknown,
-            InvoiceStatus.Rejected, InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode, externalReference, []);
-        var marker = await db.OperationalIssues.AsNoTracking().Where(issue => issue.TenantId == tenantId && issue.DedupeKey == key)
-            .Select(issue => new { issue.Status, issue.FirstSeenAt }).SingleOrDefaultAsync(cancellationToken);
+            status, code, externalReference, []);
+        var marker = await db.OperationalIssues.SingleOrDefaultAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == key, cancellationToken);
+        // Closed by a read that worked (never one the owner closed): the reads broke again.
+        if (marker is { Status: IssueStatus.Resolved, ResolutionKind: OperationalIssueKinds.ResolvedAuto })
+        {
+            IssueRecorder.Reopen(marker, now);
+            marker.LastSeenAt = now;
+            marker.OccurrenceCount++;
+            return notice;
+        }
         if (marker is not null)
-            return await NoticeLostAsync(tenantId, invoiceId, marker.Status, marker.FirstSeenAt, now, cancellationToken) ? notice : null;
+            return await NoticeLostAsync(tenantId, invoiceId, marker.Status, marker.ReopenedAt ?? marker.FirstSeenAt, now, cancellationToken) ? notice : null;
         db.OperationalIssues.Add(new OperationalIssue
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
             DedupeKey = key,
-            Code = InvoiceProviderRejectionPolicy.RejectedWatchUnreadableCode,
-            Summary = "Yerine yenisi kesilen, E-Faturam'ın reddettiği bir faturanın günlük durum okuması üst üste yapılamadı.",
+            Code = code,
+            Summary = refused ? "Yerine yenisi kesilen, E-Faturam'ın reddettiği bir faturanın günlük durum okuması üst üste yapılamadı."
+                : "Yerine yenisi hazırlanan eski bir faturanın E-Faturam'daki günlük kontrolü üst üste yapılamadı.",
             Status = IssueStatus.Open,
             FirstSeenAt = now,
             LastSeenAt = now,

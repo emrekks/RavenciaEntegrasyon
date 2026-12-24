@@ -42,6 +42,19 @@ public sealed class SeenMarksTests
         Assert.False(SeenMarks.ListingMarkHolds(Now, null, Now));
     }
 
+    [Theory]
+    [InlineData("WEBHOOK_RESUME_FAILED", "Neden: 5 dakika sonra", false)]
+    [InlineData("WEBHOOK_RESUME_FAILED", "Neden: 12 dakika sonra", false)]
+    [InlineData("WEBHOOK_RESUME_FAILED", "Neden: yetki yok", true)]
+    [InlineData("WEBHOOK_PASSIVE_LEFT", "Neden: 5 dakika sonra", true)]
+    public void A_webhook_note_mark_holds_while_the_note_says_the_same_reason(string code, string summary, bool outlived)
+    {
+        var note = new OperationalIssue { DedupeKey = "webhook-resume-pending:x", Code = "WEBHOOK_RESUME_FAILED", Summary = "Neden: 5 dakika sonra" };
+        Assert.False(SeenMarks.NoteMarkOutlived(note, code, summary));
+        SeenMarks.Mark(note, Now, Guid.NewGuid(), "Sahip");
+        Assert.Equal(outlived, SeenMarks.NoteMarkOutlived(note, code, summary));
+    }
+
     [Fact]
     public void The_job_rule_reaches_every_reader_query_as_sql()
     {

@@ -33,6 +33,17 @@ public sealed class TrendyolLookupPolicyTests
         Assert.Equal(["SA"], TrendyolLookupPolicy.Storefronts(hint, Codes));
     }
 
+    // Scan row U-1: an order known only from its return claim is stored with the epoch as its change time. That is no
+    // change time: the order is looked for around its order date instead of being called too old to read.
+    [Fact]
+    public void AnOrderBuiltFromItsReturnClaimIsReadAroundItsOrderDate()
+    {
+        var hint = new OrderLookupHint(Now.AddDays(-45), DateTimeOffset.UnixEpoch, "TR");
+
+        Assert.Equal((Now.AddDays(-51), Now.AddDays(-39)), TrendyolLookupPolicy.StreamWindow(hint, Now));
+        Assert.Null(TrendyolLookupPolicy.StreamWindow(hint with { OrderedAt = Now.AddDays(-120) }, Now));
+    }
+
     [Fact]
     public void PackageBatchesShareAStorefrontAndOneRequestWindowAndHoldAtMostFiftyPackages()
     {

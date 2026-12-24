@@ -32,5 +32,11 @@ internal static class UnreadableOrderLines
     public static string PackageIssueSummary(string? platformCode, string orderNumber, string externalPackageId, int count) =>
         $"{MarketplaceName(platformCode)} siparişi {orderNumber}, paket {externalPackageId}: {count} ürün satırı okunamadı (Okunamayan Ürün Satırı). Paket kargo için alındı, satır bilinmiyor; satır gelene kadar siparişe fatura kesilmez ve sipariş yeniden okunuyor.";
 
+    // The same for an order without a package to count the line on (a Hepsiburada order not packaged yet).
+    public static string OrderIssueKey(Guid connectionId, string externalOrderId) => $"unreadable-lines:{connectionId}:order:{externalOrderId}";
+
+    public static string OrderIssueSummary(string? platformCode, string orderNumber, int count) =>
+        $"{MarketplaceName(platformCode)} siparişi {orderNumber}: {count} ürün satırı okunamadı. Sipariş bu satır olmadan alındı, satır bilinmiyor; satırın stoğu düşmedi ve sipariş yeniden okunuyor.";
+
     public static string MarketplaceName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
 }

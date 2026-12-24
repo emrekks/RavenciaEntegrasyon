@@ -1,4 +1,7 @@
 name: Deploy
+# The commit a run deploys (after a green Validate): GitHub's own head_sha is main's head at that moment, which can be a later
+# commit. ship-actions.sh covering_runs reads it. A manual run has none.
+run-name: Deploy ${{ github.event.workflow_run.head_sha }}
 
 on:
   workflow_run:
@@ -21,6 +24,12 @@ concurrency:
   group: production-deploy
   cancel-in-progress: false
 
+# A manual run with "redeploy" asks for "<sha> redeploy". Every round builds its request from the sha output and this one rule:
+# a job output holding the word "redeploy" never arrives, because GitHub drops an output that contains a secret's value and
+# the server user is "deploy" (a retry round then sent an empty request).
+env:
+  REQUEST_SUFFIX: ${{ github.event_name == 'workflow_dispatch' && inputs.redeploy && ' redeploy' || '' }}
+
 # Three rounds of the same SSH step, each on its own runner. A round whose SSH connection never reached the server (the
 # GitHub runner's path to the host is down; waiting on the same runner does not help, a new runner has another egress IP)
 # ends green with the job output unreachable=true and the next job tries again. Only that case moves on: a failure after
@@ -41,9 +50,8 @@ jobs:
     environment: production
     outputs:
       sha: ${{ steps.revision.outputs.sha }}
-      request: ${{ steps.revision.outputs.request }}
       unreachable: ${{ steps.ssh.outputs.unreachable }}
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       # Audit QA-003 / OPS-008: a failed deploy is alerted by the server's alarm e-mail (job notify-failure, "alert" verb
       # of the forced command) whenever the SSH connection worked. Only a run whose SSH never reached the server depends
@@ -62,7 +70,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           VALIDATED_SHA: ${{ github.event.workflow_run.head_sha }}
-          REDEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.redeploy }}
         run: |
           set -Eeuo pipefail
           if [[ "$EVENT_NAME" == "workflow_run" ]]; then
@@ -73,11 +80,8 @@ jobs:
               --jq '.workflow_runs[0].head_sha // empty')"
           fi
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Unexpected revision: '$sha'" >&2; exit 1; }
-          request="$sha"
-          [[ "$REDEPLOY" != "true" ]] || request="$sha redeploy"
-          echo "Deploying $request ($EVENT_NAME)."
+          echo "Deploying $sha$REQUEST_SUFFIX ($EVENT_NAME)."
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "request=$request" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to server
         id: ssh
@@ -86,10 +90,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ steps.revision.outputs.request }}
+          REQUEST: ${{ steps.revision.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "1"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -151,7 +156,7 @@ jobs:
     environment: production
     outputs:
       unreachable: ${{ steps.ssh.outputs.unreachable }}
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -160,10 +165,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ needs.deploy.outputs.request }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "2"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -221,7 +227,7 @@ jobs:
     timeout-minutes: 90
     environment: production
     outputs:
-      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'deploy-failed' || steps.verify.outcome == 'failure' && 'verify-failed' || '' }}
+      alert_kind: ${{ (steps.ssh.outcome == 'failure' || steps.ssh.outcome == 'cancelled') && 'ssh-step' || steps.verify.outcome == 'failure' && 'verify-step' || '' }}
     steps:
       - name: Deploy to server
         id: ssh
@@ -230,10 +236,11 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          REQUEST: ${{ needs.deploy.outputs.request }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}
           DEPLOY_ROUND: "3"
         run: |
           set -Eeuo pipefail
+          [[ "$REQUEST" =~ ^[0-9a-f]{40}(\ redeploy)?$ ]] || { echo "::error::No valid deploy request; the server was not contacted."; exit 1; }
           install -m 700 -d ~/.ssh
           umask 077
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
@@ -320,7 +327,14 @@ jobs:
             echo "::warning::No server alert: the SSH connection never reached the server (or the run failed before it). Only GitHub's own failure e-mail (and ALERT_WEBHOOK_URL, if set) reports this run."
             exit 0
           fi
-          if [[ ! "$ALERT_KIND" =~ ^(deploy-failed|verify-failed)$ || ! "$ALERT_SHA" =~ ^[0-9a-f]{40}$ || ! "$ALERT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
+          # The output names the failed step, not the server's kind: GitHub drops a job output that contains a secret's value,
+          # and the server user is "deploy".
+          case "$ALERT_KIND" in
+            ssh-step) kind=deploy-failed ;;
+            verify-step) kind=verify-failed ;;
+            *) kind="" ;;
+          esac
+          if [[ -z "$kind" || ! "$ALERT_SHA" =~ ^[0-9a-f]{40}$ || ! "$ALERT_RUN_ID" =~ ^[0-9]{1,20}$ ]]; then
             echo "::warning::Unexpected alert input; no server alert was sent."
             exit 0
           fi
@@ -331,7 +345,7 @@ jobs:
           for attempt in 1 2; do
             status=0
             ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
-              "$DEPLOY_USER@$DEPLOY_HOST" "alert $ALERT_KIND $ALERT_SHA $ALERT_RUN_ID" || status=$?
+              "$DEPLOY_USER@$DEPLOY_HOST" "alert $kind $ALERT_SHA $ALERT_RUN_ID" || status=$?
             (( status != 0 )) || exit 0
             (( attempt == 2 )) || sleep 15
           done

@@ -1849,7 +1849,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         }
     }
 
-    // The operator's word after an unknown result is not proof that the provider holds nothing: such a draft is not
+    // After an unknown result, without the owner's "Sağlayıcıda Fatura Yok" (InvoiceReplacedDraftRead), such a draft is not
     // redrafted under a new local reference, and its old amount is not sent either.
     [PostgreSqlFact]
     public async Task ConfirmWorkspace_RetryAfterAnUnknownResultStopsWhenTheAmountsNoLongerMatchThePreview()
@@ -1860,7 +1860,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         seed.Order.GrossAmount = seed.Order.NetAmount = 60m;
         seed.Package.GrossAmount = seed.Package.NetAmount = 60m;
         invoice.Status = InvoiceStatus.ManualReview;
-        invoice.LastErrorCode = InvoiceDeliveryPolicies.OperatorConfirmedNoRemoteInvoiceCode;
+        invoice.LastErrorCode = "MARKETPLACE_INVOICE_PRECHECK_FAILED";
         await SeedRetryAsync(seed, kept, cancelled, invoice, protection, frozenLines: [(kept, 60m), (cancelled, 60m)], attemptOutcome: "UNKNOWN");
 
         try

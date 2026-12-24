@@ -119,8 +119,13 @@ describe('İşlem Takibi › Görüldü', () => {
     let answer = () => {}
     server.hold = new Promise<void>(resolve => { answer = resolve })
     await act(async () => { rowOf('blocked')!.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
-    // Before the server answers: the row and the count already changed.
-    expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(true)
+    // Before the server answers (it is held until answer()): the row and the count already changed. The page draws the mark on the
+    // query client's next timer tick, which may come after the click's own turn.
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+      expect(rowOf('blocked')!.classList.contains('is-seen')).toBe(true)
+    })
+    expect(server.jobs.find(item => item.id === 'blocked')!.acknowledgedAt).toBeNull()
     expect(rowOf('blocked')!.querySelector('.jobs-ack-by')!.textContent).toContain('Görüldü, ')
     expect(errorChip()).toContain('Hata 0')
     expect(errorChip()).toContain('(2 görüldü)')

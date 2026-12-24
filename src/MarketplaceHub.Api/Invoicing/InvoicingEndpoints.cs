@@ -23,11 +23,11 @@ public static partial class InvoicingEndpoints
     {
         // The same document-bound link with a .pdf file name, for marketplaces (n11) that only accept
         // invoice links ending in a document extension. The stored link stays the /content form.
-        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service)
+        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents)
         {
             if (!InvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var invoiceId, out var documentId)) return Results.NotFound();
             var expectedPath = $"/api/v1/public/invoice-documents/{token}/content";
@@ -35,7 +35,7 @@ public static partial class InvoicingEndpoints
             if (!Uri.TryCreate(permanentUrl, UriKind.Absolute, out var uri) || uri.AbsolutePath != expectedPath) return Results.NotFound();
             if (await documents.IsWithdrawnAsync(tenantId, invoiceId, http.RequestAborted)) return Results.NotFound();
             LogPublicInvoiceDocumentOpened(http, "invoice", tenantId, documentId);
-            try { return Stream(await service.OpenDocumentAsync(tenantId, invoiceId, documentId, http.RequestAborted), http); }
+            try { return Stream(await documents.OpenPublicAsync(tenantId, invoiceId, documentId, http.RequestAborted), http); }
             catch (FileNotFoundException) { return Results.NotFound(); }
         }
         api.MapGet("/public/manual-invoice-documents/{token}/content", OpenPublicManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Open).ProducesFile("application/pdf");
@@ -88,7 +88,6 @@ public static partial class InvoicingEndpoints
             var page = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role), tenant.Role);
             return RevalidatedJson.Answer(http, page with { HasMore = page.PageNumber < page.TotalPages, NextCursor = page.PageNumber < page.TotalPages ? OffsetCursor.Encode(page.PageNumber * page.PageSize) : null }, json.Value.SerializerOptions);
         }).Produces<InvoiceWorkspacePageView>();
-        api.MapPut("/invoice-workspace/hidden", UpdateInvoiceWorkspaceHiddenAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceHiddenView>();
         api.MapPut("/invoice-workspace/manual-status", UpdateInvoiceWorkspaceManualStatusAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceManualStatusView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/reconcile-jobs", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
@@ -103,25 +102,9 @@ public static partial class InvoicingEndpoints
         api.MapPost("/invoice-workspace/manual-documents/{id:guid}/delivery-jobs", QueueManualOrderInvoiceDeliveryAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey()
             .Produces<ManualInvoiceDeliveryConfirmedView>().Produces<ManualInvoiceDeliveryQueuedView>(StatusCodes.Status202Accepted);
         api.MapGet("/invoice-workspace/manual-documents/{id:guid}/content", OpenManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Working).ProducesFile("application/pdf");
-        api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-no-remote-invoice", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            // The body is optional: {"searchedByOrderNumber": true} states the portal was searched by the order number (D-2).
-            var searchedByOrderNumber = false;
-            if (http.Request.ContentLength is > 0)
-            {
-                try
-                {
-                    using var body = await System.Text.Json.JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
-                    searchedByOrderNumber = body.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                        && body.RootElement.TryGetProperty("searchedByOrderNumber", out var flag) && flag.ValueKind == System.Text.Json.JsonValueKind.True;
-                }
-                catch (System.Text.Json.JsonException) { return Results.BadRequest(); }
-            }
-            var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, searchedByOrderNumber);
-            return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
-        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-no-remote-invoice", ConfirmNoRemoteInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        api.MapGet("/invoice-workspace/orders/{orderId:guid}/old-invoice", CompareOldInvoiceAsync).RequireGate(ApiGate.Elevated).Produces<OldInvoiceComparisonView>();
+        api.MapPost("/invoice-workspace/orders/{orderId:guid}/use-old-invoice", UseOldInvoiceAsync).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<OldInvoiceUsedView>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/confirm-marketplace-delivered", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -247,10 +230,6 @@ public static partial class InvoicingEndpoints
         api.MapGet("/invoices/{invoiceId:guid}/documents/latest/content", async (Guid invoiceId, HttpContext http, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            // Provider documents are typed as PDF, whereas manually uploaded
-            // PDF files are intentionally stored as MANUAL_UPLOAD. Both are
-            // valid invoice documents and the latest one must be downloadable
-            // from the order card.
             var documentId = await documents.LatestDocumentIdAsync(tenant.TenantId, invoiceId, http.RequestAborted);
             return documentId is { } id ? Stream(await service.OpenDocumentAsync(tenant.TenantId, invoiceId, id, http.RequestAborted), http) : Problem(http, new("INVOICE_PDF_NOT_READY", "Faturanın PDF belgesi henüz arşivlenmedi.", 404));
         }).RequireGate(ApiGate.Working).ProducesFile("application/pdf", "image/jpeg", "image/png");
@@ -296,7 +275,6 @@ public static partial class InvoicingEndpoints
     }
 
     internal sealed record InvoiceWorkspaceManualStatusCommand(IReadOnlyList<Guid> PackageIds, string Status);
-    private sealed record InvoiceWorkspaceHiddenCommand(IReadOnlyList<Guid> PackageIds, bool Hidden);
 
     private static async Task<IResult> EnqueueProtected(Guid invoiceId, ConfirmedAction command, HttpContext http, InvoiceDocumentReadService documents, Func<Guid, long,
         string, Task<ServiceResult<Guid>>> enqueue, bool requireVersion = true, bool requireSensitiveConfirmation = true)
@@ -326,4 +304,40 @@ public static partial class InvoicingEndpoints
             result.Value.MimeType, result.Value.FileName, enableRangeProcessing: false);
     }
     public sealed record ConfirmedAction(bool Confirmed);
+
+    // The owner's "Sağlayıcıda Fatura Yok" (K2-6, 23 Dec 2026): Confirmed is the box he ticked ("E-Faturam'da baktım, bu fatura
+    // kesilmemiş"); without it nothing is stated. SearchedByOrderNumber: he searched the portal by the order number (D-2).
+    public sealed record NoRemoteInvoiceStatement(bool Confirmed, bool SearchedByOrderNumber = false);
+
+    public static async Task<IResult> ConfirmNoRemoteInvoiceAsync(Guid orderId, NoRemoteInvoiceStatement? statement, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        if (statement is not { Confirmed: true })
+            return Problem(http, new("NO_REMOTE_INVOICE_CONFIRMATION_REQUIRED", "E-Faturam portalında bakıp faturanın kesilmediğini onaylamanız gerekir.", 400));
+        var result = await service.ConfirmNoRemoteInvoiceAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted, statement.SearchedByOrderNumber, tenant.UserId);
+        return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
+    }
+
+    // "Eski Faturayı Kullan": the difference the owner reads (it names the buyer: the owner and administrators only), then his decision.
+    // Confirmed is the box he ticked; the two ids are those of the comparison he saw, so another pair is refused.
+    // OldInvoiceNumber is what he read in the portal; needed only when the comparison has none.
+    public sealed record OldInvoiceDecision(bool Confirmed, Guid OldInvoiceId, Guid NewInvoiceId, string? OldInvoiceNumber = null);
+
+    public static async Task<IResult> CompareOldInvoiceAsync(Guid orderId, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        var result = await service.CompareOldInvoiceAsync(tenant.TenantId, orderId, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+    }
+
+    public static async Task<IResult> UseOldInvoiceAsync(Guid orderId, OldInvoiceDecision? decision, HttpContext http, IInvoicingBillingService service)
+    {
+        if (Tenant(http) is not { } tenant) return Unauthorized(http);
+        if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        if (decision is not { Confirmed: true })
+            return Problem(http, new("OLD_INVOICE_CONFIRMATION_REQUIRED", "Eski faturanın bu siparişin faturası olmasını onaylamanız gerekir.", 400));
+        var result = await service.UseOldInvoiceAsync(tenant.TenantId, tenant.UserId, orderId, decision.OldInvoiceId, decision.NewInvoiceId, decision.OldInvoiceNumber, http.TraceIdentifier, http.RequestAborted);
+        return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+    }
 }

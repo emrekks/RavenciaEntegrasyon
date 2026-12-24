@@ -102,6 +102,13 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         return Page(rows, limit, attribute => MapAttribute(attribute, values.Where(x => x.AttributeId == attribute.Id), roles.GetValueOrDefault(attribute.Id)));
     }
 
+    // The columns of an attribute value and an attribute name; a longer one is refused here, not by the database (a 500).
+    private const int AttributeValueMaximum = 320;
+    private const string AttributeValueTooLong = "Özellik değeri en fazla 320 karakter olabilir.";
+
+    private static ServiceResult<AttributeView>? AttributeNameError(string? name) =>
+        name?.Trim().Length is >= 1 and <= 160 ? null : CatalogResults.Invalid<AttributeView>("name", "Özellik adı 1-160 karakter olmalıdır.");
+
     public async Task<ServiceResult<AttributeView>> CreateAttributeAsync(Guid tenantId, CreateAttributeCommand command, CancellationToken cancellationToken)
     {
         if (!CatalogText.TryAttributeType(command.DataType, out var dataType)) return CatalogResults.Invalid<AttributeView>("dataType", "İzinli tipler TEXT, NUMBER, SINGLE_SELECT, MULTI_SELECT ve BOOLEAN'dır.");
@@ -109,6 +116,8 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         var requestedValues = command.Values
             .Select(value => new { Value = value.Value.Trim(), NormalizedValue = CatalogText.NormalizeValue(value.Value), value.SortOrder })
             .ToList();
+        if (AttributeNameError(command.Name) is { } invalidName) return invalidName;
+        if (requestedValues.Any(value => value.Value.Length > AttributeValueMaximum)) return CatalogResults.Invalid<AttributeView>("values", AttributeValueTooLong);
         if (requestedValues.GroupBy(value => value.NormalizedValue).Any(group => group.Count() > 1)) return CatalogResults.Invalid<AttributeView>("values", "Aynı özellik değeri tekrarlanamaz.");
         if (dataType is AttributeDataType.SingleSelect or AttributeDataType.MultiSelect && requestedValues.Count == 0) return CatalogResults.Invalid<AttributeView>("values", "Seçimli özellik en az bir değer ister.");
 
@@ -167,8 +176,8 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
 
     public async Task<ServiceResult<AttributeView>> RenameAttributeAsync(Guid tenantId, Guid attributeId, long expectedVersion, RenameAttributeCommand command, CancellationToken cancellationToken)
     {
-        var name = command.Name?.Trim() ?? "";
-        if (name.Length is < 1 or > 160) return CatalogResults.Invalid<AttributeView>("name", "Özellik adı 1-160 karakter olmalıdır.");
+        if (AttributeNameError(command.Name) is { } invalidName) return invalidName;
+        var name = command.Name.Trim();
         var attribute = await db.AttributeDefinitions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == attributeId && x.IsActive, cancellationToken);
         if (attribute is null) return CatalogResults.NotFound<AttributeView>();
         if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
@@ -218,6 +227,7 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         }
         var normalized = values.Select(x => CatalogText.NormalizeValue(x.Value)).ToArray();
         if (normalized.Length == 0 || normalized.Any(string.IsNullOrWhiteSpace) || normalized.Distinct().Count() != normalized.Length) return CatalogResults.Invalid<AttributeView>("values", "En az bir benzersiz ve boş olmayan seçenek değeri girin.");
+        if (values.Any(x => x.Value.Trim().Length > AttributeValueMaximum)) return CatalogResults.Invalid<AttributeView>("values", AttributeValueTooLong);
         var existing = await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == attributeId).OrderBy(x => x.SortOrder).ToListAsync(cancellationToken);
         if (existing.Any(x => x.IsActive && normalized.Any(key => CatalogKeyNormalizer.SameKey(x.NormalizedValue, key, 320))))
             return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Seçenek değerlerinden biri bu özellikte zaten var.");
@@ -296,11 +306,17 @@ internal sealed class CatalogTaxonomyService(AppDbContext db, CursorCodec cursor
         if (attribute.Version != expectedVersion) return CatalogResults.Precondition<AttributeView>(attribute.Version);
         var normalized = CatalogText.NormalizeValue(command.Value);
         if (string.IsNullOrWhiteSpace(normalized)) return CatalogResults.Invalid<AttributeView>("value", "Değer boş olamaz.");
+        if (command.Value.Trim().Length > AttributeValueMaximum) return CatalogResults.Invalid<AttributeView>("value", AttributeValueTooLong);
         var value = await db.AttributeValues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.Id == valueId && x.IsActive, cancellationToken);
         if (value is null) return ServiceResult<AttributeView>.Fail("ATTRIBUTE_VALUE_NOT_FOUND", "Seçenek değeri bulunamadı.", 404);
         var valueKeys = CatalogText.LookupKeys(command.Value, 320);
-        if (await db.AttributeValues.AnyAsync(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.IsActive && x.Id != valueId && valueKeys.Contains(x.NormalizedValue), cancellationToken))
-            return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Bu özellikte aynı değer zaten var.");
+        var holders = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.AttributeId == attributeId && x.Id != valueId && valueKeys.Contains(x.NormalizedValue))
+            .Select(x => new { x.Value, x.IsActive }).ToListAsync(cancellationToken);
+        if (holders.Any(x => x.IsActive)) return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", "Bu özellikte aynı değer zaten var.");
+        // A removed value keeps its name (its products and mappings still point at it, the unique index covers it), so the name
+        // is taken back by adding that value again (AddAttributeValuesAsync reopens it), never by another value.
+        if (holders.FirstOrDefault() is { } removed)
+            return CatalogResults.Conflict<AttributeView>("ATTRIBUTE_VALUE_DUPLICATE", $"\"{removed.Value}\" adı bu özellikten daha önce kaldırılmış bir değere ait. Bu adı kullanmak için \"{removed.Value}\" değerini yeniden ekleyin.");
         value.Value = command.Value.Trim();
         value.NormalizedValue = normalized;
         value.SortOrder = command.SortOrder;

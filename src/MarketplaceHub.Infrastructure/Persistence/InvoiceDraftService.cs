@@ -178,6 +178,9 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // for the whole original sale (InvoiceSaleReturns.WholeSaleLines, the order's own totals).
         var wholeSale = command.OriginalInvoiceId is null
             && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken));
+        // Owner, 23 Dec 2026: with every package cancelled there is no invoice at all, acknowledged or not.
+        if (wholeSale && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken))
+            return InvoicingResults.Refuse<DraftSubject>(InvoiceIssuePolicy.OrderCancelledForGood);
         if (wholeSale && !command.AcknowledgeNoInvoiceDue)
             return InvoicingResults.Refuse<DraftSubject>(InvoiceIssuePolicy.OrderFullyCancelled);
         if (command.OriginalInvoiceId is null && !wholeSale && selectedPackage is not null && !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))
@@ -396,7 +399,8 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         var failures = new List<string>();
         if (lines.Count == 0 || lines.Any(x => x.Quantity <= 0 || x.LineTotal < 0)) failures.Add("INVOICE_LINES_INVALID");
         if (lines.Sum(x => x.LineTotal) != invoice.PayableTotal || invoice.TaxExclusiveTotal + invoice.TaxTotal != invoice.PayableTotal) failures.Add("INVOICE_TOTAL_MISMATCH");
-        if (lines.Any(x => x.UnitSnapshot == "UNSPECIFIED" || x.VatRate != 0 && x.VatAmount <= 0)) failures.Add("FISCAL_CALCULATION_AUTHORITY_REQUIRED");
+        // A 0 TL line (a gift, owner 23 Dec 2026) carries no VAT whatever its rate; any other line with a rate must.
+        if (lines.Any(x => x.UnitSnapshot == "UNSPECIFIED" || x.VatRate != 0 && (x.LineTotal == 0 ? x.VatAmount != 0 : x.VatAmount <= 0))) failures.Add("FISCAL_CALCULATION_AUTHORITY_REQUIRED");
         // D10: a 0% line carries no VAT, not even a rounding kuruş.
         if (lines.Any(x => x.VatRate == 0 && x.VatAmount != 0)) failures.Add("INVOICE_ZERO_RATE_VAT_INVALID");
         // A line whose VAT rate the marketplace did not report must not be issued at an inferred rate or at 0%: only at

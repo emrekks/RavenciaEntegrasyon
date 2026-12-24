@@ -55,7 +55,8 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   `size` (≤ 200). **Unverified:** 1 month back, ≤ 14 days per request, ≤ 10,000 records per query. An orderNumber
   that finds nothing is retried quoted.
 - Package lookup by status time: ±6 days, 3-month cutoff. A package without a status time is looked for ±6 days
-  around its order's last change, else its order date (`TrendyolHttpClient.PackageStreamWindow`, since 16 Nov 2026);
+  around its order's last change, else its order date (`TrendyolHttpClient.PackageStreamWindow`, since 16 Nov 2026; an
+  order built from its return claim has no change time, so its order date is used);
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
@@ -81,13 +82,13 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   Istanbul calendar day of `orderDate` (Turkey wall-clock epoch) and of the first `Shipped` entry's `createdDate` in
   `packageHistories` (real UTC epoch; `trendyol-api-son.md:3819`). Live, all 9 payouts with such packages (58 of them, 5 Nov -
   21 Dec 2026) come out to the kuruş; by UTC days four of them do not (79538065, 79689616, 79840150, 79889871), and by the
-  mark alone two do not (78687485, 79889871: orders 11729626839 and 11820840571, handed over the next day, paid 13.19).
+  mark alone two do not (78687485, 79889871: orders 11700000001 and 11800000002, handed over the next day, paid 13.19).
   Seen marked only on weekday orders placed 00:03-12:44, so a cut-off hour or a 24-hour rule could not be told apart from
   the calendar day. All 22 marked cross-border orders carry `fastDelivery` false (7 billed so far, all
   at 13.19: 6 in 79153977, a Gulf one in 79889871). A snapshot is one package's (`shipmentPackageId`), so another package of
   the order is not taken as same-day. No live marked order has a second package (169, 22 Dec 2026).
 - A package sent twice (a second parcel of one order) is billed cargo and platform fee twice, each in the payout of its own
-  evening, not the payout that pays the sale: 11805932340 (78995937 and 79332591), 11805950639 (79077501 and 79840150).
+  evening, not the payout that pays the sale: 11800000003 (78995937 and 79332591), 11800000004 (79077501 and 79840150).
   Payouts 77925883 and 78542975 also hold one fee (13.19) more than their packages; no record names its package.
   Two Azerbaijan payouts of one package each hold one fee (10.99) more as well: 77804545 (one 21.98 invoice, cause unknown)
   and 79452805 (two of 10.99, 29 Nov and 2 Dec; perhaps the missing bill of 79251351, 26 Nov, unproven). Source:
@@ -349,7 +350,9 @@ purpose (`TurkeyTime.cs`).
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.
 - Claims read: Created, WaitingInAction, WaitingFraudCheck (accepted as a request parameter: **unverified**),
   Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
-  starts waiting.
+  starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
+  (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
+  (0 of 377 live claims, Dec 2026).
 - Invoice: NotInvoiced, Received, Rejected, Invoiced.
 
 ## Quirks
@@ -501,7 +504,10 @@ purpose (`TurkeyTime.cs`).
   Source: `MarketplaceJobProcessor.ImportBrandId`, `ImportedBrandRule`.
 - Product and reference pages: no `content` is empty only while the page counts nothing; a page that counts elements
   (totalElements > 0) without the list, or a `content` that is not a list, is a contract error (before 6 Nov 2026 it
-  ended the catalog scan). Finance pages the same (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.Page`).
+  ended the catalog scan). Finance pages (records, payouts, cargo invoice lines) are
+  stricter: without `content` they are empty only when `totalElements` (or `totalPages`) says 0, no count is a contract
+  error too. The webhook list must be a JSON list (`TrendyolJsonMapper.Content`, `TrendyolFinanceMapper.RequireEmpty`,
+  `TrendyolWebhookList.Read`).
 - Brand and value list paging (incident 18 Dec 2026, `TrendyolReferencePaging`): the nightly brand read asked
   `product/brands?page=0&size=2000` and got **200** brands on page 0 (live `integration.sync_cursors` REFERENCE_DATA:
   LastRequestCount 1, LastReceivedCount 200, 8.8 s; job 01a2873f-8821, BLOCKED REFERENCE_LIST_SHRANK). The rule "a

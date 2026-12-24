@@ -32,31 +32,6 @@ public static class InvoicingCapabilities
     public const string InvoiceDeliver = "INVOICE_DELIVER";
 }
 
-public static class OneTimeInvoiceDeliveryPolicy
-{
-    public const string TargetOrderNumber = "4480000001";
-    public const string PriorNoWriteFailureCode = "HEPSIBURADA_CAPABILITY_NOT_ENABLED";
-    public const string DeliveryAlreadyFailedErrorCode = "DELIVERY_ALREADY_FAILED";
-
-    public static bool IsAuthorizedTarget(string? orderNumber) =>
-        orderNumber is TargetOrderNumber or "4030000001";
-
-    public static bool IsAuthorizedStageDocument(string? orderNumber, Guid invoiceId) =>
-        orderNumber == "4030000001" && invoiceId == Guid.Parse("01a125c4-a478-74a8-8865-943228b09515")
-        || orderNumber == TargetOrderNumber && invoiceId == Guid.Parse("01a121b0-28bf-7bc7-9e3e-0c1ca397c0ae");
-
-    public static bool IsEligibleSourceFailure(string? latestErrorCode, bool hasPriorNoWriteAttempt) =>
-        latestErrorCode == InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure
-        || string.Equals(latestErrorCode, PriorNoWriteFailureCode, StringComparison.Ordinal)
-        || string.Equals(latestErrorCode, DeliveryAlreadyFailedErrorCode, StringComparison.Ordinal)
-            && hasPriorNoWriteAttempt;
-
-    public static bool IsSafePriorFailure(string? status, string? errorCode, string? externalReference) =>
-        string.Equals(status, "FAILED", StringComparison.Ordinal)
-        && (errorCode == PriorNoWriteFailureCode || errorCode == InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure)
-        && string.IsNullOrWhiteSpace(externalReference);
-}
-
 public sealed record InvoiceSubmission(Guid InvoiceId, string LocalReferenceId, string InvoiceType, string Currency, string PayloadJson, string RequestHash);
 public sealed record InvoiceSubmissionResult(string ExternalReference, string? InvoiceNumber, string? EttnUuid, string RawStatus, string? RemoteRequestId);
 public sealed record ExternalInvoiceReference(string ExternalReference, string? EttnUuid, string? InvoiceType = null);
@@ -520,7 +495,9 @@ public sealed record InvoiceWorkspacePreviewItem(
     DateOnly? OrderDate = null,
     DateOnly? IssueDate = null,
     string? InvoiceTypeCode = null,
-    string? ProviderName = null);
+    string? ProviderName = null,
+    // Every package of the order was cancelled (owner, 23 Dec 2026): the warning offers no "Yine de Kes", no request opens it.
+    bool NoInvoiceDueForGood = false);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
@@ -620,7 +597,23 @@ public sealed record InvoiceWorkspaceItemView(
     // Bireysel / Kurumsal by the rule the Siparişler list uses (OrderBuyerTypes.Label over sales.orders."BuyerType").
     OrderBuyerTypeView? BuyerType = null,
     // Who the invoice is (or would be) issued to, for "Fatura Alıcısı" in the row's details (InvoiceRecipientSummaries).
-    InvoiceRecipientSummaryView? Recipient = null);
+    InvoiceRecipientSummaryView? Recipient = null,
+    // "Eski Faturayı Kullan": the order's new draft stopped because its old invoice was found at E-Faturam (InvoiceOldInvoiceAdoption).
+    bool CanUseOldInvoice = false);
+
+// "Eski Faturayı Kullan": what differs between the order's old invoice at E-Faturam and the new draft it stopped, as the owner reads it
+// before he decides. IssueDateCertain false: the old invoice's date is not known for certain, so it is not sent to the marketplace by itself.
+// OldInvoiceNumber null: the panel does not know it (the answer that carries it was lost), so the owner writes it. DeliveryHold: why the
+// invoice will not go to the marketplace by itself (OldInvoiceDeliveryHolds); null when it will.
+public sealed record OldInvoiceComparisonView(Guid OldInvoiceId, Guid NewInvoiceId, string? OldInvoiceNumber, DateTimeOffset? OldIssuedAt, bool IssueDateCertain,
+    string? OldReceiver, string OldTotal, IReadOnlyList<OldInvoiceDifferenceView> Differences, string? DeliveryHold = null);
+public static class OldInvoiceDeliveryHolds
+{
+    public const string IssueDateUnverified = "ISSUE_DATE_UNVERIFIED";
+    public const string ManualDocument = "MANUAL_DOCUMENT";
+}
+public sealed record OldInvoiceDifferenceView(string Label, string? Old, string? New);
+public sealed record OldInvoiceUsedView(bool Used, string Message);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -769,7 +762,9 @@ public interface IInvoicingBillingService
     Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<InvoiceReturnMoveResult>> MoveToReturnsAsync(Guid tenantId, Guid userId, InvoiceReturnMoveCommand command, bool undo, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false);
+    Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false, Guid? actorUserId = null);
+    Task<ServiceResult<OldInvoiceComparisonView>> CompareOldInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
+    Task<ServiceResult<OldInvoiceUsedView>> UseOldInvoiceAsync(Guid tenantId, Guid actorUserId, Guid orderId, Guid oldInvoiceId, Guid newInvoiceId, string? oldInvoiceNumber, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>> PreviewWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);

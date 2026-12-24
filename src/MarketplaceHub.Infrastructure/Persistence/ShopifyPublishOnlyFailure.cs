@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Shopify;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,8 +30,12 @@ internal static class ShopifyPublishOnlyFailure
 
     // Whether an earlier attempt of this job wrote the product and stopped at the publication.
     internal static Task<bool> EarlierAttemptWroteProductAsync(AppDbContext db, Guid tenantId, Guid jobId, CancellationToken cancellationToken) =>
-        db.JobAttempts.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.JobId == jobId && x.ErrorCode != null
+        StoppedAttempts(db, tenantId).AnyAsync(x => x.JobId == jobId, cancellationToken);
+
+    // The attempts that wrote the product and stopped at the publication.
+    internal static IQueryable<JobAttempt> StoppedAttempts(AppDbContext db, Guid tenantId) =>
+        db.JobAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.ErrorCode != null
             && (x.ErrorCode == ShopifyHttpClient.PublishFailedCode
                 || x.ErrorCode == ShopifyHttpClient.PublishRetryCode
-                || x.ErrorCode == AmbiguousCode && x.ErrorSummary != null && x.ErrorSummary.Contains(LegacyMarker)), cancellationToken);
+                || x.ErrorCode == AmbiguousCode && x.ErrorSummary != null && x.ErrorSummary.Contains(LegacyMarker)));
 }

@@ -240,7 +240,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
 
     // Trendyol: a first delivery without a state row (the job makes it), a delivery the endpoint queued (QUEUED) for a
     // micro-export storefront order, one whose state carries a key of its own, and the job run again once the delivery is
-    // confirmed: with the invoice shown (confirmed again) and with none shown (nothing is sent, nothing is written).
+    // confirmed: whatever the marketplace would answer (the invoice, none, a failed read), nothing is read, sent or written.
     private async Task<ManualWorld> ManualTrendyolDelivered()
     {
         var w = await ManualWorld.CreateAsync(fixture, "TRENDYOL", [
@@ -248,6 +248,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.StepAsync("deliver-without-a-state", w.Payload("t1"), SendOnce());
         await w.StepAsync("again-the-invoice-is-shown", w.Payload("t1"), Ports([Proof()]));
         await w.StepAsync("again-no-invoice-is-shown", w.Payload("t1"), Ports([Fresh]));
+        await w.StepAsync("again-the-read-is-down", w.Payload("t1"), Ports([ReadFails(AdapterErrorClass.TransientNetwork, "GOLDEN_MANUAL_READ_DOWN")]));
+        await w.StepAsync("again-after-the-read-was-down", w.Payload("t1"), SendOnce());
         await w.StepAsync("deliver-queued-micro-export", w.Payload("t2"), SendOnce());
         await w.StepAsync("deliver-under-the-state-key", w.Payload("t3"), SendOnce());
         return w;
@@ -333,13 +335,15 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             new ManualSpec("l3") { ManualInvoiceStatus = "UPLOADED", State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" },
             new ManualSpec("l4") { State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" },
             new ManualSpec("l5"),
-            new ManualSpec("l6") { PackageInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, ManualInvoiceStatus = "NOT_UPLOADED" }]);
+            new ManualSpec("l6") { PackageInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, ManualInvoiceStatus = "NOT_UPLOADED" },
+            new ManualSpec("l7") { OrderStatus = "CANCELLED", State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" }]);
         await w.StepAsync("an-invoice-is-shown-locally", w.Payload("l1"), Ports([Unverified]));
         await w.StepAsync("an-invoice-is-in-process-locally", w.Payload("l2"), Ports([Unverified]));
         await w.StepAsync("marked-uploaded-by-hand", w.Payload("l3"), Ports([Unverified]));
         await w.StepAsync("plain-read-uncertain-stays-in-review", w.Payload("l4"), Ports([Fresh]));
         await w.StepAsync("plain-read-first-send", w.Payload("l5"), Ports([Fresh, Unverified], [AcceptVerified(w.Cases["l5"])]));
         await w.StepAsync("inspection-asked-is-sent-all-the-same", w.Payload("l6", "\"inspectionOnly\":true"), Ports([Unverified], [AcceptVerified(w.Cases["l6"])]));
+        await w.StepAsync("cancelled-uncertain-is-not-sent-again", w.Payload("l7"), Ports([Unverified]));
         return w;
     }
 
@@ -424,7 +428,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
             new ManualSpec("q1"), new ManualSpec("q2") { State = "QUEUED", StateAttempts = 0 }, new ManualSpec("q3"),
             new ManualSpec("a1"), new ManualSpec("a2") { State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" }, new ManualSpec("a3") { State = "STARTED" },
             new ManualSpec("a4") { State = "MANUAL_REVIEW", StateError = "MANUAL_INVOICE_DELIVERY_ABSENCE_REQUIRES_REVIEW", StateReference = "remote-read" },
-            new ManualSpec("a5") { State = "FAILED", StateError = "GOLDEN_MANUAL_REFUSED", StateAttempts = 2 }, new ManualSpec("a6") { State = "RETRYABLE_FAILURE", StateError = "GOLDEN_MANUAL_RATE_LIMITED" }]);
+            new ManualSpec("a5") { State = "FAILED", StateError = "GOLDEN_MANUAL_REFUSED", StateAttempts = 2 }, new ManualSpec("a6") { State = "RETRYABLE_FAILURE", StateError = "GOLDEN_MANUAL_RATE_LIMITED" },
+            new ManualSpec("r3") { State = "QUEUED", StateAttempts = 0 }, new ManualSpec("r4") { State = "UNKNOWN", StateError = "MANUAL_INVOICE_DELIVERY_TIMEOUT" }]);
         await w.StepAsync("read-fails-no-state", w.Payload("r1"), Ports([ReadFails(AdapterErrorClass.TransientNetwork, "GOLDEN_MANUAL_READ_DOWN")]));
         await w.StepAsync("read-fails-queued", w.Payload("r2"), Ports([ReadFails(AdapterErrorClass.Authentication, "GOLDEN_MANUAL_READ_REFUSED")]));
         await w.StepAsync("shown-another-number", w.Payload("f1"), Ports([Shows("OTHER-NUMBER", null)]));
@@ -445,6 +450,10 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.StepAsync("inspection-flag-not-true-is-sent", w.Payload("a1", "\"inspectionOnly\":\"true\""), SendOnce());
         await w.StepAsync("refused-before-is-sent-again", w.Payload("a5"), SendOnce());
         await w.StepAsync("retryable-is-sent-again", w.Payload("a6"), SendOnce());
+        // Nothing was sent: the read that failed for a moment is tried again and the document goes. A send whose result is uncertain stays in review.
+        await w.StepAsync("read-down-before-any-send", w.Payload("r3"), Ports([ReadFails(AdapterErrorClass.TransientNetwork, "GOLDEN_MANUAL_READ_DOWN")]));
+        await w.StepAsync("sent-once-the-read-is-back", w.Payload("r3"), SendOnce());
+        await w.StepAsync("read-down-after-an-uncertain-send", w.Payload("r4"), Ports([ReadFails(AdapterErrorClass.TransientNetwork, "GOLDEN_MANUAL_READ_DOWN")]));
         return w;
     }
 

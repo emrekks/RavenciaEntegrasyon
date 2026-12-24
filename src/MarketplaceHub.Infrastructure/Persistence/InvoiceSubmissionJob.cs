@@ -60,6 +60,7 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         await StopWithoutPackageOrStore(run, cancellationToken);
         await CheckMarketplaceInvoices(run, cancellationToken);
         await CheckIssuePolicies(run, cancellationToken);
+        await CheckReplacedDrafts(run, cancellationToken);
         await SettleIssueDate(run, cancellationToken);
         await StartAttempt(run, cancellationToken);
         var result = await SendToProvider(run, cancellationToken);
@@ -198,6 +199,10 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
             var packages = await MarketplaceSalesService.CurrentShipmentPackages(db, db.ShipmentPackages).Where(item => item.TenantId == tenantId
                 && item.OrderId == order.Id && item.Status != ShipmentPackageStatus.Cancelled)
                 .OrderBy(item => item.Id).ToListAsync(cancellationToken);
+            // Every package cancelled since the approval (owner, 23 Dec 2026): that is the reason, and the invoice is never sent.
+            if (packages.Count == 0 && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null
+                && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken))
+                await BlockFiscalSubmission(invoice, InvoiceIssuePolicy.OrderCancelledForGood.Code, InvoiceIssuePolicy.OrderCancelledForGood.Message, cancellationToken);
             if (packages.Count == 0)
                 await BlockFiscalSubmission(invoice, "MARKETPLACE_INVOICE_PRECHECK_FAILED", "Sipariş için kontrol edilebilir etkin paket bulunamadı; mali kesim başlatılmadı.", cancellationToken);
             // The seller marked the invoice as uploaded in the marketplace's own panel: whatever the marketplace read
@@ -293,7 +298,53 @@ internal sealed class InvoiceSubmissionJob(AppDbContext db, IInvoiceProviderPort
         // owner's approval stops the issue and the invoice waits for a new approval; never a recomputed amount.
         if (await InvoicePreIssueCheck.CheckAsync(db, invoice, cancellationToken) is { } preIssueRefusal)
             await BlockFiscalSubmission(invoice, preIssueRefusal.Code, preIssueRefusal.Message, cancellationToken);
+        // The receiver too: what is sent is the one the draft froze, so a buyer corrected since waits for a new approval.
+        if (await InvoicePreIssueCheck.CheckReceiverAsync(db, invoice, customerSnapshotJson, invoiceAddressSnapshotJson, cancellationToken) is { } receiverRefusal)
+            await BlockFiscalSubmission(invoice, receiverRefusal.Code, receiverRefusal.Message, cancellationToken);
         run.Recipient = recipient;
+    }
+
+    // The order's draft set aside on the owner's "Sağlayıcıda Fatura Yok" is read at the provider once more, right before the new
+    // invoice is sent under its own UUID: there after all, or not readable now, nothing is sent (InvoiceReplacedDraftRead).
+    private async Task CheckReplacedDrafts(SubmissionRun run, CancellationToken cancellationToken)
+    {
+        var (tenantId, invoice) = (run.TenantId, run.Invoice);
+        if (invoice.SequencePurpose != "SALE" || invoice.OriginalInvoiceId is not null) return;
+        var sentBefore = await CheckOwnEarlierSends(invoice, cancellationToken);
+        var replaced = await db.Invoices.Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId).Where(InvoiceReplacedDraftRead.ReadBeforeTheNewInvoice).ToListAsync(cancellationToken);
+        foreach (var old in replaced)
+        {
+            var answer = await InvoiceReplacedDraftRead.ReadAsync(db, provider,
+                Context(tenantId, old.ProviderConnectionId, run.CorrelationId, $"replaced-draft-check:{old.Id:N}", IntegrationOperation.Automatic), old, cancellationToken);
+            var found = InvoiceReplacedDraftRead.SeenValid(old);
+            if (InvoiceReplacedDraftRead.OpensTheWay(old, answer))
+            {
+                // The warning may have come up after the old draft was set aside (days, when this invoice stopped before its request).
+                if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere && string.IsNullOrWhiteSpace(old.ExternalReference)
+                    && await InvoiceReplacedDraftRead.SearchMissingAsync(db, tenantId, old.ProviderConnectionId, [old.Id, invoice.Id], cancellationToken))
+                    await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.SearchRequiredCode, InvoiceReplacedDraftRead.SearchRequiredMessage, cancellationToken);
+                if (found) await InvoiceReplacedDraftRead.CloseFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
+                continue;
+            }
+            if (answer.Outcome == InvoiceReplacedDraftRead.Outcome.Unread)
+                await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.UnreadCode, InvoiceReplacedDraftRead.UnreadMessage, cancellationToken);
+            if (!found) await InvoiceReplacedDraftRead.RecordFoundAsync(db, old, answer, timeProvider.GetUtcNow(), cancellationToken);
+            await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.FoundCode,
+                answer.Outcome == InvoiceReplacedDraftRead.Outcome.NotThere ? InvoiceReplacedDraftRead.VanishedMessage
+                    : sentBefore ? InvoiceReplacedDraftRead.FoundBesideASentOneMessage : InvoiceReplacedDraftRead.FoundMessage, cancellationToken);
+        }
+    }
+
+    // The same word is needed for this invoice's own earlier send of unknown result: where the provider keeps its own ids, the UUID sent again
+    // need not be recognised as the same invoice. A credit refusal is such a send too (InvoiceBillingRules.MayHaveIssued).
+    // Answers whether there is such a send.
+    private async Task<bool> CheckOwnEarlierSends(Invoice invoice, CancellationToken cancellationToken)
+    {
+        var uncertain = await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id)
+            .AnyAsync(InvoiceBillingRules.MayHaveIssued, cancellationToken);
+        if (uncertain && await InvoiceReplacedDraftRead.SearchMissingAsync(db, invoice.TenantId, invoice.ProviderConnectionId, [invoice.Id], cancellationToken))
+            await BlockFiscalSubmission(invoice, InvoiceReplacedDraftRead.SearchRequiredCode, InvoiceReplacedDraftRead.SearchRequiredMessage, cancellationToken);
+        return uncertain;
     }
 
     // The date and time the invoice is issued with, or a stop when an earlier day's attempt may have issued it.

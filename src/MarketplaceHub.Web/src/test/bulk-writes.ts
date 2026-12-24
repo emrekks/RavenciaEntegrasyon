@@ -7,7 +7,7 @@ type Single = (path: string, init?: RequestInit) => Promise<unknown>
 type Row = {
   variantId: string
   panelPrice?: { expectedVersion: number; listPrice: number; salePrice: number } | null
-  stock?: { onHand: number; expectedOnHand: number } | null
+  stock?: { onHand: number; expectedOnHand: number; relative?: boolean } | null
   offers?: Array<{ offerId: string; expectedVersion: number; command: unknown }>
 }
 
@@ -26,7 +26,7 @@ export async function answerBulkWrites(init: Init, single: Single) {
   }
   const stock = new Map<number, Awaited<ReturnType<typeof run>>>()
   for (const [index, row] of rows.entries())
-    if (row.stock) stock.set(index, await run(row.variantId, `/inventory/${row.variantId}/on-hand`, 'PUT', null, { onHand: row.stock.onHand, expectedOnHand: row.stock.expectedOnHand, reason, sourceEventId: `bulk-${index}` }))
+    if (row.stock) stock.set(index, await run(row.variantId, `/inventory/${row.variantId}/on-hand`, 'PUT', null, { onHand: row.stock.onHand, expectedOnHand: row.stock.expectedOnHand, relative: row.stock.relative, reason, sourceEventId: `bulk-${index}` }))
   const answers = []
   for (const [index, row] of rows.entries()) {
     const price = row.panelPrice

@@ -171,7 +171,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
     }
 
     // Stock: the panel's own stock of the variant (on hand in the main location), what the file's stock gives way to.
-    // VatRate: the VAT rate of the variant's offer on the store; Cargo: the store's current cargo tariff (UnitProfit).
+    // VatRate: the VAT rate of the variant's model; Cargo: the store's current cargo tariff (UnitProfit).
     internal sealed record VariantFact(decimal? Cost, string? Color, string? ImageUrl, decimal? Stock = null, decimal? VatRate = null, decimal? Cargo = null);
 
     // Now: the commission-basis price at the current rate; Plus: the Plus ceiling at the offered rate.
@@ -284,8 +284,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
             .ToListAsync(cancellationToken);
         var productIds = variants.Select(x => x.ProductId).Distinct().ToArray();
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var vats = (await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.VatRate > 0)
-            .Select(x => new { x.VariantId, x.VatRate }).ToListAsync(cancellationToken)).GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => x.First().VatRate);
+        var vats = await EffectiveCatalog.VatRatesOfVariantsAsync(db, tenantId, variantIds, cancellationToken);
         var cargo = (await ReportsService.CargoTariffAsync(db, tenantId, connectionId, timeProvider.GetUtcNow(), cancellationToken))?.PerOrder;
         var stocks = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .GroupBy(x => x.VariantId).Select(group => new { VariantId = group.Key, OnHand = group.Sum(x => x.OnHand) }).ToDictionaryAsync(x => x.VariantId, x => x.OnHand, cancellationToken);
@@ -302,7 +301,7 @@ public sealed class PromotionOfferService(AppDbContext db, TimeProvider timeProv
             var picked = media.FirstOrDefault(x => x.VariantId == variant.Id) ?? media.FirstOrDefault(x => x.ProductId == variant.ProductId && x.VariantId == null) ?? media.FirstOrDefault(x => x.ProductId == variant.ProductId);
             var fact = new VariantFact(variant.CostPrice is > 0 ? variant.CostPrice : null, CommissionTariffService.ColorOf(variant.OptionSignature),
                 picked is null ? null : CatalogMediaDisplay.Url(picked.Id, picked.Classification, picked.Url), stocks.TryGetValue(variant.Id, out var onHand) ? onHand : null,
-                vats.TryGetValue(variant.Id, out var vat) ? vat : null, cargo);
+                vats.GetValueOrDefault(variant.Id), cargo);
             if (variant.Barcode is not null) byBarcode.TryAdd(variant.Barcode, fact);
             bySku.TryAdd(variant.Sku, fact);
         }

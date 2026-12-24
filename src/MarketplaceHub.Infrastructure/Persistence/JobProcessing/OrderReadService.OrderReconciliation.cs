@@ -142,11 +142,13 @@ internal sealed partial class OrderReadService
                 && x.ConnectionId == connectionId
                 && x.OrderedAt >= start
                 && x.OrderedAt <= end);
-        var after = OrderReconcilePosition(cursor.OpaqueCursor);
+        var startPosition = cursor.OpaqueCursor;
+        var tally = new OpenOrderReadTally();
+        var after = OrderReconcileCursors.OrderReconcilePosition(cursor.OpaqueCursor);
         // A tier keeps the start of the window its rotation began with beside the position. A rotation begun on a later
         // start (the window grew back to an older coverage) or saved without one starts again at the window's start, so
         // the walk never reports the older days covered without reading them.
-        var savedRotationStart = OrderReconcileRotationStart(cursor.OpaqueCursor);
+        var savedRotationStart = OrderReconcileCursors.OrderReconcileRotationStart(cursor.OpaqueCursor);
         if (tierCursor is not null && after is not null && !(savedRotationStart is { } rotationBegan && rotationBegan <= start))
             after = null;
         var rotationStart = after is not null && savedRotationStart is { } keptStart ? keptStart : start;
@@ -179,8 +181,8 @@ internal sealed partial class OrderReadService
             }
             var externalOrderIds = picked.Select(x => x.ExternalOrderId).ToList();
             var nextPosition = picked.Count == 0 ? null
-                : tierCursor is null ? OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id)
-                : OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id, rotationStart);
+                : tierCursor is null ? OrderReconcileCursors.OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id)
+                : OrderReconcileCursors.OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id, rotationStart);
             if (cursor.OpaqueCursor != nextPosition)
             {
                 SyncCursorWrites.SetCursor(cursor, nextPosition);
@@ -194,19 +196,30 @@ internal sealed partial class OrderReadService
                 var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-reconcile:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
                 if (!result.IsSuccess)
                 {
-                    if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
+                    if (result.Error?.Class == AdapterErrorClass.NotFound)
+                    {
+                        // The marketplace answered: an earlier "could not be checked" issue of the order is over.
+                        tally.Answered();
+                        await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
+                        continue;
+                    }
                     // A failed read is counted (the run's failed count shows the flow as a partial failure) and keeps its
                     // issue; the walk goes past it, so one order that keeps failing does not hold the rotation back.
                     TrackResultFailure(result.Error);
+                    tally.Failed(result.Error);
                     await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
                         $"Sipariş kontrolü yapılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
                     continue;
                 }
 
                 TrackReceived();
+                tally.Answered();
                 await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: isShopify);
                 await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
             }
+            // No order was read because the connection itself does not work (OpenOrderReadTally's rule A): the run fails, the
+            // position goes back to where it began and the window is not reported covered.
+            await FailWhenNothingRead(tally, cursor, startPosition, cancellationToken);
             batches++;
             // A job that names no tier reads one batch, as before. A tier carries on batch after batch until its rotation
             // ends (bounded by OrderReconcileMaxBatches and OrderReconcileRunBudget), so a window larger than a batch is
@@ -227,30 +240,4 @@ internal sealed partial class OrderReadService
 
     internal const int OrderReconcileMaxBatches = 20;
     internal static readonly TimeSpan OrderReconcileRunBudget = TimeSpan.FromMinutes(2);
-
-    // A tier's position also names the start of the window its rotation began with: "<ticks>|<order id>|<start ticks>".
-    internal static string OrderReconcilePosition(DateTimeOffset orderedAt, Guid id, DateTimeOffset rotationStart) =>
-        $"{OrderReconcilePosition(orderedAt, id)}|{rotationStart.UtcTicks.ToString(CultureInfo.InvariantCulture)}";
-
-    internal static DateTimeOffset? OrderReconcileRotationStart(string? saved)
-    {
-        var parts = saved?.Split('|');
-        return parts is { Length: 3 } && long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
-            && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks
-            ? new DateTimeOffset(ticks, TimeSpan.Zero)
-            : null;
-    }
-
-    // The last order a reconcile run of a window read: "<OrderedAt UTC ticks>|<order id>" (ticks keep PostgreSQL's microseconds).
-    internal static string OrderReconcilePosition(DateTimeOffset orderedAt, Guid id) =>
-        $"{orderedAt.UtcTicks.ToString(CultureInfo.InvariantCulture)}|{id:D}";
-
-    internal static (DateTimeOffset OrderedAt, Guid Id)? OrderReconcilePosition(string? saved)
-    {
-        var parts = saved?.Split('|');
-        return parts is { Length: 2 or 3 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
-            && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks && Guid.TryParse(parts[1], out var id)
-            ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
-            : null;
-    }
 }

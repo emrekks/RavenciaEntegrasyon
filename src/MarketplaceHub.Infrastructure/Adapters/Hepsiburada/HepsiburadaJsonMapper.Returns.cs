@@ -364,9 +364,12 @@ internal static partial class HepsiburadaJsonMapper
             packageStatus,
             occurredAt,
             Text(root, "cargoCompany", "CargoCompany"),
-            Text(root, "barcode", "Barcode"),
+            // "barcode" is the package's cargo barcode, as on every other Hepsiburada package; the tracking number comes
+            // later (trackingInfoCode) and stays unknown until then.
+            Text(root, "trackingInfoCode", "TrackingInfoCode"),
             allocations,
-            CreatedBy: "REPLACEMENT");
+            CreatedBy: "REPLACEMENT",
+            CargoBarcode: Text(root, "barcode", "Barcode"));
         var order = parsedClaims[0].Order!;
         var gross = lines.Sum(line => line.UnitPrice * line.Quantity);
         var shipmentAddress = new Dictionary<string, string?>

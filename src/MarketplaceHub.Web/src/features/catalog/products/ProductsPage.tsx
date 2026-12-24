@@ -23,7 +23,7 @@ import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOpti
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
 import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPath, settleTrackedProductSyncJobs, splitProductImportStarts, trackProductSyncJobs } from '../product-sync-tracking'
 import { productImportConnection, singleProductLookupHint, singleProductLookupLabel } from '../product-import-platforms'
-import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportWritesContent, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
+import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportWritesContent, updateExistingHint, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
 import { ProductPlatformFilterPop } from './ProductPlatformFilterPop'
 import { QUICK_EDIT_SYNC_KEYS } from '../quick-price-edit'
 import { bulkStatusPlan, bulkStatusResultMessage, runInChunks } from '../bulk-status-run'
@@ -309,13 +309,12 @@ export function ProductsPage() {
   // Ürünler on purpose, its bulk actions work on every card picked).
   const productListKey = `${productFilterKey}|${pageSize}`
   const pager = useCursorPager({ resetKey: productListKey, initialPage: initialList.pageNumber, initialCursors: initialList.pageCursors })
-  const pageNumber = pager.page
-  const setPageNumber = pager.setPage
-  const pageCursor = pager.cursor
-  const { rememberCursor } = pager
+  // The list on screen now, for a read that began on the list before (Tümünü Seç, a jump to a page): it must not touch this one.
+  const listKeyNow = useRef(productListKey)
+  listKeyNow.current = productListKey
+  const { page: pageNumber, setPage: setPageNumber, cursor: pageCursor, rememberCursor } = pager
   const selection = useListSelection({ filterKey: productListKey, onReset: () => { setSelectedProductCache({}); setAllProductsSelected(false) } })
-  const selectedProductIds = selection.selectedIds
-  const setSelectedProductIds = selection.set
+  const { selectedIds: selectedProductIds, set: setSelectedProductIds } = selection
   const query = useQuery({
     queryKey: queryKeys.products(productFilters, pageSize, pageNumber, pageCursor),
     queryFn: ({ signal }) => fetchProductPage(pageSize, productFilters, pageCursor, signal),
@@ -379,8 +378,9 @@ export function ProductsPage() {
   useEffect(() => {
     if (query.data?.totalCount == null) return
     const nextTotalPages = Math.max(1, Math.ceil(query.data.totalCount / pageSize))
-    setPageNumber(value => value > nextTotalPages ? nextTotalPages : value)
-  }, [pageSize, query.data?.totalCount, setPageNumber])
+    // The last page, or page 1 when the last page's cursor was never read: without it the request answers page 1's rows.
+    if (pageNumber > nextTotalPages) setPageNumber(pager.knows(nextTotalPages) ? nextTotalPages : 1)
+  }, [pageNumber, pageSize, pager, query.data?.totalCount, setPageNumber])
   useEffect(() => {
     if (query.isPlaceholderData || !nextPageCursor || !query.data?.hasMore) return
     const nextPage = currentPage + 1
@@ -544,7 +544,10 @@ export function ProductsPage() {
     if (selectingAllProducts || !hasMoreProductsToSelect) return
     setSelectingAllProducts(true)
     try {
+      const selectListKey = productListKey
       const all = readProductListPage(await loadAllPages<ProductListItem>(`/products?${productFilterParams(productFilters).toString()}`, 200))
+      // Another filter, sort or page size meanwhile cleared the selection; the list before must not come back into it.
+      if (listKeyNow.current !== selectListKey) { showProductToast('Ürünler Seçilmedi', 'Siz beklerken liste değişti. Yeni listeyi seçmek için Tümünü Seç’e yeniden basın.', 'info'); return }
       const ids = all.items.map(product => product.id)
       setSelectedProductIds(ids)
       setSelectedProductCache(Object.fromEntries(all.items.map(product => [product.id, product])))
@@ -579,7 +582,7 @@ export function ProductsPage() {
         cursor = result.nextCursor
         rememberCursor(page, result.nextCursor, jumpListKey)
       }
-      setPageNumber(target)
+      if (listKeyNow.current === jumpListKey) setPageNumber(target)
     } catch (err) {
       showProductToast('Ürün Sayfası Yüklenemedi', err instanceof Error ? err.message : 'İstenen ürün sayfası yüklenemedi.', 'error')
     } finally {
@@ -757,7 +760,7 @@ export function ProductsPage() {
         </tr></thead>
         <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock || tags)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock(''); setTags('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} elevatedDenied={lacksElevatedRole} updateConnections={updateConnections} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
       </table>}</div>
-      {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: pageProductGroups.length, total: totalCount, noun: "model" })} ariaLabel="Ürün sayfaları" />}
+      {totalCount > 0 && <Pager ref={productPagerRef} page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages && Boolean(nextPageCursor)} disabled={query.isFetching} loading={pageJumping} onPageChange={value => void goToPage(value)} onPrevious={() => void goToPage(currentPage - 1)} onNext={goToNextPage} summary={pagerSummary({ page: currentPage, pageSize, shown: pageProductGroups.length, total: totalCount, noun: "model" })} ariaLabel="Ürün sayfaları" />}
     </div>
     <StickyActionBar open={selectedProductIds.length > 0} label="Toplu işlemler" className="rr-bulk rr-pbulk" lead={<span className="rr-grow rr-bulk-count"><span>{allProductsSelected ? 'Tüm modeller seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} model seçildi`}</span>{hasMoreProductsToSelect && !allProductsSelected && <button type="button" className="rr-btn rr-link rr-bulk-all" onClick={() => void selectAllFilteredProducts()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${totalCount.toLocaleString('tr-TR')})`}</button>}</span>}><button type="button" className="rr-btn rr-quiet rr-bulk-clear" data-dock-clear data-dock-count={selectedProductCardCount} aria-label={`${selectedProductCardCount} seçili, seçimi kaldır`} title="Seçimi Temizle" onClick={() => { setSelectedProductIds([]); setSelectedProductCache({}); setAllProductsSelected(false) }}><RrIcon name="close" /><span>Seçimi Temizle</span></button>{dockPhone && !allProductsSelected && (hasMoreProductsToSelect || !allVisibleSelected) && <button type="button" className="rr-btn rr-bulk-select-all" data-dock-keep onClick={() => hasMoreProductsToSelect ? void selectAllFilteredProducts() : toggleAllVisible()} disabled={selectingAllProducts}>{selectingAllProducts ? 'Seçiliyor…' : `Tümünü Seç (${(hasMoreProductsToSelect ? totalCount : pageProductGroups.length).toLocaleString('tr-TR')})`}</button>}{dockPhone ? <ProductSelectionPhone context={bulkContext} /> : <ProductSelectionMega context={bulkContext} />}</StickyActionBar><span className="sr-only" aria-live="polite">{selectedProductIds.length > 0 && (dockPhone || !hasMoreProductsToSelect) ? (allProductsSelected ? 'Tüm modeller seçildi' : `${selectedProductCardCount.toLocaleString('tr-TR')} model seçildi`) : ''}</span>
     {statusRequest && <BulkStatusModal request={statusRequest} recordOf={id => selectedProductCache[id] ?? loadedProductById.get(id)} progress={statusProgress}
@@ -772,7 +775,7 @@ export function ProductsPage() {
       <div className="rr-seg" role="tablist" aria-label="Ürün çekim türü"><button type="button" role="tab" aria-selected={productImportMethod === 'BULK'} className={productImportMethod === 'BULK' ? 'rr-on' : undefined} onClick={() => setProductImportMethod('BULK')}>Toplu Çekim</button><button type="button" role="tab" aria-selected={productImportMethod === 'SINGLE'} className={productImportMethod === 'SINGLE' ? 'rr-on' : undefined} onClick={() => { setProductImportMethod('SINGLE'); setProductImportConnectionIds(ids => ids.slice(0, 1)) }}>Tek Ürün Çekimi</button></div>
       {productImportMethod === 'SINGLE' ? <label className="rr-fld"><small>{titleTr(singleLookupLabel)}</small><input className="rr-in" value={productImportLookup} onChange={event => setProductImportLookup(event.target.value)} placeholder={singleLookupLabel} /><em>{singleProductLookupHint(selectedImportPlatforms[0] ?? '')}</em></label> : <><div className="rr-h3">Çekim Kapsamı</div><div className="rr-radios">{([['FULL', 'Tam Katalog Taraması'], ['NEW_ONLY', 'Yeni Ürünleri Çek'], ...(productImportOptions.showExistingMode ? [['EXISTING_ONLY', 'Mevcut Ürünleri Güncelle']] : []), ['MAPPING_ONLY', 'Ürün Eşleme']] as Array<[typeof productImportMode, string]>).map(([value, label]) => <label key={value} className={`rr-rcard${productImportMode === value ? ' rr-on' : ''}`}><input type="radio" name="product-import-mode" value={value} checked={productImportMode === value} onChange={() => setProductImportMode(value)} hidden /><span className="rr-radio-dot" aria-hidden="true" /><span><b>{label}</b><small>{productImportModeDescription(value, selectedImportPlatforms)}</small></span></label>)}</div></>}
       {productImportOptions.showOptionsSection && <><div className="rr-h3">Gelişmiş Seçenekler</div><div className="rr-srcs">
-        {productImportOptions.showUpdateExisting && <label className={`rr-src${productImportUpdateExistingProducts ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportUpdateExistingProducts} onChange={event => setProductImportUpdateExistingProducts(event.target.checked)} /><span><b>Mevcut Ürün Bilgilerini Güncelle</b><small>{productImportUpdateExistingProducts ? 'Açık: tüm özellikler, ad, açıklama, kategori ve marka pazaryerindekiyle değiştirilir, gönderilmemiş panel değişiklikleri de; modelin yeni beden ve renkleri doğru renk kartına eklenir. Panelde yaptığınız görsel atamaları ve sıralaması korunur.' : 'Kapalı: ürün içeriği, özellikler ve görseller değişmez; yeni bedenler eklenmez, iş özetinde bildirilir.'}{productImportOptions.updateExistingScopeNote ? ` ${productImportOptions.updateExistingScopeNote}` : ''}</small></span></label>}
+        {productImportOptions.showUpdateExisting && <label className={`rr-src${productImportUpdateExistingProducts ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportUpdateExistingProducts} onChange={event => setProductImportUpdateExistingProducts(event.target.checked)} /><span><b>Mevcut Ürün Bilgilerini Güncelle</b><small>{updateExistingHint(productImportUpdateExistingProducts)}{productImportOptions.updateExistingScopeNote ? ` ${productImportOptions.updateExistingScopeNote}` : ''}</small></span></label>}
         {productImportOptions.showPriceStock && <label className={`rr-src${productImportUpdatePrices ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportUpdatePrices} onChange={event => setProductImportUpdatePrices(event.target.checked)} /><span><b>Fiyatları Güncelle</b><small>{productImportUpdatePrices ? 'Açık: panel satış ve liste fiyatı pazaryerindeki fiyatla değiştirilir.' : 'Kapalı: panelde var olan fiyatlar korunur.'}{productImportOptions.priceStockScopeNote ? ` ${productImportOptions.priceStockScopeNote}` : ''}</small></span></label>}
         {productImportOptions.showPriceStock && <label className={`rr-src${productImportUpdateStock ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportUpdateStock} onChange={event => setProductImportUpdateStock(event.target.checked)} /><span><b>Stokları Güncelle</b><small>{productImportUpdateStock ? 'Açık: panel stoğu pazaryerindeki stokla değiştirilir; değişim stok hareketlerine yazılır.' : 'Kapalı: panelde var olan stok korunur.'}{productImportOptions.priceStockScopeNote ? ` ${productImportOptions.priceStockScopeNote}` : ''}</small></span></label>}
         {productImportOptions.readOnlyNotes.map(note => <div key={note} className="rr-src"><span><b>İçerik Koruması</b><small>{note}</small></span></div>)}

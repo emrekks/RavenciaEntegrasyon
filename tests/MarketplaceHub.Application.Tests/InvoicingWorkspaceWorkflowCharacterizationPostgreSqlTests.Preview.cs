@@ -200,20 +200,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // Owner, 1 Dec 2026 evening: an order whose every line was cancelled is invoiced only after "Bu Sipariş İçin Fatura
-    // Gerekmiyor"; with it the invoice is the whole original sale.
+    // Owner, 1 Dec 2026 evening: an order whose every line was cancelled while its package is not is invoiced only after "Bu
+    // Sipariş İçin Fatura Gerekmiyor"; with it the invoice is the whole original sale.
     [PostgreSqlFact]
     public async Task Preview_OfAFullyCancelledOrderIsABlockedRowUntilTheOwnerAcknowledges()
     {
         var world = NewWorld("wf-preview-cancelled");
         world.Lines[0].CancelledQuantity = 1m;
-        world.Package.Status = ShipmentPackageStatus.Cancelled;
-        world.Package.RawStatus = "Cancelled";
         await WithWorldAsync(world, async () =>
         {
             var blocked = await RowAsync(world);
-            Assert.Equal((false, InvoiceNoInvoiceDuePolicy.CancelledMessage, "CANCELLED", false, false),
-                (blocked.CanConfirm, blocked.BlockedReason, blocked.NoInvoiceDue, blocked.NoInvoiceDueAcknowledged, blocked.NoInvoiceDueMayBeTemporary));
+            Assert.Equal((false, InvoiceNoInvoiceDuePolicy.CancelledMessage, "CANCELLED", false, false, false),
+                (blocked.CanConfirm, blocked.BlockedReason, blocked.NoInvoiceDue, blocked.NoInvoiceDueAcknowledged, blocked.NoInvoiceDueMayBeTemporary, blocked.NoInvoiceDueForGood));
 
             var whole = await RowAsync(world, acknowledge: true);
             Assert.True(whole.CanConfirm, whole.BlockedReason);
@@ -233,7 +231,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         await WithWorldAsync(world, async () =>
         {
             var blocked = await RowAsync(world);
-            Assert.Equal(("CANCELLED", true), (blocked.NoInvoiceDue, blocked.NoInvoiceDueMayBeTemporary));
+            Assert.Equal(("CANCELLED", true, false), (blocked.NoInvoiceDue, blocked.NoInvoiceDueMayBeTemporary, blocked.NoInvoiceDueForGood));
             Assert.True((await RowAsync(world, acknowledge: true)).NoInvoiceDueMayBeTemporary);
         });
     }
@@ -602,6 +600,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         await WithWorldAsync(world, async () =>
         {
             var first = await RowAsync(world);
+            Assert.Equal(first.PreviewDigest, (await RowAsync(world)).PreviewDigest);
+            // L16-4: the panel looking at the marketplace again and finding the same is no change.
+            await SetPackageAsync(world, x => x.SetProperty(p => p.MarketplaceInvoiceObservedAt, DateTimeOffset.UtcNow));
             Assert.Equal(first.PreviewDigest, (await RowAsync(world)).PreviewDigest);
             await using (var db = fixture.CreateContext())
                 await db.Orders.Where(x => x.Id == world.Order.Id).ExecuteUpdateAsync(x => x.SetProperty(o => o.ShipmentAddressSnapshotJson, """{"city":"Ankara"}"""));

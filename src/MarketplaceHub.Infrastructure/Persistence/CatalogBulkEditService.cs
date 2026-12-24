@@ -144,7 +144,12 @@ internal sealed class CatalogBulkEditService(AppDbContext db, TimeProvider timeP
         switch (value.Field)
         {
             case BulkProductFields.VatRate:
-                foreach (var product in targets) Set(product, Shown(product).VatRate, value.Number, next => db.GiveModelVat(product, next, Shown(product).VatInclusion));
+                foreach (var product in targets)
+                {
+                    Set(product, Shown(product).VatRate, value.Number, _ => { });
+                    // Given also when the model holds it: the owner confirms the rate, which settles the VAT warning (ModelMirror).
+                    db.GiveModelVat(product, value.Number, Shown(product).VatInclusion);
+                }
                 break;
             case BulkProductFields.VatInclusion:
                 foreach (var product in targets) Set(product, Shown(product).VatInclusion, value.Text, next => db.GiveModelVat(product, Shown(product).VatRate, next));

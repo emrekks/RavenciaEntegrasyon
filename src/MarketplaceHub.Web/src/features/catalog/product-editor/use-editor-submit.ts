@@ -29,7 +29,8 @@ import { requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
-import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites } from './submit-offer-writes'
+import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, DRAFT_KEEPS_NO_OWN_PRICE, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, runPanelFollowChoiceWrites } from './submit-offer-writes'
+import { typedOwnPriceConnectionIds, updateKeepsOwnPriceText } from './submit-offer-writes'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -53,7 +54,7 @@ import { refusalFixAction } from '../category-fields-fix'
 import { PUBLISH_STEP } from './editor-steps'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
-  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
+  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
   // The price-jump confirmation (price-jump.ts; owner's safeguard of 23 Nov 2026): a save that would put a price below half
   // or above three times what the variant had waits for Onayla ve Kaydet, then runs as it was pressed.
   const [priceJumpConfirm, setPriceJumpConfirm] = useState<{ lines: string[]; submitter: HTMLElement | null; platformUpdate: typeof pendingPlatformUpdate.current } | null>(null)
@@ -94,8 +95,13 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const createOnly = !editProductId && !saveDraft && intent.create
     // A draft's normal Kaydet puts it on sale, so it is checked as a new card is.
     const requireCompleteCatalog = !saveDraft && (!editProductId || !saveAndStay || editingDraft)
+    // An empty required category attribute stops a new card, a draft going on sale and Yayınla; a card already out of draft saves
+    // and updates its marketplaces without it, and is told (owner, 23 Dec 2026; the server holds back what needs it).
+    const requireAttributes = requireCompleteCatalog && (!platformUpdate || !editProductId || editingDraft)
     // A draft may keep red codes; every other save waits until they are fixed.
     if ((variantCodeRulesStopSave(saveDraft, codeRuleSaveBlock) || draftCodeSaveBlock) && blockedByVariantCodeRules()) return
+    // Özel Fiyat on without its amount is a half-made choice: a save waits for it (owner, 23 Dec 2026). A draft keeps neither.
+    if (!saveDraft && c.blockedByOwnPriceAmount()) return
     // A model code belongs to one product: a new card (a draft too) may not take one the catalog already holds.
     if (!editProductId && modelCodeHolder) {
       setFieldErrors(current => ({ ...current, modelCode: modelCodeHolder.message }))
@@ -155,7 +161,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (requireCompleteCatalog && form.categoryId && requirements.isError && !requirements.data) throw new Error('Kategori özellikleri alınamadı. Önce kategori eşleştirmesini kontrol edin.')
       // A draft is stopped only by values the server refuses (clashing codes, malformed prices or image links); what
       // the normal save would ask for comes back as the list of what to complete before the card goes on sale.
-      let draftMissing = ''
+      let draftMissing = '', emptyAttributesHint: string | undefined
       let rows: VariantDraft[]
       if (saveDraft) {
         try { validate(rowsForSubmit(true), true, true) } catch (reason) { draftMissing = reason instanceof Error ? reason.message : '' }
@@ -164,7 +170,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         const blocking = draftBlockingIssues(rows)
         if (blocking.length) throw new Error(blocking.join(' '))
       } else {
-        rows = rowsForSubmit(requireCompleteCatalog); validate(rows, requireCompleteCatalog, !createOnly)
+        rows = rowsForSubmit(requireCompleteCatalog)
+        emptyAttributesHint = validate(rows, requireCompleteCatalog, !createOnly, requireAttributes)
       }
       submittedRows = rows
       // Do not overwrite existing assignments while a newly selected category's requirements are still loading (or
@@ -195,6 +202,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         product = await saveProductCreate(productCreateKey, buildCreatePayload(payloadInput))
       }
       productCreated = product; const completed: string[] = []; const warnings: string[] = []; const hints: string[] = [] // hints: a save that did what was asked, the toast is a warning
+      if (emptyAttributesHint) hints.push(emptyAttributesHint)
       if (placeholderIds.some(id => product.variants.some(variant => variant.id === id))) warnings.push(PLACEHOLDER_KEPT_MESSAGE)
       const publications: MarketplacePublishOutcome[] = []
       const publicationErrors: Array<{ platformName: string; message: string }> = []
@@ -249,13 +257,28 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (stockResult.warning) warnings.push(stockResult.warning)
       // The marketplaces whose Özel Fiyat switch is as the editor opened it: their variants keep their own stored choice (O1).
       const customBefore = new Set(initialCustomChannelIds.current)
-      if (editProductId) initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: initialCustomChannelIds.current, rows })
       const connectionPlatformName = (connectionId: string) => publishPlatformName(connections.data?.items.find(item => item.id === connectionId)?.platformCode ?? 'Pazaryeri')
-      const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: offerConnectionIdsFor(platformUpdate, targetConnectionIds, connectionItems), connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
+      const sentOfferIds = offerConnectionIdsFor(platformUpdate, targetConnectionIds, connectionItems)
+      const typedPriceIds = typedOwnPriceConnectionIds({ connections: connectionItems, channelPricing, variantChannelPricing, channelPriceEdited })
+      const unsentTypedIds = saveDraft ? typedPriceIds : typedPriceIds.filter(id => !sentOfferIds.includes(id))
+      const typedOnly = new Set(saveDraft || platformUpdate ? [] : unsentTypedIds)
+      if (saveDraft && (unsentTypedIds.length || Object.keys(channelPricing).some(id => !customBefore.has(id)))) hints.push(DRAFT_KEEPS_NO_OWN_PRICE)
+      else if (unsentTypedIds.length && !typedOnly.size) hints.push(updateKeepsOwnPriceText(unsentTypedIds.map(connectionPlatformName)))
+      // The Özel Fiyat choice goes with its price: a save that writes no price to a marketplace does not switch it on there.
+      const unwritten = new Set(saveDraft || platformUpdate ? connectionItems.map(item => item.id).filter(id => saveDraft || !sentOfferIds.includes(id)) : [])
+      if (editProductId) {
+
+        initialCustomChannelIds.current = await runPanelFollowChoiceWrites({ connections: connectionItems, channelPricing, initialCustomChannelIds: customBefore, rows, unwritten })
+      }
+      const { unpricedWarning, failures: offerFailures } = await runOfferWrites({ product, rows, connectionIds: [...sentOfferIds, ...typedOnly], typedOnly, connections: connectionItems, form, platformUpdate, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited, choiceUntouched: connectionId => customBefore.has(connectionId), connectionPlatformName, showProgress })
       if (unpricedWarning) warnings.push(unpricedWarning)
       // A marketplace whose price was refused is not sent and is named; its Özel Fiyat card keeps what was typed (A-6).
-      warnings.push(...offerWriteFailureWarnings(offerFailures, connectionPlatformName))
-      channelPricingKeptOnReseed.current = editProductId ? keptChannelPricingDrafts(channelPricing, connectionsKeepingTypedPrice(offerFailures)) : null
+      warnings.push(...offerWriteFailureWarnings(offerFailures, connectionPlatformName, typedOnly))
+      const unwrittenPriceIds = [...connectionsKeepingTypedPrice(offerFailures), ...(typedOnly.size ? [] : unsentTypedIds)]
+      channelPricingKeptOnReseed.current = editProductId ? keptChannelPricingDrafts(channelPricing, unwrittenPriceIds) : null
+      // A variant price written is the offer's now; kept, a later Kaydet would write it over a price saved meanwhile.
+      setVariantChannelPricing(current => Object.fromEntries(Object.entries(current).filter(([key]) => unwrittenPriceIds.some(id => key.endsWith(`:${id}`)))))
+      if (typedOnly.size && !offerFailures.some(failure => typedOnly.has(failure.connectionId))) completed.push('pazaryeri özel fiyatları')
       // An edit names the stock only when a changed stock was written; a new product names the stock it opened with.
       if (stockResult.saved.length > 0 || rows.some(row => !existingVariantIds.has(row.key) && editorOpeningStock(row.stock) > 0)) completed.push('stok')
       // A new product's channel prices are named as saved only when every one was written (A-6).
@@ -299,6 +322,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       setNotice(createOnly ? 'Ürün oluşturuldu. Ürün sayfası açılıyor.' : message)
       // The saved form is the new clean state; the refetch below may refill it from the server.
       allowReseedUntil.current = Date.now() + 10_000
+      c.savedPricesAtFill.current = null
       requestBaseline()
       await client.invalidateQueries({ queryKey: queryKeys.products() })
       if (editProductId) {
@@ -316,13 +340,14 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       // shows the stored copies), so its strip never stands empty meanwhile.
       // One line per marketplace; a refused marketplace stays on screen until it is closed, so it is not lost among
       // later toasts.
+
       if (createOnly) operationToasts.dismiss(productSaveToastKey)
       // A "sending" toast with no job to follow (the server named none) does not spin forever.
       else setFeedback({ message, kind: result.kind, ...refusalFixAction(publications, navigate), persistent: result.persistent && (result.title !== 'Aktarım Başladı' || followedJobs.length > 0), title: result.title, lines: result.lines, report: result.report, durationMs: result.durationMs, key: productSaveToastKey, record: result.record, context: productCreated ? { subject: productNotificationSubject({ id: productCreated.id, name: form.title, modelCode: form.modelCode }) } : undefined })
-      // "Aktarım Başladı" turns into how the jobs ended; a toast that already names a refusal keeps its place and the
+      // "Aktarım Başladı" turns into how the jobs ended; a toast that names what did not go (or a hint) keeps its place and the
       // result comes below it. The result also goes to the notification center, so it is not lost if the page is left.
       if (followedJobs.length && !createOnly) {
-        const resultKey = result.kind === 'error' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
+        const resultKey = result.kind === 'error' || result.kind === 'warning' || hints.length > 0 ? `${productSaveToastKey}-result` : productSaveToastKey
         const subject = productNotificationSubject({ id: product.id, name: form.title, modelCode: form.modelCode })
         const operation = platformUpdate ? 'Platformlarda Güncelle' : 'Yayınla'
         followSaveSends(followedJobs, operationToasts, resultKey, { subject, operation, jobId: followedJobs.length === 1 ? followedJobs[0].jobId : undefined })
@@ -393,7 +418,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
 export type EditorSubmitResult = ReturnType<typeof useEditorSubmit>
 
 // The sends of a save, followed to their result (shared/job-outcome), which replaces "Aktarım Başladı" or, when that toast
-// names a refusal, comes below it (resultKey) and reaches the notification center too. Çalışanlar lists the sends from now on
+// names a refusal or a field that stayed behind, comes below it (resultKey) and reaches the notification center too. Çalışanlar lists the sends from now on
 // (its count goes up), so their "still running" note is not shown: the "Aktarım Başladı" toast closes at that moment instead
 // of turning into it (owner, 19 Dec 2026).
 function followSaveSends(jobs: FollowedJob[], toasts: ReturnType<typeof useOperationFeedbackToasts>, resultKey: string, context: NotificationContext) {

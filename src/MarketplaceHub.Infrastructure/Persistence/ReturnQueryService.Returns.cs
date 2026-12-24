@@ -15,7 +15,7 @@ internal sealed partial class ReturnQueryService
     // plain claim list by last change, unsplit and unpaged, for tools and tests.
     public async Task<PageResult<ReturnListView>> ReturnsAsync(Guid tenantId, int limit, string? after, ReturnListQuery options, bool latest, CancellationToken cancellationToken, int page = 1)
     {
-        if (!await HasOperationalReturnConnectionAsync(tenantId, cancellationToken)) return new([], null, false);
+        if (!await ReturnClaimReads.HasOperationalConnectionAsync(db, tenantId, cancellationToken)) return new([], null, false);
         if (!latest) return await ReturnCardPageAsync(tenantId, limit, page, after, options, cancellationToken);
 
         var query = ReturnBaseQuery(tenantId);
@@ -25,12 +25,6 @@ internal sealed partial class ReturnQueryService
         var rows = await ReturnViewsAsync(tenantId, claims, cancellationToken);
         return new(rows.Take(limit).ToList(), null, rows.Count > limit, totalCount);
     }
-
-    private Task<bool> HasOperationalReturnConnectionAsync(Guid tenantId, CancellationToken cancellationToken) =>
-        db.PlatformConnections.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId
-                && (x.PlatformCode == PlatformCodes.Trendyol || x.PlatformCode == PlatformCodes.Hepsiburada || x.PlatformCode == PlatformCodes.N11 || x.PlatformCode == PlatformCodes.Pazarama || x.PlatformCode == PlatformCodes.PttAvm)
-                && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
 
     internal IQueryable<ReturnClaim> ReturnBaseQuery(Guid tenantId) =>
         OrderQueueQueries.ListedReturns(db, tenantId, timeProvider.GetUtcNow());
@@ -105,7 +99,7 @@ internal sealed partial class ReturnQueryService
         var invoices = await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId) && x.OriginalInvoiceId == null
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
+                .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).ToListAsync(cancellationToken);
         var invoiceIds = invoices.Select(invoice => invoice.Id).ToArray();
         var returnDeliveryStates = invoiceIds.Length == 0
             ? []

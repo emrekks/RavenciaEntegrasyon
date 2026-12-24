@@ -58,8 +58,8 @@ public sealed partial class PttAvmHttpClient : IProductFamilyStatusPort
         if (!current.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(current.Error!, current.RateLimit);
         var remote = PttAvmProductPayloadRules.RemoteVariants(draft.Barcode, current.Value!.Items);
         var merge = PttAvmProductPayloadRules.MergeVariants(draft.Variants!, remote);
-        if (merge.Unreadable.Count > 0)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantUnreadableCode, PttAvmProductPayloadRules.RemoteVariantUnreadableMessage(merge.Unreadable), HttpStatusCode.Conflict);
+        if (PttAvmProductUpdateRules.UnreadOnCreate(draft.Barcode, current.Value!.Items, remote.Count, merge.Unreadable) is { } unread)
+            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, unread.Code, unread.Message, HttpStatusCode.Conflict);
         if (merge.Added.Count == 0)
             return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.VariantsAlreadyPresentCode, PttAvmProductPayloadRules.VariantsAlreadyPresentMessage, HttpStatusCode.Conflict);
         // Checked after "nothing to add": with nothing to send, nothing on PTT AVM can be changed either.
@@ -534,7 +534,7 @@ public static class PttAvmProductPayloadRules
             carried.Add(new(barcode, color, size, (int)quantity, panelDifference ?? (variant.PriceIsDifference != false ? variant.Price ?? 0m : 0m)));
             var reasons = new List<string>();
             if (variant.Price is { } price && price != 0 && variant.PriceIsDifference == false)
-                reasons.Add($"kendi fiyatı {price.ToString("0.##", CultureInfo.InvariantCulture)} TL");
+                reasons.Add($"kendi fiyatı {price.ToString("N2", CultureInfo.GetCultureInfo("tr-TR"))} TL");
             if (variant.Active == false) reasons.Add("pasif");
             if (reasons.Count > 0) notCarriable.Add(new(variant, string.Join(", ", reasons)));
         }

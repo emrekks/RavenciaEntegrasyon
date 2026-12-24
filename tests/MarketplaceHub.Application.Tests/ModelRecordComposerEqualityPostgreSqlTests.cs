@@ -80,8 +80,9 @@ public sealed class ModelRecordComposerEqualityPostgreSqlTests(PostgreSqlTenantI
                 seed.BrandMappings.Add(new BrandMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = brands.Id, LocalId = brandId, ExternalId = "456", Status = "VERIFIED", VerifiedAt = now, Version = 1 });
                 foreach (var card in cards)
                     seed.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = card.Id, Enabled = true, DesiredStatus = "ACTIVE", ActualStatus = "DRAFT", Version = 1 });
+                // The offers keep another VAT rate (20) than the model (10): seeded alike, a payload carrying the offer's would pass.
                 foreach (var variant in variants)
-                    seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = 630m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+                    seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 900m, SalePrice = 630m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
             }
             foreach (var variant in variants)
                 seed.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 1, Version = 1 });
@@ -134,6 +135,8 @@ public sealed class ModelRecordComposerEqualityPostgreSqlTests(PostgreSqlTenantI
         var written = await PayloadsAsync();
         // Not vacuous: the Trendyol payload of every colour is built (the others build or refuse alike each time).
         Assert.Equal(3, written.Count(x => x.StartsWith("TRENDYOL", StringComparison.Ordinal) && x.Contains(" publication: ", StringComparison.Ordinal) && x.Contains("\"Succeeded\":true", StringComparison.Ordinal)));
+        // The rate sent is the model's, never the one left on the offer.
+        Assert.All(written.Where(x => x.StartsWith("TRENDYOL", StringComparison.Ordinal) && x.Contains(" publication: ", StringComparison.Ordinal)), x => { Assert.Contains("vatRate\\u0022:10", x, StringComparison.Ordinal); Assert.DoesNotContain("vatRate\\u0022:20", x, StringComparison.Ordinal); });
         string description;
         await using (var db = fixture.CreateContext())
         {

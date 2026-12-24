@@ -39,7 +39,10 @@ type PreviewItem = {
   noInvoiceDue?: string | null
   noInvoiceDueAcknowledged?: boolean | null
   noInvoiceDueMayBeTemporary?: boolean | null
+  noInvoiceDueForGood?: boolean | null
 }
+// The states of an invoice E-Faturam really issued; any other record may be a draft, a refusal or an unknown result.
+const issuedInvoiceStatuses: ReadonlySet<string> = new Set(['ACCEPTED', 'MARKETPLACEPENDING', 'MARKETPLACEFAILED', 'COMPLETED', 'CANCELLATIONPENDING', 'CANCELLATIONREJECTED', 'ADJUSTMENTREQUIRED'])
 type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
 type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
 
@@ -241,7 +244,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const internetSalesInfoBlockedReason = previews.length > 0 && previews.every(item => item.internetSalesInfoBlockedReason) ? previews[0].internetSalesInfoBlockedReason ?? null : null
   if (pendingWarning.length > 0) return <Suspense fallback={null}><NoInvoiceDueWarningModal pending={pendingWarning} total={allPreviews.length} onCancel={onClose}
     onSkip={() => { setSkipped(pendingWarning.map(item => item.orderId)); setAnswered(true) }}
-    onInvoiceAnyway={ids => { setAcknowledged(ids); setAnswered(true) }} /></Suspense>
+    onInvoiceAnyway={ids => { setAcknowledged(ids); setSkipped(pendingWarning.map(item => item.orderId).filter(id => !ids.includes(id))); setAnswered(true) }} /></Suspense>
   return <div className="invoice-detail-backdrop invoice-workspace-preview-backdrop" role="presentation" onMouseDown={onClose}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
       <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda fatura hemen kesilir ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
@@ -254,7 +257,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
               <div className="invoice-workspace-preview-heading"><div><strong><PlatformSquareMark code={item.platformCode} name={item.platformName} size="sm" /> {item.platformName} #{item.orderNumber}</strong><span>{[invoiceEnvironmentLabel(item.environment), item.customerType, item.invoiceType && invoiceTypeLabel(item.invoiceType)].filter(Boolean).join(', ')}</span></div><span className={`badge ${item.canConfirm ? 'good' : 'neutral'}`}><i aria-hidden="true" />{actionLabel(item.nextAction)}</span></div>
               <div className="invoice-workspace-preview-targets"><span className="invoice-workspace-preview-targets-label">Tek mali fatura kesilir ve {(item.targetPackageNumbers?.length ?? 0) || 1} pakete iletilir</span>{(item.targetPackageNumbers?.length ? item.targetPackageNumbers : []).filter(number => formatPackageLabel(number)).map(number => <span className="invoice-workspace-preview-package" key={number}><UiIcon name="box" size={14} />{formatPackageLabel(number)}</span>)}{!item.targetPackageNumbers?.length && <span className="invoice-workspace-preview-package">Paket numarası yok</span>}</div>
               {item.lines.length > 0 && item.totals ? <InvoiceDraftDocument item={item} /> : item.existingInvoiceId && <p className="invoice-detail-muted">
-                Bu siparişin faturası daha önce kesildi; alıcısı ve tutarları fatura kaydındadır, burada yeniden hesaplanmaz.</p>}
+                {issuedInvoiceStatuses.has(item.existingInvoiceStatus ?? '') ? 'Bu siparişin faturası daha önce kesildi' : 'Bu siparişte bir fatura kaydı var'}; alıcısı ve tutarları fatura kaydındadır, burada yeniden hesaplanmaz.</p>}
               {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description}: {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
               {item.noInvoiceDueAcknowledged && <p className="invoice-workspace-preview-blocked" role="status">{noInvoiceDueAcknowledgedText}</p>}
               {item.blockedReason && <p className="invoice-workspace-preview-blocked" role="status">{item.blockedReason}</p>}

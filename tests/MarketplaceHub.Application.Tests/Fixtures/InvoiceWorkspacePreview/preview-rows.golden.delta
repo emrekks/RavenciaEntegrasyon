@@ -38,7 +38,7 @@
 +      ],
 +      "CanConfirm": true,
 +      "BlockedReason": null,
-+      "PreviewDigest": "42BA952A2E764E489CD3A52ADC92128F1C59441DC0011B228034DC1001C54AFD",
++      "PreviewDigest": "0F5C8D29DC8A5B8D325EB944F4F2DCD566D9D6207C0B2BDC48281499A8B349FE",
 +      "ExistingInvoiceId": null,
 +      "ExistingInvoiceStatus": null,
 +      "NextAction": "CREATE_AND_SUBMIT",
@@ -106,10 +106,11 @@
 +      "OrderDate": "2026-11-17",
 +      "IssueDate": "2026-12-18",
 +      "InvoiceTypeCode": "SATIS",
-+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
++      "NoInvoiceDueForGood": false
 +    }
 +  },
-@ 2-110 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
+@ 2-111 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000200000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000200000007",
@@ -142,7 +143,7 @@
 =8
 ~          "Sku": "GOLD-2-0",
 =14
-~      "PreviewDigest": "8BE2A7A694E440ACD2A6DEA7FC8FFD0D0F164B136548D832C70E191E8BE6D441",
+~      "PreviewDigest": "18A469DFAF50614F301CC56B633041AD5DC165F75CCC0DF34FE7007AF2A6E41D",
 =5
 ~        "wf-golden-2-package"
 =1
@@ -181,8 +182,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=6
-@ 2-110 "individual-earchive"→"partial-return"  [partial-return]
+=7
+@ 2-111 "individual-earchive"→"partial-return"  [partial-return]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000300000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000300000007",
@@ -205,7 +206,7 @@
 ~          "LineExtensionAmount": 50.00,
 ~          "TaxableAmount": 50.00
 =4
-~      "PreviewDigest": "DE7CA055135692530D1DFFC1687AA8D17B21674E365538314727A5ADE0DE10C0",
+~      "PreviewDigest": "4A50B5B209A290D7226380DA623D7F3F8960F5D61EE61A2AB7943299212CD943",
 =5
 ~        "wf-golden-3-package"
 =3
@@ -231,8 +232,8 @@
 ~        "TaxInclusiveAmount": 60.00,
 ~        "PayableAmount": 60.00,
 ~        "AmountInWords": "YALNIZ: ALTMIŞ TÜRK LİRASI"
-=13
-@ 2-110 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
+=14
+@ 2-111 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000400000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000400000007",
@@ -241,7 +242,7 @@
 =16
 ~          "Sku": "GOLD-4-0",
 =14
-~      "PreviewDigest": "895D8CE21797FD5D43418728A54CD3BB27A4E712A9FEC32CD44F933C83E304B7",
+~      "PreviewDigest": "B77F26933D06A9BA5374404EC8CEB95C275DF071C0EFD4EA20E1DE521B621EF6",
 =5
 ~        "wf-golden-4-package"
 =3
@@ -250,8 +251,8 @@
 ~      "NoInvoiceDue": "CANCELLED",
 ~      "NoInvoiceDueAcknowledged": true,
 ~      "NoInvoiceDueMayBeTemporary": true,
-=52
-@ 2-110 "individual-earchive"→"multi-package"  [multi-package]
+=53
+@ 2-111 "individual-earchive"→"multi-package"  [multi-package]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000500000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000500000007",
@@ -283,13 +284,13 @@
 +          "LineExtensionAmount": 50.00,
 +          "TaxableAmount": 50.00
 =4
-~      "PreviewDigest": "626326668628843B25BD4E826F85EDF48D874D6FF615533EDD9F2B6D5BD286FD",
+~      "PreviewDigest": "A6EBDA8E7E2D12653A3CF1C7FC43394BC9669A7580236BEDF75B2A87979026CF",
 =5
 ~        "wf-golden-5-package",
 +        "wf-golden-5-second"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-5-package",
-=60
+=61
 +  {
 +    "Scenario": "existing-accepted",
 +    "Row": {
@@ -310,7 +311,7 @@
 +      "DiscountTotal": 0,
 +      "TaxTotal": 20.00,
 +      "PayableTotal": 120.0000,
-@ 367-382 "4"→"6"  [existing-accepted].Row.Lines
+@ 370-385 "4"→"6"  [existing-accepted].Row.Lines
 =11
 ~          "InvoiceUnitPrice": null,
 ~          "LineExtensionAmount": null,
@@ -318,7 +319,7 @@
 =2
 +      "CanConfirm": true,
 +      "BlockedReason": null,
-+      "PreviewDigest": "9E2964C93026FB170B6EAE86AD8B7DAD47EBF6820AAD88D737D97D460EDB5AF6",
++      "PreviewDigest": "D2787AFFEEA2D881D631B43AAD15A5B63AE6A2019EC6DC06DF1B63265570F8FF",
 +      "ExistingInvoiceId": "6f1e0000-0000-7000-8000-000600000060",
 +      "ExistingInvoiceStatus": "ACCEPTED",
 +      "NextAction": "DELIVERY_ONLY",
@@ -344,10 +345,11 @@
 +      "OrderDate": "2026-11-17",
 +      "IssueDate": "2026-12-18",
 +      "InvoiceTypeCode": "SATIS",
-+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
++      "NoInvoiceDueForGood": false
 +    }
 +  },
-@ 2-110 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
+@ 2-111 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000700000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000700000007",
@@ -358,7 +360,7 @@
 =12
 ~      "CanConfirm": false,
 ~      "BlockedReason": "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.",
-~      "PreviewDigest": "26518C60A18DEE31A03C143FDE603654E2687C9DA9B5F2CA23CFF1555A6A8261",
+~      "PreviewDigest": "8D6B02B3F9DA577678E97661DA946FB25D09A45601117257F58A8B5A7014953F",
 =3
 ~      "IncludeInternetSalesInfo": false,
 =1
@@ -378,8 +380,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=6
-@ 2-110 "individual-earchive"→"vat-unknown"  [vat-unknown]
+=7
+@ 2-111 "individual-earchive"→"vat-unknown"  [vat-unknown]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000800000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000800000007",
@@ -390,13 +392,13 @@
 =12
 ~      "CanConfirm": false,
 ~      "BlockedReason": "Trendyol siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.",
-~      "PreviewDigest": "0C99D61493251013A709A3FE4B7C5DC18B37E3E7432E2470D0B21A956FAE8C21",
+~      "PreviewDigest": "9907165862952A7A06C9CA637478EE365EEAD90688E37BF05DBA658962A07747",
 =5
 ~        "wf-golden-8-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-8-package",
-=60
-@ 751-859 "vat-unknown"→"manual-document"  [manual-document]
+=61
+@ 758-867 "vat-unknown"→"manual-document"  [manual-document]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000900000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000900000007",
@@ -406,14 +408,14 @@
 ~          "Sku": "GOLD-9-0",
 =13
 ~      "BlockedReason": "Siparişe manuel fatura belgesi eklendi. İkinci mali fatura kesilmedi; aynı belgeyi platforma iletin veya yeni sürümle değiştirin.",
-~      "PreviewDigest": "7592CAAF91ACD9A2EEBBA45D179A24154E0B09F82740AD28E6162B0158E3A03E",
+~      "PreviewDigest": "156C54A68B1FD3F4514EC86D8956CC928D934A774705620DDF5A13D9C8C68302",
 =2
 ~      "NextAction": "MANUAL_DOCUMENT_PRESENT",
 =2
 ~        "wf-golden-9-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-9-package",
-=59
+=60
 ~  }
 +]
 +

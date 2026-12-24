@@ -115,6 +115,7 @@ internal sealed partial class OrderReadService
         }
         var packageSnapshots = new List<RemoteOrder>();
         AdapterError? packageNotAsked = null;
+        AdapterError? packageUnreadable = null;
         foreach (var packageToRead in packagesToRead)
         {
             TrackRequest();
@@ -134,6 +135,14 @@ internal sealed partial class OrderReadService
                 }
                 if (packageRead.Error?.Class == AdapterErrorClass.NotFound || packageRead.Error?.HttpStatus == 404)
                     continue;
+                // Trendyol sent this package but it cannot be read (02-6): the order's other packages are still stored. The
+                // issue closes with the read that takes it.
+                if (TrendyolPackageReadIssues.IsUnreadable(packageRead.Error))
+                {
+                    packageUnreadable ??= packageRead.Error;
+                    await TrendyolPackageReadIssues.NoteUnreadableAsync(issues, tenantId, connectionId, packageToRead.ExternalPackageId, packageRead.Error!, timeProvider.GetUtcNow(), cancellationToken);
+                    continue;
+                }
                 TrackResultFailure(packageRead.Error);
                 throw JobProcessingException.FromAdapter(packageRead.Error!);
             }
@@ -151,7 +160,7 @@ internal sealed partial class OrderReadService
         }
 
         TrackResultFailure(orderReadError);
-        throw JobProcessingException.FromAdapter(packageNotAsked ?? orderReadError!);
+        throw JobProcessingException.FromAdapter(packageUnreadable ?? packageNotAsked ?? orderReadError!);
     }
 
     private async Task<bool> SyncOrders(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, string cursorResourceType, bool allowBaseline, CancellationToken cancellationToken)

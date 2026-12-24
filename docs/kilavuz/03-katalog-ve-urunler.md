@@ -27,7 +27,17 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   ve bedenler için tek değer; bedene özel desi yok), teslimat süresi, garanti, marka, kategori (`EffectiveCatalog.Products`,
   `EffectiveCatalog.Variants`). **Ad kartta kalır**: her renk kartı kendi adını taşır (pazaryerlerindeki adlar bunlardır);
   hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Desisi olmayan modelin
-  desisi "bilinmiyor" okunur. Fatura modelin KDV'siyle kesilir; modelin KDV'si bilinmiyorsa fatura durur.
+  desisi "bilinmiyor" okunur. Fatura satırı, pazaryeri oran bildirmediyse modelin KDV'siyle kesilir; o da
+  bilinmiyorsa fatura durur (4.4).
+- **Pazaryerine giden KDV her zaman modelinkidir** (`OfferModelVat.cs`): ürün açma ve güncelleme istekleri, PttAVM'nin fiyat-stok
+  isteği ve KDV hariç tutulan bir mağaza fiyatına eklenen KDV modelin oranını taşır. Mağaza kaydında (teklifte) duran oran
+  gönderilmez. Modelin KDV'si boşsa KDV isteyen gönderim durur ve oranı ister (`VAT_RATE_REQUIRED`); %0 ya da tahmini oran gitmez.
+  Stok gitmeye devam eder: PttAVM'nin fiyat-stok isteğinde yalnız KDV alanı boş bırakılır, KDV hariç tutulan fiyat gönderilmez.
+  Tek istisna PttAVM'de KDV hariç tutulan fiyattır: fiyatı bilinmeyen ürünün stoğu da gönderilmez, çünkü panel PttAVM'ye stoğu
+  geçerli fiyatla birlikte yollar (fiyatsız stok isteğinin oradaki fiyatı koruduğu kanıtlı değil). KDV taşımayan güncelleme
+  (ör. PttAVM'de yalnız Açıklama, Hepsiburada'da Teslimat) boş KDV yüzünden durmaz; Hepsiburada'da Teslimat'la birlikte başka
+  bilgi seçildiyse ürün paketi bekler, nedeni yazılır, Teslimat gider (`RequiredAttributeGaps.cs`). Modelin KDV'sini değiştirmek
+  tek başına bir şey göndermez; yeni oran bir sonraki KDV gönderiminde gider.
 - **Sahibin kaydı** (ürün düzenleyici, Excel ürün dosyası, Toplu Değer Ata, API): bir renge verilen değer modele yazılır ve
   aynı işlemde modelin bütün renklerine ve varyantlarına kopyalanır; yalnız kaydın değiştirdiği alanlar yazılır. Toplu Değer
   Ata ve Excel sonucu "Model İçindeki N Renge Uygulandı" diye kaç renge ulaştığını söyler. Aynı kayıtta bir modelin renklerine
@@ -42,9 +52,14 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   Yeni Ürün alanı ("Kullanımda: …"), editör/Excel kod değişikliği ve pazaryeri çekiminin kod değişikliği aynı kuralı sorar
   (`ModelCodeOwnership.cs`).
 - **Pazaryerinden ürün çekimi** var olan modeli değiştirmez: farklı değerle gelen renk modelin değerini alır (kopyası geri
-  yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Fark yalnız **KDV** içinse
+  yazılır). Yalnız modelde henüz olmayan (bilinmeyen) bir değeri doldurabilir. Çekimin mağaza kaydına (teklife) yazdığı KDV modelinkidir;
+  modelde yoksa pazaryerinin bildirdiği, o da yoksa kaydın eskisi kalır. Hiçbiri yoksa kayıt KDV'si **bilinmiyor** olarak açılır (%0
+  yazılmaz) ve `OFFER_VAT_UNKNOWN` uyarısı modelin KDV'sini ister (`CatalogImportService.CatalogOfferVatRate`). Fark yalnız **KDV** içinse
   `PRODUCT_MODEL_VALUES_DIFFER` uyarısı açılır (model, renk, iki değer; fatura modelin KDV'siyle kesilir); ad, açıklama, desi,
-  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz.
+  kategori, garanti, teslimat ve marka farkı uyarı açmaz. Boş ya da bilinmeyen gelen değer fark sayılmaz. Uyarı İşlem Takibi ›
+  Sorunlar'ın "Diğer (Sayılmaz)" türünde durur ve oradan elle kapatılamaz. Onu yalnız modele verilen KDV kapatır: düzenleyicide yeni bir KDV
+  kaydetmek ya da modelin KDV'si doğruysa **Toplu Değer Ata › KDV Oranı** ile aynı oranı vermek (kart değişmez). Düzenleyicide KDV'yi
+  değiştirmeden ya da başka bir alanı kaydetmek kapatmaz (`ModelMirror.cs` › `ApplyAsync`).
 - **Yeni model** değerlerini **ilk getirilen karttan** alır; o kartın bilmediği alan, onu bilen sonraki karttan gelir; oylama
   yapılmaz. Sıra belirlidir: daha önce çekilmiş kartlar önce (oluşturma zamanı), sonra bu çekimde pazaryerinin gönderdiği
   sayfa/satır sırası, sonra renk anahtarı, dış kimlik ve kart kimliği; aynı katalog sıfırdan iki kez çekilirse aynı model
@@ -141,7 +156,19 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - Taslak **stok sayımlarına girmez** (Stokta Yok, Düşük Stok, Toplam Stok, Stok raporu).
 - Yalnız yeni kart ya da zaten taslak olan kart taslak kaydedilebilir; satışa açık/kapalı kart taslağa alınamaz
   (`PRODUCT_DRAFT_NOT_ALLOWED`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
-- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir; kod biçimi ve benzersizliği yine denetlenir.
+- Taslak kategori zorunlu özelliklerini ve KDV'yi eksik taşıyabilir, bu hâliyle yeni beden ve renk de alır; kod biçimi ve benzersizliği
+  yine denetlenir. Kategorinin zorunlu seçenekleri (Renk, Beden) yeni satırda taslakta da aranır: satır, kendi renginin satıştaki
+  kartına gidebilir (`ProductSaveVariantWrites.cs` › `CheckRequiredAttributesOfNewVariants`).
+
+**Kategorinin zorunlu özellikleri** (Menşei gibi; 11 alandan ayrı) kaydı şöyle etkiler (sahip kararı, 23 Ara 2026):
+
+- Satıştaki ya da kapalı kartta boş özellik **Kaydet'i ve Hızlı Güncelle'yi durdurmaz**, kartın yeni bedeni de onsuz kaydedilir. Alanın
+  altında "Zorunlu ve boş" yazar, kayıt sonrası bildirim boş alanı adıyla söyler ve mağazanın varsayılanı yoksa o alanı isteyen
+  gönderimin beklediğini ekler; yalnız ipucu taşıyan bildirim 12 saniye durur, ret ya da kalan alan taşıyan kapatılana kadar kalır
+  (`ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`; `validate-editor.ts` › `emptyRequiredAttributesHint`;
+  `product-publication-submit.ts` › `productSaveFeedback`).
+- Yeni kart, satışa açılan taslak ve **Yayınla** boş özellikle durur; yeni varyantın Renk/Beden özelliği her kayıtta aranır.
+- Pazaryeri gönderiminde neyin gidip neyin kaldığı 3.13'tedir.
 
 **11 zorunlu alan sunucuda da tutulur** (12 Kas 2026; `ProductRequiredFields.cs`, mesajlar düzenleyicininkiyle aynı):
 
@@ -151,8 +178,8 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Mevcut kart** satışa açık/kapalı kalıyorsa, kaydı bir alanı boş bırakacaksa reddedilir; taslağa düşmez
   (`ProductEditorSaveService.cs` › `UpdateProductAsync`). Garanti Süresi'nde sunucu "0" ile "boş"u ayıramaz (kart ikisini de "garanti yok" tutar);
   saklı kartta verilmiş sayılır.
-- **Excel içe aktarma** taslak olmayan kartın **Desi**'sini ya da **Model Kodu**'nu silemez ("{Alan} zorunlu alandır; taslak
-  olmayan üründe silinemez."; `ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
+- **Excel içe aktarma** taslak olmayan kartın **Model Kodu**'nu ("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez."),
+  hiçbir kartın da **Desi**'sini silemez (`ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
   eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
@@ -171,9 +198,11 @@ _Son doğrulama: 9 Aralık 2026._
   '{ürün}' ürününde kullanılıyor. Yeni renk veya beden eklemek için o ürünü düzenleyin." (`MODEL_CODE_IN_USE`,
   `ModelCodeUniquenessPolicy.cs` › `ConflictCode`). Bu denetim markaya bakmaz. Düzenleyici kaydı ya da Excel yüklemesi model kodunu başka
   ürünün koduna çevirirse de reddedilir (`MODEL_CODE_CHANGE_IN_USE`); düzenleyicinin kendi kodu altında satır eklemesi ve
-  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer. En çok 160 karakter.
+  pazaryeri çekimleri denetlenmez. Değişen model kodu modelin bütün renklerine geçer; dosyayla
+  tek yeni kod yazıldığında dosyada olmayan renkler de geçer (birden çok kod: 3.12). En çok 160 karakter.
 - **Stok kodu** her varyantta olmalı ve hesap içinde benzersiz (`SKU_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 - **Barkod** ürün içinde ve katalogda benzersiz (`BARCODE_CONFLICT_REVIEW_REQUIRED`, `ProductEditorSaveService.cs` › `CreateProductAsync`, `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+- Stok kodu ve barkod en çok 160 karakterdir; uzunu reddedilir, ileti hangi alan olduğunu ve kodun başını yazar (`ProductEditorRules.cs` › `CodeTooLong`).
 - Karşılaştırmada aksanlar düşer, ı→I, büyük harf, diğer karakter dizileri tek tire (`platform-code-rules.ts` › `variantCodeMatchKey`).
   Tabloda aynı kod iki satırda ise alan kırmızı yanar.
 
@@ -218,6 +247,8 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   **Pazaryeri** (Yayınla, Ürün Bilgilerini Güncelle, Stok ve Fiyatı Gönder, Karşılaştır), **Etiket** (Etiketler), **Durum** (Satışa Aç, Satış Durumunu
   Güncelle, Satışa Kapat), **Diğer** (Seçili Ürünleri Sil: "Yerel katalogdan kalıcı olarak kaldır").
   Silinen ürünlerin görselleri ve beden tabloları silme işleminden sonra dosya temizliğine verilir.
+- **Seçim listeye aittir**: süzgeç, arama, sıralama ya da sayfa boyutu değişince seçim boşalır. Tümünü Seç okurken değişirse eski
+  listenin ürünleri seçilmez, bildirim "Ürünler Seçilmedi" der (`ProductsPage.tsx` › `ProductsPage`).
 - **Uç sınırları menüde** (19 Ara 2026; `bulk-actions.ts` › `bulkItemState`): sunucunun bir istekte aldığından fazlası seçiliyse
   işlem kapalı görünür ve sınırı söyler: Stok ve Fiyatı Gönder en çok 50 model ve 500 kayıt, Satış Durumunu Güncelle 250 model ve
   1.000 kayıt, Karşılaştır 500 model ("En çok 50 model; seçimde 60 model var"). Parça parça giden işlemlerin sınırı yoktur.
@@ -244,6 +275,24 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   Satışa Aç ve Satışa Kapat ("Filtredeki N model satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
+
+**Hızlı Stok Güncelleme ve Toplu Düzenleme penceresi** (liste satırından ve seçim çubuğundaki Stok Düzenle, Fiyat Düzenle'den açılır; `ProductQuickEditModal.tsx` ›
+`ProductQuickEditModal`):
+yazılan değer Kaydet'e kadar taslaktır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
+eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
+yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
+(`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
+düşülürken sipariş stoğu 4 yaptıysa sonuç 3'tür); Filtredeki Stokları Değiştir'in Artır ve Azalt'ı da öyledir (`ManualStockSets.cs` ›
+`AlreadyThere`). Yanıtı gelmeyen ekleme ya da çıkarma yeniden gönderilirken de miktardır, ikinci kez uygulanmaz; stok ilk
+okunandan farklıysa taslak düşer ve miktar yeniden istenir. İstek baştan reddedildiyse (oturum, yetki, çok istek) miktar taslakta
+kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedilirse ilk istek yazılmış olabileceği için miktar
+yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
+değerli taslak kalkar. Bir mağazanın **Özel Fiyat** anahtarı açılınca o güne kadar panel fiyatıyla satılan varyantların
+hücreleri boşalır ve "Tutar yazın" diye işaretlenir; hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
+kaydolur. Mağazaya bağlı ama fiyat kaydı olmayan varyant da tutar ister, kaydı o tutar açar; hiçbir varyantın satılmadığı mağazada
+en az bir tutar yazılmalıdır. Tutarların bir kısmı reddedilirse mağaza karışık kalır: yazılanlar özel fiyatta, ötekiler taslaktadır.
+Ürün düzenlemedeki Toplu Düzenle'de de hücreler boş ve işaretli açılır, yalnız Liste Fiyatı yazmak yetmez. Anahtarı kapatmak
+tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
 
 **Stok ve Fiyatı Gönder** (sahip 30 Kas 2026; adı ve üç seçenek 18 Ara 2026; satır menüsü ve seçim çubuğu › Pazaryeri;
 `InventoryService.StockResend.cs` › `PreviewStockResendAsync`, `EnqueueStockResendAsync`; kurallar `StockResendContracts.cs` › `StockResendPolicy`):
@@ -307,6 +356,13 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   gider; Shopify o alanı olduğu gibi bırakır, ürün taslak kalır (Shopify panelinden açılmışsa açık kalır). Shopify ürün listesi yalnız
   taslağı bildirir: açmanın sonucu yalnız ürünün kendi durumu ACTIVE okunursa "açık" sayılır, başka durum (UNLISTED gibi) bilinmiyor
   kalır. Taslak ürün Online Store, POS ve öteki bütün satış kanallarından çekilir.
+- **Shopify'da Online Store'dan gizlenen ürün** (sahip kararı 23 Ara 2026) gizli kalır: panel ürünü yalnız ilk oluşturduğu gönderimde
+  Online Store'da yayınlar. Yayın adımında kalan gönderimi **Yeniden Dene**, Güncelle ya da ailenin başka renk kartının gönderimi
+  tamamlar (`ShopifyPublicationHistory.cs` › `WithUnfinishedPublicationAsync`). Bunun dışında Shopify'da zaten var olan ürünün
+  Yayınla ya da Güncelle ile gönderimi görünürlüğe dokunmaz. Yayın durumu denetimi (gönderim sonrası ve **Durumu Yenile**) gizli ürünü
+  hata saymaz, işin notunda "Online Store'da gizli" yazar (gönderimden sonraki 10 dakika yazmaz, Shopify eski durumu
+  gösterebilir); göstermek Shopify yönetim panelinden yapılır (`ShopifyHttpClient.ProductWrites.cs`
+  › `CreateAsync`, `GetPublicationStatusAsync`).
 - **Süre ve güvenlik**: PttAVM'de model başına bir istek, en çok 15 saniyede bir; 85 model yaklaşık 25 dakika sürer ve fiyat-stok
   gönderiminin arkasında kalır. İş yarıda kalırsa yanıtlanmış ürünü yeniden göndermeden sürer. Sonucu belirsiz istek kendiliğinden
   yinelenmez; **Manuel Yeniden Dene** yalnız reddedilen ya da hiç gönderilmemiş ürünleri yeniden ister. Hepsiburada'da her listing kendi
@@ -371,8 +427,30 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 | **Ürün Seçenek Grupları** | Varyant tablosu: Seçenek, Barkod, Stok Kodu, Stok, Satış Fiyatı, Maliyet, Liste Fiyatı; araç çubuğu: Oluşan Varyantları Temizle, Pazaryeri Kodları, Toplu Düzenle |
 
 - Kategori değişince seçilen özellikler ve (yeni kartta) varyant satırları sıfırlanır.
+- **Tek varyantlı** kartta 2. bölümün Liste/Satış Fiyatı ile varyant satırının fiyatı tek fiyattır: biri değişince öteki de değişir,
+  Kaydet ikisini aynı yazar (`EditorPricingSection.tsx` › `EditorPricingSection`). Çok varyantlı karttan tek satır kalınca bölüm o
+  satırın fiyatını gösterir; Geri Getir bölümün önceki fiyatını da geri koyar.
 - Varyantlı kartta 2. bölümün Liste/Satış Fiyatı **sonra eklenecek** satırların ilk fiyatıdır; var olan satırlar değişmez.
   Yeni satırın stoğu 0 başlar.
+- **Oluşan Varyantları Temizle** kayıtlı varyant varsa önce sorar: kaç varyantın, kaç pazaryeri bağlantısının ve kaç adet stoğun
+  Kaydet'te silineceğini yazar. Temizlenen ya da çöp simgesiyle kaldırılan kayıtlı varyantlar tablonun üstünde "N Kayıtlı Varyant
+  Kaydet'te Silinecek" diye durur; **Geri Getir** hepsini stok ve bağlantılarıyla yerine koyar. **Ürünleri Ekle** kaldırılmış bir
+  varyantın seçeneklerini yeniden üretirse yeni satır açmaz, kayıtlı varyantı geri getirir (`use-variant-actions.ts` › `useVariantActions`).
+- **Aynı ürün iki yerde açıkken**: başka bir sekmenin kaydı gelince, formda yarım değişiklik varsa "Ürün başka bir işlemle güncellendi"
+  uyarısı çıkar ve Kaydet eski sürümle gider, sunucu durdurur. Bu sekmede görsel silmek, görsel atamak ya da mağaza fiyatı kaydetmek
+  uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
+- **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
+  varyanta yazılan mağaza fiyatı da); mağazaya gönderim bağlantının otomatik fiyat ayarına bağlıdır. Anahtar kapatılırsa o mağaza için
+  bekleyen varyant fiyatları da silinir; Vazgeç geri koyar. **Tutar zorunludur**: Özel Fiyat açıkken Liste ya da Satış Fiyatı boş,
+  0 ya da okunamıyorsa kayıt geçmez (Kaydet, taslağı satışa açan Kaydet, Hızlı Güncelle, Yayınla): pencere açılır, kutular "Tutar
+  yazın" diye işaretlenir. Kayıtlı fiyatı 0 olan özel fiyat olduğu gibi görünür ve bir sonraki kayıtta tutar ister. Taslak kaydı tutar
+  beklemez (yalnız okunamayan tutar durdurur): ne anahtarı ne tutarı saklar, bunu söyler. Mağazada fiyat kaydı olan bütün varyantlara
+  Toplu Düzenle'de tutar yazıldıysa kart tutarı istenmez. Kapatmak tutar istemez. Sunucu da
+  tutarsız açmayı reddeder (`validate-editor.ts` › `customChannelFieldIssues`; `InventoryService.cs` › `SetOfferPanelFollowAsync`).
+  Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar
+  kaydedilmemiş değişiklik olarak formda kalır. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
+  taslakta yazılan tutar formda kalır, yeni üründe Taslak Olarak Kaydet ürünün kendi sayfasını açar ve tutar kaybolur
+  (`submit-offer-writes.ts` › `typedOwnPriceConnectionIds`).
 - Kolon başlığındaki kalem: "Toplu {Stok/Satış Fiyatı/Maliyet/Liste Fiyatı} Değiştir" — **Renk ve beden seçin** filtresi,
   eşitle/artır/azalt, **Uygula**; sonuç 0'ın altına inmez; kalıcı olması için Kaydet gerekir.
 - Ürün Seçenekleri'nde yazılan değer grupta yoksa ekleme düğmesi çıkar; bu yalnız panel değeri ekler, pazaryeri eşlemesi
@@ -431,7 +509,9 @@ Akış:
    değer yuvarlanmaz, fazla ondalık reddedilir (`SizeChartRules.cs` › `SizeChartRules`). **Kolon Ekle**.
 2. **Oluştur**: ölçüler çağrıdan önce saklanır. Beceri dosyası yüklenmişse Claude bir **SVG** çizer ve panel bunu **1200×1800
    PNG**'ye çevirir (`SizeChartRasterizer.cs` › `SizeChartRasterizer`); yüklenmiş dosya yoksa panelle gelen kopya tabloyu aynen çizer ve
-   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`).
+   **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`);
+   süresinde bitmeyen ya da bağlantısı kopan çağrı ücretlenmiş olabileceği için kendiliğinden yinelenmez ve ileti bunu söyler, yalnız Claude'un sunucu
+   hatası ya da hız sınırı cevabında bir kez yinelenir (`ClaudeClient.cs` › `SendPaidRunAsync`).
 3. Önizleme; **Yeniden Oluştur** ya da **Kullan**. Kullan görseli son görsel olarak ekler; karta yalnız **Kaydet** ile bağlanır.
    **Kaydet pazaryerine bir şey göndermez**; pencere metni de böyle der. Pazaryerine ayrı bir gönderim gerekir (Hızlı Güncelle /
    Platformlarda Güncelle › Görseller ya da Yayınla).
@@ -466,7 +546,7 @@ Kurallar (`CatalogBulkEditService.cs` › `BulkSetFieldAsync`):
   Sonuç "N model dolu olduğu için değişmedi" ve "N modelin dolu değerinin üzerine yazıldı" der; üzerine yazılan kartın etkinlik
   kaydı bunu belirtir. Satış Durumu ve Güvenlik Stoğu hep bir değer taşıdığından bayraktan etkilenmez. Yayın kartının "Doldur"u
   (3.13) `overwrite: false` ile aynı isteği kullanır.
-- **Pazaryerine hiçbir şey gönderilmez.** Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
+- **Pazaryerine hiçbir şey gönderilmez.** KDV Oranı değiştiyse ilanlara yeni oran bir sonraki KDV gönderiminde gider (3.1). Değişen kartların bağlantıları "yerel değişiklik var" işaretlenir; gönderim için
   **Ürün Bilgilerini Güncelle** gerekir.
 - Arada başka kayıtla değişen (ya da aynı anda kaydedilip kilitlenen) model adıyla bildirilir ve atlanır; diğerleri yazılır.
 - Sınırlar: istekte 1–500 kayıt; istemci modelleri bölmeden 500'lük parçalarla gönderir. Garanti ≤240, desi ≤9999 (Excel ve
@@ -496,8 +576,8 @@ Hepsi **Eşleştirmeler** sayfasında yönetilir.
 | **Kategori** | Kategori Eşleme › "1. Yeni Kategori Ekle" › **Kategori Ekle**; ekran yalnız **kök** kategori ekler | **Silme yok**; "Kategoriyi kaldır" pasif yapar | ad 1–160; aynı üstte aynı ad `CATEGORY_DUPLICATE`; pasif aynı ad yeniden etkinleşir (`CatalogTaxonomyService.cs` › `CreateCategoryAsync`). Ürüne yalnız etkin yaprak kategori. Kategori başına ≤2 seçenek grubu (`CatalogTaxonomyService.cs` › `ReplaceRequirementsAsync`) |
 | **Marka** | Marka Eşleme › "1. Yeni Marka Ekle" › **Marka Ekle**; ayrıca Platformdan Ürün Çek ve Excel'in **Marka** sütunu ada göre bulur ya da açar (tek kural, `PanelBrandByName.cs`) | pasif | ad 1–160; "Bu marka zaten var." (`CatalogTaxonomyService.cs` › `CreateBrandAsync`). İki yolda da aynı ad aynı markaya iner ("Gümüş Moda", "GUMUS-MODA" tek marka); kapalı marka yeniden açılmaz, yanına ikincisi de açılmaz |
 | **Seçenek** (Renk, Beden) | "3. Ürün Seçenekleri" › Yeni Seçenek Başlığı | pasif | ad Renk/Beden/Size/Web Color ise seçenek sayılır |
-| **Özellik** | "4. Kategori Özellikleri ve Değerleri" › Yeni Özellik Başlığı | pasif; değerleri de pasifleşir | değer varsa liste, yoksa metin; yeniden adlandırma yalnız özellikte (`CatalogTaxonomyService.cs` › `CreateAttributeAsync`) |
-| **Değer** | virgülle çoklu ekleme | pasif | `ATTRIBUTE_VALUE_DUPLICATE`; A–Z/Z–A sıralama |
+| **Özellik** | "4. Kategori Özellikleri ve Değerleri" › Yeni Özellik Başlığı | pasif; değerleri de pasifleşir | değer varsa liste, yoksa metin; ad 1–160; yeniden adlandırma yalnız özellikte (`CatalogTaxonomyService.cs` › `CreateAttributeAsync`) |
+| **Değer** | virgülle çoklu ekleme | pasif | en çok 320 karakter; `ATTRIBUTE_VALUE_DUPLICATE`; kaldırılmış değerin adı başka değere verilemez, o değer yeniden eklenir (`CatalogTaxonomyService.cs` › `UpdateAttributeValueAsync`); A–Z/Z–A sıralama |
 
 Pasif kategoriye bağlı ürün ya da eşleme için engel yok. **Kategoriyi kaldır** kategoriyi yerinde pasife alır ve kendi
 üstünü korur (istek `parentId`'yi olduğu gibi yollar; alt kategori köke taşınmaz) (`category-deactivation.ts`).
@@ -524,10 +604,11 @@ Marka Eşleme'de de geçerlidir; 13 Kas, `mapping-workspace.css`):\n
 
 **Dışa Aktar / İçe Aktar**: kategori, seçenek, özellik ve eşlemeleri JSON yedeği olarak `ravencia-eslestirme-yedegi.json`
 dosyasına yazar ve geri yükler. İçe aktarma penceresinin seçenekleri: Kategoriler, Ürün Seçenekleri, Ürün Özellikleri,
-Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`). Kayıtlı eşleştirmeler okunamazsa liste "Eşleştirmeler Okunamadı"
-("Kayıtlı kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir, sayfalama "— eşleştirme" yazar ve **Dışa Aktar** kapalı
-kalır ("Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
-(`MappingPages.tsx` › `mappingsUnread`).
+Eşleşmeler; mevcut kayıtlar silinmez (`MappingPages.tsx`). Yedek üç okumadan yazılır: kayıtlı eşleştirmeler, panel
+kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığında **Dışa Aktar** kapalıdır ve nedeni düğmenin
+ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
+(`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
+kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
 
 **Kategori Özellikleri penceresi** (başlık "Kategori Eşleştirmeleri", ilerleme "Zorunlu Alanlar x / y"):
 
@@ -639,6 +720,9 @@ yok · Çakışma.
 - Bir bağlantıda aynı anda tek ürün çekimi çalışır (`PRODUCT_SYNC_ALREADY_RUNNING`).
 - **Yerel düzenleme koruması**: panelde gönderilmemiş değişiklik varsa içerik korunur ve bağ `LOCAL_CHANGES_PENDING` olur;
   bu korumayı yalnız Mevcut Ürün Bilgilerini Güncelle aşar (`InventoryImportPolicies.cs` › `ProductImportMergePolicy`).
+- Yayın kartındaki **Durumu Yenile** ürünü tek ürün çekimiyle arar. Trendyol'da bu çekim o kutu açıkmış gibi çalışır (özellik,
+  seçenek, kod ve görseller Trendyol'dakiyle yazılır, panelde olmayan beden ve renkler eklenir, modelin dolu sekiz alanı değişmez) ve bildirimi bunu söyler; öteki
+  pazaryerlerinde ürün bilgisi değişmez (`status-lookup-message.ts` › `statusLookupMessage`).
 
 **Çekimde kategori, özellik, seçenek, marka** (sahip kararı 13 Kas 2026: çekim kategori ve markayı kendisi kurar ve
 eşler; Shopify dışındaki her pazaryerinde):
@@ -667,6 +751,10 @@ eşler; Shopify dışındaki her pazaryerinde):
     fiyat/stok ve **Ürün Eşleme** markaya hiç dokunmaz.
 - Shopify, HB, N11, Pazarama, PttAVM **yalnız gözlem** modundadır: mevcut ürünün içeriğine, markasına ve kategorisine
   dokunmaz, yalnız eşleşen panel ürününe bağlanır; panelde olmayan ürünü açarken marka ve eşlenen kategoriyi verir.
+  Mevcut ürünün **ortak özelliklerine** (Cinsiyet, Kalıp gibi) de dokunmaz: ne yazar ne siler
+  (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
+  Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
+  bağlı açılır; yalnız çekimin kendi açtığı kategori pazaryerinin zorunlularını alır (`CatalogAttributeService.cs` › `EnsureMappedAttribute`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse
@@ -705,14 +793,21 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
-  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu).
-- **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Boş hücre
+  (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
+  kodları yazıyorsa (ya da birine yeni kod yazıp ötekinin kodunu siliyorsa) modelin arşivde olmayan her rengine yeni kod yazılmalıdır;
+  eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla reddedilir. Bu satırlardan biri hatalıysa (okunamayan
+  hücre, stok, fiyat, barkod …) modelin bütün kod değişiklikleri reddedilir. Yalnız bir taslak rengin kodunu silmek öteki
+  renkleri taşımaz, onlar dosyada istenmez. Kodları ayıran ya da silen dosyada o modelin bu beş alanından hiçbiri değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
+  alanların adıyla reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`,
+  `ProductTransferModelSplit.cs`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.
+- **Açıklama**: HTML yazılabilir; düzenleyicinin kurallarıyla temizlenir, en çok 60.000 karakter, boş olamaz. Tablo
+  tutulmaz, metni kalır: hücreler boşlukla, satırlar satır sonuyla ayrılır (`ImportedHtmlSanitizer.cs` › `SeparateTableText`). Boş hücre
   açıklamayı değiştirmez ve silmez. Önizleme değişen açıklamayı tek satırda "Açıklama Değişti (N Karakter)" diye gösterir.
 - Formül gibi başlayan metin (`=`, `+`, `-`, `@` …) Ürün Adı ve Açıklama'da yalnız **değişen** değerde reddedilir; panelin
   zaten tuttuğu böyle bir metin dosyada olduğu gibi geri yüklenirse değişiklik sayılmaz.
 - **Eşleştirme anahtarı**: önce Stok Kodu, yoksa Barkod. Barkod alanı seçiliyse satır **yalnız** stok koduyla eşleşir. Stok
   kodu asla yazılmaz. Kolon sırası önemsizdir.
-- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet, Desi ve Model Kodu'nu siler (taslak olmayan kartta Desi ve Model Kodu silinemez, 3.2). **Maliyet 0 =
+- **Boş hücre = değişiklik yok.** "-", "–", "—" ya da "sil" yalnız Maliyet ve Model Kodu'nu siler (taslak olmayan kartta Model Kodu silinemez, 3.2). Desi hiçbir kartta silinemez: "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın." **Maliyet 0 =
   mevcut maliyeti siler** (sahip kararı). Desi 0 olamaz ve en çok 9.999'dur.
 - **Marka** sütunu (başlık "MARKA", Ravencia'nın indirdiği dosyada da var): marka modelindir, yani modelin bütün renk
   kartlarına yazılır ve silinemez; modeli o markaya taşır, o markada aynı kodlu model varsa reddedilir. Ad `PanelBrandByName`
@@ -728,7 +823,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
-  stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`).
+  stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
+  Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;
+  dosya Özel Fiyat'ı açmaz (`PanelPriceOfferPolicy.cs` › `InForce`).
 
 ## 3.13 Yayınlama ve güncelleme
 
@@ -878,10 +975,26 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 
 **Hızlı Güncelle ve Platformlarda Güncelle:**
 
+- **Boş zorunlu özellik** yalnız onu isteyen gönderimi durdurur (`RequiredAttributeGaps.cs` › `RequiredAttributeGaps`). Mağazanın özellik
+  varsayılanı ya da ürün alanı kaynağı boşluğu dolduruyorsa eksik sayılmaz.
+  - Fiyat ve stok her pazaryerine gider.
+  - Trendyol'da onaylı ürünün adı, açıklaması, görselleri, desisi, KDV'si ve teslimatı gider; Kategori Özellikleri gitmez. Onaysız üründe
+    hiçbir ürün bilgisi gitmez, çünkü kartın tamamı tek istektir.
+  - N11'de açıklama, KDV ve teslimat gider; Kategori Özellikleri gitmez.
+  - Hepsiburada'da ürün düzenleme ekranından gönderilen Ürün Adı, Açıklama, Görseller (tek tek ya da birlikte) ve Teslimat Süresi
+    gider. Yanlarında başka bir ürün bilgisi seçilirse ürün bilgileri tek pakettir ve gitmez. Ürünler listesinden gönderimde (tek ürün
+    seçilse de) Ürün Adı ve Açıklama yine paketle gider, boş özellikte durur ve nedenini söyler; Görseller tek başına gider.
+  - Pazarama'nın KDV'si, Shopify ve PttAVM gönderimleri zorunlu özellik aramaz.
+  - Seçimde ikisi birden varsa gidebilen gider, kalan bölüm nedeni ve alan adıyla bildirimde ve gönderim özetinde yazar; gidecek bir şey
+    kalmıyorsa o mağazanın işi açılmaz, öteki mağazalar etkilenmez. Sorunlar'a kayıt düşmez. Seçimdeki Teslimat Süresi de kartta
+    boşsa ret iki nedeni birlikte söyler; tek renkli üründe fiyat ve stok yine gider.
 - **Hızlı Güncelle**: pencere açmadan, ayar okundaki **Platformlarda Güncelle** penceresinde en son **Kaydet**lenen alan ve
   mağaza seçimini gönderir. Ayar yoksa yalnız **Fiyat + Stok** gider. **Seçim hesap başına sunucuda saklanır**
   (`GET/PUT /settings/platform-update`; doğrulanır, İşletme de kaydedebilir); her cihaz aynı seçimi gönderir. Tarayıcıda
   kalmış eski yerel seçim bir kez sunucuya taşınır (`use-platform-update-choice.ts` › `usePlatformUpdateChoice`; `PlatformUpdateChoiceSchema.cs` › `PlatformUpdateChoiceSchema`).
+- Aynı kartın aynı mağazaya giden yayını, güncellemesi ya da arşiv işi sürerken **yeni güncelleme alınmaz** (yayındaki kural): "Ürün için
+  devam eden bir yayın, güncelleme ya da onay kontrolü var" der, süren iş yarıda kesilmez ve sonucu okunur. Aynı içerikteki istek süren işi
+  gösterir (`CatalogPublicationService.cs` › `HasRunningProductWriteAsync`).
 - Pencere alanları: Ürün Bilgileri (Ürün Adı, Açıklama, Görseller, Kategori Özellikleri, Garanti Süresi), Kargo ve Teslimat
   (Desi, Teslimat Süresi), Satış Bilgileri (Fiyat, Stok, KDV Oranı). **Kaydet** seçimi saklar, **Gönder** saklar ve gönderir.
   Gönder'e basmadan önce pencere kapalı **Dış Yazma Ana Anahtarı**'nı ya da PttAVM'nin kapalı **Manuel Dış Yazmalar**
@@ -912,7 +1025,7 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 | Platform | Gönderilebilen | Not |
 |---|---|---|
 | Trendyol | Ad, Açıklama, Görseller, Kategori Özellikleri, Desi, KDV, Teslimat; Fiyat, Stok | Garanti gitmez; onaysız üründe tüm kart gider |
-| Hepsiburada | tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
+| Hepsiburada | ürün düzenleme ekranından yalnız Ad, Açıklama, Görseller seçilirse yalnız seçilenler; başka seçimde tek paket: Ad, Açıklama, Görseller, Özellikler, Garanti, Desi, KDV; Teslimat ayrı; fiyat yalnız satış | Ürünler listesinden yalnız Görseller tek başına gider (`HepsiburadaNarrowContent.cs` › `HepsiburadaNarrowContent`); hbSku bağı olmayan varyant (Hepsiburada'da henüz yok) gönderilmez, adıyla bildirilir (`HEPSIBURADA_VARIANT_NOT_LISTED`); rengin hiçbir varyantı bağlı değilse `HEPSIBURADA_HB_SKU_REQUIRED` |
 | Shopify | seçim ne olursa olsun tüm model kartı tek istekte | ayrı fiyat/stok işi yok |
 | Pazarama | yalnız KDV + Fiyat/Stok | içerik güncellenmez |
 | N11 | Açıklama, Kategori Özellikleri, KDV, Teslimat; Fiyat + Stok | ad, görsel, marka, kategori, barkod, desi API ile değişmez |

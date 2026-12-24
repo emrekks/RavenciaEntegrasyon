@@ -8,7 +8,7 @@ import { notificationError, type NotificationDetail } from '../../shared/notific
 import { allocateStock, totalUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
-import { newIdempotencyKey } from '../../shared/idempotency'
+import { newIdempotencyKey, resendLeftOpen } from '../../shared/idempotency'
 import { useSubmitLock } from '../../shared/hooks/useSubmitLock'
 import type { ReturnReasonSummary } from './return-reference-presentation'
 import { bulkApproveConfirmText, bulkDecisionCommand, bulkStartNotice, type BulkStartNotice } from './return-bulk-approve'
@@ -158,9 +158,9 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
       onDone(bulkStartNotice(approving, answer.queued?.length ?? 0, refused), refused.map(item => ({ label: item.label, value: item.message, tone: 'error' as const })))
     } catch (reason) {
       // Only a refusal the server wrote (a 4xx) says that nothing was started; no answer, or a server error, leaves it open: the
-      // run may have started, so the owner looks at Çalışanlar instead of starting it again.
+      // run may have started (also when only the client's own resend was refused), so the owner looks at Çalışanlar instead of starting it again.
       const { status, code } = (reason ?? {}) as { status?: unknown; code?: unknown }
-      const refused = typeof status === 'number' && status >= 400 && status < 500 && code !== 'IDEMPOTENCY_IN_PROGRESS' && code !== 'IDEMPOTENCY_RESULT_UNKNOWN'
+      const refused = typeof status === 'number' && status >= 400 && status < 500 && code !== 'IDEMPOTENCY_IN_PROGRESS' && code !== 'IDEMPOTENCY_RESULT_UNKNOWN' && !resendLeftOpen(reason)
       const failure = notificationError(reason, 'Toplu karar başlatılamadı.')
       onDone(refused
         ? { kind: 'error', title: approving ? 'Toplu İade Onayı Başlatılamadı' : 'Toplu İade Reddi Başlatılamadı', message: `Hiçbir iade gönderilmedi: ${failure.message}` }

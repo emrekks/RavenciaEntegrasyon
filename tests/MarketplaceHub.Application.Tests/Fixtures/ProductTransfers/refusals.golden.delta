@@ -4,14 +4,13 @@
 =7  Runs[1].Refusal
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_REQUIRED: Kaydedilecek değişiklik yok.",
 =7  Runs[2].Refusal
-~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20.000 varyant kaydedilebilir.",
 =6  Runs[3].Value
 ~      "Value": null,
-~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20,000 varyant kaydedilebilir.",
+~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20.000 varyant kaydedilebilir.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
 ~      "State": "fd74de823c066b70"
--        "DesiCleared": 1,
 -        "StocksUpdated": 0,
 -        "PricesUpdated": 0,
 -        "Products": 1,
@@ -29,7 +28,7 @@
 -      "Refusal": null,
 -      "Saves": 1,
 -      "Transactions": "begun 1, committed 1, rolled back 0",
--      "State": "d45153f217cdbbbe"
+-      "State": "c6cc3fb42589b0ee"
 =3  Runs[4].Value
 ~      "Value": null,
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
@@ -54,7 +53,7 @@
 ~      "State": "fd74de823c066b70"
 ~    },
 ~    {
-~      "Step": 8,
++      "Step": 8,
 +      "Value": null,
 +      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
 +      "Saves": 0,
@@ -173,7 +172,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -184,7 +183,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 1 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -225,30 +224,8 @@
 -          "ActorUserId": "user",
 -          "ConnectionId": null,
 -          "CorrelationId": "golden-correlation",
--          "Field": "DESI",
--          "Id": "id2",
--          "Kind": "FIELD",
--          "NewListPrice": null,
--          "NewSalePrice": null,
--          "NewStatus": null,
--          "NewValue": null,
--          "Note": null,
--          "OccurredAt": "T+00:00:00",
--          "PreviousListPrice": null,
--          "PreviousSalePrice": null,
--          "PreviousStatus": null,
--          "PreviousValue": "1,5",
--          "ProductId": "card:D",
--          "Source": "FILE_IMPORT",
--          "TenantId": "tenant",
--          "VariantId": "variant:D-1"
--        },
--        {
--          "ActorUserId": "user",
--          "ConnectionId": null,
--          "CorrelationId": "golden-correlation",
 -          "Field": "MODEL_CODE",
--          "Id": "id3",
+-          "Id": "id2",
 -          "Kind": "FIELD",
 -          "NewListPrice": null,
 -          "NewSalePrice": null,
@@ -270,7 +247,7 @@
 -          "ConnectionId": null,
 -          "CorrelationId": "golden-correlation",
 -          "Field": "MODEL_CODE",
--          "Id": "id4",
+-          "Id": "id3",
 -          "Kind": "FIELD",
 -          "NewListPrice": null,
 -          "NewSalePrice": null,

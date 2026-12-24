@@ -173,8 +173,9 @@ describe('product save feedback', () => {
           { name: 'Pazarama', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }
         ]
       },
-      kind: 'info',
-      persistent: true
+      kind: 'warning',
+      persistent: true,
+      record: true
     })
   })
 
@@ -184,8 +185,9 @@ describe('product save feedback', () => {
       title: 'Yayın Başlatılamadı',
       lines: ['Hepsiburada: gönderilmedi — yayın için 2 zorunlu eksik var; kartındaki eksikler giderilince seçilebilir.'],
       report: { notes: [], blocks: [{ name: 'Hepsiburada', status: 'not-sent', rows: [{ text: 'Yayın için 2 zorunlu eksik var', hint: 'Kartındaki eksikler giderilince seçilebilir' }] }] },
-      kind: 'info',
-      persistent: true
+      kind: 'warning',
+      persistent: true,
+      record: true
     })
   })
 
@@ -380,8 +382,24 @@ describe('the tone of a save that only gives a hint', () => {
   const hint = "Görsel atanmayan renk: Bordo. Atamazsanız görselsiz sayılır (galerideki 12 görsel ortak), görsel isteyen gönderimler atamanızı bekler. Seçeneklere Görsel Ata'dan ayırabilirsiniz."
   it('is a warning, not an error, when the product was saved and only a hint follows', () => {
     const feedback = productSaveFeedback(save({ publishRequested: false, saveHints: [hint] }))
-    expect(feedback).toMatchObject({ title: 'Ürün Kaydedildi', kind: 'warning', persistent: true, record: true })
+    expect(feedback).toMatchObject({ title: 'Ürün Kaydedildi', kind: 'warning', persistent: false, durationMs: 12_000, record: true })
     expect(feedback.lines).toEqual(['Ürün bilgileri kaydedildi.', hint])
+  })
+
+  // A refusal must be read: a hint in the same answer never makes it close by itself.
+  it('stays until it is closed when something was refused or left out beside the hint', () => {
+    const job = { productInformation: true, priceInventory: false }
+    const refusals = [
+      save({ saveHints: [hint], updates: [{ platformName: 'Trendyol', queued: job }, { platformName: 'N11', queued: { productInformation: false, priceInventory: false }, error: 'reddedildi' }] }),
+      save({ saveHints: [hint], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })], publicationErrors: [{ platformName: 'N11', message: 'reddedildi' }] }),
+      save({ saveHints: [hint], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })], gapSkipped: [{ platformName: 'N11', requiredGaps: 2 }] })
+    ]
+    for (const outcome of refusals) {
+      const feedback = productSaveFeedback(outcome)
+      expect(feedback).toMatchObject({ kind: 'warning', persistent: true })
+      expect(feedback.durationMs).toBeUndefined()
+      expect(feedback.lines).toContain(hint)
+    }
   })
 
   it('stays an error when something asked failed, hint or not', () => {
@@ -390,9 +408,19 @@ describe('the tone of a save that only gives a hint', () => {
     expect(productSaveFeedback(save({ updates: [{ platformName: 'Shopify', queued: { productInformation: false, priceInventory: false }, error: 'başlatılamadı' }], saveHints: [hint] })).kind).toBe('error')
   })
 
-  it('keeps the hint visible while the jobs it started are followed', () => {
+  it('stays and is recorded when a picked field stayed behind, with a hint or without', () => {
+    const held = ['Kategori Özellikleri gönderilmedi, Menşei zorunlu ve boş olduğu için liste tamamlanmıyor.']
+    for (const saveHints of [[hint], []]) {
+      const feedback = productSaveFeedback(save({ saveHints, updates: [{ platformName: 'Trendyol', queued: { productInformation: true, priceInventory: false }, held }] }))
+      expect(feedback).toMatchObject({ title: 'Aktarım Kısmen Başladı', kind: 'warning', persistent: true, record: true })
+      expect(feedback.durationMs).toBeUndefined()
+      expect(feedback.lines).toContain(`Trendyol: ${held[0]}`)
+    }
+  })
+
+  it('reads the hint for a while when jobs started: their result comes in a slot of its own', () => {
     const feedback = productSaveFeedback(save({ saveHints: [hint], publications: [publish({ enqueuedCards: 1, enqueuedVariants: 1 })] }))
-    expect(feedback).toMatchObject({ title: 'Aktarım Başladı', kind: 'warning', persistent: true })
+    expect(feedback).toMatchObject({ title: 'Aktarım Başladı', kind: 'warning', persistent: false, durationMs: 12_000 })
     expect(feedback.lines).toContain(hint)
   })
 

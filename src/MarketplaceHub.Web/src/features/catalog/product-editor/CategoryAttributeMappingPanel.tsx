@@ -122,6 +122,9 @@ export function CategoryAttributeMappingPanel({
     .filter(item => !isOptionRequirement(item) && item.attributeId !== webColorRequirement?.attributeId)
     .sort((left, right) => Number(right.isRequired) - Number(left.isRequired) || left.attribute.name.localeCompare(right.attribute.name, 'tr-TR', { sensitivity: 'base' }))
 
+  const hasValue = (item: CategoryRequirement) => item.attribute.values.length > 0 ? (attributeSelections[item.attributeId] ?? []).length > 0 : (attributeTextValues[item.attributeId] ?? '').trim().length > 0
+  const isMissing = (item: CategoryRequirement) => item.isRequired && !hasValue(item)
+
   return <section className="panel product-step-card product-category-mapping-card">
     <div className="editor-section-title">
       <span>5</span>
@@ -137,7 +140,7 @@ export function CategoryAttributeMappingPanel({
     ) : isError ? (
       <div className="unknown"><strong>Kategori özellikleri alınamadı</strong><p>Özellik başlıklarını Eşleştirmeler › Kategori Eşleme › Kategori Özellikleri ve Değerleri bölümünde hazırlayın.</p></div>
     ) : attributes.length || webColorRequirement ? (
-      <div className="category-attribute-mapping-list">
+      <div className={`category-attribute-mapping-list${attributes.some(isMissing) ? ' has-missing' : ''}`}>
         {webColorRequirement && <article className="category-attribute-field category-attribute-field-web-color required has-selection">
           <div className="category-attribute-field-head">
             <div>
@@ -174,9 +177,8 @@ export function CategoryAttributeMappingPanel({
         {attributes.map(item => {
           const selectedValues = attributeSelections[item.attributeId] ?? []
           const typedValue = attributeTextValues[item.attributeId] ?? ''
-          const hasValue = item.attribute.values.length > 0 ? selectedValues.length > 0 : typedValue.trim().length > 0
           const displayName = item.attribute.name
-          return <article className={`category-attribute-field ${item.isRequired ? 'required' : ''} ${hasValue ? 'has-selection' : ''} ${item.isRequired && !hasValue ? 'is-missing' : ''}`} data-attribute-id={item.attributeId} key={item.attributeId}>
+          return <article className={`category-attribute-field ${item.isRequired ? 'required' : ''} ${hasValue(item) ? 'has-selection' : ''} ${isMissing(item) ? 'is-missing' : ''}`} data-attribute-id={item.attributeId} key={item.attributeId}>
             <div className="category-attribute-field-head">
               <div>
                 <strong>{displayName}{item.isRequired && <b className="required-marker" aria-hidden="true"> *</b>}</strong>
@@ -214,6 +216,7 @@ export function CategoryAttributeMappingPanel({
                 item.allowsCustomValue ? 'Değer girin' : 'Özellik değerini girin'
               } />
             )}
+            {isMissing(item) && <small className="category-attribute-missing-note">Zorunlu ve boş</small>}
           </article>
         })}
       </div>

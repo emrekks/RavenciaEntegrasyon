@@ -53,7 +53,7 @@ export const bulkUpdateGroupSize = 25
 // Whether the pick sends the card's pictures to the store (the editor's rule, use-platform-update.ts): Görseller, Hepsiburada's
 // whole package, or any product field to a card Trendyol still reviews or refused (its update is the whole card).
 export function picturesGoTo(record: { platformStatuses?: readonly ProductPlatformStatus[] | null }, connection: Connection, fields: readonly PlatformUpdateField[]) {
-  return platformUpdateSendsPictures(connection.platformCode, fields, { trendyolUnapproved: isHeldOn(record, connection) })
+  return platformUpdateSendsPictures(connection.platformCode, fields, { trendyolUnapproved: isHeldOn(record, connection), fromList: true })
 }
 
 // What Gönder sends: for each picked store, each ready product on it gets the product information this marketplace
@@ -67,7 +67,7 @@ export function bulkPlatformUpdateRequests(records: readonly BulkUpdateRecord[],
   for (const connectionId of new Set(connectionIds)) {
     const connection = connections.find(item => item.id === connectionId)
     if (!connection) continue
-    const plan = platformUpdatePlan(connection.platformCode, fields)
+    const plan = platformUpdatePlan(connection.platformCode, fields, { fromList: true })
     const onStore = bulkUpdateCardsOn(ready, connection).filter(record => !heldOn(record, connection))
     if (plan.productFields.length) {
       for (let start = 0; start < onStore.length; start += bulkUpdateGroupSize) {

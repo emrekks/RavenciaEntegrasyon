@@ -146,7 +146,8 @@ bilgi kutusu "Yukarıdaki veri türleri bütün pazaryerleri için birlikte sili
 bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla menüsünü kullanın." der.
 
 - Önce pazaryerleri sıfırlanır, **sırayla**, her biri bitene kadar 2,5 sn'de bir izlenerek; **biri başarısız olursa** kalanlar
-  ve kategori silme hiç başlamaz; sonra kategori silme başlar. Sayfadan çıkılırsa izleme durur, başlamış sunucu işi sürer
+  ve kategori silme hiç başlamaz; başlatmasının sonucu bilinmeyen ya da durumu okunamayan bağlantıda da kalanlar başlamaz (o
+  bağlantının silmesi arka planda sürüyor olabilir); sonra kategori silme başlar. Sayfadan çıkılırsa izleme durur, başlamış sunucu işi sürer
   (`marketplace-bulk-reset.ts` › `runMarketplaceResets`).
 - (canlı: 12 Kas'ta 6 `CONNECTION_FULL_RESET` başarılı.)
 
@@ -187,7 +188,7 @@ _Son doğrulama: 9 Aralık 2026._
   değişirse eski anahtarla yüklenen beceriler unutulur; **Beceriyi Yükle** ile yeniden yüklenmeli.
 - **Varsayılan Model** (fiyat 1 milyon token başına girdi / çıktı): Claude Sonnet 5.5 (varsayılan) 2 $ / 10 $; Claude Opus 5.5
   4 $ / 20 $; Claude Haiku 5.5 0,10 $ / 0,50 $ (`ClaudeService.cs` › `ClaudePricing`). Her özellik bu tek modeli kullanır. (canlı:
-  `claude-sonnet-5-5`.)
+  `claude-sonnet-5-5`.) Fiyatı bilinmeyen model, listedeki en pahalı fiyatla (10 $ / 50 $) sayılır.
 - **Bağlantıyı Sına**: kayıtlı anahtar ve modelle küçük bir istek gönderir.
 - **Beceriler** (Claude'a yüklenen talimat paketi): şimdilik yalnız **Beden Tablosu** (3.7). **Beceriyi Yükle** / **Beceriyi
   Güncelle** (`.skill` ya da `.zip`, en çok 10 MB); **Panelle Gelen Sürümü Yükle** yalnız hiç yükleme yapılmadıysa. Panelle
@@ -248,7 +249,7 @@ _Son doğrulama: 9 Aralık 2026._
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
-   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
@@ -324,7 +325,7 @@ _Son doğrulama: 9 Aralık 2026._
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Faturalar'da **Çözüldü Olarak İşaretle** ve **İşareti Kaldır**, **İadeler’e Taşı** ve **Geri Al** | Sahip, Yönetici. Yalnız panelde bir işaret ya da liste yeridir; fatura durumu değişmez | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `InvoiceReferenceActionsMenu.tsx` › `InvoiceReferenceActionsMenu` |
-| Faturalar'da **Sağlayıcıda Fatura Yok, Yeniden Gönder**, **Pazaryerinde Gördüm, Tamamla** / **İletildi Say**, **Portalda İptal Ettim, Yeni Fatura Kes**, **Sağlayıcı Reddetti, Yeni Fatura Kes** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `InvoiceReferenceActionsMenu.tsx` › `InvoiceReferenceActionsMenu` |
+| Faturalar'da **Sağlayıcıda Fatura Yok, Yeniden Gönder**, **Pazaryerinde Gördüm, Tamamla** / **İletildi Say**, **Portalda İptal Ettim, Yeni Fatura Kes**, **Sağlayıcı Reddetti, Yeni Fatura Kes**, **Eski Faturayı Kullan** (farkı gösteren penceresi de) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `InvoiceReferenceActionsMenu.tsx` › `InvoiceReferenceActionsMenu` |
 | Alıcının reddettiği faturanın yerine manuel belge ekleme | Sahip, Yönetici. Diğer manuel belgeleri fatura işlerini yapan her rol ekler (4.4) | `ManualOrderInvoiceDocumentService.cs`; `BuyerRejectedInvoices.cs` › `ElevatedRequiredCode` |
 | Diğer fatura işleri | Sahip, Yönetici, İşletme, Muhasebe | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantı oluşturma, kimlik değiştirme, test siparişi, veri sıfırlama ve Tam Sıfırlama, webhook kaydı, dış yazma anahtarları | Sahip, Yönetici. Tam Sıfırlama, Bağlantıyı Sil ve Paneli Tamamen Sıfırla / Veritabanı Temizliği ayrıca **parolayı (doğrulama açıksa kodu da) yeniden ister**; bir doğrulama aynı oturumun 5 dakika içindeki sıfırlamalarını kapsar (Ayarlar › Veri birden çok pazaryerini sırayla sıfırlar) (13 Kas; `AuthEndpoints.ReauthenticateForResetAsync`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
@@ -332,4 +333,4 @@ _Son doğrulama: 9 Aralık 2026._
 | **Eksik Teklifleri Aç**, PttAVM **REST Okumasını Dene**, Hepsiburada **Sayfa Boyutunu Dene** ve **10'luk Sayfaya Dön** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantının Tam Sıfırlama sayıları ve ilerlemesi | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı ya da fatura oluşturmayı açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say**; işten **Faturayı Bir Kez İlet** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

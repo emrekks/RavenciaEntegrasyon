@@ -30,8 +30,21 @@ _Son doğrulama: 9 Aralık 2026._
 | Genel tablo (Trendyol, N11, Pazarama, PttAVM) | `Created` → New; `Picking` → Processing; `Invoiced`/`Packaged`/`ReadyToShip` → ReadyToShip; `Shipped`/`InTransit` → Shipped; `Cancelled`/`UnSupplied` → Cancelled; `CancelRequested` → OnHold. **Tanınmayan her değer → ManualReview.** | `OrderModels.cs` › `ShipmentPackageStatusPolicy` |
 | Pazarama | Ürün durum kodu önce ara isme çevrilir: 3 Created, 12 Picking, 18 CancelRequested (askıya düşer), 6/13 Cancelled, 5/16/19 Shipped, 11/7/9 Delivered, 14 Undelivered, 8/10 Returned. Başka kod → ManualReview. | `PazaramaOrderMapper.cs` › `ItemStatus` |
 | PttAVM | `kargo_yapilmasi_bekleniyor` Created; `havale_onayi_bekleniyor`/`onay_surecinde` Awaiting; `gonderilmis` Shipped; `gondericisine_teslim_edildi` Returned; `tamamlandi` Delivered; `iptal`/`odeme_gecersiz` Cancelled; `iade` Returned. | `PttAvmOrderMapper.cs` › `LineStatus` |
-| Hepsiburada | `Open`/`Unpacked` New; `Packaged`/`Invoiced` ReadyToShip; `Undelivered` "Teslim Edilemedi". Paketsiz siparişte durum okunamazsa **ManualReview**, asla "Yeni" değil. Paket düzeyinde `Unpacked` = bozulan paket = Cancelled. | `OrderModels.cs` › `HepsiburadaOrderLifecycleStatusPolicy`; `OrderModels.cs` › `HepsiburadaShipmentPackageStatusPolicy` |
+| Hepsiburada | `Open`/`Unpacked` New; `Packaged`/`Invoiced` ReadyToShip; `Undelivered` "Teslim Edilemedi". Paketsiz siparişte durum okunamazsa **ManualReview**, asla "Yeni" değil. Paket düzeyinde `Unpacked` = bozulan paket = Cancelled; tek paketi bozulan sipariş yeni paketi okunana dek son durumunda kalır, siparişin kendisi iptal edilirse İptal olur. | `OrderModels.cs` › `HepsiburadaOrderLifecycleStatusPolicy`; `OrderModels.cs` › `HepsiburadaShipmentPackageStatusPolicy` |
 | Shopify | `UNFULFILLED` New; `FULFILLMENT_FAILED`/`UNKNOWN` ManualReview. Shopify'da sipariş durumu panelden elle de değiştirilebilir: elle verilen durum, pazaryeri durumu o andaki hâlinde kaldığı sürece (not ya da etiket değişikliği geri almaz) ya da pazaryeri siparişi o günden beri değiştirmediği sürece geçerli kalır; pazaryeri durumu değişirse sipariş yeniden pazaryerini izler. Pazaryeri siparişe dokunup durumu değiştirmediğinde geçmişe, elle durumu o zamanın tarihiyle yineleyen yeni bir satır eklenir (geçmiş yalnız eklemelidir, elle satır değiştirilmez). | `OrderModels.cs` › `ShopifyShipmentPackageStatusPolicy` |
+
+**Tanınmayan durum sonradan tanınırsa:** panelin bilmediği bir durum yüzünden reddedilen paket hareketi, panel o durumu öğrendiğinde aynı
+hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderIngestionService.PackageEvents.cs` › `SkipRefusedOrEchoedPackageEvent`).
+
+**Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
+siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Satır gelene kadar
+Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı ancak eksik satırı getirirse ya da satırın iptal edildiğini bildirirse kapatır. Paketi olmayan siparişte Sorunlar'a kayıt
+düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
+
+**Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
+
+**Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan sipariş sessizce atlanmaz; Sorunlar'a yazılır ve
+numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
 
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
@@ -58,8 +71,12 @@ sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, s
 - **Faturalanmış siparişte** yalnız alıcı ve adres alınır; tutar, para birimi, SKU, ad ve birim fiyat değişmez.
   Tutarı hiç okunmamış (0) faturalanmış sipariş tutar ve birim fiyatını dosyadan alır; SKU ve adı yine değişmez.
 - **Okunamayan tutar**: Shopify'dan gelen toplam, indirim ya da iade tutarı okunamıyorsa sipariş 0 yazılarak alınmaz; reddedilir,
-  uyarıda adı geçer ve numarasıyla yeniden okunur. Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
+  uyarıda adı geçer ve numarasıyla yeniden okunur. Uyarı ve Okunamayan Siparişler hangi tutarın okunamadığını yazar
+  (`OrderQuarantineContracts.cs` › `Reason`). Birim fiyatı okunamayan satır siparişe alınmaz, paketinde okunamayan satır
   olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
+- **Okuma sayfasında reddedilen sipariş** (her pazaryeri): sorun kaydı, siparişi ya da paketi yeniden alan ilk okumayla kendiliğinden
+  kapanır; panelde zaten olan sipariş için de. İade talebinden kurulan sipariş ve Hepsiburada'nın satırsız paket durumu bu
+  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`).
 
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._
@@ -104,7 +121,7 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
   temizleyene kadar durur. Gerekçe: Trendyol yeniden gönderim paketini her zaman döndürmüyor (`resend-reminder.ts` › `useResendReminder`).
 
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
-İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal); Fatura Türü (Bireysel,
+İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz); Fatura Türü (Bireysel,
 Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
 Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
@@ -129,7 +146,8 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
 
 - **İşleme Al**: yalnız NEW siparişte ve yalnız Trendyol, N11, Pazarama, Hepsiburada'da görünür; PttAVM ve Shopify'da
   düğme yoktur (`order-status-tabs.ts` › `canTakeOrderIntoWork`; `OrderReferenceRow.tsx` › `canTakeIntoWork`). Trendyol, N11 ve Pazarama'da pazaryerine "Picking"
-  gönderir (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
+  gönderir (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`). N11 paketin yalnız bazı satırlarını kabul ederse ileti kabul edilen ve
+  reddedilen satırları ayrı yazar, sipariş hemen yeniden okunur (`N11PackageActions.cs` › `AcceptedLines`). Ödeme bekleyen paket işleme alınamaz ("Trendyol ödeme onayı vermeden sipariş
   işleme alınamaz.", `MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`); paket bulunamazsa sipariş önce anında yenilenir
   (`MarketplaceEndpoints.InstantProcess.cs` › `InstantProcessOrderAsync`). Bu yenileme (tek siparişlik `*_ORDER_SYNC`, tetikleyici **Kullanıcı**) bir iş olarak açılır,
   baştan isteğe kiralı yazılır ve sonucuyla kapanır (`InstantOrderReadRunner.cs` › `RunAsync`); **İşlem Takibi**'nde görünür, cevap okumanın kendi sonucudur.
@@ -191,6 +209,10 @@ _Son doğrulama: 9 Aralık 2026._
 | (görünüm) | Trendyol'un reddettiği, sahibin elle işaretlediği değişim talebi (aşağıda) | **Değişim Onaylandı** |
 | (görünüm) | Talebin satırlarından bir kısmı onaylanmış, bir kısmı reddedilmiş | **Kısmen Onaylandı** |
 
+Trendyol durumu talebe değil her ürüne verir: talebin durumu, **iptal edilmemiş ilk ürününkidir**. Talepte bir ürün iptal edilip
+diğerleri sürerse iade listede kalır ve kalan ürünler onaylanır ya da reddedilir; talep ancak bütün ürünleri iptalse iptal
+sayılır (`ReturnModels.cs` › `ReturnLineStatusPolicy.ClaimWord`).
+
 **n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
 Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Talep **Aksiyon Bekleyen**'dedir
 ve onay/ret düğmeleri çıkar. n11'in belgelerinde olmayan her durum kelimesi **Bilinmiyor** kalır (başka pazaryerinin tanıdık bir kelimesi
@@ -205,6 +227,11 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan).
+  Onayladıktan sonra parası iade edilen (Tamamlandı) talep onaylandığı gün sayılmaya devam eder; panelin hiç onaylı okumadığı,
+  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
+- **Sıralama** (varsayılan "En Yeni İade Talebi"): Onaylanan sekmesindeki "En Yeni Onay" ve "En Eski Onay" onay tarihine göre dizer. Tarih paneldeki son
+  başarılı onaydır; yoksa talebin pazaryerindeki son değişikliği. Değişim Onaylandı talep de böyle tarihlenir; onaylanmamış
+  talepler iki yönde de sona gelir (`ReturnCardColumns.cs` › `ApprovedAt`).
 - Tabloda ürün resmi Siparişler tablosundakiyle aynı **76 × 114** boyuttadır (`rr-components.css` › `--rr-thumb-w`). **Kargo** sütunu
   Pazarama iade kargo kodunu ön eksiz, çıplak gösterir (açıklaması üzerine gelince çıkar); sipariş hücresi adını korur
   (`ReturnPages.tsx` › `PAZARAMA_RETURN_CODE_HINT`). Pazarama iadelerinde "talep edildi" ile "depoya ulaştı" ayrılamaz (`.claude/skills/marketplace-docs/pazarama.md` › "Return progress").
@@ -223,7 +250,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   | Hepsiburada | 10 dk; webhook sağlıklıyken açık iade varsa 30 dk, yoksa 60 dk | en az son 2 gün; her saatin ilk turu 30 günün tamamı | Açık İade Takibi 30 dk |
   | N11, Pazarama | 10 dk | son 2 gün; 30 dk'da bir son 45 gün | — |
   | PttAVM | 10 dk | son 2 günün siparişlerindeki "iade" satırları; 6 saatte bir 3 ay | — |
-  | Shopify | 10 dk | son okumadan beri değişen siparişlerin iadeleri | — |
+  | Shopify | 10 dk | son okumadan beri değişen siparişlerin iadeleri | Siparişi panelde olmayan iadenin siparişi (iade son 3 ayda açıldıysa) |
 
   Hepsiburada'da webhook sağlıklıyken tablodaki 30/60 dk geçerlidir. Bunun dışında açık iade varken aralık 10 dakikada kalır. Açık iade yoksa ve 1 gündür yeni iade gelmediyse 20 dk'ya, 1 haftadır gelmediyse
   30 dk'ya uzar; 10 dakikadan sık okuma yoktur. Açık İade Takibi yalnız açık talep varken iş açar
@@ -245,6 +272,10 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Gönderimi engelleyenler**: dış yazma ana anahtarı kapalı (`EXTERNAL_WRITES_DISABLED`); **İade Kararları** izni kapalı;
   Hepsiburada'da iade yazma yeteneği doğrulanmamış; Hepsiburada'nın "MissingInvoice" nedenli talebi; aynı satırlar için
   önceki karar sonuçlanmamış (`RETURN_DECISION_IN_PROGRESS`) (`ReturnDecisionService.Decisions.cs`).
+- **Sonucu doğrulanamayan karar**: pazaryerinin cevabı belirsiz kalır ve doğrulama da kesinleştiremezse Onayla ve Reddet yeniden
+  açılır; iadede "Önceki Karar Doğrulanamadı" uyarısı kararın türünü ve gönderildiği zamanı yazar, Sorunlar'da
+  `EXTERNAL_EFFECT_UNRESOLVED` açılır. Uyarı, aynı ürünlere yeni karar verilince ya da ürün artık karar beklemeyince kalkar
+  (`ReturnDecisionService.Decisions.cs` › `UnresolvedDecisionAsync`).
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
   reddedin"); her talep ayrı istek.
@@ -261,6 +292,12 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 Koşullar: stok yalnız onaylanmış satıra (ve **Değişim Onaylandı** işaretli talebe) eklenir; toplam iade adedini aşamaz; konum her zaman ana depo (`MAIN`), kayıt yoksa
 `INVENTORY_MAPPING_REQUIRED` (`ReturnDecisionService.Disposition.cs` › `ApplyDispositionAsync`). Stoğa eklenen adet pazaryerine yalnız otomatik stok
 yazması açıksa gider.
+
+**Stoğa eklenen iadeyi pazaryeri sonradan reddeder ya da iptal ederse** eklenen adet kendiliğinden düşülmez; `RETURN_RESTOCKED_LINE_REJECTED`
+sorunu iade numarasını, stok kodunu ve adedi yazar ve stoğun kontrol edilmesini ister. Ürünün kendi durumuna bakılır; pazaryeri ürünlere
+durum vermiyorsa (Hepsiburada, Shopify) talebin durumuna. Kapatılan sorun aynı ret için yeniden açılmaz; ürün yeniden onaylı okunursa
+kendiliğinden kapanır (`ReturnIngestionService.ReturnIngestion.cs` › `NoteRestockOfTurnedDownLineAsync`). Talebin tamamı iptal edilirse
+yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
 
 **Kısmi iade, değişim, Hepsiburada para iadesi**
 
@@ -304,18 +341,22 @@ _Son doğrulama: 9 Aralık 2026._
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
+- Önizleme açıkken sipariş ya da fatura verisi değişirse onay reddedilir ve önizleme yenilenir; pazaryerinin yalnız yeniden okunup aynı bulunması
+  değişiklik sayılmaz (`InvoiceWorkspaceWorkflow.cs` › `PreviewDigest`).
+- **İnternet Satış Bilgilerini Doldur** seçeneği, E-Faturam'a ulaşmadan durmuş faturanın yeniden onayında da yeni faturadaki gibi denetlenir: bilgi
+  doldurulamıyorsa kapanır ve nedeni yazılır (`InvoiceWorkspaceWorkflow.cs` › `InternetSalesInfoBlockedReason`).
 - Kesim iki düğmeden başlar, ikisi de yalnız Sahip ve Yönetici içindir: önizlemedeki **Onayla ve Faturayı Kes** (çoklu:
   "Onayla ve Faturayı Kes (n)"; `InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`) ve fatura detayındaki
   **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken
   hazır (Ready) faturada ya da sağlayıcıya ulaşmadan durmuş, yeniden gönderilebilen faturada görünür
   (`InvoiceJobCommands.cs` › `AllowedActions`; `InvoiceDeliveryPolicies.cs` › `CanRetryPreProviderFailure`).
-  Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı üç işte arar:
+  Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı iki işte arar:
   canlı sağlayıcıda **e-Arşiv iptali** (onaysız istek "Dış mali işlem için açık onay zorunludur." ile reddedilir;
-  `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`), her ortamda pazaryerinden **fatura linkini kaldırma**
-  (`InvoicingEndpoints.cs` › `/marketplace-link-revocations/`) ve İşlem Takibi'ndeki **Faturayı Bir Kez İlet**
-  (`JobEndpoints.cs` › `/invoice-delivery-once`). Fatura detayı ise canlı sağlayıcıda gönderme, iletme ve iptal düğmelerini
+  `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`) ve her ortamda pazaryerinden **fatura linkini kaldırma**
+  (`InvoicingEndpoints.cs` › `/marketplace-link-revocations/`). Fatura detayı ise canlı sağlayıcıda gönderme, iletme ve iptal düğmelerini
   "Bu dış mali işlemi açıkça onaylıyorum." kutusu işaretlenene kadar kapalı tutar (`invoicing/pages.tsx` › `InvoiceDetailPage`).
-- Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar,
+- Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar (fatura kesilince
+  ya da iptal olunca sonraki taramada kapatır, süresi hâlâ geçikse yeniden açar),
   düzeltme gerekenleri işaretler, kesilmiş faturaların iletim tekrarlarını kuyruğa alır
   (`InvoiceDueScan.cs` › `ScanDue`).
 - **Kendiliğinden olanlar** (yeni mali belge üretmez):
@@ -348,7 +389,12 @@ _Son doğrulama: 9 Aralık 2026._
 - **Fatura rozetleri** (`status-labels.ts` › `invoiceStatusLabel`): Fatura Bekliyor · Faturası Mevcut · Fatura İletiliyor · Fatura
   İletilemedi · Fatura İşleniyor (Otomatik Yeniden Denenecek) · Fatura Sonucu Belirsiz (kesim sonucu bilinmiyor) · E-Faturam Cevap Bekleniyor · İncelenecek / İnceleme
   Gerekli · Fatura Düzeltme Gerekli · İade Edildi, Fatura Kesilmez · İptal Edildi · Alıcı Reddetti · Fatura Oluşturulamadı · Fatura İptal. Mikro ihracatta
-  "Fatura" yerine "İhracat Faturası" yazılır (`status-labels.ts` › `invoiceStatusDisplayLabel`).
+  "Fatura" yerine "İhracat Faturası" yazılır (`status-labels.ts` › `invoiceStatusDisplayLabel`). Pazaryerine ulaşmış ama sahibin
+  incelemesini bekleyen fatura Siparişler'de de Faturalar'da da **İnceleme Gerekli** okunur, "Faturası Mevcut" değil; fatura numarası
+  satırda kalır, elle işaretlenen durum önce gelir (`InvoiceLabelPolicy.cs` › `IssuedInvoiceNeedsReview`,
+  `InvoiceWorkspaceLabels.cs` › `WorkspaceInvoiceStatus`).
+  Siparişler'in İnceleme Gerekli, Fatura Oluşturulamadı ve Fatura İptal süzgeçleri satırdaki faturaya bakar: siparişin kendi
+  faturası varken yerine yenisi açılmış eski kayıt sayılmaz (`OrderQueryService.OrderList.cs` › `ApplyInvoiceFilter`).
 - **Fatura durumları** (iç): Draft, Validating, ValidationFailed, Ready, Submitting, UnknownResult, Submitted, Accepted,
   Rejected, MarketplacePending, MarketplaceFailed, Completed, CancellationPending, Cancelled, CancellationRejected,
   AdjustmentRequired, ManualReview, CancelledLocal (`InvoiceModels.cs` › `InvoiceStatus`). ManualReview'dan çıkış yalnız sahibin
@@ -363,7 +409,9 @@ _Son doğrulama: 9 Aralık 2026._
   erişilemezse, süre dolarsa ya da sunucu cevap vermezse de öyle (`invoice-bulk-outcome.ts` › `confirmOutcomeUnknown`). İş, kirası
   dolunca Worker'da sürer ve faturayı kendi kimliğiyle okur; ikinci kez göndermez. Cevabı kaybolan ve kimliğiyle okunan faturada satır ve
   ayrıntı "kontrol bitmeden yeniden kesmeyin" der; yalnız kimliği saklanmamış eski kayıt portala yönlendirir
-  (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`).
+  (`InvoiceSubmissionOutcomePolicy.cs` › `IsBeingRead`). Toplu kesimde her sipariş kendi sonucunu alır: biri o sırada başka bir işlemle
+  çakışırsa yalnız o sipariş "bu onayla fatura kesilmedi" diye adıyla yazılır, ötekiler kesilir ve özet "Toplu Fatura Kısmen Kesildi" der
+  (`InvoiceWorkspaceWorkflow.cs` › `ConfirmOneAsync`).
 
 **e-Arşiv mi e-Fatura mı** (`EInvoiceRecipientPolicy.cs` › `EInvoiceRecipientPolicy`; `EInvoiceRecipientResolver.cs` › `ResolveAsync`):
 
@@ -377,14 +425,78 @@ _Son doğrulama: 9 Aralık 2026._
   uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`.
 - Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi
   olduğu belli olmayan sipariş (`INVOICE_MICRO_EXPORT_UNKNOWN`, gerekçesiyle), okunamayan ürün satırı
-  (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş ya da tamamen iptal edilmiş sipariş (yalnız sahibin "Bu Sipariş İçin Fatura Gerekmiyor"
-  uyarısını onaylamasıyla kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
+  (`ORDER_LINE_UNREADABLE`), tamamen iade edilmiş sipariş ve ürünleri iptal görünürken paketi iptal olmayan sipariş (yalnız sahibin "Bu
+  Sipariş İçin Fatura Gerekmiyor" uyarısında **Yine de Kes** demesiyle kesilir; `InvoiceNoInvoiceDuePolicy.cs` › `InvoiceNoInvoiceDuePolicy`).
+- **Bütün paketleri iptal edilmiş siparişe hiç fatura kesilmez.** Uyarıda **Yine de Kes** yoktur, "İptal edilen siparişe fatura kesilmez"
+  yazar; sunucu da tek, toplu ve yeniden gönderimde reddeder. Toplu seçimde listede "fatura kesilmez" yazar ve **Fatura Kesilmeyecekler Hariç Kes**
+  yalnız böyle siparişleri dışarıda bırakır. Bölünen paketin yenisi henüz okunmadıysa ya da pazaryeri paketi iptal
+  göstermiyorsa bu kural uygulanmaz, uyarı eskisi gibi sorar (`InvoiceNoInvoiceDueReader.cs` › `EveryPackageCancelledAsync`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
-  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat ya da toplam onaylanandan farklıysa kesim durur
-  ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez.
+  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
+  numarası, vergi dairesi, adres, e-posta, telefon; faturaya yazılacak hâliyle) onaylanandan farklıysa kesim durur
+  ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez. Denetim her kesim yolunda aynıdır: ilk kesim, otomatik
+  yeniden deneme, fatura detayındaki **E-Faturam'a Gönder** ve İşlem Takibi'ndeki yeniden deneme.
+- **Alıcının ülkesi**: adreste ülke kodu varsa odur; adres Türkiye diyorsa ya da ülke yazmıyorsa Türkiye. Shopify ülkeyi yalnız adıyla bildirir;
+  adres başka bir ülke adı taşıyorsa fatura Türkiye yazılarak kesilmez, durur (`EFATURAM_RECIPIENT_COUNTRY_UNKNOWN`;
+  `TrendyolEFaturamRecipientReader.cs` › `CountryCode`).
+- **İnternet satış bilgisindeki ödeme** (Shopify): hediye kartı ve mağaza kredisi "Diğer" yazılır, kredi kartı değil
+  (`TrendyolEFaturamCanonicalPayload.cs` › `ShopifyPaymentMeans`).
+- **Gönderime "bulunamadı" (404) yanıtı** faturanın oluşup oluşmadığını söylemez: fatura **Fatura Sonucu Belirsiz** olur, zil çalar ve E-Faturam'dan
+  kimliğiyle okunur; kendiliğinden yeniden gönderilmez (`InvoiceSubmissionOutcomePolicy.cs` › `IsOutcomeUnknown`).
+- **Panelin kendi denetiminden geçemeyen taslak** (hiç gönderilmemiş) **Tekrar Dene** ile onaylanınca siparişin bugünkü hâlinden baştan kurulur; yeni
+  taslak da geçemezse eskisi yerinde kalır ve nedeni yazılır (`InvoiceDeliveryPolicies.cs` › `TakesNewApproval`).
+- **Alıcısı ya da tutarı değişmiş, henüz kesilmemiş fatura** yeniden onaylanınca güncel siparişten baştan kurulur. Önceki gönderimin sonucu
+  kesin değilse (belirsiz sonuç, kontör yetersizliği) kendiliğinden baştan kurulmaz ve eski hâliyle de gönderilmez; onay da son kontrol de
+  durur ve yolu söyler (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`; `InvoicePreIssueCheck.cs` ›
+  `DifferenceAsync`). Yol iki onaydır: önce satırdaki **Sağlayıcıda Fatura Yok, Yeniden Gönder** ("E-Faturam'da baktım, bu fatura
+  kesilmemiş"), sonra **Tekrar Dene** ile güncel önizlemenin onayı. İkinci onayda eski taslak kapanır, fatura yeni bilgilerle yeni bir
+  kimlikle hazırlanır. Satır ve zil bu faturayı **Fatura Sonucu Belirsiz** gösterir, "kesilmedi" demez
+  (`InvoiceProblemNotices.cs` › `MayStillExist`). Kural son hata koduna değil gönderim denemelerine bakar: fatura oluşturmuş olabilecek bir
+  denemeden sonra Tekrar Dene başka bir nedenle dursa da "kesilmedi" denmez ve sipariş tümüyle iptal olsa da "fatura gerekmiyor" sayılmaz;
+  bunu yalnız sahibin **Sağlayıcıda Fatura Yok** beyanı ya da E-Faturam'ın yanıtı değiştirir.
+- **Kapatılan eski taslak gözetim altındadır** (`InvoiceReplacedDraftRead.cs` › `InvoiceReplacedDraftRead`): beyan anında E-Faturam'a
+  bakılmaz; panel eski taslağı onaydan sonra kapatmadan önce, yeni faturayı göndermeden hemen önce ve sonraki 30 gün boyunca günde bir okur (yalnız durum okuması). Kapatmadan önce
+  bulunursa yeni fatura hazırlanmaz, eski kayıt kesilmiş fatura olarak sürer. Göndermeden önce bulunursa yeni fatura gönderilmez, ikisi de
+  incelemeye düşer (`INVOICE_REPLACED_DRAFT_AT_PROVIDER`, satırda **Fatura Sonucu Belirsiz**); eskisi portalda iptal edilince **Tekrar Dene**
+  yenisini gönderir, eskisi işinizi görüyorsa **Eski Faturayı Kullan** onu siparişin faturası yapar (aşağıda). Bir kez bulunan eski fatura için sonraki "bulunamadı" yanıtı yolu açmaz; yalnız E-Faturam'ın iptal (305) demesi
+  ya da e-Fatura'da hatalı (29, 405) demesi açar; e-Arşivde 29 ve 405 yolu açmaz, fatura bulunmuş sayılır. Eski kayıt o okumada kapanır
+  (`OpensTheWay`, `CloseFoundAsync`). Hatalı dendiği için kapanan eski kayıt da yeni fatura gönderilmeden hemen önce yeniden okunur
+  (`ReadBeforeTheNewInvoice`). Sonradan bulunursa eski kayıt incelemeye
+  alınır ve zil çalar; yeni faturanın kaydına yazılmaz, ama siparişin satırı İncelenecekler'e girer ve her sekmede **Eski Fatura da Kesilmiş
+  Görünüyor** uyarısını taşır (`InvoiceReviewContracts.cs` › `ReplacedInvoiceFound`). Satırın kendi sorunu da varsa açıklaması ikisini
+  birden söyler. Uyarı eski fatura iptal okununca ya da **Çözüldü Olarak İşaretle** ile kalkar. Bulunan eski fatura, bulunduğu günden sonra 30 gün daha günde bir okunur; iptal
+  okununca kaydı ve zili kapanır. 30 gün dolunca günlük okuma durur ama uyarı açık kalır; bundan sonra portalda yapılan iptali panel
+  kendiliğinden görmez, uyarıyı **Çözüldü Olarak İşaretle** ya da, yeni fatura
+  gönderilmediyse, **Eski Faturayı Kullan** kaldırır. Okunamazsa yeni fatura gönderilmez (`INVOICE_REPLACED_DRAFT_UNREAD`); günlük okuma üç gün üst üste
+  yapılamazsa sahip bir kez uyarılır.
+- **Eski Faturayı Kullan** (sahip kararı, 23 Ara 2026; `InvoiceOldInvoiceAdoption.cs` › `InvoiceOldInvoiceAdoption`): yalnız eski faturası
+  bulunduğu için duran yeni taslağın satırında, İşlemler menüsünde çıkar (sahip ve yöneticiler). Pencere eski fatura ile yeni taslağın
+  farkını gösterir (tür, alıcı, tutar, KDV, indirim, ürün satırları; fark yoksa "aynı" der). Bu bilgiler
+  panelin o gün gönderdikleridir, E-Faturam'dan okunmaz. Eski faturanın numarası panelde yoksa (yanıtı kaybolduğu için olağan durumdur) pencere
+  portaldaki 16 karakterlik numarayı zorunlu sorar (tarihi kesin faturada numaradaki yıl fatura yılı olmalıdır; başka denetim yoktur ve bu
+  numara pazaryerine gider); E-Faturam okumada başka bir numara verirse ya da numara başka bir faturada kayıtlıysa
+  işlem durur. Kutu işaretlenip onaylanınca eski fatura E-Faturam'dan yeniden okunur; kesilmiş (205) değilse, bulunamaz ya da okunamazsa hiçbir şey değişmez ve nedeni yazılır. Geçerliyse
+  yeni taslak gönderilmeden kapanır (`INVOICE_CLOSED_FOR_OLD_INVOICE`; bir daha gönderilemez), eski kayıt siparişin tek satış faturası olur ve
+  her kesilmiş fatura gibi ilerler: durum okuması, belge, sonra pazaryeri bağlantısının gönderilmesi denenir (`MarketplaceInvoiceLinkPolicy`; yazma
+  anahtarları ve pazaryerinin kabulü geçerlidir, sonucu satırda görünür). Taslağın durmuş gönderim işi de kapanır. Uyarı ve ziller kapanır; kim, ne
+  zaman ve hangi alanların farklı olduğu denetim kaydına yazılır (`INVOICE_OLD_INVOICE_USED`, müşteri bilgisi olmadan). Yeni fatura kesilmez;
+  iki kez basmak bir şey değiştirmez. Eski faturanın tarihi kesin değilse (gönderimler farklı günlerde) ya da siparişte elle eklenmiş fatura
+  varsa pencere bunu önceden söyler: fatura siparişe bağlanır, PDF'i alınır ama incelemede kalır, pazaryerine kendiliğinden gitmez. Yeni
+  taslak da bir kez gönderilip sonucu belirsiz kaldıysa düğme çıkmaz; önce iki fatura portalda netleştirilir. Siparişler ve İadeler, kapatılan
+  taslağı değil siparişin faturasını gösterir. Alıcı bilgisi okunamayan ya da birden fazla
+  bulunan eski fatura buradan kullanılamaz.
+- **E-Faturam'ın kendi kimliğini kullandığı bağlantı** (`INVOICE_PROVIDER_UUID_MISMATCH` uyarısı): orada panelin "bulunamadı" okuması kanıt
+  değildir; yol yalnız sahibin beyanına dayanır ve beyan "portalda sipariş numarasıyla aradım" olmalıdır. Pencere bunu açıkça söyler;
+  uyarıdan önce verilmiş düz beyan yetmez; onayda ve gönderimden hemen önce yeniden istenir (`InvoiceReplacedDraftRead.cs` ›
+  `SearchMissingAsync`; gönderimde `INVOICE_SEARCH_REQUIRED_BEFORE_SEND`). Sonucu belirsiz kalmış faturanın içeriği değişmeden yeniden
+  gönderiminde ve kontör reddinden sonraki düz **Tekrar Dene**'de de aynıdır. Uyarı kaydı yaşlanınca kapanmaz ve silinmez.
+  Okuma eski faturayı bulursa yine durur.
+
+**0 TL hediye ürün** faturada kendi adıyla, 0 TL tutarlı ayrı bir satırdır; paket indirimi ve yuvarlama kuruşu ona yazılmaz. KDV oranı
+yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftService.cs` › `ValidateAsync`).
 
 **KDV oranı** (`InvoiceIssuePolicy.cs` › `InvoiceIssuePolicy.ResolveLineVatRate`): 1) pazaryerinin satıra bildirdiği oran (Trendyol/N11/Hepsiburada `vatRate`, Pazarama
-`product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün kartındaki KDV (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
+`product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün modelinin KDV'si (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
 Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş sayılır (`RemoteNumberText.cs`): "20" ve "20.00" evet, "20,00" yalnız Hepsiburada'da.
 
@@ -408,7 +520,8 @@ Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş say
   `production.env` içindeki `MARKETPLACEHUB_INVOICE_LINK_SOURCE` ve yeniden deploy ile değişir. `Panel` dışındaki her değer
   varsayılan sayılır.
 
-Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Link bir anahtar gibidir (oturum
+Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Mağazanın pasif olması ya da E-Faturam
+bağlantı testinin geçmemesi alıcıdaki linki kapatmaz (`InvoiceDocumentReadService.cs` › `OpenPublicAsync`). Link bir anahtar gibidir (oturum
 açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (`InvoiceDocumentLink.cs` › `IsWithdrawnAsync`;
 `InvoiceLinkVisibility.cs` › `InvoiceLinkVisibility`).
 
@@ -421,6 +534,15 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | PttAVM | `SaveInvoince` | siparişteki `IsInvoice`; çelişkili yanıt `PTTAVM_INVOICE_RESULT_UNCLEAR` |
 | Shopify | sipariş metafield'ı; fatura durumu elle: "Fatura Durumunu Değiştir" | — |
 
+- İletim işi iptal edilen elle eklenmiş belge yeniden iletilebilir; iş çalışmadan iptal olduğu için pazaryerine bir şey gitmemiştir
+  (`ManualOrderInvoiceDocumentService.Delivery.cs` › `LastDeliveryJobCancelledAsync`).
+- **Elle eklenen belgenin iletimi** önce pazaryerini okur; iletildiği doğrulanmış belge için iş okumadan ve göndermeden biter. Hiç gönderilmemiş belgede okuma geçici bir hatayla (ağ, 5xx, istek sınırı) düşerse
+  iş kendiliğinden yeniden denenir; başka bir okuma hatasında durur ve sahip belgeyi yeniden iletebilir. Sonucu belirsiz bir gönderimden
+  sonra ise yalnız okunur, ikinci kez gönderilmez (N11, Pazarama ve PttAVM'de ikinci gönderim eskisinin yerine geçtiği ya da satırlardan
+  görülebildiği için yapılır; ekran bunu önceden söyler, düğme **Kontrol Et ve Tekrar İlet**'tir). İptal edilmiş siparişin belgesi bu yolla da
+  yeniden gönderilmez, incelemeye düşer (`ManualOrderInvoiceDelivery.cs` › `PrecheckMarketplaceAsync`).
+- Hepsiburada'nın faturasız sipariş listesi okunamazsa açılan sorun yalnız liste baştan sona okununca kapanır
+  (`InvoiceReconciliationService.cs` › `ReconcileHepsiburadaMissingInvoiceStatuses`).
 - Pazaryerinin fatura durumu: Unknown, NotInvoiced, Received, Invoiced, Rejected. N11, PttAVM ve Pazarama yüklenmiş
   faturayı göremez: **Bilinmiyor** sayılır, asla "Fatura Kesilmedi" değil. Fatura numarası ya da linkin bulunması tek başına
   kanıt değildir (`OrderModels.cs` › `MarketplaceInvoiceStatePolicy`).
@@ -437,7 +559,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 | **Pazaryerinde Gördüm, Tamamla** | Faturayı tamamlandı işaretler; bir daha gönderilmez. |
 | **İletildi Say** | Yalnız panel kaydını tamamlar; dışarıya bir şey gitmez. |
 | **Portalda İptal Ettim, Yeni Fatura Kes** | Faturayı panelde iptal kapatır; aynı siparişe yeni fatura kesilebilir. Portalda iptal edilmemiş fatura için kullanılmamalı. |
-| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | Faturayı yeniden gönderilebilir yapar. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Sağlayıcıda Fatura Yok, Yeniden Gönder** | "E-Faturam'da baktım, bu fatura kesilmemiş" kutusu işaretlenince faturayı yeniden onaya açar; kendisi bir şey göndermez. Kutunun onayı istekle birlikte gider; onaysız istek kabul edilmez (400). Siparişin alıcısı ya da tutarı değiştiyse yeni onayda fatura yeni bilgilerle hazırlanır. Fatura numarası ya da sağlayıcı kaydı olan faturada verilmez. Kimin ne zaman onayladığı denetim kaydına yazılır. Portalda fatura varsa **mükerrer fatura** oluşur. |
+| **Eski Faturayı Kullan** | Yalnız eski faturası bulunduğu için duran satırda: farkı gösterir, onayla E-Faturam'daki eski faturayı siparişin faturası yapar, yeni taslağı kapatır; fatura kesmez |
 
 **"Portalda İptal Ettim, Yeni Fatura Kes" ne yapar, ne yapmaz** (`InvoiceOwnerStatements.cs` › `ReplaceCancelledInvoiceAsync`):
 
@@ -452,7 +575,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
   gösterirse kayıt **İptal Edildi** olur; 29 ya da 405 gösterirse ve fatura e-Fatura ise kenara çekilir (durumu ve kodu kalır,
   iptal sayılmaz; e-Arşivde bu yol kapalıdır). Okuma artık geçerli diyorsa yeni kesim açılmaz, durum yeniden okunur
   (`REMOTE_REJECTED_NOW_ACCEPTED`); başka her okumada reddeder.
-- Kenara çekilen kayıt 30 gün boyunca günde bir okunur (yalnız durum okuması). Üç gün üst üste okunamazsa sahip zilde bir kez
+- Kenara çekilen kayıt 30 gün boyunca günde bir okunur (yalnız durum okuması). Okuma yeniden başarılı olunca uyarının sorun kaydı kendiliğinden
+  kapanır; sonra yine üç gün okunamazsa yeniden haber verilir. Üç gün üst üste okunamazsa sahip zilde bir kez
   uyarılır (`INVOICE_REJECTED_WATCH_UNREADABLE`; işareti bir operasyon sorunu kaydıdır). Bildirim kayıttan sonra yazılır; yazılamadıysa
   (hata ya da süreç kesildi) sonraki tarama, kayıt açık ve 1 günden genç olduğu sürece ve o kayıttan beri bu bildirimden hiç
   yazılmadıysa bir kez daha yazar. Okunmuş, kapatılmış ya da "İncelendi" işaretlenmiş bildirim ve Görüldü/Çözüldü yapılmış kayıt
@@ -476,7 +600,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
 **İptal ve link kaldırma**
 
 - **E-Arşiv iptali** (**E-Arşiv İptal İsteği Gönder** / **E-Arşiv İptalini Yeniden İste**): Accepted, Completed,
-  AdjustmentRequired, CancellationRejected durumlarında istenebilir. Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
+  AdjustmentRequired, CancellationRejected durumlarında istenebilir. e-Fatura (Temel, Ticari) panelden iptal edilmez: istek 422
+  `EINVOICE_CANCELLATION_WORKFLOW_REQUIRED` ile reddedilir (`InvoiceJobCommands.cs` › `EnqueueCancellationAsync`). Ağ hatası, kota ya da sunucu hatasında 5 dk sonra
   yeniden denenir; ret (400/422) "İptal Reddedildi" olur ve yeniden istenebilir (`InvoiceCancellationOutcomePolicy.cs` › `InvoiceCancellationOutcomePolicy`).
   Eski bir iptal işi yalnız istek hâlâ geçerliyken iptal gönderir: fatura CancellationPending ya da CancellationRejected ise, ya da
   ManualReview'a bu işin kendi cevabı yüzünden düştüyse. Başka her durumda (ör. sonradan tamamlanan fatura) **Manuel Yeniden Dene** 409
@@ -507,14 +632,17 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
   iletiminin bulunduğu duruma döndürür (linki pazaryerinde duruyorsa **Faturası Mevcut**) ve bekletilen linki bir kez kuyruğa alır; burada 14 günlük pencere
-  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
+  aranmaz. Tam iade kısmi iadeye dönerse aynı taramada "İade Belgesi Gerekli" açılır. Sahibin **Çözüldü Olarak İşaretle**diği "İade Belgesi Gerekli", eski kaydı
+  silindikten sonra da aynı iade için yeniden açılmaz; yeni bir iade açar (`InvoiceAdjustmentTracking.cs` › `NoteReturnedPartAsync`). İncelemedeki faturanın yalnız notu kapanır, durumu sahibindir
   (`InvoiceAdjustmentTracking.cs` › `LiftAdjustmentsAsync`; `InvoiceDueScan.cs` › `QueueLinksDueAgain`).
   **Okunamayan bilinmiyor kalır**: sipariş "İnceleme Gerekli"deyse, iade talebi ya da satırı panelin tanımadığı bir durumdaysa veya onaylanmış iadenin adedi ya da ürünü
   saklanamadıysa tarama, sipariş okuması ve iletim işi faturayı olduğu gibi bırakır: "Fatura Düzeltme Gerekli" kalkmaz, not kapanmaz ya da değişmez, pazaryerinden
-  kalkan link gönderilmez; durum netleşince kaldığı yerden sürer (`InvoiceSaleMeasure.cs` › `ReadAsync`). Satırlarından biri hiçbir sipariş satırına bağlı olmayan
+  kalkan link gönderilmez; durum netleşince kaldığı yerden sürer (`InvoiceSaleMeasure.cs` › `ReadAsync`). Okunamayan iade satırının sorun kaydı 30 günde yaşından kapansa da
+  satır okunmamış sayılır ve kayıt silinmez (`OperationalIssueRetentionService.cs` › `DeleteResolvedAsync`). Satırlarından biri hiçbir sipariş satırına bağlı olmayan
   faturayı da tarama geri almaz. Pazaryeri teslim edilmiş pakete iptal derse panel bunu kabul etmez, sipariş incelemeye düşer ve link gönderilmez.
 
-**Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Yerel PDF'sini Aç** son belgeyi açar. Belge
+**Belge indirme**: siparişte **Faturayı Gör** ve Faturalar'da **Mali Sağlayıcı Belgesini Aç** E-Faturam'dan gelen son belgeyi
+açar; elle yüklenmiş dosya yalnız E-Faturam belgesi yoksa açılır, varsa fatura detayındaki **Belgeler** listesindedir (`InvoiceDocumentReadService.cs` › `LatestDocumentIdAsync`). Belge
 E-Faturam'dan güvenli indiriciyle alınır: en çok 20 MB, 3 yönlendirme; içeriğine bakılarak PDF olduğu denetlenir (PDF
 değilse "henüz hazır değil" sayılıp yeniden denenir); özel/yerel IP adresleri engellenir
 (`SafeRemoteDocumentDownloader.cs` › `SafeRemoteDocumentDownloader`). Pazaryerindeki fatura bağlantısı yalnız durum "faturalandı" ve adres güvenli
@@ -585,6 +713,8 @@ _Son doğrulama: 9 Aralık 2026._
 - Desteklenen: Trendyol, Hepsiburada, N11, Pazarama. **PttAVM ve Shopify için soru okuyucusu yok** (`QuestionsPage.tsx` › `questionConnections`).
 - Görünümler: "Ürün Soruları"; "Sipariş Soruları" (yalnız Hepsiburada ve Pazarama); "Hazır Cevaplar". Filtreler: Cevap
   Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; mağaza ve sıralama seçimi.
+- Pazaryeri sayfa sayısını bildirmezse dolu sayfadan sonra sıradaki okunur; 100 dolu sayfadan sonra o liste durur, iş nedenini
+  yazarak incelemeye düşer ve sonraki çalışma öteki listeyle sürer (`MarketplaceQuestionLiveCursorPolicy.cs` › `Capped`).
 - Durum etiketleri: Cevap Bekliyor · Cevap Gönderildi · Doğrulanıyor · Cevap Onay Bekliyor · Cevaplandı · Süresi Doldu ·
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama

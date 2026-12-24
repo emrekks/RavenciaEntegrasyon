@@ -70,12 +70,12 @@ internal sealed partial class ReturnQueryService
                 .FirstOrDefault()
             ?? db.Invoices.Where(invoice => invoice.TenantId == tenantId && invoice.OrderId == claim.OrderId && invoice.OriginalInvoiceId == null
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
+                .OrderBy(invoice => invoice.SequencePurpose == "REPLACED").ThenByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
                 .Select(invoice => invoice.Status == InvoiceStatus.Submitting
                         ? (invoice.ExternalReference == null || Regex.IsMatch(invoice.ExternalReference, BlankTextPattern)) && invoice.LastErrorCode != null && refusals.Contains(invoice.LastErrorCode) ? "FATURA_REDDEDILDI" : "FATURA_ISLENIYOR"
                     : invoice.Status == InvoiceStatus.UnknownResult ? "FATURA_BELIRSIZ"
                     : invoice.Status == InvoiceStatus.AdjustmentRequired ? InvoiceWorkspaceLabels.AdjustmentRequiredLabel
-                    : invoice.Status == InvoiceStatus.ManualReview && invoice.ExternalReference != null && invoice.ExternalReference != "" ? InvoiceNeedsReviewLabel
+                    : invoice.Status == InvoiceStatus.ManualReview && (invoice.ExternalReference != null && invoice.ExternalReference != "" || invoice.InvoiceNumber != null && invoice.InvoiceNumber != "") ? InvoiceNeedsReviewLabel
                     : invoice.Status == InvoiceStatus.MarketplaceFailed
                         || (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplacePending) && invoice.LastErrorCode != null ? "FATURA_PLATFORMA_AKTARILMADI"
                     : invoice.Status == InvoiceStatus.Rejected || invoice.Status == InvoiceStatus.ValidationFailed || invoice.Status == InvoiceStatus.ManualReview ? "FATURA_REDDEDILDI"

@@ -50,7 +50,12 @@ read as the provider's refusal: `EFATURAM_INSUFFICIENT_CREDIT`, invoice Rejected
 owner resends with the same UUID after loading credit (`TrendyolEFaturamErrorMapper.ForSubmission`). The docs list the
 type and title only ("Credit insufficient", `:460`, `:1047`, `:1293`, `:1924`) and do not say whether an invoice was
 created (`:3741-3752` is the partner guide's credit setup, not about this answer). So the attempt still counts as possibly
-issued (`InvoicingBillingService.MayHaveIssued`): never a redraft under a new UUID, its issue date kept. Open question for
+issued (`InvoiceBillingRules.MayHaveIssued`), its issue date kept. After an uncertain attempt (this one or a lost answer) a redraft under a
+new UUID is made only on the owner's "Sağlayıcıda Fatura Yok" statement and his new approval (23 Dec 2026, `InvoiceReplacedDraftRead`), with
+the old UUID (and any answered reference) read three times: before the old draft is set aside, right before the new one is sent, and once a day
+for 30 days. Found once, only a CANCELLED (305) answer, or 29/405 on an e-Invoice (never on an e-Archive, `AllowsReissue`), opens the way, never a later 404.
+A record closed on 29/405 is read once more right before the new invoice is sent (`ReadBeforeTheNewInvoice`). On a connection where E-Faturam keeps its own
+reference (`INVOICE_PROVIDER_UUID_MISMATCH`) a 404 is no proof: there the statement must be a portal search by order number. Open question for
 entegrasyon@trendyolefaturam.com: after a 409 insufficient-credit to createEArchive / createOutgoingEInvoice, is it
 guaranteed that no invoice exists under the invoiceUuid sent? Every other 409 of the creation endpoints stays "outcome
 unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `:1910-1926`); `invoice-id-already-exists`

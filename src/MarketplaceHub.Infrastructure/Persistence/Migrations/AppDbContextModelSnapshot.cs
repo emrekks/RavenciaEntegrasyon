@@ -1204,7 +1204,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<decimal>("VatRate")
+                    b.Property<decimal?>("VatRate")
                         .HasPrecision(7, 4)
                         .HasColumnType("numeric(7,4)");
 

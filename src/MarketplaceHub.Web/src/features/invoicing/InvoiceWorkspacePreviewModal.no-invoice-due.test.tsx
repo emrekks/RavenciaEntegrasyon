@@ -8,7 +8,7 @@ import { noInvoiceDueWarning } from './InvoiceNoInvoiceDueWarning'
 // Owner, 1 Dec 2026: "Faturayı da kestirmeden önce uyarsın: iptale keseceksiniz, kesilmesi gerekmez vs. diye."
 type Target = { orderId: string; packageId: string; providerConnectionId: string; acknowledgeNoInvoiceDue?: boolean }
 const requests = vi.hoisted(() => ({ previews: [] as Target[][], confirms: [] as unknown[] }))
-const kinds: Record<string, 'RETURNED' | 'CANCELLED' | undefined> = { 'order-ret': 'RETURNED', 'order-can': 'CANCELLED' }
+const kinds: Record<string, 'RETURNED' | 'CANCELLED' | undefined> = { 'order-ret': 'RETURNED', 'order-can': 'CANCELLED', 'order-gone': 'CANCELLED' }
 
 function previewOf(target: Target) {
   const kind = kinds[target.orderId]
@@ -19,7 +19,7 @@ function previewOf(target: Target) {
     invoiceAddressJson: '{}', invoiceType: 'EARSIVFATURA', currency: 'TRY', taxExclusiveTotal: blocked ? 0 : 100, discountTotal: 0, taxTotal: blocked ? 0 : 20, payableTotal: blocked ? 0 : 120,
     lines: [], canConfirm: !blocked, blockedReason: blocked ? (kind === 'RETURNED' ? 'Tüm ürünler iade edildi, fatura kesilmez.' : 'Siparişin bütün ürünleri iptal edildi; faturalanacak ürün kalmadığı için satış faturası kesilmez.') : null,
     previewDigest: blocked ? '' : `digest-${target.orderId}`, existingInvoiceId: null, existingInvoiceStatus: null, nextAction: blocked ? null : 'CREATE_AND_SUBMIT', includeInternetSalesInfo: false,
-    noInvoiceDue: kind ?? null, noInvoiceDueAcknowledged: Boolean(kind && target.acknowledgeNoInvoiceDue)
+    noInvoiceDue: kind ?? null, noInvoiceDueAcknowledged: Boolean(kind && target.acknowledgeNoInvoiceDue), noInvoiceDueForGood: target.orderId === 'order-gone'
   }
 }
 
@@ -126,6 +126,33 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
     await act(async () => { button('Vazgeç')!.click() })
     expect(closed).toBe(1)
     expect(requests.confirms).toEqual([])
+  })
+
+  // Owner, 23 Dec 2026 ("Hiç Fatura Olmasın"): every package cancelled, so there is nothing to choose.
+  it('offers no invoice for an order whose every package was cancelled', async () => {
+    await open(['order-gone'])
+    expect(document.body.textContent).toContain('Sipariş #TY-GONE bütün paketleriyle iptal edildi')
+    expect(document.body.textContent).toContain('İptal edilen siparişe fatura kesilmez')
+    expect(document.body.textContent).not.toContain('Yine de')
+    expect(button('Yine de Kes')).toBeUndefined()
+    await act(async () => { button('Kapat')!.click() })
+    expect(closed).toBe(1)
+    expect(requests.confirms).toEqual([])
+  })
+
+  it('in a selection, never sends the order whose every package was cancelled', async () => {
+    await open(['order-ok', 'order-ret', 'order-gone'])
+    expect(button('Hepsini Kes')).toBeUndefined()
+    // The list names the order that stays out; the button does not say "İptal Edilenler" (one with cancelled lines is still invoiced).
+    const line = (number: string) => Array.from(document.body.querySelectorAll('li')).find(item => item.textContent?.includes(number))?.textContent
+    expect([line('#TY-GONE'), line('#TY-RET')]).toEqual(['#TY-GONE: Bütün paketleri iptal edildi, fatura kesilmez', '#TY-RET: Bütün ürünleri iade edildi'])
+    await act(async () => { button('Fatura Kesilmeyecekler Hariç Kes')!.click() })
+    await settle()
+    expect(requests.previews.at(-1)?.map(item => [item.orderId, item.acknowledgeNoInvoiceDue ?? false])).toEqual([['order-ok', false], ['order-ret', true], ['order-gone', false]])
+    expect(document.body.textContent).not.toContain('#TY-GONE')
+    await act(async () => { button('Onayla ve Faturayı Kes (2)')!.click() })
+    await settle()
+    expect((requests.confirms[0] as { items: Target[] }).items.map(item => item.orderId)).toEqual(['order-ok', 'order-ret'])
   })
 
   it('in a selection skips them by default and invoices only the others', async () => {

@@ -18,8 +18,9 @@ namespace MarketplaceHub.Application.Tests;
 public sealed partial class FullStockReconcilePostgreSqlTests
 {
     // The trace of a walk at 10 as the code before the page size (main 419137198) gave it, requests included: this test ran
-    // there with the same made-up list.
-    private const string TraceAtTenBefore = "7FFE45E369765AC5CCDAAA5271029BA3 C0CF229508FDF8DAE94B9F9FB0DDDC51";
+    // there with the same made-up list. One change since (V8a-2, 23 Dec 2026): the different row no longer carries "Fiyat-stok
+    // gönderimi yolda" for the check's own job; with that note put back the trace is the old one to the byte.
+    private const string TraceAtTenBefore = "D820E19A89B0BF7AFEA15639645E09C8 B40FB1956959B6C95CDD0B7E52F9CBC0";
 
     private sealed record ListingPagesTrace(string Requests, string Result);
 

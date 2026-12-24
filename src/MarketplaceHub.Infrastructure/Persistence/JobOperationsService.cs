@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 
@@ -249,117 +250,6 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             && (x.JobDedupKey.StartsWith("product-create:" + card) || x.JobDedupKey.StartsWith("product-update:" + card) || x.JobDedupKey.StartsWith("product-archive:" + card)), cancellationToken);
     }
 
-    public async Task<ServiceResult<JobDetailView>> EnqueueOneTimeInvoiceDeliveryAsync(
-        Guid tenantId,
-        Guid jobId,
-        string orderNumber,
-        string idempotencyKey,
-        string correlationId,
-        CancellationToken cancellationToken)
-    {
-        if (!OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(orderNumber))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_ORDER_NOT_AUTHORIZED", "Tek seferlik fatura iletimi yalnızca yetkilendirilmiş test siparişleri için yetkilendirildi.", 403);
-
-        var sourceJob = await db.IntegrationJobs.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == jobId, cancellationToken);
-        if (sourceJob is null) return ServiceResult<JobDetailView>.Fail("JOB_NOT_FOUND", "İşlem kaydı bulunamadı; silinmiş ya da kapatılmış olabilir.", 404);
-        var hasPriorNoWriteAttempt = sourceJob.LastErrorCode == OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode
-            || await db.JobAttempts.AsNoTracking().AnyAsync(x =>
-                x.TenantId == tenantId
-                && x.JobId == sourceJob.Id
-                && !x.Succeeded
-                && x.ErrorCode == OneTimeInvoiceDeliveryPolicy.PriorNoWriteFailureCode,
-                cancellationToken);
-        if (sourceJob.JobType != InvoicingJobTypes.MarketplaceDelivery
-            || sourceJob.Status is not (JobStatus.Blocked or JobStatus.ManualReview or JobStatus.Dead)
-            || !OneTimeInvoiceDeliveryPolicy.IsEligibleSourceFailure(sourceJob.LastErrorCode, hasPriorNoWriteAttempt))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_SOURCE_NOT_SAFE", "Bu sipariş için dış çağrı yapılmadan oluştuğu doğrulanmış bir fatura iletim engeli bulunamadı.", 409);
-
-        var invoiceId = PayloadGuid(sourceJob.PayloadJson, "invoiceId");
-        if (invoiceId is null) return ServiceResult<JobDetailView>.Fail("INVOICE_JOB_PAYLOAD_INVALID", "Bu iletim işinde geçerli bir fatura bulunamadı; faturayı Faturalar ekranından yeniden iletin.", 409);
-        var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoiceId.Value, cancellationToken);
-        if (invoice is null) return ServiceResult<JobDetailView>.Fail("INVOICE_NOT_FOUND", "İletilecek fatura kaydı bulunamadı.", 404);
-        if (!InvoiceMarketplaceRetryPolicy.CanRetryDelivery(invoice.Status, invoice.LastErrorCode)
-            || string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_NOT_READY", "Siparişin kesilmiş, numarası bulunan ve pazaryerine iletime hazır faturası yok.", 409);
-
-        var requestedPackageId = PayloadGuid(sourceJob.PayloadJson, "packageId") ?? invoice.PackageId;
-        var packageCandidates = await db.ShipmentPackages.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.OrderId == invoice.OrderId && x.Status != ShipmentPackageStatus.Cancelled
-                && (requestedPackageId != null ? x.Id == requestedPackageId : x.ConnectionId == sourceJob.ConnectionId))
-            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        var package = packageCandidates.Count == 1 ? packageCandidates[0] : null;
-        if (package is null
-            || sourceJob.ConnectionId != package.ConnectionId
-            || string.IsNullOrWhiteSpace(package.ExternalPackageId))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_PACKAGE_MISMATCH", "Fatura ile başarısız Hepsiburada iletimi aynı sipariş paketine ait değil; yeniden gönderilmedi.", 409);
-
-        var order = await db.Orders.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId)
-            .Select(x => new { x.OrderNumber })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (order is null || !string.Equals(order.OrderNumber, orderNumber, StringComparison.Ordinal)
-            || !OneTimeInvoiceDeliveryPolicy.IsAuthorizedTarget(order.OrderNumber))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_ORDER_MISMATCH", "Fatura onaylanan siparişe ait değil.", 409);
-
-        var connection = await db.PlatformConnections.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
-        if (connection is null
-            || !string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
-            || !IntegrationRuntimePolicy.IsProduction(connection)
-            || !IntegrationRuntimePolicy.IsActive(connection))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_DESTINATION_INVALID", "Tek seferlik işlem yalnızca etkin Hepsiburada Production siparişine gönderilebilir.", 409);
-
-        var documentReady = await db.InvoiceDocuments.AsNoTracking().AnyAsync(x =>
-            x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PermanentUrl != null,
-            cancellationToken);
-        if (!documentReady)
-            return ServiceResult<JobDetailView>.Fail("INVOICE_PERMANENT_LINK_REQUIRED", "Pazaryerine gönderilebilecek kalıcı HTTPS fatura belgesi hazır değil.", 409);
-
-        var state = await db.MarketplaceDeliveryStates.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PackageId == package.Id, cancellationToken);
-        var latestHistory = state is null
-            ? await db.MarketplaceDeliveries.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PackageId == package.Id)
-                .OrderByDescending(x => x.AttemptNumber)
-                .FirstOrDefaultAsync(cancellationToken)
-            : null;
-        if (state is not null && !OneTimeInvoiceDeliveryPolicy.IsSafePriorFailure(state.Status, state.ErrorCode, state.ExternalReference)
-            || latestHistory is not null && !OneTimeInvoiceDeliveryPolicy.IsSafePriorFailure(latestHistory.Status, latestHistory.ErrorCode, latestHistory.ExternalReference))
-            return ServiceResult<JobDetailView>.Fail("ONE_TIME_INVOICE_PRIOR_ATTEMPT_UNSAFE", "Önceki pazaryeri denemesinin dış etkisi kesin olarak dışlanamadığı için yeniden gönderim engellendi.", 409);
-
-        var dedupKey = $"one-time-invoice-delivery:{invoice.Id:N}:{orderNumber}:stage-test-v2";
-        var existing = await db.IntegrationJobs.SingleOrDefaultAsync(x =>
-            x.TenantId == tenantId && x.JobType == InvoicingJobTypes.MarketplaceDelivery && x.JobDedupKey == dedupKey,
-            cancellationToken);
-        if (existing is not null) return ServiceResult<JobDetailView>.Ok(await details.DetailAsync(existing, cancellationToken));
-
-        var now = timeProvider.GetUtcNow();
-        var payload = JsonSerializer.Serialize(new
-        {
-            invoiceId = invoice.Id,
-            packageId = package.Id,
-            oneTimeInvoiceDelivery = new
-            {
-                orderNumber,
-                sourceJobId = sourceJob.Id
-            }
-        });
-        var job = JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, package.ConnectionId, InvoicingJobTypes.MarketplaceDelivery, payload, dedupKey, correlationId, now)
-        {
-            EffectIdempotencyKey = $"{InvoicingJobTypes.MarketplaceDelivery}:one-time:{invoice.Id:N}:{idempotencyKey}",
-            Priority = JobPriorityPolicy.UserAction,
-            MaxAttempts = 1,
-            TriggerType = "manual",
-            ResourceType = "invoices",
-            OperationType = "marketplace-delivery-once",
-            CreatedAt = now
-        });
-        AddOutboxEvent(job, now);
-        await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<JobDetailView>.Ok(await details.DetailAsync(job, cancellationToken));
-    }
-
     internal static bool PrepareInvoiceSubmitRetry(Invoice invoice, DateTimeOffset now)
     {
         if (invoice.LastErrorCode == MarketplaceInvoiceCreationPolicy.DisabledErrorCode) return false;
@@ -400,24 +290,6 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             return GuidValue(document.RootElement, field);
         }
         catch (System.Text.Json.JsonException) { return null; }
-    }
-
-    private void AddOutboxEvent(IntegrationJob job, DateTimeOffset now)
-    {
-        var metadata = IntegrationJobMetadataPolicy.Apply(job);
-        db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = job.TenantId,
-            ResourceType = metadata.ResourceType,
-            OperationType = metadata.OperationType,
-            AggregateType = "IntegrationJob",
-            AggregateId = job.Id,
-            AggregateVersion = job.Version,
-            PayloadJson = JsonSerializer.Serialize(new { jobId = job.Id, jobType = job.JobType, status = JobStatusText(job.Status), version = job.Version }),
-            CreatedAt = now,
-            NextAttemptAt = now
-        });
     }
 
     internal const string ContinuingStatus = "CONTINUING";
@@ -589,6 +461,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 "EFATURAM_RECIPIENT_TAX_ID_REQUIRED" => "Alıcı için gerekli vergi kimlik numarası bulunamadı. Bireysel e-Arşiv alıcılarında 11111111111 kullanılır; kurumsal alıcı için şirket VKN'si, e-Fatura alıcısı için gerçek TCKN gerekir. Eksik şirket veya alıcı bilgisi pazaryeri fatura adresine girilip sipariş eşitlendikten sonra yeniden deneyin. Bu fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientKindUnknownCode => InvoiceIssuePolicy.RecipientKindUnknown.Message + " Fatura kesilmiş sayılmaz.",
                 InvoiceIssuePolicy.RecipientPlaceholderForCorporateCode => InvoiceIssuePolicy.RecipientPlaceholderForCorporate.Message + " Fatura kesilmiş sayılmaz.",
+                TrendyolEFaturamRecipientReader.CountryUnknownCode => "Fatura adresi Türkiye dışında bir ülkede; fatura Türkiye yazılarak kesilmedi. Bu fatura kesilmiş sayılmaz.",
                 "EFATURAM_RECIPIENT_TAX_ID_PLACEHOLDER_NOT_ALLOWED" => "Bu eski denemede 11111111111 nedeniyle fatura gönderilmedi. Bireysel e-Arşiv alıcılarında bu değer kullanılır; kurumsal ve e-Fatura alıcılarında gerçek VKN/TCKN gerekir. Sipariş bilgilerini güncelleyip fatura denemesini yeniden kuyruğa alın. Fatura kesilmiş sayılmaz.",
                 _ => "E-Faturam isteği kabul etmedi. Bu kayıt fatura olarak kesilmiş sayılmaz; hata ayrıntısındaki alıcı/fatura bilgileri düzeltilip güvenli yeniden deneme yapılmalıdır."
             };
@@ -602,7 +475,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (type is MarketplaceJobTypes.OrderInvoiceReconciliation or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation) return new("Tarama türü",
             "Fatura durumu takibi", "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edildi.");
         if (type is MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync or MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync) return new("Tarama türü",
-            "Tam sipariş taraması", "Erişilebilen sipariş pencereleri taranarak eksik yerel kayıtlar tamamlandı.");
+            "Sipariş geçmişi taraması", "Sipariş geçmişi okundu; panelde eksik kalan siparişler tamamlandı.");
         if (type is MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync) return new("Yapılan değişiklik",
             "Sipariş senkronizasyonu", "Sipariş bilgileri pazaryerinden eşitlendi.");
         if (type is MarketplaceJobTypes.ReferenceSync or MarketplaceJobTypes.HepsiburadaReferenceSync or MarketplaceJobTypes.N11ReferenceSync or MarketplaceJobTypes.PazaramaReferenceSync or MarketplaceJobTypes.PttAvmReferenceSync)
