@@ -75,7 +75,7 @@ export function AlertEmailSettingsSection() {
   </SettingsBar>
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="alerts" description="Sağlık izleme, yedek, deploy ve geri alma alarmları bu Gmail hesabından e-postayla gönderilir." />
     <div className="ss-body">
       {

@@ -134,7 +134,7 @@ export function AiSettingsSection() {
   </SettingsBar>
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="ai" description="Claude API anahtarı ve beceriler; panelin yapay zekâ özellikleri (ilk olarak beden tablosu) bunları kullanır." />
     <div className="ss-body">
       {

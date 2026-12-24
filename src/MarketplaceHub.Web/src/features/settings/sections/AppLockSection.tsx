@@ -26,7 +26,7 @@ function AppLockCard() {
 
   const known = typeof lock === 'object' ? lock : null
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <div className="ss-auth">
       <span className="ss-tile is-lg"><SettingsIcon name="lock" /></span>
       <div className="ss-auth-main">

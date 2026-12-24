@@ -308,7 +308,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
   if (loading) return section ? <div className="ss-body"><LoadingState>Kargo ayarları yükleniyor…</LoadingState></div> : null
 
   return <>
-    {templateNotice && <SettingsNotice {...templateNotice} />}
+    {templateNotice && <SettingsNotice notice={templateNotice} />}
     {section === 'sender' && <>
       <SettingsPaneHead section="sender" />
       <div className="ss-body">

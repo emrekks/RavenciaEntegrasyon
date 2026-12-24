@@ -230,7 +230,7 @@ function AppearanceSettingsForm({ section, onStatus }: { section: AppearanceSect
   const loadError = <>{saveDenied && <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Görünüm ayarlarını yalnız hesap sahibi ve yöneticiler kaydeder; burada yaptığınız değişiklikler yalnız önizlemedir.</span></div>}{appearance.isError ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Hesap görünüm ayarları alınamadı; varsayılan görünüm gösteriliyor.</span></div> : null}</>
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     {section === 'read' && <>
       <SettingsPaneHead section="read" />
       <div className="ss-body">
