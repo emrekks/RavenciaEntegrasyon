@@ -423,7 +423,7 @@ internal sealed partial class CatalogAttributeService
             }
 
             var valueKey = NormalizeCatalogKey(pair.Value, 320);
-            var remoteValue = mapped.Values.FirstOrDefault(x => NormalizeCatalogKey(x.Name, 320) == valueKey);
+            var remoteValue = mapped.Values.FirstOrDefault(x => NormalizeCatalogKey(x.Name, 320) == valueKey && SizeMarks.Same(x.Name, pair.Value));
             Guid? valueId = null;
             string? textValue = null;
             decimal? numberValue = null;
@@ -730,11 +730,13 @@ internal sealed partial class CatalogAttributeService
             }
         }
         var normalizedKeys = CatalogLookupKeys(remoteValueText, 320);
-        return db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
+        // The panel value of the same key, unless it is another size (a listing's 90+ is not the panel's 90).
+        var named = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
             ?? await db.AttributeValues.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive
                     && normalizedKeys.Contains(x.NormalizedValue))
                 .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+        return named is not null && SizeMarks.Same(named.Value, remoteValueText) ? named : null;
     }
 
     internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes)

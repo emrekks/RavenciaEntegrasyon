@@ -242,13 +242,19 @@ internal sealed partial class CatalogAttributeService(
         var storedMappings = valueSnapshot is null
             ? null
             : await StoredAttributeValueMappings.ReadAsync(db, tenantId, connectionId, valueScope, cancellationToken);
+        // 25-2: names the shared key cannot tell apart are one panel value (one row per key), and one of them names and maps it: the one
+        // with the panel value's size marks (SizeMarks: 36 is not 36") that SameNamedReference picks. The others are left to the owner.
+        var byName = await SameNamedReference.ReadAsync(db, tenantId, connectionId, remoteAttribute.ExternalId, values, SizeMarks.ValueKey, cancellationToken);
         foreach (var remoteValue in values)
         {
             var normalizedValue = NormalizeCatalogKey(remoteValue.Name, 320);
             var valueKeys = CatalogLookupKeys(remoteValue.Name, 320);
             var value = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == attribute.Id && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalizedValue, 320))
                 ?? storedValues.Track(storedValues.First(valueKeys, normalizedValue));
-            if (value is null)
+            // A value the panel does not hold yet is opened by the name without a mark when the list has both.
+            var panelName = value?.Value ?? (SizeMarks.Of(remoteValue.Name).Length == 0 ? null : values.FirstOrDefault(x => SizeMarks.ValueKey(x.Name) == $"{normalizedValue}\n"))?.Name ?? remoteValue.Name;
+            var namesValue = normalizedValue.Length == 0 || byName.Find(SizeMarks.ValueKey(panelName), panelName)?.ExternalId == remoteValue.ExternalId;
+            if (value is null && namesValue)
             {
                 value = new AttributeValue
                 {
@@ -263,19 +269,23 @@ internal sealed partial class CatalogAttributeService(
                 };
                 db.AttributeValues.Add(value);
             }
-            else
+            else if (value is not null)
             {
-                value.Value = Short(remoteValue.Name, 320);
-                value.SortOrder = remoteValue.SortOrder ?? value.SortOrder;
+                if (namesValue) (value.Value, value.SortOrder) = (Short(remoteValue.Name, 320), remoteValue.SortOrder ?? value.SortOrder);
                 value.IsActive = true;
                 value.BumpVersion();
             }
             if (valueSnapshot is null || storedMappings is null) continue;
-            var valueMapping = db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
+            var valueMapping = value is null ? null
+                : db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == value.Id && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
                 ?? storedMappings.Track(storedMappings.Exact(value.Id, remoteValue.ExternalId));
             valueMapping ??= db.AttributeValueMappings.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == valueScope && x.ExternalId == remoteValue.ExternalId)
                 ?? storedMappings.Track(storedMappings.FirstByLocalId(remoteValue.ExternalId));
             if (valueMapping is null)
+            {
+                // 25-4: a panel value already mapped to a value of this list keeps that choice; its namesake is not put beside it, where
+                // the newer mapping would be the one sent (ProductPublicationComposer.ChooseExternalValue).
+                if (value is null || !namesValue || storedMappings.HasChoice(value.Id, valueSnapshot.Id)) continue;
                 db.AttributeValueMappings.Add(new AttributeValueMapping
                 {
                     Id = Guid.CreateVersion7(),
@@ -289,12 +299,14 @@ internal sealed partial class CatalogAttributeService(
                     VerifiedAt = timeProvider.GetUtcNow(),
                     Version = 1
                 });
+            }
             else
             {
+                // The time of the choice decides between several mappings of one value: a verified one met again keeps its own.
+                if (valueMapping.Status != "VERIFIED" || valueMapping.VerifiedAt is null) valueMapping.VerifiedAt = timeProvider.GetUtcNow();
                 valueMapping.SnapshotId = valueSnapshot.Id;
                 valueMapping.ExternalId = remoteValue.ExternalId;
                 valueMapping.Status = "VERIFIED";
-                valueMapping.VerifiedAt = timeProvider.GetUtcNow();
                 valueMapping.BumpVersion();
             }
         }
