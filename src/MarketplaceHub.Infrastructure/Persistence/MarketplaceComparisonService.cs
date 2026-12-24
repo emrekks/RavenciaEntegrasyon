@@ -101,9 +101,20 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, runs, cancellationToken)));
     }
 
+    // What the list holds of each marketplace connection: the runs the owner started, and the newest reads of the stock and price
+    // check. Taken per connection and kind: one list of the newest sixty was only the hourly checks' reads after half a day, and
+    // the owner's own results and a marketplace read once a day (PTT AVM) left the screen.
+    private const int ListedOwnRuns = 60;
+    private const int ListedCheckReads = 10;
+
     public async Task<IReadOnlyList<MarketplaceComparisonRunView>> RunsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        var runs = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId).OrderByDescending(x => x.CreatedAt).Take(60).ToListAsync(cancellationToken);
+        var stored = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId)
+            .Select(x => new { x.Id, x.ConnectionId, x.Purpose, x.CreatedAt }).ToListAsync(cancellationToken);
+        var listed = stored.GroupBy(x => (x.ConnectionId, Own: MarketplaceComparisonPurposes.Group(x.Purpose) == MarketplaceComparisonPurposes.Manual))
+            .SelectMany(group => group.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(group.Key.Own ? ListedOwnRuns : ListedCheckReads))
+            .Select(x => x.Id).ToArray();
+        var runs = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && listed.Contains(x.Id)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         return await ViewsAsync(tenantId, runs, cancellationToken);
     }
 
