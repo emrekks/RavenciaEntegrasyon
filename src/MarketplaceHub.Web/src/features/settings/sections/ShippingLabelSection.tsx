@@ -30,6 +30,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [templateNameDraft, setTemplateNameDraft] = useState('')
   const [templateNameOpen, setTemplateNameOpen] = useState(false)
+  const replacedTemplate = templates.find(item => item.name === templateNameDraft.trim()) // the save writes over it: the window says so and Enter alone does not (L54-05)
   const [templateNotice, setTemplateNotice] = useState<SettingsNoticeState | null>(null)
   const [templateDeleteOpen, setTemplateDeleteOpen] = useState(false)
   const [layoutResetOpen, setLayoutResetOpen] = useState(false)
@@ -81,8 +82,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
     onChange({ ...settings, layout: { ...settings.layout, [format]: layout.map(block => block.id === blockId ? { ...block, ...patch } : block) } })
   }
   function rotateActiveBlock(delta: number) {
-    if (!activeBlock) return
-    rotateBlock(activeBlock, delta)
+    if (activeBlock) rotateBlock(activeBlock, delta)
   }
   function rotateBlock(block: ShippingLabelBlock, delta: number) {
     const current = block.rotation ?? 0
@@ -189,7 +189,7 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
     const template: ShippingLabelTemplate = { id: `template-${Date.now()}`, name: trimmed.slice(0, 80), savedAt: new Date().toISOString(), settings: JSON.parse(JSON.stringify(settings)) as ShippingLabelSettings }
     setTemplateSaving(true)
     try {
-      await accountTemplates.saveTemplate(template)
+      await accountTemplates.saveTemplate(template, replacedTemplate?.id)
       setSelectedTemplateId(template.id)
       setTemplateNameOpen(false)
       setTemplateNotice({ kind: 'success', message: `“${template.name}” şablonu hesaba kaydedildi; tüm cihazlarda görünür.` })
@@ -204,9 +204,8 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
     const template = templates.find(item => item.id === id)
     if (template) {
       const nextSettings = normalizeShippingLabelSettings(template.settings) // templates saved before the text sizes or bounds were set come back normalized
-      const nextLayout = nextSettings.layout[format]
-      setSelectedId(nextLayout[0]?.id ?? null)
-      onChange(nextSettings)
+      setSelectedId(nextSettings.layout[format][0]?.id ?? null)
+      onChange({ ...nextSettings, senderName: settings.senderName, senderAddress: settings.senderAddress }) // a template is a design: who sends stays (L54-06)
     }
   }
   async function deleteTemplate() {
@@ -390,9 +389,10 @@ export function ShippingLabelSettingsPanel({ section, settings, saved, dirty, sa
       {bar}
     </>}
 
-    <Modal open={templateNameOpen} title="Şablon Kaydet" hint="Geçerli kâğıt yerleşimini bir adla saklayın; sonra tek seçimle geri yükleyin. Şablonlar hesabınızda saklanır; tüm bilgisayar ve telefonlarda aynı liste görünür." className="ss-modal is-sm" onClose={() => setTemplateNameOpen(false)} footer={<><button type="button" className="ss-btn" onClick={() => setTemplateNameOpen(false)}>Vazgeç</button><button type="button" className="ss-btn is-primary" disabled={!templateNameDraft.trim() || templateSaving} onClick={() => void saveTemplate(templateNameDraft)}>Kaydet</button></>}>
-      <label className="ss-fld"><small>Şablon Adı</small><input {...notPersonalField} className="ss-in" data-autofocus value={templateNameDraft} maxLength={80} onChange={event => setTemplateNameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !templateSaving) void saveTemplate(templateNameDraft) }} /></label>
-      <div className="ss-sum"><div><SettingsIcon name="layout" /><span>{format === 'a4' ? `A4, Sayfada ${settings.a4LabelsPerPage} Etiket` : `Sticker, ${settings.stickerWidthMm} × ${settings.stickerHeightMm} mm`}<small>{layout.length} blok, gönderici {settings.senderName || '—'}</small></span><span /></div></div>
+    <Modal open={templateNameOpen} title="Şablon Kaydet" hint="Geçerli kâğıt yerleşimini bir adla saklayın; sonra tek seçimle geri yükleyin. Şablonlar hesabınızda saklanır; tüm bilgisayar ve telefonlarda aynı liste görünür." className="ss-modal is-sm" onClose={() => setTemplateNameOpen(false)} footer={<><button type="button" className="ss-btn" onClick={() => setTemplateNameOpen(false)}>Vazgeç</button><button type="button" className="ss-btn is-primary" disabled={!templateNameDraft.trim() || templateSaving} onClick={() => void saveTemplate(templateNameDraft)}>{replacedTemplate ? 'Üzerine Yaz' : 'Kaydet'}</button></>}>
+      <label className="ss-fld"><small>Şablon Adı</small><input {...notPersonalField} className="ss-in" data-autofocus value={templateNameDraft} maxLength={80} onChange={event => setTemplateNameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !templateSaving && !replacedTemplate) void saveTemplate(templateNameDraft) }} /></label>
+      <div className="ss-sum"><div><SettingsIcon name="layout" /><span>{format === 'a4' ? `A4, Sayfada ${settings.a4LabelsPerPage} Etiket` : `Sticker, ${settings.stickerWidthMm} × ${settings.stickerHeightMm} mm`}<small>{layout.length} blok</small></span><span /></div></div>
+      {replacedTemplate && <div className="ss-callout is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Bu adda bir şablon var.</b> Üzerine yazarsanız eski yerleşimi silinir.</span></div>}
     </Modal>
     <Modal open={templateDeleteOpen && Boolean(selectedTemplate)} title="Şablonu Sil" description={selectedTemplate ? `“${selectedTemplate.name}” şablonu hesaptan silinecek; hiçbir cihazda görünmez. Kâğıttaki yerleşim değişmez.` : undefined} className="ss-modal is-sm" onClose={() => setTemplateDeleteOpen(false)} footer={<><button type="button" className="ss-btn" onClick={() => setTemplateDeleteOpen(false)}>Vazgeç</button><button type="button" className="ss-btn is-danger is-solid" disabled={templateSaving} onClick={() => { void deleteTemplate(); setTemplateDeleteOpen(false) }}>Şablonu Sil</button></>}>
       <div className="ss-callout"><SettingsIcon name="alert" /><span><b>Bu işlem geri alınamaz.</b> Aynı yerleşimi yeniden kullanmak için önce yeni adla kaydedin.</span></div>

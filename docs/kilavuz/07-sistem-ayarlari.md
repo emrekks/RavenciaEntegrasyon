@@ -211,11 +211,12 @@ _Son doğrulama: 9 Aralık 2026._
 - **Etiket Ölçüleri**: Sticker genişlik/yükseklik 40–300 mm; Bloklar Arası Boşluk 0–20 mm; **Müşteri İletişim Alanını Göster**.
 - **Etiket Tasarımı**: sürükle-bırak tasarım alanı. Bloklar: Takip Barkodu, Teslimat Adresi, Paket / Sipariş Bilgileri, Paket
   Barkodu, Gönderici ve Kargo Bilgileri, Özel İçerik Bloğu. Blok ayarları: hizalama, başlık biçimi, satırda 1–3 alan, çerçeve,
-  yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme. Klavye: Tab ile blok seçilir, oklarla taşınır
+  yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme (köşe tutamacıyla derece derece, düğmelerle 90°). Klavye: Tab ile blok seçilir, oklarla taşınır
   (Shift ile 5 kat). **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
   Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır).
 - **Kenar durum**: **Şablon Kaydet** ile kaydedilen tasarım şablonları **hesaba** kaydedilir (hesap başına tek liste,
-  `/settings/shipping-label-templates`); bütün cihazlarda görünür. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
+  `/settings/shipping-label-templates`); bütün cihazlarda görünür. Aynı adda bir şablon varsa pencere bunu yazar ve kayıt ancak
+  **Üzerine Yaz** ile yapılır. Şablon seçmek Gönderici Adı ve Adresi'ni değiştirmez. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
   listesi okunurken bir kez hesaba taşınır (`shipping-label-templates.ts` › `mergeShippingLabelTemplates`). Hesapta kargo ayarı yoksa tarayıcıda kalmış eski kopya bir kez sunucuya aktarılır; Sahip ya da Yönetici değilseniz
   bu aktarma **hiç denenmez**: sunucu reddedeceği için istek gönderilmez, tarayıcıdaki kopya ekranda kalır (`shipping-settings.ts` › `useShippingLabelSettings`).
 
