@@ -219,7 +219,7 @@ public static class DependencyInjection
         services.AddHttpClient("Trendyol", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<TrendyolResilienceHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Trendyol"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<TrendyolAuthenticationHandler>();
         services.AddScoped<TrendyolHttpClient>();
         services.AddSingleton<MarketplaceCircuitBreakerState>();
@@ -227,7 +227,7 @@ public static class DependencyInjection
         services.AddHttpClient("Shopify", client => client.Timeout = TimeSpan.FromSeconds(45))
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Shopify"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddSingleton<ShopifyTokenCache>();
         services.AddScoped<ShopifyAuthenticationHandler>();
         services.AddScoped<ShopifyHttpClient>();
@@ -237,7 +237,7 @@ public static class DependencyInjection
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<HepsiburadaRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Hepsiburada"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<HepsiburadaAuthenticationHandler>();
         services.AddScoped<HepsiburadaListingPageSizes>();
         services.AddScoped<HepsiburadaHttpClient>();
@@ -247,7 +247,7 @@ public static class DependencyInjection
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<N11RateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("N11"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<N11AuthenticationHandler>();
         services.AddScoped<N11HttpClient>();
         services.AddSingleton<PazaramaTokenCache>();
@@ -256,7 +256,7 @@ public static class DependencyInjection
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<PazaramaRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("Pazarama"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<PazaramaAuthenticationHandler>();
         services.AddScoped<PazaramaHttpClient>();
         services.AddTransient<PttAvmRateLimitHandler>();
@@ -264,7 +264,7 @@ public static class DependencyInjection
             .AddHttpMessageHandler<MarketplaceCircuitBreakerHandler>()
             .AddHttpMessageHandler<PttAvmRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("PttAvm"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<PttAvmAuthenticationHandler>();
         services.AddScoped<PttAvmHttpClient>();
         // The owner's REST read probe (PttAvmRestReadProbe): the shared PTT AVM read quota, but not the SOAP client's circuit,
@@ -272,7 +272,7 @@ public static class DependencyInjection
         services.AddHttpClient(PttAvmRestReadProbe.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler<PttAvmRateLimitHandler>()
             .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("PttAvmRest"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+            .ConfigurePrimaryHttpMessageHandler(MarketplaceRedirectHandler.Create);
         services.AddScoped<PttAvmRestReadProbe>();
     }
 
