@@ -319,8 +319,8 @@
   },
   "src/features/marketplace/orders/order-metrics.css": {
     "important": 0,
-    "rootBumps": 17,
-    "classRepeats": 19,
+    "rootBumps": 12,
+    "classRepeats": 16,
     "legacy": true
   },
   "src/features/marketplace/orders/order-row-marks.css": {
@@ -338,7 +338,7 @@
   "src/features/marketplace/product-lines.css": {
     "important": 0,
     "rootBumps": 0,
-    "classRepeats": 4,
+    "classRepeats": 2,
     "legacy": true
   },
   "src/features/marketplace/returns/return-request-tag.css": {
