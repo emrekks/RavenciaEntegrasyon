@@ -41,8 +41,13 @@ export function withListParams(current: URLSearchParams, values: Record<string, 
   return next
 }
 
-/** Writes the screen's applied list state into the address (replacing the entry, so Back leaves the list). */
-export function useListUrlSync(values: Record<string, ListUrlValue>, defaults: Record<string, ListUrlValue> = {}) {
+/**
+ * Writes the screen's applied list state into the address (replacing the entry, so Back leaves the list). `onLink` gets an
+ * address the screen did not write itself (a link or a notice opened while the list is on screen, or Back). The screen's own
+ * writes reach the address a moment later and are told apart by their text, not by push or replace: the phone's notification
+ * sheet replaces the entry too.
+ */
+export function useListUrlSync(values: Record<string, ListUrlValue>, defaults: Record<string, ListUrlValue> = {}, onLink?: (params: URLSearchParams) => void) {
   const [searchParams, setSearchParams] = useSearchParams()
   // The address is read when the state changes, not watched: a link that changes the address (a search from the
   // quick search) is picked up by the screen first and written back from its state, never overwritten by old state.
@@ -50,10 +55,23 @@ export function useListUrlSync(values: Record<string, ListUrlValue>, defaults: R
   useEffect(() => { latestParams.current = searchParams })
   const serialized = JSON.stringify(values)
   const defaultsSerialized = JSON.stringify(defaults)
+  const address = searchParams.toString()
+  const seen = useRef(address)
+  const written = useRef<string[]>([])
+  const openLink = useEffectEvent(() => onLink?.(searchParams))
+  useEffect(() => {
+    if (address === seen.current) return
+    seen.current = address
+    const own = written.current.lastIndexOf(address)
+    written.current = written.current.slice(own < 0 ? written.current.length : own + 1)
+    if (own < 0) openLink()
+  }, [address])
   useEffect(() => {
     const current = latestParams.current
     const next = withListParams(current, JSON.parse(serialized) as Record<string, ListUrlValue>, JSON.parse(defaultsSerialized) as Record<string, ListUrlValue>)
-    if (next.toString() !== current.toString()) setSearchParams(next, { replace: true })
+    if (next.toString() === current.toString()) return
+    written.current.push(next.toString())
+    setSearchParams(next, { replace: true })
   }, [defaultsSerialized, serialized, setSearchParams])
 }
 
