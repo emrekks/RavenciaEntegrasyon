@@ -26,9 +26,7 @@ public sealed class DropPushApnsCredentialsPostgreSqlTests(PostgreSqlTenantIsola
         }
         try
         {
-            // Going back passes MakeChannelOfferVatNullable, which stops on an offer of unknown VAT; the shared database may hold other tests'.
-            await using (var db = fixture.CreateContext())
-                await db.ChannelOffers.Where(x => x.VatRate == null).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 10m));
+            await MigrationWayBack.FillUnknownOfferVatAsync(fixture);
             await MigrateAsync(Previous);
             Assert.Equal("KeyId varchar 10,ProtectedPrivateKey varchar 4096,TeamId varchar 10,TenantId uuid 0,UpdatedAt timestamptz 0", await ColumnsAsync());
             await using (var db = fixture.CreateContext())
@@ -55,9 +53,9 @@ public sealed class DropPushApnsCredentialsPostgreSqlTests(PostgreSqlTenantIsola
     {
         var seeded = await Contracts.ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var offerId = Guid.Empty;
+        await MigrationWayBack.FillUnknownOfferVatAsync(fixture);
         await using (var db = fixture.CreateContext())
         {
-            await db.ChannelOffers.Where(x => x.VatRate == null).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 10m));
             offerId = await db.ChannelOffers.Where(x => x.TenantId == seeded.Tenant.Id).Select(x => x.Id).FirstAsync();
             await db.ChannelOffers.Where(x => x.Id == offerId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
         }
