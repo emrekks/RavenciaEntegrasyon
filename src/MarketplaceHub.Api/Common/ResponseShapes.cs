@@ -70,6 +70,7 @@ public sealed record OffsiteBackupSettingsView(
     DateTimeOffset? RunningSince,
     DateTimeOffset? NextRunAt,
     int? RemoteCopies,
+    string? MediaLastError,
     DateTimeOffset? UpdatedAt,
     long Version);
 

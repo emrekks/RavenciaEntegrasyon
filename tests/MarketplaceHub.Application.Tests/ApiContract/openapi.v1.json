@@ -41939,6 +41939,12 @@
             ],
             "format": "int32"
           },
+          "mediaLastError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "updatedAt": {
             "type": [
               "null",

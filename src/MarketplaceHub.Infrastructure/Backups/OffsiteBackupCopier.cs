@@ -47,7 +47,8 @@ public sealed class OffsiteBackupCopier(
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null,
+            state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         if (context is null || next is null) return (OffsiteBackupRunResult.NotConfigured, null);
         if (next > now) return (OffsiteBackupRunResult.NotDue, null);
         // The midnight copy carries that evening's set: while the 20:30 UTC backup is still being written (or late) the
@@ -154,7 +155,7 @@ public sealed class OffsiteBackupCopier(
                 catch (Exception exception) when (exception is not OperationCanceledException && exception is not GoogleDriveException { Authorization: true })
                 {
                     logger.LogWarning(exception, "Off-site backup of the archived pictures failed; the set's copy stands, the next run goes on");
-                    await RecordMediaErrorAsync(context.TenantId, exception.Message);
+                    await RecordMediaErrorAsync(context.TenantId, MediaFailure(exception));
                 }
                 await RecordDriveQuotaAsync(context.TenantId, accessToken, timeout.Token);
                 return result;
@@ -208,7 +209,15 @@ public sealed class OffsiteBackupCopier(
     // and sent once; objects no set copy on Drive can list any more go. A failure here never fails the set's copy: it is
     // logged and kept in the state (mediaLastError), and the next run tries again. An invalid Google authorization still ends
     // the run as such.
-    private async Task RecordMediaErrorAsync(Guid tenantId, string message)
+    private static string MediaFailure(Exception exception) => exception switch
+    {
+        GoogleDriveException drive => drive.Message,
+        HttpRequestException => "Google'a ulaşılamadı.",
+        OperationCanceledException => "Süre yetmedi; kalanlar sonraki gönderimde gider.",
+        _ => exception.Message
+    };
+
+    private async Task RecordMediaErrorAsync(Guid tenantId, string? message)
     {
         try
         {
@@ -216,7 +225,7 @@ public sealed class OffsiteBackupCopier(
             await settingsService.MutateStateAsync(tenantId, state =>
             {
                 state.MediaLastRunAt = now;
-                state.MediaLastError = message.Length <= 300 ? message : message[..300];
+                state.MediaLastError = message is { Length: > 300 } ? message[..300] : message;
                 return true;
             }, CancellationToken.None);
         }
@@ -242,7 +251,12 @@ public sealed class OffsiteBackupCopier(
         if (OffsiteMediaArchive.ParseManifest(manifestLines).Count == 0)
         {
             var (_, current) = await settingsService.LoadAsync(context.TenantId, cancellationToken);
-            if (current.MediaTombstones is not { Count: > 0 } && current.MediaOnDrive is not > 0) return;
+            if (current.MediaTombstones is not { Count: > 0 } && current.MediaOnDrive is not > 0)
+            {
+                // No picture to send any more: an old failure is not left on the settings page.
+                if (current.MediaLastError is not null) await RecordMediaErrorAsync(context.TenantId, null);
+                return;
+            }
         }
         var mediaFolderId = await google.FindChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken)
             ?? await google.CreateChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken);
@@ -323,7 +337,8 @@ public sealed class OffsiteBackupCopier(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
         {
-            error = exception.Message.Length <= 300 ? exception.Message : exception.Message[..300];
+            error = MediaFailure(exception);
+            if (error.Length > 300) error = error[..300];
             logger.LogWarning(exception, "Off-site backup of the archived pictures stopped; the next run goes on");
         }
         pending += Math.Max(0, listed - onDrive - refused - pending);
@@ -402,7 +417,8 @@ public sealed class OffsiteBackupCopier(
         }
     }
 
-    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras, (string? Recipient, string? OtherKeyCopy) key, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
+    private async Task SucceededAsync(OffsiteBackupRunContext context, string setName, long size, string? md5, int copies, string extras,
+        (string? Recipient, string? OtherKeyCopy) key, DateTimeOffset? walShippedAt, IReadOnlyDictionary<string, long> parts)
     {
         var now = timeProvider.GetUtcNow();
         DateTimeOffset? alertSent = null;

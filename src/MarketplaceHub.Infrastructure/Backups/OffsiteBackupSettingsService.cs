@@ -38,6 +38,8 @@ public sealed record OffsiteBackupView(
     DateTimeOffset? RunningSince,
     DateTimeOffset? NextRunAt,
     int? RemoteCopies,
+    // Why the product pictures of the last copy did not all reach Drive; the set itself did (OffsiteBackupCopier.SyncMediaAsync).
+    string? MediaLastError,
     DateTimeOffset? UpdatedAt,
     long Version);
 
@@ -652,7 +654,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         var connected = !string.IsNullOrEmpty(state.RefreshTokenProtected) && state.ConnectionId is not null && settings?.ClientId is { Length: > 0 } && string.Equals(state.ClientId, settings.ClientId, StringComparison.Ordinal);
         var ready = connected && settings?.AgeRecipient is { Length: > 0 } && !string.IsNullOrEmpty(settings.ClientSecretProtected);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null,
+            state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         return new OffsiteBackupView(
             settings?.Enabled == true,
             settings?.AgeRecipient,
@@ -679,6 +682,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             state.RunningSince is { } running && now - running < TimeSpan.FromHours(2) ? running : null,
             next,
             state.RemoteCopies,
+            state.MediaLastError,
             settingRow?.UpdatedAt,
             settingRow?.Version ?? 0);
     }

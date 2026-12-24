@@ -238,6 +238,8 @@ yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde man
   yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım). Bu düzenin geldiği
   deploy sırasında eski worker'ın gönderdiği bir kopyada `media-archive.manifest` yoksa drill bunu yazar, öbür dosyaları
   denetler ve geçer.
+- **Gönderilemeyen görsel:** setin kopyası başarılı sayılır; son hata Sistem Ayarları › Google Drive Yedeği'nde "Ürün görselleri
+  Drive'a gönderilemedi" satırında yazar ve sorunsuz geçen ilk gönderimde kalkar (`OffsiteBackupCopier.cs` › `SyncMediaAsync`).
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
   saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 
