@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (apiState.groupConflict) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.', 409, 'CONCURRENCY_CONFLICT')
       return []
     }
-    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: apiState.fullRun, lastCompletedAt: null }]
+    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: apiState.externalWritesEnabled, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: apiState.fullRun, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
     if (apiState.refused.some(resourceType => path.endsWith(`/sync-policies/${resourceType}`))) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti.', 409, 'CONCURRENCY_CONFLICT')
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
