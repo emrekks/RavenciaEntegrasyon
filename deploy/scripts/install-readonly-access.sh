@@ -14,6 +14,8 @@ public_key="${1:-}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 entrypoint=/usr/local/bin/ravencia-ro
 ro_user=ravencia-ro
+# A file that does not parse never replaces the working copy.
+bash -n "$script_dir/readonly-entrypoint.sh"
 sudo -n install -o root -g root -m 0755 -- "$script_dir/readonly-entrypoint.sh" "$entrypoint"
 echo "Read-only entrypoint refreshed: $entrypoint"
 # The `sql` request runs as this database role; it is the real read-only boundary.

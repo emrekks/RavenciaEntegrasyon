@@ -68,6 +68,9 @@ public static class ProductFieldChangeRecorder
 
         var brandIds = Ids(pending, ProductChangeFields.Brand);
         var brands = brandIds.Length == 0 ? [] : await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && brandIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+        // A brand this same save opens (PanelBrandByName, a brand the products file names) is not in the database yet.
+        foreach (var opened in db.ChangeTracker.Entries<Brand>().Where(x => x.State == EntityState.Added && x.Entity.TenantId == tenantId && brandIds.Contains(x.Entity.Id)))
+            brands[opened.Entity.Id] = opened.Entity.Name;
         var categoryIds = Ids(pending, ProductChangeFields.Category);
         var categories = categoryIds.Length == 0 ? [] : await db.Categories.AsNoTracking().Where(x => x.TenantId == tenantId && categoryIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Path, cancellationToken);
         string? Name(IReadOnlyDictionary<Guid, string> names, object? id) => id is Guid key ? names.GetValueOrDefault(key) ?? "Silinmiş kayıt" : null;

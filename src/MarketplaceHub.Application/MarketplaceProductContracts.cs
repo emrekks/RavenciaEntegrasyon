@@ -113,8 +113,10 @@ public sealed record ProductUpdateSections(bool Content, bool Variants, bool Del
     // there, not the whole card.
     public bool Trendyol => Content || Variants || Delivery;
     public bool Any => Trendyol || Hepsiburada;
-    // Görseller was the one field picked (owner, 12 Dec 2026): Hepsiburada then gets a narrow request with the pictures alone.
-    public bool PicturesOnly { get; init; }
+    // The fields Hepsiburada gets in a narrow request, the identity and these alone (HepsiburadaNarrowContent); null is its whole package.
+    public ProductContentParts? HepsiburadaNarrow { get; init; }
+    // The pick would go narrow from the product's editor, but this is a send from the Ürünler list, where the whole package still goes.
+    public bool HepsiburadaNarrowWaitsForBulk { get; init; }
     // The fields the approved Trendyol content request carries: none when no content field was picked.
     public ProductContentParts ContentFields => Content ? ContentParts ?? ProductContentParts.All : ProductContentParts.None;
     // The fields the approved Trendyol variant request carries beside the barcode: none when no variant field was picked.
@@ -225,7 +227,8 @@ public static class ProductUpdateFields
         parts.Count <= 1 ? string.Concat(parts) : $"{string.Join(", ", parts.Take(parts.Count - 1))} ve {parts[^1]}";
 
     // No list (an older client) is every section, as before; an unknown code is refused rather than ignored.
-    public static ServiceResult<ProductUpdateSections> Sections(IReadOnlyCollection<string>? fields)
+    // bulk: the send comes from the Ürünler list (HepsiburadaNarrowContent.BulkEnabled).
+    public static ServiceResult<ProductUpdateSections> Sections(IReadOnlyCollection<string>? fields, bool bulk = false)
     {
         if (fields is null) return ServiceResult<ProductUpdateSections>.Ok(ProductUpdateSections.All);
         var codes = fields.Select(field => field?.Trim().ToUpperInvariant() ?? "").Where(code => code != RetiredOrigin).ToHashSet(StringComparer.Ordinal);
@@ -235,7 +238,8 @@ public static class ProductUpdateFields
         var variantParts = new ProductVariantParts(codes.Contains(Desi), codes.Contains(VatRate));
         var sections = new ProductUpdateSections(parts.Any, variantParts.Any, codes.Contains(Delivery), HepsiburadaFields.Any(codes.Contains), parts.Any ? parts : null, variantParts.Any ? variantParts : null)
         {
-            PicturesOnly = codes.Count == 1 && codes.Contains(Images)
+            HepsiburadaNarrow = HepsiburadaNarrowContent.Goes(codes, bulk) ? parts : null,
+            HepsiburadaNarrowWaitsForBulk = HepsiburadaNarrowContent.WaitsForBulk(codes, bulk)
         };
         return sections.Any ? ServiceResult<ProductUpdateSections>.Ok(sections) : ServiceResult<ProductUpdateSections>.Fail("PRODUCT_UPDATE_FIELDS_REQUIRED", "Gönderilecek en az bir ürün bilgisi alanı seçin.", 422);
     }

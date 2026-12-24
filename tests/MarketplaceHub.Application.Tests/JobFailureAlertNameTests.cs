@@ -15,7 +15,6 @@ public sealed class JobFailureAlertNameTests
             .SelectMany(holder => holder.GetFields(BindingFlags.Public | BindingFlags.Static))
             .Where(field => field.IsLiteral && field.Name != nameof(MarketplaceJobTypes.ActivationBootstrapPrefix))
             .Select(field => (string)field.GetRawConstantValue()!)
-            .Concat(MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.ImportJobTypes)
             .Distinct(StringComparer.Ordinal).ToList();
         Assert.True(types.Count > 60, $"Only {types.Count} job types found.");
         Assert.DoesNotContain(types, type => JobFailureAlertPolicy.JobName(type) == Nameless);

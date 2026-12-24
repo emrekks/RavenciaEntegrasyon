@@ -187,10 +187,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
-    // Current behaviour, not a decided rule: the package calculation keeps a gift line (price 0) at zero, the preview lets
-    // it through, and the draft validation then refuses the line because it has a VAT rate and no VAT.
+    // Owner, 23 Dec 2026: a gift line (price 0) stays on the invoice at 0 TL, without VAT whatever its rate, and the invoice is issued.
     [PostgreSqlFact]
-    public async Task Confirm_OfAFreeLineAtAVatRateIsRefusedByTheDraftValidationToday()
+    public async Task Confirm_OfAFreeLineAtAVatRateIsQueuedWithTheLineAtZero()
     {
         var world = NewWorld("wf-confirm-free-line");
         world.Lines.Add(NewLine(world, "Hediye", 1m, 0m));
@@ -202,9 +201,8 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var invoice = await ReadAsync(db => db.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id));
             var free = await ReadAsync(db => db.InvoiceLines.AsNoTracking().SingleAsync(x => x.InvoiceId == invoice.Id && x.DescriptionSnapshot == "Hediye"));
             Assert.Equal((20m, 0m, 0m), (free.VatRate, free.VatAmount, free.LineTotal));
-            Assert.Equal(("VALIDATION_FAILED", (Guid?)null), (result.Status, result.JobId));
-            Assert.Equal((InvoiceStatus.ValidationFailed, "FISCAL_CALCULATION_AUTHORITY_REQUIRED"), (invoice.Status, invoice.LastErrorCode));
-            Assert.False(await ReadAsync(db => db.IntegrationJobs.AnyAsync(x => x.TenantId == world.Tenant.Id)));
+            Assert.Equal(("QUEUED", (string?)null), (result.Status, invoice.LastErrorCode));
+            Assert.NotNull(result.JobId);
         });
     }
 

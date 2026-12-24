@@ -83,32 +83,6 @@ public sealed class ProductRequiredFieldsTests
     }
 
     [Fact]
-    public void TheClassicImport_CreatesAProductMissingARequiredField_AsADraft()
-    {
-        Dictionary<string, string> Row(string sku, string? desi = "2", string? barcode = null) => new()
-        {
-            ["title"] = "Bluz",
-            ["sku"] = sku,
-            ["barcode"] = barcode ?? $"{sku}B",
-            ["modelCode"] = "MOD-1",
-            ["desi"] = desi ?? "",
-            ["listPrice"] = "120",
-            ["salePrice"] = "100",
-            ["vatRate"] = "10"
-        };
-        IReadOnlyList<IReadOnlyDictionary<string, string>> complete = [Row("A-1"), Row("A-2")];
-        Assert.False(ImportJobProcessor.CreatesDraft(complete, brandUsable: true, Guid.CreateVersion7()));
-        // No usable brand (none named, or the named one switched off), no leaf category, or one row without a desi.
-        Assert.True(ImportJobProcessor.CreatesDraft(complete, brandUsable: false, Guid.CreateVersion7()));
-        Assert.True(ImportJobProcessor.CreatesDraft(complete, brandUsable: true, null));
-        Assert.True(ImportJobProcessor.CreatesDraft([Row("A-1"), Row("A-2", desi: "")], brandUsable: true, Guid.CreateVersion7()));
-        Assert.True(ImportJobProcessor.CreatesDraft([new Dictionary<string, string>(Row("A-1")) { ["salePrice"] = "0" }], brandUsable: true, Guid.CreateVersion7()));
-        // A model whose rows name no KDV is a draft; one row naming it is enough (the card takes it from that row).
-        Assert.True(ImportJobProcessor.CreatesDraft([new Dictionary<string, string>(Row("A-1")) { ["vatRate"] = "" }, new Dictionary<string, string>(Row("A-2")) { ["vatRate"] = "" }], brandUsable: true, Guid.CreateVersion7()));
-        Assert.False(ImportJobProcessor.CreatesDraft([new Dictionary<string, string>(Row("A-1")) { ["vatRate"] = "" }, Row("A-2")], brandUsable: true, Guid.CreateVersion7()));
-    }
-
-    [Fact]
     public void TheExcelImport_RefusesToEmptyADesi_AndTheModelCodeOfACardThatIsNotADraft()
     {
         ProductTransferCandidate Candidate(string sku, bool draft) =>

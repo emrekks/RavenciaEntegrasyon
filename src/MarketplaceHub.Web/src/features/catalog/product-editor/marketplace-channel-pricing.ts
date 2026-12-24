@@ -1,4 +1,5 @@
 import { priceFieldText } from '../quick-price-edit'
+import { answeredUnderKey, newIdempotencyKey } from '../../../shared/idempotency'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import type { VariantPlatformStatus } from '../shared'
 import { priceInputNumber } from './card-prices'
@@ -12,6 +13,18 @@ export type ChannelPricingDraft = { listPrice: string; salePrice: string }
 // (review 23 Nov: a stored 631.104 turned into the text "631,104" and read again by the typed rule became NaN).
 export type StagedOfferPrices = { listPrice: number; salePrice: number }
 
+// The variant prices waiting for Kaydet without one marketplace's: its Özel Fiyat was switched off, so none of them is wanted.
+export const stagedWithoutChannel = (staged: Record<string, StagedOfferPrices>, connectionId: string) =>
+  Object.fromEntries(Object.entries(staged).filter(([key]) => !key.endsWith(`:${connectionId}`)))
+// Whether every variant has a price of its own waiting there: the marketplace's card then needs no amount (each variant's wins over it).
+// A variant without an offer there shows "—" in Toplu Düzenle and takes no price, so it is not waited for; with no offer at all (a
+// product not saved yet) every variant counts.
+type StagedRow = { key: string; platformStatuses?: ReadonlyArray<{ connectionId?: string | null; offerId?: string | null }> | null }
+export function everyVariantStaged(rows: readonly StagedRow[], staged: Readonly<Record<string, StagedOfferPrices>>, connectionId: string): boolean {
+  const offered = rows.filter(row => row.platformStatuses?.some(status => status.connectionId === connectionId && status.offerId))
+  const counted = offered.length ? offered : rows
+  return counted.length > 0 && counted.every(row => (staged[`${row.key}:${connectionId}`]?.salePrice ?? 0) > 0)
+}
 export const emptyChannelPricingDraft: ChannelPricingDraft = { listPrice: '0', salePrice: '0' }
 
 // What the inputs show: the special price when the switch is on, else 0 (the panel price is used, not these).
@@ -71,6 +84,19 @@ export function channelOfferPostKey(store: Map<string, { key: string; body: stri
   const key = freshKey()
   store.set(slot, { key, body })
   return key
+}
+
+// Sends a new offer's POST under its slot's key. The slot is forgotten once the server answered it (a stored refusal is
+// replayed for the same key, so the next try takes a new one) and kept while the outcome is open (answeredUnderKey).
+export async function sendChannelOfferPost<T>(store: Map<string, { key: string; body: string }>, slot: string, body: string, send: (key: string) => Promise<T>): Promise<T> {
+  try {
+    const saved = await send(channelOfferPostKey(store, slot, body, newIdempotencyKey))
+    store.delete(slot)
+    return saved
+  } catch (reason) {
+    if (answeredUnderKey(reason)) store.delete(slot)
+    throw reason
+  }
 }
 
 const samePrice = (left: string, right: string) => left.trim() === right.trim() || (left.trim() !== '' && right.trim() !== '' && priceInputNumber(left) === priceInputNumber(right))

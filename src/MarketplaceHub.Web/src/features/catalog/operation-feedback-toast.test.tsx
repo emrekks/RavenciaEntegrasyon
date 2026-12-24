@@ -55,9 +55,12 @@ describe('operation feedback in the toast column', () => {
     root = createRoot(host)
     act(() => root?.render(<ToastStackProvider><Editor /></ToastStackProvider>))
     act(() => feedback!.show({ title: 'Ürün Kaydedildi', message: 'Tamam.', kind: 'success' }))
+    act(() => feedback!.show({ title: 'Aktarım Kısmen Başladı', message: 'N11: gönderilmedi.', kind: 'warning', persistent: true }))
     act(() => feedback!.show({ title: 'Ürün Oluşturuluyor', message: 'Oluşturuluyor…', kind: 'info', persistent: true, key: 'save' }))
+    // Only the running one looks busy.
+    expect([...host.querySelectorAll('[aria-busy="true"]')].map(item => item.querySelector('strong')?.textContent)).toEqual(['Ürün Oluşturuluyor'])
     act(() => root?.render(<ToastStackProvider>{null}</ToastStackProvider>))
-    expect(shown()).toEqual(['Ürün Kaydedildi'])
+    expect(shown()).toEqual(['Ürün Kaydedildi', 'Aktarım Kısmen Başladı'])
   })
 })
 

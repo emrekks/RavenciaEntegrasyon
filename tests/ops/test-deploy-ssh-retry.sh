@@ -61,6 +61,20 @@ assert_not_contains "$workflow_text" "strategy:" "no matrix or strategy: the rou
 assert_not_contains "$workflow_text" "actions: write" "the workflow does not widen its permissions to rerun itself"
 assert_contains "$workflow_text" "group: production-deploy" "the concurrency group is kept"
 
+# The request of every round: the resolved sha plus one suffix rule. Never a job or step output holding "redeploy": GitHub drops
+# an output that contains a secret's value (the server user "deploy"), and the retry round then sent an empty request.
+# shellcheck disable=SC2016 # the literal expressions of the workflow
+{
+  assert_eq "  REQUEST_SUFFIX: \${{ github.event_name == 'workflow_dispatch' && inputs.redeploy && ' redeploy' || '' }}" \
+    "$(grep -E '^ *REQUEST_SUFFIX:' "$workflow")" "the redeploy rule is written once, for the whole workflow"
+  assert_eq '          REQUEST: ${{ steps.revision.outputs.sha }}${{ env.REQUEST_SUFFIX }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}
+          REQUEST: ${{ needs.deploy.outputs.sha }}${{ env.REQUEST_SUFFIX }}' "$(grep -E '^ *REQUEST:' "$workflow")" \
+    "all three rounds build the request from the sha and that rule"
+}
+assert_not_contains "$workflow_text" "outputs.request" "no round reads the request from an output"
+assert_not_contains "$workflow_text" 'echo "request=' "and none is written"
+
 # A fake ssh: attempt N plays line N of $STUB_PLAN ("<exit status>|<text on stderr>"); the last line repeats.
 cat > "$work/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
@@ -96,7 +110,7 @@ run_round() {
   status=0
   output="$(HOME="$work/home" PATH="$work/bin:$PATH" STUB_DIR="$work" STUB_PLAN="$work/plan" GITHUB_OUTPUT="$work/github-output" \
     DEPLOY_USER=deploy DEPLOY_HOST=203.0.113.9 DEPLOY_SSH_KEY="not a real key" DEPLOY_KNOWN_HOSTS="203.0.113.9 ssh-ed25519 AAAA" \
-    REQUEST="0123456789abcdef0123456789abcdef01234567" DEPLOY_ROUND="$round" \
+    REQUEST="${request-0123456789abcdef0123456789abcdef01234567}" DEPLOY_ROUND="$round" \
     bash "$work/deploy-step-$round.sh" 2>&1)" || status=$?
   unreachable="no"
   if grep -q '^unreachable=true$' "$work/github-output"; then unreachable="yes"; fi
@@ -156,6 +170,20 @@ for text in 'ssh: connect to host 203.0.113.9 port 22: Connection refused' \
   run_step "255|$text" "0|"
   assert_eq "2" "$calls" "retried: ${text:0:48}"
 done
+
+echo "-- the request is checked before the server is contacted"
+sha40=0123456789abcdef0123456789abcdef01234567
+for request in "" " redeploy" "$sha40 other"; do
+  for ROUND in 1 2 3; do
+    run_step "0|"
+    assert_eq "1 0 no" "$status $calls $unreachable" "round $ROUND, request '$request': fails without ssh and is not handed over"
+  done
+done
+assert_contains "$output" "::error::No valid deploy request; the server was not contacted." "and says why"
+request="$sha40 redeploy"
+ROUND=2 run_step "0|"
+assert_eq "0 1" "$status $deliveries" "a redeploy request goes through in a retry round"
+unset request ROUND
 
 echo "-- the last round ends like the others; its job fails in the next step"
 ROUND=3 run_step "$timeout_line"

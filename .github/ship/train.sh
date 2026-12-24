@@ -5,6 +5,8 @@
 #                                  as a ship a train took along, or alone; writes mode (train | carried | alone) to
 #                                  $GITHUB_OUTPUT, and sha (the commit now on main) for a train or a ship taken along. Alone,
 #                                  the workflow's next steps merge a moved main, validate and push as before.
+#   train.sh drop                  after `queue.sh leave`: a wait that was cut short (a cancelled run) leaves its train branch and
+#                                  Validate behind; removes and cancels them. Nothing to do after a wait that ended itself.
 # While it waits a ship offers itself (the mark ship-train/<ticket>/want/<sha>/<topic>) and watches two things every
 # SHIP_TRAIN_CHECK_SECONDS (60): its own branch Validate (red: it stops, so it never rides in a train; it does not wait for a
 # green one, the train validates it) and its marks (pushed/<sha>: a train took it to main; solo/<reason>: a train disbanded,
@@ -45,6 +47,8 @@ solo="" said_solo="" carried_sha="" own_green="" hook_last=0
 # The ships taken along, by index: ticket, commit, branch, boarded (marked), dropped.
 m_ticket=() m_sha=() m_branch=() m_boarded=() included=()
 names="" train_branch="" train_vid=""
+# "<sha> <branch>" of the train branch while it exists, for `drop` in a later step.
+train_file="$ticket_file.train"
 # Validate runs already found (key "<sha> <branch>") and final states.
 declare -A vrun=() vfinal=()
 
@@ -171,15 +175,27 @@ release() {
 }
 
 # The train branch goes when the train ends; a Validate still running on it is cancelled (SHIP_CANCEL_TOKEN, the owner's
-# token: the workflow's own may only read Actions), so it holds no runner.
+# token: the workflow's own may only read Actions), so it holds no runner. A run not found yet is looked for once more.
+# Reads train_sha and train_branch of its caller.
 drop_train_branch() {
   [[ -n "$train_branch" ]] || return 0
+  if [[ -z "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]]; then train_vid="$(validate_run_id "$train_sha" "$train_branch")" || train_vid=""; fi
   if [[ -n "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]] && [[ -z "$(run_conclusion "$train_vid" 2>/dev/null)" ]]; then
     GH_TOKEN="$SHIP_CANCEL_TOKEN" ship_api -X POST "repos/$(ship_repo)/actions/runs/$train_vid/cancel" >/dev/null 2>&1 \
       && echo "train: validate run $train_vid cancelled"
   fi
   git push -q origin --delete "$train_branch" 2>/dev/null
+  rm -f "$train_file"
   train_branch="" train_vid=""
+}
+
+# drop: the train branch a cut-short wait recorded. Never fails: the ship's next steps do not depend on it.
+cmd_drop() {
+  local train_sha=""
+  [[ -f "$train_file" ]] || return 0
+  read -r train_sha train_branch < "$train_file"
+  if valid_sha "$train_sha" && [[ "$train_branch" == codex/train-* ]] && valid_topic "${train_branch#codex/}"; then drop_train_branch; fi
+  return 0
 }
 
 # The candidates behind this ship: other live tickets that offer themselves, oldest first.
@@ -296,7 +312,7 @@ bisect() {
 # alone (nobody to take along, or the train disbanded), 3 when it stops (its own conflict or red Validate, main moved outside
 # ship, a lost lock, a failed push).
 holder() {
-  local i tip train_sha status all round=0
+  local i n tip train_sha status all round=0
   collect || return 1
   ((${#m_ticket[@]})) || return 1
   while true; do
@@ -337,8 +353,10 @@ holder() {
     # A name of its own for every run and round: a train rebuilt within the same second must not reuse the dropped one's
     # branch name (a Validate looked up by that branch could be the dropped train's red run; CI hit this on 21 Dec).
     train_branch="codex/train-$(date -u +%Y%m%d%H%M%S)-${GITHUB_RUN_ID:-0}-$round"
+    printf '%s %s\n' "$train_sha" "$train_branch" > "$train_file"
     if ! git push -q origin "$train_sha:refs/heads/$train_branch"; then
       train_branch=""
+      rm -f "$train_file"
       disband stopped "the train branch could not be pushed"
       return 1
     fi
@@ -360,14 +378,18 @@ holder() {
         ;;
       *) disband stopped "the train's Validate gave no result"; return 1 ;;
     esac
-    # A ship that stopped while its train was validated is not pushed: the train goes again without it.
-    if all="$(marks)"; then
-      status=0
-      for i in "${included[@]}"; do
-        grep -q "^${m_ticket[$i]}/want/" <<<"$all" || { forget_member "$i"; status=1; }
-      done
-      ((status == 0)) || { drop_train_branch; continue; }
-    fi
+    # A ship that stopped while its train was validated is not pushed: the train goes again without it. Without an answer that
+    # is unknown: asked again, then the train disbands; it is never pushed on a doubt.
+    for ((n = 1; ; n++)); do
+      all="$(marks)" && break
+      ((n < 5)) || { disband stopped "whether its ships still wait could not be read"; return 1; }
+      sleep "$train_poll"
+    done
+    status=0
+    for i in "${included[@]}"; do
+      grep -q "^${m_ticket[$i]}/want/" <<<"$all" || { forget_member "$i"; status=1; }
+    done
+    ((status == 0)) || { drop_train_branch; continue; }
     break
   done
   git fetch -q origin main
@@ -449,6 +471,7 @@ cmd_wait() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-}" in
     wait) cmd_wait "${2:?sha}" "${3:?branch}" ;;
-    *) echo "usage: train.sh wait <sha> <branch>" >&2; exit 2 ;;
+    drop) cmd_drop ;;
+    *) echo "usage: train.sh wait <sha> <branch> | drop" >&2; exit 2 ;;
   esac
 fi

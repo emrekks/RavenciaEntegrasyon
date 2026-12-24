@@ -1773,6 +1773,23 @@ public sealed class PttAvmAdapterTests
         Assert.Equal("PTTAVM_REMOTE_VARIANT_UNREADABLE", result.Error!.Code);
     }
 
+    // L04-1: PTT AVM lists the product, its variant list came back empty: unknown is not "no variants", nothing is sent.
+    [Fact]
+    public async Task AModelFamilyListedWithoutAnyVariantReadIsNotSent()
+    {
+        var handler = new CapturingHandler(request => Operation(request) switch
+        {
+            "StokKontrolListesi" => Respond(HttpStatusCode.OK, ModelProductAnswer),
+            "GetProductsWithVariants" => Respond(HttpStatusCode.OK, EmptyVariantsAnswer),
+            _ => throw new InvalidOperationException("No write may leave the panel.")
+        });
+        var draft = ProductDraft() with { Barcode = "FK4530", ProductCode = "FK4530", Variants = [new("FK453001", "Beyaz", "S", 2), new("FK453002", "Beyaz", "M", 0)] };
+
+        var result = await Client(handler, globalWrites: true).CreateVariantProductAsync(Account(status: "ACTIVE", connectionWrites: true), draft, CancellationToken.None);
+
+        Assert.Equal((AdapterErrorClass.BusinessConflict, PttAvmProductUpdateRules.FamilyVariantsNotReadCode), (result.Error!.Class, result.Error.Code));
+    }
+
     // A variant barcode is not a product of its own on PTT AVM: it is resolved through the parent product, without
     // regard to case (PTT AVM keeps variant barcodes lower-cased).
     [Fact]

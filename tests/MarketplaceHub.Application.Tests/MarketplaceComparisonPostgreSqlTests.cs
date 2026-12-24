@@ -68,6 +68,51 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
         Assert.False(await db.StockLedgerEntries.AnyAsync(x => x.TenantId == seed.Tenant.Id));
     }
 
+    // V8a-2: "yolda" is said of the offer whose own stock a job still open carries, not of every difference while the store has
+    // some job; an offer with an open "cannot be sent" record says so.
+    [PostgreSqlFact]
+    public async Task A_stock_difference_says_on_its_way_only_for_the_offer_a_job_carries()
+    {
+        using var _ = PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true });
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        await using (var db = fixture.CreateContext())
+        {
+            var key = $"send-{seed.Tenant.Id:N}";
+            var job = MarketplaceHub.Infrastructure.Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(seed.Tenant.Id, seed.Connection.Id, MarketplaceJobTypes.PriceInventorySync, "{}", key, "test", Start.AddDays(1)) { EffectIdempotencyKey = key, TriggerType = "stock", CreatedAt = Start });
+            var offer = await db.ChannelOffers.SingleAsync(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Higher.Id);
+            db.OfferWriteStates.Add(new OfferWriteState
+            {
+                OfferId = offer.Id,
+                TenantId = seed.Tenant.Id,
+                ConnectionId = seed.Connection.Id,
+                VariantId = seed.Higher.Id,
+                PlatformCode = "TRENDYOL",
+                StockMode = OfferLaneModes.Send,
+                StockDesired = 0m,
+                StockDesiredVersion = 1,
+                StockInFlightJobId = job.Id,
+                StockInFlightVersion = 1,
+                StockInFlightValue = 0m,
+                StockInFlightAt = Start,
+                StockConfirmedState = OfferConfirmedStates.None,
+                PriceConfirmedState = OfferConfirmedStates.None,
+                CreatedAt = Start,
+                UpdatedAt = Start
+            });
+            await PriceInventoryOfferIssues.RecordAsync(db, new IssueRecorder(db), seed.Tenant.Id, seed.Connection.Id, seed.Lower.Id, "CHANNEL_OFFER_INVALID", "SC-LOWER gönderilemedi.", Start, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = seed.Catalog() }, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        Assert.Equal("Fiyat-stok gönderimi yolda", rows.Single(x => x.VariantId == seed.Higher.Id).Note);
+        Assert.Equal("Bu teklif gönderilemiyor, nedeni Sorunlar'da", rows.Single(x => x.VariantId == seed.Lower.Id).Note);
+    }
+
     [PostgreSqlFact]
     public async Task The_start_is_refused_while_a_run_of_the_marketplace_is_under_way_and_a_repeat_answers_the_same_runs()
     {

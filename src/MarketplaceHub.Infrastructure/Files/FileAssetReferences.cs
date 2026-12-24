@@ -17,7 +17,6 @@ namespace MarketplaceHub.Infrastructure.Files;
 //   billing.manual_order_invoice_documents.FileAssetId  manually uploaded invoices
 //   sales.return_evidence.FileAssetId                   return rejection evidence
 //   sales.shipment_documents.FileAssetId                shipment labels
-//   catalog.import_sessions.SourceAssetId               uploaded import spreadsheets (no foreign key)
 //   integration.reference_snapshots.AssetId             a reference list's stored copy (no foreign key)
 //   integration.jobs.PayloadJson                        an unfinished job that names the file in its payload (JSON)
 public static class FileAssetReferences
@@ -30,7 +29,7 @@ public static class FileAssetReferences
 
     // Only the classifications whose owners are listed above; a file of another kind is never swept as an orphan.
     public static readonly string[] SweptClassifications =
-        ["PRODUCT_MEDIA", "PRODUCT_MEDIA_URL", "INVOICE_DOCUMENT", "INVOICE_DOCUMENT_MANUAL", "SHIPMENT_LABEL", "RETURN_EVIDENCE", "IMPORT_SOURCE"];
+        ["PRODUCT_MEDIA", "PRODUCT_MEDIA_URL", "INVOICE_DOCUMENT", "INVOICE_DOCUMENT_MANUAL", "SHIPMENT_LABEL", "RETURN_EVIDENCE"];
 
     public const string NotReferenced = """
         NOT EXISTS (SELECT 1 FROM catalog.product_media m WHERE m."FileAssetId"=f."Id" AND m."Status"<>'ARCHIVED')
@@ -41,7 +40,6 @@ public static class FileAssetReferences
         AND NOT EXISTS (SELECT 1 FROM billing.manual_order_invoice_documents d WHERE d."TenantId"=f."TenantId" AND d."FileAssetId"=f."Id")
         AND NOT EXISTS (SELECT 1 FROM sales.return_evidence e WHERE e."FileAssetId"=f."Id")
         AND NOT EXISTS (SELECT 1 FROM sales.shipment_documents s WHERE s."FileAssetId"=f."Id")
-        AND NOT EXISTS (SELECT 1 FROM catalog.import_sessions i WHERE i."TenantId"=f."TenantId" AND i."SourceAssetId"=f."Id")
         AND NOT EXISTS (SELECT 1 FROM integration.reference_snapshots r WHERE r."TenantId"=f."TenantId" AND r."AssetId"=f."Id")
         AND NOT EXISTS (SELECT 1 FROM integration.jobs j WHERE j."TenantId"=f."TenantId"
             AND j."Status" IN ('PENDING','LEASED','RETRY_SCHEDULED','BLOCKED','MANUAL_REVIEW')

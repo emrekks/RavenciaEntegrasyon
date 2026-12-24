@@ -81,6 +81,10 @@ public static class InvoiceProblemNoticePolicy
     // invoice-problem:{invoice}:{state}:{n}; n counts the notices of that invoice and state (the next one is the highest n + 1).
     public static string KeyStem(Guid invoiceId, State state) => $"{KeyPrefix}{invoiceId:N}:{StateCode(state)}:";
 
+    /// <summary>Whether a notice's key is one of "Fatura Sonucu Belirsiz" (KeyStem).</summary>
+    public static bool IsResultUnknownKey(string clientKey) =>
+        clientKey.StartsWith(KeyPrefix, StringComparison.Ordinal) && clientKey.Contains($":{StateCode(State.ResultUnknown)}:", StringComparison.Ordinal);
+
     public static string Title(State state) => state switch
     {
         State.DeliveryFailed => "Fatura İletilemedi",
@@ -341,6 +345,7 @@ public static class InvoiceProblemNoticePolicy
         ["ORDER_LINE_VAT_RATE_UNKNOWN"] = "KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.",
         ["ORDER_LINE_UNREADABLE"] = "Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.",
         ["INVOICE_PRE_ISSUE_ORDER_CHANGED"] = "Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.",
+        ["INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN"] = "Fatura alıcısının bilgileri onaydan sonra değişti; önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor.",
         ["INVOICE_ORDER_FULLY_RETURNED"] = "Siparişin bütün ürünleri iade edildi. Satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.",
         ["INVOICE_ORDER_FULLY_CANCELLED"] = "Siparişin bütün ürünleri iptal edildi. Yine de fatura kesmek için uyarıyı onaylamanız gerekir.",
         ["INVOICE_DISCOUNT_NOT_ALLOCATABLE"] = "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.",

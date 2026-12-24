@@ -62,13 +62,16 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
     public const string CodeExecutionBeta = "code-execution-2025-08-25";
     public const string FallbackBeta = "server-side-fallback-2026-07-01";
     public const string CancelledCode = "AI_CANCELLED";
+    private static readonly TimeSpan PaidRunRetryDelay = TimeSpan.FromSeconds(1);
 
-    private AnthropicClient Client(string apiKey, TimeSpan timeout) => new()
+    // retries: how often the SDK may send the request again by itself. It does so on a server fault, but also when the answer
+    // did not come in time or the connection broke, where the first request may have been run and billed.
+    private AnthropicClient Client(string apiKey, TimeSpan timeout, int retries = 1) => new()
     {
         ApiKey = apiKey,
         HttpClient = httpClients.CreateClient(HttpClientName),
         Timeout = timeout,
-        MaxRetries = 1
+        MaxRetries = retries
     };
 
     public async Task<ClaudeUsage> TestAsync(string apiKey, string model, CancellationToken cancellationToken)
@@ -109,7 +112,7 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
     {
         var client = Client(request.ApiKey, request.Timeout);
         // Agent Skills run in the code-execution container: the beta messages path with the code-execution beta.
-        var message = await Call(() => client.Beta.Messages.Create(new Beta.MessageCreateParams
+        var run = new Beta.MessageCreateParams
         {
             Model = request.Model,
             MaxTokens = request.MaxTokens,
@@ -122,7 +125,8 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
             Container = new Beta.BetaContainerParams { Skills = [new Beta.BetaSkillParams { Type = Beta.BetaSkillParamsType.Custom, SkillID = request.SkillId, Version = request.SkillVersion }] },
             Tools = [new Beta.BetaCodeExecutionTool20260521()],
             Messages = [request.Images is { Count: > 0 } ? new Beta.BetaUserMessageParam { Content = Blocks(request.Images, request.Prompt) } : new Beta.BetaUserMessageParam { Content = request.Prompt }]
-        }, cancellationToken), cancellationToken);
+        };
+        var message = await Call(() => SendPaidRunAsync(request, run, cancellationToken), cancellationToken, paidRun: true);
 
         var text = new List<string>();
         var fileIds = new List<string>();
@@ -154,6 +158,17 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
             throw new ClaudeException(exception.Code, exception.Message, exception.Status, usage, exception.InnerException);
         }
         return new(message.StopReason?.Raw() ?? "", string.Join("\n", text), files, usage, message.StopDetails?.Explanation);
+    }
+
+    // A run is paid for, so it is sent again (once) only when Claude answered that it did not do it: a server fault or the rate
+    // limit. A run that timed out or lost its connection may have been done and billed; only the person asks for it again.
+    private async Task<Beta.BetaMessage> SendPaidRunAsync(ClaudeSkillRequest request, Beta.MessageCreateParams run, CancellationToken cancellationToken)
+    {
+        var client = Client(request.ApiKey, request.Timeout, retries: 0);
+        try { return await client.Beta.Messages.Create(run, cancellationToken); }
+        catch (Anthropic5xxException) { await Task.Delay(PaidRunRetryDelay, cancellationToken); }
+        catch (AnthropicRateLimitException) { await Task.Delay(PaidRunRetryDelay, cancellationToken); }
+        return await client.Beta.Messages.Create(run, cancellationToken);
     }
 
     // The pictures first, then the prompt.
@@ -191,9 +206,13 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
         : new(usage.InputTokens, usage.OutputTokens, usage.CacheReadInputTokens, usage.CacheCreationInputTokens);
 
     // The SDK's typed errors as one Turkish message per kind; the key never appears in it. A call the user abandoned
-    // (the request's token) is AI_CANCELLED, not a timeout (D4).
-    private static async Task<T> Call<T>(Func<Task<T>> call, CancellationToken cancellationToken)
+    // (the request's token) is AI_CANCELLED, not a timeout (D4). paidRun: when its answer never came, the message says it may have
+    // been charged, so the owner decides on a second one knowing it.
+    private static async Task<T> Call<T>(Func<Task<T>> call, CancellationToken cancellationToken, bool paidRun = false)
     {
+        const string mayBeCharged = "Bu istek ücretlenmiş olabilir; yeniden denerseniz ikinci kez ücretlenebilir.";
+        var timedOut = $"Claude zamanında yanıt vermedi. {(paidRun ? mayBeCharged : "Yeniden deneyin.")}";
+        var disconnected = paidRun ? $"Claude API bağlantısı kurulamadı ya da koptu. {mayBeCharged}" : "Claude API'ye bağlanılamadı.";
         try { return await call(); }
         catch (AnthropicUnauthorizedException exception) { throw new ClaudeException("AI_KEY_INVALID", "Claude API anahtarı geçersiz ya da iptal edilmiş.", 400, inner: exception); }
         catch (AnthropicForbiddenException exception) { throw new ClaudeException("AI_KEY_FORBIDDEN", "Bu API anahtarının bu işleme izni yok.", 400, inner: exception); }
@@ -203,8 +222,10 @@ public sealed class ClaudeClient(IHttpClientFactory httpClients) : IClaudeClient
         catch (Anthropic5xxException exception) { throw new ClaudeException("AI_UNAVAILABLE", "Claude API geçici olarak yanıt vermiyor. Biraz sonra yeniden deneyin.", 502, inner: exception); }
         catch (AnthropicApiException exception) { throw new ClaudeException("AI_API_ERROR", $"Claude API hatası: {Short(exception.Message)}", 502, inner: exception); }
         catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested) { throw new ClaudeException(CancelledCode, "İstek iptal edildi; Claude çağrısı yarıda bırakıldı.", 400, inner: exception); }
-        catch (TaskCanceledException exception) { throw new ClaudeException("AI_TIMEOUT", "Claude zamanında yanıt vermedi. Yeniden deneyin.", 504, inner: exception); }
-        catch (HttpRequestException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", "Claude API'ye bağlanılamadı.", 502, inner: exception); }
+        catch (TaskCanceledException exception) { throw new ClaudeException("AI_TIMEOUT", timedOut, 504, inner: exception); }
+        // The SDK wraps a broken connection in its own exception.
+        catch (AnthropicIOException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", disconnected, 502, inner: exception); }
+        catch (HttpRequestException exception) { throw new ClaudeException("AI_CONNECTION_FAILED", disconnected, 502, inner: exception); }
     }
 
     private static string Short(string value) => value.Length <= 240 ? value : value[..240] + "…";

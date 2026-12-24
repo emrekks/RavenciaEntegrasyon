@@ -498,7 +498,7 @@
 +        {
 +          "ConnectionId": "connection-PTTAVM",
 +          "DirtyFieldsJson": null,
-+          "ExternalCode": null,
++          "ExternalCode": "MZ300",
 +          "ExternalId": "remote-product-1",
 +          "Id": "id48",
 +          "LastError": null,

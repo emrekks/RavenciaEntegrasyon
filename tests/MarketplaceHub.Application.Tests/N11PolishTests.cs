@@ -20,7 +20,7 @@ public sealed class N11PolishTests
     [InlineData("ORDER_STATUS_SYNC", "SHOPIFY", "Shopify")]
     [InlineData("RETURN_SYNC", "HEPSIBURADA", "Hepsiburada")]
     [InlineData("INVOICE_MARKETPLACE_DELIVERY", "TRENDYOL", "Trendyol")]
-    [InlineData("IMPORT_APPLY", null, "Ravencia")]
+    [InlineData("PRODUCT_MEDIA_ARCHIVE", null, "Ravencia")]
     public void JobMarketplaceFollowsTheConnectionWhenTheTypeIsShared(string jobType, string? platformCode, string expected) =>
         Assert.Equal(expected, JobOperationsService.Marketplace(jobType, platformCode));
 

@@ -5,7 +5,8 @@ namespace MarketplaceHub.Application;
 // marketplaces, 3.086 writes in 11 requests, took 70 s). A row names a variant and what to write to it:
 // - PanelPrice: the panel's own Liste / Satış Fiyatı at the variant's version as loaded (PATCH /variants/{id}/default-prices).
 //   Both prices go together; CostPrice is the next field of this part (one version check for the variant's own fields).
-// - Stock: the MAIN on-hand set by hand against the on-hand the screen read (PUT /inventory/{variantId}/on-hand).
+// - Stock: the MAIN on-hand set by hand against the on-hand the screen read (PUT /inventory/{variantId}/on-hand); Relative
+//   when it is an amount added or taken (StockSetCommand).
 // - Offers: the variant's channel offers at their versions (PATCH /channel-offers/{id}): the followers of a panel price,
 //   or one marketplace's own price. A refused panel price skips the offers of its row, as the window's cell always did.
 // Every write keeps the rules, answers, change-log, audit and queued marketplace sends of its single request; a refused
@@ -13,7 +14,7 @@ namespace MarketplaceHub.Application;
 public sealed record VariantBulkWriteCommand(IReadOnlyList<VariantBulkWriteRow>? Rows, string? Reason = null);
 public sealed record VariantBulkWriteRow(Guid VariantId, VariantBulkPanelPrice? PanelPrice = null, VariantBulkStock? Stock = null, IReadOnlyList<VariantBulkOfferWrite>? Offers = null);
 public sealed record VariantBulkPanelPrice(long ExpectedVersion, decimal ListPrice, decimal SalePrice);
-public sealed record VariantBulkStock(decimal OnHand, decimal ExpectedOnHand);
+public sealed record VariantBulkStock(decimal OnHand, decimal ExpectedOnHand, bool Relative = false);
 public sealed record VariantBulkOfferWrite(Guid OfferId, long ExpectedVersion, UpdateChannelOfferCommand? Command);
 
 // One answer a row, in the order sent: PanelPrice and Stock are null when the row had none; Offers holds one answer per offer

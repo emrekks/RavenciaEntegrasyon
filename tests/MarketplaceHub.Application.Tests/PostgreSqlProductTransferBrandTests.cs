@@ -169,6 +169,19 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         Assert.All(await EffectiveCatalog.Variants(db).Where(x => x.ProductId == seed.A1.Id || x.ProductId == seed.A2.Id).ToListAsync(), x => Assert.Equal(3m, x.Desi));
     }
 
+    // U-5: the brand the file opens is named in Ürün Hareketleri, not "Silinmiş kayıt".
+    [PostgreSqlFact]
+    public async Task ABrandTheFileOpens_IsNamedInTheHistory()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        await ApplyAsync(db, seed, new ProductTransferProductChange(seed.A1.Id, 1, null, null, Brand: "Mavera"));
+
+        var history = await db.ProductChangeEntries.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Field == ProductChangeFields.Brand).ToListAsync();
+        Assert.Equal(2, history.Count);
+        Assert.All(history, x => Assert.Equal(("Ravencia", "Mavera"), (x.PreviousValue, x.NewValue)));
+    }
+
     private static readonly string? ThreeDesiShown = ProductFieldChangeRecorder.Display(ProductChangeFields.Desi, 3m);
 
     // KATALOG-3: the server refuses, as the preview does, a file whose rows give two cards of one model two names (the

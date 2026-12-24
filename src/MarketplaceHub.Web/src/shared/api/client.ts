@@ -150,6 +150,8 @@ export function problemMessage(problem: ApiProblem, status: number) {
 }
 
 export class ApiRequestError extends Error {
+  /** The client had already sent this request and got no clear answer (fetchThroughRestart): this refusal tells nothing about that attempt. */
+  resent?: true
   constructor(message: string, public readonly status: number, public readonly code?: string, public readonly fieldErrors?: Record<string, string[]>, public readonly tenants?: TenantOption[]) {
     super(message)
     this.name = 'ApiRequestError'
@@ -176,13 +178,15 @@ const restartStatuses = new Set([502, 503, 504])
 export function isProxyRestartResponse(response: Response) {
   return restartStatuses.has(response.status) && !(response.headers.get('Content-Type') ?? '').toLowerCase().startsWith('application/problem+json')
 }
-async function fetchThroughRestart(url: string, init?: RequestInit): Promise<Response> {
+// resent: an earlier attempt went out without a clear answer and may have been handled all the same. The rate limit and the
+// sign-in check run before the server looks at the key, so a refusal of the repeat does not mean nothing was written.
+async function fetchThroughRestart(url: string, init?: RequestInit): Promise<{ response: Response; resent: boolean }> {
   const repeatable = new Headers(init?.headers).has('Idempotency-Key')
   for (let attempt = 0; ; attempt++) {
     const last = !repeatable || attempt >= restartRetryDelaysMs.length
     try {
       const response = await fetchWithCsrf(url, init)
-      if (last || !isProxyRestartResponse(response)) return response
+      if (last || !isProxyRestartResponse(response)) return { response, resent: attempt > 0 }
     } catch (error) {
       if (last || !(error instanceof TypeError)) throw error
     }
@@ -256,12 +260,14 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
   // The reads an address makes as it opens are asked for at once on its next load (shared/boot.ts).
   if ((init?.method?.toUpperCase() ?? 'GET') === 'GET' && !init?.notForNextLoad) noteRead(`/api/v1${path}`)
   try {
-    const response = await fetchThroughRestart(`/api/v1${path}`, automaticReadInit(requestInit))
+    const { response, resent } = await fetchThroughRestart(`/api/v1${path}`, automaticReadInit(requestInit))
     if (!response.ok) {
       const problem = await response.json().catch(() => ({})) as ApiProblem
       if (isSignedOutProblem(response.status, problem.code)) onUnauthorized()
       const message = response.status === 409 && problem.code === 'IDEMPOTENCY_IN_PROGRESS' ? stillRunningMessage : problemMessage(problem, response.status)
-      throw new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
+      const refusal = new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
+      if (resent) refusal.resent = true
+      throw refusal
     }
     // The person is using the panel and the session answered: the next load may ask for its answers at once.
     if (isUserRecentlyActive()) touchSessionHint()

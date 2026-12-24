@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // there waited for the next save of the same model. The Worker runs this pass daily, tenant by tenant: the tenant's
 // model-code keys are reconciled (cards whose link failed are linked, models left without cards go, the
 // PRODUCT_MODEL_AMBIGUOUS warnings follow) and every model takes its cards' shared values with the
-// PRODUCT_MODEL_VALUES_DIFFER warning updated (ProductModelValues, which also covers the deploy-time recomputes of the
+// PRODUCT_MODEL_VALUES_DIFFER warning updated and PRODUCT_MODEL_LINK_FAILED closed (ProductModelValues, which also covers the deploy-time recomputes of the
 // fields and attributes of models the editor never saved). Nothing is merged, deleted or re-branded beyond what a save's
 // reconcile does; the cards themselves are never written.
 public static class ProductModelScan
@@ -32,7 +32,7 @@ public static class ProductModelScan
         db.Products.AcrossTenants("Product@ProductModelScan.TenantsAsync").AsNoTracking().Select(x => x.TenantId)
             .Union(db.ProductModels.AcrossTenants("ProductModel@ProductModelScan.TenantsAsync").AsNoTracking().Select(x => x.TenantId))
             .Union(db.OperationalIssues.AsNoTracking()
-                .Where(x => (x.Code == ProductModelValues.DifferCode || x.Code == ProductModelLinks.AmbiguousCode) && x.Status != IssueStatus.Resolved && x.TenantId != null)
+                .Where(x => (x.Code == ProductModelValues.DifferCode || x.Code == ProductModelLinks.AmbiguousCode || x.Code == ProductModelLinks.LinkFailedCode) && x.Status != IssueStatus.Resolved && x.TenantId != null)
                 .Select(x => x.TenantId!.Value))
             .ToListAsync(cancellationToken);
 
@@ -41,6 +41,8 @@ public static class ProductModelScan
         var before = await UnlinkedCodedCardsAsync(db, tenantId, cancellationToken);
         await ProductModelLinks.ReconcileTenantAsync(db, tenantId, now, cancellationToken);
         var values = await ProductModelValues.RefreshTenantAsync(db, tenantId, now, cancellationToken);
+        // A model skipped (held by another save, or failing) leaves the PRODUCT_MODEL_LINK_FAILED issue for the next scan.
+        if (values.Skipped == 0) await ProductModelLinks.ResolveLinkFailureAsync(db, tenantId, now, cancellationToken);
         return new(1, before, await UnlinkedCodedCardsAsync(db, tenantId, cancellationToken), values.Written, values.AttributesSpread);
     }
 

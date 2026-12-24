@@ -23,11 +23,11 @@ public static partial class InvoicingEndpoints
     {
         // The same document-bound link with a .pdf file name, for marketplaces (n11) that only accept
         // invoice links ending in a document extension. The stored link stays the /content form.
-        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service) =>
-            OpenPublicInvoiceDocumentAsync(token, http, protection, documents, service)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
-        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents, IInvoicingBillingService service)
+        api.MapGet("/public/invoice-documents/{token}/" + InvoiceDocumentLink.PdfFileName, (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        api.MapGet("/public/invoice-documents/{token}/content", (string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents) =>
+            OpenPublicInvoiceDocumentAsync(token, http, protection, documents)).RequireGate(ApiGate.Open).ProducesFile("application/pdf", "image/jpeg", "image/png");
+        static async Task<IResult> OpenPublicInvoiceDocumentAsync(string token, HttpContext http, IDataProtectionProvider protection, InvoiceDocumentReadService documents)
         {
             if (!InvoiceDocumentLink.TryRead(protection, token, out var tenantId, out var invoiceId, out var documentId)) return Results.NotFound();
             var expectedPath = $"/api/v1/public/invoice-documents/{token}/content";
@@ -35,7 +35,7 @@ public static partial class InvoicingEndpoints
             if (!Uri.TryCreate(permanentUrl, UriKind.Absolute, out var uri) || uri.AbsolutePath != expectedPath) return Results.NotFound();
             if (await documents.IsWithdrawnAsync(tenantId, invoiceId, http.RequestAborted)) return Results.NotFound();
             LogPublicInvoiceDocumentOpened(http, "invoice", tenantId, documentId);
-            try { return Stream(await service.OpenDocumentAsync(tenantId, invoiceId, documentId, http.RequestAborted), http); }
+            try { return Stream(await documents.OpenPublicAsync(tenantId, invoiceId, documentId, http.RequestAborted), http); }
             catch (FileNotFoundException) { return Results.NotFound(); }
         }
         api.MapGet("/public/manual-invoice-documents/{token}/content", OpenPublicManualOrderInvoiceDocumentAsync).RequireGate(ApiGate.Open).ProducesFile("application/pdf");

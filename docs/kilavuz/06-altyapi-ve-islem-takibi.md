@@ -376,7 +376,6 @@ _Son doğrulama: 9 Aralık 2026._
 | `MANUAL_ORDER_INVOICE_DELIVERY` | Faturayı Elle İletme | Yazma | Kullanıcı |
 | `INVOICE_CANCELLATION` | Fatura İptali | Yazma | Kullanıcı |
 | `INVOICE_DUE_SCAN` | Fatura Süresi Taraması | Panel İçi | Zamanlayıcı: faturası olan her hesapta 30 dk'da bir (fatura kesmez) |
-| `IMPORT_PREVIEW` / `IMPORT_APPLY` | Dosya Önizleme / Dosyayı Uygulama | Panel İçi | Kullanıcı (İçe Aktarımlar) |
 | `CONNECTION_FULL_RESET` | Tam Sıfırlama | Panel İçi | Kullanıcı |
 | `PANEL_FACTORY_RESET` | Panel Verisi Sıfırlama | Panel İçi | Kullanıcı (Sistem Ayarları › Veri) |
 
@@ -479,7 +478,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Outbox** (değişiklik olayı) | Veri değişince aynı işlemde bir "değişti" olayı yazılır; API saniyede bir okuyup açık panelleri yeniler. Yayınlanan olay 3 gün tutulur. Pazaryerine mesaj göndermez. |
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
-| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). |
+| **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). Anahtarını saklayan ekranlarda yanıtı kaybolan isteğin tekrarı hız sınırına ya da oturum denetimine takılırsa veya sunucu hatası (5xx) alırsa anahtar değişmez, sonraki basış ilk sonucu alır (`idempotency.ts` › `answeredUnderKey`). |
 | **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
 
 ## 6.8 Sağlık izleme, yedekler, güvenlik
@@ -495,7 +494,9 @@ istatistikle iş başına ayrı tarama planlaması engellenir (plan kararlıdır
 ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az kalması (`RAVENCIA_CERT_ALERT_DAYS`), disk ≥ %85, veritabanı bağlantıları ≥ %80, en yeni yedek 30 saatten eski; WAL arşivi açıksa (`archive_mode=on`) son arşivlenen WAL parçasının 20 dakikadan eski olması ya da arşivleme hatası (`RAVENCIA_WAL_ARCHIVE_MAX_AGE_MINUTES`); sır emaneti açıksa (`deploy/secrets/secrets_escrow.enabled`) emanetin sırlardan eski kalması (`deploy/backup/secrets-escrow.sh --check`). API iki ardışık turda
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Recovered". Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
-iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur.
+iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik tekrar yoktur. Gönderilemeyen alarm sonraki turda
+yeniden denenir; disk dolup durum yazılamasa da alarm gider (her saatin ilk 5 dakikasındaki turda). Stok ve fiyat kontrolünün durması
+healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
 
 **Yedekler**
 
@@ -505,7 +506,7 @@ iki ardışık turdan sonra bir alarm, düzelince bir "Recovered" gider, saatlik
 | Deploy yedeği | Her deploy'da taze, doğrulanmış set |
 | İçerik | Veritabanı dökümü, yüklenen dosyalar + şifreleme anahtarları, SHA256SUMS (manifest de içinde, 13 Kas'tan beri), manifest; yazıldıktan sonra doğrulanır, doğrulama geçince sete `.verified` işareti yazılır |
 | Google Drive yedeği (panel) | Her gece bir kez tam 00:00 İstanbul (21:00 UTC), 23:30 setinden yarım saat sonra (sahip, 18 Aralık 2026; 11:59 seti yalnız sunucuda kalır; akşam seti o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler, `OffsiteBackupContracts.cs` › `AwaitsTonightsSet`; başarısız deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir; `OffsiteBackupContracts.cs` › `DailySlots`). Worker yalnız `.verified` işaretli en yeni seti age açık anahtarıyla şifreleyip yükler; Drive'ın bildirdiği boyut ve MD5 gönderilen şifreli akışla tutmazsa kopya silinir ve gönderim başarısız sayılır. Aynı adlı kopya ancak son gönderimin kaydıyla (set, boyut, MD5) eşleşirse "zaten var" sayılır (`OffsiteBackupCopier.cs` › `OffsiteBackupCopier`, 13 Kas). İşaretten önce yazılmış setler gönderilmez; ilk işaretli set sonraki zamanlanmış yedekle (11:59/23:30 İstanbul) ya da deploy yedeğiyle oluşur |
-| Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; 6 ay aylık (`deploy/backup/backup.sh` › `retention_cutoffs`) |
+| Saklama | En yeni set her zaman; son 72 saatin en yeni 5 seti; 7 gün boyunca her yarım günün en yenisi; 4 hafta haftalık; bitmiş son 6 ayın her birinden en yeni set (`deploy/backup/backup.sh` › `prune_expired_backups`) |
 | Disk koruması | Yeni set diski %85'i geçirecekse önce haftalık setler (en eskiden), yetmezse aylık setler silinir; son 7 günün ve son 72 saatin setlerine dokunulmaz; %95 üstünde yedek reddedilir (`deploy/backup/backup.sh` › `guard_disk_space`) |
 | Geri yükleme tatbikatı | Ayın ilk pazarı 22:00 İstanbul: en yeni seti yalıtılmış geçici konteynerlerde açar; canlıya dokunmaz. Geçince de alarm kanallarına tek satırlık rapor gider (gelmediyse tatbikat çalışmamıştır) |
 | Sunucu dışı kopya | İkincil rclone yolu (asıl kopya yukarıdaki panel Google Drive yedeğidir): `deploy/backup/offsite-copy.sh` en yeni seti sahibin açık anahtarıyla şifreleyip (ör. Google Drive'a) yükler. Zamanlayıcı birimleri depoda hazır (`deploy/systemd/ravencia-offsite-copy.service` ve `.timer`, gecede bir 21:00 UTC); `install-backup-timer.sh` bunları **yalnız** `deploy/secrets` altında açık anahtar ve uzak hedef dosyası doluysa kurar. Sahip bu iki dosyayı koymadığı için sunucuda **kurulu değil** (18 Aralık 2026 canlıda yok) (`docs/CI-CD-DEPLOY.md` › "Sunucu dışı yedek"; sahip adımı) |
@@ -617,7 +618,7 @@ _Son doğrulama: 9 Aralık 2026._
     | Sipariş Okuma | Bütün pazaryerlerinin yeni sipariş ve kurtarma okumaları | 3 asgari | 0 | Siparişler en önce okunur; asgari hiç ödünç verilmez |
     | Durum Taraması | Açık sipariş durumları | 2 asgari | 0 | Sipariş okumasıyla aynı kilit grubu; 3 asgari iadeyi yavaşlatıyordu (replay) |
     | İade | Yeni iade ve iade durumu okumaları | 0 | 2 | |
-    | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), dosyadan içe aktarma (`IMPORT_PREVIEW`, `IMPORT_APPLY`), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
+    | Toplu İşler | Toplu fatura, toplu ürün güncelleme ve yayın (öncelik -2), panel ve bağlantı sıfırlaması (`PANEL_FACTORY_RESET`, `CONNECTION_FULL_RESET`, öncelik -3) | 0 | 2 | Yüzlerce iş ya da uzun bir sıfırlama tek kullanıcı işinin önüne geçmesin |
     | Katalog | Ürün çekme, yapı aktarımı, yayın doğrulaması | 0 | 2 | |
     | Arka Plan | Uzlaştırma, soru, finans, liste ve diğer zamanlanmış okumalar (öncelik 3 ve üstü) | 0 | 2 | |
     | İlk Çekim | Yeni mağazanın ilk çekimi (öncelik -1) | 0 | 2 | |
@@ -678,15 +679,16 @@ _Son doğrulama: 9 Aralık 2026._
 - **Telefon bildirimleri** (iOS uygulaması; `PushSender.cs` › `RunPassAsync`, `WorkerUpkeepLoops.cs` › `RunPushNotificationsAsync`): zamanlayıcı
   lideri 15 sn'de bir sunucunun yeni bildirimlerini Apple'ın bildirim servisine (APNs) gönderir.
   - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
-    fatura bildirimlerinden yalnız hata düzeyinde olanlar gider; okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı
-    bildirimler gitmez.
+    fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
+    Hataları" anahtarına bağlıdır); okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
   - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalıdır. Bu,
     gönderimden hemen önce yeniden okunur.
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
     Gönderim sırasında worker kapanırsa o bildirim yeniden denenmez (telefona gitmeyebilir, zilde durur). İki saatten eskisi gönderilmez.
-  - Yığılma: aynı mağazadan aynı türde üçten çok bildirim toplam sayıyla tek bildirim olur ("Trendyol Ravencia: 200 Yeni Sipariş"); bir turda
-    telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`).
-  - Metin tür, pazaryeri, mağaza ve sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
+  - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
+    Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
+    turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
+  - Metin tür, pazaryeri, mağaza ve (yeni siparişte ve iptalde) sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
@@ -775,7 +777,7 @@ fatura bildirimi hiçbir zaman çağıranın (serileştirilebilir) işlemine yaz
 tutar. Yedi politika vardır: **Rejects** (koruma ya da denetim: hiçbir şey yazılmadan hata fırlatır; `AppendOnlyGuard` ve üç `…Check`),
 **Throws** (hata kaydı düşürür, kayıt geri alınır; çoğu adım), **ThrowsInTransactionElseLogged** (`ReturnCardColumnsBefore/After`: işlem
 içinde kaydı düşürür, dışında günlüğe yazıp sürer, kart sütunları saatlik onarımı bekler), **ThrowsInTransactionElseRecordedAsIssue**
-(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar), **RecordedAsIssue**
+(`ProductModelLinkAfterSave`: işlem içinde kaydı düşürür, dışında `PRODUCT_MODEL_LINK_FAILED` sorunu açar; günlük model taraması bütün bağları yeniden kurunca sorunu kapatır, `ProductModelScan.cs` › `RunTenantAsync`), **RecordedAsIssue**
 (`DeferredModelValuesRefresh`, `CommitDeferredModelValuesRefresh`: commit sonrası, sorun açılır, commit durur), **SwallowedAndLogged**
 (`InvoiceProblemCapture/Record`, `CommitInvoiceProblemFlush`: fatura akışı bildirim yüzünden asla düşmez; adım başına dakikada en çok bir uyarı)
 ve **Bookkeeping** (bellek içi defter tutma). Politikası "kaydı düşürür"ten fazlası olan adımlar kendini gösteren testi tabloda adıyla

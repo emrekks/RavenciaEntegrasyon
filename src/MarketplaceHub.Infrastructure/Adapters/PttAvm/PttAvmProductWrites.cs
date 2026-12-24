@@ -58,8 +58,8 @@ public sealed partial class PttAvmHttpClient : IProductFamilyStatusPort
         if (!current.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(current.Error!, current.RateLimit);
         var remote = PttAvmProductPayloadRules.RemoteVariants(draft.Barcode, current.Value!.Items);
         var merge = PttAvmProductPayloadRules.MergeVariants(draft.Variants!, remote);
-        if (merge.Unreadable.Count > 0)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.RemoteVariantUnreadableCode, PttAvmProductPayloadRules.RemoteVariantUnreadableMessage(merge.Unreadable), HttpStatusCode.Conflict);
+        if (PttAvmProductUpdateRules.UnreadOnCreate(draft.Barcode, current.Value!.Items, remote.Count, merge.Unreadable) is { } unread)
+            return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, unread.Code, unread.Message, HttpStatusCode.Conflict);
         if (merge.Added.Count == 0)
             return Failure<RemoteOperationRef>(AdapterErrorClass.BusinessConflict, PttAvmProductPayloadRules.VariantsAlreadyPresentCode, PttAvmProductPayloadRules.VariantsAlreadyPresentMessage, HttpStatusCode.Conflict);
         // Checked after "nothing to add": with nothing to send, nothing on PTT AVM can be changed either.

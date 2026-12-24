@@ -99,8 +99,8 @@ internal sealed partial class CatalogService : ICatalogService
         _publication.EnqueuePublicationWithSkippedAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken);
 
     public Task<ServiceResult<ProductUpdateQueued>> EnqueueProductUpdateWithNoticesAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, CancellationToken cancellationToken,
-        IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null) =>
-        _publication.EnqueueProductUpdateWithNoticesAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId);
+        IReadOnlyCollection<string>? fields = null, Guid? sendGroupId = null, bool bulk = false) =>
+        _publication.EnqueueProductUpdateWithNoticesAsync(tenantId, productId, connectionId, idempotencyKey, correlationId, cancellationToken, fields, sendGroupId, bulk);
 
     public Task<ServiceResult<Guid>> EnqueuePazaramaSaleStatusAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> barcodes, bool close, string idempotencyKey, string correlationId, CancellationToken cancellationToken, Guid? actor = null) =>
         _publication.EnqueuePazaramaSaleStatusAsync(tenantId, connectionId, barcodes, close, idempotencyKey, correlationId, cancellationToken, actor);

@@ -117,14 +117,23 @@ all_on() {
   for image in "${copies[@]}"; do [[ "$image" == *":manual-$2" ]] || return 1; done
 }
 
+# same_image <api field> <worker field>: every copy of both services runs one and the same image.
+same_image() {
+  local copies image
+  [[ -n "$1" && -n "$2" ]] || return 1
+  IFS=, read -r -a copies <<<"$1,$2"
+  for image in "${copies[@]}"; do [[ "$image" == "${copies[0]}" ]] || return 1; done
+}
+
 # release_live <full sha> <images>: ship.sh's is_live: caddy runs the commit, and api and worker too, or (a web-only
-# release) they still run one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
+# release) every copy of them still runs one release whose distance to the commit is web-only (deploy/scripts/release-scope.sh).
 release_live() {
   local full="$1" edge api worker app_full short="${1:0:12}"
   read -r edge api worker _ <<<"$2"
   all_on "$edge" "$short" || return 1
   all_on "$api" "$short" && all_on "$worker" "$short" && return 0
-  [[ "$api" == marketplacehub-app:manual-* && "$api" != *,* && "$api" == "$worker" ]] || return 1
+  [[ "$api" == marketplacehub-app:manual-* ]] && same_image "$api" "$worker" || return 1
+  api="${api%%,*}"
   app_full="$(git rev-parse --verify --quiet "${api##*:manual-}^{commit}")" || return 1
   # shellcheck source=deploy/scripts/release-scope.sh
   source "$root/deploy/scripts/release-scope.sh"

@@ -112,7 +112,7 @@ public static class SizeChartSpec
 
         if (Text(spec["product_name"]) != productName)
             return "ürün adı değiştirilmiş";
-        if (spec["extra_notes"] is not JsonArray notes || notes.Count != 1 || notes[0]?.GetValue<string>() != KiloNote) return "alt notlar değiştirilmiş";
+        if (spec["extra_notes"] is not JsonArray notes || notes.Count != 1 || Text(notes[0]) != KiloNote) return "alt notlar değiştirilmiş";
         if (IconError(spec["icon"]) is { } iconError) return iconError;
 
         if (spec["sizes"] is not JsonArray drawn || drawn.Count != sizes.Count) return "beden sayısı değişmiş";

@@ -105,7 +105,12 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         var w = await SubmitWorld("TRENDYOL", [.. Unsent("a", 8), new Spec("a9") { InvoiceStatus = InvoiceStatus.Submitting, Pdf = false, Packages = 2 }]);
         await w.ReadyAsync("a1", "a2");
         await w.AddSubmitJobAsync("a1", JobPriorityPolicy.UserAction);
-        await w.ReadyAsync("a3", null, frozen: false);
+        // The order was read again since: another shipment address and a field no invoice carries, the same receiver.
+        await w.ReadyAsync("a3", rows =>
+        {
+            rows.Order.CustomerSnapshotJson = """{"customerFirstName":"Frozen","micro":false,"lastRead":1}""";
+            rows.Order.InvoiceAddressSnapshotJson = """{"city":"Bursa"}""";
+        }, frozen: false);
         await w.FreezeReceiverAsync("a3", World.Protected("""
             {"OrderNumber":"FROZEN-3","OrderedAt":"2029-12-20T10:15:00+03:00","CustomerSnapshotJson":"{\"customerFirstName\":\"Frozen\",\"micro\":false}",
              "InvoiceAddressSnapshotJson":"{\"city\":\"Bursa\"}","ShipmentAddressSnapshotJson":"{\"city\":\"Ankara\"}",

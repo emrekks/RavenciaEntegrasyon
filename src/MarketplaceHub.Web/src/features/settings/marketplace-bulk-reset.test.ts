@@ -98,7 +98,8 @@ describe('the start of a marketplace reset', () => {
     // The job is saved before the answer's counts are read: a server error may follow a queued job.
     ['a server error', new ApiRequestError('Sunucu hatası.', 500, 'INTERNAL')],
     ['a repeat of a start that is still open', new ApiRequestError('Bu işlem hâlâ sürüyor.', 409, 'IDEMPOTENCY_IN_PROGRESS')],
-    ['a repeat of a start whose end is not known', new ApiRequestError('Önceki isteğin sonucu bilinmiyor.', 409, 'IDEMPOTENCY_RESULT_UNKNOWN')]
+    ['a repeat of a start whose end is not known', new ApiRequestError('Önceki isteğin sonucu bilinmiyor.', 409, 'IDEMPOTENCY_RESULT_UNKNOWN')],
+    ['a refused resend of a start without an answer', Object.assign(new ApiRequestError('Çok fazla istek gönderildi.', 429, 'RATE_LIMITED'), { resent: true as const })]
   ])('whose end is not known (%s) may be running on the server', async (_name, reason) => {
     const state = await start(reason)
     expect(state.state).toBe('unknown')

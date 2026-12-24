@@ -133,8 +133,9 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
         if (ids.Count == 0) return (0, 0);
         var rows = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id))
             .Select(x => new { x.Id, x.ClientKey, x.Severity, x.UserId, x.PlatformCode, x.StoreName, x.Href, x.Payload, x.CreatedAt }).ToListAsync(ct);
-        var notices = rows.Select(row => (Row: row, Kind: PushKinds.Of(row.ClientKey))).Where(x => x.Kind is not null && PushKinds.Qualifies(x.Kind, x.Row.Severity))
-            .Select(x => new PushNotice(x.Row.Id, x.Kind!, x.Row.UserId, x.Row.PlatformCode, x.Row.StoreName, x.Row.Href, PushText.CountOf(x.Row.Payload), x.Row.CreatedAt)).ToList();
+        var notices = rows.Select(row => (Row: row, Kind: PushKinds.Of(row.ClientKey))).Where(x => x.Kind is not null && PushKinds.Qualifies(x.Kind, x.Row.Severity, x.Row.ClientKey))
+            .Select(x => new PushNotice(x.Row.Id, x.Kind!, x.Row.UserId, x.Row.PlatformCode, x.Row.StoreName, x.Row.Href, PushText.CountOf(x.Row.Payload), x.Row.CreatedAt,
+                InvoiceProblemNoticePolicy.IsResultUnknownKey(x.Row.ClientKey))).ToList();
         var recipients = notices.Count == 0 ? [] : await RecipientsAsync(tenantId, ct);
         var deliveries = recipients.SelectMany(recipient => PushPlan.For(recipient, notices).Select(push => new PushDelivery
         {

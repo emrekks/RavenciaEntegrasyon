@@ -137,16 +137,6 @@ POST   /api/v1/hooks/{connectionPublicId:guid}/{routeToken} | gate=Open | sameOr
 PUT    /api/v1/hooks/{connectionPublicId:guid}/{routeToken} | gate=Open | sameOrigin=no
 POST   /api/v1/hooks/{connectionPublicId:guid}/{routeToken}/{**eventPath} | gate=Open | sameOrigin=no
 PUT    /api/v1/hooks/{connectionPublicId:guid}/{routeToken}/{**eventPath} | gate=Open | sameOrigin=no
-GET    /api/v1/imports | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
-POST   /api/v1/imports | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
-GET    /api/v1/imports/{id:guid} | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
-POST   /api/v1/imports/{id:guid}/apply-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
-GET    /api/v1/imports/{id:guid}/candidates | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
-PUT    /api/v1/imports/{id:guid}/column-mapping | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=428 PRECONDITION_REQUIRED | ownerIfMatch=500 INTERNAL_ERROR
-PUT    /api/v1/imports/{id:guid}/decisions/{candidateId:guid} | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=428 PRECONDITION_REQUIRED | ownerIfMatch=500 INTERNAL_ERROR
-GET    /api/v1/imports/{id:guid}/errors.csv | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
-POST   /api/v1/imports/{id:guid}/preview-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
-POST   /api/v1/imports/{id:guid}/source-file | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/inventory | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/inventory/{variantId:guid}/on-hand | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/invoice-workspace/confirm | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED

@@ -17,7 +17,7 @@ afterEach(() => { act(() => root.unmount()); container.remove() })
 // cell is a hidden placeholder, so the other cells keep their child positions, and `is-cost-hidden` takes the track away.
 const row = { key: 'a', optionSignature: 'Beden: S', options: { Beden: 'S' }, sku: 'SKU-A', barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: 40 }
 const editor = {
-  editProductId: 'p1', variantRows: [row], draggedVariantKey: null, dragOverVariantKey: null, barcodeSkuMenuOpen: false, barcodePasteMenuOpen: false, variantMobileGroup: 'stock',
+  editProductId: 'p1', removedVariantRows: [], variantRows: [row], draggedVariantKey: null, dragOverVariantKey: null, barcodeSkuMenuOpen: false, barcodePasteMenuOpen: false, variantMobileGroup: 'stock',
   barcodePasteActionRef: createRef(), barcodeSkuActionRef: createRef(), variantBulkEdit: null, chartKey: '', fieldErrors: {}, variantCodeIssues: new Map(), variantCodeDuplicateRows: new Map(),
   heldVariantCodes: {}, variantCodeIssueSummary: null, trendyolMixedColours: [], variantPricingPlatforms: [], outgoingByRow: new Map(), sharedGalleryRows: new Map(), rowOptionEntries: () => [],
   barcodeRowCount: 0, emptySkuBarcodeRowCount: 0, emptyBarcodeRowCount: 0, editingDraftProduct: false, draftCodeSaveBlock: false

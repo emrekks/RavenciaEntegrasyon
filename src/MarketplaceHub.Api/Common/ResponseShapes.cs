@@ -203,7 +203,7 @@ public sealed record ProductPublicationQueuedView(Guid JobId, IReadOnlyList<Mark
 /// <summary>202 of POST /products/{id}/update-jobs: the job, the notices the panel records in its notification center and
 /// the card's variants the update left out.</summary>
 public sealed record ProductUpdateQueuedView(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<MarketplaceHub.Application.ProductUpdateSkippedVariant> SkippedVariants,
-    IReadOnlyList<string>? LeftOutValues = null);
+    IReadOnlyList<string>? LeftOutValues = null, MarketplaceHub.Application.ProductUpdateHeld? Held = null);
 
 /// <summary>POST /settings/ai/test: the model that answered.</summary>
 public sealed record AiConnectionTestView(bool Ok, string Model, string Message);

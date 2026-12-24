@@ -51,7 +51,7 @@ public static class PanelNotificationCategories
     public const string Other = "OTHER";
     public const string Attention = "ATTENTION";
     public static readonly IReadOnlyList<string> All =
-        ["ORDER", "PACKAGE", "INVOICE", "RETURN", "PRODUCT", "CONNECTION", "JOB", "MAPPING", "QUESTION", "IMPORT", "ACCOUNT", Attention, Other];
+        ["ORDER", "PACKAGE", "INVOICE", "RETURN", "PRODUCT", "CONNECTION", "JOB", "MAPPING", "QUESTION", "ACCOUNT", Attention, Other];
 }
 
 // One notification from the bell. Shared: a notice for the whole tenant (every user sees it), else it is the caller's.

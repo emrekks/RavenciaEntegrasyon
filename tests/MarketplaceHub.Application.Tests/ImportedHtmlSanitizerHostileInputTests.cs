@@ -101,7 +101,10 @@ public sealed class ImportedHtmlSanitizerHostileInputTests
         { "<img src=\"/images/item.jpg\" alt=\"Ürün\">", "<img src=\"/images/item.jpg\" alt=\"Ürün\">" },
         { "Düz metin &amp; işaret < 5 > 3", "Düz metin &amp; işaret &lt; 5 &gt; 3" },
         { "<p>Beden: <span style=\"color:red\">M</span></p>", "<p>Beden: M</p>" },
-        { "<table><tr><td>Göğüs</td><td>96</td></tr></table>", "Göğüs96" },
+        { "<table><tr><td>Göğüs</td><td>96</td></tr></table>", "Göğüs 96" },
+        { "<table><thead><tr><th>Beden</th><th>Göğüs</th></tr></thead><tbody><tr><td>S</td><td>90</td></tr><tr><td>M</td><td>96</td></tr></tbody></table>", "Beden Göğüs<br>S 90<br>M 96" },
+        { "Ölçüler<table><caption>Tablo</caption><tr><td><b>Bel</b></td><td></td><td>70</td></tr></table>Yıkama", "Ölçüler<br>Tablo<br><b>Bel</b>  70<br>Yıkama" },
+        { "<p>Ölçüler</p><table><tr><td>Bel</td></tr></table><p>Yıkama</p>", "<p>Ölçüler</p>Bel<p>Yıkama</p>" },
     };
 
     [Theory]

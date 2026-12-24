@@ -1,4 +1,3 @@
-using System.Text;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
@@ -144,7 +143,6 @@ public static partial class CatalogEndpoints
         api.MapDelete("/files/product-media-item", DeleteProductMediaItemAsync).RequireIdempotencyKey().IfMatch().Produces<ProductMediaItemDeletedView>();
         api.MapDelete("/files/product-media-items", DeleteProductMediaItemsAsync).RequireIdempotencyKey().Produces<ProductMediaDeletedView>();
         api.MapDelete("/files/product-media", ClearProductMediaAsync).RequireIdempotencyKey().Produces(StatusCodes.Status204NoContent);
-        MapImportEndpoints(api);
         MapInventoryEndpoints(api);
         MapFullStockReconcileEndpoints(api);
         MapReferenceEndpoints(api);
@@ -331,10 +329,12 @@ public static partial class CatalogEndpoints
             // notices: what the panel records in its notification center (a card value sent where the listing profile has none).
             // skippedVariants: the card's variants the update left out (a Hepsiburada variant not on Hepsiburada yet).
             // leftOutValues: optional field values the update went without (no current mapping, never sent there): a warning.
+            // held: the picked fields that stayed behind for an empty required attribute, with the reason.
             var queued = await service.EnqueueProductUpdateWithNoticesAsync(tenant.TenantId, id, command.ConnectionId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted, command.Fields,
                 command.SendGroupId);
             var answer = queued.Value;
-            return queued.Succeeded ? Results.Accepted($"/api/v1/jobs/{answer!.JobId:D}", new { jobId = answer.JobId, notices = answer.Notices, skippedVariants = answer.SkippedVariants, leftOutValues = answer.LeftOutValues })
+            return queued.Succeeded
+                ? Results.Accepted($"/api/v1/jobs/{answer!.JobId:D}", new { jobId = answer.JobId, notices = answer.Notices, skippedVariants = answer.SkippedVariants, leftOutValues = answer.LeftOutValues, held = answer.Held })
                 : MarketplaceHub.Api.Security.ApiProblems.Of(null, queued.Error!);
         }).RequireIdempotencyKey().Produces<ProductUpdateQueuedView>(StatusCodes.Status202Accepted);
         // The "Platformlarda Güncelle" summary: which fields the update would change on each store, per model, before
@@ -349,33 +349,6 @@ public static partial class CatalogEndpoints
         }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         api.MapGet("/products/{id:guid}/publication-status/{connectionId:guid}", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Result(await service.GetPublicationStatusAsync(tenant.TenantId, id, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<PublicationStatusView>();
-    }
-
-    private static void MapImportEndpoints(RouteGroupBuilder api)
-    {
-        api.MapGet("/imports", async (HttpContext http, IImportService service, int? limit, string? after) =>
-            Tenant(http) is { } tenant ? Results.Ok(await service.ListAsync(tenant.TenantId, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<ImportSessionView>>();
-        api.MapPost("/imports", async (CreateImportCommand command, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Created(await service.CreateAsync(tenant.TenantId, command, http.RequestAborted), "/api/v1/imports") : MissingContext(http)).RequireIdempotencyKey().Produces<ImportSessionView>(StatusCodes.Status201Created);
-        api.MapPost("/imports/{id:guid}/source-file", UploadImportSourceAsync).DisableAntiforgery().RequireIdempotencyKey().Produces<ImportSessionView>();
-        api.MapPut("/imports/{id:guid}/column-mapping", async (Guid id, UpdateColumnMappingCommand command, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.ConfigureColumnsAsync(tenant.TenantId, id, version, command, http.RequestAborted), x => x.Version) : failure!) : Unauthorized(http)).Produces<ImportSessionView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        api.MapPost("/imports/{id:guid}/preview-jobs", async (Guid id, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueuePreviewAsync(tenant.TenantId, id, http.TraceIdentifier, http.RequestAborted)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
-        api.MapGet("/imports/{id:guid}", async (Guid id, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant ? WithEtag(http, await service.GetAsync(tenant.TenantId, id, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<ImportSessionView>();
-        api.MapGet("/imports/{id:guid}/candidates", async (Guid id, HttpContext http, IImportService service, int? limit, string? after) =>
-            Tenant(http) is { } tenant ? Results.Ok(await service.CandidatesAsync(tenant.TenantId, id, PageSize(limit), after, http.RequestAborted)) : Unauthorized(http)).Produces<PageResult<ImportCandidateView>>();
-        api.MapPut("/imports/{id:guid}/decisions/{candidateId:guid}", async (Guid id, Guid candidateId, ImportDecisionCommand command, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.DecideAsync(tenant.TenantId, tenant.UserId, id, candidateId, version, command, http.RequestAborted), x => x.Version) : failure!) : Unauthorized(http)).Produces<ImportCandidateView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
-        api.MapPost("/imports/{id:guid}/apply-jobs", async (Guid id, HttpContext http, IImportService service) =>
-            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueApplyAsync(tenant.TenantId, id, http.TraceIdentifier, http.RequestAborted)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
-        api.MapGet("/imports/{id:guid}/errors.csv", async (Guid id, HttpContext http, IImportService service) =>
-        {
-            if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var result = await service.BuildErrorsCsvAsync(tenant.TenantId, id, http.RequestAborted);
-            return result.Succeeded ? Results.Text(result.Value!, "text/csv; charset=utf-8", Encoding.UTF8) : Problem(http, result.Error!);
-        }).RequireGate(ApiGate.Operations).Produces<string>(StatusCodes.Status200OK, "text/csv");
     }
 
     private static void MapInventoryEndpoints(RouteGroupBuilder api)
@@ -472,15 +445,6 @@ public static partial class CatalogEndpoints
         api.MapPut("/connections/{connectionId:guid}/full-stock-reconcile/schedule", async (Guid connectionId, FullStockReconcileScheduleCommand command, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.SetScheduleAsync(tenant.TenantId, tenant.UserId, connectionId, command, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileScheduleView>().Idempotent(WriteReasons.Replaces);
-    }
-
-    private static async Task<IResult> UploadImportSourceAsync(Guid id, HttpContext http, IImportService service)
-    {
-        if (Tenant(http) is not { } tenant) return Unauthorized(http); var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
-        if (!http.Request.HasFormContentType) return Problem(http, new("VALIDATION_FAILED", "İstek dosya yükleme biçiminde gelmedi; dosyayı seçip yeniden deneyin.", 422));
-        var form = await http.Request.ReadFormAsync(http.RequestAborted); var file = form.Files.GetFile("file"); if (file is null) return Problem(http, new("VALIDATION_FAILED", "file zorunludur.", 422));
-        await using var source = file.OpenReadStream(); var result = await service.AttachSourceAsync(tenant.TenantId, id, new(file.FileName, file.ContentType, source, file.Length), http.RequestAborted);
-        return WithEtag(http, result, x => x.Version);
     }
 
     // No mapping yet is a JSON null, not an empty body: Results.Ok(null) writes nothing, and the panel read that as a

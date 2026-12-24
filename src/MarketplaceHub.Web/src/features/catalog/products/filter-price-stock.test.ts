@@ -144,6 +144,7 @@ describe('the filter-wide stock change', () => {
     expect(stockConfirmation({ products: 3, plan: down.plan, action: 'SUBTRACT' }).lines).toEqual([
       'Filtredeki 3 modelin 1 varyantının stoğundan 10 adet düşülecek.', 'Değişiklik stok hareketlerine yazılır; yazma anahtarı açık mağazalara anlık stok gönderimi gider.', '1 varyant atlanacak.'
     ])
+    expect(down.plan.cells.map(cell => cell.update.relative)).toEqual([true])
     const up = planFilterStock([stocked('A', 4)], 'ADD', '5')
     if (!up.ok) throw new Error(up.message)
     expect(stockConfirmation({ products: 1, plan: up.plan, action: 'ADD' }).lines[0]).toBe('Filtredeki 1 modelin 1 varyantının stoğuna 5 adet eklenecek.')

@@ -127,9 +127,15 @@ function addUpdateBlock(blocks: ReportBlocks, outcome: MarketplaceUpdateOutcome)
   const leftOut = [...new Set(outcome.leftOutValues ?? [])]
   // Optional values the update went without (never sent there, so nothing deleted): a warning of the send, not a failure.
   if (leftOut.length) rows.push(row(`Eşlenmemiş değerler gönderilmedi: ${leftOut.join(', ')}`, { hint: 'Güncelleme bunlar olmadan gitti; eşleyince gönderilir' }))
+  // "Kategori Özellikleri gönderilmedi, Menşei zorunlu ve boş olduğu için …": the first sentence is the row, the rest the hint.
+  const held = [...new Set(outcome.held ?? [])]
+  for (const message of held) {
+    const [said, ...todo] = message.split(/(?<=\.)\s+/u)
+    rows.push(row(said.replace(/\.$/u, ''), { hint: todo.join(' ') }))
+  }
   const refusals = [...(family?.failures ?? [])].map(([message, names]): Refusal => ({ message, cards: names, ...familyRefusalScope(family, names, outcome.platformCode) }))
   rows.push(...refusalRows(refusals, 'Renkleri'))
-  problem ||= skipped.length > 0 || leftOut.length > 0 || refusals.length > 0
+  problem ||= skipped.length > 0 || leftOut.length > 0 || held.length > 0 || refusals.length > 0
   blocks.add(outcome.platformName, rows, { queued, problem })
 }
 

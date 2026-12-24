@@ -35,7 +35,7 @@ whitelist:
     - >-
       evt.Meta.http_verb in ['GET', 'HEAD'] &&
       (evt.Meta.http_status matches '^(2[0-9][0-9]|304)$' || (evt.Meta.http_status == '404' && JsonExtract(evt.Line.Raw, 'resp_headers.Content-Type[0]') startsWith 'application/problem+json')) &&
-      evt.Meta.http_path matches '^/api/(v1/)?(auth|catalog|catalog-structure-runs|channel-offers|connections|dashboard|files|imports|inventory|invoice-workspace|invoices|jobs|mappings|orders|price-stock-monitor|price-stock-send-log|product-activity|products|question-templates|questions|reference-data|reports|returns|settings|shipments|variants|api-health-signals)(/[A-Za-z0-9_-]{1,120}){0,8}/?(\\?redacted)?$'
+      evt.Meta.http_path matches '^/api/(v1/)?(auth|catalog|catalog-structure-runs|channel-offers|connections|dashboard|files|inventory|invoice-workspace|invoices|jobs|mappings|orders|price-stock-monitor|price-stock-send-log|product-activity|products|question-templates|questions|reference-data|reports|returns|settings|shipments|variants|api-health-signals)(/[A-Za-z0-9_-]{1,120}){0,8}/?(\\?redacted)?$'
     # SignalR (operations hub): negotiate and its reconnects. A 404 for a connection id the API forgot after a deploy
     # repeats one path, which http-probing (distinct paths) does not count.
     - >-
@@ -57,4 +57,4 @@ whitelist:
     - >-
       evt.Meta.http_verb in ['GET', 'HEAD'] &&
       evt.Meta.http_status matches '^(2[0-9][0-9]|304)$' &&
-      evt.Meta.http_path matches '^/((login|dashboard|catalog|imports|integrations|invoices|jobs|mappings|orders|products|promotions|questions|reports|returns|settings|shipments)(/[A-Za-z0-9_-]{1,128}){0,4}/?)?(\\?redacted)?$'
+      evt.Meta.http_path matches '^/((login|dashboard|catalog|integrations|invoices|jobs|mappings|orders|products|promotions|questions|reports|returns|settings|shipments)(/[A-Za-z0-9_-]{1,128}){0,4}/?)?(\\?redacted)?$'

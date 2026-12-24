@@ -117,14 +117,14 @@ public sealed class ProductUpdatePreviewPostgreSqlTests(PostgreSqlTenantIsolatio
                 1m, seed.Data.Now);
         var ids = seed.Data.Cards.Select(x => x.Id).ToList();
 
-        var result = await new ProductUpdatePreviewService(db, Configuration, known).PreviewAsync(seed.Data.Tenant.Id, Request(ids, [seed.Hepsiburada.Id, seed.N11.Id], [ProductUpdateFields.Description]), CancellationToken.None);
+        var result = await new ProductUpdatePreviewService(db, Configuration, known).PreviewAsync(seed.Data.Tenant.Id, Request(ids, [seed.Hepsiburada.Id, seed.N11.Id], [ProductUpdateFields.Description]) with { Bulk = true }, CancellationToken.None);
 
         Assert.True(result.Succeeded, result.Error?.Message);
         var hepsiburada = result.Value!.Connections.Single(x => x.PlatformCode == "HEPSIBURADA");
         var model = Assert.Single(hepsiburada.Models);
         var description = model.Fields.Single(x => x.Field == ProductUpdateFields.Description);
         Assert.Equal((ProductUpdatePreviewStates.Same, 0, 3, 0), (description.State, description.Changed, description.Same, description.Unknown));
-        // Hepsiburada takes its whole product package with the description: the title goes too, and Gri's differs.
+        // From the Ürünler list Hepsiburada takes its whole product package with the description: the title goes too, and Gri's differs.
         var title = model.Fields.Single(x => x.Field == ProductUpdateFields.Title);
         Assert.Equal((ProductUpdatePreviewStates.Changes, 1), (title.State, title.Changed));
         Assert.Equal(("Gri", "Kadın Gri Eski Bluz"), (title.Changes[0].Label, title.Changes[0].Before));
