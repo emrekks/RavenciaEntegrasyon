@@ -76,17 +76,22 @@ export function RevealPanel({ title, description, actions, className, children }
   return <Panel title={title} description={description} actions={actions} className={className}><div ref={ref} className="reports-reveal-body">{children(shown)}</div></Panel>
 }
 
+// The period the report on screen covers: every CSV's file name carries it, so two months' files do not share a name (L53-14).
+export const ReportPeriodContext = createContext<{ from: string; to: string } | null>(null)
+
 // A panel's "CSV" button: saves what `content` returns at the click, and says so when the file could not be saved.
 export function CsvButton({ name, content, disabled }: { name: string; content: () => string; disabled?: boolean }) {
   const [failed, setFailed] = useState(false)
-  const save = () => { setFailed(false); downloadCsv(name, content()).catch(() => setFailed(true)) }
+  const period = useContext(ReportPeriodContext)
+  const fileName = period ? name.replace(/\.csv$/u, `-${period.from}-${period.to}.csv`) : name
+  const save = () => { setFailed(false); downloadCsv(fileName, content()).catch(() => setFailed(true)) }
   return <>
     <button type="button" className="secondary reports-csv" onClick={save} disabled={disabled}><UiIcon name="download" size={16} />CSV</button>
     {failed && <MessageToast kind="error" message={saveFailedMessage} onClose={() => setFailed(false)} />}
   </>
 }
 
-export type Column<T> = { key: string; header: string; value: (row: T) => number | string | null; render?: (row: T) => ReactNode; numeric?: boolean; csv?: (row: T) => string | number | null }
+export type Column<T> = { key: string; header: string; value: (row: T) => number | string | null; render?: (row: T) => ReactNode; numeric?: boolean; csv?: (row: T) => string | number | null; csvHeader?: string }
 
 // A table with sortable columns, the unknown bucket last and muted, an optional row expansion and its CSV export.
 export function DataTable<T>({ title, description, rows, columns, rowKey, unknown, expand, csvName, empty = 'Bu dönemde kayıt yok.', initialSort, footer, toolbar, tools }: {
@@ -100,7 +105,7 @@ export function DataTable<T>({ title, description, rows, columns, rowKey, unknow
   const isUnknown = unknown ?? (() => false)
   const column = columns.find(item => item.key === sort.key)
   const sorted = column ? sortRows(rows, column.value, sort.direction, isUnknown) : sortRows(rows, () => 0, 'desc', isUnknown)
-  const csv = () => toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.header, value: item.csv ?? item.value })))
+  const csv = () => toCsv(sorted, columns.map<CsvColumn<T>>(item => ({ header: item.csvHeader ?? item.header, value: item.csv ?? item.value })))
   return <Panel title={title} description={description} actions={<>{tools}<CsvButton name={`${csvName}.csv`} content={csv} disabled={!rows.length} /></>}>
     {toolbar}
     {rows.length === 0 ? <EmptyState icon="chart" title="Veri Yok">{empty}</EmptyState> : <div className="reports-table-wrap"><table className="reports-table">

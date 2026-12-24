@@ -107,6 +107,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 Sekmeler: Genel Bakış, Kârlılık (yanında kâr marjı %), Hakediş, Sipariş Kârlılığı, Ürünler, Stok, Operasyon (yanında
 "İptal %"), Müşteriler, Coğrafya. Dönem ve Platform süzgeci tüm sekmelere uygulanır; **Hakediş dönemden bağımsızdır**.
+Kartlardaki **CSV** düğmesinin dosya adı dönemi taşır (`rapor-en-cok-satanlar-2026-11-01-2026-11-30.csv`; `report-parts.tsx` › `CsvButton`).
 Önbellek: bugüne değen dönem 60 sn, kapanmış dönem 1 saate kadar (o günlerin kaydı değişirse hemen düşer)
 (`ReportCache.cs` › `OpenLifetime`; `ReportCache.cs` › `ClosedLifetime`).
 

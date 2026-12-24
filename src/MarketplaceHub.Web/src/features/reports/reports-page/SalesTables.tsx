@@ -234,7 +234,7 @@ function productColumns(): Column<ReportProduct>[] {
         {formatNumber(row.previousSoldQuantity)} → {formatNumber(row.soldQuantity)}
         {row.previousSoldQuantity === 0 && row.soldQuantity > 0 ? <em className="reports-delta is-good">Yeni</em> : <Delta delta={soldChange(row)} />}
       </span>,
-      csv: row => row.previousSoldQuantity ?? null
+      csv: row => row.previousSoldQuantity ?? null, csvHeader: 'Önceki Dönemde Satılan Adet'
       },
     { key: 'available', header: 'Güncel Stok', value: row => row.available ?? null, render: row => formatNumber(row.available), numeric: true }
   ]
