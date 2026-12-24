@@ -192,6 +192,7 @@ public static class OffsiteBackupEndpoints
             runningSince = view.RunningSince,
             nextRunAt = view.NextRunAt,
             remoteCopies = view.RemoteCopies,
+            mediaLastError = view.MediaLastError,
             updatedAt = view.UpdatedAt,
             version = view.Version
         });

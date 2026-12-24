@@ -186,7 +186,8 @@ export function editorVat(product: VatSource): { vatRate: string; vatIncluded: s
 }
 
 export const VAT_RATE_REQUIRED_MESSAGE = 'KDV oranı zorunludur.'
-// KDV Oranı is required on every product card: a save without a rate 0-100 is stopped before it reaches the server.
+// KDV Oranı is required on every product card. A new card, a draft going on sale and Yayınla stop without a rate 0-100; a card
+// already out of draft saves without one, and its field says it is required and empty (owner, 24 Dec 2026).
 export function editorVatRateIssue(vatRate: string): string | undefined {
   const value = vatRate.trim()
   return value === '' || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100 ? VAT_RATE_REQUIRED_MESSAGE : undefined

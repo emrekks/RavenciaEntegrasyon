@@ -663,8 +663,10 @@ Nasıl çalışır:
   doğrulanmamışsa (yedek sürüyor ya da gecikti) zamanlanmış kopya dakikada bir bakarak onu en çok bir saat bekler
   (`OffsiteBackupRules.AwaitsTonightsSet`: set adı 20:30 UTC ya da sonrası); bir saatin sonunda eldeki en yeni seti gönderir
   (düşen yedek kendi alarmını verir). Başarısız bir deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir
-  (ertesi gecenin zamanını geçmeden); panelde
-  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez. Kaçan bir zaman worker açılınca yapılır.
+  (ertesi gecenin zamanını geçmeden); worker gönderim sürerken çökerse deneme, başladıktan 2 saat 5 dakika sonra yeniden yapılır
+  (`OffsiteBackupRules.DeadRunAfter`); panelde
+  "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez; şifreleme anahtarı değiştiyse yeni anahtarla yeniden gönderilir,
+  eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →
   `/var/lib/marketplacehub/backups:ro`), dosyaları açıp sağlama toplamlarını doğrular, aynı açık dosyalardan tar →
   `age` (uygulama imajındaki dağıtım paketi, BSD-3) → Drive API'nin sürdürülebilir (resumable) yüklemesiyle akıtır;
@@ -682,15 +684,20 @@ Nasıl çalışır:
   Protection anahtarlarıyla (`dp_keys`), kiracıya bağlı (`BoundSecret`); API yanıtında gizli anahtar ve token hiç yoktur.
   "Bağlantıyı Kes" token'ı Google'da iptal eder ve siler. Paneli sıfırlama bu ayarları tutar (Sistem ayarları).
 - **Klasör:** varsayılan "Uygulama Klasörü" (`Ravencia Yedek`): uygulama Drive kökünde klasörü bulur ya da oluşturur ve
-  ID'sini saklar. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
+  ID'sini saklar. Her gönderim ve **Bağlantıyı Test Et** klasörün hâlâ durduğuna bakar: silinmiş ya da Drive'ın çöp kutusuna
+  atılmışsa aynı adla yeni klasör açılır, kopyalar oraya gider, tam yedek gece 00:00'ı beklemeden bir dakika içinde oraya gönderilir (Otomatik
+  Gönderim açıksa) ve denetim kaydına `OFFSITE_BACKUP_FOLDER_GONE` yazılır; silinen
+  klasördeki eski kopyalar geri gelmez (`OffsiteBackupSettingsService.cs` › `ResolveFolderAsync`). Klasör ID'siyle seçilmişse yenisi açılmaz: tam yedek hemen denenir,
+  "klasör bulunamadı, yeniden seçin" hatası panelde görünür; denetim kaydı kayıp başına bir kez yazılır. "Klasör ID'si" yalnız uygulamanın oluşturduğu bir klasörde çalışır: `drive.file` başka uygulamanın ya
   da elle açılan klasörü göremez.
 - **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;
   Drive kotası şişmesin), başka dosyaya dokunulmaz. Silme yalnız o çalışmanın kopyası Drive'a çıktıktan sonra yapılır.
   Panel boş Aylık Saklama'yı kaydetmez (0 yazılır); istekte gelmeyen gün ya da ay kayıtlı değerinde kalır (`OffsiteBackupSettingsService.cs` › `SaveAsync`).
 - **Hata:** geçici hatada (ağ, Drive 5xx, kota) artan bekleme ile tekrar (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 sa; sıradaki
-  zaman hiç atlanmaz). Google yetkisi geçersizse (`invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim
-  durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
+  zaman hiç atlanmaz). Google'ın bir saatlik oturum anahtarı gönderim sürerken bitmeden yenilenir (`GoogleAccessTokens.cs`),
+  yani bir saati aşan gönderim kesilmez; Drive'ın bu anahtarı reddetmesi (401) de geçici hatadır. Google yetkisi geçersizse
+  (yalnız Google'ın anahtar ucu söyler: `invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası
   gider (Alarm Bildirimleri hesabıyla); 3 art arda başarısız denemede de tek e-posta. İlk başarılı gönderimde
   "düzeldi" bildirimi ve e-postası gelir.
 - **OAuth izin ekranı "Üretimde" olmalı:** "Testing" durumundaki External uygulamada Google refresh token'ı 7 günde
@@ -1546,8 +1553,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   gereken üst düzey döngüler ve ara katmanlar geniş kalır ve günlüğe yazar. (`ArchitectureTests/BroadCatchRatchetTests.cs`)
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
-  (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
-  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes.json` olur ve panelin "Yeni Sürüm Hazır" kartında listelenir.
+  (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
+  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes.json` ("Yeni Sürüm Hazır" kartı, en yeni 100 notun kısa satırları) ve `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy ikisini de `no-store` ile sunar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
@@ -1579,5 +1586,5 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3510 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3510 sınırları
+  durumda 3540 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3540 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

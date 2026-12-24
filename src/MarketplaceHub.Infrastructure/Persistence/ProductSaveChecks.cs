@@ -57,8 +57,9 @@ internal sealed class ProductSaveChecks(AppDbContext db, ProductDeleteService de
         // EffectiveCatalog as every reader; the tracked card's copy columns are not read for a check or a kept value.
         var modelShared = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == id)
             .Select(x => new EditorModelValues(x.Description, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays)).SingleAsync(cancellationToken);
-        // A card with no VAT yet must get one on this save; a card that has one keeps it when the rate is left out.
-        if (command.VatRate is null && modelShared.VatRate is null && !keepsDraft) return CatalogResults.Invalid<ProductView>("vatRate", VatRateRequired);
+        // A draft going on sale must have a VAT. A card already out of draft whose model has none saves without it (owner, 24 Dec
+        // 2026: a required field stops only what needs it) and stays without; one that has a VAT keeps it when the rate is left out.
+        if (command.VatRate is null && modelShared.VatRate is null && save.LeavesDraft) return CatalogResults.Invalid<ProductView>("vatRate", VatRateRequired);
         if (command.VatRate is not null && string.IsNullOrWhiteSpace(command.VatInclusion) && string.IsNullOrWhiteSpace(modelShared.VatInclusion)) return CatalogResults.Invalid<ProductView>("vatInclusion", VatInclusionRequired);
         if (ValidateProductVat(command.VatRate, command.VatInclusion) is { } vatError) return CatalogResults.Invalid<ProductView>(vatError.Field, vatError.Message);
         if (command.TrendyolWebColorValueId is Guid webColorValueId && webColorValueId != Guid.Empty

@@ -2501,7 +2501,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.True(changed.Succeeded, changed.Error?.Message);
         Assert.Equal((10m, "INCLUDED"), (changed.Value!.VatRate, changed.Value.VatInclusion));
 
-        // A card with no VAT yet (an import that read none) cannot be saved until one is chosen; then it keeps it. The VAT is
+        // A draft with no VAT cannot go on sale until one is chosen; then it keeps it. The VAT is
         // its model's (KATALOG-14 phase D5 B2: the card's copy column is not read), so the model's is the unknown one.
         db.ChangeTracker.Clear();
         await db.ProductModels.Where(x => x.Id == db.Products.Where(p => p.Id == created.Value.Id).Select(p => p.FamilyId).Single())

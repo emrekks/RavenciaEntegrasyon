@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastStackProvider } from '../shared/components/ToastStack'
 import { useUnsavedChangesGuard } from '../shared/draft-edits'
 import { newBuildCheckEveryMs } from '../shared/new-build'
+import { onOpenReleaseNotes } from '../shared/release-notes-seen'
 import { NewBuildNotice } from './NewBuildNotice'
 
 let running = 'OLD11111'
@@ -224,5 +225,18 @@ describe('the new version notice', () => {
     await pass()
     expect(fetch).not.toHaveBeenCalled()
     expect(notice()).toBeNull()
+  })
+
+  it('Tüm Sürüm Notları under the notes asks for the window with every release', async () => {
+    const asked = vi.fn()
+    const stop = onOpenReleaseNotes(asked)
+    notes = [note('2026-12-18-yeni', 'Yeni satır')]
+    await draw()
+    running = 'NEW22222'
+    await pass()
+    await click(button('Tüm Sürüm Notları')!)
+    stop()
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(reload).not.toHaveBeenCalled()
   })
 })

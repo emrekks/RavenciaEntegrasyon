@@ -390,9 +390,6 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             DELETE FROM catalog.product_variants v
             USING purge_product_ids p
             WHERE v."TenantId"={{tenantId}} AND v."ProductId"=p."Id";
-            DELETE FROM dashboard.low_stock d
-            USING purge_product_ids p
-            WHERE d."TenantId"={{tenantId}} AND d."ProductId"=p."Id";
             DELETE FROM catalog.products x
             USING purge_product_ids p
             WHERE x."TenantId"={{tenantId}} AND x."Id"=p."Id";

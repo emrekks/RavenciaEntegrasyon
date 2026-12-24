@@ -35,6 +35,11 @@ internal static class InstantNotificationTexts
         $"{platform}'da bu bildirim kaydı {(missing ? "bulunamadı" : "eksik ya da durdurulmuş")}; {closedSwitch} dış yazma kapalı olduğu için panel yeniden açmıyor. "
         + (retried ? "Dış yazma açılınca panel saatte bir yeniden dener" : "Dış yazmayı açtıktan sonra webhook'u kapatıp yeniden açın") + $"; {OrdersMeanwhile}.";
 
+    // The marketplace no longer has the webhook the panel opened (Trendyol): only the owner opens it anew.
+    public static string Gone(string platform, string? closedSwitch) => closedSwitch is not null
+        ? NotReopened(platform, missing: true, retried: false, closedSwitch)
+        : $"{platform}'da bu bildirim kaydı bulunamadı. Webhook bölümünden Webhook'u Kapat'a, sonra Webhook'u Aç'a basın; {OrdersMeanwhile}.";
+
     // The writes are on again but the marketplace did not take the opening: the note the closed switch left says why instead.
     public static string NotRestored(string platform, string? failure) =>
         $"{platform}'da eksik ya da durdurulmuş bildirim kaydı yeniden açılamadı. Neden: {(failure ?? $"{platform}'a ulaşılamadı").TrimEnd('.')}. Panel saatte bir yeniden dener; {OrdersMeanwhile}.";

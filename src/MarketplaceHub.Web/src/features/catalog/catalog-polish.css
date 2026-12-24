@@ -83,9 +83,6 @@
   .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Quick edit variants: option values as labelled pairs, the stock code underneath. */
-.app-shell.stitch-shell .quick-edit-variant-label { display: grid; min-width: 0; gap: 4px; }
-
 /* The back link has no frame: the arrow sits bare and the hover is the same quiet fill the other icon buttons use */
 .app-shell.stitch-shell main .product-heading-back .ui-icon { border-color: transparent; }
 .app-shell.stitch-shell main .product-heading-back:hover .ui-icon,

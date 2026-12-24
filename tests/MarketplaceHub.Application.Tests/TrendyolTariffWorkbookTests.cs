@@ -120,7 +120,7 @@ public sealed class TrendyolTariffWorkbookTests
     {
         var row = new CommissionTariffRow { Id = Guid.NewGuid(), Barcode = "RYP00101", ProductName = "Bluz", Tier1Min = 464.63m, Tier2Max = 464.62m, Tier2Min = 432.27m, Tier3Max = 432.26m, Tier3Min = 400.11m, Tier4Max = 400.10m, Rate1 = 21.5m, Rate2 = 20.6m, Rate3 = 19.6m, Rate4 = 18.3m, BasisPrice = 519.75m, TariffGroup = "g1" };
         var other = new CommissionTariffRow { Id = Guid.NewGuid(), Barcode = "ETK001", ProductName = "Etek", Tier1Min = 300m, Rate1 = 20m };
-        var written = TrendyolTariffWorkbook.Write(3, [row, other], Period3, new Dictionary<Guid, (decimal, decimal)> { [row.Id] = (400.1m, 18.3m) });
+        var written = TrendyolTariffWorkbook.Write(3, [row, other], Period3, new Dictionary<Guid, (decimal, decimal?)> { [row.Id] = (400.1m, 18.3m) });
 
         Assert.Equal(1, written.Filled);
         Assert.Contains("name=\"KomisyonTarifeleriÜrünleri\"", Part(written.Content, "xl/workbook.xml"), StringComparison.Ordinal);
@@ -135,6 +135,17 @@ public sealed class TrendyolTariffWorkbookTests
         var parsed = Assert.Single(CommissionTariffFileParser.Parse(table, Now).Tariffs);
         Assert.Equal(2, parsed.Rows.Count);
         Assert.Equal(18.3m, parsed.Rows.Single(x => x.Barcode == "RYP00101").Rate4);
+    }
+
+    // L01-8: a gap between the bands of a damaged file.
+    [Fact]
+    public void A_price_in_no_band_leaves_the_commission_empty()
+    {
+        var row = new CommissionTariffRow { Id = Guid.NewGuid(), Barcode = "RYP00101", ProductName = "Bluz", Tier1Min = 460m, Tier2Max = 440m, Tier2Min = 420m, Rate1 = 21.5m, Rate2 = 20.6m, TariffGroup = "g1" };
+        var written = TrendyolTariffWorkbook.Write(3, [row], Period3, new Dictionary<Guid, (decimal, decimal?)> { [row.Id] = TrendyolTariffWorkbook.Chosen(row, 450m) });
+        var cells = Assert.Single(ImportFileReader.ReadXlsxTable(new MemoryStream(written.Content), 10_000_000).Rows).Cells;
+        Assert.Equal(("450", "", "3 Günlük Fiyat"), (cells[25], cells[26], cells[27]));
+        Assert.Equal((430m, 20.6m), TrendyolTariffWorkbook.Chosen(row, 430m));
     }
 
     // A workbook laid out as Trendyol's (inline strings, a stale choice as a shared string, styled empty price and choice cells, a formula reading them, the

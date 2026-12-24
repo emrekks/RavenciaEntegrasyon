@@ -50,7 +50,8 @@ export type ProductFieldGap = {
 // category its attribute is read from. An attribute's values and type are its own, the same in every category that has it
 // (CatalogTaxonomyService.GetRequirementsAsync), and one request writes models of several categories (ProductBulkAttributeService),
 // so the models of one row are filled together whatever their categories are.
-export type FieldGapModel = GapModel & { detail: string; here: boolean; categoryId: string }
+// `problem`: this model's own (one leaves the field empty, another holds a value the store refuses).
+export type FieldGapModel = GapModel & { detail: string; problem: ProductFieldGap['problem']; here: boolean; categoryId: string }
 // A model with variants that have no picture of their own.
 export type VariantImageGap = {
   kind: 'images'; key: string; model: GapModel; variantCount: number; missingCount: number; connectionIds: string[]
@@ -61,7 +62,8 @@ export type VariantImageGap = {
 // no counterpart for (`brandId`: mapped in a window over this one), or another refusal of the send with no step of its own.
 export type ConnectionGap = { kind: 'connection'; key: string; connectionId: string; title: string; detail: string; brandId?: string; models?: GapModel[] }
 // What could not be read; nothing is known about the gaps behind it until it is. No store: the panel's own data.
-export type FailedCheck = { kind: 'check'; key: string; connectionId: string | null; detail: string; productIds: string[]; categories: Array<{ id: string; name: string }> }
+// `storeIds`: the stores whose check it stopped.
+export type FailedCheck = { kind: 'check'; key: string; connectionId: string | null; storeIds: string[]; detail: string; productIds: string[]; categories: Array<{ id: string; name: string }> }
 // A category mapped a moment ago whose fields the store is still being asked for: not a gap, its values may follow.
 export type WaitingCategory = { key: string; connectionId: string; categoryId: string; categoryName: string }
 

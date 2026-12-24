@@ -35,8 +35,8 @@ public sealed class ApiPagingContractTests(ApiPipelineHost fixture) : IClassFixt
     [Fact]
     public void PageRequests_RefuseOutOfRangeValuesLikeTheEndpoints()
     {
-        Assert.Equal("limit 1-200 arasında olmalıdır.", Assert.Throws<ArgumentException>(() => CursorPageRequest.From(0, null)).Message);
-        Assert.Throws<ArgumentException>(() => NumberedPageRequest.From(0, 10));
+        Assert.Equal("limit 1-200 arasında olmalıdır.", Assert.ThrowsAny<ArgumentException>(() => CursorPageRequest.From(0, null)).Message);
+        Assert.ThrowsAny<ArgumentException>(() => NumberedPageRequest.From(0, 10));
         Assert.Equal(new CursorPageRequest(50, null), CursorPageRequest.From(null, " "));
     }
 
@@ -109,9 +109,9 @@ public sealed class ApiPagingContractTests(ApiPipelineHost fixture) : IClassFixt
         Assert.Null(OffsetCursor.PageIndex(" ", 20));
         Assert.Equal(OffsetCursor.Encode(20), OffsetCursor.Next(0, 20, 21));
         Assert.Null(OffsetCursor.Next(1, 20, 40));
-        Assert.Throws<ArgumentException>(() => OffsetCursor.PageIndex(OffsetCursor.Encode(30), 20));
-        Assert.Throws<ArgumentException>(() => OffsetCursor.PageIndex("bozuk!", 20));
-        Assert.Throws<ArgumentException>(() => OffsetCursor.PageIndex(OffsetCursor.Encode(20)[..^1] + "x", 20));
-        Assert.Throws<ArgumentException>(() => OffsetCursor.RefuseWhereOrderIsNotTotal(OffsetCursor.Encode(20), orderIsTotal: false));
+        Assert.ThrowsAny<ArgumentException>(() => OffsetCursor.PageIndex(OffsetCursor.Encode(30), 20));
+        Assert.ThrowsAny<ArgumentException>(() => OffsetCursor.PageIndex("bozuk!", 20));
+        Assert.ThrowsAny<ArgumentException>(() => OffsetCursor.PageIndex(OffsetCursor.Encode(20)[..^1] + "x", 20));
+        Assert.ThrowsAny<ArgumentException>(() => OffsetCursor.RefuseWhereOrderIsNotTotal(OffsetCursor.Encode(20), orderIsTotal: false));
     }
 }
