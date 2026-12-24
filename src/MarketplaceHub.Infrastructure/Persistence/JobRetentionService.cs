@@ -17,7 +17,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   kept. Product/catalog syncs and imports are kept because import sessions refer to them, and activation
 //   bootstrap jobs because a connection's first import is known by them.
 // - A guard is not needed forever when its key can never come back: stock dispatches and price/stock writes
-//   carry the projection and price versions in their keys, so they go after the guard retention (90 days).
+//   carry versions (or one click's or run's id) in their keys (VersionedGuardKeys), so they go after the guard retention (90 days).
 //   A guard job that never sent anything (cancelled before its first run, or blocked before the send because
 //   the connection was off or writes were disabled) guards nothing and goes after the failed retention, and so
 //   does a failed price/stock write that gave up its key ("...:retired:{id}") when the same values were queued again.
@@ -51,6 +51,15 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
 
     // Guard job types whose dedup key carries a version that only moves forward, so the key never recurs.
     internal static readonly string[] VersionedGuardJobTypes = [MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.PriceInventorySync];
+
+    // The keys those jobs are queued under (LIKE patterns), each naming something that never comes back: a stock projection's or a
+    // price's version, the polled job a correction answers, the values' versions, one resend click, one full check's batch
+    // (StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, StockResendPolicy, FullStockReconcilePolicy). Any other key is kept.
+    internal static readonly string[] VersionedGuardKeys =
+    [
+        "stock-projection:%:v%", "price-change:%:p%", "stock-superseded:%:j%",
+        "price-inventory:%:revision:%", "stock-resend:%", "full-stock-reconcile:%:batch:%"
+    ];
 
     // Blocks that happen before anything is sent to the marketplace, or after which the job's key guards nothing.
     internal static readonly string[] PreSendBlockCodes =
@@ -111,7 +120,7 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
                           AND "JobDedupKey" NOT LIKE 'activation-bootstrap:%'
                           AND coalesce("CompletedAt", "CreatedAt") < {failedCutoff})
                         OR ("JobType" = ANY({VersionedGuardJobTypes}::text[])
-                          AND ("JobDedupKey" LIKE 'stock-projection:%:v%' OR "JobDedupKey" LIKE 'price-inventory:%:revision:%')
+                          AND "JobDedupKey" LIKE ANY({VersionedGuardKeys}::text[])
                           AND coalesce("CompletedAt", "CreatedAt") < {guardCutoff})
                         OR ("JobType" = ANY({VersionedGuardJobTypes}::text[])
                           AND "JobDedupKey" LIKE 'price-inventory:%:retired:%'

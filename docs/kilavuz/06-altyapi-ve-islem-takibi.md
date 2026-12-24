@@ -326,7 +326,7 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/
-iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); sürüm taşıyan stok/fiyat işleri 90 gün; webhook gelen kutusu
+iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); stok/fiyat gönderimleri (stok ve fiyat değişikliği, düzeltme, yeniden gönderim, tam kontrol partisi: `VersionedGuardKeys`) 90 gün; webhook gelen kutusu
 işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 30 gün (`JobRetentionService.cs` › `RateLimitUsageRetention`). Sorun sayaçlarının hâlâ saydığı
 (görüldü işaretlenmemiş, sonradan başarıyla kapanmamış) hatalı iş yaşına bakılmadan silinmez. (canlı, 12 Kas: 1074 Tamamlandı, 1 İnceleme Bekliyor.)
 
