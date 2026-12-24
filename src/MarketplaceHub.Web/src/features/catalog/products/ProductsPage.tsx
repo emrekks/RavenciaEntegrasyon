@@ -141,6 +141,9 @@ type ProductRowActions = {
   update: (group: ProductGroup) => void
   /** One marketplace from a mark's menu, or (no platform) the window that lists every marketplace for the row's model. */
   sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
+  /** A stock saved in the row's variant table: the lists are read again, and the result is told as a quick edit's is. */
+  stockSaved: () => Promise<unknown>
+  toast: (title: string, message: string, kind: 'success' | 'error', context?: NotificationContext) => void
 }
 const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions, elevatedDenied = false, updateConnections }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions; elevatedDenied?: boolean; updateConnections: readonly MarketplaceConnection[] }) {
   const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
@@ -222,7 +225,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><b className="rr-num" title="Model Kodu">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small><ProductRowTags cards={group.products} title={product.title} /></div></div></td>
-    <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} variants={group.variants.map(item => item.variant)} modelCode={modelCode} /></td>
+    <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productId={product.id} variants={group.variants.map(item => item.variant)} modelCode={modelCode} onSaved={actions.stockSaved} onResult={actions.toast} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} />)}</div></td>
@@ -424,7 +427,7 @@ export function ProductsPage() {
     setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
-    update: group => setRowUpdateIds(group.products.map(product => product.id)),
+    update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit(), toast: (...told) => showProductToast(...told),
     sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })

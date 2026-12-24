@@ -268,7 +268,7 @@ function Shell({ me }: { me: Me }) {
   }, [])
   useDismissable(notificationsOpen, [notificationRef, notificationHistoryRef], () => setNotificationsOpen(false))
   // Every dropdown, menu and picker closes when the page changes (shared/hooks/useDismissable).
-  useEffect(() => { closeAllDismissables('route'); closeTouchTip() }, [location.pathname])
+  useEffect(() => { closeAllDismissables('route'); closeTouchTip(true) }, [location.pathname])
   // On a touch screen every hover-only tip opens on a tap and stays inside the window (shared/touch-tips.ts).
   useEffect(() => installTouchTips(), [])
   useEffect(() => installOverlayScrollLock(), [])

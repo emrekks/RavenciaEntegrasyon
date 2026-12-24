@@ -1,5 +1,5 @@
 import { scrollbarAt } from '../../../shared/scrollbar-visibility'
-import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepTouchTip, unfitTip } from '../../../shared/touch-tips'
+import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepTouchTip, mayClose, swallowClick, typingInside, unfitTip } from '../../../shared/touch-tips'
 
 // The variant stock table of a product row ("7 seçenek / 28 varyant").
 //
@@ -17,12 +17,14 @@ import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepTouchTip, unfitTip
 // - it stays open until a second click on the cell, a press outside it, Esc, a resize, the window losing focus or another row's
 //   table opening; a scroll outside the table moves it with its row.
 // A manual popover never closes by itself and its fixed place does not follow a scroll, so each of these is handled here.
-// A number marked as counted (ProductVariantCell) leaves a mark ([data-tip-held]): while one is left the window losing focus, a resize
-// or its row scrolling out of the window does not close it, since the marks would be lost; it is placed again instead, kept inside
-// the window. A press inside the table never reaches the cell's own button, which stands beside it. Closing sends TIP_CLOSE_EVENT
-// to the cell, which drops its marks.
+// A marked row or a stock being edited (ProductVariantCell) holds the table ([data-tip-held]): while it does the window losing focus,
+// a resize or its row scrolling out of the window does not close it, since they would be lost; it is placed again instead, kept inside
+// the window. With a stock not saved yet ([data-tip-guard]) every way out asks first. A press inside the table never reaches the
+// cell's own button, which stands beside it. Closing sends TIP_CLOSE_EVENT to the cell, which drops its marks and drafts.
+// The table is at most MAX_HEIGHT high and scrolls inside, its head (model code, Kaydet, close) and size headings in place.
 // Touch screens ((hover: none)) are left to touch-tips.ts: a tap toggles it, a tap elsewhere closes it.
 
+const MAX_HEIGHT = 360
 let open: HTMLElement | null = null
 const tipOf = (anchor: HTMLElement) => anchor.querySelector<HTMLElement>(':scope > .rr-vtip')
 // "N seçenek", the cell's button: it has the focus and says whether the table is open.
@@ -35,6 +37,7 @@ function hidePopover(tip: HTMLElement) {
 
 function place(anchor: HTMLElement, tip: HTMLElement) {
   if (window.matchMedia('(max-width: 1024px)').matches) {
+    if (typingInside(tip)) return
     hidePopover(tip)
     // Everything written here is inline style; fitTip's own translate is taken off by its unfitTip, so the whole attribute can go.
     tip.removeAttribute('style')
@@ -57,8 +60,8 @@ function place(anchor: HTMLElement, tip: HTMLElement) {
   const below = window.innerHeight - own.bottom - offset - edge
   const above = own.top - offset - edge
   const up = below < needed && above > below
-  // Whole content height (no inner scroll) whenever the window can hold it; only a really long list is cut, near the window height.
-  const height = Math.max(96, Math.min(needed, window.innerHeight - 2 * edge))
+  // Whole content height (no inner scroll) up to MAX_HEIGHT and what the window can hold; a longer list scrolls.
+  const height = Math.max(96, Math.min(needed, MAX_HEIGHT, window.innerHeight - 2 * edge))
   anchor.toggleAttribute('data-up', up)
   tip.style.maxHeight = `${height}px`
   // Beside its row on the side with room; a table taller than both sides is slid over the row so it still stays inside the window.
@@ -68,7 +71,7 @@ function place(anchor: HTMLElement, tip: HTMLElement) {
 }
 
 function openVariantTip(anchor: HTMLElement) {
-  if (open && open !== anchor) closeVariantTip()
+  if (open && open !== anchor && !closeVariantTip()) return
   const tip = tipOf(anchor)
   if (!tip) return
   if (open !== anchor) listen(true)
@@ -77,16 +80,19 @@ function openVariantTip(anchor: HTMLElement) {
   place(anchor, tip)
 }
 
-export function closeVariantTip() {
+// false: the table holds an unsaved stock and stays (force: the row left the list, or the person already answered).
+export function closeVariantTip(force = false) {
   const anchor = open
+  if (anchor && !force && !mayClose(anchor, tipOf(anchor))) return false
   open = null
   listen(false)
-  if (!anchor) return
+  if (!anchor) return true
   const tip = tipOf(anchor)
   // unfitTip also takes a phone's table out of the top layer (fitTip lifts it there); a wider screen's is only hidden.
   if (tip) { hidePopover(tip); unfitTip(tip) }
   buttonOf(anchor).ariaExpanded = 'false'
   anchor.dispatchEvent(new Event(TIP_CLOSE_EVENT))
+  return true
 }
 
 // After the list was drawn (ProductsPage): a refresh that moved the open table's row in the list took the table out of the top layer.
@@ -99,25 +105,25 @@ export function keepVariantTip() {
 // A click or Enter / Space on the cell: opens its table (another row's closes), or closes it when it is open already.
 export function toggleVariantTip(anchor: HTMLElement) {
   const wasOpen = open === anchor
-  closeVariantTip()
-  if (!wasOpen) openVariantTip(anchor)
+  if (closeVariantTip() && !wasOpen) openVariantTip(anchor)
 }
 
 export const openVariantTipAnchor = () => open
 
-// A click (or Enter / Space) on the cell. Touch screens (touch-tips.ts toggles there) only drop the focus of a cell that was open when
-// pressed; elsewhere the click toggles the table.
+// A click (or Enter / Space) on the cell. On touch screens touch-tips.ts toggles the table; elsewhere the click does.
 export function variantCellActivate(button: HTMLElement) {
   const anchor = button.parentElement as HTMLElement
   if (anchor.classList.contains('rr-vhover-none')) return
-  if (isTouchOnly()) { if (button.dataset.wasOpen) button.blur() } else toggleVariantTip(anchor)
+  if (!isTouchOnly()) toggleVariantTip(anchor)
 }
 
 function onKeyDown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   // The focus goes back to the cell before its number is hidden with the table.
-  if (open && tipOf(open)?.contains(document.activeElement)) buttonOf(open).focus({ preventScroll: true })
-  closeVariantTip()
+  const inside = open && tipOf(open)?.contains(document.activeElement) ? buttonOf(open) : null
+  if (open && !mayClose(open, tipOf(open))) return
+  inside?.focus({ preventScroll: true })
+  closeVariantTip(true)
 }
 
 function onScroll(event: Event) {
@@ -133,7 +139,7 @@ function onPointerDown(event: PointerEvent) {
   if (open && event.target instanceof Node && open.contains(event.target)) return
   // Scrolling with the bar is no press on an empty place: the marks stay.
   if (held() && scrollbarAt(event.clientX, event.clientY)) return
-  closeVariantTip()
+  if (!closeVariantTip()) swallowClick()
 }
 
 const onWindowBlur = () => { if (!held()) closeVariantTip() }
