@@ -129,7 +129,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
         var review = (await service.FailedPushesAsync(tenant.Id, shopify.Id, "manual-review", 1, 50, CancellationToken.None)).Value!;
         Assert.Equal((1, row.ManualReviewPushes), (review.TotalCount, review.TotalCount));
         Assert.Single((await service.FailedPushesAsync(tenant.Id, shopify.Id, null, 2, 1, CancellationToken.None)).Value!.Items);
-        await Assert.ThrowsAsync<ArgumentException>(() => service.FailedPushesAsync(tenant.Id, shopify.Id, "other", 1, 50, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.FailedPushesAsync(tenant.Id, shopify.Id, "other", 1, 50, CancellationToken.None));
 
         var notFound = (await service.LostLinksAsync(tenant.Id, shopify.Id, "not_found", 1, 50, CancellationToken.None)).Value!;
         Assert.Equal((1, row.NotFoundLinks), (notFound.TotalCount, notFound.TotalCount));
@@ -192,7 +192,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(cell.WorkflowWait, (await service.AttemptsAsync(tenant.Id, pazarama.Id, "workflowOther", 1, 50, CancellationToken.None)).Value!.TotalCount);
         var page = (await service.AttemptsAsync(tenant.Id, pazarama.Id, null, 3, 2, CancellationToken.None)).Value!;
         Assert.Equal(["PAZARAMA_RATE_LIMITED", "PAZARAMA_TOKEN_INVALID"], page.Items.Select(x => x.ErrorCode));
-        await Assert.ThrowsAsync<ArgumentException>(() => service.AttemptsAsync(tenant.Id, pazarama.Id, "remote", 1, 50, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.AttemptsAsync(tenant.Id, pazarama.Id, "remote", 1, 50, CancellationToken.None));
 
         var foreignAnswer = await service.AttemptsAsync(tenant.Id, foreign.Id, null, 1, 50, CancellationToken.None);
         Assert.Equal(("CONNECTION_NOT_FOUND", 404), (foreignAnswer.Error!.Code, foreignAnswer.Error.Status));

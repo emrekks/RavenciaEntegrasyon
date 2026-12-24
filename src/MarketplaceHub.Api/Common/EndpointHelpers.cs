@@ -22,7 +22,7 @@ public static class EndpointHelpers
     public static IResult Problem(HttpContext http, ServiceError error) => ApiProblems.Of(http, error);
 
     /// <summary>The cursor lists' limit: 50 when omitted, else 1-200 (an ArgumentException answered 400 INVALID_REQUEST).</summary>
-    public static int PageSize(int? limit) => limit is null ? DefaultPageSize : limit is >= 1 and <= MaximumPageSize ? limit.Value : throw new ArgumentException("limit 1-200 arasında olmalıdır.");
+    public static int PageSize(int? limit) => limit is null ? DefaultPageSize : limit is >= 1 and <= MaximumPageSize ? limit.Value : throw new RequestArgumentException("limit 1-200 arasında olmalıdır.");
 
     /// <summary>
     /// A filter sent under its unified name (platforms, dateFrom, dateTo) or its old one (FilterContract): the unified
@@ -38,14 +38,14 @@ public static class EndpointHelpers
     {
         if (string.IsNullOrWhiteSpace(platforms)) return platform;
         var codes = platforms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return codes.Length <= 1 ? codes.FirstOrDefault() : throw new ArgumentException("Bu liste tek bir platforma göre süzülür; platforms tek bir platform kodu olmalıdır.");
+        return codes.Length <= 1 ? codes.FirstOrDefault() : throw new RequestArgumentException("Bu liste tek bir platforma göre süzülür; platforms tek bir platform kodu olmalıdır.");
     }
 
     /// <inheritdoc cref="Unified(string?, string?)"/>
     public static DateTimeOffset? Unified(DateTimeOffset? unified, DateTimeOffset? deprecated) => unified ?? deprecated;
 
     /// <summary>A 1-based page number: 1 when omitted, else 1-100000.</summary>
-    public static int PageNumber(int? page) => page is null ? 1 : page is >= 1 and <= MaximumPageNumber ? page.Value : throw new ArgumentException("page 1-100000 arasında olmalıdır.");
+    public static int PageNumber(int? page) => page is null ? 1 : page is >= 1 and <= MaximumPageNumber ? page.Value : throw new RequestArgumentException("page 1-100000 arasında olmalıdır.");
 
     /// <summary>A comma list query value (platforms, results, triggers, job types): trimmed, empty items dropped; null when absent.</summary>
     public static string[]? List(string? value) => value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -136,6 +136,9 @@ public static class EndpointHelpers
         try { return await next(context); }
         catch (ArgumentException exception)
         {
+            if (!RequestArgumentError.IsRequestCheck(exception))
+                context.HttpContext.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(EndpointHelpers))
+                    .LogError(exception, "Argument refused by deeper code for {Method} {Path}.", context.HttpContext.Request.Method, context.HttpContext.Request.Path.Value);
             var (code, message) = RequestArgumentError.From(exception);
             return Problem(context.HttpContext, new(code, message, 400));
         }

@@ -445,7 +445,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(OperationalIssueKinds.SyncFailing, Assert.Single(history.Items).Kind);
         var foreign = await service.ListAsync(Guid.NewGuid(), shopify.Id, null, 1, 50, CancellationToken.None);
         Assert.Equal(404, foreign.Error!.Status);
-        await Assert.ThrowsAsync<ArgumentException>(() => service.ListAsync(tenant.Id, shopify.Id, "all", 1, 50, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => service.ListAsync(tenant.Id, shopify.Id, "all", 1, 50, CancellationToken.None));
     }
 
     [PostgreSqlFact]
