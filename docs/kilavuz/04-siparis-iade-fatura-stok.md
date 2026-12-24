@@ -494,6 +494,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
   iş kendiliğinden yeniden denenir; başka bir okuma hatasında durur ve sahip belgeyi yeniden iletebilir. Sonucu belirsiz bir gönderimden
   sonra ise yalnız okunur, ikinci kez gönderilmez (N11, Pazarama ve PttAVM'de ikinci gönderim eskisinin yerine geçtiği ya da satırlardan
   görülebildiği için yapılır) (`ManualOrderInvoiceDelivery.cs` › `PrecheckMarketplaceAsync`).
+- Hepsiburada'nın faturasız sipariş listesi okunamazsa açılan sorun yalnız liste baştan sona okununca kapanır
+  (`InvoiceReconciliationService.cs` › `ReconcileHepsiburadaMissingInvoiceStatuses`).
 - Pazaryerinin fatura durumu: Unknown, NotInvoiced, Received, Invoiced, Rejected. N11, PttAVM ve Pazarama yüklenmiş
   faturayı göremez: **Bilinmiyor** sayılır, asla "Fatura Kesilmedi" değil. Fatura numarası ya da linkin bulunması tek başına
   kanıt değildir (`OrderModels.cs` › `MarketplaceInvoiceStatePolicy`).
