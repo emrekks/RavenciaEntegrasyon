@@ -507,6 +507,8 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         var (settings, state) = await LoadAsync(tenantId, cancellationToken);
         var (context, problem) = RunContext(tenantId, settings, state);
         if (context is null) return new("OFFSITE_BACKUP_NOT_READY", problem!, 409);
+        // Switched off, nothing is sent (CheckDueAsync): a kept request would only start a copy when it is switched on later.
+        if (settings!.Enabled != true) return new("OFFSITE_BACKUP_OFF", "Google Drive yedeği kapalı; önce Otomatik Gönderim'i açıp kaydedin.", 409);
         if (state.AuthInvalidAt is not null) return new("GOOGLE_AUTH_INVALID", "Google yetkisi geçersiz; önce Google ile yeniden bağlanın.", 409);
         if (await HostTenantAsync(cancellationToken) != tenantId) return new("OFFSITE_BACKUP_NOT_HOST", "Bu sunucunun yedeğini başka bir hesap gönderiyor.", 409);
         var now = timeProvider.GetUtcNow();
