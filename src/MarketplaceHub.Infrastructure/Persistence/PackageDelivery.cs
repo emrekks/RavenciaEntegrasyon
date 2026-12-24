@@ -16,7 +16,6 @@ internal sealed class PackageDelivery
     public required Guid TargetPackageId { get; init; }
     public required string PayloadJson { get; init; }
     public required string CorrelationId { get; init; }
-    public OneTimeInvoiceDeliveryAuthorization? OneTimeAuthorization { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public bool ManualDeliveryRetry { get; set; }
     public bool OwnerRetryAfterIdentityChange { get; set; }

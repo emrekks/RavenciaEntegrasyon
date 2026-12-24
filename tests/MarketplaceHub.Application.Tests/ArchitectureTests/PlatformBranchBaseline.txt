@@ -119,7 +119,6 @@ src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductUpdateComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OfferDesiredValues.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/OneTimeInvoiceDeliveryAuthority.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalDataMaintenanceService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.OrderDetail.cs|2

@@ -313,11 +313,10 @@ _Son doğrulama: 9 Aralık 2026._
   **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken
   hazır (Ready) faturada ya da sağlayıcıya ulaşmadan durmuş, yeniden gönderilebilen faturada görünür
   (`InvoiceJobCommands.cs` › `AllowedActions`; `InvoiceDeliveryPolicies.cs` › `CanRetryPreProviderFailure`).
-  Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı üç işte arar:
+  Fatura gönderme ucu (`submit-jobs`) role ve faturanın sürümüne bakar, isteğin onay alanını aramaz. Sunucu açık onayı iki işte arar:
   canlı sağlayıcıda **e-Arşiv iptali** (onaysız istek "Dış mali işlem için açık onay zorunludur." ile reddedilir;
-  `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`), her ortamda pazaryerinden **fatura linkini kaldırma**
-  (`InvoicingEndpoints.cs` › `/marketplace-link-revocations/`) ve İşlem Takibi'ndeki **Faturayı Bir Kez İlet**
-  (`JobEndpoints.cs` › `/invoice-delivery-once`). Fatura detayı ise canlı sağlayıcıda gönderme, iletme ve iptal düğmelerini
+  `InvoicingEndpoints.cs` › `MapInvoices`, `EnqueueProtected`) ve her ortamda pazaryerinden **fatura linkini kaldırma**
+  (`InvoicingEndpoints.cs` › `/marketplace-link-revocations/`). Fatura detayı ise canlı sağlayıcıda gönderme, iletme ve iptal düğmelerini
   "Bu dış mali işlemi açıkça onaylıyorum." kutusu işaretlenene kadar kapalı tutar (`invoicing/pages.tsx` › `InvoiceDetailPage`).
 - Yarım saatlik **Fatura Süresi Taraması** (`INVOICE_DUE_SCAN`) fatura **kesmez**: vadesi geçen faturaya uyarı açar (fatura kesilince
   ya da iptal olunca sonraki taramada kapatır, süresi hâlâ geçikse yeniden açar),
