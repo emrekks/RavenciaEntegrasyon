@@ -18,19 +18,22 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - Price: the price in force (PanelPriceOfferPolicy.InForce: Özel Fiyat, else the variant's or card's saved panel price,
 //   else the offer's own), each platform's outbound VAT and rounding. Without a price in force: PriceKnown false and the
 //   prices the line carries anyway (left out of the request).
-// - PriceHash: the value of the price alone (rounded prices, currency, PTT AVM's VAT rate), never its price version, so a
+// - PriceHash: the value of the price alone (rounded prices, currency, the VAT rate on PTT AVM's offer row), never its price version, so a
 //   new version with the same value is the same desired price.
 internal readonly record struct OfferDesired(string StockMode, decimal Quantity, decimal ListPrice, decimal SalePrice, bool PriceKnown, decimal? VatRate, string StockStamp, string PriceStamp)
 {
+    // The rate the price is marked with: the offer row's, as LastPriceHash. A KDV change on the model alone is no new price to
+    // send; the new rate goes with the next send of the line (VatRate).
+    public decimal? MarkVatRate { get; init; }
     public OfferLaneValue? PriceValue => PriceKnown ? OfferLaneValue.Price(SalePrice, ListPrice) : null;
     public string StockHash => Quantity.ToString("0.####", CultureInfo.InvariantCulture);
-    public string? PriceHash => PriceKnown ? OfferDesiredValues.PriceValueHash(SalePrice, ListPrice, VatRate) : null;
+    public string? PriceHash => PriceKnown ? OfferDesiredValues.PriceValueHash(SalePrice, ListPrice, MarkVatRate) : null;
 }
 
 internal static class OfferDesiredValues
 {
     // Trendyol, Hepsiburada and Shopify (the standard build). fulfilledByMarketplace: Hepsiburada keeps the listing's stock.
-    public static OfferDesired Standard(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, InventoryItem inventory, bool? fulfilledByMarketplace)
+    public static OfferDesired Standard(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, InventoryItem inventory, bool? fulfilledByMarketplace)
     {
         var storedSale = PriceInventoryComposer.OutboundSalePrice(offer);
         var storedList = PriceInventoryComposer.OutboundListPrice(offer);
@@ -46,7 +49,7 @@ internal static class OfferDesiredValues
     }
 
     // n11: two-decimal prices with listPrice >= salePrice; n11depom keeps the stock of a SKU it stores.
-    public static OfferDesired N11(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, InventoryItem inventory, bool depot)
+    public static OfferDesired N11(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, InventoryItem inventory, bool depot)
     {
         var inForce = PriceInventoryComposer.PricedInForce(PlatformCodes.N11, offer, variant, cards);
         var (list, sale) = inForce is null ? (0m, 0m) : PriceInventoryComposer.N11Prices(inForce);
@@ -56,7 +59,7 @@ internal static class OfferDesiredValues
     }
 
     // Pazarama: two-decimal prices with listPrice >= salePrice.
-    public static OfferDesired Pazarama(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, InventoryItem inventory)
+    public static OfferDesired Pazarama(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, InventoryItem inventory)
     {
         var (list, sale, known) = PriceInventoryComposer.PazaramaInForce(offer, variant, cards);
         var quantity = PazaramaPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock);
@@ -64,19 +67,20 @@ internal static class OfferDesiredValues
         return new(mode, quantity, list, sale, known, null, StockStamp(offer, inventory), PriceStamp(offer, variant, cards));
     }
 
-    // PTT AVM: one VAT-inclusive price (no list price) with the offer's VAT rate when PTT AVM takes it; it takes no stock
+    // PTT AVM: one VAT-inclusive price (no list price) with the model's VAT rate when PTT AVM takes it (else left
+    // out: PTT AVM keeps the one it holds, and the stock still goes); it takes no stock
     // without a price above 1, so such an offer is blocked whole.
-    public static OfferDesired PttAvm(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, InventoryItem inventory)
+    public static OfferDesired PttAvm(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, InventoryItem inventory)
     {
         var sale = PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cards);
-        var vatRate = PttAvmPriceInventoryRules.VatRate(offer.VatRate);
+        var vatRate = PttAvmPriceInventoryRules.VatRate(cards.GetValueOrDefault(variant.ProductId).VatRate);
         var quantity = PttAvmPriceInventoryRules.Quantity(inventory.Available - offer.SafetyStock);
         var refused = PriceInventoryComposer.PttAvmPriceRefused(offer, sale);
-        return new(refused ? OfferLaneModes.Blocked : OfferLaneModes.Send, quantity, sale, sale, !refused, vatRate, StockStamp(offer, inventory), PriceStamp(offer, variant, cards));
+        return new(refused ? OfferLaneModes.Blocked : OfferLaneModes.Send, quantity, sale, sale, !refused, vatRate, StockStamp(offer, inventory), PriceStamp(offer, variant, cards)) { MarkVatRate = PttAvmPriceInventoryRules.VatRate(offer.VatRate) };
     }
 
     // Any platform, for a caller that is not the composer (the seeding pass). depot: the link's FulfilledByMarketplace.
-    public static OfferDesired For(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, InventoryItem inventory, bool? depot) =>
+    public static OfferDesired For(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards, InventoryItem inventory, bool? depot) =>
         platformCode.Trim().ToUpperInvariant() switch
         {
             PlatformCodes.N11 => N11(offer, variant, cards, inventory, depot == true),
@@ -92,7 +96,7 @@ internal static class OfferDesiredValues
     private static string StockStamp(ChannelOffer offer, InventoryItem inventory) =>
         string.Create(CultureInfo.InvariantCulture, $"p{inventory.ProjectionVersion}|a{inventory.Available:0.####}|s{offer.SafetyStock:0.####}");
 
-    private static string PriceStamp(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    private static string PriceStamp(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, CardPanelPrice> cards)
     {
         var card = cards.GetValueOrDefault(variant.ProductId);
         return string.Create(CultureInfo.InvariantCulture,

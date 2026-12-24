@@ -1,6 +1,6 @@
 {
   "files": {
-    "src/features/invoicing/InvoicesPage.test.tsx": 973,
+    "src/features/invoicing/InvoicesPage.test.tsx": 966,
     "src/features/reports/ReportsPage.test.tsx": 1053
   },
   "longLines": {
@@ -73,7 +73,7 @@
     "src/features/operations/ProblemsView.tsx": 1,
     "src/features/operations/api-health-signals.ts": 2,
     "src/features/operations/job-read-summary.ts": 1,
-    "src/features/operations/pages.tsx": 29,
+    "src/features/operations/pages.tsx": 28,
     "src/features/operations/queue-quota.ts": 2,
     "src/features/questions/QuestionsPage.tsx": 45,
     "src/features/reports/AdReport.tsx": 1,
@@ -101,7 +101,7 @@
   "functions": {
     "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 401,
     "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 452,
-    "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 765,
+    "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 764,
     "src/features/invoicing/pages.tsx#InvoicesPage": 345,
     "src/features/marketplace/integrations/IntegrationPages.tsx#IntegrationDetailWorkspace": 302,
     "src/features/marketplace/integrations/commission-tariffs/TariffPlan.tsx#TariffPlanBody": 334,

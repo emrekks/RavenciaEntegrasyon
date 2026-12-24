@@ -100,8 +100,9 @@ public sealed partial class ShopifyHttpClient
                 {
                     var orderId = node.ValueKind == JsonValueKind.Object ? TextValue(node, "id") : null;
                     var name = node.ValueKind == JsonValueKind.Object ? TextValue(node, "name") : null;
+                    var (code, why) = ShopifyUnreadableAmountException.Refusal(exception);
                     issues.Add(RefusedOrders.Issue(orderId is null ? "unknown" : ShortId(orderId),
-                        $"Shopify siparişi {name ?? orderId ?? "(kimliksiz)"} içeri alınmadı: yanıtta beklenen bir alan eksik veya okunamadı.", orderId is null ? null : ShortId(orderId)));
+                        $"Shopify siparişi {name ?? orderId ?? "(kimliksiz)"} içeri alınmadı: {why}", orderId is null ? null : ShortId(orderId), code));
                 }
             }
             var info = orders.GetProperty("pageInfo");
@@ -131,7 +132,8 @@ public sealed partial class ShopifyHttpClient
         try { mapped = MapOrder(order, ShopPrimaryDomainUrl(result.Value)); }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or JsonException or FormatException)
         {
-            return Fail<RemoteOrder>(AdapterErrorClass.ContractViolation, "SHOPIFY_ORDER_CONTRACT_INVALID", "Shopify siparişi bulundu ancak yanıtta beklenen bir alan eksik veya okunamadı.", HttpStatusCode.BadGateway);
+            return Fail<RemoteOrder>(AdapterErrorClass.ContractViolation, "SHOPIFY_ORDER_CONTRACT_INVALID",
+                $"Shopify siparişi bulundu ancak {ShopifyUnreadableAmountException.Refusal(exception).Why}", HttpStatusCode.BadGateway);
         }
         var invoiceRead = await ReadInvoiceMetafieldsAsync(shop, id, cancellationToken);
         if (!invoiceRead.IsSuccess) return AdapterResult<RemoteOrder>.Failure(invoiceRead.Error!, invoiceRead.RateLimit ?? result.RateLimit);

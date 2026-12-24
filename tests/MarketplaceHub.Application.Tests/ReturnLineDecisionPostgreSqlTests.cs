@@ -1,4 +1,6 @@
+using System.Text.Json;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +46,9 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
             {
                 var stocked = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[2], "PASS", 1m, "Kontrol edildi"), "rl-two:stock-3", "rl-two", CancellationToken.None);
                 Assert.Null(stocked.Error);
+                // Scan row 94-5: half a piece is refused by the server too, as the screen refuses it.
+                var half = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[2], "PASS", 0.5m, "Kontrol edildi"), "rl-two:stock-half", "rl-two", CancellationToken.None);
+                Assert.Equal("VALIDATION_FAILED", half.Error!.Code);
                 var refused = await Service(db, port).ApplyDispositionAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, new(seed.LineIds[0], "PASS", 1m, "Kontrol edildi"), "rl-two:stock-1", "rl-two", CancellationToken.None);
                 Assert.Equal("RETURN_DISPOSITION_NOT_ALLOWED", refused.Error!.Code);
             }
@@ -96,6 +101,39 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
                 Assert.Null(other.Error);
             }
             Assert.Equal([seed.ExternalLineIds[1]], Assert.Single(port.Commands).ExternalLineItemIds);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    // Scan rows 02-2 and VKQ-1: the first product of the claim is cancelled on Trendyol and the others are approved in the
+    // panel. The read-back says so (first item Cancelled, the others Accepted): the approval stands, the claim is not kept as
+    // cancelled, and the next scheduled read leaves it approved.
+    [PostgreSqlFact]
+    public async Task ApprovingTheLinesLeft_AfterTheFirstWasCancelled_KeepsTheApproval()
+    {
+        var seed = await SeedAsync("rl-cxl");
+        var port = new LineReturnPort("RL-CLAIM", seed.ExternalLineIds, "rl-cxl-order");
+        port.Cancel(seed.ExternalLineIds[0]);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                await db.ReturnLines.Where(x => x.Id == seed.LineIds[0]).ExecuteUpdateAsync(x => x.SetProperty(line => line.RawStatus, "Cancelled"));
+            await using (var db = fixture.CreateContext())
+            {
+                var approved = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimId, await VersionAsync(seed.ClaimId),
+                    new("APPROVE", null, null, [], [seed.LineIds[1], seed.LineIds[2]]), "rl-cxl:approve", "rl-cxl", CancellationToken.None);
+                Assert.Null(approved.Error);
+                Assert.Equal("APPROVED", approved.Value!.Status);
+            }
+            await using (var db = fixture.CreateContext())
+                await Processor(db).UpsertReturn(seed.TenantId, seed.ConnectionId, port.Read(), CancellationToken.None);
+            await using var verify = fixture.CreateContext();
+            Assert.Equal(ReturnClaimStatus.Approved, (await verify.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId)).Status);
+            Assert.Equal("SUCCEEDED", (await verify.ReturnDecisions.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Status);
+            Assert.False(await verify.OperationalIssues.AnyAsync(x => x.TenantId == seed.TenantId));
         }
         finally
         {
@@ -269,6 +307,9 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
     private MarketplaceSalesService Service(AppDbContext db, IReturnPort port) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider), WritesOnConfiguration(), null!, null!, port, null!, TimeProvider.System);
 
+    private MarketplaceJobProcessor Processor(AppDbContext db) =>
+        new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, WritesOnConfiguration(), fixture.TimeProvider);
+
     private async Task<long> VersionAsync(Guid claimId)
     {
         await using var db = fixture.CreateContext();
@@ -340,8 +381,8 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
     }
 
     // Trendyol as the return decision sees it: each claim item has its own status, and the claim's status is its
-    // first item's.
-    private sealed class LineReturnPort(string claimId, IReadOnlyList<string> externalLineIds) : IReturnPort
+    // first item's that is not cancelled (read by the real mapper).
+    private sealed class LineReturnPort(string claimId, IReadOnlyList<string> externalLineIds, string orderNumber = "rl-order") : IReturnPort
     {
         private readonly Dictionary<string, string> statuses = externalLineIds.ToDictionary(id => id, _ => "WaitingInAction", StringComparer.Ordinal);
         public List<ReturnActionCommand> Commands { get; } = [];
@@ -354,8 +395,16 @@ public sealed class ReturnLineDecisionPostgreSqlTests(PostgreSqlTenantIsolationF
         }
 
         public Task<AdapterResult<RemoteReturnClaim>> GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<RemoteReturnClaim>.Success(new(claimId, "rl-order", statuses[externalLineIds[0]], null, null, null, DateTimeOffset.UtcNow,
-                externalLineIds.Select(id => new RemoteReturnLine(id, id.Replace("CI-", "OL-", StringComparison.Ordinal), 2m, RawStatus: statuses[id])).ToList(), "{}")));
+            Task.FromResult(AdapterResult<RemoteReturnClaim>.Success(Read()));
+
+        public void Cancel(string lineId) => statuses[lineId] = "Cancelled";
+
+        public RemoteReturnClaim Read()
+        {
+            var items = externalLineIds.Select(id => new { orderLine = new { id = id.Replace("CI-", "OL-", StringComparison.Ordinal) }, claimItems = new[] { new { id, quantity = 2, claimItemStatus = new { name = statuses[id] } } } });
+            var json = JsonSerializer.Serialize(new { content = new[] { new { claimId, orderNumber, lastModifiedDate = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), items } }, page = 0, totalPages = 1 });
+            return Assert.Single(TrendyolJsonMapper.Returns(json).Items);
+        }
 
         public Task<AdapterResult<IReadOnlyList<ReturnIssueReason>>> IssueReasonsAsync(AdapterContext context, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<IReadOnlyList<ReturnIssueReason>>.Success([]));

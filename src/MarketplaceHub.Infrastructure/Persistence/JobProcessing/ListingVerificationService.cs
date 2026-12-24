@@ -297,6 +297,9 @@ internal sealed class ListingVerificationService(
             queued.AddRange(relookups);
         }
 
+        // The import's notice of codes not found (MarkMissingVariantLinks) ends here too: this scan is what sees them again.
+        if (!observe) await variantLinks.CloseNotFoundNoticeAsync(tenantId, connectionId, cancellationToken);
+
         var completedRun = state.CompletedRuns + 1;
         var summary = observe
             ? $"{platformName} doğrulama taraması (gözlem {completedRun}/{ListingVerificationPolicy.ObserveOnlyRuns}): {TurkishNumber.Count(state.Received)} ürün okundu, "

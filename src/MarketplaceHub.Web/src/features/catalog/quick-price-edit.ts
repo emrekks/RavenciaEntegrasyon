@@ -43,7 +43,8 @@ export function channelTakesListPrice(platformCode: string | null | undefined) {
 
 // The offer body a quick edit sends: the channel offer's own settings kept (its status too, so a passive offer is not
 // switched on), the variant's for a channel that gets its first offer. followsPanelPrice is the channel's "Özel Fiyat"
-// choice stored with the offer (unticked → true, ticked → false); left out, the stored choice is kept.
+// choice stored with the offer (unticked → true, ticked → false); left out, the stored choice is kept. An unknown KDV
+// goes as null, never a guessed rate: the marketplace gets the model's.
 export function quickPriceBody(
   target: Extract<QuickPriceTarget,
   { kind: 'update' | 'create' }>,
@@ -55,7 +56,7 @@ export function quickPriceBody(
   const source = target.kind === 'update' ? target.offer : null
   return {
     connectionId: target.kind === 'create' ? target.connectionId : '', variantId: variant.id, listPrice: prices.listPrice, salePrice: prices.salePrice,
-    currency: source?.currency || variant.currency || 'TRY', vatRate: source?.vatRate ?? variant.vatRate ?? 10, vatInclusion: source?.vatInclusion || variant.vatInclusion || 'INCLUDED',
+    currency: source?.currency || variant.currency || 'TRY', vatRate: source?.vatRate ?? variant.vatRate ?? null, vatInclusion: source?.vatInclusion || variant.vatInclusion || 'INCLUDED',
     roundingMode: source?.roundingMode || variant.roundingMode || 'HALF_EVEN', safetyStock: source?.safetyStock ?? variant.safetyStock ?? 0, status: source?.offerStatus || 'ACTIVE', reason,
     ...(followsPanelPrice == null ? {} : { followsPanelPrice }),
   }

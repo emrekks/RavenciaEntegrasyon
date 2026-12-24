@@ -2012,7 +2012,7 @@ public sealed class HepsiburadaAdapterTests
           "packageNumber": "HB-REPL-500",
           "status": "Intransit",
           "customerId": "customer-17",
-          "barcode": "TRACK-500",
+          "barcode": "CARGO-500",
           "cargoCompany": "Aras",
           "recipientName": "Test Customer",
           "shippingAddressDetail": "Test Street 1",
@@ -2051,7 +2051,9 @@ public sealed class HepsiburadaAdapterTests
         Assert.Equal("HB-REPL-500", package.ExternalPackageId);
         Assert.Equal("Intransit", package.RawStatus);
         Assert.Equal("Aras", package.CargoProviderExternalId);
-        Assert.Equal("TRACK-500", package.CargoTrackingNumber);
+        // The notification names only the cargo barcode; the tracking number stays unknown until Hepsiburada gives it.
+        Assert.Equal("CARGO-500", package.CargoBarcode);
+        Assert.Null(package.CargoTrackingNumber);
         Assert.Equal("REPLACEMENT", package.CreatedBy);
         Assert.Equal("line-17", Assert.Single(package.Allocations).ExternalLineId);
         Assert.Equal(1m, package.Allocations.Single().AllocatedQuantity);

@@ -106,6 +106,36 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
         }
     }
 
+    // L91-4: an exchange made is rejected on the marketplace and sits in the approved tab: it is dated by its last change, the
+    // check agrees, and the repair pass dates a row stored without it.
+    [PostgreSqlFact]
+    public async Task An_exchange_made_is_dated_by_its_last_change()
+    {
+        var (tenantId, claimId, _) = await SeedAsync();
+        try
+        {
+            var changedAt = new DateTimeOffset(2026, 11, 14, 9, 30, 0, TimeSpan.Zero);
+            await using var db = fixture.CreateContext();
+            var claim = await db.ReturnClaims.SingleAsync(x => x.Id == claimId);
+            (claim.Status, claim.LastRemoteModifiedAt) = (ReturnClaimStatus.Rejected, changedAt);
+            await db.SaveChangesAsync();
+            Assert.Null(claim.ApprovedAt);
+            (claim.CustomerRequest, claim.ResolvedWith) = (ReturnCustomerRequestPolicy.Change, ReturnCustomerRequestPolicy.Change);
+            await db.SaveChangesAsync();
+            Assert.Equal(("APPROVED", (DateTimeOffset?)changedAt), (claim.TabGroup, claim.ApprovedAt));
+            Assert.DoesNotContain(tenantId, await ReturnCardColumns.StaleTenantsAsync(db, CancellationToken.None));
+
+            await db.ReturnClaims.Where(x => x.Id == claimId).ExecuteUpdateAsync(set => set.SetProperty(x => x.ApprovedAt, (DateTimeOffset?)null));
+            Assert.Contains(tenantId, await ReturnCardColumns.StaleTenantsAsync(db, CancellationToken.None));
+            await ReturnCardColumns.RepairAsync(db, CancellationToken.None);
+            Assert.Equal(changedAt, await db.ReturnClaims.AsNoTracking().Where(x => x.Id == claimId).Select(x => x.ApprovedAt).SingleAsync());
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task The_repair_pass_fills_and_corrects_rows_and_the_check_sees_every_difference()
     {

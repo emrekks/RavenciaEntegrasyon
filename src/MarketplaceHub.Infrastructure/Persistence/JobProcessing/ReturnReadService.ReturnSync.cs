@@ -239,7 +239,11 @@ internal sealed partial class ReturnReadService
             var page = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"shopify-return-sync:{state.Cursor ?? "first"}"), new(state.ModifiedAfter, state.Anchor), new(state.Cursor, 100), cancellationToken);
             if (!page.IsSuccess) { TrackResultFailure(page.Error); throw JobProcessingException.FromAdapter(page.Error!); }
             foreach (var _ in page.Value!.Items) TrackReceived();
-            foreach (var claim in page.Value.Items) await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
+            foreach (var claim in page.Value.Items)
+            {
+                await ShopifyReturnOrders.ReadMissingAsync(db, orders, orderIngestion, run, key => Context(tenantId, connectionId, correlationId, key), tenantId, connectionId, claim, now, cancellationToken);
+                await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
+            }
             if (page.Value.HasMore)
             {
                 if (string.IsNullOrWhiteSpace(page.Value.NextCursor) || string.Equals(page.Value.NextCursor, state.Cursor, StringComparison.Ordinal))
@@ -477,9 +481,10 @@ internal sealed partial class ReturnReadService
                 if (raw.RootElement.TryGetProperty("productId", out var value) && value.ValueKind == JsonValueKind.String) productId = value.GetString()?.Trim();
             }
             catch (JsonException) { }
+        var issueKey = $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}";
         if (string.IsNullOrWhiteSpace(productId))
         {
-            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED", $"N11 iade talebi {claim.ExternalClaimId} için ürün numarası gelmedi; sipariş satırı eşlenemedi.", cancellationToken);
+            await RecordIssue(tenantId, issueKey, "N11_RETURN_LINE_UNMATCHED", $"N11 iade talebi {claim.ExternalClaimId} için ürün numarası gelmedi; sipariş satırı eşlenemedi.", cancellationToken);
             return claim;
         }
 
@@ -505,15 +510,16 @@ internal sealed partial class ReturnReadService
             .Where(x => x.TenantId == tenantId && x.OrderId == orderId.Value)
             .Select(x => new { x.ExternalLineId, x.SourceSnapshotJson, Quantity = x.OrderedQuantity })
             .ToListAsync(cancellationToken);
-        var matched = lines.Where(line => string.Equals(N11LineProductId(line.SourceSnapshotJson), productId, StringComparison.Ordinal)).ToList();
+        var matched = lines.Where(line => string.Equals(N11ReturnProducts.OfLine(line.SourceSnapshotJson), productId, StringComparison.Ordinal)).ToList();
         var matches = matched.Select(line => line.ExternalLineId).ToList();
         if (matches.Count == 0)
         {
-            await RecordIssue(tenantId, $"n11-return-line:{connectionId:N}:{claim.ExternalClaimId}", "N11_RETURN_LINE_UNMATCHED",
+            await RecordIssue(tenantId, issueKey, "N11_RETURN_LINE_UNMATCHED",
                 $"N11 iade talebi {claim.ExternalClaimId} (ürün {productId}) siparişteki hiçbir satırla eşleşmedi; iade satırı bağlanmadı.",
                 cancellationToken);
             return claim;
         }
+        await ResolveIssue(tenantId, issueKey, cancellationToken);
         // n11 sent no quantity: only an order line of one unit tells it (nothing else can come back); otherwise it stays
         // unknown (0) and UpsertReturn records "adet bilinmiyor" instead of writing 1.
         var singleUnit = matched.All(line => line.Quantity == 1);
@@ -521,24 +527,6 @@ internal sealed partial class ReturnReadService
         {
             Lines = claim.Lines.Select(line => line with { ExternalOrderLineId = matches[0], AlternateExternalOrderLineIds = matches.Skip(1).ToList(), Quantity = line.Quantity > 0 ? line.Quantity : singleUnit ? 1 : 0 }).ToList()
         };
-    }
-
-    internal static string? N11LineProductId(string? snapshotJson)
-    {
-        if (string.IsNullOrWhiteSpace(snapshotJson)) return null;
-        try
-        {
-            using var document = JsonDocument.Parse(snapshotJson);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("productId", out var value)
-                ? value.ValueKind switch
-                {
-                    JsonValueKind.String => value.GetString()?.Trim(),
-                    JsonValueKind.Number => value.GetRawText(),
-                    _ => null
-                }
-                : null;
-        }
-        catch (JsonException) { return null; }
     }
 
     private static ShopifyReturnSyncState? ReadShopifyReturnSyncState(string? value)

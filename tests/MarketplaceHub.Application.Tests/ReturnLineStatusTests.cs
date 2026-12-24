@@ -41,6 +41,26 @@ public sealed class ReturnLineStatusTests
         Assert.Equal("Accepted,WaitingInAction", string.Join(",", claim.Lines.OrderBy(x => x.ExternalLineId).Select(x => x.RawStatus)));
     }
 
+    // Scan row 02-2: a cancelled product at the head of the claim does not make the whole claim cancelled (the panel would
+    // not keep it); the first product still standing speaks for it. A claim whose products are all cancelled is cancelled.
+    [Theory]
+    [InlineData("Cancelled", "Accepted", ReturnClaimStatus.Approved)]
+    [InlineData("Cancelled", "Rejected", ReturnClaimStatus.Rejected)]
+    [InlineData("Cancelled", "WaitingInAction", ReturnClaimStatus.ActionRequired)]
+    [InlineData("Accepted", "Cancelled", ReturnClaimStatus.Approved)]
+    [InlineData("Cancelled", "Cancelled", ReturnClaimStatus.Cancelled)]
+    public void A_cancelled_item_does_not_speak_for_the_trendyol_claims_other_items(string first, string second, ReturnClaimStatus expected)
+    {
+        var json = $$$"""
+        {"page":0,"totalPages":1,"content":[{"id":"c1","claimId":"c1","orderNumber":"o1","lastModifiedDate":1760000000000,
+          "items":[{"orderLine":{"id":101},"claimItems":[{"id":"i1","claimItemStatus":{"name":"{{{first}}}"}}]},
+                   {"orderLine":{"id":102},"claimItems":[{"id":"i2","claimItemStatus":{"name":"{{{second}}}"}}]}]}]}
+        """;
+        var claim = Assert.Single(TrendyolJsonMapper.Returns(json).Items);
+        Assert.Equal(expected, ReturnLineStatusPolicy.Resolve(MarketplaceReturnStatus.Canonicalize(claim.RawStatus), claim.Lines.Select(x => x.RawStatus).ToList()));
+        Assert.Equal(2, claim.Lines.Count);
+    }
+
     // 26 Oct 2026: how Trendyol settled a disputed line is read; a field Trendyol leaves out stays unknown.
     [Fact]
     public void Trendyol_claim_lines_carry_how_the_line_was_settled()

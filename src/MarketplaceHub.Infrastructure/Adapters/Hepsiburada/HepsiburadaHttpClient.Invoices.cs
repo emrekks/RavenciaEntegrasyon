@@ -91,9 +91,8 @@ public sealed partial class HepsiburadaHttpClient
             context,
             GlobalWritesEnabled,
             ConnectionWritesEnabled(account.Connection.SettingsJson));
-        var oneTimeInvoiceWriteAllowed = IntegrationRuntimePolicy.AllowsOneTimeHepsiburadaInvoiceDelivery(account.Connection, context, invoice!.OrderNumber);
-        if (!(regularWriteAllowed && automaticInvoiceWriteAllowed) && !explicitManualInvoiceWriteAllowed && !oneTimeInvoiceWriteAllowed)
-            return await Unsupported<InvoiceDeliveryResult>("Hepsiburada fatura teslimi yalnız genel dış yazma izinleri, ayrı fatura iletme izni veya doğrulanmış tek seferlik fatura yetkisi açıkken kullanılabilir.");
+        if (!(regularWriteAllowed && automaticInvoiceWriteAllowed) && !explicitManualInvoiceWriteAllowed)
+            return await Unsupported<InvoiceDeliveryResult>("Hepsiburada fatura teslimi yalnız genel dış yazma izinleri ve ayrı fatura iletme izni açıkken kullanılabilir.");
 
         if (context.IsExchangeInvoiceResend)
         {
@@ -105,7 +104,7 @@ public sealed partial class HepsiburadaHttpClient
                 return await Unsupported<InvoiceDeliveryResult>("Değişim sonrası fatura yeniden gönderimi yalnız otomatik fatura iletme izinleri açıkken yapılır.");
             var resendBody = HepsiburadaInvoiceDeliveryPolicy.Body(invoice!);
             using var resendContent = new StringContent(resendBody, Encoding.UTF8, "application/json");
-            var resend = await SendAsync(account, account.OmsBaseAddress, HttpMethod.Put, InvoiceLink(account, invoice.PackageNumber), resendContent, cancellationToken);
+            var resend = await SendAsync(account, account.OmsBaseAddress, HttpMethod.Put, InvoiceLink(account, invoice!.PackageNumber), resendContent, cancellationToken);
             using var resendDocument = resend.Value;
             return resend.IsSuccess
                 ? AdapterResult<InvoiceDeliveryResult>.Success(new(invoice.PackageNumber, "INVOICED", false, invoice.InvoiceNumber, invoice.InvoiceLink.AbsoluteUri), resend.RateLimit)

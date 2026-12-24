@@ -141,7 +141,7 @@ public sealed class MarketplaceComparisonCellsTests
         var variant = new ProductVariant { Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), ProductId = Guid.NewGuid(), Sku = "SC", SkuNormalized = "SC", OptionSignature = "SC", DefaultSalePrice = 200m, DefaultListPrice = 250m };
         ChannelOffer Offer(bool follows, decimal sale = 120m) => new() { Id = Guid.NewGuid(), TenantId = variant.TenantId, VariantId = variant.Id, ListPrice = 150m, SalePrice = sale, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = follows };
         var own = Offer(false);
-        var cards = new Dictionary<Guid, (decimal? Sale, decimal? List)>();
+        var cards = new Dictionary<Guid, CardPanelPrice>();
         // Özel Fiyat: the offer's own price; following the panel: the variant's panel price.
         Assert.Equal(((decimal?)150m, (decimal?)120m), PriceInventoryComposer.ComparisonPrices("TRENDYOL", own, variant, cards));
         var following = Offer(true);

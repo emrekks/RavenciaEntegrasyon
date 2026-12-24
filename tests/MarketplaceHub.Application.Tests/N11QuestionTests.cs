@@ -71,6 +71,18 @@ public sealed class N11QuestionTests
         Assert.NotNull(N11HttpClient.SoapResponse(body, "GetProductQuestionList").Error);
     }
 
+    // L04-4: a full page is judged by the questions n11 sent; one without an id is left out but does not make it the last page.
+    [Fact]
+    public void AQuestionWithoutAnIdStillCountsAsReceived()
+    {
+        var listed = XElement.Parse("<r><productQuestions><productQuestion><id>1</id></productQuestion><productQuestion/></productQuestions></r>");
+        var page = N11QuestionMapper.Page(listed, [N11QuestionMapper.Question("1", null, Detail(""))!], 0);
+
+        Assert.Equal((1, 2, 0), (page.Items.Count, page.ReceivedCount, page.TotalPages));
+        Assert.Equal(new MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionLiveCursor(0, 0, 1),
+            MarketplaceHub.Infrastructure.Persistence.MarketplaceQuestionLiveCursorPolicy.Advance(new(0, 0, 0), page, 2, 0, 2, 1));
+    }
+
     [Theory]
     [InlineData(1, 1d / 75)]
     [InlineData(600, 480d / 60)]

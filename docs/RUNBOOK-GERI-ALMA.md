@@ -55,6 +55,10 @@ sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket gün
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
+   Var olan bir kolon boş bırakılabilir yapıldıysa da eski kod boş satırı okuyamaz: `inventory.channel_offers."VatRate"` tek bir
+   boş satır tutuyorsa `20261223171433_MakeChannelOfferVatNullable` öncesi koda **dönülmez** (teklif listesi ve fiyat-stok
+   gönderimi düşer), ileri düzeltilir. Önce say, sonuç 0 değilse dönme:
+   `SELECT count(*) FROM inventory.channel_offers WHERE "VatRate" IS NULL`
    Migration'la koşan bir C# veri onarımı değiştiyse durmaz, `::warning::` yazar: onarımın yazdığı veri kod geri alınınca geri dönmez;
    yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün

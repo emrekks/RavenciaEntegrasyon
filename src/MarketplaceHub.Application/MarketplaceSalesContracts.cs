@@ -455,7 +455,10 @@ public sealed record ReturnDetailView(
     bool ExchangeApproved = false,
     // The owner may set the "Değişim Onaylandı" mark (ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed) or remove his own.
     bool ExchangeMarkAvailable = false,
-    bool ExchangeMarkedByOwner = false);
+    bool ExchangeMarkedByOwner = false,
+    // The decision last sent for lines that still wait, when its outcome could never be confirmed; null otherwise.
+    ReturnUnresolvedDecisionView? UnresolvedDecision = null);
+public sealed record ReturnUnresolvedDecisionView(string Action, DateTimeOffset SentAt);
 public sealed record ReturnDecisionCommand(string Action, string? ReasonCode, string? Explanation, IReadOnlyList<Guid>? EvidenceAssetIds, IReadOnlyList<Guid>? ReturnLineIds = null, string? FinalizedWith = null, bool AddToStock = false, IReadOnlyList<Guid>? StockLineIds = null, IReadOnlyList<ReturnStockLineCommand>? StockLines = null, ReturnShipmentCommand? ReturnShipment = null);
 public sealed record ReturnStockLineCommand(Guid ReturnLineId, decimal Quantity);
 public sealed record ReturnDispositionCommand(Guid ReturnLineId, string Disposition, decimal Quantity, string Reason);

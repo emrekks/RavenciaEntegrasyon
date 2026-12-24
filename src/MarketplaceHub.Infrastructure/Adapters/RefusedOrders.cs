@@ -11,12 +11,20 @@ internal static class RefusedOrders
 {
     public const string IssueCode = "ORDER_PACKAGE_INVALID";
 
-    public static AdapterPageIssue Issue(string identity, string message, string? orderNumber) =>
-        new(IssueCode, identity, message, string.IsNullOrWhiteSpace(orderNumber) ? null : orderNumber.Trim());
+    // code: a more exact one where the caller knows which value it could not read.
+    public static AdapterPageIssue Issue(string identity, string message, string? orderNumber, string code = IssueCode) =>
+        new(code, identity, message, string.IsNullOrWhiteSpace(orderNumber) ? null : orderNumber.Trim());
 
     // The refusal of the order a numbered read asked for, if the page refused it; null when the page did not name it.
     public static AdapterError? ReadError(IEnumerable<AdapterPageIssue>? issues, string orderNumber) =>
         issues?.FirstOrDefault(issue => string.Equals(issue.RereadOrderId, orderNumber.Trim(), StringComparison.OrdinalIgnoreCase)) is { } refused
+            ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
+            : null;
+
+    // The refusal of the package a read by its id asked for: the marketplace sent it but the panel could not read it. Its
+    // state is unknown, never "not found", which callers take as a package the marketplace no longer keeps.
+    public static AdapterError? PackageError(IEnumerable<AdapterPageIssue>? issues, string externalPackageId) =>
+        issues?.FirstOrDefault(issue => issue.Code == IssueCode && string.Equals(issue.Identity, externalPackageId.Trim(), StringComparison.Ordinal)) is { } refused
             ? new AdapterError(AdapterErrorClass.ContractViolation, refused.Code, refused.Message, null, null, null)
             : null;
 

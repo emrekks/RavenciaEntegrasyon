@@ -47,6 +47,8 @@ public sealed class N11PackageActionTests
         using var splitRefused = JsonDocument.Parse("""{"code":400,"message":"Created statülü siparişler bölünemez."}""");
 
         Assert.Equal("2 satırı: Statü uygun değil.", N11PackageActionMapper.RefusedLines(mixed.RootElement));
+        Assert.Equal("1 satırı", N11PackageActionMapper.AcceptedLines(mixed.RootElement));
+        Assert.Null(N11PackageActionMapper.AcceptedLines(splitRefused.RootElement));
         Assert.Null(N11PackageActionMapper.RefusedLines(allGood.RootElement));
         Assert.Null(N11PackageActionMapper.RefusedLines(split.RootElement));
         Assert.Equal("Created statülü siparişler bölünemez.", N11PackageActionMapper.RefusedLines(splitRefused.RootElement));
