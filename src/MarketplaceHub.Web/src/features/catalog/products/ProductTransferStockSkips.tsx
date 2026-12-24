@@ -16,5 +16,8 @@ export function StockSkips({ skips }: { skips: readonly ProductTransferStockSkip
 
 export function StockUncompared({ rows }: { rows: number | undefined }) {
   if (!rows) return null
-  return <p className="pci-note" role="alert"><b>{count(rows)} satırın stoğu karşılaştırılamadı.</b> Dosya eski ya da “İndirilen Stok” sütunu boş; dosyayı indirdikten sonra satış olduysa panel bunu göremez. Kaydederseniz bu satırların stoğu dosyadaki sayı olur; emin değilseniz dosyayı yeniden indirin.</p>
+  return <p className="pci-note" role="alert">
+    <b>{count(rows)} satırın stoğu karşılaştırılamadı.</b> Dosya eski ya da “İndirilen Stok” sütunu boş; dosyayı indirdikten sonra satış olduysa panel bunu göremez.
+    {' '}Kaydederseniz bu satırların stoğu dosyadaki sayı olur; emin değilseniz dosyayı yeniden indirin.
+  </p>
 }
