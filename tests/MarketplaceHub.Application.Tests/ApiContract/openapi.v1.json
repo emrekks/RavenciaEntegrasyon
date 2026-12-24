@@ -10098,6 +10098,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/NoRemoteInvoiceStatement"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -10126,6 +10142,55 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/invoice-workspace/orders/{orderId}/old-invoice": {
+      "get": {
+        "tags": [
+          "invoice-workspace"
+        ],
+        "operationId": "getInvoiceWorkspaceOrdersByOrderIdOldInvoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldInvoiceComparisonView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -10251,6 +10316,95 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvoiceReplacedView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/invoice-workspace/orders/{orderId}/use-old-invoice": {
+      "post": {
+        "tags": [
+          "invoice-workspace"
+        ],
+        "operationId": "postInvoiceWorkspaceOrdersByOrderIdUseOldInvoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OldInvoiceDecision"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OldInvoiceUsedView"
                 }
               }
             }
@@ -36420,7 +36574,8 @@
           "fiscalStatus",
           "platformInvoiceStatus",
           "deliveryStatus",
-          "movedToReturns"
+          "movedToReturns",
+          "canUseOldInvoice"
         ],
         "type": "object",
         "properties": {
@@ -36808,6 +36963,10 @@
                 "$ref": "#/components/schemas/InvoiceRecipientSummaryView"
               }
             ]
+          },
+          "canUseOldInvoice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -37127,7 +37286,8 @@
           "previewDigest",
           "includeInternetSalesInfo",
           "noInvoiceDueAcknowledged",
-          "noInvoiceDueMayBeTemporary"
+          "noInvoiceDueMayBeTemporary",
+          "noInvoiceDueForGood"
         ],
         "type": "object",
         "properties": {
@@ -37366,6 +37526,10 @@
               "null",
               "string"
             ]
+          },
+          "noInvoiceDueForGood": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -41556,6 +41720,21 @@
           }
         }
       },
+      "NoRemoteInvoiceStatement": {
+        "required": [
+          "confirmed"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
+          },
+          "searchedByOrderNumber": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "NotificationsSavedView": {
         "required": [
           "saved"
@@ -41787,6 +41966,128 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OldInvoiceComparisonView": {
+        "required": [
+          "oldInvoiceId",
+          "newInvoiceId",
+          "issueDateCertain",
+          "oldTotal",
+          "differences"
+        ],
+        "type": "object",
+        "properties": {
+          "oldInvoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newInvoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oldInvoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oldIssuedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "issueDateCertain": {
+            "type": "boolean"
+          },
+          "oldReceiver": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "oldTotal": {
+            "type": "string"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OldInvoiceDifferenceView"
+            }
+          },
+          "deliveryHold": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OldInvoiceDecision": {
+        "required": [
+          "confirmed",
+          "oldInvoiceId",
+          "newInvoiceId"
+        ],
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "boolean"
+          },
+          "oldInvoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newInvoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oldInvoiceNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OldInvoiceDifferenceView": {
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "old": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "new": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OldInvoiceUsedView": {
+        "required": [
+          "used",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "used": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
           }
         }
       },

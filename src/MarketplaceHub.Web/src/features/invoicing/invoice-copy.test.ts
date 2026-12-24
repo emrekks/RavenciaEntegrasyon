@@ -96,7 +96,7 @@ describe('invoice copy', () => {
   // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): a reason never repeats a status label and never shows a raw code.
   it('gives every İncelenecekler reason a line of its own, not a status label and not a code', () => {
     // Owner, 1 Dec 2026: no 'fully-returned' reason any more; such an order is in "İptal ve İade", not in İncelenecekler.
-    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document']
+    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document', 'replaced-invoice-found']
     expect(Object.keys(reviewReasonLabels).toSorted()).toEqual(reasons.toSorted())
     const statuses = [
       'FATURA_PLATFORMA_AKTARILMADI',
@@ -133,7 +133,8 @@ describe('invoice copy', () => {
       'adjustment-required': ['Fatura Düzeltme Gerekli', 'Faturadan Sonra İptal ya da İade'],
       'creation-refused': ['Fatura Oluşturulamadı', 'Hiçbir Fatura Kesilmedi'],
       'shopify-unconfirmed': ['İncelenecek', 'Faturalandığı Bilinmiyor'],
-      'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi']
+      'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi'],
+      'replaced-invoice-found': ['Faturası Mevcut', 'Eski Fatura da Kesilmiş Görünüyor']
     })
     const notCreated = /Oluşturulamadı|Kesilmedi|Kesilmez/
     const created = /^Kesildi|Faturası Mevcut|Faturalı|Faturadan Sonra|İletilemedi/

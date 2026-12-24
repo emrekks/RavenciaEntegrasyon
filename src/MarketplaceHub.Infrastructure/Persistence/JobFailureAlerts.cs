@@ -73,9 +73,19 @@ public static class JobFailureAlerts
         var reviewed = stopped.Where(job => job.Status == "MANUAL_REVIEW" && InvoiceOf(job) is not null).ToList();
         var (reviewTenants, reviewInvoices) = (reviewed.Select(job => job.TenantId).Distinct().ToArray(), reviewed.Select(job => InvoiceOf(job)!.Value).Distinct().ToArray());
         var ofReviews = reviewed.Count == 0 ? [] : await db.Invoices.AsNoTracking().Where(x => reviewTenants.Contains(x.TenantId) && reviewInvoices.Contains(x.Id))
-            .Select(x => new { x.TenantId, x.Id, x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt }).ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
+            .Select(x => new
+            {
+                x.TenantId,
+                x.Id,
+                x.Status,
+                x.LastErrorCode,
+                x.ExternalReference,
+                x.DeliveryRetryAttempts,
+                x.DeliveryRetryNextAt,
+                MayHaveIssued = db.InvoiceSubmissionAttempts.Where(InvoiceBillingRules.MayHaveIssued).Any(attempt => attempt.TenantId == x.TenantId && attempt.InvoiceId == x.Id)
+            }).ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
         var settled = reviewed.Where(job => ofReviews.TryGetValue((job.TenantId, InvoiceOf(job)!.Value), out var x) && !JobFailureAlertPolicy.ReviewStands(job.JobType, job.LastErrorCode, x.Status,
-            job.Announced ? null : InvoiceProblemNotices.StateOf(x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt))).ToHashSet();
+            job.Announced ? null : InvoiceProblemNotices.StateOf(x.Status, x.LastErrorCode, x.ExternalReference, x.DeliveryRetryAttempts, x.DeliveryRetryNextAt, x.MayHaveIssued))).ToHashSet();
         var candidates = stopped.Where(job => !settled.Contains(job))
             .Select(job =>
             {

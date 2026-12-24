@@ -106,10 +106,11 @@
 +      "OrderDate": "2026-11-17",
 +      "IssueDate": "2026-12-18",
 +      "InvoiceTypeCode": "SATIS",
-+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
++      "NoInvoiceDueForGood": false
 +    }
 +  },
-@ 2-110 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
+@ 2-111 "individual-earchive"→"corporate-einvoice"  [corporate-einvoice]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000200000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000200000007",
@@ -181,8 +182,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=6
-@ 2-110 "individual-earchive"→"partial-return"  [partial-return]
+=7
+@ 2-111 "individual-earchive"→"partial-return"  [partial-return]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000300000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000300000007",
@@ -231,8 +232,8 @@
 ~        "TaxInclusiveAmount": 60.00,
 ~        "PayableAmount": 60.00,
 ~        "AmountInWords": "YALNIZ: ALTMIŞ TÜRK LİRASI"
-=13
-@ 2-110 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
+=14
+@ 2-111 "individual-earchive"→"cancelled-acknowledged"  [cancelled-acknowledged]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000400000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000400000007",
@@ -250,8 +251,8 @@
 ~      "NoInvoiceDue": "CANCELLED",
 ~      "NoInvoiceDueAcknowledged": true,
 ~      "NoInvoiceDueMayBeTemporary": true,
-=52
-@ 2-110 "individual-earchive"→"multi-package"  [multi-package]
+=53
+@ 2-111 "individual-earchive"→"multi-package"  [multi-package]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000500000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000500000007",
@@ -289,7 +290,7 @@
 +        "wf-golden-5-second"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-5-package",
-=60
+=61
 +  {
 +    "Scenario": "existing-accepted",
 +    "Row": {
@@ -310,7 +311,7 @@
 +      "DiscountTotal": 0,
 +      "TaxTotal": 20.00,
 +      "PayableTotal": 120.0000,
-@ 367-382 "4"→"6"  [existing-accepted].Row.Lines
+@ 370-385 "4"→"6"  [existing-accepted].Row.Lines
 =11
 ~          "InvoiceUnitPrice": null,
 ~          "LineExtensionAmount": null,
@@ -344,10 +345,11 @@
 +      "OrderDate": "2026-11-17",
 +      "IssueDate": "2026-12-18",
 +      "InvoiceTypeCode": "SATIS",
-+      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon"
++      "ProviderName": "TRENDYOL_EFATURAM karakterizasyon",
++      "NoInvoiceDueForGood": false
 +    }
 +  },
-@ 2-110 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
+@ 2-111 "individual-earchive"→"unknown-carrier"  [unknown-carrier]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000700000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000700000007",
@@ -378,8 +380,8 @@
 -        "PaymentMeans": "MEDIATOR",
 -        "PaymentDate": "2026-11-17T09:00:00+00:00"
 -      },
-=6
-@ 2-110 "individual-earchive"→"vat-unknown"  [vat-unknown]
+=7
+@ 2-111 "individual-earchive"→"vat-unknown"  [vat-unknown]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000800000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000800000007",
@@ -395,8 +397,8 @@
 ~        "wf-golden-8-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-8-package",
-=60
-@ 751-859 "vat-unknown"→"manual-document"  [manual-document]
+=61
+@ 758-867 "vat-unknown"→"manual-document"  [manual-document]
 =3
 ~      "OrderId": "6f1e0000-0000-7000-8000-000900000006",
 ~      "PackageId": "6f1e0000-0000-7000-8000-000900000007",
@@ -413,7 +415,7 @@
 ~        "wf-golden-9-package"
 =3
 ~      "DeliveryPackageNumber": "wf-golden-9-package",
-=59
+=60
 ~  }
 +]
 +

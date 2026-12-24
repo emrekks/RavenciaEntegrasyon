@@ -178,6 +178,9 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // for the whole original sale (InvoiceSaleReturns.WholeSaleLines, the order's own totals).
         var wholeSale = command.OriginalInvoiceId is null
             && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await workspaceReader.NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken));
+        // Owner, 23 Dec 2026: with every package cancelled there is no invoice at all, acknowledged or not.
+        if (wholeSale && await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken))
+            return InvoicingResults.Refuse<DraftSubject>(InvoiceIssuePolicy.OrderCancelledForGood);
         if (wholeSale && !command.AcknowledgeNoInvoiceDue)
             return InvoicingResults.Refuse<DraftSubject>(InvoiceIssuePolicy.OrderFullyCancelled);
         if (command.OriginalInvoiceId is null && !wholeSale && selectedPackage is not null && !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))

@@ -70,7 +70,7 @@ internal sealed partial class ReturnQueryService
                 .FirstOrDefault()
             ?? db.Invoices.Where(invoice => invoice.TenantId == tenantId && invoice.OrderId == claim.OrderId && invoice.OriginalInvoiceId == null
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
+                .OrderBy(invoice => invoice.SequencePurpose == "REPLACED").ThenByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
                 .Select(invoice => invoice.Status == InvoiceStatus.Submitting
                         ? (invoice.ExternalReference == null || Regex.IsMatch(invoice.ExternalReference, BlankTextPattern)) && invoice.LastErrorCode != null && refusals.Contains(invoice.LastErrorCode) ? "FATURA_REDDEDILDI" : "FATURA_ISLENIYOR"
                     : invoice.Status == InvoiceStatus.UnknownResult ? "FATURA_BELIRSIZ"

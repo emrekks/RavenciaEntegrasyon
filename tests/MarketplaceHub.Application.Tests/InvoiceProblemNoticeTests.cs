@@ -14,23 +14,33 @@ namespace MarketplaceHub.Application.Tests;
 // Invented order numbers only; nothing is sent to a provider or a marketplace.
 public sealed class InvoiceProblemNoticeTests
 {
-    // A receiver changed after a send whose result is uncertain: the invoice may exist at E-Faturam, so neither the bell nor the row says that
-    // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
+    public static TheoryData<string> UncertainResultCodes => [.. InvoiceProblemNoticePolicy.UncertainResultCodes];
+
     [Fact]
-    public void AReceiverStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued()
+    public void TheUncertainResultCodesAreTheCreditRefusalAndTheStopsAfterAnUncertainSend() =>
+        Assert.Equal(new[] { "EFATURAM_INSUFFICIENT_CREDIT", "INVOICE_PRE_ISSUE_RECEIVER_UNCERTAIN", "INVOICE_REPLACED_DRAFT_AT_PROVIDER", "INVOICE_REPLACED_DRAFT_UNREAD", "INVOICE_SEARCH_REQUIRED_BEFORE_SEND" }, InvoiceProblemNoticePolicy.UncertainResultCodes.Order(StringComparer.Ordinal));
+
+    // A stop after which an earlier send may have issued the invoice: neither the bell nor the row says that
+    // none was issued, and the order is not counted as one that needs no invoice. The resend gates still take the invoice.
+    [Theory]
+    [MemberData(nameof(UncertainResultCodes))]
+    public void AStopAfterAnUncertainSendReadsAsAnUnknownResultNeverAsNotIssued(string code)
     {
-        const InvoiceStatus status = InvoiceStatus.ManualReview;
-        const string code = InvoiceIssuePolicy.PreIssueReceiverUncertainCode;
+        var credit = code == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
+        var status = credit ? InvoiceStatus.Rejected : InvoiceStatus.ManualReview;
         Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(status, code, null, 0, null));
-        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false));
-        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(status, null, null, InvoiceProblemNotices.ProvenNotIssued(status, code, null), marketplaceHoldsInvoice: false, InvoiceProblemNotices.MayStillExist(code, null, attemptMayHaveIssued: false)));
+        if (!credit) Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(status, code, null));
         foreach (var text in new[] { InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.ResultUnknown, "Trendyol", null, status, code, null), InvoiceReviewReasonTexts.Help("result-unknown", status, code, null, false)! })
         {
             Assert.DoesNotContain("hiçbir fatura kesilmedi", text, StringComparison.Ordinal);
             Assert.Contains("bilinmiyor", text, StringComparison.Ordinal);
         }
         // The draft that was never sent keeps its own state.
-        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(status, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null));
+        // The same stop after an attempt that may have issued the invoice does not; an invoice with its reference is not touched by it.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceIssuePolicy.PreIssueChangedCode, null, 0, null, attemptMayHaveIssued: true));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(InvoiceStatus.Rejected, "REMOTE_STATUS_405", "r", 0, null, attemptMayHaveIssued: true));
     }
 
     // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): every İncelenecekler reason, in each of its forms, explains why the
@@ -56,7 +66,12 @@ public sealed class InvoiceProblemNoticeTests
             ("creation-refused", InvoiceStatus.ValidationFailed, null, null, false),
             ("creation-refused", InvoiceStatus.Rejected, InvoiceProblemNoticePolicy.BuyerRejectedCode, "r", false),
             (InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false),
-            (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false)
+            (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false),
+            (InvoiceReviewPolicy.ReplacedInvoiceFound, InvoiceStatus.Completed, null, "r", false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.FoundCode, null, false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.UnreadCode, null, false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceReplacedDraftPolicy.SearchRequiredCode, null, false),
+            ("result-unknown", InvoiceStatus.Rejected, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, null, false)
         };
         var titles = Enum.GetValues<InvoiceProblemNoticePolicy.State>().Select(InvoiceProblemNoticePolicy.Title).ToHashSet(StringComparer.Ordinal);
         foreach (var (reason, status, code, reference, resend) in forms)
@@ -158,7 +173,7 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNoticePolicy.Classify(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, 0, null, true));
         // Plain Turkish refusals, no identifier in them.
         Assert.DoesNotMatch(@"\b[A-Z]{2,}_[A-Z0-9_]{3,}\b", InvoiceIssuePolicy.OrderFullyCancelled.Message);
-        Assert.Equal(InvoiceIssuePolicy.OrderFullyCancelled.Message, InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
+        Assert.Equal("Siparişin bütün ürünleri iptal edildi. Fatura kesilmedi.", InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
     }
 
     // Owner, 1 Dec 2026 evening: İadeler is "an invoice and returns" (or the owner's hand move); a return without an invoice is
@@ -716,6 +731,45 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await using (var db = fixture.CreateContext())
                 await db.IntegrationJobs.Where(x => x.TenantId == noticed.TenantId || x.TenantId == silent.TenantId || x.TenantId == closed.TenantId).ExecuteDeleteAsync();
             await DeleteAsync(noticed.TenantId); await DeleteAsync(silent.TenantId); await DeleteAsync(closed.TenantId);
+        }
+    }
+
+    // Third review, A-3: a submission in review whose invoice reads as refused, though its earlier send may have issued it: with no notice of
+    // the invoice's own, the job's bell stands. The same refusal without such a send has its answer and rings nothing.
+    [PostgreSqlFact]
+    public async Task ASubmissionInReviewWhoseEarlierSendMayHaveIssuedTheInvoiceStillRings()
+    {
+        var uncertain = await SeedAsync("IPN-U", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", reference: null);
+        var refused = await SeedAsync("IPN-V", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", reference: null);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                await db.PanelNotifications.Where(x => x.TenantId == uncertain.TenantId || x.TenantId == refused.TenantId).ExecuteDeleteAsync();
+                db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt { Id = Guid.CreateVersion7(), TenantId = uncertain.TenantId, InvoiceId = uncertain.InvoiceId, AttemptNumber = 1, RequestHash = "h", Outcome = "UNKNOWN", StartedAt = now.AddMinutes(-9) });
+                foreach (var seed in new[] { uncertain, refused })
+                {
+                    var job = IntegrationJobFactory.New(new IntegrationJobRequest(seed.TenantId, seed.ProviderId, InvoicingJobTypes.InvoiceSubmit, $$"""{"invoiceId":"{{seed.InvoiceId}}"}""", $"ipn:{Guid.NewGuid():N}", "test", now));
+                    job.CreatedAt = now.AddMinutes(-10);
+                    job.Status = JobStatus.ManualReview; job.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; job.CompletedAt = now.AddMinutes(-1);
+                    db.IntegrationJobs.Add(job);
+                }
+                await db.SaveChangesAsync();
+                await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            }
+            await using var read = fixture.CreateContext();
+            Assert.True(await read.PanelNotifications.AnyAsync(x => x.TenantId == uncertain.TenantId && x.ClientKey.StartsWith("job-alert:")));
+            Assert.False(await read.PanelNotifications.AnyAsync(x => x.TenantId == refused.TenantId && x.ClientKey.StartsWith("job-alert:")));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await db.IntegrationJobs.Where(x => x.TenantId == uncertain.TenantId || x.TenantId == refused.TenantId).ExecuteDeleteAsync();
+                await db.InvoiceSubmissionAttempts.Where(x => x.TenantId == uncertain.TenantId).ExecuteDeleteAsync();
+            }
+            await DeleteAsync(uncertain.TenantId); await DeleteAsync(refused.TenantId);
         }
     }
 

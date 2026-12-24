@@ -43,6 +43,8 @@ internal static class InvoicePreIssueCheck
             || orderLines.Count > 0 && orderLines.All(x => x.OrderedQuantity - x.CancelledQuantity <= 0);
         if (orderCancelled)
         {
+            // Every package cancelled (owner, 23 Dec 2026): no invoice, whatever was acknowledged before.
+            if (await InvoiceNoInvoiceDueReader.EveryPackageCancelledAsync(db, tenantId, order.Id, cancellationToken)) return InvoiceIssuePolicy.OrderCancelledForGood;
             if (invoice.NoInvoiceDueAcknowledgedAt is null || invoice.PackageId is not null) return InvoiceIssuePolicy.OrderFullyCancelled;
             if (currentPackages.Any(x => x.UnreadableLineCount > 0)) return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
             return await CompareAsync(db, invoice, order, platformCode, InvoiceSaleReturns.WholeSaleLines(orderLines), new Dictionary<Guid, decimal>(),
@@ -99,10 +101,13 @@ internal static class InvoicePreIssueCheck
             .Select(x => new { x.CustomerSnapshotJson, x.InvoiceAddressSnapshotJson }).SingleOrDefaultAsync(cancellationToken);
         if (now is null) return Changed("Sipariş kaydı okunamadı.");
         if (DescribeReceiver(invoice.InvoiceType, approvedCustomerJson, approvedAddressJson, now.CustomerSnapshotJson, now.InvoiceAddressSnapshotJson) is not { } difference) return null;
-        // A new approval drafts a never sent invoice again with the new receiver; one that may be at the provider it refuses
-        // (InvoiceWorkspaceConfirmedIssue, the same rule), so the text says that instead of asking for the approval.
-        return await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken) ? ReceiverUncertain(difference) : Changed(difference);
+        return await DifferenceAsync(db, invoice, difference, cancellationToken);
     }
+
+    // A new approval drafts a never sent invoice again with what the order says now; one that may be at the provider it refuses
+    // until the owner says "Sağlayıcıda Fatura Yok" (InvoiceWorkspaceConfirmedIssue, the same rule), so the text says that first.
+    private static async Task<InvoiceIssueRefusal> DifferenceAsync(AppDbContext db, Invoice invoice, string difference, CancellationToken cancellationToken) =>
+        await InvoiceBillingRules.MayBeAtProviderAsync(db, invoice, cancellationToken) ? Uncertain(difference) : Changed(difference);
 
     // What differs between the approved receiver and the order's now, by field name only (the text is kept in the job's log, so it
     // never holds the buyer's data); null when the invoice would carry the same receiver.
@@ -138,7 +143,7 @@ internal static class InvoicePreIssueCheck
             return Changed(calculationError ?? "Sipariş tutarı ürün satırlarıyla eşleşmiyor.");
 
         var invoiceLines = await db.InvoiceLines.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id).OrderBy(x => x.LineSequence).ToListAsync(cancellationToken);
-        return Describe(invoice, invoiceLines, calculated!) is { } difference ? Changed(difference) : null;
+        return Describe(invoice, invoiceLines, calculated!) is { } difference ? await DifferenceAsync(db, invoice, difference, cancellationToken) : null;
     }
 
     // A current, not cancelled package of the order holds a product line the marketplace listed but the panel could not
@@ -180,8 +185,7 @@ internal static class InvoicePreIssueCheck
     private static InvoiceIssueRefusal Changed(string detail) => new(InvoiceIssuePolicy.PreIssueChangedCode,
         $"Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş: {detail} Fatura kesilmedi ve yeniden onayınızı bekliyor; güncel önizlemeyi açıp kontrol edin.");
 
-    private static InvoiceIssueRefusal ReceiverUncertain(string detail) => new(InvoiceIssuePolicy.PreIssueReceiverUncertainCode,
-        $"{detail} Önceki gönderimin sonucu kesinleşmediği için panel bu faturayı yeni bilgilerle kesemiyor, eski bilgilerle de göndermedi. Fatura İncelenecekler'de bekliyor; E-Faturam'daki durumunu kontrol edin.");
+    private static InvoiceIssueRefusal Uncertain(string detail) => new(InvoiceIssuePolicy.PreIssueReceiverUncertainCode, $"{detail} {InvoiceIssuePolicy.PreIssueUncertainWayOut}");
 
     private static string OrderStatusText(string? status) => status?.Trim().ToUpperInvariant() switch
     {

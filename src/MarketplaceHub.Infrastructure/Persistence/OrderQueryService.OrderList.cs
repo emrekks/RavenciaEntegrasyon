@@ -123,7 +123,8 @@ internal sealed partial class OrderQueryService
         var invoices = await db.Invoices.AsNoTracking().Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId)
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId
                 && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
+                // The order's own invoice before one it replaced, whatever their dates ("Eski Faturayı Kullan" closes the newer record).
+                .OrderBy(x => x.SequencePurpose == "REPLACED").ThenByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         var confirmedDeliveryInvoiceIds = await ConfirmedDeliveryInvoiceIdsAsync(tenantId, invoices, packages, cancellationToken);
         // Each order's lines in the one line order of every screen (OrderLineOrdering): the read itself has no ORDER BY.
         var linesByOrder = lines.GroupBy(x => x.OrderId).ToDictionary(x => x.Key, x => x.InLineOrder().ToList());
@@ -342,14 +343,19 @@ internal sealed partial class OrderQueryService
             .Where(candidate => candidate.TenantId == tenantId && candidate.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == candidate.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")));
         var notOnPlatformInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNotOnPlatform).Select(candidate => candidate.OrderId);
-        var needsReviewInvoiceOrderIds = activeProviderInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
+        // A replaced record counts only while the order has no invoice of its own: the row then shows it.
+        var shownInvoices = activeProviderInvoices.Where(i => i.SequencePurpose != "REPLACED"
+            || !activeProviderInvoices.Any(own => own.OrderId == i.OrderId && own.SequencePurpose != "REPLACED"));
+        var needsReviewInvoiceOrderIds = shownInvoices.Where(IssuedInvoiceNeedsReview).Select(candidate => candidate.OrderId);
         // A refused or cancelled invoice with a newer one after it is history: the row shows the newer one (InvoicesByPackage,
-        // InvoicesByOrder), so the filter does not list the order for the old one.
+        // InvoicesByOrder), so the filter does not list the order for the old one. A replaced record is neither listed nor
+        // "newer" while the order has an invoice of its own (shownInvoices).
         var latestInvoices = db.Invoices.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.OriginalInvoiceId == null
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == i.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))
                 && !db.Invoices.Any(newer => newer.TenantId == tenantId && newer.OrderId == i.OrderId && newer.OriginalInvoiceId == null
-                    && newer.CreatedAt > i.CreatedAt && (i.PackageId == null || newer.PackageId == i.PackageId)
+                    && (newer.SequencePurpose != "REPLACED" && i.SequencePurpose == "REPLACED" || (newer.SequencePurpose == "REPLACED") == (i.SequencePurpose == "REPLACED") && newer.CreatedAt > i.CreatedAt)
+                    && (i.PackageId == null || newer.PackageId == i.PackageId)
                     && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == newer.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED"))));
         return invoice switch
         {

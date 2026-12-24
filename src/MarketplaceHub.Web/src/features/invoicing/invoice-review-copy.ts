@@ -29,6 +29,8 @@ export const reviewMarkConfirmationText = "Bu yalnız bir işarettir; fatura dur
 // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): the row's one-line reason, which is also the tab's "Fatura Durumu"
 // option. It says what the stored data shows, never the row's status label again; the row's explanation card (the server's
 // reviewReasonHelp, InvoiceReviewReasonTexts) says it fully and what to do.
+// "Eski Fatura da Kesilmiş": a warning of the row itself, shown on every tab until the old invoice reads cancelled or he marks it.
+export const replacedInvoiceFoundReason = 'replaced-invoice-found'
 // One table of what such a row shows: its status (invoice-workspace-status.ts shows it; the server's filter reads the same
 // rule) and its one-line reason, so the two never contradict ("Oluşturulamadı" beside "Kesildi").
 export const reviewReasonTable: Record<string, { status: string; reason: string }> = {
@@ -39,7 +41,8 @@ export const reviewReasonTable: Record<string, { status: string; reason: string 
   'adjustment-required': { status: 'FATURA_DUZELTME_GEREKLI', reason: 'Faturadan Sonra İptal ya da İade' },
   'creation-refused': { status: 'FATURA_REDDEDILDI', reason: 'Hiçbir Fatura Kesilmedi' },
   'shopify-unconfirmed': { status: 'FATURA_INCELENECEK', reason: 'Faturalandığı Bilinmiyor' },
-  'return-document': { status: 'FATURA_KONTROLDE', reason: 'Faturalı Ürünler İade Edildi' }
+  'return-document': { status: 'FATURA_KONTROLDE', reason: 'Faturalı Ürünler İade Edildi' },
+  [replacedInvoiceFoundReason]: { status: 'FATURA_KONTROLDE', reason: 'Eski Fatura da Kesilmiş Görünüyor' }
 }
 export const reviewReasonLabels: Record<string, string> = Object.fromEntries(Object.entries(reviewReasonTable).map(([key, row]) => [key, row.reason]))
 

@@ -1591,6 +1591,7 @@ export type InvoiceWorkspaceItemView = {
   invoiceType?: null | string
   buyerType?: null | OrderBuyerTypeView
   recipient?: null | InvoiceRecipientSummaryView
+  canUseOldInvoice: boolean
 }
 
 export type InvoiceWorkspaceLineView = {
@@ -1706,6 +1707,7 @@ export type InvoiceWorkspacePreviewItem = {
   issueDate?: null | string
   invoiceTypeCode?: null | string
   providerName?: null | string
+  noInvoiceDueForGood: boolean
 }
 
 export type InvoiceWorkspacePreviewLine = {
@@ -2631,6 +2633,11 @@ export type MyInvitationView = {
   expiresAt: string
 }
 
+export type NoRemoteInvoiceStatement = {
+  confirmed: boolean
+  searchedByOrderNumber?: boolean
+}
+
 export type NotificationsSavedView = {
   saved: number
 }
@@ -2682,6 +2689,36 @@ export type OffsiteBackupSettingsView = {
 export type OffsiteBackupTestView = {
   ok: boolean
   folderId?: null | string
+}
+
+export type OldInvoiceComparisonView = {
+  oldInvoiceId: string
+  newInvoiceId: string
+  oldInvoiceNumber?: null | string
+  oldIssuedAt?: null | string
+  issueDateCertain: boolean
+  oldReceiver?: null | string
+  oldTotal: string
+  differences: OldInvoiceDifferenceView[]
+  deliveryHold?: null | string
+}
+
+export type OldInvoiceDecision = {
+  confirmed: boolean
+  oldInvoiceId: string
+  newInvoiceId: string
+  oldInvoiceNumber?: null | string
+}
+
+export type OldInvoiceDifferenceView = {
+  label: string
+  old?: null | string
+  new?: null | string
+}
+
+export type OldInvoiceUsedView = {
+  used: boolean
+  message: string
 }
 
 export type OneTimeInvoiceDeliveryAction = {
@@ -7414,6 +7451,19 @@ export interface ApiOperations {
     response: Blob
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
+  getInvoiceWorkspaceOrdersByOrderIdOldInvoice: {
+    method: "GET"
+    path: "/api/v1/invoice-workspace/orders/{orderId}/old-invoice"
+    pathParams: {
+      orderId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: OldInvoiceComparisonView
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+  }
   getInvoiceWorkspacePage: {
     method: "GET"
     path: "/api/v1/invoice-workspace/page"
@@ -10736,7 +10786,7 @@ export interface ApiOperations {
       /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
       "Idempotency-Key": string
     }
-    body: never
+    body: null | NoRemoteInvoiceStatement
     status: 200
     response: InvoiceConfirmedView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
@@ -10775,6 +10825,24 @@ export interface ApiOperations {
     body: never
     status: 200
     response: InvoiceReplacedView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postInvoiceWorkspaceOrdersByOrderIdUseOldInvoice: {
+    method: "POST"
+    path: "/api/v1/invoice-workspace/orders/{orderId}/use-old-invoice"
+    pathParams: {
+      orderId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer. */
+      "Idempotency-Key": string
+    }
+    body: null | OldInvoiceDecision
+    status: 200
+    response: OldInvoiceUsedView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postInvoiceWorkspacePreview: {

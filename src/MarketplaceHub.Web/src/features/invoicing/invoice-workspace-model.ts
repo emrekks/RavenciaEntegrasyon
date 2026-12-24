@@ -200,6 +200,8 @@ export function hasProviderRefusal(item: Pick<InvoiceWorkspace, 'invoiceStatus' 
 // The provider holds a record of this invoice: "Sağlayıcıda Fatura Yok" is always refused there, so it is not offered.
 export function providerHoldsInvoiceRecord(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
   return hasProviderRefusal(item) || item.invoiceErrorCode === 'INVOICE_ISSUE_DATE_UNVERIFIED'
+    // The order's earlier invoice is at the provider (InvoiceReplacedDraftRead): "no invoice there" is not a way out of it.
+    || item.invoiceErrorCode === 'INVOICE_REPLACED_DRAFT_AT_PROVIDER'
 }
 // E-Faturam 105 (Reddedildi, "Yanıt verilenler için"): the buyer rejected the commercial invoice (InvoiceProblemNoticePolicy.
 // BuyerRejectedCode). The provider holds it and only an e-Archive is cancelled on the portal: no retry, no portal cancellation.

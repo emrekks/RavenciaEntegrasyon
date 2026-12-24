@@ -225,6 +225,22 @@ function invoiceWorkspacePage({ url }) {
 
 const invoiceStatusByWorkspace = { FATURA_BEKLIYOR: 'DRAFT', FATURA_ISLENIYOR: 'SUBMITTED', FATURA_BELIRSIZ: 'UNKNOWN_RESULT', FATURA_PLATFORMA_AKTARILMADI: 'MARKETPLACE_FAILED', FATURA_REDDEDILDI: 'REJECTED', FATURA_KESILDI: 'COMPLETED', FATURA_KONTROLDE: 'COMPLETED', FATURA_YUKLENDI: 'COMPLETED' }
 
+// "Eski Faturayı Kullan" (OldInvoiceComparisonView): the old invoice found at E-Faturam beside the new draft. Its number was lost with
+// the answer that carried it (the window asks for it); the buyer moved and the total changed since. Texts as the server writes them.
+const trMoney = value => `${value.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`
+function oldInvoiceComparison({ match }) {
+  const row = invoiceRows.find(item => item.orderId === match[1]) ?? invoiceRows[0]
+  return {
+    oldInvoiceId: `inv-old-${row.orderId}`, newInvoiceId: row.invoiceId ?? `inv-new-${row.orderId}`, oldInvoiceNumber: null, oldIssuedAt: '2026-10-19T08:40:00Z', issueDateCertain: true,
+    oldReceiver: row.customerName, oldTotal: trMoney(row.amount + 50), deliveryHold: null,
+    differences: [
+      { label: 'Adres', old: 'Örnek Mah. Deneme Sk. No:1 D:2, Kadıköy, İstanbul, 34700, TR', new: 'Örnek Mah. Deneme Cad. No:12 D:5, Nilüfer, Bursa, 16110, TR' },
+      { label: 'E-posta', old: null, new: 'alici@example.com' },
+      { label: 'Fatura Tutarı', old: trMoney(row.amount + 50), new: trMoney(row.amount) },
+    ],
+  }
+}
+
 // The invoice record behind a workspace row (GET /invoices/:id): the Shopify status window and the detail page read it.
 function invoiceDetail({ match }) {
   const id = match[1]
@@ -477,6 +493,7 @@ export const backOffice = [
   // Faturalar
   ['^/invoice-workspace/page$', invoiceWorkspacePage],
   ['^/invoices/([^/]+)$', invoiceDetail],
+  ['^/invoice-workspace/orders/([^/]+)/old-invoice$', oldInvoiceComparison],
   ['POST /invoice-workspace/preview', invoicePreview],
   ['PUT /invoice-workspace/manual-status', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
   ['PUT /invoice-workspace/hidden', ({ body }) => ({ updatedCount: JSON.parse(body ?? '{}').packageIds?.length ?? 1 })],
