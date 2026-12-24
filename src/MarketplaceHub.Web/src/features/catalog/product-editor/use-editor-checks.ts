@@ -109,7 +109,10 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
       form, automaticBarcodes: automaticBarcodeGeneration, hasVariants: variantRows.length > 1, rows, editing: Boolean(editProductId), initialDesi: initialEditDesi.current, cardPriceIssue: cardPriceDefaults.issue,
       variantAttributeIds, requirements: mappedRequirements, colorOptionRequirement, webColorRequirement, webColor: { autoEnabled: webColorAutoEnabled, manualValueId: manualWebColorValueId }, attributeSelections, attributeTextValues,
       mediaUrls, mediaFileCount: mediaFiles.length, copySourceVariants: duplicateProductId && productToCopy.data ? productToCopy.data.variants : null,
-      selectedChannels: selectedChannelIds.map(connectionId => ({ id: connectionId, name: (connections.data?.items ?? []).find(item => item.id === connectionId)?.displayName ?? 'Seçili kanal', draft: channelPriceDraft(connectionId) })),
+      selectedChannels: selectedChannelIds.map(connectionId => {
+        const connection = (connections.data?.items ?? []).find(item => item.id === connectionId)
+        return { id: connectionId, name: connection?.displayName ?? 'Seçili kanal', platformCode: connection?.platformCode ?? '', draft: channelPriceDraft(connectionId) }
+      }),
       customChannels,
       calculateDesi
     }

@@ -878,3 +878,15 @@ describe('a card on sale with an empty required attribute', () => {
     expect(toasts()).toContain('Kumaş zorunludur.')
   })
 })
+
+describe('a draft without its delivery days', () => {
+  it('tells that empty delivery days were saved as 1 (L100-3)', async ({ expect }) => {
+    await renderAt('/products/new')
+    setValue(titleInput(), 'Açık Taslak')
+    setValue(inputOf('Stok Kodu'), 'DRAFT-3')
+    setValue(inputOf('Teslimat Süresi'), '')
+    await settle()
+    await submit('draft')
+    expect(JSON.stringify(fixture.state.toasts)).toContain('Teslimat Süresi boştu; 1 gün olarak kaydedildi.')
+  })
+})

@@ -229,6 +229,24 @@ describe('Garanti Süresi: 0 is no warranty, empty is not filled', () => {
     await settle(20)
     expect(writes().find(call => call.method === 'PATCH')!.body).toMatchObject({ status: 'DRAFT', warrantyMonths: null, clearWarrantyMonths: true })
   })
+
+  // L100-3: the server stores whole days from 1, so an emptied box is 1 day, and the result says it.
+  it('saves a draft without its delivery days as 1 day, and none typed as 45', async () => {
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    const save = async () => {
+      const draft = container.querySelector<HTMLButtonElement>('button[data-submit-intent="draft"]')!
+      await act(async () => { draft.form!.requestSubmit(draft) })
+      await settle(20)
+    }
+    const patches = () => writes().filter(call => call.method === 'PATCH')
+    setValue(inputOf('Teslimat Süresi'), '45')
+    await save()
+    expect(patches()).toEqual([])
+    setValue(inputOf('Teslimat Süresi'), '')
+    await save()
+    expect(patches()[0].body).toMatchObject({ status: 'DRAFT', deliveryDays: 1 })
+  })
 })
 
 describe('a new card with required fields empty', () => {

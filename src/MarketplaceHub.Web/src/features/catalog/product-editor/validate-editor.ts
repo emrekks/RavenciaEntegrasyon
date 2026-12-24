@@ -7,6 +7,7 @@ import { autoWebColorIssues, isOptionRequirement, type CategoryRequirement } fro
 import { isProductDeliveryDays } from './product-delivery-days'
 import { missingRequiredEditorFields, type RequiredEditorField } from './required-fields'
 import { parseProductDesi, productDesiTooLarge, productDesiTooLargeMessage } from '../product-desi'
+import { variantCodeMatchKey } from '../platform-code-rules'
 import { productMediaUrlIssue } from '../product-media-url'
 import { productCopyIdentifierConflicts } from '../product-copy-identifiers'
 import { draftBlockingIssues, unreadableNumberIssues } from '../product-draft'
@@ -45,7 +46,7 @@ export type EditorSaveValidationInput = EditorValidationInput & {
   // The copy source's variants (a copy may not keep its codes), or null on a new card or an edit.
   copySourceVariants: ReadonlyArray<{ sku: string; barcode: string | null }> | null
   // The marketplaces picked for publishing, with their name and the card's price there.
-  selectedChannels: Array<{ id: string; name: string; draft: ChannelPricingDraft }>
+  selectedChannels: Array<{ id: string; name: string; platformCode: string; draft: ChannelPricingDraft }>
   // Every marketplace switched to Özel Fiyat (its card price is its own), selected or not.
   // variantsPriced: every variant has a price of its own there (Toplu Düzenle), so the card's amount is not asked.
   customChannels?: CustomChannel[]
@@ -100,6 +101,7 @@ export function emptyRequiredAttributesHint(input: RequiredAttributeInput & Pick
   return names.length ? `${names.join(', ')} zorunlu ve boş. Mağazanın varsayılanı yoksa bu alanı isteyen gönderim, doldurulana kadar gitmez.` : undefined
 }
 
+const deliveryDaysIssue = 'Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.'
 const warrantyIssue = (form: EditorForm) => form.warrantyMonths.trim() && (
   !Number.isInteger(Number(form.warrantyMonths)) || Number(form.warrantyMonths) < 0 || Number(form.warrantyMonths) > 240
 ) ? 'Garanti süresi 0-240 ay arasında tam sayı olmalıdır.' : null
@@ -148,19 +150,26 @@ function draftIssues(input: EditorSaveValidationInput) {
   if (media) issues.push(media)
   const warranty = warrantyIssue(input.form)
   if (warranty) issues.push(warranty)
+  // A draft may lack its delivery days, but one that is typed and refused (45) is not turned into 1 unseen (L100-3).
+  if (input.form.deliveryDays.trim() && !isProductDeliveryDays(input.form.deliveryDays)) issues.push(deliveryDaysIssue)
   return issues
 }
 
+// The marketplaces that take a product name of at most 100 characters (Hepsiburada takes 200, N11 255).
+const shortTitlePlatforms: Readonly<Record<string, string>> = { TRENDYOL: 'Trendyol', PAZARAMA: 'Pazarama' }
+
 function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: boolean, requirePublicationReadiness: boolean, requireAttributes: boolean) {
   const { form, rows, variantAttributeIds, webColor, webColorRequirement, attributeSelections } = input
+  // Web Color is a Trendyol field: its rules stop only a save that sends there, as the publish cards read them.
+  const checkWebColor = requireCompleteCatalog && input.selectedChannels.some(channel => channel.platformCode === 'TRENDYOL')
   const issues: string[] = []; const requirementList = input.requirements
   if (
     requireCompleteCatalog && (variantAttributeIds.length > 2 || variantAttributeIds.some(id => { const requirement = requirementList.find(item => item.attributeId === id); return !requirement || !isOptionRequirement(requirement) }))
   ) issues.push('Varyant için en fazla 2 seçenek başlığı kullanılabilir.')
-  if (requireCompleteCatalog && !webColor.autoEnabled && (!webColorRequirement || !webColor.manualValueId)) issues.push('Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.')
+  if (checkWebColor && !webColor.autoEnabled && (!webColorRequirement || !webColor.manualValueId)) issues.push('Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.')
   if (!webColor.autoEnabled && webColorRequirement && webColor.manualValueId && !webColorRequirement.attribute.values.some(value => value.id === webColor.manualValueId)) issues.push('Manuel Web Color için seçilen değer geçerli değil.')
   // Automatic Web Color reads each row's own Renk, as the publish checks and the server do (publication-readiness).
-  if (requireCompleteCatalog && webColor.autoEnabled && webColorRequirement) issues.push(...autoWebColorIssues({ variantRows: rows, variantAttributeIds, attributeSelections }, input.colorOptionRequirement))
+  if (checkWebColor && webColor.autoEnabled && webColorRequirement) issues.push(...autoWebColorIssues({ variantRows: rows, variantAttributeIds, attributeSelections }, input.colorOptionRequirement))
   if (!form.title.trim()) issues.push('Ürün adı zorunludur.')
   if (input.cardPriceIssue) issues.push(input.cardPriceIssue)
   if (input.automaticBarcodes && !form.modelCode.trim()) issues.push('Otomatik barkod oluşturmak için model kodu zorunludur.')
@@ -176,9 +185,9 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   const publicationMediaRefs = rowMediaUrls(input)
   const media = invalidMediaUrlIssue(publicationMediaRefs)
   if (media) issues.push(media)
-  const skus = rows.map(row => row.sku.trim().toLocaleUpperCase('tr-TR')); if (skus.some(value => !value)) issues.push('Tüm varyantlarda stok kodu zorunludur.'); if (new Set(skus).size !== skus.length) issues.push('Stok kodları benzersiz olmalıdır.')
+  const skus = rows.map(row => variantCodeMatchKey(row.sku)); if (rows.some(row => !row.sku.trim())) issues.push('Tüm varyantlarda stok kodu zorunludur.'); if (new Set(skus).size !== skus.length) issues.push('Stok kodları benzersiz olmalıdır.')
   const signatures = rows.map(row => row.optionSignature); if (new Set(signatures).size !== signatures.length) issues.push('Aynı varyant kombinasyonu iki kez oluşturulamaz.')
-  const barcodes = rows.map(row => row.barcode.trim()).filter(Boolean); if (new Set(barcodes.map(value => value.toLocaleUpperCase('tr-TR'))).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
+  const barcodes = rows.map(row => row.barcode.trim()).filter(Boolean); if (new Set(barcodes.map(variantCodeMatchKey)).size !== barcodes.length) issues.push('Barkodlar benzersiz olmalıdır.')
   if (input.copySourceVariants) {
     const conflicts = productCopyIdentifierConflicts(input.copySourceVariants, rows)
     if (conflicts.barcodes) issues.push('Kaynak ürünün barkodları zaten kayıtlı. Yeni ürünü oluşturmak için çakışan barkodları değiştirin.')
@@ -197,11 +206,12 @@ function saveIssues(input: EditorSaveValidationInput, requireCompleteCatalog: bo
   if (productDesiTooLarge(form.desi)) issues.push(productDesiTooLargeMessage)
   const warranty = warrantyIssue(form)
   if (warranty) issues.push(warranty)
-  if (!isProductDeliveryDays(form.deliveryDays)) issues.push('Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.')
+  if (!isProductDeliveryDays(form.deliveryDays)) issues.push(deliveryDaysIssue)
   if (requireCompleteCatalog && requirePublicationReadiness && input.selectedChannels.length) {
     if (!form.brandId) issues.push('Trendyol yayını için marka zorunludur.');
     if (!form.modelCode.trim() || form.modelCode.trim().length > 40) issues.push('Trendyol yayını için en fazla 40 karakterlik model kodu zorunludur.');
-    if (form.title.trim().length > 100) issues.push('Trendyol ürün başlığı en fazla 100 karakter olabilir.')
+    const shortTitles = [...new Set(input.selectedChannels.flatMap(channel => shortTitlePlatforms[channel.platformCode] ?? []))]
+    if (shortTitles.length && form.title.trim().length > 100) issues.push(`${shortTitles.join(' ve ')} için ürün adı en fazla 100 karakter olabilir.`)
     const publicMediaUrls = publicProductMediaUrls(publicationMediaRefs)
     const hasLocalPublicationMedia = input.mediaFileCount > 0 || publicationMediaRefs.some(isStoredProductMediaUrl)
     if (!publicMediaUrls.length && !hasLocalPublicationMedia) issues.push('Trendyol yayını için en az bir ürün görseli ekleyin.')

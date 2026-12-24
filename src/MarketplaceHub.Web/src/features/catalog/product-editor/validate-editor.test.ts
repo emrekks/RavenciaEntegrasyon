@@ -100,9 +100,41 @@ describe('validateEditor', () => {
   })
 
   it('checks a picked marketplace’s price before publishing', () => {
-    const input = saveInput({ mediaUrls: ['https://cdn.example.com/a.jpg'], selectedChannels: [{ id: 'ty', name: 'Trendyol Mağaza', draft: { listPrice: '80', salePrice: '90' } }] })
+    const input = saveInput({ mediaUrls: ['https://cdn.example.com/a.jpg'], selectedChannels: [{ id: 'ty', name: 'Trendyol Mağaza', platformCode: 'TRENDYOL', draft: { listPrice: '80', salePrice: '90' } }] })
     expect(validateEditor(input, { kind: 'save', requireCompleteCatalog: true, requirePublicationReadiness: true }).issues).toEqual(['Trendyol Mağaza için liste fiyatı satış fiyatından küçük olamaz; satış fiyatı sıfırdan büyük olmalıdır.'])
     expect(validateEditor(input, { kind: 'save', requireCompleteCatalog: true, requirePublicationReadiness: false }).issues).toEqual([])
+  })
+
+  // L41-4, VLY-2: Trendyol's name length and Web Color stopped a publish to other marketplaces, and a card created with none.
+  it('checks the name length and Web Color only for a marketplace that asks for them', () => {
+    const webColorRequirement = { attributeId: 'wc', isRequired: false, attribute: { id: 'wc', name: 'Web Color', values: [{ id: 'w1', value: 'Bej', isActive: true }] } } as never
+    const issues = (codes: string[], extra: Partial<EditorSaveValidationInput> = {}) => validateEditor(saveInput({ mediaUrls: ['https://cdn.example.com/a.jpg'], ...extra,
+      selectedChannels: codes.map(platformCode => ({ id: platformCode, name: platformCode, platformCode, draft: { listPrice: '100', salePrice: '90' } })) }), { kind: 'save', requireCompleteCatalog: true, requirePublicationReadiness: true }).issues
+    const long = { form: { ...complete, description: '<p>Açıklama</p>', title: 'E'.repeat(101) } }
+    expect(issues(['HEPSIBURADA', 'N11'], long)).toEqual([])
+    expect(issues(['HEPSIBURADA', 'TRENDYOL'], long)).toEqual(['Trendyol için ürün adı en fazla 100 karakter olabilir.'])
+    expect(issues(['TRENDYOL', 'PAZARAMA'], long)).toEqual(['Trendyol ve Pazarama için ürün adı en fazla 100 karakter olabilir.'])
+    const noColour = { webColorRequirement, webColor: { autoEnabled: false, manualValueId: '' } }
+    expect(issues([], noColour)).toEqual([])
+    expect(issues(['HEPSIBURADA'], noColour)).toEqual([])
+    expect(issues(['TRENDYOL'], noColour)).toEqual(['Manuel Web Color aktarımı için gönderilecek panel renk değerini seçin.'])
+    expect(issues([], { webColorRequirement })).toEqual([])
+    expect(issues(['TRENDYOL'], { webColorRequirement })).toHaveLength(1)
+  })
+
+  // L100-3: 45 days were saved as 1 with no word of it.
+  it('stops a draft at delivery days typed out of range, not at empty ones', () => {
+    const draft = (deliveryDays: string) => validateEditor(saveInput({ form: { ...complete, deliveryDays } }), { kind: 'draft' }).issues
+    expect(draft('45')).toEqual(['Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.'])
+    expect(draft('')).toEqual([])
+    expect(draft('7')).toEqual([])
+  })
+
+  // 99-3: "kirmizi-1" and "KIRMIZI 1" are one code on the server.
+  it('counts codes the server reads as one as doubled, i and ı and separators included', () => {
+    const rows = [row({ sku: 'kirmizi-1', barcode: 'kirmizi-1' }), row({ key: 'r2', optionSignature: 'Beden: M', sku: 'KIRMIZI 1', barcode: 'KIRMIZI 1' })]
+    expect(validateEditor(saveInput({ rows }), { kind: 'draft' }).issues).toEqual(['Stok kodları benzersiz olmalıdır.', 'Barkodlar benzersiz olmalıdır.'])
+    expect(validateEditor(saveInput({ rows }), { kind: 'save', requireCompleteCatalog: false, requirePublicationReadiness: false }).issues).toEqual(['Stok kodları benzersiz olmalıdır.', 'Barkodlar benzersiz olmalıdır.'])
   })
 
   // O1: an unreadable Özel Fiyat card price stops a draft and every save; an empty one is left to the existing rules.

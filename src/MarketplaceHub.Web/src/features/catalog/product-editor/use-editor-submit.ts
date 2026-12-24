@@ -297,7 +297,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
             lines: [
               'Ürün taslak olarak kaydedildi; pazaryerlerine gönderilmez ve stok sayımlarına girmez.',
               ...(autoDraft ? [`Zorunlu alanlar boş olduğu için taslak kaldı: ${missingRequired.map(field => requiredEditorFieldLabels[field]).join(', ')}.`] : []),
-              ...warnings, ...hints,
+              ...warnings, ...hints, ...(form.deliveryDays.trim() ? [] : ['Teslimat Süresi boştu; 1 gün olarak kaydedildi.']),
               ...(draftMissingItems.count ? [`Satışa açmadan önce tamamlanacak ${draftMissingItems.count} eksik: ${draftMissingItems.lines.join(' ')}`] : [])
             ]
           }
