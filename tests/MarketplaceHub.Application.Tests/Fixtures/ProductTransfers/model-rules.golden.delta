@@ -11,33 +11,29 @@
 ~        "Variants": 4,
 =1  Runs[3].Value.CostsCleared
 ~        "CostsCleared": 0,
-=4  Runs[3].Value.Products
+=3  Runs[3].Value.Products
 ~        "Products": 2,
 =2  Runs[3].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 4,
 ~        "ModelCodesCleared": 0,
 =10  Runs[3].State
-~      "State": "94ac1f8ea5d797b7"
+~      "State": "91e7e3822671a04a"
 =3  Runs[4].Value
 +      "Value": null,
 +      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı ürün adı var; ürün adı modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "94ac1f8ea5d797b7"
++      "State": "91e7e3822671a04a"
 +    },
-+    {
-+      "Step": 6,
-+      "Value": null,
-+      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı KDV oranı var; KDV oranı modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
-+      "Saves": 0,
-+      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "94ac1f8ea5d797b7"
-+    },
-@ 62-69 "6"→"7"  Runs[6]
+@ 53-60 "5"→"6"  Runs[5]
+=3
+~      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı KDV oranı var; KDV oranı modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
+=4
+@ 53-60 "5"→"7"  Runs[6]
 =3
 ~      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı açıklama var; açıklama modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 =4
-@ 62-69 "6"→"8"  Runs[7]
+@ 53-60 "5"→"8"  Runs[7]
 =3
 ~      "Refusal": "422 PRODUCT_TRANSFER_MODEL_FIELD_MIXED: Aynı modelin (MZ301) satırlarında farklı desi var; desi modelin tüm renklerinde aynıdır, tüm satırlara aynı değeri yazın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 =4
@@ -47,7 +43,7 @@
 ~        "Variants": 2,
 =2  Runs[8].Value.DesiUpdated
 ~        "DesiUpdated": 2,
-=3  Runs[8].Value.Products
+=2  Runs[8].Value.Products
 ~        "Products": 2,
 =2  Runs[8].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 0,
@@ -58,7 +54,7 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "3ac9fb96d4e6fab9"
++      "State": "eca9c58fbaf921ea"
 +    },
 +    {
 +      "Step": 10,
@@ -67,7 +63,6 @@
 +        "CostsUpdated": 0,
 +        "CostsCleared": 0,
 +        "DesiUpdated": 0,
-+        "DesiCleared": 0,
 +        "StocksUpdated": 0,
 +        "PricesUpdated": 0,
 +        "Products": 2,
@@ -80,25 +75,25 @@
 +        "BrandsUpdated": 2,
 +        "BrandsCreated": 0,
 =6  Runs[9].State
-~      "State": "fca56c5269c929c3"
+~      "State": "c17d9c299b94ba4a"
 +    },
 +    {
 +      "Step": 11,
-@ 115-134  Runs[10].Value
-=16
+@ 113-131  Runs[10].Value
+=15
 ~        "BrandsCreated": 1,
 =3
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "a64ddcb1a3daca13"
++      "State": "2deebe55ac6809dd"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 2 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1 yeni marka).",
 =3  Tables[AuditLog].Rows[1]
 +        },
-@ 183-193 "0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1"→"2 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0"  Tables[AuditLog].Rows[2]
+@ 179-189 "0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 2 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 2 ürün kartı (1"→"2; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0"  Tables[AuditLog].Rows[2]
 =11
 +        {
 +          "Action": "PRODUCT_TRANSFER_IMPORTED",
@@ -106,7 +101,7 @@
 +          "CorrelationId": "golden-correlation",
 +          "CreatedAt": "T+00:00:00",
 +          "Id": "<sequence>",
-+          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 4 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
++          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 4 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 +          "TargetId": null,
 +          "TargetType": "ProductVariant",
 +          "TenantId": "tenant"
@@ -241,13 +236,13 @@
 +          "TenantId": "tenant",
 +          "VariantId": null
 +        },
-@ 956-977 "id4"→"id5"  Tables[ProductChangeEntry].Rows[3]
+@ 952-973 "id4"→"id5"  Tables[ProductChangeEntry].Rows[3]
 =11
 ~          "Note": null,
 =5
 ~          "ProductId": "card:B",
 =4
-@ 956-977 "BRAND"→"DESI"  Tables[ProductChangeEntry].Rows[4]
+@ 952-973 "BRAND"→"DESI"  Tables[ProductChangeEntry].Rows[4]
 =5
 ~          "Id": "id6",
 =4
@@ -257,19 +252,19 @@
 =3
 ~          "VariantId": "variant:A-L"
 =1
-@ 1000-1021 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
+@ 996-1017 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
 =17
 ~          "ProductId": "card:B",
 =2
 ~          "VariantId": "variant:B-L"
 =1
-@ 1000-1021 "id6"→"id8"  Tables[ProductChangeEntry].Rows[6]
+@ 996-1017 "id6"→"id8"  Tables[ProductChangeEntry].Rows[6]
 =11
 ~          "Note": null,
 =8
 ~          "VariantId": "variant:A-M"
 =1
-@ 1044-1065 "id8"→"id9"  Tables[ProductChangeEntry].Rows[7]
+@ 1040-1061 "id8"→"id9"  Tables[ProductChangeEntry].Rows[7]
 =17
 ~          "ProductId": "card:B",
 =2
@@ -298,27 +293,27 @@
 =2  Tables[ProductChangeEntry].Rows[9].VariantId
 ~          "VariantId": "variant:A-M"
 +        },
-@ 1110-1131 "id11"→"id12"  Tables[ProductChangeEntry].Rows[10]
+@ 1106-1127 "id11"→"id12"  Tables[ProductChangeEntry].Rows[10]
 =17
 ~          "ProductId": "card:B",
 =2
 ~          "VariantId": "variant:B-L"
 =1
-@ 1132-1153 "id12"→"id13"  Tables[ProductChangeEntry].Rows[11]
+@ 1128-1149 "id12"→"id13"  Tables[ProductChangeEntry].Rows[11]
 =20
 ~          "VariantId": "variant:B-M"
 =1
-@ 1088-1109 "id10"→"id14"  Tables[ProductChangeEntry].Rows[12]
+@ 1084-1105 "id10"→"id14"  Tables[ProductChangeEntry].Rows[12]
 =10
 ~          "NewValue": "MZ310",
 =5
 ~          "PreviousValue": "MZ301",
 =5
-@ 1176-1197 "id14"→"id15"  Tables[ProductChangeEntry].Rows[13]
+@ 1172-1193 "id14"→"id15"  Tables[ProductChangeEntry].Rows[13]
 =20
 ~          "VariantId": "variant:A-M"
 =1
-@ 1132-1153 "id12"→"id16"  Tables[ProductChangeEntry].Rows[14]
+@ 1128-1149 "id12"→"id16"  Tables[ProductChangeEntry].Rows[14]
 =10
 ~          "NewValue": "MZ311",
 =5

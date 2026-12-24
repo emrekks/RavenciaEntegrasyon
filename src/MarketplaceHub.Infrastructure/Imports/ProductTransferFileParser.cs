@@ -564,7 +564,6 @@ public static class ProductTransferImportPlanner
             views.Count(view => view.CostChange == ProductTransferFieldChange.Set),
             views.Count(view => view.CostChange == ProductTransferFieldChange.Clear),
             views.Count(view => view.DesiChange == ProductTransferFieldChange.Set),
-            views.Count(view => view.DesiChange == ProductTransferFieldChange.Clear),
             views.Count(view => view.StockChange == ProductTransferFieldChange.Set),
             views.Sum(view => view.Prices.Count),
             Count("UNCHANGED"),

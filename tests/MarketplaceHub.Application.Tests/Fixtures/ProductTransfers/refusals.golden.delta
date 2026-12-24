@@ -11,7 +11,6 @@
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
 ~      "State": "fd74de823c066b70"
--        "DesiCleared": 0,
 -        "StocksUpdated": 0,
 -        "PricesUpdated": 0,
 -        "Products": 1,
@@ -29,7 +28,7 @@
 -      "Refusal": null,
 -      "Saves": 1,
 -      "Transactions": "begun 1, committed 1, rolled back 0",
--      "State": "9e8b4052fd5b35c1"
+-      "State": "c6cc3fb42589b0ee"
 =3  Runs[4].Value
 ~      "Value": null,
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
@@ -54,7 +53,7 @@
 ~      "State": "fd74de823c066b70"
 ~    },
 ~    {
-~      "Step": 8,
++      "Step": 8,
 +      "Value": null,
 +      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
 +      "Saves": 0,
@@ -173,7 +172,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -184,7 +183,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"

@@ -47813,7 +47813,6 @@
           "costsUpdated",
           "costsCleared",
           "desiUpdated",
-          "desiCleared",
           "stocksUpdated",
           "pricesUpdated",
           "products",
@@ -47843,10 +47842,6 @@
             "format": "int32"
           },
           "desiUpdated": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "desiCleared": {
             "type": "integer",
             "format": "int32"
           },
@@ -48017,7 +48012,6 @@
           "costUpdates",
           "costClears",
           "desiUpdates",
-          "desiClears",
           "stockUpdates",
           "priceUpdates",
           "unchanged",
@@ -48080,10 +48074,6 @@
             "format": "int32"
           },
           "desiUpdates": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "desiClears": {
             "type": "integer",
             "format": "int32"
           },

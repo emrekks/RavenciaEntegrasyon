@@ -515,7 +515,6 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
 
         var preview = await PreviewFileAsync(db, seed, "Desi", ProductTransferFields.Desi, await RowsAsync(db, seed.B.Id, "sil"));
         Assert.Empty(preview.Changes);
-        Assert.Equal(0, preview.DesiClears);
         Assert.All(preview.Rows, row => Assert.Equal(("ERROR", "Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın."), (row.Outcome, row.Message)));
 
         var forced = await ApplyPreviewAsync(db, seed, [.. (await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == seed.B.Id).ToListAsync()).Select(x => new ProductTransferChange(x.Id, x.Version, false, null, true, null))]);

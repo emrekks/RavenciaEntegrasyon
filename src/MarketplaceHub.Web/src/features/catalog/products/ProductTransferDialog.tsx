@@ -78,7 +78,7 @@ export function readTransferPreview(raw: TransferPreviewAnswer): ProductTransfer
   }
 }
 export type ProductTransferApplyResult = {
-  variants: number; costsUpdated: number; costsCleared: number; desiUpdated: number; desiCleared: number; stocksUpdated: number; pricesUpdated: number; products: number
+  variants: number; costsUpdated: number; costsCleared: number; desiUpdated: number; stocksUpdated: number; pricesUpdated: number; products: number
   titlesUpdated?: number; barcodesUpdated?: number; modelCodesUpdated?: number; modelCodesCleared?: number; panelPricesUpdated?: number; vatUpdated?: number; brandsUpdated?: number; brandsCreated?: number
   // KATALOG-14 phase D5b: the colour cards of the models a model field (name, VAT, brand, desi) reached.
   modelColours?: number
@@ -409,7 +409,6 @@ function appliedText(done: ProductTransferApplyResult) {
     done.costsUpdated ? `${count(done.costsUpdated)} maliyet güncellendi` : '',
     done.costsCleared ? `${count(done.costsCleared)} maliyet silindi` : '',
     done.desiUpdated ? `${count(done.desiUpdated)} desi güncellendi` : '',
-    done.desiCleared ? `${count(done.desiCleared)} desi silindi` : '',
     done.stocksUpdated ? `${count(done.stocksUpdated)} stok güncellendi` : '',
     done.pricesUpdated ? `${count(done.pricesUpdated)} mağaza fiyatı güncellendi` : ''
   ].filter(Boolean)
@@ -476,7 +475,7 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
     ...stat('PANEL_PRICES', 'Panel Fiyatı Değişen', preview.panelPriceUpdates ?? 0),
     ...stat('VAT', 'KDV Değişen', preview.vatUpdates ?? 0),
     ...stat('COST', 'Maliyet Değişen', preview.costUpdates + preview.costClears),
-    ...stat('DESI', 'Desi Değişen', preview.desiUpdates + preview.desiClears),
+    ...stat('DESI', 'Desi Değişen', preview.desiUpdates),
     ...stat('STOCK', 'Stok Değişen', preview.stockUpdates),
     ...stat('PRICES', 'Fiyat Değişen', preview.priceUpdates),
     ['Değişmiyor', preview.unchanged, 'muted'],
@@ -487,7 +486,6 @@ function PreviewView({ preview, picker, problemCount, pending, error }: { previe
   ]
   const clearParts = [
     picked.has('COST') && preview.costClears ? `${count(preview.costClears)} varyantın maliyeti` : '',
-    picked.has('DESI') && preview.desiClears ? `${count(preview.desiClears)} varyantın desisi` : '',
     picked.has('MODEL_CODE') && preview.modelCodeClears ? `${count(preview.modelCodeClears)} varyantın model kodu` : ''
   ].filter(Boolean)
   return <div className="pci-preview" aria-busy={pending}>

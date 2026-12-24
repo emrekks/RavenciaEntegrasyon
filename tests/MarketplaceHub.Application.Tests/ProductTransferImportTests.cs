@@ -198,7 +198,7 @@ public sealed class ProductTransferImportTests
         var preview = ProductTransferImportPlanner.Plan("urunler.xlsx", rows, [a, b, c, d, e, f, g, h]);
 
         Assert.Equal((11, 3, 2, 1, 1, 1, 3), (preview.TotalRows, preview.Updates, preview.Unchanged, preview.Skipped, preview.Unmatched, preview.Ambiguous, preview.Errors));
-        Assert.Equal((2, 1, 1, 0), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates, preview.DesiClears));
+        Assert.Equal((2, 1, 1), (preview.CostUpdates, preview.CostClears, preview.DesiUpdates));
         Assert.Equal(["ERROR", "ERROR", "ERROR", "AMBIGUOUS", "UNMATCHED", "UPDATE", "UPDATE", "UPDATE", "UNCHANGED", "UNCHANGED"], preview.Rows.Select(row => row.Outcome));
         Assert.Equal(
             new[]
@@ -711,7 +711,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
         var applied = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes), "transfer-test", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(2, 1, 1, 1, 0, 0, 0, 2, ModelColours: 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(2, 1, 1, 1, 0, 0, 2, ModelColours: 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var stored = await EffectiveCatalog.Variants(check).Where(x => x.TenantId == tenant.Id).OrderBy(x => x.Sku).ToListAsync();
@@ -724,7 +724,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         // The same changes again: every variant already holds its values, so nothing is written.
         await using var again = fixture.CreateContext();
         var repeat = await new ProductTransferService(again, fixture.TimeProvider).ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes), "transfer-test-2", CancellationToken.None);
-        Assert.Equal(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0, 0), repeat.Value);
+        Assert.Equal(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0), repeat.Value);
 
         // A preview read before another change is refused whole.
         await using var stale = fixture.CreateContext();
@@ -782,7 +782,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var userId = Guid.CreateVersion7();
         var applied = await service.ApplyAsync(tenant.Id, userId, new ApplyProductTransferCommand(preview.Value!.Changes), "transfer-stock", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(1, 0, 0, 0, 0, 1, 1, 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(1, 0, 0, 0, 1, 1, 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var storedItem = await check.InventoryItems.AsNoTracking().SingleAsync(x => x.Id == item.Id);
@@ -931,7 +931,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
         var applied = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes, preview.Value.ProductChanges), "transfer-info", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
-        Assert.Equal(new ProductTransferApplyResult(2, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, ModelColours: 1), applied.Value);
+        Assert.Equal(new ProductTransferApplyResult(2, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, ModelColours: 1), applied.Value);
         await using (var check = fixture.CreateContext())
         {
             var storedProduct = await EffectiveCatalog.Products(check).SingleAsync(x => x.Id == product.Id);

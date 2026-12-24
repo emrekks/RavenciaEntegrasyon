@@ -42,7 +42,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     private Dictionary<Guid, Guid?> modelOfDesi = null!;
     private DateTimeOffset now;
     private Guid applyId;
-    private int costsUpdated, costsCleared, desiUpdated, desiCleared, stocksUpdated, pricesUpdated;
+    private int costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated;
     private int descriptionsUpdated, titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated;
     private HashSet<Guid> written = null!;
     private HashSet<Guid> products = null!;
@@ -84,7 +84,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         await WriteBrandsAsync();
         await GiveDesiToSiblingsAsync();
         touchedProducts.UnionWith(contentProducts);
-        if (written.Count == 0 && touchedProducts.Count == 0) return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0, 0));
+        if (written.Count == 0 && touchedProducts.Count == 0) return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(0, 0, 0, 0, 0, 0, 0));
         await TouchProductsAndQueueSendsAsync();
         await RecordImportAsync();
         return await SaveAsync(transaction);
@@ -465,7 +465,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             {
                 db.GiveModelDesi(variant, change.Desi);
                 shownDesi[variant.Id] = change.Desi;
-                if (change.Desi is null) desiCleared++; else desiUpdated++;
+                desiUpdated++;
             }
             if (change.Barcode is { } barcode && variant.Barcode != barcode)
             {
@@ -783,7 +783,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             TargetType = "ProductVariant",
             TargetId = null,
             Reason = $"Ürün dosyası içe aktarıldı: {written.Count} varyant ({products.Count} ürün); maliyet {costsUpdated} güncellendi, {costsCleared} silindi; "
-                + $"desi {desiUpdated} güncellendi, {desiCleared} silindi; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
+                + $"desi {desiUpdated}; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
                 + $"ürün adı {titlesUpdated}; açıklama {descriptionsUpdated}; barkod {barcodesUpdated}; model kodu {modelCodesUpdated} güncellendi, {modelCodesCleared} silindi; "
                 + $"panel fiyatı {panelPricesUpdated}; KDV {vatUpdated}; marka {brandsUpdated} ürün kartı ({brandsCreated} yeni marka).",
             CorrelationId = correlationId,
@@ -840,7 +840,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_BARCODE_TAKEN", "Yazılmak istenen bir barkod kayıt sırasında başka bir varyanta verildi; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.", 409);
         }
         return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(
-            written.Count, costsUpdated, costsCleared, desiUpdated, desiCleared, stocksUpdated, pricesUpdated, products.Count,
+            written.Count, costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated, products.Count,
             titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated,
             ModelMirror.ColoursReached(db.ModelMirrorReport), descriptionsUpdated));
     }

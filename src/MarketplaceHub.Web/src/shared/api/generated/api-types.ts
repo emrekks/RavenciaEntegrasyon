@@ -3949,7 +3949,6 @@ export type ProductTransferApplyResult = {
   costsUpdated: number
   costsCleared: number
   desiUpdated: number
-  desiCleared: number
   stocksUpdated: number
   pricesUpdated: number
   products: number
@@ -3990,7 +3989,6 @@ export type ProductTransferImportPreview = {
   costUpdates: number
   costClears: number
   desiUpdates: number
-  desiClears: number
   stockUpdates: number
   priceUpdates: number
   unchanged: number

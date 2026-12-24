@@ -5,7 +5,6 @@
 ~        "CostsUpdated": 0,
 ~        "CostsCleared": 0,
 ~        "DesiUpdated": 0,
-+        "DesiCleared": 0,
 +        "StocksUpdated": 0,
 +        "PricesUpdated": 0,
 +        "Products": 2,
@@ -23,14 +22,13 @@
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "5bd20b199b7c2caa"
++      "State": "0f7e4e75cdd6a87c"
 =3  Runs[1].Value
 ~      "Value": {
 ~        "Variants": 0,
 +        "CostsUpdated": 0,
 +        "CostsCleared": 0,
 +        "DesiUpdated": 0,
-+        "DesiCleared": 0,
 +        "StocksUpdated": 0,
 +        "PricesUpdated": 0,
 +        "Products": 0,
@@ -48,7 +46,7 @@
 +      "Refusal": null,
 =1  Runs[1].Transactions
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "5bd20b199b7c2caa"
+~      "State": "0f7e4e75cdd6a87c"
 =3  Runs[2].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
@@ -62,7 +60,7 @@
 ~        "Variants": 0,
 =1  Runs[2].Value.CostsCleared
 ~        "CostsCleared": 0,
-=8  Runs[2].Value.ModelCodesCleared
+=7  Runs[2].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
 =1  Runs[2].Value.VatUpdated
 ~        "VatUpdated": 1,
@@ -70,12 +68,12 @@
 =1  Runs[2].Value.ModelColours
 ~        "ModelColours": 1,
 =5  Runs[2].State
-~      "State": "972a370af3cdc328"
+~      "State": "821e3897566e50f8"
 =2  Runs[3].Step
 ~      "Step": 4,
 =1  Runs[3].Value.Variants
 ~        "Variants": 0,
-=6  Runs[3].Value.Products
+=5  Runs[3].Value.Products
 ~        "Products": 3,
 ~        "TitlesUpdated": 1,
 =1  Runs[3].Value.ModelCodesUpdated
@@ -84,7 +82,7 @@
 ~        "ModelColours": 3,
 ~        "DescriptionsUpdated": 1
 =4  Runs[3].State
-~      "State": "71928985cd7348d8"
+~      "State": "24e3dc29e6fa1cc1"
 +    },
 +    {
 +      "Step": 5,
@@ -92,11 +90,11 @@
 +      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "71928985cd7348d8"
++      "State": "24e3dc29e6fa1cc1"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 1; marka 1 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 1; marka 1 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 2; açıklama 1; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 2; marka 2 ürün kartı (1 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (2 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 2; açıklama 1; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 2; marka 2 ürün kartı (1 yeni marka).",
 =3  Tables[AuditLog].Rows[1]
 +        },
 +        {
@@ -105,7 +103,7 @@
 +          "CorrelationId": "golden-correlation",
 +          "CreatedAt": "T+00:00:00",
 +          "Id": "<sequence>",
-+          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (3 ürün); maliyet 0 güncellendi, 0 silindi; desi 0 güncellendi, 0 silindi; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 1; açıklama 1; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
++          "Reason": "Ürün dosyası içe aktarıldı: 0 varyant (3 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 1; açıklama 1; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 +          "TargetId": null,
 +          "TargetType": "ProductVariant",
 +          "TenantId": "tenant"
@@ -279,20 +277,20 @@
 =2  Tables[ProductChangeEntry].Rows[4].VariantId
 ~          "VariantId": null
 +        },
-@ 943-964 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
+@ 939-960 "id6"→"id7"  Tables[ProductChangeEntry].Rows[5]
 =10
 ~          "NewValue": "Yeni açıklama",
 ~          "Note": "Modelden uygulandı: aynı modelin başka bir rengi dosyada değişti.",
 =4
 ~          "PreviousValue": "Kadın Siyah Etek açıklaması",
 =5
-@ 965-986 "id7"→"id8"  Tables[ProductChangeEntry].Rows[6]
+@ 961-982 "id7"→"id8"  Tables[ProductChangeEntry].Rows[6]
 =11
 ~          "Note": null,
 =5
 ~          "ProductId": "card:A",
 =4
-@ 965-986 "DESCRIPTION"→"TITLE"  Tables[ProductChangeEntry].Rows[7]
+@ 961-982 "DESCRIPTION"→"TITLE"  Tables[ProductChangeEntry].Rows[7]
 =5
 ~          "Id": "id9",
 =4
@@ -300,7 +298,7 @@
 =5
 ~          "PreviousValue": "Kadın Mavi Etek",
 =5
-@ 1009-1030 "id9"→"id10"  Tables[ProductChangeEntry].Rows[8]
+@ 1005-1026 "id9"→"id10"  Tables[ProductChangeEntry].Rows[8]
 =10
 ~          "NewValue": "Kadın Siyah Midi Etek",
 ~          "Note": null,
@@ -308,14 +306,14 @@
 ~          "PreviousValue": "Kadın Siyah Etek",
 ~          "ProductId": "card:A",
 =4
-@ 1031-1052 "id10"→"id11"  Tables[ProductChangeEntry].Rows[9]
+@ 1027-1048 "id10"→"id11"  Tables[ProductChangeEntry].Rows[9]
 =10
 ~          "NewValue": "Tek Varyant Gömlek Yeni",
 =5
 ~          "PreviousValue": "Tek Varyant Gömlek",
 ~          "ProductId": "card:E",
 =4
-@ 1009-1030 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[10]
+@ 1005-1026 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[10]
 =5
 ~          "Id": "id12",
 =4
@@ -323,7 +321,7 @@
 =5
 ~          "PreviousValue": "%10",
 =5
-@ 1075-1096 "id12"→"id13"  Tables[ProductChangeEntry].Rows[11]
+@ 1071-1092 "id12"→"id13"  Tables[ProductChangeEntry].Rows[11]
 =11
 ~          "Note": null,
 =5
