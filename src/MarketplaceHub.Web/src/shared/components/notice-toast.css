@@ -68,10 +68,12 @@
 .app-shell.stitch-shell main .app-toast .app-toast-action { flex: none; height: 36px; min-height: 0; padding: 0 14px; color: #fff; background: var(--rv-color-primary-fill); border: 0; border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 600; }
 .app-shell.stitch-shell main .app-toast .app-toast-action:hover { background: var(--rv-color-primary-fill-hover); }
 .app-shell.stitch-shell main .app-toast .app-toast-action:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
+/* The same reset for Yenile of the "Yeni Sürüm Hazır" line (app/new-build-notice.css): 36 px on narrow screens too. */
+.app-shell.stitch-shell main .rv-build-card .rv-build-reload { min-height: 0; padding: 0 16px; font-size: 13px; }
 /* On a phone the page keeps room under its content for the "Yeni Sürüm Hazır" card (app/new-build-notice.css): its drawn height
    (--rv-new-build-space, NewBuildNotice.tsx). Unlayered, as the dock's own padding (bottom-nav.css) it outweighs. */
 @media (max-width: 760px) {
-  html[data-rv-new-build] body .app-shell.stitch-shell > main { padding-bottom: calc(var(--rv-bottom-nav-space) + var(--rv-new-build-space, 58px) + 12px); }
+  html[data-rv-new-build] body .app-shell.stitch-shell > main { padding-bottom: calc(var(--rv-bottom-nav-space) + var(--rv-new-build-space, 48px) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-toast, .app-toast *, .app-toast-icon { animation: none !important; }

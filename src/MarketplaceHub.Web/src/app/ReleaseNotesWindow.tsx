@@ -37,7 +37,7 @@ function isNote(value: unknown): value is ReleaseHistoryNote {
 }
 
 async function readHistory() {
-  const response = await fetchReleaseNotes('-all')
+  const response = await fetchReleaseNotes()
   if (!response.ok) throw new Error(`release notes: ${response.status}`)
   const list: unknown = await response.json()
   if (!Array.isArray(list)) throw new Error('release notes: not a list')

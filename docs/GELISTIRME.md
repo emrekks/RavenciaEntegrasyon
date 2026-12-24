@@ -81,7 +81,7 @@ sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package
 - Runbook'lar: [Olay](RUNBOOK-OLAY.md), [Geri Alma](RUNBOOK-GERI-ALMA.md), [Felaket](RUNBOOK-FELAKET.md),
   [Kuyruk Dağıtıcı](RUNBOOK-KUYRUK-DAGITICI.md).
 - [Saklama Süreleri](SAKLAMA-SURELERI.md).
-- Sürüm notları: panelin "Yeni Sürüm Hazır" kartındaki kısa satırlar ve "Sürüm Notları" penceresindeki ayrıntılı anlatımlar `src/MarketplaceHub.Web/release-notes/` altındadır (kurallar oradaki `README.md`).
+- Sürüm notları: panelin "Sürüm Notları" penceresindeki kısa satırlar ve ayrıntılı anlatımlar `src/MarketplaceHub.Web/release-notes/` altındadır (kurallar oradaki `README.md`).
 - Entegrasyon planları: [N11](N11-ENTEGRASYON-PLANI.md), [Pazarama](PAZARAMA-ENTEGRASYON-PLANI.md),
   [PttAVM](PTTAVM-ENTEGRASYON-PLANI.md), [Pazaryeri Veri Çekimi](PAZARYERI-VERI-CEKIMI-PLANI.md).
 - [Kargo Tarifeleri 2026](KARGO-TARIFELERI-2026.md), [E-Fatura Mükellef Sorgusu](EFATURA-MUKELLEF-SORGUSU.md).

@@ -2,23 +2,14 @@ import { useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ToastViewportContext } from '../shared/components/toast-stack-context'
 import { UiIcon } from '../shared/components/UiIcon'
-import { useMediaQuery } from '../shared/hooks/useMediaQuery'
 import { ownBuildEntry, watchForNewBuild } from '../shared/new-build'
-import { knownReleaseNoteIds, readCardNotes, type CardNotes } from '../shared/release-notes'
-import { openReleaseNotes } from '../shared/release-notes-seen'
 import { useRootMark } from '../shared/root-mark'
 import { RrModal } from '../shared/ui/rr-modal'
 import './new-build-notice.css'
 
-// "Yeni Sürüm Hazır" when the server runs a newer build than this tab: a compact card at the bottom centre of the screen (above the
-// phone's dock) with what the new build brings ("Bu sürümde", the release notes this build did not know; when it brings none, "Son Değişiklikler",
-// the newest notes of the server's list: shared/release-notes.ts),
-// Yenile and Sonra (owner, 18 Dec 2026); "Tüm Sürüm Notları" opens the window with every release. Sonra hides it until a still newer build; it never reloads by itself. A list that is empty or cannot be
-// read leaves the card without its list. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell
-// does not keep it.
-
-/** The lines the card shows before "+N Değişiklik Daha": four, two on a phone so the card stays compact (18 Dec 2026). */
-export const releaseNoteLinesShown = { wide: 4, phone: 2 }
+// "Yeni Sürüm Hazır" when the server runs a newer build than this tab: one thin line at the bottom centre of the screen (above the phone's
+// dock) with Yenile alone; what the build brings is in the Sürüm Notları window (owner, 24 Dec 2026). It stays until the page is reloaded
+// and never reloads by itself. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell does not keep it.
 
 const reloadPage = () => window.location.reload()
 
@@ -35,8 +26,6 @@ function hasUnsavedWork() {
   return question.defaultPrevented
 }
 
-type Notes = CardNotes & { entry: string }
-
 // On a phone the page keeps room under its content for the card (html[data-rv-new-build]): its height, as drawn.
 function useCardSpace(card: HTMLElement | null) {
   useLayoutEffect(() => {
@@ -50,51 +39,22 @@ function useCardSpace(card: HTMLElement | null) {
   }, [card])
 }
 
-export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage, known = knownReleaseNoteIds }: { own?: string | null; reload?: () => void; known?: readonly string[] }) {
+export function NewBuildNotice({ own = ownBuildEntry, reload = reloadPage }: { own?: string | null; reload?: () => void }) {
   const viewport = useContext(ToastViewportContext)
   const [waiting, setWaiting] = useState<string | null>(null)
-  const [later, setLater] = useState<string | null>(null)
-  const [notes, setNotes] = useState<Notes | null>(null)
-  const [open, setOpen] = useState(false)
   const [asking, setAsking] = useState(false)
   const [card, setCard] = useState<HTMLElement | null>(null)
-  const shownLines = useMediaQuery('(max-width: 760px)') ? releaseNoteLinesShown.phone : releaseNoteLinesShown.wide
   useEffect(() => own ? watchForNewBuild(own, setWaiting) : undefined, [own])
-  useEffect(() => {
-    if (!waiting) return
-    let live = true
-    void readCardNotes(known).then(card => {
-      if (!live) return
-      setNotes({ entry: waiting, ...card })
-      setOpen(false)
-    })
-    return () => { live = false }
-  }, [waiting, known])
   const leave = () => { leaving = true; reload() }
-  // Drawn once the notes were read (or could not be): the card does not grow under the eye.
-  const shown = waiting !== null && waiting !== later && notes?.entry === waiting
+  const shown = waiting !== null
   useRootMark('data-rv-new-build', shown ? '' : null)
   useCardSpace(shown && viewport ? card : null)
   if (!viewport || !shown) return null
-  const lines = notes.lines
-  const hidden = lines.length - shownLines
-  const visible = open || hidden <= 0 ? lines : lines.slice(0, shownLines)
   return <>
-    {createPortal(<section ref={setCard} className={`rv-build-card${lines.length ? ' has-notes' : ''}`} role="status" aria-label="Yeni Sürüm Hazır">
-      <div className="rv-build-head">
-        <span className="rv-build-icon" aria-hidden="true"><UiIcon name="refresh" size={16} /></span>
-        <strong>Yeni Sürüm Hazır</strong>
-        <button type="button" className="rv-build-later" onClick={() => setLater(waiting)}>Sonra</button>
-        <button type="button" className="rv-build-reload" onClick={() => hasUnsavedWork() ? setAsking(true) : reload()}>Yenile</button>
-      </div>
-      {lines.length > 0 && <div className="rv-build-notes">
-        <span className="rv-build-label">{notes.label}</span>
-        <ul>{visible.map((line, index) => <li key={index}>{line}</li>)}</ul>
-        <div className="rv-build-links">
-          {hidden > 0 && !open && <button type="button" className="rv-build-more" aria-expanded="false" onClick={() => setOpen(true)}>+{hidden} Değişiklik Daha</button>}
-          <button type="button" className="rv-build-more" onClick={openReleaseNotes}>Tüm Sürüm Notları</button>
-        </div>
-      </div>}
+    {createPortal(<section ref={setCard} className="rv-build-card" role="status" aria-label="Yeni Sürüm Hazır">
+      <UiIcon name="refresh" size={16} />
+      <span>Yeni Sürüm Hazır</span>
+      <button type="button" className="rv-build-reload" onClick={() => hasUnsavedWork() ? setAsking(true) : reload()}>Yenile</button>
     </section>, viewport)}
     {asking && <RrModal title="Kaydedilmemiş Değişiklikler" size="sm" onClose={() => setAsking(false)} foot={<>
       <span className="rr-note" />

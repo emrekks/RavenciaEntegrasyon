@@ -24,7 +24,7 @@ export function ReleaseNotesButton({ known = knownReleaseNoteIds }: { known?: re
   </div>
 }
 
-/** Opens the window for the button and for the new-build card; it stands among the pages, where the toasts are. */
+/** Opens the window for the button; it stands among the pages, where the toasts are. */
 export function ReleaseNotesHost({ load = loadReleaseNotesWindow, known }: { load?: () => Promise<unknown>; known?: readonly string[] }) {
   const [open, setOpen] = useState(false)
   const stack = useToastStack()

@@ -2,7 +2,6 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { releaseNoteCategories } from '../../scripts/release-notes.mjs'
 import { ToastStackProvider } from '../shared/components/ToastStack'
-import { openReleaseNotes } from '../shared/release-notes-seen'
 import { cleanup, render } from '../test/render'
 import { listenForPreloadErrors } from '../shared/lazy-page'
 import { loadReleaseNotesWindow, ReleaseNotesButton, ReleaseNotesHost } from './ReleaseNotesButton'
@@ -220,13 +219,6 @@ describe('the Sürüm Notları button', () => {
     await press(trigger())
     await press(dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Pencereyi Kapat"]')!)
     expect(dialog()).toBeNull()
-  })
-
-  it('opens from the new-build card too', async () => {
-    draw()
-    await act(async () => { openReleaseNotes() })
-    await settle()
-    expect(dialog()).not.toBeNull()
   })
 
   it('says so when the window\'s code is gone from the server (an older open tab), without a reload', async () => {

@@ -274,7 +274,7 @@ function Shell({ me }: { me: Me }) {
   useEffect(() => installTouchTips(), [])
   useEffect(() => installOverlayScrollLock(), [])
   useEffect(() => {
-    // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the new-build card is what opens it then.
+    // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
     // After the bell's panel, not beside it: a failure of that one reloads the page, one of this never does.
     const load = () => void loadNotificationPanel().then(() => loadReleaseNotesWindow()).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
