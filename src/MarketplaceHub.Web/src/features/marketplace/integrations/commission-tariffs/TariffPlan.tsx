@@ -9,7 +9,7 @@ import { compareOptionValues } from '../../../catalog/shared'
 import { parseTrEntry, trNumberInput } from '../../../../shared/tr-number'
 import { kurus, onCost, ProfitBadge, unitProfit, type UnitProfitCosts } from '../unit-profit'
 import { useMediaQuery } from '../../../../shared/hooks/useMediaQuery'
-import { useIsReadOnlyRole } from '../../../elevated-role'
+import { useCanSaveMappings, useIsReadOnlyRole } from '../../../elevated-role'
 import { PanelSelect } from '../../../../shared/PanelSelect'
 import { loadRowPage, type RowPage } from '../commission-tariff-rows'
 import { EmptyState } from '../../../../shared/components/EmptyState'
@@ -223,7 +223,8 @@ export function selectionSaveSettled(key: string) {
 
 export function useSavedSelection(save: (body: string) => Promise<unknown>, serialized: string, key: string | null) {
   const latest = useRef(serialized)
-  const saved = useRef(serialized)
+  // Null after a failed save: whether the server took it is not known, so any state is sent again.
+  const saved = useRef<string | null>(serialized)
   const queue = useRef<Promise<void>>(Promise.resolve())
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [status, setStatus] = useState<'saved' | 'saving' | 'error'>('saved')
@@ -231,13 +232,14 @@ export function useSavedSelection(save: (body: string) => Promise<unknown>, seri
     clearTimeout(timer.current)
     const next = queue.current.catch(() => undefined).then(async () => {
       const sending = latest.current
-      if (sending === saved.current) return
+      if (sending === saved.current) { setStatus('saved'); return }
       setStatus('saving')
       try {
         await save(sending)
         saved.current = sending
         setStatus(latest.current === sending ? 'saved' : 'saving')
       } catch (reason) {
+        saved.current = null
         setStatus('error')
         throw reason
       }
@@ -250,8 +252,9 @@ export function useSavedSelection(save: (body: string) => Promise<unknown>, seri
     return next
   }, [save, key])
   useEffect(() => {
+    // Also when it is back at the saved picks: the save on its way may carry others.
+    if (serialized === latest.current) return
     latest.current = serialized
-    if (serialized === saved.current) return
     clearTimeout(timer.current)
     timer.current = setTimeout(() => { void flush().catch(() => undefined) }, 600)
   }, [serialized, flush])
@@ -323,7 +326,9 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
   const partnerBy = useMemo(() => new Map((partnerRows.data?.items ?? []).map(row => [row.barcode, row])), [partnerRows.data])
   // A pick here is saved for both periods, so it waits for the second period's rows: made before them (or when they
   // could not be read) it would reach the first period only.
-  const picksOpen = !partner || partnerRows.isSuccess
+  // Accounting and read-only roles cannot save picks (the same roles as the mappings': RoleAuthorizationMiddleware).
+  const canPick = useCanSaveMappings()
+  const picksOpen = canPick && (!partner || partnerRows.isSuccess)
   const [partnerPicks, setPartnerPicks] = useState<Map<string, TariffPick>>(() => selectionState(partnerSaved).picks)
   const [partnerBulk, setPartnerBulk] = useState<TariffBulk>(() => selectionState(partnerSaved).bulk)
   const partnerId = partner?.id
@@ -438,7 +443,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     : applied.maxRate != null ? `, kâr oranı %${applied.maxRate.toLocaleString('tr-TR')} altı` : applied.maxAmount != null ? `, kâr ${money(applied.maxAmount)} altı` : ''
   const summary = bulkOn ? `${bulkLabel(applied)} tüm ürünlerde${conditionText}${picks.size ? `; ${picks.size.toLocaleString('tr-TR')} ürün elle değişti` : ''}` : `${ownPicks.toLocaleString('tr-TR')} ürün seçildi`
   const savingNote = savingStatus === 'saving' ? <small>, Kaydediliyor…</small> : savingStatus === 'error' ? <small className="commission-warn">, Seçimler kaydedilemedi</small> : null
-  const downloadButton = <button type="button" className="rv-button-primary commission-plan-download" data-dock-primary disabled={(!bulkOn && ownPicks === 0 && !manyPeriods) || download.isPending} onClick={() => download.mutate()}>
+  const downloadButton = <button type="button" className="rv-button-primary commission-plan-download" data-dock-primary disabled={!canPick || (!bulkOn && ownPicks === 0 && !manyPeriods) || download.isPending} onClick={() => download.mutate()}>
     <UiIcon name="download" size={16} />{download.isPending ? 'Hazırlanıyor…' : 'Excel İndir'}
   </button>
 
@@ -582,7 +587,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     {phone ? <div className="commission-phone-toolbar">
       <PhoneSearch value={filter.search ?? ''} onSearch={search => onFilter({ ...filter, search })} />
       <TariffFilters key={JSON.stringify(filter)} value={filter} facets={facets.data} onApply={onFilter} />
-      {!costHidden && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
+      {canPick && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
     </div> : <>
     {/* Which products the list shows. */}
     <TariffFilters key={JSON.stringify(filter)} value={filter} facets={facets.data} onApply={onFilter} />
@@ -590,7 +595,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
     <div className="commission-plan-bar">
       <span className="commission-plan-count" role="status">{summary}{savingNote}</span>
       <div className="commission-zoom"><span>Tablo Boyutu</span><PanelSelect ariaLabel="Tablo boyutu" width={96} value={String(tableZoom)} options={tableZoomSteps.map(step => ({ value: String(step), label: `%${step}` }))} onChange={value => { const next = Number(value); setTableZoom(next); writeTableZoom(next) }} /></div>
-      {!costHidden && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
+      {canPick && <BulkPicker bulk={bulk} onApply={applyBulk} onClearColumn={clearColumn} onClearAll={clearAll} />}
       {downloadButton}
     </div>
     </>}

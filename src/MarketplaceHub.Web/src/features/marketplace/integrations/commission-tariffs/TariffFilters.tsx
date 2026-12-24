@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { UiIcon, SearchInput } from '../../../../shared/components'
-import { parseTrNumber } from '../../../../shared/tr-number'
+import { parseTrNumber, trNumberInput } from '../../../../shared/tr-number'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { PanelSelect } from '../../../../shared/PanelSelect'
 import { useIsReadOnlyRole } from '../../../elevated-role'
@@ -178,7 +178,7 @@ export function BulkPicker({ bulk, onApply, onClearColumn, onClearAll }: { bulk:
   // There is no unconditional choice: a bulk pick always filters on profit, by share (%) unless the saved pick used an amount.
   const [criterion, setCriterion] = useState<'rate' | 'amount'>(bulk.minAmount != null || bulk.maxAmount != null ? 'amount' : 'rate')
   const [above, setAbove] = useState(bulk.maxRate == null && bulk.maxAmount == null)
-  const [value, setValue] = useState(String(bulk.minRate ?? bulk.minAmount ?? bulk.maxRate ?? bulk.maxAmount ?? ''))
+  const [value, setValue] = useState(trNumberInput(bulk.minRate ?? bulk.minAmount ?? bulk.maxRate ?? bulk.maxAmount))
   const ref = useRef<HTMLDivElement>(null)
   useDismissable(open, [ref], () => setOpen(false))
   const limit = parseTrNumber(value)
