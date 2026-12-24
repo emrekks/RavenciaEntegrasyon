@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // Incident 18 Dec 2026: a nightly Trendyol brand read got 200 of 824,078 brands and the owner was shown an open problem
 // and "Küçülmeyi Onayla" at once. A brand read far below the stored list is now read again later the same day by its
-// job's first tries (BrandListShrinkRetry); only the last try raises the shrink issue and blocks the job, and a later
+// job's first tries (ReferenceListShrinkRetry); only the last try raises the shrink issue and blocks the job, and a later
 // complete read closes it.
 public sealed partial class PostgreSqlTenantIsolationTests
 {

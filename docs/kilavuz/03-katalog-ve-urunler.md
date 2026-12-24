@@ -685,6 +685,14 @@ alan değerleri. Zamanlayıcı günde bir çalışır; son 24 saatte alınmış 
 Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama yapılmaz (`ConnectionReferencePlan.cs` › `SupportsBrands`). Alan ve
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
+**Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste
+kayıtlı olandan en çok 50 kayıt ya da (hangisi büyükse) %20 (en çok 2.000; 100.000'den büyük listede %2) eksik olabilir, boş liste hiç
+uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
+`REFERENCE_LIST_SHRANK` sorunu açılır. Küçülme gerçekse sahip ya da yönetici Kategori Eşleme'de (markada Marka Eşleme'de) **Küçülmeyi
+Onayla** der; onay 48 saat geçerlidir, sonraki okuma bir kez uygular. Ürün çekimi sırasında okunan kısa liste de uygulanmaz, çekim
+kayıtlı listeyle sürer. 50 kayıttan kısa bir alan listesinin birkaç kaydı eksik gelirse bu kural onu yakalamaz. Shopify'ın ürün
+türleri mağazanın kendi listesidir, kuralın dışındadır.
+
 ## 3.11 Platformdan Ürün Çek
 
 _Son doğrulama: 9 Aralık 2026._
