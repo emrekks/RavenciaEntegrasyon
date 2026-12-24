@@ -25,7 +25,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { VariantDraft } from './editor-types'
 import { productSaveToastKey, PLACEHOLDER_KEPT_MESSAGE, publishPlatformName } from './editor-helpers'
 import { readSubmitIntent } from './submit-intent'
-import { requiredFieldsOutcome } from './validate-editor'
+import { EMPTY_VAT_HINT, requiredFieldsOutcome } from './validate-editor'
 import { buildCreatePayload, buildGlobalAttributes, buildUpdatePayload, optionRequirementsForSubmit, placeholderIdsToDelete, saveProductCreate, saveProductUpdate, savedProductFields, type ProductPayloadInput } from './submit-product-payload'
 import { mediaStepParts, newMediaStepProgress, rowsBySku, runMediaStep, skuKey } from './submit-media-step'
 import { runStockStep } from './submit-stock-step'
@@ -109,9 +109,11 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       showFeedback('Model Kodu Kullanılıyor', modelCodeHolder.message, 'error')
       return
     }
-    // KDV Oranı is required on every card (the server refuses a card without one): stop here, on the first step where
-    // the field is, with its message under it. A draft may be saved without it (vatRateIssue: validate-editor.ts).
-    if (vatRateIssue && !saveDraft) {
+    // KDV Oranı is required on every card: a new one, a draft going on sale and Yayınla stop here, on the step where the
+    // field is, with its message under it. A draft, and a card already out of draft that only saves or updates its stores,
+    // go on without it and say so (owner, 24 Dec 2026).
+    const savesWithoutVat = saveDraft || (Boolean(editProductId) && !editingDraft && !form.vatRate.trim() && (saveAndStay || Boolean(platformUpdate)))
+    if (vatRateIssue && !savesWithoutVat) {
       setFieldErrors(current => ({ ...current, vatRate: vatRateIssue }))
       if (!publishOnly) setWizardStep(1)
       setError(new Error(vatRateIssue)); setNotice(vatRateIssue)
@@ -203,6 +205,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       }
       productCreated = product; const completed: string[] = []; const warnings: string[] = []; const hints: string[] = [] // hints: a save that did what was asked, the toast is a warning
       if (emptyAttributesHint) hints.push(emptyAttributesHint)
+      if (vatRateIssue && !saveDraft) hints.push(EMPTY_VAT_HINT)
       if (placeholderIds.some(id => product.variants.some(variant => variant.id === id))) warnings.push(PLACEHOLDER_KEPT_MESSAGE)
       const publications: MarketplacePublishOutcome[] = []
       const publicationErrors: Array<{ platformName: string; message: string }> = []

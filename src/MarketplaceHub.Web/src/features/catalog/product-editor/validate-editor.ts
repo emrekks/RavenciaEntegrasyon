@@ -63,6 +63,9 @@ export type EditorValidationMode =
   // emptyRequiredAttributes names them. Left out, they stop with the complete catalogue.
   | { kind: 'save'; requireCompleteCatalog: boolean; requirePublicationReadiness: boolean; requireAttributes?: boolean }
 
+// What a save says of a card out of draft whose KDV Oranı is empty: nothing that needs it goes on, the rest is saved.
+export const EMPTY_VAT_HINT = 'KDV Oranı zorunlu ve boş. Yayınlamak ve fatura kesmek için KDV Oranı seçin.'
+
 export type EditorValidation = {
   // The required fields left empty (prices of 0 included), in the page's and the server's order.
   missingRequired: RequiredEditorField[]

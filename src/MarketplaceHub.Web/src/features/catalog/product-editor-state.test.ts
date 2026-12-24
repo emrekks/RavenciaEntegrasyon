@@ -143,12 +143,11 @@ describe('product editor state', () => {
     expect(editorFieldErrors(error)).toEqual({ vatRate: 'KDV oranı zorunludur.' })
   })
 
-  it('opens KDV from the card, then the primary offer, and empty when neither knows it', () => {
-    expect(editorVat({ vatRate: 20, vatInclusion: 'EXCLUDED' }, { vatRate: 10, vatInclusion: 'INCLUDED' })).toEqual({ vatRate: '20', vatIncluded: 'EXCLUDED' })
-    expect(editorVat({ vatRate: null, vatInclusion: null }, { vatRate: 1, vatInclusion: 'INCLUDED' })).toEqual({ vatRate: '1', vatIncluded: 'INCLUDED' })
-    expect(editorVat({ vatRate: 0, vatInclusion: 'INCLUDED' }, { vatRate: 10, vatInclusion: 'INCLUDED' })).toEqual({ vatRate: '0', vatIncluded: 'INCLUDED' })
-    expect(editorVat({ vatRate: null }, { vatRate: null })).toEqual({ vatRate: '10', vatIncluded: 'INCLUDED' })
-    expect(editorVat(undefined, undefined)).toEqual({ vatRate: '10', vatIncluded: 'INCLUDED' })
+  it('opens KDV from the model, and empty (asked for at the save) when the model has none', () => {
+    expect(editorVat({ vatRate: 20, vatInclusion: 'EXCLUDED' })).toEqual({ vatRate: '20', vatIncluded: 'EXCLUDED' })
+    expect(editorVat({ vatRate: 0, vatInclusion: 'INCLUDED' })).toEqual({ vatRate: '0', vatIncluded: 'INCLUDED' })
+    expect(editorVat({ vatRate: null, vatInclusion: null })).toEqual({ vatRate: '', vatIncluded: 'INCLUDED' })
+    expect(editorVatRateIssue(editorVat({ vatRate: null }).vatRate)).toBe(VAT_RATE_REQUIRED_MESSAGE)
   })
 
   it('requires a KDV Oranı between 0 and 100', () => {

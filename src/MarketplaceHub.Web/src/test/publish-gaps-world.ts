@@ -16,7 +16,7 @@ const variant = (id: string, code: string, size: string) => ({
   desi: 0.5, listPrice: 120, salePrice: 100, mediaUrls: ['https://cdn.example/a.jpg'], attributes: []
 })
 const card = (id: string, code: string, categoryId: string): Card => ({
-  id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, modelCode: code, familyKey: code,
+  id, title: `${code} ${id}`, description: 'Açıklama', brandId: 'b', categoryId, warrantyMonths: 0, vatRate: 10, modelCode: code, familyKey: code,
   variants: [variant(id, code, 'M'), variant(id, code, 'XL')], mediaUrls: ['https://cdn.example/a.jpg'], primaryImageUrl: null, attributes: []
 })
 
