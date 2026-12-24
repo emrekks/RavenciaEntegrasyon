@@ -688,7 +688,8 @@ yalnızca alan boşsa kullanılır." Bağlantı geneli, her kategoride geçerli.
 ya da ürün alanı (Model Kodu / Stok Kodu / Barkod / Ürün Adı). Zorunlu alan eşlenmemiş ama varsayılanı varsa yayın durmaz.
 Liste değeri ancak kategorinin güncel listesinde etkinse sayılır; ürün alanı kaynağı boşsa yayın `PRODUCT_FIELD_EMPTY` ile
 durur (`ProductPublicationComposer.cs` › `ResolveAttributeDefaultsAsync`). N11 ve Pazarama yayını da varsayılan kullanır;
-ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür.
+ekrandan ayarlanır. Seçilen değer, arama değişse de listede ilk sırada görünür. Kayıtlı varsayılan ancak
+onaydan sonra kaldırılır.
 
 **Gözden Geçirilecek Eşlemeler** (çakışmalar; Hepsiburada'nın bilinçli çoklu değer eşlemesi çakışma sayılmaz, kural
 `MappingConflictRules.cs`): "Aynı Kategoride Birden Fazla Değer" — **Bunu Tut** diğerlerini siler;

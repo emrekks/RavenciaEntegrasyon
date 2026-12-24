@@ -3,7 +3,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
-import { TitleHint, UiIcon, SearchInput } from '../../shared/components'
+import { TitleHint, UiIcon, SearchInput, useConfirmDialog } from '../../shared/components'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { filterValueCandidates } from '../catalog/value-mapping-suggestions'
 import { productFieldLabel } from './product-field-sources'
@@ -40,6 +40,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
   const [valueId, setValueId] = useState('')
   const [customValue, setCustomValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirm, confirmDialog] = useConfirmDialog()
   const existing = defaults.data ?? []
   const defaultedIds = new Set(existing.map(item => item.externalAttributeId))
   const candidates = remoteAttributes
@@ -82,6 +83,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
   }
 
   async function remove(item: AttributeDefault) {
+    if (!(await confirm({ title: 'Varsayılan Kaldırılsın mı?', message: `“${item.attributeName}” için kayıtlı “${defaultValueLabel(item)}” değeri kaldırılacak. Bu alanı boş olan ürünlerde ${dative(platformLabel)} artık değer gönderilmez.`, confirmLabel: 'Varsayılanı Kaldır', destructive: true }))) return
     setBusy(true)
     try {
       await hubApi(`/connections/${connectionId}/attribute-defaults/${encodeURIComponent(item.externalAttributeId)}`, { method: 'DELETE' })
@@ -98,6 +100,7 @@ export function AttributeDefaultsPanel({ connectionId, categoryScope, platformLa
   const requiredCandidates = candidates.filter(item => item.isRequired === true)
   const otherCandidates = candidates.filter(item => item.isRequired !== true)
   return <details className="attribute-defaults-panel" open={expanded || undefined}>
+    {confirmDialog}
     <summary>
       <span className="panel-summary-title">Platform Varsayılanları<TitleHint label="Platform Varsayılanları">Ürünlerde boş kalan alanlar için {
             dative(platformLabel)
