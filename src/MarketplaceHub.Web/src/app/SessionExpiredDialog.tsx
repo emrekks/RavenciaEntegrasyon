@@ -20,10 +20,11 @@ function sessionResumeResult(before: Pick<Me, 'id' | 'tenantId'>, after: Pick<Me
   return before.id === after.id && before.tenantId === after.tenantId ? 'resumed' : 'other-account'
 }
 
-function signInErrorMessage(reason: unknown, step: 'password' | 'code') {
+function signInErrorMessage(reason: unknown, step: 'password' | 'code', recovery: boolean) {
   if (reason instanceof ApiRequestError && reason.code === 'MFA_ATTEMPTS_EXCEEDED') return 'Çok fazla hatalı kod girildi; güvenliğiniz için oturum kapatıldı. Parolanızla yeniden deneyin.'
   if (reason instanceof ApiRequestError && reason.status === 429) return 'Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.'
-  if (reason instanceof ApiRequestError && reason.status === 401) return step === 'password' ? 'Parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.' : 'Doğrulama kodu geçersiz veya süresi dolmuş.'
+  if (reason instanceof ApiRequestError && reason.status === 401 && step === 'password') return 'Parola hatalı. Art arda başarısız denemelerde bu ağdan giriş bir süre engellenir.'
+  if (reason instanceof ApiRequestError && reason.status === 401) return recovery ? 'Kurtarma kodu geçersiz ya da daha önce kullanılmış.' : 'Doğrulama kodu geçersiz veya süresi dolmuş.'
   if (reason instanceof ApiRequestError && reason.status === 400) return 'Güvenlik doğrulaması tamamlanamadı. Yeniden deneyin.'
   return 'Giriş servisine ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.'
 }
@@ -31,6 +32,8 @@ function signInErrorMessage(reason: unknown, step: 'password' | 'code') {
 export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () => void }) {
   const client = useQueryClient()
   const [step, setStep] = useState<'password' | 'code'>('password')
+  // The phone is not always at hand: a recovery code opens the session here too, as on the sign-in screen (39-5).
+  const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -59,12 +62,12 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
       if (step === 'password') {
         await api<{ state: string }>('/login', { method: 'POST', body: JSON.stringify({ email: me.email, password: data.get('password'), tenantId: me.tenantId, rememberMe: readStoredItem('ravencia.rememberMe') !== '0' }) })
       } else {
-        await api('/mfa/challenge', { method: 'POST', body: JSON.stringify({ code: data.get('code'), recoveryCode: null }) })
+        await api('/mfa/challenge', { method: 'POST', body: JSON.stringify({ code: recovery ? null : data.get('code'), recoveryCode: recovery ? data.get('code') : null }) })
       }
       await finish()
     } catch (reason) {
       if (reason instanceof ApiRequestError && reason.code === 'MFA_ATTEMPTS_EXCEEDED') setStep('password')
-      setError(signInErrorMessage(reason, step))
+      setError(signInErrorMessage(reason, step, recovery))
     } finally { setBusy(false) }
   }
 
@@ -86,11 +89,15 @@ export function SessionExpiredDialog({ me, onResumed }: { me: Me; onResumed: () 
       <label className="rr-fld"><small>E-Posta</small><input className="rr-in" type="email" name="email" value={me.email} readOnly autoComplete="username" /></label>
       {step === 'password'
         ? <label className="rr-fld"><small>Parola</small><input key="password" className="rr-in" type="password" name="password" required autoComplete="current-password" ref={focusOnMount} /></label>
-        : <label className="rr-fld">
-          <small>6 Haneli Doğrulama Kodu</small>
-          <input key="code" className="rr-in" name="code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="one-time-code" ref={focusOnMount} />
-        </label>
-        }
+        : <>
+          <label className="rr-fld">
+            <small>{recovery ? 'Kurtarma Kodu' : '6 Haneli Doğrulama Kodu'}</small>
+            {recovery
+              ? <input key="recovery" className="rr-in" name="code" required autoComplete="off" ref={focusOnMount} />
+              : <input key="code" className="rr-in" name="code" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required autoComplete="one-time-code" ref={focusOnMount} />}
+          </label>
+          <button type="button" className="rr-btn" disabled={busy} onClick={() => { setRecovery(!recovery); setError('') }}>{recovery ? 'Doğrulama Kodu Gir' : 'Kurtarma Kodu Gir'}</button>
+        </>}
       {error && <em className="rr-err" role="alert">{error}</em>}
     </form>
   </RrModal>

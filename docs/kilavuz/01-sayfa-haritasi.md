@@ -60,7 +60,8 @@ _Son doğrulama: 20 Aralık 2026._
   hata yalnız o pencerede görünür, panel çalışmayı sürdürür.
 - **Hızlı Arama** (Ctrl+K / ⌘K ya da büyüteç): yalnız **sayfaya gitme** listesidir. Listede Genel Bakış, Ürünler,
   Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon, Entegrasyonlar, Eşleştirmeler, İşlem Takibi, Sistem
-  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**.
+  Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**. Bir pencere
+  açıkken Ctrl+K çalışmaz.
 - **Liste aramaları** (sayfalardaki arama kutuları; 9 Ara 2026): her yerde aynı kural işler, Türkçe büyük/küçük harf ve aksan ayrımı
   yoktur (I/ı, İ/i, Ç/ç…; şapkalı harfler düz harfe, noktalı birleşik i düz i'ye iner) ve arama terimi 120 karaktere kesilir; sipariş ve
   iadelerde müşteri adı, sipariş kaydındaki saklanmış müşteri adına bakar. Harfi olmayan bir terim (telefon ya da kimlik numarası
@@ -94,7 +95,11 @@ _Son doğrulama: 9 Aralık 2026._
 - Oturum açıkken sunucu "oturum yok" (401) derse çalışma alanı açık kalır ve üstünde **Oturum Doldu** penceresi çıkar
   (`SessionExpiredDialog.tsx` › `SessionExpiredDialog`); yarım doldurulmuş formlar bellekte kalır. Aynı kişi aynı çalışma
   alanına orada yeniden girince devam eder; başarısız olan yazma kendiliğinden yeniden gönderilmez. Başka bir hesapla
-  girilirse sayfa baştan yüklenir.
+  girilirse sayfa baştan yüklenir. İkinci adımda telefon yoksa **Kurtarma Kodu Gir** ile kurtarma kodu da geçer.
+- **Oturumu Kapat** sunucuya ulaşamazsa sayfa yine baştan yüklenir; oturum hâlâ açıksa **Çıkış Yapılamadı** bildirimi çıkar
+  (`sign-out.ts` › `takeSignOutFailure`).
+- Yanıt gelmezse bekleme sınırlıdır: okuma ve yazma 90 saniye, dosya indirme 5 dakika, kayıttan önceki güvenlik anahtarı 30 saniye
+  (`client.ts` › `requestDeadline`, `fileTimeoutMs`, `csrfTimeoutMs`); sonra hata yazılır ve düğme yeniden basılır.
 - Tarayıcıda tutulan bildirim geçmişi ve hatırlanan sayılar **hesap ve kullanıcı başına** ayrı tutulur (`storage-scope.ts` › `scopedStorageKey`).
 - İki adımlı doğrulama, oturum listesi, giriş hız sınırları: 7.1.
 - Başka bir çalışma alanından gelen davet girişten sonra sorulur (7.5).
