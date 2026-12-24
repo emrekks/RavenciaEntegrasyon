@@ -303,7 +303,7 @@ internal sealed partial class ReturnIngestionService
         var unlinkedIssueKey = ReturnLineUnlinkedIssueKey(connectionId, claim.ExternalClaimId, remoteLine.ExternalLineId);
         if (orderLine is null)
         {
-            await RecordIssue(tenantId, unlinkedIssueKey, "RETURN_LINE_ORDER_LINE_NOT_FOUND",
+            await RecordIssue(tenantId, unlinkedIssueKey, ReturnLineUnlinkedCode,
                 candidateIds.Length == 0
                     ? $"{claim.ExternalClaimId} numaralı iadenin bir kaleminin siparişteki hangi kaleme ait olduğu bildirilmedi (doğrulanmamış iade kalemi); iade bu kalem olmadan kaydedildi."
                     : $"{claim.ExternalClaimId} numaralı iadenin bir kalemi siparişteki kalemlerle eşleşmedi; iade bu kalem olmadan kaydedildi.", cancellationToken);
@@ -318,7 +318,7 @@ internal sealed partial class ReturnIngestionService
         var quantityIssueKey = ReturnLineQuantityIssueKey(connectionId, claim.ExternalClaimId, remoteLine.ExternalLineId);
         if (remoteLine.Quantity <= 0)
         {
-            await RecordIssue(tenantId, quantityIssueKey, "RETURN_LINE_QUANTITY_UNKNOWN",
+            await RecordIssue(tenantId, quantityIssueKey, ReturnLineQuantityCode,
                 $"{claim.ExternalClaimId} numaralı iadenin bir kaleminde adet bilinmiyor; pazaryeri iade adedini göndermedi. Kalem adetsiz kaydedilmedi, iade kararını pazaryeri panelinden kontrol edin.", cancellationToken);
             if (line is not null) lineStatuses[line.Id] = line.RawStatus;
             return;
@@ -366,6 +366,11 @@ internal sealed partial class ReturnIngestionService
                 now, cancellationToken))
             await db.SaveChangesAsync(cancellationToken);
     }
+
+    // The notices of a return line the panel does not hold: not matched to an order line, or its quantity not read.
+    internal const string ReturnLineUnlinkedCode = "RETURN_LINE_ORDER_LINE_NOT_FOUND";
+    internal const string ReturnLineQuantityCode = "RETURN_LINE_QUANTITY_UNKNOWN";
+    internal static readonly string[] UnreadReturnLineCodes = [ReturnLineUnlinkedCode, ReturnLineQuantityCode];
 
     internal static string ReturnLineQuantityIssueKey(Guid connectionId, string externalClaimId, string externalLineId) =>
         $"return-line-quantity:{connectionId:N}:{externalClaimId}:{externalLineId}";

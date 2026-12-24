@@ -234,6 +234,9 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
     [InlineData("claim-unknown-no-lines", false)]
     [InlineData("claim-unknown-known-line-word", false)]
     [InlineData("stored-line-with-open-quantity-notice", true)]
+    [InlineData("unstored-line-notice-open", false)]
+    [InlineData("unstored-line-notice-closed-for-age", false)]
+    [InlineData("unstored-line-notice-closed-by-its-read", true)]
     [InlineData("exchange-in-unknown-word", true)]
     [InlineData("issue-created-raw", true)]
     [InlineData("partial-pending-open", true)]
@@ -260,6 +263,20 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
                     // The quantity notice of a line that is stored is not a missing line.
                     case "stored-line-with-open-quantity-notice":
                         db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = ReturnIngestionService.ReturnLineQuantityIssueKey(claim.ConnectionId, claim.ExternalClaimId, lines[0].ExternalLineId), Code = "RETURN_LINE_QUANTITY_UNKNOWN", Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+                        break;
+                    // V8a-3: a missing line's notice closed only for its age says nothing new; retention keeps that row, and only that one.
+                    case "unstored-line-notice-open": case "unstored-line-notice-closed-for-age": case "unstored-line-notice-closed-by-its-read":
+                        var kind = shape.EndsWith("age", StringComparison.Ordinal) ? OperationalIssueKinds.ResolvedStale : shape.EndsWith("read", StringComparison.Ordinal) ? OperationalIssueKinds.ResolvedAuto : null;
+                        var seenAt = fixture.Now.AddDays(-70);
+                        db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = ReturnIngestionService.ReturnLineUnlinkedIssueKey(claim.ConnectionId, claim.ExternalClaimId, "not-stored"), Code = ReturnIngestionService.ReturnLineUnlinkedCode, Summary = "x", Status = kind is null ? IssueStatus.Open : IssueStatus.Resolved, ResolutionKind = kind, ResolvedAt = kind is null ? null : seenAt, FirstSeenAt = seenAt, LastSeenAt = seenAt, OccurrenceCount = 1 });
+                        await db.SaveChangesAsync();
+                        // The pass runs over every tenant: taken back, so the other tests' records stay.
+                        await using (var transaction = await db.Database.BeginTransactionAsync())
+                        {
+                            await new OperationalIssueRetentionService(db, fixture.TimeProvider).DeleteResolvedAsync(TimeSpan.FromDays(30), CancellationToken.None);
+                            Assert.Equal(!clear, await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.Code == ReturnIngestionService.ReturnLineUnlinkedCode));
+                            await transaction.RollbackAsync();
+                        }
                         break;
                     case "exchange-in-unknown-word": foreach (var line in lines) line.RawStatus = "ExchangeShipped"; claim.ResolvedWith = "CHANGE"; break;
                     case "issue-created-raw": foreach (var line in lines) line.RawStatus = "Rejected"; claim.Status = ReturnClaimStatus.Rejected; claim.RawStatus = "ISSUE_CREATED"; break;
