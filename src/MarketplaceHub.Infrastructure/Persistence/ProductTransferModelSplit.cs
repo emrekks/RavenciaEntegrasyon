@@ -1,4 +1,5 @@
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -32,33 +33,42 @@ internal static class ProductTransferModelSplit
     // A colour card as the owner knows it: its colour, else its name.
     internal static string ColourName(string? options, string title) => ProductFamilyColorOrder.ColorOf(options) is { } colour && !string.IsNullOrWhiteSpace(colour) ? colour.Trim() : title.Trim();
 
+    // One model of a file, for the preview and the apply alike: colours are its cards that are not archived, recoded its cards given
+    // another model-code key (null: the code removed), an archived one the file names too. Left: the colours without a new code beside
+    // two outcomes; Parts: colours part, so no field of the model may change.
+    internal static (IReadOnlyList<Guid> Left, bool Parts) Of(IReadOnlyCollection<Guid> colours, IReadOnlyDictionary<Guid, string?> recoded)
+    {
+        var outcomes = recoded.Values.Distinct(StringComparer.Ordinal).ToList();
+        return (outcomes.Count < 2 ? [] : [.. colours.Where(id => !recoded.ContainsKey(id))], colours.Count > 1 && (outcomes.Count > 1 || outcomes.Contains(null)));
+    }
+
     // The apply's check: recoded holds the cards the upload gives another model-code key (null: the code removed), desiCards those
-    // given a desi, modelCards each such card with the colours of its model.
+    // given a desi.
     internal static async Task<string?> RefusalAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, string?> recoded, IReadOnlyList<ProductTransferProductChange> productChanges,
-        IEnumerable<Guid> desiCards, Func<Guid[], Task<Dictionary<Guid, HashSet<Guid>>>> modelCards, CancellationToken cancellationToken)
+        IEnumerable<Guid> desiCards, CancellationToken cancellationToken)
     {
         if (recoded.Count == 0) return null;
         var fields = productChanges.SelectMany(change => FieldsOf(change).Select(label => (Card: change.ProductId, Label: label)))
             .Concat(desiCards.Select(card => (Card: card, Label: DesiLabel))).ToLookup(field => field.Card, field => field.Label);
-        foreach (var (card, cards) in await modelCards([.. recoded.Keys]))
+        var ids = recoded.Keys.ToArray();
+        var cards = await (from product in db.Products.AsNoTracking()
+                           where product.TenantId == tenantId && db.Products.Any(card => card.TenantId == tenantId && ids.Contains(card.Id) && card.FamilyId == product.FamilyId)
+                           select new
+                           {
+                               product.Id,
+                               product.FamilyId,
+                               product.Title,
+                               Archived = product.Status == ProductStatus.Archived,
+                               First = db.ProductVariants.Where(variant => variant.TenantId == tenantId && variant.ProductId == product.Id && variant.ModelCode != null && variant.ModelCode != "")
+                                   .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => new { variant.ModelCode, variant.OptionSignature }).FirstOrDefault()
+                           }).ToListAsync(cancellationToken);
+        foreach (var model in cards.GroupBy(card => card.FamilyId))
         {
-            var codes = cards.Where(recoded.ContainsKey).Select(id => recoded[id]).Distinct(StringComparer.Ordinal).ToList();
-            if (cards.Count < 2 || codes.Count < 2 && !codes.Contains(null)) continue;
-            var left = codes.Count < 2 ? [] : cards.Where(id => !recoded.ContainsKey(id)).ToArray();
-            var changed = cards.SelectMany(id => fields[id]).ToHashSet(StringComparer.Ordinal);
-            if (left.Length == 0 && changed.Count == 0) continue;
-            var model = await db.ProductVariants.AsNoTracking().Where(variant => variant.TenantId == tenantId && variant.ProductId == card && variant.ModelCode != null && variant.ModelCode != "")
-                .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.ModelCode).FirstAsync(cancellationToken);
-            if (left.Length == 0) return FieldsMessage(model!, changed);
-            var names = await (from product in db.Products.AsNoTracking()
-                               where product.TenantId == tenantId && left.Contains(product.Id)
-                               select new
-                               {
-                                   product.Title,
-                                   Options = db.ProductVariants.Where(variant => variant.TenantId == tenantId && variant.ProductId == product.Id)
-                                       .OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id).Select(variant => variant.OptionSignature).FirstOrDefault()
-                               }).ToListAsync(cancellationToken);
-            return ColoursMessage(model!, names.Select(name => ColourName(name.Options, name.Title)));
+            var (left, parts) = Of([.. model.Where(card => !card.Archived).Select(card => card.Id)], model.Where(card => recoded.ContainsKey(card.Id)).ToDictionary(card => card.Id, card => recoded[card.Id]));
+            var changed = model.SelectMany(card => fields[card.Id]).ToHashSet(StringComparer.Ordinal);
+            var name = model.Select(card => card.First?.ModelCode).FirstOrDefault(code => code is not null) ?? model.First().Title;
+            if (left.Count > 0) return ColoursMessage(name, model.Where(card => left.Contains(card.Id)).Select(card => ColourName(card.First?.OptionSignature, card.Title)));
+            if (parts && changed.Count > 0) return FieldsMessage(name, changed);
         }
         return null;
     }

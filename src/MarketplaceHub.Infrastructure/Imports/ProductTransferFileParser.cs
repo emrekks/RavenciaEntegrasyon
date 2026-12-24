@@ -669,18 +669,17 @@ public static class ProductTransferImportPlanner
         foreach (var model in rows.GroupBy(item => ModelOf(item.Variant), StringComparer.Ordinal))
         {
             var oldKey = ProductFamilyKeyPolicy.ModelCodeKey(model.First().Variant.ModelCode);
-            // The cards the file re-codes; one asked for two codes is refused on its own (ModelCodeDisagreements).
+            // The cards the file re-codes; one asked for two codes is refused on its own (ModelCodeDisagreements), beside another
+            // re-coded card with every code of the model (SplitsWithErrors).
             var recoded = model.Select(item => item.Variant).DistinctBy(variant => variant.ProductId)
-                .Where(variant => codesAfter.TryGetValue(variant.ProductId, out var codes) && (codes.Length == 0 ? variant.ProductDraft : codes[0] != oldKey || codes.Length > 1))
-                .ToDictionary(variant => variant.ProductId, variant => codesAfter[variant.ProductId]);
-            var newCodes = recoded.Values.Where(codes => codes.Length < 2).Select(codes => codes.FirstOrDefault()).Distinct(StringComparer.Ordinal).ToList();
+                .Where(variant => codesAfter.TryGetValue(variant.ProductId, out var codes) && (codes.Length == 0 ? variant.ProductDraft : codes.Length == 1 && codes[0] != oldKey))
+                .ToDictionary(variant => variant.ProductId, variant => codesAfter[variant.ProductId].FirstOrDefault());
             var colours = coloursOf[model.Key].DistinctBy(variant => variant.ProductId).ToList();
-            if (colours.Count < 2 || newCodes.Count < 2 && !newCodes.Contains(null)) continue;
-            // A removed code alone moves no other colour: a colour left out is asked for only beside a new code.
-            var left = colours.Where(variant => newCodes.Count > 1 && !recoded.ContainsKey(variant.ProductId))
+            var (leftIds, parts) = Persistence.ProductTransferModelSplit.Of([.. colours.Select(variant => variant.ProductId)], recoded);
+            var left = colours.Where(variant => leftIds.Contains(variant.ProductId))
                 .Select(variant => Persistence.ProductTransferModelSplit.ColourName(variant.VariantLabel, variant.ProductTitle)).ToList();
             var fields = model.SelectMany(fieldsChanged).ToHashSet(StringComparer.Ordinal);
-            if (left.Count == 0 && fields.Count == 0) continue;
+            if (left.Count == 0 && !(parts && fields.Count > 0)) continue;
             var refused = model.Where(item => ChangesModelCode(item) || fieldsChanged(item).Count > 0).ToList();
             var lines = $" (satır {string.Join(", ", refused.Select(item => item.Row.RowNumber))})";
             var message = left.Count > 0 ? Persistence.ProductTransferModelSplit.ColoursMessage(ModelName(model.First()), left, lines)

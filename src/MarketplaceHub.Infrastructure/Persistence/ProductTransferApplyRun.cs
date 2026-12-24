@@ -344,7 +344,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     // 21-4: a model whose colours part in this upload (the preview refuses it; checked again here).
     private async Task<ServiceResult<ProductTransferApplyResult>?> CheckModelSplitsAsync() =>
         await ProductTransferModelSplit.RefusalAsync(db, tenantId, recodedCards, productChanges, changes.Where(change => change.SetDesi && change.Desi is not null).Select(change => byId[change.VariantId].ProductId),
-            cards => ModelCardsAsync(tenantId, cards, cancellationToken), cancellationToken) is { } refusal
+            cancellationToken) is { } refusal
             ? ServiceResult<ProductTransferApplyResult>.Fail(ModelFieldMixedCode, refusal + " Hiçbir değişiklik kaydedilmedi.", 422) : null;
 
     // The name, VAT and description of one model.

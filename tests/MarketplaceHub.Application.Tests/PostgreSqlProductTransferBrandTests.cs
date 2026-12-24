@@ -326,10 +326,10 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
     private static async Task<string> RowsAsync(AppDbContext db, Guid cardId, string cells) =>
         string.Concat((await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == cardId).OrderBy(x => x.SortOrder).Select(x => x.Sku).ToListAsync()).Select(sku => $"{sku};{cells}\r\n"));
 
-    private async Task<ProductTransferImportPreview> PreviewFileAsync(AppDbContext db, Seed seed, string column, string field, string rows)
+    private async Task<ProductTransferImportPreview> PreviewFileAsync(AppDbContext db, Seed seed, string column, string field, string rows, params string[] more)
     {
         var preview = await new ProductTransferService(db, fixture.TimeProvider).PreviewAsync(seed.TenantId, "urunler.csv",
-            new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"Stok Kodu;{column}\r\n{rows}")), [field], CancellationToken.None);
+            new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"Stok Kodu;{column}\r\n{rows}")), [field, .. more], CancellationToken.None);
         Assert.True(preview.Succeeded, preview.Error?.Message);
         return preview.Value!;
     }
@@ -396,6 +396,68 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         Assert.Equal((2, 0), (alone.ModelCodeClears, alone.Errors));
         Assert.True((await ApplyPreviewAsync(db, seed, alone.Changes)).Succeeded);
         Assert.Equal((ModelCode, "", ModelCode), (await CodesOfAsync(db, seed.A1.Id), await CodesOfAsync(db, seed.A2.Id), await CodesOfAsync(db, green.Id)));
+    }
+
+    // 21-4: an archived colour the file names, in the preview and at the apply alike. Its code counts beside the others': a colour on
+    // sale left out is asked for, and colours on sale take no field with them.
+    [PostgreSqlTheory]
+    [InlineData("N2", "", null)]
+    [InlineData(null, "", "ama şu renklere dosyada yeni model kodu yazılmamış: Yeşil. ")]
+    [InlineData("N2", "%20", "böyle bir dosyada şunlar değiştirilemez: KDV Oranı. ")]
+    public async Task AnArchivedColourTheFileNames_CountsTheSameInThePreviewAndAtTheApply(string? greenCode, string vat, string? refusal)
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var green = await AddGreenAsync(db, seed);
+        await ArchiveAsync(db, seed.A1.Id);
+        async Task<string> FileAsync(string blueVat) => await RowsAsync(db, seed.A1.Id, "N1;") + await RowsAsync(db, seed.A2.Id, $"N2;{blueVat}") + (greenCode is null ? "" : await RowsAsync(db, green.Id, $"{greenCode};"));
+
+        var preview = await PreviewFileAsync(db, seed, "Model Kodu;KDV Oranı", ProductTransferFields.ModelCode, await FileAsync(vat), ProductTransferFields.Vat);
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == seed.A1.Id || x.ProductId == seed.A2.Id || greenCode != null && x.ProductId == green.Id).ToListAsync();
+        var applied = await new ProductTransferService(db, fixture.TimeProvider).ApplyAsync(seed.TenantId, Guid.CreateVersion7(), new ApplyProductTransferCommand(
+            [.. variants.Select(x => new ProductTransferChange(x.Id, x.Version, false, null, false, null, SetModelCode: true, ModelCode: x.ProductId == seed.A1.Id ? "N1" : "N2"))],
+            vat.Length == 0 ? [] : [new ProductTransferProductChange(seed.A2.Id, (await CardsAsync(db, seed))[seed.A2.Id].Version, null, 20m)]), "transfer-archived", CancellationToken.None);
+        db.ChangeTracker.Clear();
+
+        Assert.Equal((refusal is null, refusal is null), (preview.Changes.Count == variants.Count, applied.Succeeded));
+        if (refusal is null) { Assert.Equal(("N1", "N2", "N2"), (await CodesOfAsync(db, seed.A1.Id), await CodesOfAsync(db, seed.A2.Id), await CodesOfAsync(db, green.Id))); return; }
+        Assert.Empty(preview.Changes);
+        Assert.Contains(refusal, preview.Rows[0].Message, StringComparison.Ordinal);
+        Assert.Contains(refusal, applied.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // The one colour on sale beside an archived one the file names: neither takes the other's value, so nothing is refused.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnArchivedColourAndTheOneOnSale_KeepTheirOwnValues(bool archivedRowChanges)
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        await ArchiveAsync(db, seed.A1.Id);
+        var (changed, other) = archivedRowChanges ? (seed.A1.Id, seed.A2.Id) : (seed.A2.Id, seed.A1.Id);
+        const string values = ";Yeni Etek;Mavera;%20;4;Yeni metin";
+        string Cells(Guid card, string code) => code + (card == changed ? values : ";;;;;");
+        var preview = await PreviewFileAsync(db, seed, "Model Kodu;Ürün Adı;Marka;KDV Oranı;Desi;Açıklama", ProductTransferFields.ModelCode,
+            await RowsAsync(db, seed.A1.Id, Cells(seed.A1.Id, "N1")) + await RowsAsync(db, seed.A2.Id, Cells(seed.A2.Id, "N2")),
+            ProductTransferFields.Title, ProductTransferFields.Brand, ProductTransferFields.Vat, ProductTransferFields.Desi, ProductTransferFields.Description);
+        Assert.Equal(4, preview.Changes.Count);
+        var before = (await CardsAsync(db, seed))[other];
+        var applied = await new ProductTransferService(db, fixture.TimeProvider).ApplyAsync(seed.TenantId, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Changes, preview.ProductChanges), "transfer-archived", CancellationToken.None);
+        Assert.True(applied.Succeeded, applied.Error?.Message);
+        db.ChangeTracker.Clear();
+        var cards = await CardsAsync(db, seed);
+        var desis = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == seed.TenantId).Select(x => new { x.ProductId, x.Desi }).Distinct().ToDictionaryAsync(x => x.ProductId, x => x.Desi);
+        Assert.Equal((before.Title, before.BrandId, 10m, before.Description, 1m), (cards[other].Title, cards[other].BrandId, cards[other].VatRate, cards[other].Description, desis[other]));
+        Assert.Equal(("Yeni Etek", 20m, "Yeni metin", 4m), (cards[changed].Title, cards[changed].VatRate, cards[changed].Description, desis[changed]));
+        Assert.NotEqual(before.BrandId, cards[changed].BrandId);
+    }
+
+    private static async Task ArchiveAsync(AppDbContext db, Guid cardId)
+    {
+        (await db.Products.SingleAsync(x => x.Id == cardId)).Status = ProductStatus.Archived;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
     }
 
     // One new code moves the whole model, the colours the file leaves out too (Bölüm 3.3); a code written in two spellings is one
