@@ -687,6 +687,7 @@ Nasıl çalışır:
 - **Saklama:** son N gün (varsayılan 7, `OffsiteBackupContracts.cs` › `DefaultKeepDays`; canlı değer panelde saklıdır) her kopya + son M ayın (varsayılan 12) her birinin ilk kopyası + her zaman en
   yeni kopya; yalnız uygulamanın yüklediği `YYYYMMDDTHHMMSSZ.tar.age` dosyaları kalıcı silinir (çöp kutusuna değil;
   Drive kotası şişmesin), başka dosyaya dokunulmaz. Silme yalnız o çalışmanın kopyası Drive'a çıktıktan sonra yapılır.
+  Panel boş Aylık Saklama'yı kaydetmez (0 yazılır); istekte gelmeyen gün ya da ay kayıtlı değerinde kalır (`OffsiteBackupSettingsService.cs` › `SaveAsync`).
 - **Hata:** geçici hatada (ağ, Drive 5xx, kota) artan bekleme ile tekrar (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 sa; sıradaki
   zaman hiç atlanmaz). Google yetkisi geçersizse (`invalid_grant`, iptal, süre dolması, istemci silinmesi) gönderim
   durur, panel "Yeniden Bağlanın" der, bildirim merkezine arka plan uyarısı düşer ve sahibe **tek** alarm e-postası

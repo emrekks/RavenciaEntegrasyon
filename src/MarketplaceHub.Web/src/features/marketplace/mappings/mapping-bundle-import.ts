@@ -7,12 +7,15 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey } from '../../../shared/idempotency'
+import type { ConfirmOptions } from '../../../shared/components/ConfirmDialog'
+import { mappingPlatformLabel } from '../mapping-platforms'
 import { isOptionAttribute, type CatalogMapping, type LocalAttribute, type LocalCategory, type ReferenceData } from './mapping-pages/mapping-shared'
 
 export type MappingTransferBundle = {
   format: 'RAVENCIA_MAPPING_BUNDLE';
   version: 1;
   exportedAt: string;
+  platformCode?: string;
   categories: LocalCategory[];
   attributes: LocalAttribute[];
   categoryMappings: CatalogMapping[];
@@ -22,6 +25,29 @@ export type MappingTransferBundle = {
 export type MappingTransferScope = 'categories' | 'options' | 'attributes' | 'mappings'
 // unchanged: already held exactly so; unplaced: no panel item or no marketplace record in the current list to put it on.
 export type MappingImportResult = { written: number; unchanged: number; unplaced: number; conflicts: string[]; failures: string[] }
+
+// A category, attribute or brand id means something on its own marketplace only: another one's backup would map to whatever
+// carries the same number there. The marketplace is written in the file; in a file from before that it is the one of the
+// connection its mappings name. When neither tells, the person says whether the file is this marketplace's: it is never guessed.
+export async function backupFitsPlatform(input: {
+  platformCode?: unknown;
+  mappings: ReadonlyArray<{ connectionId: string }>;
+  connections: ReadonlyArray<{ id: string; platformCode: string }>;
+  target: string;
+  confirm: (options: ConfirmOptions) => Promise<boolean>
+}) {
+  const { platformCode, mappings, connections, target } = input
+  if (!mappings.length) return true
+  const source = typeof platformCode === 'string' && platformCode ? platformCode : connections.find(item => item.id === mappings[0].connectionId)?.platformCode
+  const label = mappingPlatformLabel(target)
+  if (!source) return input.confirm({
+    title: `Bu Dosya ${label} Yedeği mi?`,
+    message: 'Dosyada hangi pazaryerinden alındığı yazmıyor. Başka pazaryerinin yedeğiyse eşleşmeler yanlış kayıtlara bağlanır.',
+    confirmLabel: `Evet, ${label}`
+  })
+  if (source.toUpperCase() === target) return true
+  throw new Error(`Bu yedekteki eşleşmeler ${mappingPlatformLabel(source)} için; ${label} sekmesine yüklenemez. Doğru sekmeyi seçin ya da eşleşme seçimini kaldırın.`)
+}
 
 type Existing = Pick<CatalogMapping, 'localId' | 'externalId' | 'snapshotId' | 'status' | 'version'>
 // What the import does with one mapping, given the one the panel already holds for that panel item there.
@@ -153,7 +179,8 @@ export async function importMappingBundle(input: {
     const [categoryScope, remoteAttributeId] = item.scopeExternalId.split('/')
     const name = valueName(item.localId)
     try {
-      const targetLocalId = valueIdMap.get(item.localId)
+      // With only Eşleşmeler chosen no value was prepared above: one the panel holds under the same id takes its mapping.
+      const targetLocalId = valueIdMap.get(item.localId) ?? targetAttributes.flatMap(attribute => attribute.values).find(value => value.id === item.localId)?.id
       if (!targetLocalId) { result.unplaced++; continue }
       const snapshot = await snapshotOf(`/reference-data/categories/${encodeURIComponent(categoryScope)}/attributes/${encodeURIComponent(remoteAttributeId)}/values?connectionId=${encodeURIComponent(connectionId)}`)
       if (!snapshot.items.some(reference => reference.externalId === item.externalId)) { result.unplaced++; continue }
@@ -175,13 +202,13 @@ export async function importMappingBundle(input: {
 const listed = (names: readonly string[]) => names.slice(0, 3).map(name => name.replace(/\.+$/u, '')).join('; ') + (names.length > 3 ? ` ve ${names.length - 3} tane daha` : '')
 
 // "x yazıldı, y atlandı, z çakışma", then the conflicts and refusals by name; red when nothing was written and something
-// failed, amber when only part went, green otherwise.
+// failed, amber when only part went (one with no place to go counts), green otherwise.
 export function mappingImportSummary(result: MappingImportResult): { message: string; kind: 'success' | 'warning' | 'error' } {
   const message = [
     `${result.written} eşleme yazıldı, ${result.unchanged} aynı olduğu için atlandı, ${result.unplaced} yerleştirilemedi (hedef yok), ${result.conflicts.length} çakışma.`,
     result.conflicts.length ? `Panelde farklı eşlemesi olduğu için değiştirilmedi: ${listed(result.conflicts)}.` : '',
     result.failures.length ? `${result.failures.length} kayıt yazılamadı: ${listed(result.failures)}.` : ''
   ].filter(Boolean).join(' ')
-  const kind = result.failures.length && !result.written ? 'error' : result.failures.length || result.conflicts.length ? 'warning' : 'success'
+  const kind = result.failures.length && !result.written ? 'error' : result.failures.length || result.conflicts.length || result.unplaced ? 'warning' : 'success'
   return { message, kind }
 }
