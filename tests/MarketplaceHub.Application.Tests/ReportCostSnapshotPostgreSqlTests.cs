@@ -79,6 +79,33 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
         });
     }
 
+    // 87-1: the report's parallel reads run on contexts of their own; those keep the request's tenant filter, so another workspace's
+    // sales stay out of the report even where a query forgets its own TenantId condition.
+    [PostgreSqlFact]
+    public async Task The_reports_side_reads_keep_the_tenant_filter_and_another_workspaces_sales_stay_out()
+    {
+        var own = Seed("cs-own", lineMatched: true, costAtSale: 40m);
+        var other = Seed("cs-other", lineMatched: true, costAtSale: 40m);
+        await RunAsync(own, () => RunAsync(other, async () =>
+        {
+            var scope = new TenantQueryScope(enforced: true);
+            scope.Use(own.Tenant.Id);
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString()).Options;
+            await using var db = new AppDbContext(options, new FixedClock(ReportNow), scope);
+            var service = new ReportsService(db, new FixedClock(ReportNow));
+
+            Guid[] orders = [own.Order.Id, other.Order.Id];
+            await using (var side = service.ReadContext())
+                Assert.Equal([own.Order.Id], await side.Orders.Where(row => orders.Contains(row.Id)).Select(row => row.Id).ToListAsync());
+
+            var report = await service.SalesAsync(own.Tenant.Id, new ReportSalesQuery(Day, Day, null, null, null, false), CancellationToken.None);
+            Assert.Equal((1, 80m), (report.Value!.Summary.Orders, report.Value!.Cost.CostTotal));
+            // Asked for the other workspace inside this one's request, it finds nothing.
+            var foreign = await service.SalesAsync(other.Tenant.Id, new ReportSalesQuery(Day, Day, null, null, null, false), CancellationToken.None);
+            Assert.Equal(0, foreign.Value!.Summary.Orders);
+        }));
+    }
+
     // The migration fills the lines already tied to a variant with its values as they are now, so today's figures stay;
     // a cost of 0 (not entered) is left null and the line keeps following the variant.
     [PostgreSqlFact]

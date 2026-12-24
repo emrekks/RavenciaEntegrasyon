@@ -145,7 +145,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     }
 
     private TimeProvider Clock => timeProvider;
-    private AppDbContext ReadContext() => new((DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>(), timeProvider);
+    // A parallel read's own context: the same options and, with them, this context's tenant filter scope (ARC-011).
+    internal AppDbContext ReadContext() => db.Beside((DbContextOptions<AppDbContext>)db.GetService<IDbContextOptions>(), timeProvider);
 
     // Reads side by side, at most ReadWidth at once, each on a context of its own made with this one's options (a context
     // runs one query at a time). AllAsync waits for every read, also after one failed, so no context outlives the report.
