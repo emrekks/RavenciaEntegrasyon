@@ -800,6 +800,28 @@ describe('SystemSettingsPage › data types before their counts', () => {
   })
 })
 
+describe('SystemSettingsPage › a marketplace whose count cannot be read', () => {
+  it('says so, keeps its box closed and leaves it out of Tümünü Seç (L54-13)', async () => {
+    const answer = vi.mocked(hubPoll).getMockImplementation()!
+    vi.mocked(hubPoll).mockImplementation((path, init) => path === '/connections/c-ty/full-reset' ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path, init))
+    try {
+      await renderPage('/settings?tab=database')
+      await settle()
+      const group = container.querySelector('section[aria-label="Pazaryerleri"]')!
+      const row = (name: string) => Array.from(group.querySelectorAll<HTMLElement>('.ss-dr-opt')).find(item => item.textContent?.includes(name))!
+      expect(row('Trendyol').querySelector('.ss-dr-count')?.textContent).toBe('Sayı alınamadı')
+      expect(row('Trendyol').querySelector('input')!.disabled).toBe(true)
+      expect(row('N11').querySelector('input')!.disabled).toBe(false)
+      click(group.querySelector<HTMLButtonElement>('header button')!)
+      expect(row('Trendyol').querySelector('input')!.checked).toBe(false)
+      expect(row('N11').querySelector('input')!.checked).toBe(true)
+      expect(group.querySelector('header button')?.textContent).toBe('Seçimi Kaldır')
+      click(group.querySelector<HTMLButtonElement>('header button')!)
+      expect(row('N11').querySelector('input')!.checked).toBe(false)
+    } finally { vi.mocked(hubPoll).mockImplementation(answer) }
+  })
+})
+
 describe('SystemSettingsPage › marketplace reset texts', () => {
   it('says what a marketplace reset removes, and warns of a second invoice once one is chosen', async () => {
     await renderPage('/settings?tab=database')
