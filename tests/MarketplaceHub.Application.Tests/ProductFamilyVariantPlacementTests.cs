@@ -48,8 +48,20 @@ public sealed class ProductFamilyVariantPlacementTests
     [InlineData("Kadın İndigo Hırka", "Indigo", "Mor", "Kadın Mor Hırka")]
     [InlineData("Kadın Siyahımsı Hırka", "Siyah", "Mor", "Kadın Siyahımsı Hırka Mor")]
     [InlineData("Kadın Hırka", null, "Mor", "Kadın Hırka Mor")]
+    // A new colour that is only a part of a word of the title ("Haki" in "Hakim") is not in the title.
+    [InlineData("Kadın Hakim Yaka Hırka", null, "Haki", "Kadın Hakim Yaka Hırka Haki")]
+    [InlineData("Kadın Haki Hırka", null, "Haki", "Kadın Haki Hırka")]
+    [InlineData("Kadın Siyah Hırka 🎀", "Siyah", "Mor", "Kadın Mor Hırka 🎀")]
     public void ANewColourCard_TakesTheOpenedTitle_WithItsOwnColour(string title, string? openedColor, string newColor, string expected) =>
         Assert.Equal(expected, ProductFamilyNewColorCard.Title(title, openedColor, newColor));
+
+    // A character outside the basic plane is two chars in a title; neither half can be normalized on its own.
+    [Fact]
+    public void AnEmojiInATitle_IsReadLikeAnyOtherSign()
+    {
+        Assert.True(ProductFamilyNewColorCard.HasColorWord("Kadın 🎀Siyah🎀 Hırka", "siyah"));
+        Assert.False(ProductFamilyNewColorCard.HasColorWord("Kadın Hırka 🎀", "Siyah"));
+    }
 
     [Fact]
     public void OptionKey_IgnoresSpellingAndOrder()

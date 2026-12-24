@@ -40,7 +40,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Assert.Equal("REFERENCE_LIST_SHRANK", (await SyncBrandListAsync(tenant.Id, connection.Id, new PagedBrandPort(shrunk), diff)).ErrorCode);
             await using (var db = fixture.CreateContext())
                 Assert.True((await new ReferenceDataService(db, fixture.TimeProvider).ApproveBrandListShrinkAsync(tenant.Id, null, connection.Id, "revoke-approve", CancellationToken.None)).Succeeded);
-            Assert.True(ReferenceSyncService.IsLiveShrinkApproval(await BrandShrinkIssueAsync(tenant.Id, connection.Id), DateTimeOffset.UtcNow));
+            Assert.True(ReferenceListShrink.IsLiveApproval(await BrandShrinkIssueAsync(tenant.Id, connection.Id), DateTimeOffset.UtcNow));
 
             // With the approval live, a read the reader judged incomplete writes nothing and leaves the approval unused:
             // the pages did not fit together (TrendyolReferencePaging) or a page failed.
@@ -67,7 +67,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             }
             var issue = await BrandShrinkIssueAsync(tenant.Id, connection.Id);
             Assert.Equal(IssueStatus.Open, issue!.Status);
-            Assert.False(ReferenceSyncService.IsLiveShrinkApproval(issue, DateTimeOffset.UtcNow));
+            Assert.False(ReferenceListShrink.IsLiveApproval(issue, DateTimeOffset.UtcNow));
 
             // Taken back twice: the same view, nothing written again.
             await using (var db = fixture.CreateContext())
@@ -79,7 +79,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
             await using (var db = fixture.CreateContext())
             {
                 Assert.Equal(1, await db.AuditLogs.AsNoTracking().CountAsync(x => x.TenantId == tenant.Id && x.Action == "REFERENCE_LIST_SHRINK_APPROVAL_REVOKED" && x.TargetId == connection.Id.ToString()));
-                Assert.Equal(IssueStatus.Open, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(connection.Id))).Status);
+                Assert.Equal(IssueStatus.Open, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == ReferenceListShrink.IssueKey(connection.Id))).Status);
             }
 
             // The next short read is refused again: the list stays whole.

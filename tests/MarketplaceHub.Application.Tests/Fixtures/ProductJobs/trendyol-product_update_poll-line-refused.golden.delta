@@ -260,17 +260,20 @@
 ~          "Id": "id84",
 =38  Tables[ReferenceSnapshot].Rows[17].Id
 ~          "Id": "id85",
-=17  Tables[SyncCursor].Rows[0].Id
+=14  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id86",
 ~          "LastAttemptAt": "T+00:04:11",
 =3  Tables[SyncCursor].Rows[0].LastError
-~          "LastError": "PRODUCT_UPDATE_PARTIAL_FAILURE",
-~          "LastErrorAt": "T+00:04:14",
-~          "LastFailedCount": 1,
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
 =4  Tables[SyncCursor].Rows[0].LastRequestCount
 ~          "LastRequestCount": 0,
-=2  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": "T+00:02:10",
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:04:14",
 =5  Tables[SyncCursor].Rows[0].Version
 ~          "Version": 7
 =14

@@ -39,7 +39,9 @@ public sealed partial class MarketplaceJobProcessor
             if (run.ReadRecorder.IsEmpty && (row is not null || !final)) return row is null ? null : new JobReadCounts(row.Received, row.Inserted, row.Updated, row.Unchanged, row.Skipped, row.Failed);
             var previous = row is null ? JobReadCounts.Zero : new JobReadCounts(row.Received, row.Inserted, row.Updated, row.Unchanged, row.Skipped, row.Failed);
             var kind = row?.Kind ?? run.ReadRecorder.Kind ?? run.ReadRecordingKind;
-            var (counts, kept, omitted) = run.ReadRecorder.MergeWith(previous, row is null ? [] : JobReadRecorder.Deserialize(row.RecordsJson), row?.Omitted ?? 0, JobReadRecorder.Cap(kind));
+            // A slice hands its attempt back (JobLeaseService.CompleteAsync), so a second attempt means an earlier one failed.
+            var retry = row is not null && await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == id && x.AttemptCount > 1, cancellationToken);
+            var (counts, kept, omitted) = run.ReadRecorder.MergeWith(previous, row is null ? [] : JobReadRecorder.Deserialize(row.RecordsJson), row?.Omitted ?? 0, JobReadRecorder.Cap(kind), retry);
             var json = JobReadRecorder.Serialize(kept);
             var now = timeProvider.GetUtcNow().ToUniversalTime();
             // Written past the change tracker: after a failed run it may still hold that run's half-applied entities,

@@ -115,6 +115,9 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal((store.Variant.Id, 9m, 130m), (line.VariantId, line.Quantity, line.SalePrice));
         await using var check = database.CreateContext();
         Assert.Equal(JobPriorityPolicy.UserAction, await check.IntegrationJobs.Where(x => x.Id == earlier.Id).Select(x => x.Priority).SingleAsync());
+        // 07-3: the overtaken send reads "İptal Edildi" in İşler, not a failure; its code says why.
+        var ended = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == decrease.Id);
+        Assert.Equal((JobStatus.Cancelled, "PRICE_INVENTORY_SUPERSEDED"), (ended.Status, ended.LastErrorCode));
     }
 
     // A stopped sale's send hands its place to the owner's later sends of its variant that carry the stock, chosen in the

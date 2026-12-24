@@ -19,7 +19,7 @@
 # is dropped and ships alone. A red train drops the ships whose own Validate is red and goes again; when none is red, the
 # train disbands. Green: main is pushed once (only when main is its ancestor, never forced) and every ship taken along gets
 # pushed/<train sha>; each then prints "pushed (train: ...)" and waits for the Deploy and the live images of that commit
-# itself, without another Validate. Main moved outside ship, a lost lock or a failed push disbands the train and stops this
+# itself, without another Validate. A branch Validate of these ships that still waits or runs is cancelled (cancel_shipped). Main moved outside ship, a lost lock or a failed push disbands the train and stops this
 # ship, as without a train; no time for another round (SHIP_TRAIN_DEADLINE) disbands it too. This ship's own conflict with
 # main or its own red Validate stops it and releases the others, who wait for the lock again and may go in the next train.
 # The marks are refs like the queue's: they point at main's commit (never at a shipped one) and are removed by queue.sh leave.
@@ -174,6 +174,19 @@ release() {
   [[ -z "$list" ]] || say "train: released$list (this ship stops; they wait for the lock again)"
 }
 
+# cancel_run <run id>: as the owner (SHIP_CANCEL_TOKEN).
+cancel_run() { GH_TOKEN="$SHIP_CANCEL_TOKEN" ship_api -X POST "repos/$(ship_repo)/actions/runs/$1/cancel" >/dev/null 2>&1; }
+
+# cancel_shipped <sha> <branch>: the commit is on main, inside a train that passed Validate; its own branch Validate, when it still
+# waits or runs, answers nothing any more and only holds runners the next ship waits for. The run is the one of that sha: a later
+# push to the branch has a run of its own, which stays. Never fails: nothing depends on it.
+cancel_shipped() {
+  [[ -n "${SHIP_CANCEL_TOKEN:-}" ]] || return 0
+  validate_state "$1" "$2" && [[ "$vstate" == running ]] || return 0
+  cancel_run "${vrun[$1 $2]}" && echo "train: $2 is on main; its own validate run ${vrun[$1 $2]} cancelled"
+  return 0
+}
+
 # The train branch goes when the train ends; a Validate still running on it is cancelled (SHIP_CANCEL_TOKEN, the owner's
 # token: the workflow's own may only read Actions), so it holds no runner. A run not found yet is looked for once more.
 # Reads train_sha and train_branch of its caller.
@@ -181,8 +194,7 @@ drop_train_branch() {
   [[ -n "$train_branch" ]] || return 0
   if [[ -z "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]]; then train_vid="$(validate_run_id "$train_sha" "$train_branch")" || train_vid=""; fi
   if [[ -n "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]] && [[ -z "$(run_conclusion "$train_vid" 2>/dev/null)" ]]; then
-    GH_TOKEN="$SHIP_CANCEL_TOKEN" ship_api -X POST "repos/$(ship_repo)/actions/runs/$train_vid/cancel" >/dev/null 2>&1 \
-      && echo "train: validate run $train_vid cancelled"
+    cancel_run "$train_vid" && echo "train: validate run $train_vid cancelled"
   fi
   git push -q origin --delete "$train_branch" 2>/dev/null
   rm -f "$train_file"
@@ -410,15 +422,27 @@ holder() {
     return 3
   fi
   for i in "${included[@]}"; do
-    mark "${m_ticket[$i]}" "pushed/$train_sha" || echo "train: ${m_branch[$i]} could not be told (GitHub API); it finds its commit on main"
+    # Told first, then its Validate is cancelled: a waiting ship that sees a cancelled Validate without the mark would stop.
+    if mark "${m_ticket[$i]}" "pushed/$train_sha"; then cancel_shipped "${m_sha[$i]}" "${m_branch[$i]}"
+    else echo "train: ${m_branch[$i]} could not be told (GitHub API); it finds its commit on main"; fi
     unmark "${m_ticket[$i]}" "boarded/$own_ticket"
   done
+  cancel_shipped "$ship_sha" "$ship_branch"
   drop_train_branch
   say "sha=$train_sha"
   say "pushed (train: $names)"
   out_kv mode train
   out_kv sha "$train_sha"
   return 0
+}
+
+# on_main: main already carries this ship's commit; says so and writes the outputs of a ship taken along.
+on_main() {
+  git fetch -q origin main
+  git merge-base --is-ancestor "$ship_sha" origin/main || return 1
+  say "pushed (main already carries $ship_sha)"
+  out_kv mode carried
+  out_kv sha "$ship_sha"
 }
 
 cmd_wait() {
@@ -438,6 +462,7 @@ cmd_wait() {
       list="$(marks "$own_ticket" 2>/dev/null)" || list=""
       carried_sha="$(sed -n 's#^pushed/##p' <<<"$list" | head -1)"
       valid_sha "$carried_sha" && { carried "$carried_sha"; return; }
+      on_main && return 0
       validate "$ship_sha" "$ship_branch"
       return 1
       ;;
@@ -448,13 +473,7 @@ cmd_wait() {
   list="$(marks "$own_ticket")" || list=""
   carried_sha="$(sed -n 's#^pushed/##p' <<<"$list" | head -1)"
   valid_sha "$carried_sha" && { carried "$carried_sha"; return; }
-  git fetch -q origin main
-  if git merge-base --is-ancestor "$ship_sha" origin/main; then
-    say "pushed (main already carries $ship_sha)"
-    out_kv mode carried
-    out_kv sha "$ship_sha"
-    return 0
-  fi
+  on_main && return 0
   # Marks of a train whose ship ended without an answer.
   while IFS= read -r line; do [[ "$line" == boarded/* ]] && unmark "$own_ticket" "$line"; done <<<"$list"
   grep -q '^solo/' <<<"$list" && solo=1
