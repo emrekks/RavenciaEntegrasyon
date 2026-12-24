@@ -582,6 +582,45 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         }
     }
 
+    // A new store whose activation import ended and whose new-order read never completed: counted from the import's end. While
+    // the import runs, and for a connection without one, nothing is judged.
+    [PostgreSqlFact]
+    public async Task A_new_connection_whose_order_read_never_completed_is_stalled_once_its_activation_import_ended()
+    {
+        var tenant = NewTenant("issue-stall-never-read");
+        var ended = NewConnection(tenant, "N11");
+        var importing = NewConnection(tenant, "PAZARAMA");
+        var withoutImport = NewConnection(tenant, "PTTAVM");
+        var now = fixture.Now;
+        await Seed(tenant, [ended, importing, withoutImport]);
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var connection in new[] { ended, importing, withoutImport })
+            {
+                db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDERS", IntervalSeconds = 120, OverlapSeconds = 600, Enabled = true, IdleBackoffEnabled = false });
+                db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = null, Version = 1 });
+            }
+            var import = Bootstrap(tenant, ended, JobStatus.Succeeded, now.AddHours(-3));
+            import.CompletedAt = now.AddMinutes(-20);
+            db.IntegrationJobs.AddRange(import, Bootstrap(tenant, importing, JobStatus.Leased, now.AddHours(-3)));
+            await db.SaveChangesAsync();
+        }
+        try
+        {
+            await using var db = fixture.CreateContext();
+            Assert.Empty(await OrderReadStalls.FindAsync(db, tenant.Id, now, CancellationToken.None));
+            var stalled = Assert.Single(await OrderReadStalls.FindAsync(db, tenant.Id, now.AddMinutes(11), CancellationToken.None));
+            Assert.Equal((ended.Id, now.AddMinutes(-20).ToUnixTimeSeconds()), (stalled.ConnectionId, stalled.Since.ToUnixTimeSeconds()));
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.SyncCursors.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
     // B1 (review 7 Dec 2026): a stall is counted from the last switch-on, never from PlatformConnection.DisabledAt (the moment
     // it was switched OFF, kept after re-enabling). Monday's last read, switched on again on Friday ten minutes ago: not
     // stalled. While its activation import is open its new-order reads wait (INITIAL_SYNC_PENDING): not judged at all. An

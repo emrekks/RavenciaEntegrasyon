@@ -16,9 +16,6 @@ internal sealed partial class OrderIngestionService
 
     internal static string OrderNotImportedKey(Guid connectionId, string externalOrderId) => $"{OrderNotImportedPrefix}{connectionId}:{externalOrderId}";
 
-    // The order-level refusal keys UpsertOrderCore records (each ends with the event's time in ms).
-    private static readonly string[] OrderRefusalKinds = ["order-contract", "order-lines", "order-coverage"];
-
     private async Task NoteRefusedOrderAsync(Guid tenantId, Guid connectionId, RemoteOrder remote, bool isTrendyol, bool isNew, string reasonCode, string? platformCode, CancellationToken cancellationToken)
     {
         // Trendyol re-reads every refused order (T2-O8); every other marketplace the orders the panel does not have yet.
@@ -31,35 +28,6 @@ internal sealed partial class OrderIngestionService
             cancellationToken);
     }
 
-    // A new order that lands closes what kept it out before: its not-imported notice and its refusals.
-    private async Task ResolveOrderRefusalsAsync(Guid tenantId, Guid connectionId, RemoteOrder remote, CancellationToken cancellationToken)
-    {
-        var marker = OrderNotImportedKey(connectionId, remote.ExternalOrderId);
-        var prefixes = OrderRefusalKinds.Select(kind => $"{kind}:{connectionId}:{remote.ExternalOrderId}:")
-            .Concat(remote.Packages.Where(package => !string.IsNullOrWhiteSpace(package.ExternalPackageId))
-                .Select(package => OperationalIssueRetentionService.PackageQuantityIssuePrefix(connectionId, package.ExternalPackageId)))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var open = await db.OperationalIssues
-            .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && (x.DedupeKey == marker || prefixes.Any(prefix => x.DedupeKey.StartsWith(prefix))))
-            .ToListAsync(cancellationToken);
-        // Notices this run recorded and has not saved yet (the re-read's own not-imported notice) close too.
-        open.AddRange(db.OperationalIssues.Local.Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved
-            && (x.DedupeKey == marker || prefixes.Any(prefix => x.DedupeKey.StartsWith(prefix, StringComparison.Ordinal)))));
-        var now = timeProvider.GetUtcNow();
-        foreach (var issue in open)
-        {
-            issue.Status = IssueStatus.Resolved;
-            issue.ResolvedAt = now;
-        }
-        // Its quarantine row closes with the same save that stores the order (OrderQuarantinePolicy: resolved by the data).
-        foreach (var entry in await db.OrderQuarantine.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalOrderId == remote.ExternalOrderId && x.Status != OrderQuarantinePolicy.Resolved).ToListAsync(cancellationToken))
-        {
-            entry.Status = OrderQuarantinePolicy.Resolved;
-            entry.ResolvedAt = now;
-        }
-    }
-
     // The orders the open refusal notices name that the panel does not have, to be read again by number now: an order
     // whose not-imported notice was last tried a week ago or more (an order still refused keeps being tried, slowly), and
     // one only a refusal seen once names (recorded before refused new orders joined the list; within 30 days). Each one
@@ -68,7 +36,7 @@ internal sealed partial class OrderIngestionService
     internal async Task<IReadOnlyList<string>> RefusedOrdersToRereadAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<string> listed, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var markerPrefix = $"{OrderNotImportedPrefix}{connectionId}:";
-        var refusalPrefixes = OrderRefusalKinds.Append("package-quantity").Select(kind => $"{kind}:{connectionId}:").ToArray();
+        var refusalPrefixes = OrderRefusalNotes.OrderKinds.Append("package-quantity").Select(kind => $"{kind}:{connectionId}:").ToArray();
         var monthAgo = now - TimeSpan.FromDays(30);
         var markers = await db.OperationalIssues.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(markerPrefix))
@@ -121,7 +89,7 @@ internal sealed partial class OrderIngestionService
         var marker = $"{OrderNotImportedPrefix}{connectionId}:";
         if (dedupeKey.StartsWith(marker, StringComparison.Ordinal))
             return dedupeKey.Length > marker.Length ? dedupeKey[marker.Length..] : null;
-        foreach (var kind in OrderRefusalKinds.Append("package-quantity"))
+        foreach (var kind in OrderRefusalNotes.OrderKinds.Append("package-quantity"))
         {
             var prefix = $"{kind}:{connectionId}:";
             if (!dedupeKey.StartsWith(prefix, StringComparison.Ordinal)) continue;
@@ -148,7 +116,27 @@ internal sealed partial class OrderIngestionService
             await RecordIssue(tenantId, $"{issueKeyPrefix}:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
         NoteRefusedOrders(page.Issues);
         await UpsertOrders(tenantId, connectionId, page.Items, cancellationToken);
+        await ResolveWebhookContractIssuesAsync(tenantId, connectionId, page, cancellationToken);
         await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
+    }
+
+    internal const string WebhookContractIssuePrefix = "order-webhook-contract";
+
+    // What a Trendyol webhook could not read of a package closes once a page (a later webhook's or an order read's) brings the
+    // package without that same complaint. The key goes on after the connection with the package's id, then the line or the code.
+    internal async Task ResolveWebhookContractIssuesAsync(Guid tenantId, Guid connectionId, AdapterPageResult<RemoteOrder> page, CancellationToken cancellationToken)
+    {
+        var prefix = $"{WebhookContractIssuePrefix}:{connectionId}:";
+        var read = page.Items.SelectMany(order => order.Packages).Select(package => package.ExternalPackageId).ToHashSet(StringComparer.Ordinal);
+        if (read.Count == 0) return;
+        var open = await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(prefix))
+            .Select(x => x.DedupeKey)
+            .ToListAsync(cancellationToken);
+        if (open.Count == 0) return;
+        var still = (page.Issues ?? []).Select(issue => $"{prefix}{issue.Identity}:{issue.Code}").ToHashSet(StringComparer.Ordinal);
+        foreach (var key in open)
+            if (!still.Contains(key) && read.Contains(key[prefix.Length..].Split(':')[0])) await ResolveIssue(tenantId, key, cancellationToken);
     }
 
     internal void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? issues)

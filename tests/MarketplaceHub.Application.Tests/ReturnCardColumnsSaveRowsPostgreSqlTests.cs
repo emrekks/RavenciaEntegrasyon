@@ -176,7 +176,7 @@ public sealed class ReturnCardColumnsSaveRowsPostgreSqlTests(PostgreSqlTenantIso
         }
         await Record("S5 several claims in one save");
 
-        // S6: B rejected by the marketplace after the seller made the exchange: the approved tab.
+        // S6: B rejected by the marketplace after the seller made the exchange: the approved tab, dated by its last change.
         await using (var db = fixture.CreateContext())
         {
             var tracked = await db.ReturnClaims.SingleAsync(x => x.Id == b.Id);
@@ -236,15 +236,15 @@ public sealed class ReturnCardColumnsSaveRowsPostgreSqlTests(PostgreSqlTenantIso
             "S5 several claims in one save: B ActionRequired tab=ACTION_REQUIRED split=False approved=- v2",
             "S5 several claims in one save: C Approved tab=APPROVED split=False approved=2026-12-02T08:20:00.0000000+00:00 v1",
             "S6 exchange made and rejected: A Approved tab=APPROVED split=False approved=2026-12-02T08:40:00.0000000+00:00 v2",
-            "S6 exchange made and rejected: B Rejected tab=APPROVED split=False approved=- v3",
+            "S6 exchange made and rejected: B Rejected tab=APPROVED split=False approved=2026-12-02T08:50:00.0000000+00:00 v3",
             "S6 exchange made and rejected: C Approved tab=APPROVED split=False approved=2026-12-02T08:20:00.0000000+00:00 v1",
             "S7 approvals and line of C removed: A Approved tab=APPROVED split=False approved=2026-12-02T08:40:00.0000000+00:00 v2",
-            "S7 approvals and line of C removed: B Rejected tab=APPROVED split=False approved=- v3",
+            "S7 approvals and line of C removed: B Rejected tab=APPROVED split=False approved=2026-12-02T08:50:00.0000000+00:00 v3",
             "S7 approvals and line of C removed: C Approved tab=APPROVED split=False approved=2026-12-02T08:05:00.0000000+00:00 v1",
             "S7 C completed: A Approved tab=APPROVED split=False approved=2026-12-02T08:40:00.0000000+00:00 v2",
-            "S7 C completed: B Rejected tab=APPROVED split=False approved=- v3",
+            "S7 C completed: B Rejected tab=APPROVED split=False approved=2026-12-02T08:50:00.0000000+00:00 v3",
             "S7 C completed: C Completed tab=APPROVED split=False approved=2026-12-02T09:00:00.0000000+00:00 v2",
-            "S8 A deleted, line of B saved: B Rejected tab=APPROVED split=True approved=- v3",
+            "S8 A deleted, line of B saved: B Rejected tab=APPROVED split=True approved=2026-12-02T08:50:00.0000000+00:00 v3",
             "S8 A deleted, line of B saved: C Completed tab=APPROVED split=False approved=2026-12-02T09:00:00.0000000+00:00 v2",
         ], steps);
     }

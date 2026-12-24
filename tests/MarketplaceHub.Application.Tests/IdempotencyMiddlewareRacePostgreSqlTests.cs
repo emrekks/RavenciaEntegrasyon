@@ -72,6 +72,42 @@ public sealed class IdempotencyMiddlewareRacePostgreSqlTests(PostgreSqlTenantIso
         }
     }
 
+    // VKC-1: the invoice confirmation clears the change tracker while it runs. Its answer is stored all the same (and an unknown outcome
+    // when it throws), so the same key replays it instead of being answered "still running".
+    [PostgreSqlTheory]
+    [InlineData(false, "COMPLETED")]
+    [InlineData(true, "UNKNOWN")]
+    public async Task AnActionThatClearsTheChangeTracker_LeavesItsRecordSettled(bool throws, string state)
+    {
+        var tenant = NewTenant();
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var middleware = new IdempotencyMiddleware(async http =>
+            {
+                db.ChangeTracker.Clear();
+                if (throws) throw new InvalidOperationException("action");
+                await http.Response.WriteAsJsonAsync(new { queued = 1 });
+            });
+            var run = () => middleware.InvokeAsync(NewContext("cleared-key"), db, new TenantAccessor(tenant.Id), TimeProvider.System, Hasher, IdempotencyAnswerMask.None);
+            if (throws) await Assert.ThrowsAsync<InvalidOperationException>(run);
+            else await run();
+            await using var check = fixture.CreateContext();
+            Assert.Equal(state, (await check.ApiIdempotencyRecords.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).State);
+        }
+        finally
+        {
+            await using var clean = fixture.CreateContext();
+            await clean.ApiIdempotencyRecords.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await clean.Tenants.Where(x => x.Id == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
     // Holds every save that inserts an idempotency record until `parties` of them are waiting: each request has read the
     // key (and found nothing) by then, so their inserts meet on the unique index.
     private sealed class BothReserveAtOnce(int parties) : SaveChangesInterceptor

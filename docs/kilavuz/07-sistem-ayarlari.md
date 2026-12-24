@@ -257,7 +257,7 @@ _Son doğrulama: 9 Aralık 2026._
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
-   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)
@@ -342,4 +342,4 @@ _Son doğrulama: 9 Aralık 2026._
 | **Eksik Teklifleri Aç**, PttAVM **REST Okumasını Dene**, Hepsiburada **Sayfa Boyutunu Dene** ve **10'luk Sayfaya Dön** | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Bağlantının Tam Sıfırlama sayıları ve ilerlemesi | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `ReadRoles` |
 | Diğer bağlantı değişiklikleri | İşletme de. Aynı ayar kaydında dış yazmayı ya da fatura oluşturmayı açıp kapatmak yalnız Sahip ve Yönetici (`ConnectionSettingsPolicies.cs` › `TouchesProtectedSettings`) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say**; işten **Faturayı Bir Kez İlet** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Eşlenmeyen her yazma (ayarlar ve İşlem Takibi'nde yeniden dene/iptal dahil) | Sahip, Yönetici. Bunların içinde: hatalı işte **Görüldü Olarak İşaretle** ve **Geri Al**; Sorunlar'da **Çözüldü İşaretle**, **Eşleştirmeyi Kaldır** ve **Sorun Yok**; **Tüm Otomatik Yazmaları Durdur**; Okunamayan Siparişler'de **Yeniden Oku**, Okunamayan Siparişler ve İadeler'de **Görüldü** ve **Tümünü Görüldü Say** | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

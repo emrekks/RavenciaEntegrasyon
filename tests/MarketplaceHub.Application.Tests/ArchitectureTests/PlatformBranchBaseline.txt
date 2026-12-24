@@ -119,7 +119,6 @@ src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs|19
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductPublicationComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/N11ProductUpdateComposer.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OfferDesiredValues.cs|5
-src/MarketplaceHub.Infrastructure/Persistence/OneTimeInvoiceDeliveryAuthority.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalDataMaintenanceService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OperationalIssueRetentionService.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/OrderQueryService.OrderDetail.cs|2
@@ -153,7 +152,7 @@ src/MarketplaceHub.Infrastructure/Persistence/ReturnDecisionService.ReplacementS
 src/MarketplaceHub.Infrastructure/Persistence/ReturnMarketplaceAmounts.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnDetail.cs|3
 src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.ReturnLabels.cs|7
-src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|7
+src/MarketplaceHub.Infrastructure/Persistence/ReturnQueryService.Returns.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/SalesJobService.Jobs.cs|17
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.PolicyCatalog.cs|30
 src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs|39

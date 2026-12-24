@@ -1,6 +1,6 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 89 sha B76DF7C2C1E8A959
+statements 90 sha 0CEEF51D646E7290
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -81,7 +81,7 @@ statements 35 sha 436D0A4659681367
 
 ## 04 a listing whose size a panel card owns
 upsert 7000002 changed True
-statements 15 sha 83B60777CD99FCEE
+statements 16 sha 1897E41FC4A15E80
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -108,7 +108,7 @@ statements 15 sha 83B60777CD99FCEE
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 78 sha 74A8DEBBF423A940
+statements 79 sha B8ECD258B23399C4
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

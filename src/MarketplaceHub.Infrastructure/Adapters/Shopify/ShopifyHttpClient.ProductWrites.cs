@@ -29,6 +29,7 @@ public sealed partial class ShopifyHttpClient
         }
         var publishOnly = input.Remove(PublishOnlyKey);
         var updateOnly = input.Remove(UpdateOnlyKey) || publishOnly;
+        var finishesPublication = input.Remove(FinishPublicationKey);
 
         var handle = input["handle"]?.GetValue<string>()?.Trim();
         var variants = input["variants"] as JsonArray;
@@ -48,6 +49,10 @@ public sealed partial class ShopifyHttpClient
         var requestedPayloadHash = RequestedMetafield(input, "payload_hash");
         IReadOnlyList<RemoteOperationLine>? unchangedLines = null;
         string? unchangedProductId = null;
+        // Owner, 23 Dec 2026: a product the owner hid in the store stays hidden. Only the send that creates the product, or the
+        // sends after one that stopped at its publication (PublishOnlyKey, FinishPublicationKey), publish it; any other product
+        // already in Shopify keeps the visibility it has.
+        var publishes = publishOnly || finishesPublication;
         var existingProductResult = await QueryAsync(shop, ExistingProductQuery, new { handle, ownerKey, mediaFirst }, cancellationToken);
         if (!existingProductResult.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(existingProductResult.Error!, existingProductResult.RateLimit);
         try
@@ -57,6 +62,7 @@ public sealed partial class ShopifyHttpClient
                 return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, UpdateTargetMissingCode,
                     $"Shopify'da panelin bu ürüne verdiği adresle ({handle}) bir ürün yok; güncelleme yeni ürün açmaz. Ürün Shopify'dan silindiyse veya hiç gönderilmediyse Yayınla ile gönderin.",
                     HttpStatusCode.UnprocessableEntity);
+            publishes |= existingProduct.ValueKind != JsonValueKind.Object;
             if (existingProduct.ValueKind == JsonValueKind.Object)
             {
                 var ownerId = existingProduct.TryGetProperty("owner", out var owner) && owner.ValueKind == JsonValueKind.Object
@@ -70,8 +76,7 @@ public sealed partial class ShopifyHttpClient
                     return Fail<RemoteOperationRef>(AdapterErrorClass.Validation, VariantListIncompleteCode,
                         $"Shopify'daki {handle} ürününde 250'den fazla varyant var; varyant listesi tam okunamadığı için ürüne yazılmadı.",
                         HttpStatusCode.UnprocessableEntity);
-                // Another card of the family already wrote this exact content: the product is not written again,
-                // but its Online Store publication below still runs, since that earlier write may have stopped there.
+                // Another card of the family already wrote this exact content: the product is not written again.
                 // A product whose pictures did not all arrive is written again.
                 unchangedLines = MediaShortfall(existingProduct, requestedFileCount) is null
                     ? UnchangedPublicationLines(existingProduct, requestedPayloadHash, requestedSkus!)
@@ -161,15 +166,19 @@ public sealed partial class ShopifyHttpClient
             }
         }
 
-        var publish = await QueryAsync(shop, PublishMutation, new { id = productId, input = new[] { new { publicationId } } }, cancellationToken);
-        if (PublishFailure(publish, productId, handle) is { } publishFailure)
-            return AdapterResult<RemoteOperationRef>.Failure(publishFailure, publish.RateLimit);
-        // The product is written and published, so its variants are recorded as live; a picture that did not arrive is not
+        AdapterResult<JsonElement>? publish = null;
+        if (publishes)
+        {
+            publish = await QueryAsync(shop, PublishMutation, new { id = productId, input = new[] { new { publicationId } } }, cancellationToken);
+            if (PublishFailure(publish, productId, handle) is { } publishFailure)
+                return AdapterResult<RemoteOperationRef>.Failure(publishFailure, publish.RateLimit);
+        }
+        // The product is written, so its variants are recorded as live; a picture that did not arrive is not
         // swallowed: it rides on the result and the job ends with it. The next publication writes the product again (the
         // existing product check sees the same shortfall).
         var operationId = EncodeCompletedOperation(lines, mediaShortfall is null ? null
-            : $"Shopify ürünü {productId} (handle {handle}) yazıldı ve yayınlandı, ancak görseller eksik: {mediaShortfall}. Görseller düzeltildikten sonra Platformlarda Güncelle ile yeniden gönderin.");
-        return AdapterResult<RemoteOperationRef>.Success(new(operationId, "SHOPIFY_PRODUCT_CREATE", timeProvider.GetUtcNow()), publish.RateLimit ?? productSet?.RateLimit ?? publicationsResult.RateLimit ?? locationsResult.RateLimit);
+            : $"Shopify ürünü {productId} (handle {handle}) yazıldı{(publishes ? " ve yayınlandı" : "")}, ancak görseller eksik: {mediaShortfall}. Görseller düzeltildikten sonra Platformlarda Güncelle ile yeniden gönderin.");
+        return AdapterResult<RemoteOperationRef>.Success(new(operationId, "SHOPIFY_PRODUCT_CREATE", timeProvider.GetUtcNow()), publish?.RateLimit ?? productSet?.RateLimit ?? publicationsResult.RateLimit ?? locationsResult.RateLimit);
     }
 
     // Each variant's inventoryQuantity becomes its inventoryQuantities at the store's one active location; a missing or
@@ -240,12 +249,15 @@ public sealed partial class ShopifyHttpClient
     // is looked up under its handle and only published, never written or created (MarketplaceJobProcessor). The key is taken
     // out before the request goes to Shopify.
     internal const string PublishOnlyKey = "ravenciaPublishOnly";
+    // Set on a full send of a product whose earlier send wrote it and stopped at its publication, and none finished it since
+    // (ShopifyPublicationHistory): the publication the panel left half done is finished with this send.
+    internal const string FinishPublicationKey = "ravenciaFinishPublication";
     internal const string PublishOnlyMismatchCode = "SHOPIFY_PUBLISH_ONLY_PRODUCT_MISMATCH";
 
-    internal static string MarkPublishOnly(string payloadJson)
+    internal static string MarkPublishOnly(string payloadJson, string key = PublishOnlyKey)
     {
         var input = JsonNode.Parse(payloadJson)!.AsObject();
-        input[PublishOnlyKey] = true;
+        input[key] = true;
         return input.ToJsonString();
     }
 
@@ -316,7 +328,8 @@ public sealed partial class ShopifyHttpClient
         catch (Exception exception) when (exception is FormatException or JsonException or ArgumentException) { return Unsupported<RemoteOperationStatus>("Shopify operation sonucu geçersiz."); }
     }
     // The publication state of one SKU: NOT_FOUND when no variant of the store carries it, APPROVED when an
-    // active product does, PENDING_APPROVAL for a draft, ARCHIVED for an archived product, UNKNOWN otherwise.
+    // active product does, PENDING_APPROVAL for a draft, ARCHIVED for an archived product, UNKNOWN otherwise. An active product
+    // the Online Store does not show is APPROVED and Hidden: it is only told, never published here.
     public async Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken)
     {
         var sku = barcode.Trim();
@@ -331,7 +344,6 @@ public sealed partial class ShopifyHttpClient
         if (!result.IsSuccess) return AdapterResult<RemotePublicationStatus>.Failure(result.Error!, result.RateLimit);
         RemotePublicationStatus status;
         string? unpublishedProductId;
-        string? unpublishedHandle;
         try
         {
             var raw = result.Value.GetProperty("productVariants");
@@ -340,48 +352,30 @@ public sealed partial class ShopifyHttpClient
                     $"'{sku}' stok kodu Shopify'da birden çok üründe var: {string.Join(", ", holders.Select(holder => $"{holder.Id} (handle {holder.Handle ?? "?"})"))}. Ravencia model ailesinin ürünü ravencia-model- ile başlayan handle'dır; fazlalığı Shopify yönetim panelinden silip durumu yeniden sorgulayın.",
                     HttpStatusCode.Conflict);
             status = MapSkuPublicationStatus(sku, raw);
-            (unpublishedProductId, unpublishedHandle) = OnlineStoreUnpublishedProduct(sku, raw);
+            unpublishedProductId = OnlineStoreUnpublishedProduct(sku, raw);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or JsonException)
         {
             return Fail<RemotePublicationStatus>(AdapterErrorClass.ContractViolation, "SHOPIFY_PUBLICATION_STATUS_CONTRACT_INVALID", "Shopify varyant arama yanıtı beklenen alanları içermiyor.", HttpStatusCode.BadGateway);
         }
-        if (unpublishedProductId is null || RecentlyPublished($"{shop.Shop}|{unpublishedProductId}"))
-            return AdapterResult<RemotePublicationStatus>.Success(status, result.RateLimit);
-
-        // An active product the Online Store does not show (live 2026-10-28: every Shopify product written before the
-        // publish was fixed): it is published here, the same idempotent step a publication runs. Nothing is created.
-        if (!await CanWriteAsync(shop, context, MarketplaceCapabilities.PublicationWrite, cancellationToken))
-            return Fail<RemotePublicationStatus>(AdapterErrorClass.Validation, PublishFailedCode,
-                $"Shopify ürünü {unpublishedProductId} (handle {unpublishedHandle ?? "?"}) etkin ama Online Store kanalında yayında değil; Shopify dış yazması veya write_publications izni kapalı olduğu için yayınlanamadı.",
-                HttpStatusCode.Forbidden);
-        var publish = await QueryAsync(shop, PublishMutation, new { id = unpublishedProductId, input = new[] { new { publicationId } } }, cancellationToken);
-        if (PublishFailure(publish, unpublishedProductId, unpublishedHandle ?? "?") is { } publishFailure)
-            return AdapterResult<RemotePublicationStatus>.Failure(publishFailure, publish.RateLimit);
-        PublishedOnlineStoreProducts[$"{shop.Shop}|{unpublishedProductId}"] = timeProvider.GetUtcNow();
-        logger.LogInformation("Shopify product {ProductId} ({Handle}) published to the Online Store by a status check of {Sku}", unpublishedProductId, unpublishedHandle, sku);
-        return AdapterResult<RemotePublicationStatus>.Success(status, publish.RateLimit ?? result.RateLimit);
+        return AdapterResult<RemotePublicationStatus>.Success(unpublishedProductId is null ? status : status with { Hidden = true }, result.RateLimit);
     }
 
     internal const string SkuStatusQuery = "query($query:String!,$publicationId:ID!){productVariants(first:10,query:$query){nodes{id sku product{id status handle publishedOnPublication(publicationId:$publicationId)}}}}";
 
-    // Products this process published to the Online Store in the last minutes: the family's other SKUs, checked right
-    // after, do not publish them again (Shopify may still answer from before the publication).
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> PublishedOnlineStoreProducts = new(StringComparer.Ordinal);
-    private bool RecentlyPublished(string key) => PublishedOnlineStoreProducts.TryGetValue(key, out var at) && timeProvider.GetUtcNow() - at < TimeSpan.FromMinutes(10);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> OnlineStorePublicationIds = new(StringComparer.Ordinal);
 
     // The active product holding this SKU when the Online Store publication does not show it; null otherwise. The
     // field is asked for, so its absence is a broken answer, never "unpublished".
-    internal static (string? ProductId, string? Handle) OnlineStoreUnpublishedProduct(string sku, JsonElement productVariants)
+    internal static string? OnlineStoreUnpublishedProduct(string sku, JsonElement productVariants)
     {
         var matches = ExactSkuMatches(sku, productVariants);
-        if (matches.Length != 1) return (null, null);
+        if (matches.Length != 1) return null;
         var product = matches[0].GetProperty("product");
-        if (!string.Equals(TextValue(product, "status"), "ACTIVE", StringComparison.OrdinalIgnoreCase)) return (null, null);
+        if (!string.Equals(TextValue(product, "status"), "ACTIVE", StringComparison.OrdinalIgnoreCase)) return null;
         var published = product.GetProperty("publishedOnPublication");
         if (published.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new JsonException("publishedOnPublication is not a boolean.");
-        return published.GetBoolean() ? (null, null) : (TextValue(product, "id"), TextValue(product, "handle"));
+        return published.GetBoolean() ? null : TextValue(product, "id");
     }
 
     // The store's single Online Store publication; kept per shop for the process.

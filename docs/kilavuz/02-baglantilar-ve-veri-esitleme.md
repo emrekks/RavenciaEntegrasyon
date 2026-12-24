@@ -52,7 +52,9 @@ bilgisi bağlantı açıldıktan sonra **Mağaza ve Kimlik** sekmesinde girilir.
   söyler, sunucununki Entegrasyonlar'dan açılamaz); otomatik yollar çağrı yapmaz, bağlantıya nedenini yazan bir not bırakır ve
   anahtar açılınca saatte bir yeniden dener; not, webhook açılınca ya da pazaryerinde
   açık görülünce, Trendyol'da kayıt hiç bulunmayınca, webhook kapatılınca, bağlantı pasife alınınca ya da silinince kapanır. Anahtar
-  açıkken pazaryeri açmayı kabul etmezse not pazaryerinin nedenini yazar. Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
+  açıkken pazaryeri açmayı kabul etmezse not pazaryerinin nedenini, denetimin kendisi hatayla yarıda kalırsa bunu yazar. **Görüldü**
+  denilen webhook notu aynı neden sürdükçe görülmüş kalır (yalnız sayısı değişen metin aynı nedendir); neden değişince ya da kapanan
+  not yeniden açılınca Açık'a döner (`WebhookPendingNotes.cs` › `NoteAsync`; `SeenMarks.cs` › `NoteMarkOutlived`). Yalnız anahtarlara bakılır, bağlantının durumuna değil. Tek istisna
   **Bağlantıyı Sil**: silinen bağlantının webhook'u anahtar kapalıyken de pazaryerinden kaldırılır, yoksa pazaryeri sahipsiz
   adrese bildirim göndermeye devam eder. Bildirim almak ve pazaryerindeki listeyi okumak yazma sayılmaz
   (`InstantNotificationService.cs` › `WebhookWritesClosed`, `RemoveForDeletedConnectionAsync`).
@@ -349,11 +351,16 @@ Ortak kurallar:
 - Sipariş: stream `order/sellers/{id}/orders/stream`, istek başı en çok 14 gün, 3 ay geriye, sayfa ≤200; ilk okuma 3 ay,
   sıcak okuma 10 dk örtüşür (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). Paket durumu: stream her değişikliği getirir; açık paket taraması 30
   dk'lık güvenlik ağı.
+- **Yalnız iadesinden tanınan sipariş** (kaydında Trendyol'un son değişiklik zamanı yoktur) bir aydan eskiyse, yenilenince akışta sipariş
+  tarihinin 6 gün öncesi ile 6 gün sonrası arasında aranır. Akış son değişikliğe göre süzer: teslim ya da iade gibi son değişikliği sipariş
+  tarihinden 6 günden geç olan sipariş "bulunamadı" çıkabilir (`TrendyolAndConnectionPolicies.cs` › `TrendyolLookupPolicy.StreamWindow`).
 - İade: `claims`, `claimItemStatus` başına ayrı imleç; yalnız TR vitrini (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging"). **Webhook iade
   taşımaz** (`.claude/skills/marketplace-docs/trendyol.md` › "Job types").
 - Soru: varsayılan son 7 gün, istek ≤14 gün, sayfa ≤50.
 - Finans: `settlements`, `otherfinancials`, kargo faturası kalemleri; pencere ≤15 gün; ilk okuma 90 gün, 3 gün örtüşme
   (`.claude/skills/marketplace-docs/trendyol.md` › "Windows and paging", "Job types"). Canlı aralık 6 saat.
+  Satırları okunamayan kargo faturası yalnız kendisi bekler: tek sorun kaydı açılır, öteki kayıtlar okunur, fatura günde bir
+  yeniden sorulur ve okununca kayıt kapanır (`TrendyolFinanceSyncJobHandler.cs` › `OfTheCargoInvoice`).
 - Ürün/referans: onaylı ve onaysız ürünler (v2), kategori/marka/özellik/değer listeleri. **Marka için pazaryerine ad
   sorgusu yapılmaz**: içe aktarmada ilanın `brand.id` değeri bağlantıdaki marka eşlemesinden bulunur; yoksa aynı katalog
   anahtarlı panel markası ya da yeni bir panel markası açılıp eşlenir (sahip, 12 Kas 2026;

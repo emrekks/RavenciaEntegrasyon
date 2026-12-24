@@ -31,6 +31,17 @@ public sealed class MarketplaceQuestionLiveCursorPolicyTests
         Assert.Null(cursor);
     }
 
+    // L04-4: a list without a page count that stays full ends at the cap; one that names its page count goes on.
+    [Fact]
+    public void AnUncountedListThatNeverEndsStopsAtTheCap()
+    {
+        var full = new MarketplaceQuestionPage(Enumerable.Repeat(RemoteQuestion(), 50).ToArray(), 0, 0, 50);
+
+        Assert.Equal(new MarketplaceQuestionLiveCursor(0, 0, 99), MarketplaceQuestionLiveCursorPolicy.Advance(new(0, 0, 98), full, 50, 0, 2, 1));
+        Assert.Equal(new MarketplaceQuestionLiveCursor(1, 0, 0), MarketplaceQuestionLiveCursorPolicy.Advance(new(0, 0, 99), full, 50, 0, 2, 1));
+        Assert.Equal(new MarketplaceQuestionLiveCursor(0, 0, 100), MarketplaceQuestionLiveCursorPolicy.Advance(new(0, 0, 99), full with { TotalPages = 200 }, 50, 0, 2, 1));
+    }
+
     [Fact]
     public void UsesOneBasedPageForHepsiburada()
     {

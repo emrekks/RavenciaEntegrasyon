@@ -612,6 +612,29 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
     private const string FocusedPrices = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":true,\"updateStock\":false}";
     private const string FocusedStock = "{\"existingOnly\":true,\"updateExistingProducts\":false,\"updatePrices\":false,\"updateStock\":true}";
 
+    // An offer whose rate alone differs from the model's takes the model's: no new price version, no history row, and the sent
+    // mark keeps what it says, a price still due included, so nothing is queued or lost.
+    [PostgreSqlFact]
+    public async Task AnOfferWhoseVatAloneChanges_KeepsItsPriceVersionAndItsMark()
+    {
+        var seed = await SeedAsync();
+        var catalog = Colours.Select(entry => Spec(entry.Colour)).ToList();
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), "{\"full\":true}");
+        await using var db = fixture.CreateContext();
+        var offers = db.ChannelOffers.AsNoTracking().Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id);
+        var due = await offers.Select(row => row.Id).FirstAsync();
+        await db.ChannelOffers.Where(row => row.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.VatRate, 0m));
+        await db.ChannelOffers.Where(row => row.Id == due).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastPriceHash, "due"));
+        var before = await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync();
+        var history = await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId);
+
+        await RunAsync(seed, new TrendyolCatalogPort(Read(catalog)), FocusedPrices);
+
+        Assert.All(await offers.Select(row => row.VatRate).ToListAsync(), rate => Assert.Equal(10m, rate));
+        Assert.Equal(before, await offers.Select(row => new { row.Id, row.PriceVersion, row.SalePrice, row.LastPriceHash }).ToListAsync());
+        Assert.Equal(history, await db.ChannelPriceHistory.CountAsync(row => row.TenantId == seed.TenantId));
+    }
+
     // The same Trendyol answer through the full path and the focused path writes the same prices, stock, stock moves and
     // price history, an owner-edited card and a card found by its stock code (variant links lost) included.
     [PostgreSqlFact]
@@ -745,7 +768,8 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
 
         Assert.Equal(0, focusedRun.AttributeReads);
         // 28 Nov 2026 (no timing assertion outside the Load lane): the budget is the commands sent; the time is only reported.
-        Assert.True(focusedRun.Commands <= 30 + Colours.Length * Sizes.Length * 9, $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
+        // One more per colour card: the model's VAT rate, read once per card (CatalogOfferVatRate).
+        Assert.True(focusedRun.Commands <= 30 + Colours.Length * (Sizes.Length * 9 + 1), $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
         Assert.True(focusedRun.Commands * 3 < fullRun.Commands * 2, $"focused {focusedRun.Commands} commands, full {fullRun.Commands}");
     }
 
@@ -906,7 +930,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal((Colours.Length, 0), (job.ProgressProcessed, job.ProgressFailed));
     }
 
-    // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got a %0 offer and an OFFER_VAT_UNKNOWN
+    // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got an offer without it and an OFFER_VAT_UNKNOWN
     // warning saying the card had none, though the model held one (the card's copy is filled from the model only at the
     // save). The offer now takes the model's VAT and nothing is warned.
     [PostgreSqlFact]

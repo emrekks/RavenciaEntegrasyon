@@ -49,6 +49,30 @@ public sealed class UnreadableOrderLineTests
         Assert.Equal("line-1", Assert.Single(package.Allocations).ExternalLineId);
     }
 
+    // The documented detail lists no packages: the line left out is named on the order itself, with the package it is in. A
+    // cancelled line is no longer sold and is named as such.
+    [Fact]
+    public void HepsiburadaOrderDetailWithoutPackagesNamesTheLineItLeftOut()
+    {
+        using var json = JsonDocument.Parse("""
+        {
+          "orderNumber": "HB-UNREAD-3",
+          "orderDate": "2026-09-28T12:15:00Z",
+          "items": [
+            { "id": "line-1", "merchantSku": "SKU-1", "quantity": 1, "price": 10.0, "status": "Packaged", "packageNumber": "PKG-3" },
+            { "id": "line-2", "merchantSku": "SKU-2", "quantity": 1, "status": "Packaged", "packageNumber": "PKG-3" },
+            { "id": "line-3", "merchantSku": "SKU-3", "quantity": 1, "status": "CancelledByCustomer" }
+          ]
+        }
+        """);
+
+        var order = HepsiburadaJsonMapper.Order(json.RootElement, "HB-UNREAD-3");
+
+        Assert.Equal("line-1", Assert.Single(order.Lines).ExternalLineId);
+        Assert.Empty(order.Packages);
+        Assert.Equal([new RemoteUnreadableLine("line-2", "PKG-3"), new RemoteUnreadableLine("line-3", null, Cancelled: true)], order.UnreadableLines);
+    }
+
     [Fact]
     public void HepsiburadaPackageListKeepsAPackageWithAnUnreadableLineInsteadOfFillingItWithZero()
     {

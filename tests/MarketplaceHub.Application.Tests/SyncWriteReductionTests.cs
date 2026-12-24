@@ -35,9 +35,9 @@ public sealed class SyncWriteReductionTests
     {
         var orderedAt = new DateTimeOffset(2026, 11, 9, 21, 15, 3, TimeSpan.Zero).AddTicks(1234560);
         var id = Guid.CreateVersion7();
-        Assert.Equal((orderedAt, id), OrderReadService.OrderReconcilePosition(OrderReadService.OrderReconcilePosition(orderedAt, id)));
-        Assert.Null(OrderReadService.OrderReconcilePosition((string?)null));
-        Assert.Null(OrderReadService.OrderReconcilePosition("{\"window\":1}"));
+        Assert.Equal((orderedAt, id), OrderReconcileCursors.OrderReconcilePosition(OrderReconcileCursors.OrderReconcilePosition(orderedAt, id)));
+        Assert.Null(OrderReconcileCursors.OrderReconcilePosition((string?)null));
+        Assert.Null(OrderReconcileCursors.OrderReconcilePosition("{\"window\":1}"));
     }
 
     [Fact]

@@ -171,6 +171,7 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
     public async Task Confirm_OfADraftThatFailsValidationLeavesItForReview()
     {
         var world = NewWorld("wf-confirm-validation");
+        var workingRule = world.Policy.DueRule;
         world.Policy.DueRule = "UNKNOWN";
         await WithWorldAsync(world, async () =>
         {
@@ -182,7 +183,26 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             Assert.Equal(InvoiceIssuePolicy.DescribeValidationCode(invoice.LastErrorCode), result.Message);
             Assert.Equal(InvoiceStatus.ValidationFailed, invoice.Status);
             Assert.False(await ReadAsync(db => db.IntegrationJobs.AnyAsync(x => x.TenantId == world.Tenant.Id)));
+
+            // L15-5: still broken, a new approval changes nothing; the cause gone, it drafts the invoice again from the order and sends that.
+            var again = await RowAsync(world);
+            Assert.Equal((true, "SUBMIT_RETRY"), (again.CanConfirm, again.NextAction));
+            Assert.Equal(("VALIDATION_FAILED", (Guid?)invoice.Id), await ConfirmedAsync(again, "wf-confirm-validation-2"));
+            Assert.Equal(InvoiceStatus.ValidationFailed, (await ReadAsync(db => db.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == world.Tenant.Id))).Status);
+            await using (var db = fixture.CreateContext())
+                await db.InvoicePolicies.Where(x => x.TenantId == world.Tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(policy => policy.DueRule, workingRule));
+            var sent = await ConfirmedAsync(await RowAsync(world), "wf-confirm-validation-3");
+            Assert.Equal("QUEUED", sent.Status);
+            var stored = await ReadAsync(db => db.Invoices.AsNoTracking().Where(x => x.TenantId == world.Tenant.Id).ToDictionaryAsync(x => x.Id));
+            Assert.Equal((2, "REPLACED", InvoiceStatus.CancelledLocal), (stored.Count, stored[invoice.Id].SequencePurpose, stored[invoice.Id].Status));
+            Assert.Equal("SALE", stored[sent.InvoiceId!.Value].SequencePurpose);
         });
+
+        async Task<(string Status, Guid? InvoiceId)> ConfirmedAsync(InvoiceWorkspacePreviewItem row, string key)
+        {
+            var answer = await ConfirmOneAsync(world, row, key);
+            return (answer.Status, answer.InvoiceId);
+        }
     }
 
     // Owner, 23 Dec 2026: a gift line (price 0) stays on the invoice at 0 TL, without VAT whatever its rate, and the invoice is issued.

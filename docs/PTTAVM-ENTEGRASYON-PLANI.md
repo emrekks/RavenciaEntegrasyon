@@ -181,7 +181,7 @@ tiplerle (`PRODUCT_SYNC`, `PRICE_INVENTORY_SYNC`, `SHIPMENT_ACTION`, `INVOICE_MA
   `VariantListesi` belgede tanımsız; yazma tarafındaki adlarla ve Türkçe karşılıklarıyla okunur.
   İçe aktarma n11/Pazarama'nın düz katalog yolunu kullanır (tam, yalnız eşleme, yeni, mevcut).
 - **4. aşama (fiyat/stok, yazma kapısı arkasında):** `UpdateProductsStockPrice` en çok 1000 barkod alır. Gönderilenler: KDV dahil fiyat,
-  KDV oranı (yalnız 0/1/10/20; başka oranda alan gönderilmez) ve 0–9999 stok. Sonuç `GetProductsTrackingResult` ile barkod barkod okunur.
+  KDV oranı (ürün modelinin oranı; yalnız 0/1/10/20, başka oranda ya da oran yokken alan gönderilmez) ve 0–9999 stok. Sonuç `GetProductsTrackingResult` ile barkod barkod okunur.
   Belirsiz sonuç 6 dk sonra yeniden gönderilir (aynı istek 5 dk içinde reddedilir). İçe aktarılan teklifler "gönderilmiş" sayılır.
   Stok ve fiyat değişikliği kendiliğinden gönderilir (anlık gönderim, Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece
   kontrolü); otomatik gönderim dış yazma anahtarıyla birlikte `PRICE_WRITE` ve `STOCK_WRITE` izinlerini ister

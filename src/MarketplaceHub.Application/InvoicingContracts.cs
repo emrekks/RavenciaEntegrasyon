@@ -32,31 +32,6 @@ public static class InvoicingCapabilities
     public const string InvoiceDeliver = "INVOICE_DELIVER";
 }
 
-public static class OneTimeInvoiceDeliveryPolicy
-{
-    public const string TargetOrderNumber = "4480000001";
-    public const string PriorNoWriteFailureCode = "HEPSIBURADA_CAPABILITY_NOT_ENABLED";
-    public const string DeliveryAlreadyFailedErrorCode = "DELIVERY_ALREADY_FAILED";
-
-    public static bool IsAuthorizedTarget(string? orderNumber) =>
-        orderNumber is TargetOrderNumber or "4030000001";
-
-    public static bool IsAuthorizedStageDocument(string? orderNumber, Guid invoiceId) =>
-        orderNumber == "4030000001" && invoiceId == Guid.Parse("01a125c4-a478-74a8-8865-943228b09515")
-        || orderNumber == TargetOrderNumber && invoiceId == Guid.Parse("01a121b0-28bf-7bc7-9e3e-0c1ca397c0ae");
-
-    public static bool IsEligibleSourceFailure(string? latestErrorCode, bool hasPriorNoWriteAttempt) =>
-        latestErrorCode == InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure
-        || string.Equals(latestErrorCode, PriorNoWriteFailureCode, StringComparison.Ordinal)
-        || string.Equals(latestErrorCode, DeliveryAlreadyFailedErrorCode, StringComparison.Ordinal)
-            && hasPriorNoWriteAttempt;
-
-    public static bool IsSafePriorFailure(string? status, string? errorCode, string? externalReference) =>
-        string.Equals(status, "FAILED", StringComparison.Ordinal)
-        && (errorCode == PriorNoWriteFailureCode || errorCode == InvoiceMarketplaceRetryPolicy.RepeatedRemoteFailure)
-        && string.IsNullOrWhiteSpace(externalReference);
-}
-
 public sealed record InvoiceSubmission(Guid InvoiceId, string LocalReferenceId, string InvoiceType, string Currency, string PayloadJson, string RequestHash);
 public sealed record InvoiceSubmissionResult(string ExternalReference, string? InvoiceNumber, string? EttnUuid, string RawStatus, string? RemoteRequestId);
 public sealed record ExternalInvoiceReference(string ExternalReference, string? EttnUuid, string? InvoiceType = null);

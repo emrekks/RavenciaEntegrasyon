@@ -43,7 +43,8 @@ export function channelTakesListPrice(platformCode: string | null | undefined) {
 
 // The offer body a quick edit sends: the channel offer's own settings kept (its status too, so a passive offer is not
 // switched on), the variant's for a channel that gets its first offer. followsPanelPrice is the channel's "Özel Fiyat"
-// choice stored with the offer (unticked → true, ticked → false); left out, the stored choice is kept.
+// choice stored with the offer (unticked → true, ticked → false); left out, the stored choice is kept. An unknown KDV
+// goes as null, never a guessed rate: the marketplace gets the model's.
 export function quickPriceBody(
   target: Extract<QuickPriceTarget,
   { kind: 'update' | 'create' }>,
@@ -55,7 +56,7 @@ export function quickPriceBody(
   const source = target.kind === 'update' ? target.offer : null
   return {
     connectionId: target.kind === 'create' ? target.connectionId : '', variantId: variant.id, listPrice: prices.listPrice, salePrice: prices.salePrice,
-    currency: source?.currency || variant.currency || 'TRY', vatRate: source?.vatRate ?? variant.vatRate ?? 10, vatInclusion: source?.vatInclusion || variant.vatInclusion || 'INCLUDED',
+    currency: source?.currency || variant.currency || 'TRY', vatRate: source?.vatRate ?? variant.vatRate ?? null, vatInclusion: source?.vatInclusion || variant.vatInclusion || 'INCLUDED',
     roundingMode: source?.roundingMode || variant.roundingMode || 'HALF_EVEN', safetyStock: source?.safetyStock ?? variant.safetyStock ?? 0, status: source?.offerStatus || 'ACTIVE', reason,
     ...(followsPanelPrice == null ? {} : { followsPanelPrice }),
   }
@@ -248,13 +249,14 @@ type EditorOfferState = {
   offerStatus?: string | null;
   followsPanelPrice?: boolean | null
 }
-type EditorOfferCommand = { listPrice: number; salePrice: number; currency: string; vatRate: number; vatInclusion: string; roundingMode: string; safetyStock: number; status: string; followsPanelPrice: boolean }
+type EditorOfferCommand = { listPrice: number; salePrice: number; currency: string; vatRate: number | null; vatInclusion: string; roundingMode: string; safetyStock: number; status: string; followsPanelPrice: boolean }
 // takesListPrice false (Hepsiburada, PttAVM: a sale price only): the list price is not the marketplace's, so a panel list
 // price apart from the stored one (list = sale there) never makes an untouched offer "changed" (review 23 Nov, iv).
 export function editorOfferUnchanged(offer: EditorOfferState, command: EditorOfferCommand, takesListPrice = true): boolean {
   const sameNumber = (stored: number | null | undefined, sent: number) => stored != null && samePrice(stored, sent)
   const sameText = (stored: string | null | undefined, sent: string) => (stored ?? '').trim().toUpperCase() === sent.trim().toUpperCase()
-  return (!takesListPrice || sameNumber(offer.listPrice, command.listPrice)) && sameNumber(offer.salePrice, command.salePrice) && sameNumber(offer.vatRate, command.vatRate) && sameNumber(offer.safetyStock, command.safetyStock)
+  return (!takesListPrice || sameNumber(offer.listPrice, command.listPrice)) && sameNumber(offer.salePrice, command.salePrice)
+    && (command.vatRate == null || sameNumber(offer.vatRate, command.vatRate)) && sameNumber(offer.safetyStock, command.safetyStock)
     && sameText(offer.currency, command.currency) && sameText(offer.vatInclusion, command.vatInclusion) && sameText(offer.roundingMode, command.roundingMode)
     && (offer.offerStatus ?? '').trim() === command.status.trim() && offer.followsPanelPrice === command.followsPanelPrice
 }
