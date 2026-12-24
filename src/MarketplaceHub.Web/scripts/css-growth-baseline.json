@@ -264,7 +264,7 @@
     "legacy": true
   },
   "src/features/marketplace/mapping-workspace.css": {
-    "important": 85,
+    "important": 81,
     "rootBumps": 0,
     "classRepeats": 36,
     "legacy": true
