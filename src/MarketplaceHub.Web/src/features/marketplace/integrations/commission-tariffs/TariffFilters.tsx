@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { UiIcon, SearchInput } from '../../../../shared/components'
+import { UiIcon, SearchInput, useConfirmDialog } from '../../../../shared/components'
 import { parseTrNumber, trNumberInput } from '../../../../shared/tr-number'
 import { useDismissable } from '../../../../shared/hooks/useDismissable'
 import { PanelSelect } from '../../../../shared/PanelSelect'
@@ -191,8 +191,15 @@ export function BulkPicker({ bulk, onApply, onClearColumn, onClearAll }: { bulk:
       maxRate: criterion === 'rate' && !above ? at : null, maxAmount: criterion === 'amount' && !above ? at : null })
     setOpen(false)
   }
+  // The picks are saved as they change, so taking them back is asked first (L47-8).
+  const [confirm, confirmDialog] = useConfirmDialog()
+  const askClear = async (message: string, clear: () => void) => {
+    setOpen(false)
+    if (await confirm({ title: 'Seçimler Kaldırılsın mı?', message: `${message} Geri alınamaz.`, confirmLabel: 'Seçimleri Kaldır', destructive: true })) clear()
+  }
   const active = bulk.kind !== ''
   return <div className="commission-bulk" ref={ref}>
+    {confirmDialog}
     <button type="button" className={`commission-bulk-trigger${active ? ' is-active' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       {active && <em>Filtre Aktif</em>}Toplu Seçim <UiIcon name="chevronDown" size={14} />
     </button>
@@ -241,10 +248,10 @@ export function BulkPicker({ bulk, onApply, onClearColumn, onClearAll }: { bulk:
       </label>
       <hr />
       <button type="button" className="rv-button-primary" disabled={!valid} onClick={apply}>Belirlenen Kriterlere Göre Seçimleri Yap</button>
-      <button type="button" className="secondary is-danger" onClick={() => { onClearColumn(column); setOpen(false) }}>Yapılan Seçimleri Kaldır</button>
+      <button type="button" className="secondary is-danger" onClick={() => void askClear(`Bu tarifede ${column}. Fiyat Aralığı için yapılan bütün seçimler kaldırılacak.`, () => onClearColumn(column))}>Yapılan Seçimleri Kaldır</button>
       </>}
       <hr />
-      <button type="button" className="secondary" onClick={() => { onClearAll(); setColumn(''); setCriterion('rate'); setValue(''); setOpen(false) }}>Tüm Kolonlardan Seçimleri Kaldır</button>
+      <button type="button" className="secondary" onClick={() => void askClear('Bu tarifede yapılan bütün seçimler ve yazılan özel fiyatlar kaldırılacak.', () => { onClearAll(); setColumn(''); setCriterion('rate'); setValue('') })}>Tüm Kolonlardan Seçimleri Kaldır</button>
     </div>}
   </div>
 }
