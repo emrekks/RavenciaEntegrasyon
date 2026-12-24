@@ -1,5 +1,5 @@
 // The cancellation cards above the order list show today (the Istanbul day) and the micro-export card the pending ones,
-// whatever the list's own filters are. Each opens the list on exactly what it counted.
+// whatever the list's own filters are.
 
 // GET /dashboard/cancellations: one store's cancellations of the day. The Genel Bakış card reads the same rows, so both
 // count an order cancelled whole, and one cancelled in part, the same way (a cancellation of unknown time is not counted).
@@ -18,34 +18,6 @@ export function dailyCancellationCounts(stores: DailyCancellationRow[] | undefin
     wholeUnits: units(row => row.wholeUnits),
     partialUnits: units(row => row.partialUnits)
   }
-}
-
-// The lists the cards open: the micro-export orders not yet shipped (any day), orders cancelled today (whole, or in part), and the resends
-// that have not been handed to the carrier (not about today).
-export type DayCard = 'micro' | 'cancelled' | 'partial' | 'resent'
-
-// The list a card opens: the micro-export orders not yet shipped (Bekleyen, any day), or İptal / Kısmi İptal on the orders
-// cancelled that day. Only the date filter the tab offers is set (order-date-filters.ts), the other is cleared.
-export function dayCardFilters(card: DayCard, day: string) {
-  if (card === 'resent') return { kind: 'RESENT_UNSHIPPED', status: 'RESENT', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' }
-  return card === 'micro'
-    ? { kind: 'MICRO', status: 'PENDING', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' }
-    : { kind: 'ALL', status: card === 'cancelled' ? 'CANCELLED' : 'PARTIALLY_CANCELLED', dateFrom: '', dateTo: '', cancelFrom: day, cancelTo: day }
-}
-
-// The card whose list is the open one (its tab, and for micro-export the Mikro İhracat kind on Bekleyen), so the card
-// shows as selected; undefined on any other tab.
-export function activeDayCard({ status, kind }: { status: string; kind: string }): DayCard | undefined {
-  if (status === 'CANCELLED') return 'cancelled'
-  if (status === 'PARTIALLY_CANCELLED') return 'partial'
-  if (status === 'RESENT') return 'resent'
-  if (status === 'PENDING' && kind === 'MICRO') return 'micro'
-  return undefined
-}
-
-// Tapping the selected card again closes its list: back to the Tümü tab, without the kind and the day the card set.
-export function dayCardCloseFilters() {
-  return { kind: 'ALL', status: 'ALL', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '' }
 }
 
 // The Yeniden Gönderim card's request: the order summary's RESENT tab alone over the resends not handed to the carrier,

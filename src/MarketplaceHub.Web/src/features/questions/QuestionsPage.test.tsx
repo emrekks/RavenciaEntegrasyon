@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the question fixture is reshaped freely per test
-const apiState = vi.hoisted(() => ({ customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false }))
+const apiState = vi.hoisted(() => ({ customerHistory: [] as unknown[], calls: [] as Array<{ path: string; method: string; body?: string }>, templates: [] as Array<{ id: string; title: string; text: string; version: number; updatedAt: string }>, detail: null as any, answerFailure: false, staleOnce: false, templateId: 1, totalCount: 1, freshSync: false, emptyList: false, listFails: false }))
 
 vi.mock('../../shared/api', () => ({
   loadAllPages: vi.fn(async () => ({ items: [
@@ -61,6 +61,7 @@ vi.mock('../../shared/api', () => ({
       const statusByFilter: Record<string, string> = { WAITING: 'WAITING_FOR_ANSWER', ANSWERED: 'ANSWERED', EXPIRED: 'EXPIRED', OTHER: 'REJECTED', ALL: 'WAITING_FOR_ANSWER' }
       const row = kind === 'ORDER' ? { ...apiState.detail, id: 'q-order', kind: 'ORDER', platformCode: 'HEPSIBURADA', storeName: 'Hepsiburada Mağazası', externalOrderNumber: 'HB-12345' } : { ...apiState.detail, id: 'q-product', kind: 'PRODUCT' }
       const rowStatus = status === 'WAITING' && ['ANSWER_SUBMITTED', 'REJECTED'].includes(row.status) ? row.status : statusByFilter[status ?? 'WAITING']
+      if (apiState.listFails && params.get('limit') === '50') throw new Error('Sunucu yanıt vermedi')
       if (apiState.emptyList && params.get('limit') === '50') return { items: [], page: 1, limit: 50, totalCount: 0 }
       return { items: [{ ...row, status: rowStatus }], page: requestedPage(params), limit: Number(params.get('limit') ?? params.get('pageSize') ?? 50), totalCount: apiState.totalCount }
     }
@@ -69,6 +70,7 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { formatShortDate, QuestionsPage, questionSyncIsStale, syncSummary } from './QuestionsPage'
+import { queryKeys } from '../../shared/api/query-keys'
 import { settleWhileBusy } from '../../test/render'
 import { scopedStorageKey } from '../../shared/storage-scope'
 
@@ -122,8 +124,9 @@ function lastQuestionRequest() {
   return new URLSearchParams(request.path.slice(request.path.indexOf('?') + 1))
 }
 
-async function renderPage() {
+async function renderPage(role?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
+  if (role) client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><QuestionsPage /></MemoryRouter></QueryClientProvider>) })
   await settle()
@@ -145,6 +148,7 @@ beforeEach(() => {
   apiState.totalCount = 1
   apiState.freshSync = false
   apiState.emptyList = false
+  apiState.listFails = false
   apiState.customerHistory = []
   container = document.createElement('div')
   document.body.append(container)
@@ -600,5 +604,69 @@ describe('QuestionsPage sync strip time', () => {
     expect(formatShortDate('2026-10-29T11:05:00Z', new Date('2026-10-29T12:00:00Z'))).toBe('29.10 14:05')
     // 31 December 22:30 UTC is already 1 January in Istanbul: a date of this year, shown without the year.
     expect(formatShortDate('2026-12-31T22:30:00Z', new Date('2027-01-02T09:00:00Z'))).toBe('01.01 01:30')
+  })
+})
+
+describe('QuestionsPage for a role that may not write (L53-10)', () => {
+  it('reads the questions without asking for a sync or offering an answer', async () => {
+    for (const role of ['ACCOUNTING', 'READONLY']) {
+      await renderPage(role)
+      expect(container.querySelectorAll('.rv-question-card')).toHaveLength(1)
+      expect(apiState.calls.filter(call => call.method !== 'GET')).toEqual([])
+      expect(Array.from(container.querySelectorAll('button')).map(item => item.textContent)).not.toContain(' Yenile')
+      expect(container.querySelector('.qi-composer')).toBeNull()
+      expect(container.querySelector('.qi-closed')?.textContent).toContain('Cevabı yalnız sahip, yönetici ya da işletme rolü yazabilir.')
+      act(() => button('Hazır Cevaplar').click())
+      expect(document.querySelector('.rv-question-template-card')?.textContent).toContain('Ölçü bilgisi')
+      expect(document.querySelector('.rv-question-template-editor, .rv-question-template-card button')).toBeNull()
+      act(() => root.unmount())
+    }
+    await renderPage('OPERATIONS')
+    expect(apiState.calls.some(call => call.path === '/questions/sync')).toBe(true)
+    expect(container.querySelector('.qi-composer')).not.toBeNull()
+  })
+})
+
+describe('QuestionsPage quick reply over a typed answer (L53-11)', () => {
+  const dialogButton = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.rv-confirm-dialog button')).find(item => item.textContent === label)!
+
+  it('asks before it replaces what was typed, and not over an empty box or an untouched quick reply', async () => {
+    apiState.templates.push({ id: 'template-2', title: 'Kargo', text: 'Kargonuz yolda.', version: 1, updatedAt: '2026-10-05T10:00:00Z' })
+    await renderPage()
+    const editor = () => container.querySelector<HTMLTextAreaElement>('.qi-composer textarea')!
+    const tap = async (label: string) => { act(() => button(label).click()); await settle() }
+    await tap('Ölçü bilgisi')
+    await tap('Kargo')
+    expect(document.querySelector('.rv-confirm-dialog')).toBeNull()
+    expect(editor().value).toBe('Kargonuz yolda.')
+
+    input(editor(), 'Merhaba, boyu 65 cm.')
+    await tap('Ölçü bilgisi')
+    act(() => dialogButton('Vazgeç').click())
+    await settle()
+    expect(editor().value).toBe('Merhaba, boyu 65 cm.')
+    await tap('Ölçü bilgisi')
+    act(() => dialogButton('Hazır Cevabı Kullan').click())
+    await settle()
+    expect(editor().value).toBe('Ürün ölçülerini ürün sayfasında bulabilirsiniz.')
+  })
+})
+
+describe('QuestionsPage list when its refresh fails (L53-5)', () => {
+  it('keeps the questions already read and says the list is not renewed', async () => {
+    await renderPage()
+    apiState.listFails = true
+    await act(async () => { await client.refetchQueries({ queryKey: queryKeys.questions('PRODUCT') }) })
+    await settle()
+    expect(container.querySelectorAll('.rv-question-card')).toHaveLength(1)
+    expect(container.textContent).not.toContain('Sorular Alınamadı')
+    expect(container.querySelector('.qi-foot')?.textContent).toBe('1 soru, liste yenilenemedi')
+  })
+
+  it('still says so when nothing was read, without counting 0', async () => {
+    apiState.listFails = true
+    await renderPage()
+    expect(container.textContent).toContain('Sorular Alınamadı')
+    expect(container.querySelector('.qi-foot')?.textContent).toBe('— soru')
   })
 })
