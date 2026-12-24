@@ -680,7 +680,8 @@ internal static class FullStockReconcileNightly
                 WaitingConfirmation = Held(HourlyDecisions.WaitConfirmation),
                 InFlight = Held(HourlyDecisions.InFlight),
                 Damped = Held(HourlyDecisions.Damped),
-                UnreadableHeld = Held(HourlyDecisions.UnreadableHeld)
+                UnreadableHeld = Held(HourlyDecisions.UnreadableHeld),
+                NotListed = Held(HourlyDecisions.NotListed)
             };
             return run.Phase == FullStockReconcilePhases.Done ? view with { Line = HourlySummaryText.Line(run.Mode, run.SentCount, view) } : view;
         }

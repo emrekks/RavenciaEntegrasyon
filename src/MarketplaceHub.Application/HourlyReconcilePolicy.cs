@@ -32,6 +32,9 @@ public static class HourlyDecisions
     public const string Damped = "HOURLY_DAMPED";
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
+    // K6 too, counted apart (B13-3): the marketplace has no listing of it, so there was nothing to read. A linked variant the whole
+    // list did not show (NightlyReadKinds.Missing) or one without a link on the connection (HourlyNotListed).
+    public const string NotListed = "HOURLY_NOT_LISTED";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";
     // K7: a breaker stopped the cycle; it would have been sent.
@@ -39,7 +42,7 @@ public static class HourlyDecisions
     // A result no cycle sends (the same, a skipped listing, an unknown the send cannot change, a passive offer, ...).
     public const string NotSent = "NOT_SENT";
 
-    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, WaitOrderSync, InFlight, Damped, UnreadableHeld, WouldSend, BreakerHeld];
+    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, WaitOrderSync, InFlight, Damped, UnreadableHeld, NotListed, WouldSend, BreakerHeld];
 
     public static string Label(string code) => code switch
     {
@@ -48,6 +51,7 @@ public static class HourlyDecisions
         InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
         Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
+        NotListed => "İlanı yok: saatlik turda gönderilmez",
         WouldSend => "Gölge: gönderilirdi",
         BreakerHeld => "Tur durduruldu: gönderilmedi",
         _ => code
@@ -229,7 +233,8 @@ public static class HourlyReconcilePolicy
     // When unsure it waits: a line with a stock below the panel's never goes for its price alone.
     public static string Decide(NightlyDiffChoice choice, decimal? panelStock, decimal? marketStock, HourlyFacts facts)
     {
-        if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow or NightlyReadKinds.Missing) return HourlyDecisions.UnreadableHeld;
+        if (choice.Kind == NightlyReadKinds.Missing) return HourlyDecisions.NotListed;
+        if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow) return HourlyDecisions.UnreadableHeld;
         if (choice.Kind != NightlyReadKinds.Different) return HourlyDecisions.NotSent;
         if (facts.InFlight) return HourlyDecisions.InFlight;
         if (facts.NotReflectedStreak >= DampAfter) return HourlyDecisions.Damped;
@@ -277,6 +282,7 @@ public static class HourlySummaryText
         if (cycle.WaitingConfirmation is > 0) parts.Add($"{Tr(cycle.WaitingConfirmation.Value)} doğrulama bekliyor");
         if (cycle.InFlight is > 0) parts.Add($"{Tr(cycle.InFlight.Value)} yolda");
         if (cycle.Damped is > 0) parts.Add($"{Tr(cycle.Damped.Value)} pazaryeri farklı gösteriyor");
+        if (cycle.NotListed is > 0) parts.Add($"{Tr(cycle.NotListed.Value)} ilanı yok");
         if (cycle.UnreadableHeld is > 0) parts.Add($"{Tr(cycle.UnreadableHeld.Value)} okunamadı");
         if (cycle.Breaker is { } breaker) parts.Add(HourlyBreakers.Label(breaker));
         return string.Join(", ", parts);

@@ -369,9 +369,16 @@ public static class NightlySummaryText
             + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
 
     // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time;
-    // unread: the offers it could not read, none of them left open by a night.
-    public static string ClosedByHourly(int count, DateTimeOffset localAt, int unread = 0) =>
+    // unread: the offers it could not read, notListed: those without a listing there; none of them left open by a night.
+    public static string ClosedByHourly(int count, DateTimeOffset localAt, int unread = 0, int notListed = 0) =>
         $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({localAt.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}) "
-        + (unread == 0 ? "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı."
-            : $"kapanmamış fark kalmadı; okunamayan {Tr(unread)} teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.");
+        + (unread + notListed == 0 ? "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı."
+            : $"kapanmamış fark kalmadı; {Unjudged(unread, notListed)} gecenin saydığı farklardan değil. Kayıt kapatıldı.");
+
+    private static string Unjudged(int unread, int notListed) => (unread, notListed) switch
+    {
+        (_, 0) => $"okunamayan {Tr(unread)} teklif",
+        (0, _) => $"ilanı olmayan {Tr(notListed)} teklif",
+        _ => $"okunamayan {Tr(unread)} teklif ve ilanı olmayan {Tr(notListed)} teklif"
+    };
 }

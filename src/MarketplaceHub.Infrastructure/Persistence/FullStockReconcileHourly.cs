@@ -133,6 +133,7 @@ internal static class FullStockReconcileHourly
         // connection's order flow is alive and the wait is not over; everything else is decided and goes now, as before.
         var parks = breaker is null && order.Alive && HourlyReconcilePolicy.OrderSyncRecheckAt(readEnd, now) is not null;
 
+        var unlinked = await HourlyNotListed.UnlinkedAsync(db, run, comparison.Id, selection, cancellationToken);
         var decisions = new Dictionary<Guid, string>();
         var notes = new Dictionary<Guid, string>();
         foreach (var choice in selection.Choices)
@@ -147,6 +148,7 @@ internal static class FullStockReconcileHourly
                 decision = HourlyDecisions.WaitOrderSync;
                 notes[variantId] = HourlyReconcilePolicy.ParkedNote;
             }
+            else if (unlinked.Contains(variantId)) (decision, notes[variantId]) = (HourlyDecisions.NotListed, HourlyNotListed.Note);
             else if (decision == HourlyDecisions.WaitConfirmation) notes[variantId] = HourlyReconcilePolicy.WaitNote(panel, market, facts);
             decisions[variantId] = decision;
         }
@@ -172,7 +174,7 @@ internal static class FullStockReconcileHourly
         run.UnreadableNotSendableCount = selection.Count(NightlyReadKinds.UnreadableNotSendable);
         run.WouldSendCount = breaker is null ? plan.Lines.Count : sendIds.Count;
         var tally = FullStockReconcileNightly.Tally(run.OutcomeJson);
-        foreach (var code in new[] { HourlyDecisions.WaitConfirmation, HourlyDecisions.InFlight, HourlyDecisions.Damped, HourlyDecisions.UnreadableHeld })
+        foreach (var code in new[] { HourlyDecisions.WaitConfirmation, HourlyDecisions.InFlight, HourlyDecisions.Damped, HourlyDecisions.UnreadableHeld, HourlyDecisions.NotListed })
             tally[code] = decisions.Values.Count(decision => decision == code);
         // A parked raise waits for confirmation until its judgement.
         tally[HourlyDecisions.WaitConfirmation] += decisions.Values.Count(decision => decision == HourlyDecisions.WaitOrderSync);
@@ -192,7 +194,7 @@ internal static class FullStockReconcileHourly
         await db.SaveChangesAsync(cancellationToken);
         // A whole, trusted read with nothing open: the nightly open-differences record closes (it never opens here).
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Scope == MarketplaceComparisonPolicy.ScopeAll && HourlyReconcilePolicy.ClearsOpenDiff(selection))
-            await FullStockReconcileIssues.CloseByHourlyAsync(db, run, HourlyReconcilePolicy.Unread(selection), now, cancellationToken);
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, run, HourlyReconcilePolicy.Unread(selection), tally[HourlyDecisions.NotListed], now, cancellationToken);
         return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
     }
 
