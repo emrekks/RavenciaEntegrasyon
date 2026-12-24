@@ -112,6 +112,15 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
             await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, JobStatus.Dead)));
             var running = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));
             Assert.Equal((HttpStatusCode.Conflict, "MANUAL_INVOICE_DELIVERY_ALREADY_RUNNING"), (running.Status, running.Code));
+            // L17-3: a cancelled job sent nothing and never will: the document can be sent again.
+            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, JobStatus.Cancelled)));
+            var afterCancel = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));
+            Assert.Equal(HttpStatusCode.Accepted, afterCancel.Status);
+            var second = afterCancel.Json.GetProperty("jobIds")[0].GetGuid();
+            Assert.NotEqual(job.Id, second);
+            Assert.Equal(("QUEUED", 2L), await WithDbAsync(async db => { var x = await db.ManualOrderInvoiceDeliveryStates.AsNoTracking().SingleAsync(x => x.DocumentId == document.Id); return (x.Status, x.Version); }));
+            await WithDbAsync(db => db.IntegrationJobs.Where(x => x.Id == second).ExecuteDeleteAsync());
+            await WithDbAsync(db => db.ManualOrderInvoiceDeliveryStates.Where(x => x.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Version, 1L)));
             // Failed for good: the retry gets a new job and the state goes back to queued with its version raised.
             await WithDbAsync(db => db.ManualOrderInvoiceDeliveryStates.Where(x => x.DocumentId == document.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "FAILED").SetProperty(x => x.ErrorCode, "X")));
             var retried = await CallAsync(owner, csrf, HttpMethod.Post, DeliveryPath(document.Id));

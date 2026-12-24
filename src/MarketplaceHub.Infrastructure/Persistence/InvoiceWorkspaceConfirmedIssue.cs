@@ -38,7 +38,7 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         // Checked before the in-progress rule: a submission the provider refused before creating
         // anything sits in Submitting with an error code and is retryable, not in progress.
         Guid? redraftedInvoiceId = null;
-        if (invoice is not null && InvoiceDeliveryPolicies.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
+        if (invoice is not null && InvoiceDeliveryPolicies.TakesNewApproval(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference))
         {
             var resent = await ResendOrRetireRefusedDraftAsync(tenantId, confirmation, preview, invoice, transaction, itemKey, correlationId, bulk, cancellationToken);
             if (resent.Stops) return resent.Answer;
@@ -93,6 +93,19 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         {
             await transaction.RollbackAsync(cancellationToken);
             return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW", "Faturanın sağlayıcıda numarası veya ETTN'si var; yeniden gönderilmedi. Durumu uzlaştırın."));
+        }
+
+        // Its own check failed: the frozen data itself is what is wrong, so there is nothing to compare or send of it.
+        if (invoice.Status == InvoiceStatus.ValidationFailed)
+        {
+            if (await ProviderRefusedEveryAttemptAsync(invoice, cancellationToken))
+            {
+                await RetireUnsentDraftAsync(tenantId, invoice, preview.PayableTotal, afterStatement: false, correlationId, cancellationToken);
+                return StageOutcome.Continue();
+            }
+            await transaction.RollbackAsync(cancellationToken);
+            return StageOutcome.Stop(new InvoiceWorkspaceConfirmItemResult(confirmation.PackageId, invoice.Id, null, "BLOCKED", "REVIEW",
+                "Bu faturanın önceki bir gönderiminin sonucu kesin değil; yeniden hazırlanmadı. Önce E-Faturam portalında faturayı arayın."));
         }
 
         // The preview is computed from the order as it is now; the refused draft froze the lines, totals and

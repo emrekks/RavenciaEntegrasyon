@@ -112,7 +112,9 @@ public sealed class ChannelOffer : IConcurrencyVersioned
     public decimal ListPrice { get; set; }
     public decimal SalePrice { get; set; }
     public required string Currency { get; set; }
-    public decimal VatRate { get; set; }
+    // The rate the row was opened or imported with, null when neither the model nor the marketplace gave one (never a guessed 0).
+    // No send reads it: every request carries the model's rate (OfferModelVat). It is only part of the price mark (LastPriceHash).
+    public decimal? VatRate { get; set; }
     public required string VatInclusion { get; set; }
     public required string RoundingMode { get; set; }
     public decimal SafetyStock { get; set; }

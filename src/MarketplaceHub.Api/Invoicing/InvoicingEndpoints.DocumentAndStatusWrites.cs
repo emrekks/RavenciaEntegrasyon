@@ -57,16 +57,4 @@ public static partial class InvoicingEndpoints
         if (!result.Succeeded) return Problem(http, result.Error!);
         return Results.Ok(new { status, updatedCount = result.Value!.UpdatedCount, reopenedCount = result.Value.ReopenedCount });
     }
-
-    private static async Task<IResult> UpdateInvoiceWorkspaceHiddenAsync(InvoiceWorkspaceHiddenCommand command, HttpContext http, InvoiceWorkspaceWriteService writes)
-    {
-        if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        if (RequireIdempotency(http) is { } idempotencyFailure) return idempotencyFailure;
-        if (command.PackageIds is null || command.PackageIds.Count is < 1 or > 200) return Problem(http, new("INVOICE_WORKSPACE_PACKAGES_INVALID", "1 ile 200 arasında sipariş paketi seçilmelidir.", 422));
-        var packageIds = command.PackageIds.Distinct().ToArray();
-        if (packageIds.Length != command.PackageIds.Count) return Problem(http, new("INVOICE_WORKSPACE_PACKAGES_DUPLICATED", "Sipariş paket kimlikleri benzersiz olmalıdır.", 422));
-        var result = await writes.SetHiddenAsync(tenant.TenantId, tenant.UserId, packageIds, command.Hidden, http.TraceIdentifier, http.RequestAborted);
-        if (!result.Succeeded) return Problem(http, result.Error!);
-        return Results.Ok(new { hidden = command.Hidden, updatedCount = packageIds.Length, hiddenCount = result.Value });
-    }
 }
