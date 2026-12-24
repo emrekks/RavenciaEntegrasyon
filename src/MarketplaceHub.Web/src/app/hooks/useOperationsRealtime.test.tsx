@@ -486,3 +486,10 @@ describe('coming back from the background', () => {
     expect(counts(live)).toEqual(each(live, 2))
   })
 })
+
+it('builds one connection when the tab is shown while the client still loads (99-1)', async () => {
+  render(view(true))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await flush()
+  expect(hub.connections).toHaveLength(1)
+})
