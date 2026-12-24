@@ -82,6 +82,8 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 - **Gönderen Gmail Adresi**; **Uygulama Şifresi** (Google'ın 16 harflik uygulama şifresi, hesap şifresi değil; sunucu hiç geri
   göndermez, ekranda "Kayıtlı" ve **Değiştir**); **Alıcılar** (en çok 5).
 - **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır.
+- Gmail'in kabul etmediği bir alıcı ötekileri engellemez: panelin gönderdiği e-posta geçerli adreslere gider, test hangi adrese
+  gitmediğini yazar (`AlertEmail.cs` › `SmtpDialogue`).
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
