@@ -102,6 +102,7 @@ vi.mock('./offsite-backup-crypto', async importOriginal => ({
   downloadText: vi.fn()
 }))
 
+import { hubPoll } from '../../shared/api'
 import { downloadText, generateBackupKeyPair } from './offsite-backup-crypto'
 import { SystemSettingsPage } from './SystemSettingsPage'
 import { shippingLabelTemplatesQueryKey } from '../shipping'
@@ -762,6 +763,22 @@ describe('the key file of the Google Drive setup', () => {
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('Dosya kaydedilemedi.')
       expect(document.querySelector('#ss-offsite-confirm')).toBeNull()
     } finally { Object.assign(offsiteView, saved) }
+  })
+})
+
+describe('SystemSettingsPage › data types before their counts', () => {
+  it('offers no box until the counts are read (L54-13)', async () => {
+    const answer = vi.mocked(hubPoll).getMockImplementation()!
+    vi.mocked(hubPoll).mockImplementation((path, init) => path === '/settings/factory-reset' ? new Promise(() => undefined) : answer(path, init))
+    try {
+      client = new QueryClient()
+      root = createRoot(container)
+      await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/settings?tab=database']}><SystemSettingsPage /></MemoryRouter></QueryClientProvider>) })
+      const boxes = Array.from(container.querySelectorAll<HTMLInputElement>('.ss-dr-opt input'))
+      expect(boxes.length).toBeGreaterThan(3)
+      expect(boxes.filter(box => !box.disabled)).toEqual([])
+      expect(Array.from(container.querySelectorAll<HTMLButtonElement>('.ss-dr-gh button')).filter(item => !item.disabled)).toEqual([])
+    } finally { vi.mocked(hubPoll).mockImplementation(answer) }
   })
 })
 

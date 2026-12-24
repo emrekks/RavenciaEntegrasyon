@@ -97,6 +97,7 @@ seçiliyse **PANELİ SIFIRLA**; Paneli Tamamen Sıfırla'nın kendi onay kelimes
 
 **a) Kategori grupları** (19 kategori, `PanelFactoryResetInventory.cs` › `Groups`). Bağımlılık: Siparişler seçilince Faturalar da
 seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldırılınca ona bağlı olanlar da kalkar.
+Kutular, kayıt sayıları okunana kadar seçilemez.
 
 | Bölüm | Kategori | Silinenler (özet) |
 |---|---|---|
