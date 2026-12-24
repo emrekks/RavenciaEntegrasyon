@@ -6417,7 +6417,7 @@ html { scrollbar-gutter: stable; }
 @supports (-moz-appearance: none) { * { scrollbar-width: thin; scrollbar-color: transparent transparent; } .is-scrolling, .is-scrollbar-hover { scrollbar-color: var(--rv-color-border-strong) transparent; } }
 
 /* One page gutter for every screen, as on the new-design pages: 28px top and bottom, 24px sides. */
-.app-shell.stitch-shell > main > .content { padding: 28px 24px !important; }
+.app-shell.stitch-shell > main > .content { padding: 28px 24px calc(28px + var(--rv-page-end-room, 0px)) !important; }
 @media (max-width: 760px) { .app-shell.stitch-shell > main > .content { padding: 16px !important; } }
 
 /* Phones: the top bar stays at the top of the screen; scrolling down slides it away and scrolling up brings it back

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStuckBottom } from './useStuckBottom'
-import { DockActions, useDockHost, type DockInfo } from './dock-actions'
+import { DockActions, useBottomBarMark, useDockHost, type DockInfo } from './dock-actions'
 import './sticky-action-bar.css'
 
 const exitMs = 160
@@ -47,6 +47,7 @@ export function StickyActionBar({
   // false once the page is scrolled to its end and the bar rests under the last card (bottom corners round like the
   // card's). data-docked is its opposite: the card above merges with a resting bar.
   const [barRef, stuck] = useStuckBottom<HTMLDivElement>()
+  useBottomBarMark(open && !inDock)
   if (inDock) return open && dockOpen ? <DockActions label={label} info={info ?? (lead ? { end: lead } : undefined)}>{children}</DockActions> : null
   if (!open && !present) return null
   return <div ref={

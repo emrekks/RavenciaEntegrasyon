@@ -9,7 +9,8 @@ import './new-build-notice.css'
 
 // "Yeni Sürüm Hazır" when the server runs a newer build than this tab: one thin line at the bottom centre of the screen (above the phone's
 // dock) with Yenile alone; what the build brings is in the Sürüm Notları window (owner, 24 Dec 2026). It stays until the page is reloaded
-// and never reloads by itself. It is not drawn while a window or the phone's menu is open (new-build-notice.css), and the bell does not keep it.
+// and never reloads by itself. It is not drawn while a window or the phone's menu is open or a page's own bar of buttons is
+// at the bottom edge (new-build-notice.css), and the bell does not keep it.
 
 const reloadPage = () => window.location.reload()
 

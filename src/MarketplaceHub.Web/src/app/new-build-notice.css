@@ -1,6 +1,7 @@
 /* "Yeni Sürüm Hazır" (app/NewBuildNotice.tsx, owner 24 Dec 2026): one thin line, 48 px high and as wide as its content, at the bottom centre
    of the screen, drawn into the toast column but fixed to the screen, clear of the safe area; on a phone above the dock. It lies over the
-   page (no layout shift); while a window, sheet or panel is open (html[data-rv-layer]) or the phone's menu, it is not drawn. */
+   page (no layout shift). It is not drawn while a window, sheet or panel is open (html[data-rv-layer]) or the phone's menu, nor over a page's
+   own bar of buttons at the bottom edge (save, selection, answer: html[data-rv-bottom-bar]; on a phone the dock's task mode). */
 @layer features {
   .rv-build-card {
     position: fixed; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 50%; z-index: var(--rv-z-toast);
@@ -22,12 +23,11 @@
   .rv-build-reload:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
   @keyframes rv-build-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .rv-build-card { animation: none; } }
-  html:is([data-rv-layer], [data-rv-menu]) .rv-build-card { display: none; }
+  html:is([data-rv-layer], [data-rv-menu], [data-rv-bottom-bar], [data-rv-dock-mode="task"]) .rv-build-card { display: none; }
   @media (max-width: 760px) {
     .rv-build-card { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 74px); }
-    html[data-rv-dock-rows="2"] .rv-build-card { bottom: calc(var(--rv-dock-bottom, env(safe-area-inset-bottom, 0px)) + 108px); }
     html[data-rv-typing] .rv-build-card { display: none; }
     /* The toasts, which also stand above the dock there (bottom-nav.css), move up over the line while it is drawn. */
-    html[data-rv-new-build]:not([data-rv-layer], [data-rv-menu], [data-rv-typing]) .app-toast-stack { --rv-toast-lift: calc(var(--rv-new-build-space, 48px) + 8px); }
+    html[data-rv-new-build]:not([data-rv-layer], [data-rv-menu], [data-rv-typing], [data-rv-bottom-bar], [data-rv-dock-mode]) .app-toast-stack { --rv-toast-lift: calc(var(--rv-new-build-space, 48px) + 8px); }
   }
 }

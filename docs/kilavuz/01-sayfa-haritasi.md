@@ -79,7 +79,7 @@ _Son doğrulama: 20 Aralık 2026._
     **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
   - Telefonda pencere boydan boya bir sayfadır; sürüm de açılır listeden seçilir ve satırlarda yalnız tür ile başlık görünür.
 - **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
-- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken görünmez. Sürümün getirdikleri Sürüm Notları penceresindedir.
+- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın alt ortasında (telefonda menü çubuğunun üstünde) tek satırlık ince bir şerit olarak çıkar. Yalnız **Yenile** düğmesi vardır: sayfayı yeniler, kaydedilmemiş iş varsa önce sorar. Şerit sayfa yenilenene kadar durur, sayfayı kendiliğinden yenilemez; bir pencere ya da telefonun menüsü açıkken ve ekranın altında sayfanın kendi düğmeleri dururken (kaydetme, toplu seçim, soru cevaplama) görünmez, onlar kapanınca geri gelir. Sürümün getirdikleri Sürüm Notları penceresindedir.
 
 ## 1.4 Oturum ve giriş
 
