@@ -5,8 +5,9 @@
 import { resendLeftOpen } from '../../shared/idempotency'
 
 // issued: cut at the provider, its marketplace delivery still going (the server follows it and the bell tells how it ends);
-// undelivered: cut, but the marketplace refused it or it stopped for review: "kesildi ama iletilemedi", never "oluşturulamadı".
-export type BulkInvoiceState = 'done' | 'issued' | 'undelivered' | 'failed' | 'pending'
+// undelivered: cut, but the marketplace refused it or it stopped for review: "kesildi ama iletilemedi", never "oluşturulamadı";
+// unknown: E-Faturam answered a state the panel does not know and the invoice waits for the owner: neither cut nor not cut (L102-1).
+export type BulkInvoiceState = 'done' | 'issued' | 'undelivered' | 'failed' | 'unknown' | 'pending'
 export type BulkInvoiceFollow = { packageId: string; label: string; invoiceId: string | null; jobId: string | null }
 export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 
@@ -23,6 +24,11 @@ export function confirmOutcomeUnknown(reason: unknown) {
 const openEndedConflicts = new Set<unknown>(['IDEMPOTENCY_IN_PROGRESS', 'IDEMPOTENCY_RESULT_UNKNOWN', 'SAVE_CONFLICT_RETRY', 'CONCURRENCY_CONFLICT'])
 
 export type ConfirmedInvoice = { packageId: string; status: string; action: string; message: string; errorCode?: string | null }
+
+const statusUnrecognisedCode = 'REMOTE_STATUS_MAPPING_REQUIRED'
+/** The answer of an invoice whose E-Faturam state the panel does not know: final for the panel, its result unknown. */
+export const statusUnrecognised = (item: { status: string; errorCode?: string | null }) => item.status === 'UNKNOWN_RESULT' && item.errorCode === statusUnrecognisedCode
+export const statusUnrecognisedTitle = 'Fatura Durumu Tanınmadı'
 // record: kept in the bell's history though it is no final result (the sentence must be found again after the toast is gone).
 export type OpenInvoiceNotice<T> = { text: string; title: string; followed: boolean; record?: boolean; items: T[] }
 
@@ -46,7 +52,8 @@ export function openInvoiceNotices<T extends ConfirmedInvoice>(items: readonly T
   const submittedTitle = 'Fatura Gönderildi, Sonucu Bekleniyor'
   return [
     ...(submitted.length === 1 ? named(submitted, submittedTitle) : counted(submitted, submittedTitle, true, whose => `${whose} E-Faturam'a gönderildi; sonucu bekleniyor.`)),
-    ...named(items.filter(item => item.status === 'UNKNOWN_RESULT'), 'Fatura Sonucu Kontrol Ediliyor').map(notice => ({ ...notice, record: true })),
+    ...named(items.filter(item => item.status === 'UNKNOWN_RESULT'), 'Fatura Sonucu Kontrol Ediliyor')
+      .map(notice => ({ ...notice, record: true, ...(statusUnrecognised(notice.items[0]) ? { title: statusUnrecognisedTitle, followed: false } : {}) })),
     ...named(queued.filter(item => item.errorCode && item.action !== 'DELIVERY_ONLY'), 'Fatura Henüz Kesilmedi'),
     ...counted(queued.filter(item => item.action === 'DELIVERY_ONLY'), 'Fatura İletimi Sırada', false, whose => `${whose} zaten kesilmiş; pazaryerine iletimi sıraya alındı.`),
     ...counted(queued.filter(item => !item.errorCode && item.action !== 'DELIVERY_ONLY'), 'Fatura Sıraya Alındı', false, whose => `${whose} sıraya alındı; arka planda kesilecek. İlerlemeyi İşlem Takibi’nde görebilirsiniz.`)
@@ -58,10 +65,11 @@ const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVI
 /**
  * An invoice read: COMPLETED is done; accepted or on its way to the marketplace is issued; a refused delivery, or a review
  * of an invoice the provider holds (issuedAtProvider: the server's own rule, its provider reference, never the invoice
- * number), is undelivered; another failure status is failed; anything else is still going.
+ * number), is undelivered, unless E-Faturam's state itself was not recognised (unknown); another failure status is failed; anything else is still going.
  */
-export function invoiceReadState(status: string | null | undefined, reason?: string | null, issuedAtProvider?: boolean | null): BulkInvoiceRead {
+export function invoiceReadState(status: string | null | undefined, reason?: string | null, issuedAtProvider?: boolean | null, errorCode?: string | null): BulkInvoiceRead {
   const code = status?.trim().toUpperCase() ?? ''
+  if (code === 'MANUAL_REVIEW' && errorCode === statusUnrecognisedCode) return { state: 'unknown', reason: reason?.trim() || undefined }
   if (code === 'COMPLETED') return { state: 'done' }
   if (code === 'ACCEPTED' || code === 'MARKETPLACE_PENDING') return { state: 'issued' }
   if (code === 'MARKETPLACE_FAILED' || (code === 'MANUAL_REVIEW' && issuedAtProvider)) return { state: 'undelivered', reason: reason?.trim() || undefined }
@@ -90,19 +98,21 @@ const issueDetail = (items: ReadonlyArray<BulkInvoiceIssue>) => {
 /**
  * The one notice of a bulk press by what is known: still open is pending (stays until final), then the final result.
  * succeeded counts the invoices cut (delivered or on their way); undelivered the ones cut whose delivery failed, which are
- * never counted as "kesilemedi".
+ * never counted as "kesilemedi"; unknown the ones whose E-Faturam state was not recognised, counted as neither.
  */
-export function bulkInvoiceNotice(total: number, succeeded: number, failures: ReadonlyArray<BulkInvoiceIssue>, pending: number, undelivered: ReadonlyArray<BulkInvoiceIssue> = []): BulkInvoiceNotice {
+export function bulkInvoiceNotice(total: number, succeeded: number, failures: ReadonlyArray<BulkInvoiceIssue>, pending: number, undelivered: ReadonlyArray<BulkInvoiceIssue> = [], unknown: ReadonlyArray<BulkInvoiceIssue> = []): BulkInvoiceNotice {
   const cut = succeeded + undelivered.length
   if (pending > 0) {
-    const parts = [cut ? `${cut} kesildi` : '', undelivered.length ? `${undelivered.length} iletilemedi` : '', failures.length ? `${failures.length} kesilemedi` : '', `${pending} devam ediyor`].filter(Boolean)
+    const parts = [cut ? `${cut} kesildi` : '', undelivered.length ? `${undelivered.length} iletilemedi` : '', failures.length ? `${failures.length} kesilemedi` : '', unknown.length ? `${unknown.length} sonucu bilinmiyor` : '', `${pending} devam ediyor`].filter(Boolean)
     return { title: 'Toplu Fatura Gönderiliyor', text: `${total} siparişin faturası: ${parts.join(', ')}; sonuç gelince burada güncellenecek.`, kind: 'pending' }
   }
-  if (!failures.length && !undelivered.length) return { title: 'Toplu Fatura Kesildi', text: `${total} siparişin faturası kesildi.`, kind: 'success' }
+  if (!failures.length && !undelivered.length && !unknown.length) return { title: 'Toplu Fatura Kesildi', text: `${total} siparişin faturası kesildi.`, kind: 'success' }
   const parts = [
     failures.length ? `${failures.length} kesilemedi — ${issueDetail(failures)}` : '',
-    undelivered.length ? `${undelivered.length} kesildi ama pazaryerine iletilemedi — ${issueDetail(undelivered)}` : ''
+    undelivered.length ? `${undelivered.length} kesildi ama pazaryerine iletilemedi — ${issueDetail(undelivered)}` : '',
+    unknown.length ? `${unknown.length} sonucu bilinmiyor — ${issueDetail(unknown)}` : ''
   ].filter(Boolean)
+  if (unknown.length) return { title: 'Toplu Faturada Sonucu Bilinmeyen Var', text: [cut ? `${cut} kesildi` : '', ...parts].filter(Boolean).join('; '), kind: failures.length || undelivered.length ? 'error' : 'info' }
   return {
     title: !failures.length ? 'Toplu Fatura Kesildi, Bir Kısmı İletilemedi' : cut ? 'Toplu Fatura Kısmen Kesildi' : 'Toplu Fatura Kesilemedi',
     text: !failures.length ? `${cut} kesildi; ${parts.join('; ')}`

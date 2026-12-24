@@ -51,6 +51,19 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         Assert.Equal("FAILED", InvoiceInlineRunner.Describe(InvoiceStatus.ManualReview, "MARKETPLACE_INVOICE_PRECHECK_FAILED", null).Status);
     }
 
+    // L102-1: E-Faturam's state was not recognised, so nobody knows how the invoice stands: not "kesildi", not "hiçbir fatura kesilmedi".
+    [Theory]
+    [InlineData("remote-1", "GIB2026000000001", "faturanın (GIB2026000000001) sonucu bilinmiyor")]
+    [InlineData(null, null, "faturanın sonucu bilinmiyor")]
+    public void An_unrecognised_provider_state_reads_unknown_whatever_the_reference(string? reference, string? number, string expected)
+    {
+        var outcome = InvoiceInlineRunner.Describe(InvoiceStatus.ManualReview, "REMOTE_STATUS_MAPPING_REQUIRED", number, reference);
+        Assert.Equal((InvoiceInlineRunner.UnknownResultStatus, "REMOTE_STATUS_MAPPING_REQUIRED"), (outcome.Status, outcome.ErrorCode));
+        Assert.Contains(expected, outcome.Message);
+        Assert.DoesNotContain("kesildi", outcome.Message);
+        Assert.DoesNotContain("kesilmedi", outcome.Message);
+    }
+
     [PostgreSqlFact]
     public async Task The_provider_status_poll_runs_while_the_job_is_still_leased()
     {

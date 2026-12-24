@@ -413,7 +413,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **"Onayla ve Faturayı Kes"in cevabı** her faturanın gerçek durumunu söyler (16 Ara 2026; `InvoiceInlineRunner.cs` › `DescribeAsync`;
   `invoice-bulk-outcome.ts` › `openInvoiceNotices`): **sırada** ("sıraya alındı; arka planda kesilecek"), **gönderilemedi, yeniden denenecek**
   ("henüz gönderilmedi; otomatik olarak yeniden denenecek"), **E-Faturam'da** ("E-Faturam'a gönderildi; sonucu bekleniyor"), **sonucu açık**
-  ("kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez"), **kesildi** (iletiliyor ya da
+  ("kesilmiş olabilir; sonucu henüz bilinmiyor ve kontrol ediliyor. Kontrol bitmeden yeniden kesilmez"), **durumu tanınmadı**
+  (E-Faturam panelin tanımadığı bir durum bildirdi: "sonucu bilinmiyor", kesildi ya da kesilemedi sayılmaz, incelemenizi bekler), **kesildi** (iletiliyor ya da
   iletilemedi), **kesilemedi** ("oluşturulamadı: neden"). İstek E-Faturam'a gitmiş olabilecekse "oluşturulamadı" denmez: veritabanı o sırada
   erişilemezse, süre dolarsa ya da sunucu cevap vermezse de öyle (`invoice-bulk-outcome.ts` › `confirmOutcomeUnknown`). İş, kirası
   dolunca Worker'da sürer ve faturayı kendi kimliğiyle okur; ikinci kez göndermez. Cevabı kaybolan ve kimliğiyle okunan faturada satır ve
