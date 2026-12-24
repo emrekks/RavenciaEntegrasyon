@@ -55,8 +55,9 @@ public sealed class ProductImportRetryPolicyTests
     public void Each_try_has_its_own_job_and_the_job_reads_only_that_model()
     {
         var connection = Guid.CreateVersion7();
-        Assert.NotEqual(ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0), ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 1));
-        Assert.True(ProductImportRetryPolicy.JobDedupKey(connection, new string('x', 400), 2).Length <= 256);
+        Assert.NotEqual(ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0, "a"), ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 1, "a"));
+        Assert.NotEqual(ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0, "a"), ProductImportRetryPolicy.JobDedupKey(connection, "MZ1", 0, "b"));
+        Assert.True(ProductImportRetryPolicy.JobDedupKey(connection, new string('x', 400), 2, Guid.CreateVersion7().ToString("N")).Length <= 256);
 
         using var payload = JsonDocument.Parse(CatalogImportService.ProductImportRetryPayload("""{"full":true,"updateExistingProducts":false}""", connection, "MZ1"));
         Assert.False(payload.RootElement.GetProperty("full").GetBoolean());
@@ -67,6 +68,6 @@ public sealed class ProductImportRetryPolicyTests
 
         Assert.True(ProductImportRetryPolicy.Supports("TRENDYOL"));
         Assert.False(ProductImportRetryPolicy.Supports("N11"));
-        Assert.Null(CatalogImportService.RetryLookupKey("not json"));
+        Assert.Null(ProductImportRetryPolicy.LookupKeyOf("not json"));
     }
 }

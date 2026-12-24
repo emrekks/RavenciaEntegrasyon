@@ -741,13 +741,15 @@ eşler; Shopify dışındaki her pazaryerinde):
   (`CatalogImportService.ProductImportUpsert.cs` › `UpsertListingVariants`).
   Panel kategorisinin **zorunlu özellik kuralı** da panelindir: kayıtlı kural değişmez, kategoriye ilk kez gelen özellik isteğe
   bağlı açılır; yalnız çekimin kendi açtığı kategori pazaryerinin zorunlularını alır (`CatalogAttributeService.cs` › `EnsureMappedAttribute`).
+  Var olan panel özelliğinin **adı ve türü** de kalır: çok seçimli özellik tek seçimliye dönmez (n11 ve Pazarama kaç değer aldığını
+  bildirmez), metin özelliği metin kalır ve ilanın değeri metin olarak yazılır (`ImportedAttributeDefinition.cs` › `EnsureAsync`).
   Varyantlarının hepsi başka panel ürünlerine çıktığı için açılmayan ürünün yeni markası da açılmaz.
 - İş türleri: `PRODUCT_SYNC`, `SHOPIFY_PRODUCT_SYNC`, `HEPSIBURADA_PRODUCT_SYNC`; her seçili bağlantıya ayrı iş. İlerleme
   kartı **Devam Eden Çekimler** (Alınan / İşlenen / Atlanan / Hatalı; **Durdur**). Bir ürün grubu hata verirse
-  `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer.
+  `PRODUCT_IMPORT_FAILED` yazılır ve devam edilir; hepsi başarısızsa iş incelemeye düşer. Trendyol ve Hepsiburada'da alınamayan model
+  30 dakika, 2 saat ve 8 saat arayla kendi işinde üç kez yeniden okunur; düzelip sonra yeniden bozulan model yeni üç deneme alır, hiç
+  düzelmeyen almaz (`ProductImportRetryPolicy.cs` › `JobDedupKey`).
 
-  Var olan panel özelliğinin **adı ve türü** de kalır: çok seçimli özellik tek seçimliye dönmez (n11 ve Pazarama kaç değer aldığını
-  bildirmez), metin özelliği metin kalır ve ilanın değeri metin olarak yazılır (`ImportedAttributeDefinition.cs` › `EnsureAsync`).
 ## 3.12 Excel ile içe / dışa aktarma
 
 _Son doğrulama: 9 Aralık 2026._
@@ -911,6 +913,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - **Hepsiburada görev açtıysa ya da ürünü eşleştirdiyse** varyant yine **Bekliyor** görünür; onay kontrolü işinin **Varyant Sonuçları** tablosunda
   Neden sütunu Hepsiburada'nın yazdığı durumu ve istediğini söyler (ör. "Hepsiburada'daki durumu: Görev açılmış; Görsel eksik";
   `HepsiburadaWaitingLine.cs` › `HepsiburadaWaitingLine`).
+- **Onay bekleyen kart kontrolsüz kalmaz** (22 Ara 2026; `ApprovalCheckQueue.cs` › `ApprovalCheckQueue`): her gönderimin ardından kendi onay
+  kontrolü gelir; aynı içerik ikinci kez gönderilse de (önceki kontrol bitmişse anahtarını bırakır, sürüyorsa o kontrol geçerlidir).
   Ayrıca zamanlayıcının beş dakikalık bakım geçişi, panelden gönderilip "Onay Bekliyor"da duran ve ne gönderimi ne kontrolü açık olan
   kartı bulur ve kontrolünü kuyruğa koyar (yalnız okuma; kart başına günde en çok bir kez). Kartın kendisi başka bir durumda olsa da
   bekleyen bedeni varsa ve gönderim işi yanıtı okuyamadan bitmişse (ölü ya da elle durdurulmuş) aynı geçiş onu da kontrole koyar. İçe

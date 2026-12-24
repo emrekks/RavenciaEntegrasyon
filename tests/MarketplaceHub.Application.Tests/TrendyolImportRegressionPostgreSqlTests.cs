@@ -1192,7 +1192,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             var retries = await check.SyncCursors.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.ResourceType == ProductImportRetryPolicy.CursorResource);
             var entry = Assert.Single(ProductImportRetryPolicy.Parse(retries.OpaqueCursor));
             Assert.Equal("MZ999HK", entry.LookupKey);
-            retryJob = await check.IntegrationJobs.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey == ProductImportRetryPolicy.JobDedupKey(seed.ConnectionId, "MZ999HK", 0));
+            retryJob = await check.IntegrationJobs.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey.StartsWith("product-import-retry:"));
             Assert.Equal(MarketplaceJobTypes.ProductSync, retryJob.JobType);
             Assert.Contains("\"productLookup\":\"MZ999HK\"", retryJob.PayloadJson, StringComparison.Ordinal);
             Assert.Contains("\"importRetry\":true", retryJob.PayloadJson, StringComparison.Ordinal);
@@ -1213,6 +1213,37 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             Assert.False(await check.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_IMPORT_FAILED" && row.Status == IssueStatus.Open));
             Assert.Equal(2, (await CardsAsync(check, seed)).Count);
         }
+    }
+
+    // L20-03: a model stored after its failure (by its retry or by a later pull) that fails again gets its tries anew, although the first
+    // try's job is still kept; one that only goes on failing does not.
+    [PostgreSqlTheory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    public async Task AModelThatRecoveredAndFailsAgain_IsRetriedAgain(bool recovered, int expectedJobs)
+    {
+        var seed = await SeedAsync();
+        async Task ImportAsync(string colour, bool failing)
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!);
+            if (failing) options.AddInterceptors(new ConflictOnCardTitled(colour));
+            await using var db = new AppDbContext(options.Options, fixture.TimeProvider);
+            string[] haki = colour == "Haki" ? ["Haki"] : ["Haki", colour];
+            var port = new TrendyolCatalogPort(Read([Spec("Bordo"), .. haki.Select(name => Spec(name) with { MainId = "MZ999HK" })]));
+            var processor = new MarketplaceJobProcessor(db, null!, new RefusingReferencePort(), port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true}", $"trendyol-import-regression-{Guid.NewGuid():N}", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await ImportAsync("Haki", failing: true);
+        if (recovered) await ImportAsync("Haki", failing: false);
+        // The model left the list: stored, or given up.
+        await using (var db = fixture.CreateContext())
+            await db.SyncCursors.Where(row => row.TenantId == seed.TenantId && row.ResourceType == ProductImportRetryPolicy.CursorResource).ExecuteUpdateAsync(set => set.SetProperty(row => row.OpaqueCursor, (string?)null));
+
+        await ImportAsync(recovered ? "Siyah" : "Haki", failing: true);
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(expectedJobs, await check.IntegrationJobs.CountAsync(row => row.TenantId == seed.TenantId && row.JobDedupKey.StartsWith("product-import-retry:")));
     }
 
     // Y5 review (23-24 Nov 2026): a product's import failure is resolved by a later run that writes the product whole, as

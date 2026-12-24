@@ -2,7 +2,7 @@
 payload {}
 result Succeeded - -
 reads 0
-statements 234 sha 7C441F6F60742822
+statements 237 sha DBAC1507FBF77D96
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -12,7 +12,7 @@ statements 234 sha 7C441F6F60742822
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 1 sha D817216EE121309F
-"integration"."jobs" rows 4 sha E7124557EC7F0FD3
+"integration"."jobs" rows 4 sha 93117390DAAE80D6
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -34,7 +34,7 @@ statements 226 sha 41BE61C9C6C00522
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 2 sha 3A5073D691E19F94
-"integration"."jobs" rows 5 sha 8B11CAB13BE0D0C1
+"integration"."jobs" rows 5 sha 19DCAAC18E1296EA
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -56,7 +56,7 @@ statements 235 sha AD419D2C976CCB69
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 3 sha E03542F4EF27FBCA
-"integration"."jobs" rows 6 sha 99AF55408F9C4727
+"integration"."jobs" rows 6 sha 0C4231AD49EC9A90
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -78,7 +78,7 @@ statements 130 sha F3C90CB7DB8CF9B4
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 4 sha CF8492001633CD40
-"integration"."jobs" rows 7 sha 3FDEC198A6464AAA
+"integration"."jobs" rows 7 sha 0BF46CE169AD7D4D
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -103,7 +103,7 @@ statements 108 sha 349CBAFE1FB2B00F
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 5 sha 9BD5636E76E02159
-"integration"."jobs" rows 8 sha 98F8CBA40EB04985
+"integration"."jobs" rows 8 sha F1D58C67C5361146
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869
@@ -128,7 +128,7 @@ statements 81 sha 1ECA820FC3B77C4C
 "catalog"."product_variants" rows 5 sha ACA88587609ACF39
 "catalog"."products" rows 4 sha FDD53AA24193C990
 "integration"."job_read_summaries" rows 6 sha FB33945B3F68AAC5
-"integration"."jobs" rows 9 sha E55E84D7D3EBCE1E
+"integration"."jobs" rows 9 sha A4A013D77870B5CF
 "integration"."outbox_events" rows 5 sha 96CEE91BBF5CEAF7
 "integration"."platform_connections" rows 1 sha DE7E9900835DFCA9
 "integration"."reference_items" rows 2 sha 113863BC29E16869

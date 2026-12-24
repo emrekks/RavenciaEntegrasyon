@@ -19,13 +19,16 @@ internal sealed partial class CatalogImportService
             .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.State == "FAILED")
             .Select(x => x.SnapshotJson)
             .ToListAsync(cancellationToken);
-        var keys = failedSnapshots.Select(RetryLookupKey).Where(key => key is not null).Select(key => key!).ToList();
+        var keys = failedSnapshots.Select(ProductImportRetryPolicy.LookupKeyOf).Where(key => key is not null).Select(key => key!).ToList();
         var cursor = await cursors.FindAsync(tenantId, connectionId, ProductImportRetryPolicy.CursorResource, cancellationToken);
         if (keys.Count == 0 && cursor?.OpaqueCursor is null) return;
         var now = timeProvider.GetUtcNow();
         var entries = ProductImportRetryPolicy.Note(ProductImportRetryPolicy.Parse(cursor?.OpaqueCursor), keys, now, out var added);
         foreach (var entry in added)
-            await QueueProductImportRetryAsync(tenantId, connectionId, platformCode!, payloadJson, correlationId, entry, now, cancellationToken);
+        {
+            var failure = await ProductImportFailureStart.OfAsync(db, tenantId, connectionId, failedSnapshots, entry.LookupKey, cancellationToken);
+            await QueueProductImportRetryAsync(tenantId, connectionId, platformCode!, payloadJson, correlationId, entry, failure, now, cancellationToken);
+        }
         await SaveProductImportRetriesAsync(tenantId, connectionId, cursor, entries, cancellationToken);
     }
 
@@ -49,7 +52,7 @@ internal sealed partial class CatalogImportService
         var now = timeProvider.GetUtcNow();
         var entries = ProductImportRetryPolicy.AfterRetry(ProductImportRetryPolicy.Parse(cursor.OpaqueCursor), lookupKey.Trim(), stored, now, out var next);
         if (next is not null && ProductImportRetryPolicy.Supports(platformCode))
-            await QueueProductImportRetryAsync(tenantId, connectionId, platformCode!, payloadJson, correlationId, next, now, cancellationToken);
+            await QueueProductImportRetryAsync(tenantId, connectionId, platformCode!, payloadJson, correlationId, next, importJobId.ToString("N"), now, cancellationToken);
         await SaveProductImportRetriesAsync(tenantId, connectionId, cursor, entries, cancellationToken);
     }
 
@@ -64,11 +67,12 @@ internal sealed partial class CatalogImportService
     }
 
     // The single-product import of one model, due at its try's time: the same choices as the run that failed it, for this
-    // product only, marked as a retry. A try is queued once (its dedup key names the try).
-    private async Task QueueProductImportRetryAsync(Guid tenantId, Guid connectionId, string platformCode, string payloadJson, string correlationId, ProductImportRetryPolicy.Entry entry, DateTimeOffset now, CancellationToken cancellationToken)
+    // product only, marked as a retry. A try is queued once (its dedup key names the try and the failure it answers).
+    private async Task QueueProductImportRetryAsync(Guid tenantId, Guid connectionId, string platformCode, string payloadJson, string correlationId,
+        ProductImportRetryPolicy.Entry entry, string failure, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var jobType = MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.ProductSync);
-        var dedup = ProductImportRetryPolicy.JobDedupKey(connectionId, entry.LookupKey, entry.Attempts);
+        var dedup = ProductImportRetryPolicy.JobDedupKey(connectionId, entry.LookupKey, entry.Attempts, failure);
         if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.JobType == jobType && x.JobDedupKey == dedup, cancellationToken)) return;
         db.IntegrationJobs.Add(IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, jobType, ProductImportRetryPayload(payloadJson, connectionId, entry.LookupKey), dedup, correlationId, entry.NextAt.ToUniversalTime())
         {
@@ -88,17 +92,6 @@ internal sealed partial class CatalogImportService
         payload["productLookup"] = lookupKey;
         payload[ProductImportRetryPolicy.PayloadFlag] = true;
         return payload.ToJsonString();
-    }
-
-    // The code the marketplace looks the model up by: its productMainId. A snapshot without one cannot be retried alone.
-    internal static string? RetryLookupKey(string snapshotJson)
-    {
-        try
-        {
-            var snapshot = JsonSerializer.Deserialize<RemoteCatalogProduct>(snapshotJson);
-            return string.IsNullOrWhiteSpace(snapshot?.ProductMainId) ? null : snapshot.ProductMainId.Trim();
-        }
-        catch (JsonException) { return null; }
     }
 
     private void RewindModelAttempt(ProductSync sync, Exception conflict, string modelKey, int modelAttempt, (int, int, int, int, int, int, int) attemptCounters, ModelAttempt attempt)
