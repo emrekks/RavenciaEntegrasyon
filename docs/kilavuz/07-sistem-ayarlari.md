@@ -321,7 +321,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
 | Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
 | Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
-| Marka listesinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice` |
+| Marka listesinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici. Onay 48 saat geçerlidir; süresi dolunca ekran yeniden onay ister | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice` |
 | Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
