@@ -2,7 +2,7 @@ import { act, useRef, useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMemoryRouter, Link, MemoryRouter, RouterProvider, useLocation, useNavigate } from 'react-router'
 import { byText, cleanup, click, render, waitFor } from '../../test/render'
-import { UnsavedChangesGuard } from './UnsavedChangesGuard'
+import { shouldBlockNavigation, UnsavedChangesGuard } from './UnsavedChangesGuard'
 
 afterEach(cleanup)
 
@@ -63,6 +63,14 @@ describe('unsaved changes guard', () => {
     await waitFor(() => router.state.location.pathname === '/products/42')
     await act(async () => { await Promise.resolve() })
     expect(document.body.textContent).not.toContain('Sayfada Kal')
+  })
+
+  it('asks on the same path only where the query names another form', () => {
+    const at = (pathname: string, search: string) => ({ pathname, search, hash: '', state: null, key: 'k' })
+    const move = { currentLocation: at('/settings', '?tab=ai'), nextLocation: at('/settings', '?tab=sender'), historyAction: 'PUSH' as Parameters<typeof shouldBlockNavigation>[1]['historyAction'] }
+    expect(shouldBlockNavigation(true, move)).toBe(false)
+    expect(shouldBlockNavigation(true, move, true)).toBe(true)
+    expect(shouldBlockNavigation(false, move, true)).toBe(false)
   })
 
   it('renders nothing outside a data router', () => {

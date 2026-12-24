@@ -4,18 +4,28 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Made-up store with an hourly control; nothing reaches a marketplace. The hourly run last finished at `lastCompletedAt`.
-const apiState = vi.hoisted(() => ({ lastCompletedAt: '2030-01-02T15:02:00Z', reads: 0 }))
+const apiState = vi.hoisted(() => ({ lastCompletedAt: '2030-01-02T15:02:00Z', reads: 0, frequency: 'HOURLY', cycleMode: 'DIFF' as string | null, version: 1, puts: [] as Array<Record<string, unknown>> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
+  const schedule = () => ({ frequency: apiState.frequency, hour: 0, minute: 0, dayOfWeek: 1, lastStartedAt: apiState.lastCompletedAt, version: apiState.version, lastSkippedAt: null, lastSkipReason: null, mode: 'DIFF', cycleMode: apiState.cycleMode })
+  // As the server saves it: a closed schedule holds no hourly method, an hourly one without a method sent gets Gölge.
+  const save = (init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { frequency: string; cycleMode?: string }
+    apiState.puts.push(body)
+    apiState.frequency = body.frequency
+    apiState.cycleMode = body.frequency === 'HOURLY' ? body.cycleMode ?? 'SHADOW' : null
+    apiState.version += 1
+    return schedule()
+  }
   const overview = () => {
     apiState.reads += 1
     return [{
       connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, run: null, lastCompletedAt: apiState.lastCompletedAt, lastNightly: null, gate: null, openDiffProblem: 0,
-      schedule: { frequency: 'HOURLY', hour: 0, minute: 0, dayOfWeek: 1, lastStartedAt: apiState.lastCompletedAt, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'DIFF', cycleMode: 'DIFF' }
+      schedule: schedule()
     }]
   }
-  return { ...original, hubPoll: vi.fn(async () => overview()), hubApi: vi.fn(async () => overview()) }
+  return { ...original, hubPoll: vi.fn(async () => overview()), hubApi: vi.fn(async (_path: string, init?: RequestInit) => save(init)) }
 })
 
 import { useFullStockFlow, type FullStockFlowState } from './full-stock-flow'
@@ -36,6 +46,8 @@ describe('useFullStockFlow', () => {
     vi.setSystemTime(new Date('2030-01-02T15:30:00Z'))
     apiState.lastCompletedAt = '2030-01-02T15:02:00Z'
     apiState.reads = 0
+    Object.assign(apiState, { frequency: 'HOURLY', cycleMode: 'DIFF', version: 1, puts: [] })
+    localStorage.clear()
     client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000, refetchOnWindowFocus: false } } })
     container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container)
   })
@@ -69,5 +81,30 @@ describe('useFullStockFlow', () => {
     await act(async () => { render(0) }); await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(latest?.flow.issue).toBe(true)
     expect(latest?.flow.label).toBe('Gecikiyor')
+  })
+
+  // L48-01: the server keeps no frequency or hourly method of a closed schedule, so switching it on again made it Günde Bir.
+  const flip = async (enabled: boolean) => {
+    await act(async () => { await latest!.setEnabled(enabled) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+  }
+
+  it('gives the closed schedule its frequency and hourly method back when it is switched on again', async () => {
+    await act(async () => { render(0) }); await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    await flip(false)
+    expect(latest?.item.schedule).toMatchObject({ frequency: 'OFF', cycleMode: null })
+    await flip(true)
+    expect(apiState.puts[1]).toMatchObject({ frequency: 'HOURLY', cycleMode: 'DIFF' })
+    expect(latest?.item.schedule).toMatchObject({ frequency: 'HOURLY', cycleMode: 'DIFF' })
+  })
+
+  it('opens a schedule somebody else changed and closed since as Günde Bir, not with the older choice', async () => {
+    await act(async () => { render(0) }); await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    await flip(false)
+    apiState.version += 2
+    await act(async () => { await vi.advanceTimersByTimeAsync(300_000) })
+    await flip(true)
+    expect(apiState.puts[1].frequency).toBe('DAILY')
+    expect(apiState.puts[1]).not.toHaveProperty('cycleMode')
   })
 })
