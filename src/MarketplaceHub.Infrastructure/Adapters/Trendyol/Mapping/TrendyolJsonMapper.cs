@@ -21,6 +21,7 @@ public static partial class TrendyolJsonMapper
             : [];
     }
     private static string ObjectSnapshot(JsonElement value, string field) { if (value.TryGetProperty(field, out var item) && item.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)) return item.GetRawText(); return "{}"; }
+    // An address sent as null names nobody: the package is read without a name, it does not stop the page.
     private static string CustomerSnapshot(JsonElement package)
     {
         var map = new Dictionary<string, JsonElement>();
@@ -29,12 +30,12 @@ public static partial class TrendyolJsonMapper
             foreach (var prop in package.EnumerateObject())
                 map[prop.Name] = prop.Value.Clone();
         }
-        if ((!map.ContainsKey("customerFirstName") || string.IsNullOrWhiteSpace(map["customerFirstName"].ToString())) && package.TryGetProperty("shipmentAddress", out var sa))
+        if ((!map.ContainsKey("customerFirstName") || string.IsNullOrWhiteSpace(map["customerFirstName"].ToString())) && package.TryGetProperty("shipmentAddress", out var sa) && sa.ValueKind == JsonValueKind.Object)
         {
             if (sa.TryGetProperty("firstName", out var fn)) map["customerFirstName"] = fn.Clone();
             if (sa.TryGetProperty("lastName", out var ln)) map["customerLastName"] = ln.Clone();
         }
-        if ((!map.ContainsKey("customerFirstName") || string.IsNullOrWhiteSpace(map["customerFirstName"].ToString())) && package.TryGetProperty("invoiceAddress", out var ia))
+        if ((!map.ContainsKey("customerFirstName") || string.IsNullOrWhiteSpace(map["customerFirstName"].ToString())) && package.TryGetProperty("invoiceAddress", out var ia) && ia.ValueKind == JsonValueKind.Object)
         {
             if (ia.TryGetProperty("firstName", out var fn)) map["customerFirstName"] = fn.Clone();
             if (ia.TryGetProperty("lastName", out var ln)) map["customerLastName"] = ln.Clone();

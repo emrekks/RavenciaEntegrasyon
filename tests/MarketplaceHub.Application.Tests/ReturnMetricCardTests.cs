@@ -43,7 +43,13 @@ public sealed class ReturnMetricCardTests
         Assert.Equal(today, dated);
         // A new outcome drops the old date; a claim that is neither approved nor rejected has none.
         Assert.Equal((ReturnRejectedPackageStates.AwaitingCargo, (DateTimeOffset?)null), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Approved, ReturnClaimStatus.Rejected, ReturnRejectedPackageStates.AwaitingCargo, null));
-        Assert.Equal((null, (DateTimeOffset?)null), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Approved, ReturnClaimStatus.Completed, null, today));
+        // A refund completes the approval: its date stays (the refund's own is not taken), also on the reads after it; a claim
+        // never read as approved, or approved without a date, stays undated.
+        Assert.Equal((null, earlier), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Approved, ReturnClaimStatus.Completed, null, today));
+        Assert.Equal((null, earlier), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Completed, ReturnClaimStatus.Completed, null, null));
+        Assert.Equal((null, (DateTimeOffset?)null), ReturnIngestionService.NextReturnOutcomeFacts(null, null, ReturnClaimStatus.Approved, ReturnClaimStatus.Completed, null, today));
+        Assert.Equal((null, (DateTimeOffset?)null), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Rejected, ReturnClaimStatus.Completed, null, today));
+        Assert.Equal((null, (DateTimeOffset?)null), ReturnIngestionService.NextReturnOutcomeFacts(null, earlier, ReturnClaimStatus.Approved, ReturnClaimStatus.Cancelled, null, today));
         // A shipped package stays shipped on an older read; a read without the state keeps what is known.
         Assert.Equal(ReturnRejectedPackageStates.Shipped, ReturnIngestionService.NextReturnOutcomeFacts(ReturnRejectedPackageStates.Shipped, null, ReturnClaimStatus.Rejected, ReturnClaimStatus.Rejected, ReturnRejectedPackageStates.AwaitingCargo, null).RejectedPackageState);
         Assert.Equal(ReturnRejectedPackageStates.AwaitingCargo, ReturnIngestionService.NextReturnOutcomeFacts(ReturnRejectedPackageStates.AwaitingCargo, null, ReturnClaimStatus.Rejected, ReturnClaimStatus.Rejected, null, null).RejectedPackageState);

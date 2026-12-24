@@ -11,7 +11,9 @@ public sealed class ReturnEvidenceStore(AppDbContext db, IPrivateFileStorage sto
 {
     public async Task<FileAsset> SaveAsync(Guid tenantId, byte[] bytes, string mimeType, string hash, string? originalNameSafe, long maximumBytes, CancellationToken cancellationToken)
     {
-        var asset = await db.FileAssets.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Classification == "RETURN_EVIDENCE" && x.Sha256 == hash && x.ArchivedAt == null && x.Status == "ACTIVE", cancellationToken);
+        // Two uploads of the same bytes at the same moment may both have been stored; the oldest record is the file from then on.
+        var asset = await db.FileAssets.Where(x => x.TenantId == tenantId && x.Classification == "RETURN_EVIDENCE" && x.Sha256 == hash && x.ArchivedAt == null && x.Status == "ACTIVE")
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
         if (asset is null)
         {
             var id = Guid.CreateVersion7();

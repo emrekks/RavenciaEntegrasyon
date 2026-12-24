@@ -65,6 +65,54 @@ public sealed class TrendyolFinanceSyncPostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // 02-4: a cargo invoice whose lines answer without a list waits alone behind one issue; the other invoices and the dates are
+    // stored and the job succeeds. It is asked again a day later, also when its record has left the dates read.
+    [PostgreSqlTheory]
+    [InlineData("CONTRACT")]
+    [InlineData("PAGE_CAP")]
+    public async Task A_cargo_invoice_without_readable_lines_holds_back_only_itself(string failure)
+    {
+        var (tenantId, connectionId) = await SeedAsync("fin-cargo-held");
+        try
+        {
+            var serial = $"INV-{Now.AddDays(-40).AddHours(1):yyyyMMdd}";
+            var port = new FakeFinancePort { FailCargoOf = serial, FailCargoWith = failure };
+            async Task<(IssueStatus Status, int Lines, int LinesOfIt)> ReadAsync(DateTimeOffset now)
+            {
+                JobOutcome outcome;
+                var slices = 0;
+                do outcome = await RunAsync(tenantId, connectionId, port, now); while (outcome.Result.Continues && ++slices < 10);
+                Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+                await using var db = fixture.CreateContext();
+                Assert.Equal(now, (await db.MarketplaceFinanceSyncStates.AsNoTracking().SingleAsync(x => x.TenantId == tenantId)).CoveredThrough);
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Code == TrendyolFinanceSyncJobHandler.CargoLinesFailureCode);
+                Assert.Equal(TrendyolFinanceSyncJobHandler.CargoLinesKey(connectionId, serial), issue.DedupeKey);
+                return (issue.Status, await db.MarketplaceCargoInvoiceItems.CountAsync(x => x.TenantId == tenantId), await db.MarketplaceCargoInvoiceItems.CountAsync(x => x.TenantId == tenantId && x.InvoiceSerialNumber == serial));
+            }
+
+            Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now));
+            var asked = port.FailedCargoReads;
+            Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(6)));
+            Assert.Equal(asked, port.FailedCargoReads);
+            // The owner's "Görüldü" is a mark, not a state (SeenMarks): the invoice waits, is asked again and closes as before.
+            await using (var db = fixture.CreateContext())
+            {
+                SeenMarks.Mark(await db.OperationalIssues.SingleAsync(x => x.TenantId == tenantId && x.Code == TrendyolFinanceSyncJobHandler.CargoLinesFailureCode), Now, null, "Sahip");
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(7)));
+            Assert.Equal(asked, port.FailedCargoReads);
+            Assert.Equal((IssueStatus.Open, 18, 0), await ReadAsync(Now.AddHours(25)));
+            Assert.Equal(asked + 1, port.FailedCargoReads);
+            port.FailCargoOf = null;
+            Assert.Equal((IssueStatus.Resolved, 20, 2), await ReadAsync(Now.AddHours(50)));
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task A_window_that_fails_part_way_stores_nothing_of_it_and_opens_an_issue()
     {
@@ -394,6 +442,10 @@ Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
         // Every sales read answers this many pages, one record each (the page cap test).
         public int? SalesTotalPages { get; init; }
         public int CargoReads { get; private set; }
+        // The cargo invoice whose lines fail, how (as FailRecordsWith), and how often it was asked (first pages only).
+        public string? FailCargoOf { get; set; }
+        public string FailCargoWith { get; init; } = "CONTRACT";
+        public int FailedCargoReads { get; private set; }
         public int PayoutPageReads { get; private set; }
         public int PayoutRecordReads { get; private set; }
         public bool PayoutReadAskedSubType { get; private set; }
@@ -481,6 +533,13 @@ Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
         public Task<AdapterResult<RemoteCargoInvoicePage>> GetCargoInvoiceItemsAsync(AdapterContext context, string invoiceSerialNumber, int page, CancellationToken cancellationToken)
         {
             CargoReads++;
+            if (invoiceSerialNumber == FailCargoOf)
+            {
+                if (page == 0) FailedCargoReads++;
+                return Task.FromResult(FailCargoWith == "PAGE_CAP"
+                    ? AdapterResult<RemoteCargoInvoicePage>.Success(new([new("Gönderi Kargo Bedeli", "1", "order-1", 1m, 1, "{}")], page, int.MaxValue))
+                    : AdapterResult<RemoteCargoInvoicePage>.Failure(new(AdapterErrorClass.ContractViolation, "CONTRACT_VIOLATION", "Yanıt beklenen biçimde değil.", null, null, null)));
+            }
             RemoteCargoInvoiceItem[] items =
             [
                 new("Gönderi Kargo Bedeli", "7260001151141191", $"order-{invoiceSerialNumber[4..]}", 34.24m, 1, "{}"),

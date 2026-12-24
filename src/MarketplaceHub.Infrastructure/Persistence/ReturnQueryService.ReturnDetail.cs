@@ -30,8 +30,8 @@ internal sealed partial class ReturnQueryService
         bool HeldByDecision(Guid lineId) => openDecisionLines.Any(lineIds => ReturnDecisionLinePolicy.Overlaps(lineIds, [lineId]));
         // The claim waits on a sent decision only while every line still open for a decision is covered by one:
         // a decision on some lines leaves the others free for their own.
-        var decisionPending = openDecisionLines.Count > 0
-            && sourceLines.Where(line => isHepsiburada || ReturnLineStatusPolicy.IsActionable(line.RawStatus)).All(line => HeldByDecision(line.Id));
+        var waitingLineIds = sourceLines.Where(line => isHepsiburada || ReturnLineStatusPolicy.IsActionable(line.RawStatus)).Select(line => line.Id).ToList();
+        var decisionPending = openDecisionLines.Count > 0 && waitingLineIds.All(HeldByDecision);
         var actions = claim.Status switch
         {
             ReturnClaimStatus.Requested when awaitingPreApproval => HepsiburadaReturnActionPolicy.AllowedActions(claim.RawStatus, decisionPending),
@@ -144,7 +144,7 @@ internal sealed partial class ReturnQueryService
             ReturnDecisionScope.IsWholeClaim(platformCode), IsN11(platformCode),
             ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith),
             ExchangeMarkAvailable: ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed(platformCode, claim.CustomerRequest, claim.Status, claim.ResolvedWith),
-            ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource));
+            ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource, UnresolvedDecision: await ReturnDecisionService.UnresolvedDecisionAsync(db, claim, waitingLineIds, cancellationToken)));
     }
 
     internal static bool IsN11(string? platformCode) => string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase);

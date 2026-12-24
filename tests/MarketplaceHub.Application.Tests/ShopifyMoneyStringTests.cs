@@ -56,7 +56,7 @@ public sealed class ShopifyMoneyStringTests
     [InlineData("currentTotalDiscountsSet", "{}")]
     [InlineData("totalRefundedSet", "{\"shopMoney\":{\"currencyCode\":\"TRY\"}}")]
     public void AnOrderWithAnAmountThatCannotBeReadIsUnreadable(string field, string set) =>
-        Assert.Throws<FormatException>(() => MapWith(field, set));
+        Assert.Throws<ShopifyUnreadableAmountException>(() => MapWith(field, set));
 
     [Fact]
     public void ARealZeroStaysZero()

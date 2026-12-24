@@ -103,5 +103,6 @@
   "RefundedAmount": 0,
   "Refunds": null,
   "LifecycleStatus": "Open",
-  "StoreFrontCode": null
+  "StoreFrontCode": null,
+  "UnreadableLines": []
 }

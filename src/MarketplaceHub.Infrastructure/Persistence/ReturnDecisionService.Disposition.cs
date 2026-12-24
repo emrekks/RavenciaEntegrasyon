@@ -44,6 +44,8 @@ internal sealed partial class ReturnDecisionService
                     .Fail("RETURN_DISPOSITION_NOT_ALLOWED", "Stok kararı yalnız onaylanan iade ürünlerine uygulanabilir.", 409);
                 var already = await ReturnPendingStock.DisposedQuantityAsync(db, tenantId, line.Id, token);
                 if (already + command.Quantity > line.Quantity) return ServiceResult<ReturnDetailView>.Fail("RETURN_QUANTITY_EXCEEDED", "Disposition toplamı iade satırı miktarını aşamaz.", 409);
+                // Whole pieces only, as the screen asks; what is left of the line is taken as it is.
+                if (command.Quantity != decimal.Truncate(command.Quantity) && already + command.Quantity != line.Quantity) return Invalid<ReturnDetailView>("quantity", "Adet tam sayı olmalıdır.");
                 var variantId = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == line.OrderLineId).Select(x => x.VariantId).SingleAsync(token);
                 if (variantId is null) return ServiceResult<ReturnDetailView>.Fail("INVENTORY_MAPPING_REQUIRED", "İade satırı yerel varyantla eşleşmiyor.", 422);
                 var item = await db.InventoryItems.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN", token);

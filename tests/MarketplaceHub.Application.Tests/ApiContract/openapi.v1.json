@@ -48114,7 +48114,6 @@
           "costsUpdated",
           "costsCleared",
           "desiUpdated",
-          "desiCleared",
           "stocksUpdated",
           "pricesUpdated",
           "products",
@@ -48144,10 +48143,6 @@
             "format": "int32"
           },
           "desiUpdated": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "desiCleared": {
             "type": "integer",
             "format": "int32"
           },
@@ -48318,7 +48313,6 @@
           "costUpdates",
           "costClears",
           "desiUpdates",
-          "desiClears",
           "stockUpdates",
           "priceUpdates",
           "unchanged",
@@ -48381,10 +48375,6 @@
             "format": "int32"
           },
           "desiUpdates": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "desiClears": {
             "type": "integer",
             "format": "int32"
           },
@@ -54718,6 +54708,16 @@
           "exchangeMarkedByOwner": {
             "type": "boolean",
             "default": false
+          },
+          "unresolvedDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReturnUnresolvedDecisionView"
+              }
+            ]
           }
         }
       },
@@ -55600,6 +55600,22 @@
               "type": "integer",
               "format": "int32"
             }
+          }
+        }
+      },
+      "ReturnUnresolvedDecisionView": {
+        "required": [
+          "action",
+          "sentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

@@ -210,10 +210,9 @@ public sealed class ShopifyFamilyPublicationTests
         Assert.Equal("UNKNOWN", ShopifyHttpClient.MapSkuPublicationStatus("MZ-S-L", other.RootElement).Status);
     }
 
-    // Live 2026-10-28: every Shopify product written before the publish fix was active but not on the Online Store, and
-    // its cards read LIVE, so Yayınla skipped them. The status check finds such a product and publishes it.
+    // The status check tells an active product the Online Store does not show, and leaves it hidden (owner, 23 Dec 2026).
     [Fact]
-    public void AnActiveProductTheOnlineStoreDoesNotShowIsFoundForPublishing()
+    public void AnActiveProductTheOnlineStoreDoesNotShowIsFoundHidden()
     {
         using var unpublished = JsonDocument.Parse("""{ "nodes": [ { "id": "v-1", "sku": "mz-s-l", "product": { "id": "gid://shopify/Product/9", "handle": "ravencia-model-ce7f", "status": "ACTIVE", "publishedOnPublication": false } } ] }""");
         using var published = JsonDocument.Parse("""{ "nodes": [ { "id": "v-1", "sku": "MZ-S-L", "product": { "id": "gid://shopify/Product/9", "status": "ACTIVE", "publishedOnPublication": true } } ] }""");
@@ -221,11 +220,11 @@ public sealed class ShopifyFamilyPublicationTests
         using var missing = JsonDocument.Parse("""{ "nodes": [ { "id": "v-1", "sku": "MZ-S-L2", "product": { "id": "gid://shopify/Product/9", "status": "ACTIVE", "publishedOnPublication": false } } ] }""");
         using var unknown = JsonDocument.Parse("""{ "nodes": [ { "id": "v-1", "sku": "MZ-S-L", "product": { "id": "gid://shopify/Product/9", "status": "ACTIVE" } } ] }""");
 
-        Assert.Equal(("gid://shopify/Product/9", "ravencia-model-ce7f"), ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", unpublished.RootElement));
-        Assert.Equal((null, null), ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", published.RootElement));
-        // A draft is not published by a status check, and nothing is ever created for a SKU Shopify does not hold.
-        Assert.Equal((null, null), ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", draft.RootElement));
-        Assert.Equal((null, null), ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", missing.RootElement));
+        Assert.Equal("gid://shopify/Product/9", ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", unpublished.RootElement));
+        Assert.Null(ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", published.RootElement));
+        // A draft is closed, not hidden; a SKU Shopify does not hold is neither.
+        Assert.Null(ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", draft.RootElement));
+        Assert.Null(ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", missing.RootElement));
         // A missing answer is broken, never "unpublished".
         Assert.ThrowsAny<Exception>(() => ShopifyHttpClient.OnlineStoreUnpublishedProduct("MZ-S-L", unknown.RootElement));
         Assert.Contains("publishedOnPublication(publicationId:$publicationId)", ShopifyHttpClient.SkuStatusQuery, StringComparison.Ordinal);

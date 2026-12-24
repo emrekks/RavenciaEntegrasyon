@@ -89,7 +89,7 @@ internal sealed partial class WebhookIngestService
         {
             AdapterPageResult<RemoteOrder> page; try { page = TrendyolJsonMapper.Orders(raw); } catch (JsonException) { throw WebhookUnreadable(); }
             foreach (var issue in page.Issues ?? [])
-                await RecordIssue(tenantId, $"order-webhook-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
+                await RecordIssue(tenantId, $"{OrderIngestionService.WebhookContractIssuePrefix}:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
             // ISLEYICI-12: an order the notice could not map joins the re-read list as it does from an order page; without
             // it the order waited for the stream to bring it again.
             NoteRefusedOrders(page.Issues);
@@ -97,6 +97,7 @@ internal sealed partial class WebhookIngestService
             // storefront (TR, DE, AE…), which later targeted reads ask first.
             if (configuration.GetValue("Marketplace:PersistOrderSnapshots", true))
                 await UpsertOrders(tenantId, connectionId, [.. page.Items.Select(order => order with { StoreFrontCode = TrendyolWebhookStorefront(order.RawJson) })], cancellationToken);
+            await orderIngestion.ResolveWebhookContractIssuesAsync(tenantId, connectionId, page, cancellationToken);
             // B-10: saved after the upsert, so an order the upsert refused (a package kept without a line it could not
             // read, a package whose quantities do not add up) joins the re-read list too; before, it was saved first.
             await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);

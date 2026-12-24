@@ -43,19 +43,23 @@ public static class OrderReadStalls
             DateTimeOffset? activatedAt = imports.TryGetValue(row.ConnectionId, out var import) ? import.NewestCreatedAt : null;
             var threshold = OrderReadStallPolicy.Threshold(row.PlatformCode, row.IntervalSeconds, row.IdleBackoffEnabled, row.IdleIntervalSeconds);
             var activeSince = OrderReadStallPolicy.Later(activatedAt, row.EnabledAt);
+            // A connection whose new-order read never completed is judged from the end of its activation import: until then the
+            // import shows its own progress, after it nothing else would say that no order arrives.
+            var lastRead = row.LastSuccessAt ?? (imports.TryGetValue(row.ConnectionId, out var ended) ? ended.EndedAt : null);
             return new Judged(row.TenantId, row.ConnectionId, row.PlatformCode, row.LastSuccessAt,
-                row.LastSuccessAt is { } success ? OrderReadStallPolicy.Since(success, activeSince) : activeSince ?? now, threshold,
-                OrderReadStallPolicy.IsStalled(row.LastSuccessAt, activeSince, now, threshold));
+                lastRead is { } success ? OrderReadStallPolicy.Since(success, activeSince) : activeSince ?? now, threshold,
+                OrderReadStallPolicy.IsStalled(lastRead, activeSince, now, threshold));
         }).ToList();
     }
 
     public static async Task<IReadOnlyList<Judged>> FindAsync(AppDbContext db, Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
         [.. (await JudgeAsync(db, tenantId, now, cancellationToken)).Where(judged => judged.Stalled)];
 
-    private readonly record struct Import(DateTimeOffset NewestCreatedAt, bool Open);
+    private readonly record struct Import(DateTimeOffset NewestCreatedAt, bool Open, DateTimeOffset EndedAt);
 
     // The activation import jobs (key prefix) of the given connections in one read, not one read of the jobs table per
-    // connection: per connection the newest creation and whether one is still open (pending, leased or waiting to retry). The
+    // connection: per connection the newest creation, whether one is still open (pending, leased or waiting to retry) and when the
+    // last one ended (its creation when it stopped without an end time: blocked or waiting for review). The
     // job types (ActivationBootstrapJobTypes) let the jobs index (TenantId, JobType, JobDedupKey) answer it.
     private static async Task<Dictionary<Guid, Import>> ActivationImportsAsync(AppDbContext db, List<(Guid TenantId, Guid ConnectionId)> connections, CancellationToken cancellationToken)
     {
@@ -72,12 +76,13 @@ public static class OrderReadStalls
                 group.Key.TenantId,
                 group.Key.ConnectionId,
                 Newest = group.Max(job => job.CreatedAt),
+                Ended = group.Max(job => job.CompletedAt ?? job.CreatedAt),
                 Open = group.Count(job => job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)
             })
             .ToListAsync(cancellationToken);
         // The group's tenant matches the connection's (a connection id belongs to one tenant); a job of another tenant naming it does not count.
         var tenantOf = connections.ToDictionary(x => x.ConnectionId, x => x.TenantId);
         return rows.Where(row => row.ConnectionId is { } id && tenantOf.TryGetValue(id, out var tenant) && tenant == row.TenantId)
-            .ToDictionary(row => row.ConnectionId!.Value, row => new Import(row.Newest, row.Open > 0));
+            .ToDictionary(row => row.ConnectionId!.Value, row => new Import(row.Newest, row.Open > 0, row.Ended));
     }
 }

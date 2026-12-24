@@ -19,19 +19,7 @@ public sealed partial class TrendyolHttpClient : IWebhookRegistrationPort
         if (!response.IsSuccess) return AdapterResult<IReadOnlyList<RemoteWebhook>>.Failure(response.Error!, response.RateLimit);
         try
         {
-            using var document = JsonDocument.Parse(response.Value!);
-            var items = document.RootElement.ValueKind == JsonValueKind.Array ? document.RootElement.EnumerateArray() : default;
-            var webhooks = new List<RemoteWebhook>();
-            foreach (var item in items)
-            {
-                if (!item.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String) continue;
-                webhooks.Add(new(
-                    id.GetString()!,
-                    item.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String ? url.GetString() : null,
-                    item.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String ? status.GetString()!.ToUpperInvariant() : "UNKNOWN",
-                    item.TryGetProperty("username", out var username) && username.ValueKind == JsonValueKind.String ? username.GetString() : null));
-            }
-            return AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(webhooks, response.RateLimit);
+            return AdapterResult<IReadOnlyList<RemoteWebhook>>.Success(TrendyolWebhookList.Read(response.Value!), response.RateLimit);
         }
         catch (JsonException)
         {

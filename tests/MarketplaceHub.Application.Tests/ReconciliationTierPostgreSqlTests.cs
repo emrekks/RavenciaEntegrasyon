@@ -259,6 +259,37 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.True(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.Code == "FAKE_UNAVAILABLE" && x.ResolvedAt == null));
     }
 
+    // The connection does not work: not one order was read, so the window is not covered and the next pass reads it.
+    [PostgreSqlFact]
+    public async Task AnOrderByOrderTierThatReadsNoOrderFailsAndLeavesItsWindowUncovered()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("N11");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        string[] numbers = ["TIER-DOWN-0001", "TIER-DOWN-0002"];
+        await using (var db = fixture.CreateContext())
+        {
+            for (var i = 0; i < numbers.Length; i++) db.Orders.Add(StoredOrder(tenantId, connectionId, numbers[i], Start.AddHours(i + 1)));
+            await db.SaveChangesAsync();
+        }
+        clock.Advance(TimeSpan.FromHours(6));
+        ports.FailingOrderIds.UnionWith(numbers);
+        var failed = await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock);
+        Assert.Equal((false, "FAKE_UNAVAILABLE"), (failed.Succeeded, failed.ErrorCode));
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        ports.FailingOrderIds.Clear();
+        ports.OrderReads.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(numbers, ports.OrderReads);
+        Assert.Equal(Start.AddHours(6), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+        // 86-2: the marketplace answered "not found" for both, so their "could not be checked" issues are over.
+        await using var check = fixture.CreateContext();
+        Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.Code == "FAKE_UNAVAILABLE" && x.Status != IssueStatus.Resolved));
+    }
+
     [PostgreSqlFact]
     public async Task AWindowThatGrowsBackRestartsTheRotationInsteadOfReportingUnreadDaysCovered()
     {
@@ -279,7 +310,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
             // A walk position near the end of a later window, with the later start its rotation began with.
             var cursor = await db.SyncCursors.SingleAsync(x => x.TenantId == tenantId && x.ResourceType == "ORDER_RECONCILE_1D");
             var last = await db.Orders.Where(x => x.TenantId == tenantId && x.ExternalOrderId == "TIER-NEW-0028").Select(x => new { x.OrderedAt, x.Id }).SingleAsync();
-            cursor.OpaqueCursor = OrderReadService.OrderReconcilePosition(last.OrderedAt, last.Id, Start.AddDays(2));
+            cursor.OpaqueCursor = OrderReconcileCursors.OrderReconcilePosition(last.OrderedAt, last.Id, Start.AddDays(2));
             await db.SaveChangesAsync();
         }
         clock.Advance(TimeSpan.FromDays(3));
