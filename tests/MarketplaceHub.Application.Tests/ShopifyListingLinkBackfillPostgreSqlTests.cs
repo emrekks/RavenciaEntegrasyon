@@ -19,6 +19,8 @@ public sealed class ShopifyListingLinkBackfillPostgreSqlTests(PostgreSqlTenantIs
         var profile = new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, Enabled = true, DesiredStatus = "LIVE", ActualStatus = "LIVE", Version = 1 };
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // What other classes left without a link is linked first (undone with the transaction).
+        while (await ShopifyListingLinkBackfill.EnsureAsync(db, fixture.TimeProvider, CancellationToken.None) > 0) { }
         db.AddRange(tenant, connection, product, profile);
         var variants = new List<Guid>();
         foreach (var (sku, listed) in new[] { ("L-1", "TWICE"), ("L-2", "TWICE"), ("L-3", "ONCE") })
