@@ -304,9 +304,11 @@ internal static class ReportCosts
             var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !returnBilled.Contains(order.Order.Id)).ToList();
             var unbilledByStore = unbilledShipments.Concat(unbilledReturns).GroupBy(order => order.Order.ConnectionId).ToDictionary(group => group.Key, group => group.Count());
             var estimatedCargo = new Dictionary<Guid, decimal>();
-            foreach (var (storeId, count) in unbilledByStore)
+            // Every estimate is rounded to kuruş per order before it is summed, as the order profit shows it: the two pages agree.
+            foreach (var storeId in unbilledByStore.Keys)
                 if (finance.CargoSamples.GetValueOrDefault(storeId)?.PerOrder is { } perOrder)
-                    estimatedCargo[storeId] = MoneyRounding.Round(count * perOrder);
+                    estimatedCargo[storeId] = unbilledShipments.Concat(unbilledReturns).Where(order => order.Order.ConnectionId == storeId)
+                        .GroupBy(order => order.Order.Id).Sum(ways => MoneyRounding.Round(ways.Count() * perOrder));
             var unestimatedOrders = unbilledShipments.Concat(unbilledReturns).Where(order => !estimatedCargo.ContainsKey(order.Order.ConnectionId))
                 .Select(order => order.Order.Id).Distinct().Count();
             var samples = finance.CargoSamples.Where(sample => financeOrders.Any(order => order.Order.ConnectionId == sample.Key) && sample.Value.Orders > 0).Select(sample => sample.Value).ToList();
@@ -329,6 +331,10 @@ internal static class ReportCosts
                 desiSources[desiSource] = desiSources.GetValueOrDefault(desiSource) + 1;
                 var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
                 var cost = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, order.Back > 0 && order.Kept == 0m, desi, carriers.GetValueOrDefault(order.Order.Id));
+                // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct. The VAT base is the unrounded
+                // fee, as the order profit's is.
+                if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
+                cost = new(MoneyRounding.Round(cost.Cargo), MoneyRounding.Round(cost.ServiceFee), MoneyRounding.Round(cost.Stoppage), MoneyRounding.Round(cost.PaymentFee));
                 var store = order.Order.ConnectionId;
                 Line(MarketplaceFinanceCategories.ServiceFee).Estimate(cost.ServiceFee);
                 Line(MarketplaceFinanceCategories.Stoppage).Estimate(cost.Stoppage);
@@ -338,8 +344,6 @@ internal static class ReportCosts
                 estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
                 platformCargo += cost.Cargo;
                 platformFees += cost.ServiceFee;
-                // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct.
-                if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
                 financeStores.Add(store);
             }
             foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
@@ -368,8 +372,8 @@ internal static class ReportCosts
                 var feeOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).ToList();
                 var taxOrders = store.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.Stoppage))).ToList();
                 if (feeOrders.Count == 0 && taxOrders.Count == 0) continue;
-                var serviceFee = MoneyRounding.Round(feeOrders.Sum(TrendyolServiceFee));
-                var stoppage = MoneyRounding.Round(taxOrders.Sum(TrendyolStoppageBase) * StoppageRate);
+                var serviceFee = feeOrders.Sum(order => MoneyRounding.Round(TrendyolServiceFee(order)));
+                var stoppage = taxOrders.Sum(order => MoneyRounding.Round(TrendyolStoppageBase(order) * StoppageRate));
                 Line(MarketplaceFinanceCategories.ServiceFee).Estimate(serviceFee);
                 Line(MarketplaceFinanceCategories.Stoppage).Estimate(stoppage);
                 channelCosts[(store.Key, MarketplaceFinanceCategories.ServiceFee)] = channelCosts.GetValueOrDefault((store.Key, MarketplaceFinanceCategories.ServiceFee)) + serviceFee;
