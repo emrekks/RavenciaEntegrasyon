@@ -18,13 +18,13 @@ export function ReleaseNotesButton({ known = knownReleaseNoteIds }: { known?: re
   const unseen = unseenReleases(countReleases(known)).length
   return <div className="rv-topbar-notifications">
     <button type="button" className="rv-topbar-notification-trigger" aria-label="Sürüm Notları" title="Sürüm Notları" aria-haspopup="dialog" onClick={openReleaseNotes}>
-      <UiIcon name="sparkle" size={18} />
+      <UiIcon name="news" size={18} />
       {unseen > 0 && <span className="rv-topbar-notification-count" aria-label={`${unseen} yeni sürüm`}>{unseen}</span>}
     </button>
   </div>
 }
 
-/** Opens the window for the button and for the new-build card; it stands among the pages, where the toasts are. */
+/** Opens the window for the button; it stands among the pages, where the toasts are. */
 export function ReleaseNotesHost({ load = loadReleaseNotesWindow, known }: { load?: () => Promise<unknown>; known?: readonly string[] }) {
   const [open, setOpen] = useState(false)
   const stack = useToastStack()

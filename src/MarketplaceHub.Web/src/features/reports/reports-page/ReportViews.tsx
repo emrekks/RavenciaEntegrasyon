@@ -11,23 +11,20 @@ import {
   moneyBreakdown,
   profitReason,
   missingCostTip,
-  profitLabel,
-  estimateLine,
-  signedTl,
   type Kpi,
   KpiStrip,
+  previousProfit,
   previousText,
   previousRate,
   percent,
   previousMoney,
-  netProfitTip,
-  netLossTip,
   netSalesTip,
   returnRateTip,
   UnlinkedDeductions,
   profitSteps,
   topGroups
 } from './report-parts'
+import { profitLabel, profitTip } from './profit-name'
 import { Deferred } from './Deferred'
 import { barsEstimate, fixed, moversEstimate, stackedEstimate, tableEstimate } from './deferred-estimates'
 import { Platforms, Cities, Movers, Products, BrandsAndCategories, Returns, Cancellations, Cargo, TimeOfDay, Customers, CostAndProfit, Invoices } from './SalesTables'
@@ -136,8 +133,8 @@ export const ProfitView = memo(function ProfitView({ data }: { data: ReportSales
       delta: costed && earlierCosted ? change(costedSales, earlierCostedSales) : null, note: !costed && noCost ? noCost : previousText(earlierCosted ? formatTl(earlierCostedSales) : null, '₺0'),
       tip: `Ürün maliyeti girili satışların tutarı; iadeler düşülmüş. Net Ciro'nun ${formatPercent(now.netRevenue > 0 ? costedSales / now.netRevenue : null)} kadarı.` },
     { key: 'profit', label: profitLabel(money), value: profit, format: formatTl,
-      delta: change(profit, earlierProfit), note: profit === null && profitReason(money, noAmount) ? profitReason(money, noAmount)! : previousText(earlierProfit === null ? null : signedTl(earlierProfit), '₺0'), tone: tone(profit),
-      tip: `${profit === null ? missingCostTip(money) : profit < 0 ? netLossTip : netProfitTip}${estimateLine(money)}` },
+      delta: change(profit, earlierProfit), note: profit === null && profitReason(money, noAmount) ? profitReason(money, noAmount)! : previousProfit(earlierProfit, then.ordersWithAmount > 0), tone: tone(profit),
+      tip: `${!money || profit === null ? missingCostTip(money) : profitTip(money)}` },
     { key: 'margin', label: 'Net Kâr / Satış Fiyatı Oranı', value: money?.margin ?? null, format: percent, delta: change(money?.margin ?? null, earlier?.margin ?? null, 'rate'),
       note: previousRate(earlier?.margin, then.ordersWithAmount > 0), tone: (money?.margin ?? 0) < 0 ? 'bad' : undefined,
       tip: 'Net kârın Net Ciro\'ya oranı; Genel Bakış\'taki Kâr Marjı ile aynı.' },

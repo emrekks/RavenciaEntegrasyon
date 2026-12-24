@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { UiIcon, type UiIconName } from '../../shared/components'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { formatCount, formatNumber, formatPercent, platformColor, platformName, unknownLabel, type ReportGroup, type ReportSales } from './report-format'
@@ -7,6 +7,7 @@ import { roundPercent } from '../../shared/percent-rounding'
 import { otherZone, turkeyZones, worldZones, type MapZone } from './sales-map-regions'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { mapOutlineLoaders, type MapData } from './sales-map-outlines'
+import { NoPreviousDataContext } from './reports-page/report-parts'
 
 type Scope = 'turkey' | 'world'
 type Metric = 'revenue' | 'orders' | 'basket'
@@ -59,6 +60,10 @@ function change(now: number | null, before: number | null) {
   const percent = roundPercent((now - before) / before * 100)
   return { text: `${percent > 0 ? '+' : percent < 0 ? '−' : ''}%${Math.abs(percent)}`, tone: percent > 0 ? 'up' as const : percent < 0 ? 'down' as const : 'flat' as const }
 }
+
+// L53-1: without a previous period to compare with (NoPreviousDataContext) the map says "—" like the other cards, not "Yeni" or a
+// percentage against the few days that were read.
+const useChange = (): typeof change => useContext(NoPreviousDataContext) ? () => null : change
 
 // A part's share in a split: its metric, or its orders when amounts are missing (or the metric is an average).
 const partWeight = (part: ReportGroup, metric: Metric) => metric !== 'revenue' || part.ordersWithAmount === 0 ? part.orders : Math.max(0, part.netRevenue)
@@ -128,14 +133,14 @@ export function SalesMap({ data }: { data: ReportSales }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [hover, setHover] = useState<{ key: string; x: number; y: number } | null>(null)
   const [maps, setMaps] = useState<Partial<Record<Scope, MapData>>>({})
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<Scope | null>(null)
   const canvas = useRef<HTMLDivElement>(null)
   const map = maps[scope]
 
   useEffect(() => {
     if (maps[scope]) return
     let live = true
-    loaders[scope]().then(loaded => { if (live) setMaps(current => ({ ...current, [scope]: loaded })) }, () => { if (live) setFailed(true) })
+    loaders[scope]().then(loaded => { if (live) setMaps(current => ({ ...current, [scope]: loaded })) }, () => { if (live) setFailed(scope) })
     return () => { live = false }
   }, [scope, maps])
 
@@ -167,7 +172,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
     : map.viewBox
   const unit = Number(viewBox.split(' ')[2]) / 1000
   const labelSize = (scope === 'turkey' ? 11.5 : 10.5) * unit
-  const choose = (next: Scope) => { setScope(next); setSelected(null); setHover(null); setPlatform(null); setZone(null); setHoverZone(null) }
+  const choose = (next: Scope) => { setScope(next); setFailed(null); setSelected(null); setHover(null); setPlatform(null); setZone(null); setHoverZone(null) }
   const pickPlatform = (code: string | null) => { setPlatform(current => current === code ? null : code); setSelected(null) }
   const showTab = (next: Tab) => { setTab(next); setSelected(null) }
   const track = (key: string) => (event: ReactPointerEvent) => {
@@ -212,7 +217,7 @@ export function SalesMap({ data }: { data: ReportSales }) {
     <Highlights areas={areas} scope={scope} metric={metric} previous={[...before.values()]} zones={zones} />
     <div className="reports-map-body">
       <div className="reports-map-canvas" ref={canvas} onPointerLeave={() => setHover(null)}>
-        {failed && !map ? <EmptyState icon="globe" title="Sipariş Yok">Harita yüklenemedi; sayfayı yenileyin.</EmptyState>
+        {failed === scope && !map ? <EmptyState icon="globe" title="Harita Yüklenemedi">Siparişleriniz duruyor; haritayı görmek için sayfayı yenileyin.</EmptyState>
           : !map ? <div className="reports-map-loading" role="status">Harita yükleniyor…</div>
           : <svg viewBox={viewBox} role="img" aria-label={`${scope === 'turkey' ? 'Türkiye illeri' : 'Ülkeler'}: ${metricLabels[metric]} haritası; ayrıntılı liste yanda.`}>
             <g className="reports-map-regions">
@@ -303,7 +308,8 @@ function Highlights({ areas, scope, metric, previous, zones }: { areas: Area[]; 
   const topShare = total > 0 ? top.reduce((all, area) => all + weight(area.view), 0) / total : null
   const sold = areas.filter(area => area.view.orders > 0).length
   const soldZones = new Set(areas.filter(area => area.view.orders > 0 && area.zone).map(area => area.zone)).size
-  const delta = change(total, before)
+  const noPrevious = useContext(NoPreviousDataContext)
+  const delta = useChange()(total, before)
   const lead = top[0]
   const noun = scope === 'turkey' ? 'il' : 'ülke'
   const ring = 2 * Math.PI * 15
@@ -330,7 +336,7 @@ function Highlights({ areas, scope, metric, previous, zones }: { areas: Area[]; 
     <div>
       <dt>Önceki Döneme Göre</dt>
       <dd className={delta ? `is-${delta.tone}` : undefined}>{delta?.text ?? '—'}</dd>
-      <small>{metricLabels[shareMetric]}: {formatMetric(before, shareMetric)} → {formatMetric(total, shareMetric)}</small>
+      <small>{metricLabels[shareMetric]}: {noPrevious ? '—' : formatMetric(before, shareMetric)} → {formatMetric(total, shareMetric)}</small>
     </div>
   </dl>
 }
@@ -352,7 +358,7 @@ function Legend({ mode, metric, max, platforms }: { mode: Mode; metric: Metric; 
 const tooltipWidth = 200
 const tooltipHeight = 132
 function MapTooltip({ area, x, y, width, height }: { area: Area; x: number; y: number; width: number; height: number }) {
-  const delta = change(area.value, area.previous)
+  const delta = useChange()(area.value, area.previous)
   const gap = 14
   const clamp = (value: number, size: number, room: number) => room > size + 16 ? Math.min(Math.max(8, value), room - size - 8) : value
   const left = clamp(width > 0 && x + gap + tooltipWidth > width - 8 ? x - gap - tooltipWidth : x + gap, tooltipWidth, width)
@@ -378,6 +384,7 @@ function SplitBar({ area, metric, width, platform }: { area: Area; metric: Metri
 
 // The areas ranked by the metric; each bar is split by platform.
 function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { areas: Area[]; scope: Scope; metric: Metric; max: number; selected: string | null; platform: string | null; onPick: (key: string) => void }) {
+  const changeOf = useChange()
   if (
     areas.length === 0
   ) return <EmptyState icon="globe"
@@ -385,7 +392,7 @@ function AreaList({ areas, scope, metric, max, selected, platform, onPick }: { a
     {platform ? `${platformName(platform)} için bu haritada sipariş yok.` : scope === 'turkey' ? 'Bu dönemde il bilgisi olan sipariş yok.' : 'Bu dönemde yurt dışına giden sipariş yok.'}
   </EmptyState>
   return <ol className="reports-map-list">{areas.map((area, index) => {
-    const delta = change(area.value, area.previous)
+    const delta = changeOf(area.value, area.previous)
     return <li key={area.key}>
       <button type="button" aria-pressed={selected === area.key} onClick={() => onPick(area.key)}>
         <span className="reports-map-rank">{index + 1}</span>
@@ -443,7 +450,7 @@ function PlatformList({ groups, scope, metric, picked, onPick }: { groups: Repor
 function AreaDetail({ area, scope, metric, platform, onBack }: { area: Area; scope: Scope; metric: Metric; platform: string | null; onBack: () => void }) {
   const group = area.group
   const view = area.view
-  const delta = change(area.value, area.previous)
+  const delta = useChange()(area.value, area.previous)
   const parts = [...group.split].sort((a, b) => b.orders - a.orders)
   const districts = [...group.children].sort((a, b) => (metricValue(b, metric) ?? -1) - (metricValue(a, metric) ?? -1)).slice(0, 8)
   const districtMax = Math.max(0, ...districts.map(item => metricValue(item, metric) ?? 0))

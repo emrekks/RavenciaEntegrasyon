@@ -104,6 +104,8 @@ export function ErrorToast({ error, title, onDismiss, context }: { error: unknow
     const timeout = window.setTimeout(() => setHiddenMessage(message), 8000)
     return () => window.clearTimeout(timeout)
   }, [message, title, running])
+  // Cleared: the same failure later is a new one and shows again.
+  if (!message && hiddenMessage) setHiddenMessage('')
   if (!message || hiddenMessage === message) return null
   return <NoticeToast kind={running ? 'info' : 'error'} title={running ? stillRunningTitle : title} message={message} durationMs={8000} onClose={() => { setHiddenMessage(message); onDismiss?.() }} />
 }

@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyPage } from '../shared/lazy-page'
 import { UiIcon } from '../shared/components'
 import { describeNotification, notificationItemGroups, type NotificationItemGroup } from '../shared/notification-describe'
 import type { AppNotification } from '../shared/notifications'
@@ -6,7 +7,7 @@ import { NotificationStockReturns } from '../shared/notification-stock-returns'
 import { ToastReportView } from '../shared/components/ToastReportView'
 
 // A saved quick edit's Ayrıntı (its table and its CSS) is fetched only when such an entry is opened.
-const NotificationChanges = lazy(() => import('./NotificationChanges').then(module => ({ default: module.NotificationChanges })))
+const NotificationChanges = lazyPage(() => import('./NotificationChanges').then(module => ({ default: module.NotificationChanges })))
 
 // Where, who and when are small facts: two to a row under the rest, so the sentence and the result lead.
 const smallFacts = new Set(['Platform', 'Mağaza', 'Bölüm', 'İşlem', 'Başlatan', 'Kullanıcı', 'Kaynak', 'Süre', 'Zaman'])

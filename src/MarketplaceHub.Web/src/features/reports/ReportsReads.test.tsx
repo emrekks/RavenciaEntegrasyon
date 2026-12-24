@@ -1,0 +1,92 @@
+import { act } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ReportInventory, ReportSales } from './report-format'
+
+// What the report says when a read behind it fails or a cost is missing, on the preview's report (tests/visual/fixtures).
+type Fixture = [string, unknown]
+const server = vi.hoisted(() => ({ answers: new Map<string, unknown>(), failing: new Set<string>() }))
+vi.mock('../../shared/api', () => ({
+  loadAllPages: vi.fn(async () => { throw new Error('connections not read') }),
+  hubApi: vi.fn(async (path: string) => {
+    const [name] = path.split('?')
+    if (server.failing.has(name) || !server.answers.has(name)) throw new Error('Sunucu yanıt vermedi.')
+    return structuredClone(server.answers.get(name))
+  })
+}))
+
+import { ReportsPage } from './ReportsPage'
+import { byText, cleanup, click, flush, render, waitFor } from '../../test/render'
+
+const fixturePath = '../../../tests/visual/fixtures/reports.mjs'
+let fixtures: Fixture[] = []
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-10-20T09:30:00+03:00'))
+  fixtures = ((await import(/* @vite-ignore */ fixturePath)) as { reports: Fixture[] }).reports
+})
+afterAll(() => { vi.useRealTimers() })
+beforeEach(() => { server.failing.clear(); server.answers = new Map(fixtures.map(([matcher, answer]) => [matcher.replace(/^GET /, ''), answer])) })
+afterEach(cleanup)
+
+const answer = <T,>(path: string, edit: (value: T) => void) => { const value = structuredClone(server.answers.get(path)) as T; edit(value); server.answers.set(path, value) }
+const open = async (search = '') => {
+  const { host } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[`/reports${search}`]}><ReportsPage /></MemoryRouter></QueryClientProvider>)
+  await waitFor(() => host.querySelector('.reports-kpis'))
+  await act(async () => { await flush() })
+  return host
+}
+const openRow = (page: HTMLElement, label: string) => {
+  const row = [...page.querySelectorAll('.reports-bridge > li')].find(item => item.querySelector('.reports-bridge-label')?.textContent?.replace(/^[−+] /u, '') === label)!
+  click(row.querySelector<HTMLButtonElement>('.reports-bridge-open')!)
+  return document.querySelector('.reports-bridge-modal')!.textContent
+}
+
+describe('Raporlar when something could not be read or is missing', () => {
+  it('says that the months\' profit rate could not be read, not that costs are missing (L53-8)', async () => {
+    server.failing.add('/reports/profit-rate')
+    const page = await open('?view=stock')
+    const card = await waitFor(() => [...page.querySelectorAll('.reports-kpis > div')].find(item => item.textContent?.includes('kâr oranı okunamadı')))
+    expect(card.textContent).toContain('Tahmini Kâr')
+    expect(card.textContent).not.toContain('maliyeti girili')
+  })
+
+  it('says in the ad report\'s window that it could not be read, and reads it again on Şimdi Dene (L53-9)', async () => {
+    server.failing.add('/reports/ad-report')
+    const page = await open()
+    click(await waitFor(() => [...page.querySelectorAll<HTMLButtonElement>('.reports-hero-card.is-ads button')].find(button => /Reklam Raporu/u.test(button.closest('li, div')?.textContent ?? '') && !button.classList.contains('reports-tip-mark'))))
+    const modal = document.querySelector('.reports-ad-modal')!
+    expect(modal.textContent).toContain('Veriler alınamadıSunucu yanıt vermedi.')
+    expect(modal.textContent).not.toContain('Yükleniyor')
+    server.failing.clear()
+    server.answers.set('/reports/ad-report', { reports: [], stores: [], totals: null })
+    click(byText(modal, 'button', 'Şimdi Dene'))
+    await waitFor(() => modal.textContent?.includes('Rapor yüklenmedi.'))
+  })
+
+  it('shows no margin for a category with a unit without a cost, and no capital when none is known (L53-4)', async () => {
+    answer<ReportInventory>('/reports/stock', stock => {
+      const [first] = stock.categories
+      stock.categories = [{ ...first, key: 'k', label: 'Kısmen Maliyetli', capital: 100, value: 500, units: 2, pricedUnits: 2, costedUnits: 1 }, { ...first, key: 'y', label: 'Maliyetsiz', capital: 0, value: 700, units: 2, pricedUnits: 2, costedUnits: 0 }]
+    })
+    const page = await open('?view=stock')
+    const table = await waitFor(() => [...page.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Kategori Bazlı Stok') && panel.querySelector('tbody')))
+    const row = (label: string) => [...table.querySelectorAll('tbody tr')].find(item => item.textContent?.includes(label))?.textContent
+    expect(row('Kısmen Maliyetli')).toContain('₺100,00₺500,00—')
+    expect(row('Maliyetsiz')).toContain('—₺700,00—')
+  })
+
+  it('names the estimate that is taken off for the units without a cost, and the VAT that is not (L53-3, VG4-2)', async () => {
+    answer<ReportSales>('/reports/sales', report => { report.cost = { ...report.cost, keptQuantity: 100, costedQuantity: 97, coverage: 0.97 }; report.costs = { ...report.costs, netVat: { salesVat: 1000, productCostVat: 100, expenseVat: 200, net: 700 } } })
+    const page = await open()
+    await waitFor(() => page.querySelector('.reports-bridge'))
+    const cost = openRow(page, 'Ürün Maliyeti')
+    expect(cost).toMatch(/Maliyeti GirilmeyenTahminle düşülür: ₺[\d.,]+/u)
+    expect(cost).not.toContain('Düşülmeyen')
+    cleanup()
+    const again = await open()
+    await waitFor(() => again.querySelector('.reports-bridge'))
+    expect(openRow(again, 'Net KDV')).toContain('Siparişe bağlı olmayan reklamın KDV\'si düşülmez.')
+  })
+})

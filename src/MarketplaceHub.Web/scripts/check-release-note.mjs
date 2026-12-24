@@ -1,6 +1,6 @@
 // Release note check (Validate, frontend job; npm run check:release-note): a codex/* branch that changes what the owner sees in the web
-// panel (a non-test .ts, .tsx or .css file under src/MarketplaceHub.Web/src/) adds a release-notes/*.md file, the short lines the
-// "Yeni Sürüm Hazır" card lists (see release-notes/README.md). Without one the card comes up with nothing new in most releases.
+// panel (a non-test .ts, .tsx or .css file under src/MarketplaceHub.Web/src/) adds a release-notes/*.md file, which the
+// "Sürüm Notları" window shows (see release-notes/README.md).
 //   - The branch is compared with its merge base with origin/main, so what main brought into it does not count.
 //   - Escape for internal refactors and changes nobody sees: a line "Release note: none" in one of the branch's commit messages.
 //   - On main (and any branch not named codex/*), or when no merge base can be found, this part passes.

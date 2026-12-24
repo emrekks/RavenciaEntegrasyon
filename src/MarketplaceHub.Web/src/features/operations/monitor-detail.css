@@ -92,11 +92,6 @@
 :is(.rr-layer .md-modal, .pb-page) :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); border-color: var(--rv-color-primary); }
 :is(.rr-layer .md-modal, .pb-page) :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
 :is(.rr-layer, .pb-page) .md-tbl tr.md-seen > td:not(.md-act) { opacity: .6; }
-:is(.rr-layer, .pb-page) .md-tbl tr.md-group > td { padding: 6px 12px; color: var(--rr-muted); background: var(--rv-color-table-head); font-size: 12px; font-weight: 600; }
-@media (max-width: 760px) {
-  :is(.rr-layer, .pb-page) .md-tbl tr.md-group { padding: 4px 2px 0; background: none; border: 0; }
-  :is(.rr-layer, .pb-page) .md-tbl tr.md-group > td { padding: 0; background: none; }
-}
 /* The note after "Eşleştirmeyi Kaldır" with its "Geri Al". */
 :is(.rr-layer, .pb-page) .md-undo { margin: 0 0 12px; }
 /* İşlem Takibi › Sorunlar and the Sorun cell's window (ProblemsView): the store with its logo, the problem in two lines
@@ -118,7 +113,11 @@
 .pb-tbl .pb-kind { display: none; }
 .pb-tbl :is(.pb-acts, .pb-acts-links) { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
 .pb-tbl.pb-tbl .md-act .rr-btn.rr-link { height: 36px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid var(--rr-line-strong); border-radius: 7px; }
-.pb-tbl.pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip) { width: 36px; height: 36px; margin: 0; }
+/* The page selector too: on İşlem Takibi the job list's 24 px eye (job-acknowledgement.css) would win. */
+.pb-tbl.pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip), .app-shell.stitch-shell main .jobs-reference-page .pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip) { width: auto; min-width: 36px; height: 36px; margin: 0; padding: 0 8px; }
+/* One size of an opened group: set in under its product's row (on a phone its card says so by its ground). */
+.md-wrap .pb-tbl tbody .pb-member { background: var(--rv-color-surface-raised); }
+@media (min-width: 761px) { .pb-tbl .pb-member .pb-what { padding-left: 16px; } }
 @media (min-width: 761px) and (max-width: 1399px) {
   .pb-tbl.pb-tbl.md-tbl :is(th, td) { padding-inline: 8px; }
   .pb-th-kind, .pb-tbl .pb-cell-kind { display: none; }

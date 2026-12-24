@@ -139,7 +139,7 @@ durur, sunucu da reddeder (`ProductEditorSaveService.cs` › `CreateProductAsync
 "zorunlu ve boş" işaretli** açılır, oran tahmin edilmez; taslak olmayan kartta **Kaydet** ve **Hızlı Güncelle** durmaz, sonuç eksiği
 söyler (sahip kararı, 24 Ara 2026; `ProductSaveChecks.cs` › `CheckModelFieldsAndReferences`). KDV'si boş kartta bir mağazanın ilk özel
 fiyatı yazılmaz ve nedeni yazar; var olan mağaza fiyatı kendi KDV Dahil mi değerini korur; Fiyat Hesapla öneri vermez. KDV oranları: 0, 1, 8, 10, 20 (`BulkProductFields.cs` › `VatRates`).
-Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
+Ürün Adı'nın 100 karakter sınırı yalnız Trendyol ya da Pazarama'ya, model kodunun 40 karakter sınırı yalnız Trendyol'a yayınlarken, Web Color kuralı yalnız Trendyol'a yayınlarken ya da **Hızlı Güncelle** ile ürün bilgisi gönderirken durdurur
 (`validate-editor.ts` › `validateEditor`).
 Mesajlar: "Zorunlu alanları doldurun: …", alan altında "{Etiket} zorunludur." ya da "{Etiket} 0'dan büyük olmalı."
 Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
@@ -449,7 +449,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 - **Aynı ürün iki yerde açıkken**: başka bir sekmenin kaydı gelince, formda yarım değişiklik varsa "Ürün başka bir işlemle güncellendi"
   uyarısı çıkar ve Kaydet eski sürümle gider, sunucu durdurur. Bu sekmede görsel silmek, görsel atamak ya da mağaza fiyatı kaydetmek
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
-- **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Hizmet Bedeli ₺ ya da yüzde olarak yazılır
+- **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Komisyon, kargo ve hizmet bedeli ipuçları kadın giyim için Ekim 2026'da
+  yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`). Hizmet Bedeli ₺ ya da yüzde olarak yazılır
   (N11 için `%2`). Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
 - **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
   söyler; yazılanlar panelin kendi değişikliği sayılır (`use-channel-pricing.ts` › `useChannelPricing`).

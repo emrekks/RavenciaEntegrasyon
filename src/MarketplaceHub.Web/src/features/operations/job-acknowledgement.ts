@@ -37,18 +37,6 @@ export function groupAcknowledgement(jobs: readonly AckState[]) {
   }
 }
 
-/** The Hata count above the list: the unseen failures, and the seen ones apart (counts carry `acknowledged`). */
-export function errorCounts(rows: ReadonlyArray<{ status: string; count: number; acknowledged?: boolean }>) {
-  let unseen = 0
-  let seen = 0
-  for (const row of rows) {
-    if (!failedStatuses.has(row.status)) continue
-    if (row.acknowledged) seen += row.count
-    else unseen += row.count
-  }
-  return { unseen, seen }
-}
-
 /** "21.12 03:59, Ravencia Admin": the seen row's short line (when, then who; a narrow cell cuts the name, the title has it all). */
 export function acknowledgedLine(job: AckState) {
   if (!job.acknowledgedAt) return ''

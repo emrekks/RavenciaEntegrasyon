@@ -313,6 +313,17 @@ describe('Hızlı Arama', () => {
     expect(links.every(link => link.tabIndex >= 0 && link.getAttribute('href'))).toBe(true)
   })
 
+  it('stays shut on Ctrl+K while a window is open (39-6)', async () => {
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount()
+    await waitFor(() => shell(host))
+    const form = document.body.appendChild(document.createElement('div'))
+    form.setAttribute('aria-modal', 'true')
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })) })
+    form.remove()
+    expect(document.querySelector('[aria-label="Hızlı arama sonuçları"]')).toBeNull()
+  })
+
   it('W3: Ctrl+K moves focus into the window, Ctrl+K again keeps it open, and Escape closes it and gives focus back', async () => {
     server.me = [{ status: 200, body: active }]
     const { host } = mount()

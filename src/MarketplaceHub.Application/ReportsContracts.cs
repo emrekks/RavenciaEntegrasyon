@@ -402,7 +402,7 @@ public sealed record ReportStockSummaryView(decimal Units, decimal AvailableUnit
 // One bucket of the stocked variants (a category, colour, size, price band or cover band). Value and PricedUnits at the
 // panel prices; Capital over the variants with a cost.
 public sealed record ReportStockGroupView(string Key, string Label, bool Known, int Products, int Variants, decimal Units, decimal Capital, decimal? Value,
-    decimal PricedUnits, decimal SoldUnits, decimal? CoverDays);
+    decimal PricedUnits, decimal CostedUnits, decimal SoldUnits, decimal? CoverDays);
 
 // One store: its offers among the counted variants, the on-hand units of the variants it has an active offer for
 // (ListedUnits) and of the stocked ones it has none for (UnlistedUnits), and the listed units at its own prices.
