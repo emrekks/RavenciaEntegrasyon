@@ -109,11 +109,11 @@ edilemeyip dönen Trendyol paketinde **İade Döndü**) ya da **İade Yolda** de
 Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify durum penceresinde **aynı adla** yazılır: Askıda,
 İnceleme Gerekli, Ödeme Bekleniyor, Doğrulanmadı (`order-status-tabs.ts` › `orderStateNames`).
 
-**Özet kartları** (hepsi "N Paket" sayar; `OrderMetricCards.tsx` › `OrderMetricCards`):
+**Özet kartları** (hepsi "N Paket" sayar, hiçbiri liste açmaz; mağaza ya da ülke dökümü başlığın yanındaki (i) ile açılır; `OrderMetricCards.tsx` › `OrderMetricCards`):
 
 - **Yeni Sipariş** "N Paket | M Adet Ürün" (adet = sipariş − iptal); üzerine gelince mağazalar ve kargo firmaları.
-- **İşleme Alınan**; **Geciken** (sayı varsa kırmızı ve yanıp söner; bu sayfada tıklanmaz).
-- **Mikro İhracat Sipariş**: İstanbul günüyle bugün gelen ve kargoya verilmemiş mikro ihracat siparişleri.
+- **İşleme Alınan**; **Geciken** (sayı varsa kırmızı ve yanıp söner).
+- **Mikro İhracat Sipariş**: kargoya verilmemiş mikro ihracat siparişleri, hangi gün gelmiş olursa olsun.
 - **İptal**: bugün tamamen ya da kısmen iptal edilenler; kısmi varsa ek rozet "N Kısmi İptal | M Adet Ürün".
 - **Yeniden Gönderim**: kargoya verilmemiş yeniden gönderimler; panelin bulduğu paketler ile sahibin elle eklediği
   yeniden gönderimlerin toplamı. Elle ekleme köşedeki dişliden yapılır ("Yeniden Gönderim Ekle": pazaryeri ve sipariş
@@ -123,7 +123,8 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz); Fatura Türü (Bireysel,
 Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
-Yazdırılmayanlar. Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
+Yazdırılmayanlar. Sayfa açıkken basılan bir bağlantı (bildirim, "Kalan ürün") kendi listesini açar; önceki sekme, arama ve süzgeçler
+kalmaz (`list-url-state.ts` › `useListUrlSync`). Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
 **Alıcı tipi** ("Bireysel", "Kurumsal", "Kurumsal (Vergi No Yok)", "Kurumsal (Vergi No Belirsiz)"): faturanın kendi kuralıyla hesaplanır ve siparişe
@@ -185,8 +186,9 @@ VKN'si varken fatura `11111111111`'e kesilecekse kesim durur (`EFATURAM_RECIPIEN
     denetim `MANUAL_RESEND_MARKED_SHIPPED` / `MANUAL_RESEND_SHIP_MARK_REMOVED`).
   Satır ikisine de giriyorsa önce değişimin işareti sunulur (`OrderReferenceRow.tsx` › `manualShipEntry`).
 - **İptal Et** her zaman pasif: "Sipariş iptali pazar yerinin panelinden yapılır."
-- **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify'da ayrıca "Fatura
-  Durumunu Değiştir"); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
+- **Fatura menüsü**: fatura bekleniyorsa "Fatura Oluştur", "Fatura Bilgileri", "Fatura Yükle" (Shopify ve Trendyol'da
+  "Fatura Oluştur" yoktur: faturaları panelde kesilmez, yüklenir; Faturalar'daki kuralla aynı, `invoice-creation-availability.ts` ›
+  `isInvoiceCreationActionVisible`. Shopify'da "Fatura Durumunu Değiştir" de vardır); fatura varsa "Faturayı Gör", "Fatura Bilgileri" ve "Fatura İptal Et". **Fatura İptal Et** panelde kesilmiş faturanın
   detayını (`/invoices/{id}`) açar; e-Arşiv iptali orada istenir (4.4). Panelde kesilmemiş faturada (`invoiceId` yok) pasiftir
   ve ipucu bunu söyler (`OrderReferenceRow.tsx` › `invoiceItems`).
 - Boş alan metinleri: Paket No "Bekleniyor" (HB'de "Henüz paketlenmedi"); Takip No "Takip no bekleniyor".
@@ -228,6 +230,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan).
+  Sunucunun vermediği rakam "—" yazar, 0 yazmaz (`ReturnPages.tsx` › `metricValue`).
   Onayladıktan sonra parası iade edilen (Tamamlandı) talep onaylandığı gün sayılmaya devam eder; panelin hiç onaylı okumadığı,
   doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
 - **Sıralama** (varsayılan "En Yeni İade Talebi"): Onaylanan sekmesindeki "En Yeni Onay" ve "En Eski Onay" onay tarihine göre dizer. Tarih paneldeki son
@@ -267,7 +270,9 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
 - **Ret formu**: ret nedeni pazaryerinin kendi listesinden; açıklama zorunlu, en çok 500 karakter.
 - **Kanıt** ("Kanıt (PDF/JPEG/PNG, En Fazla 10 MiB)"): Hepsiburada ve N11'de istenmez; diğerlerinde ret nedeni kanıt
   istiyorsa en az bir dosya şart. Neden listesi okunamazsa yalnız Trendyol'un 1651, 451, 2101 nedenleri kanıtsız geçer.
-  Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister.
+  Pazarama: en çok 3 fotoğraf; 10 ve 11 dışındaki nedenler fotoğraf ister. Yüklenen her dosya adıyla görünür ve adına basılarak kaldırılır; yalnız kalanlar gönderilir.
+- **Sonucu belli olmayan karar**: pazaryerinin yanıtı kesinleşmediyse bildirim "Doğrulanıyor" der, pencere kapanır ve panel sonucu kendisi okur; hiç cevap gelmediyse, sunucunun süresi yetmediyse ya da önceki karar daha sonuçlanmadıysa "Sonucu Bilinmiyor" der.
+  "İletilemedi" yalnız kesin rette yazar (`return-decision-outcome.ts` › `openDecisionEnding`).
 - **N11 reddi**: 41 numaralı neden ("İade Ürün Mağazaya Ulaşmadı") dışında "Geri Gönderim Kargo Firması" ve "Geri Gönderim
   Takip Numarası" zorunlu.
 - **Gönderimi engelleyenler**: dış yazma ana anahtarı kapalı (`EXTERNAL_WRITES_DISABLED`); **İade Kararları** izni kapalı;
@@ -279,7 +284,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   (`ReturnDecisionService.Decisions.cs` › `UnresolvedDecisionAsync`).
 - **Toplu karar** ("Toplu İade Onayı" / "Toplu İade Reddi"): yalnız Aksiyon Bekleyen sekmesinden; **en çok 50 iade** seçilebilir (fazlasında düğmeler kapanır ve kaç iadenin seçimi
   kaldırılacağı yazılır; `return-bulk-approve.ts` › `bulkDecisionLimit`); Hepsiburada ön onay talepleri girmez; toplu retde tek pazaryeri seçilmeli; kanıt isteyen nedenler listelenmez (kalmazsa "Bu iadeleri tek tek
-  reddedin"); her talep ayrı istek.
+  reddedin"); her talep ayrı istek. Seçili bir iadenin ayrıntısı okunamazsa toplu onay gönderilmez; pencere hangi iade olduğunu yazar ve **Yeniden Dene** sunar.
 
 **Stoğa geri alma** — iki ayrı yol:
 
@@ -720,5 +725,9 @@ _Son doğrulama: 9 Aralık 2026._
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama
   onayına düşer, reddedilebilir.
+- Muhasebe ve Salt Okunur soruları ve hazır cevapları okur; **Yenile**, cevap kutusu ve hazır cevap düzenleme onlarda yoktur,
+  sayfayı açmaları eşitleme başlatmaz (`QuestionsPage.tsx` › `canAnswer`).
+- Hazır cevap, elle yazılmış metnin yerine ancak onaydan sonra geçer. Liste yenilenemezse okunmuş sorular ekranda kalır ve altta
+  "liste yenilenemedi" yazar.
 - Eşitleme 2 dakikada bir; uzun süre yeni soru gelmeyen bağlantıda seyrekleşir (her yarım saatte aralık ikiye katlanır, en çok 10 dakika; `ScheduleCadencePolicies.cs` › `QuestionCadencePolicy`). İş, İşlem Takibi'nde **Sorular**
   sekmesinde görünür (`job-categories.ts` › `jobCategoryOf`).

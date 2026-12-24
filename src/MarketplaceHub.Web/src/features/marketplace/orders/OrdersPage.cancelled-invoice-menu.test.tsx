@@ -9,14 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // upload and status endpoints do not refuse one); seeing, reading and cancelling the issued invoice stay.
 const order = (id: string, orderNumber: string, invoiceStatus: string, invoiceId: string | null, platformCode = 'TRENDYOL') => ({
   id, orderNumber, derivedStatus: 'CANCELLED', currency: 'TRY', grossAmount: 100, discountAmount: 0, netAmount: 100, orderedAt: '2026-11-20T10:00:00Z', lineCount: 1, packageCount: 1,
-  platformCode, platformDisplayName: platformCode === 'SHOPIFY' ? 'Shopify' : 'Trendyol', shipmentDueAt: null, invoiceStatus, invoiceId, invoiceCreationEnabled: true,
+  platformCode, platformDisplayName: platformCode === 'SHOPIFY' ? 'Shopify' : platformCode === 'N11' ? 'N11' : 'Trendyol', shipmentDueAt: null, invoiceStatus, invoiceId, invoiceCreationEnabled: true,
   packages: [{ id: `p-${id}`, orderId: id, orderNumber, externalPackageId: '3180000008', status: 'CANCELLED', rawStatus: 'Cancelled', cargoTrackingNumber: null, cargoProviderName: null }] })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const answer = async (path: string) => {
     if (path.startsWith('/orders?')) return { items: [
-      order('o1', '10000000001', 'FATURA_BEKLIYOR', null),
+      order('o1', '10000000001', 'FATURA_BEKLIYOR', null, 'N11'),
       order('o2', '10000000002', 'FATURA_DUZELTME_GEREKLI', 'inv-2'),
       order('o3', '10000000003', 'FATURA_BEKLIYOR', null, 'SHOPIFY')
     ], nextCursor: null, hasMore: false, totalCount: 3, supportedFilters: [] }
