@@ -101,8 +101,8 @@ export function SystemSettingsPage() {
   const labelSettings = shippingSettings.settings
   // Normalizing fills block defaults (font size, rotation) only on a second pass, so the saved copy is normalized twice
   // to compare like with like.
-  const savedLabelSettings = shippingSettings.isSuccess ? normalizeShippingLabelSettings(normalizeShippingLabelSettings(shippingSettings.data.settings)) : null
-  const shippingDirty = savedLabelSettings ? JSON.stringify(normalizeShippingLabelSettings(labelSettings)) !== JSON.stringify(savedLabelSettings) : shippingSettings.isError
+  const savedLabelSettings = shippingSettings.data ? normalizeShippingLabelSettings(normalizeShippingLabelSettings(shippingSettings.data.settings)) : null
+  const shippingDirty = savedLabelSettings ? JSON.stringify(normalizeShippingLabelSettings(labelSettings)) !== JSON.stringify(savedLabelSettings) : false
   const [labelFormat, setLabelFormat] = useState<'a4' | 'sticker'>(() => labelSettings.defaultFormat)
   // The designer opens on the account's default format, which may arrive after this page mounted.
   const labelFormatSynced = useRef(shippingSettings.isSuccess)
@@ -377,7 +377,7 @@ export function SystemSettingsPage() {
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}
         {section === 'database' && <SettingsDataReset forbidden={resetForbidden} ownerOnlyLocked={actorRole != null && actorRole.toUpperCase() !== 'OWNER'} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
-        <ShippingLabelSettingsPanel section={isShipping ? section as ShippingSection : null} settings={labelSettings} saved={savedLabelSettings} dirty={shippingDirty} saving={labelSaving} loadFailed={shippingSettings.isError} loading={shippingSettings.isPending} format={labelFormat} setFormat={setLabelFormat} onChange={shippingSettings.setSettings} onSave={() => void saveLabelSettings()} saveDenied={labelSaveDenied} conflict={shippingSettings.conflict} onAcceptServer={shippingSettings.acceptServer} onOverwrite={() => void saveLabelSettings(true)} />
+        <ShippingLabelSettingsPanel section={isShipping ? section as ShippingSection : null} settings={labelSettings} saved={savedLabelSettings} dirty={shippingDirty} saving={labelSaving} loadFailed={!shippingSettings.data} loading={shippingSettings.isPending} format={labelFormat} setFormat={setLabelFormat} onChange={shippingSettings.setSettings} onSave={() => void saveLabelSettings()} saveDenied={labelSaveDenied} conflict={shippingSettings.conflict} onAcceptServer={shippingSettings.acceptServer} onOverwrite={() => void saveLabelSettings(true)} />
         <AppearanceSettingsSection section={isAppearance ? section as AppearanceSection : null} onStatus={setAppearanceStatus} />
       </div>
     </div>
