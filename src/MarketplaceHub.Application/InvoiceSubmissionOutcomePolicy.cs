@@ -51,10 +51,11 @@ public static class InvoiceSubmissionOutcomePolicy
     public static bool IsBeforeFiscalRequest(string? errorCode) => errorCode is SignInUnavailableCode;
 
     // A network, 5xx or conflict answer to the fiscal request itself may hide a created invoice, so the
-    // submission is not repeated blindly. A failure raised before the request is a plain retryable error.
+    // submission is not repeated blindly. Nor does a 404 say what became of it: E-Faturam documents none for a creation, so it is
+    // read back by the UUID and told to the owner like the others, not left "being sent" in silence (U-7). A failure raised before the request is a plain retryable error.
     public static bool IsOutcomeUnknown(AdapterError error) =>
         error.Code == UnreadableAnswerCode
-        || (error.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx or AdapterErrorClass.BusinessConflict
+        || (error.Class is AdapterErrorClass.TransientNetwork or AdapterErrorClass.Remote5xx or AdapterErrorClass.BusinessConflict or AdapterErrorClass.NotFound
             && !IsBeforeFiscalRequest(error.Code));
 }
 

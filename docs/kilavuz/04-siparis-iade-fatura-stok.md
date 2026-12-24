@@ -401,6 +401,8 @@ _Son doğrulama: 9 Aralık 2026._
   `TrendyolEFaturamRecipientReader.cs` › `CountryCode`).
 - **İnternet satış bilgisindeki ödeme** (Shopify): hediye kartı ve mağaza kredisi "Diğer" yazılır, kredi kartı değil
   (`TrendyolEFaturamCanonicalPayload.cs` › `ShopifyPaymentMeans`).
+- **Gönderime "bulunamadı" (404) yanıtı** faturanın oluşup oluşmadığını söylemez: fatura **Fatura Sonucu Belirsiz** olur, zil çalar ve E-Faturam'dan
+  kimliğiyle okunur; kendiliğinden yeniden gönderilmez (`InvoiceSubmissionOutcomePolicy.cs` › `IsOutcomeUnknown`).
 - **Alıcısı ya da tutarı değişmiş, henüz kesilmemiş fatura** yeniden onaylanınca güncel siparişten baştan kurulur. Önceki gönderimin sonucu
   kesin değilse (belirsiz sonuç, kontör yetersizliği) kendiliğinden baştan kurulmaz ve eski hâliyle de gönderilmez; onay da son kontrol de
   durur ve yolu söyler (`InvoiceWorkspaceConfirmedIssue.cs` › `ResendOrRetireRefusedDraftAsync`; `InvoicePreIssueCheck.cs` ›
