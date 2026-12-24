@@ -19,7 +19,7 @@ export function PasswordSection() {
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="password" />
     <div className="ss-body">
       <div className="ss-auth">

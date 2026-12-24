@@ -32,6 +32,17 @@ describe('shipping label settings', () => {
   })
 })
 
+describe('a turned block (L54-07)', () => {
+  const block = defaultShippingLabelSettings.layout.a4[0]
+  const saved = (rotation: number) => normalizeShippingLabelSettings({ layout: { a4: [{ ...block, rotation, position: { x: -20, y: 40, width: 90, height: 10 } }], sticker: [] } }).layout.a4[0]
+  it('keeps the degrees it was turned to and its place, which its turned outline decides', () => {
+    expect(saved(30)).toMatchObject({ rotation: 30, position: { x: -20, y: 40, width: 90, height: 10 } })
+    expect(saved(90).rotation).toBe(90)
+    expect(saved(-30).rotation).toBe(330)
+    expect(saved(0)).toMatchObject({ rotation: 0, position: { x: 0 } })
+  })
+})
+
 describe('shipping label address block', () => {
   it('prints the recipient name before the address', () => {
     expect(addressBlockFields(['address', 'customerName'])).toEqual(['customerName', 'address'])

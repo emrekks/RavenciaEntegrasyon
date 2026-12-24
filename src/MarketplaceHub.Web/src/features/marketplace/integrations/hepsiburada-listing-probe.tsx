@@ -33,7 +33,7 @@ const count = (value: number | null | undefined) => value === null || value === 
 export function listingAttemptLine(attempt: ProbeAttempt) {
   const status = attempt.httpStatus ? `HTTP ${attempt.httpStatus}` : 'HTTP yanıtı yok'
   const answer = `yanıttaki sayfa boyutu ${count(attempt.echoedLimit)}, toplam ${count(attempt.total)}, ${count(attempt.elapsedMs)} ms`
-  return `${attempt.size}'${attempt.size === 50 ? 'lik' : 'luk'} sayfa: ${outcomeLabels[attempt.outcome] ?? attempt.outcome}, ${status}, ${count(attempt.requests)} istek, ${count(attempt.received)} ilan, ${answer}`
+  return `${attempt.size}'${attempt.size === 50 ? 'lik' : attempt.size === 100 ? 'lük' : 'luk'} sayfa: ${outcomeLabels[attempt.outcome] ?? attempt.outcome}, ${status}, ${count(attempt.requests)} istek, ${count(attempt.received)} ilan, ${answer}`
 }
 
 export function HepsiburadaListingProbeButton({ connectionId }: { connectionId: string }) {

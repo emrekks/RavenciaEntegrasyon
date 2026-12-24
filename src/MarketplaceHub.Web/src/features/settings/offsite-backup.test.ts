@@ -40,6 +40,9 @@ describe('offsite backup rules', () => {
     expect(offsiteBackupDraftError({ ...draft, clientId: 'nope' }, true)).toContain('googleusercontent')
     expect(offsiteBackupDraftError(draft, false)).toContain('gizli anahtar')
     expect(offsiteBackupDraftError({ ...draft, keepDays: '1' }, true)).toContain('3–365')
+    // L54-03: an empty box once counted as 0 months, which deletes the monthly copies; a typed 0 is still taken.
+    for (const empty of ['', ' ']) expect(offsiteBackupDraftError({ ...draft, keepMonths: empty }, true)).toContain('0–120')
+    expect(offsiteBackupDraftError({ ...draft, keepMonths: '0' }, true)).toBeNull()
   })
 
   it('sends the default folder name and the secret only when it changed', () => {

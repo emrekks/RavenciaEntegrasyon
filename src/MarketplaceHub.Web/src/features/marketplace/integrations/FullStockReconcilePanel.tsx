@@ -13,7 +13,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
+  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, keepClosedSchedule, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, reopenedSchedule, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -67,15 +67,18 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   // Yöntem (plan of 2 Dec 2026, §6.1): how the nightly run works; owner and administrators only (this window's role rule).
   const [mode, setMode] = useState(allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'))
   // Saatlik Tur Yöntemi (plan of 5 Dec 2026, S1): the hourly cycles' own method; the deep run keeps Yöntem.
-  const [cycleMode, setCycleMode] = useState(schedule?.cycleMode ?? defaultCycleMode)
+  // A closed schedule has none on the server: the one it was closed with (reopenedSchedule).
+  const reopened = schedule && reopenedSchedule(connectionId, schedule)
+  const storedCycleMode = reopened?.cycleMode ?? defaultCycleMode
+  const [cycleMode, setCycleMode] = useState(storedCycleMode)
   const [gateWarning, setGateWarning] = useState(false)
   // One Yöntem sets both while the day's deep run and the hourly cycles work alike; two selects only while they differ (owner, 6 Dec 2026).
   const [split, setSplit] = useState(methodsDiffer(schedule?.frequency ?? 'OFF', allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'), schedule?.cycleMode ?? defaultCycleMode))
   useEffect(() => { if (schedule) { setSplit(methodsDiffer(schedule.frequency, allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL'), schedule.cycleMode ?? defaultCycleMode)) } }, [schedule?.frequency, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(schedule.cycleMode ?? defaultCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(storedCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode, ...(subDaily(frequency) ? { cycleMode } : {}) }) }),
-    onSuccess: () => { void refresh(); onClose() }
+    onSuccess: saved => { if (schedule) keepClosedSchedule(connectionId, schedule, saved); void refresh(); onClose() }
   })
   const formId = useId()
   if (overview.isLoading) return <FullStockWindow onClose={onClose}><RrLoading text="Okunuyor…" /></FullStockWindow>
@@ -97,7 +100,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} mode={mode}
     cycleMode={subDaily(frequency) ? cycleMode : undefined} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
-      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
+      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? reopened!.frequency : 'OFF')} /></label>
       {item.platformCode === 'PTTAVM' && <p className="fsr-note" role="note"><RrIcon name="info" />{pttScheduleSentence}</p>}
       <div className="sync-policy-modal-fields">
         {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
