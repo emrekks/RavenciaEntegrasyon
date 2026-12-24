@@ -40,7 +40,7 @@ import { connectionIdentityFromCache } from '../shared/notification-connections'
 import { startNotificationCenterSink } from '../shared/notification-center'
 import { orderNavigationCount, pendingOrdersQuery } from '../shared/order-navigation-count'
 import { scopedStorageKey, setStorageScope } from '../shared/storage-scope'
-import { signOut } from '../shared/sign-out'
+import { signOut, takeSignOutFailure } from '../shared/sign-out'
 import { withPush } from '../shared/native-push-device'
 import { clearQuerySnapshot, confirmQuerySnapshotScope, leaveForAnotherAccount } from '../shared/query-snapshot'
 import { questionWaitingSummaryPath } from './questionNavigationSummary'
@@ -283,7 +283,11 @@ function Shell({ me }: { me: Me }) {
   useLayoutEffect(() => notificationsOpen ? followNotificationBell(() => notificationRef.current, () => notificationHistoryRef.current) : undefined, [notificationsOpen])
   useEffect(() => {
     const openQuickSearch = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setQuickSearchOpen(true) }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        // Over an open window (a form, Oturum Doldu) it stays shut: a page picked there would drop what the window holds.
+        if (!document.querySelector('[aria-modal="true"]')) setQuickSearchOpen(true)
+      }
     }
     window.addEventListener('keydown', openQuickSearch)
     return () => window.removeEventListener('keydown', openQuickSearch)
@@ -452,7 +456,7 @@ export function App() {
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
-  if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook() }
+  if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook(); takeSignOutFailure() }
   if (me.isError) return isSignedOut(me.error) ? signIn(<Routes><Route path="*" element={<Login />} /></Routes>) : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
