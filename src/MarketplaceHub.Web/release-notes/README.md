@@ -22,7 +22,7 @@ Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılm
 - `Tür`: Yeni, İyileştirme ya da Düzeltme.
 - `Başlık`: en çok 70 karakter, Her Kelime Büyük Harfle (ve, ile, ya, da, de gibi bağlaçlar küçük kalır).
 - Kısa satırlar: bir ile üç satır, cümle düzeninde, satır başına en çok 90 karakter.
-- `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
+- `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Metin "Ayrıntı:" ile aynı satırda da başlayabilir. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
 
 Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık` ve `Ayrıntı` zorunludur. Daha eski tarihli not yalnız kısa satırlardan oluşabilir; pencere onu Genel kategorisinde, İyileştirme olarak, ilk satırı başlık yaparak gösterir. Yazılmış bir üst bilgi her tarihte kurala uymalıdır.
 

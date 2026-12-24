@@ -136,6 +136,11 @@ ve devamı.
     expect(collectReleaseHistory([file('2026-12-18-a.md', 'Kategori: Yok Böyle\nTür:\nBaşlık:\n\nSorunlar: kısa\nİki\n')])[0]).toMatchObject(fallback)
   })
 
+  it('takes a text written beside "Ayrıntı:" as the first paragraph, whatever the date', () => {
+    const parsed = parseReleaseNote('Kısa satır\n\nAyrıntı: Uzun anlatım\nsürüyor.\n- Madde\n')
+    expect(parsed).toMatchObject({ lines: ['Kısa satır'], details: ['Uzun anlatım sürüyor.', '- Madde'] })
+  })
+
   it('keeps every note in the history, past the card\'s limit', () => {
     const files = Array.from({ length: keptReleaseNotes + 5 }, (_, index) => file(`2026-12-18-n${index}.md`))
     expect(collectReleaseHistory(files)).toHaveLength(keptReleaseNotes + 5)

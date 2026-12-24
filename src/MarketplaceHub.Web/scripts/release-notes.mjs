@@ -34,7 +34,7 @@ const isNote = file => file.name !== 'README.md'
 const noteLines = text => text.split(/\r?\n/).map(line => line.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean)
 
 const headerLine = /^\s*(Kategori|Tür|Başlık):(.*)$/
-const detailsLine = /^\s*Ayrıntı:\s*$/
+const detailsLine = /^\s*Ayrıntı:(.*)$/
 const lowerCaseWords = new Set(['ve', 'veya', 'ya', 'ile', 'da', 'de', 'ki', 'mi', 'mı', 'mu', 'mü'])
 // A word starts with a capital or a digit, apart from the small joining words and names written in lower case.
 const wrongTitleWord = title => title.split(/\s+/).map(word => word.replace(/^[^\p{L}\p{N}]+/u, ''))
@@ -75,7 +75,7 @@ export function parseReleaseNote(text) {
   return {
     category: header.Kategori, kind: header['Tür'], title: header['Başlık'],
     lines: noteLines((at < 0 ? rest : rest.slice(0, at)).join('\n')),
-    details: at < 0 ? [] : detailBlocks(rest.slice(at + 1)),
+    details: at < 0 ? [] : detailBlocks([detailsLine.exec(rest[at])[1], ...rest.slice(at + 1)]),
   }
 }
 
