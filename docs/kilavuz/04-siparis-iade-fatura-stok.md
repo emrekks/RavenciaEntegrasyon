@@ -493,7 +493,8 @@ açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (
 - **Elle eklenen belgenin iletimi** önce pazaryerini okur; iletildiği doğrulanmış belge için iş okumadan ve göndermeden biter. Hiç gönderilmemiş belgede okuma geçici bir hatayla (ağ, 5xx, istek sınırı) düşerse
   iş kendiliğinden yeniden denenir; başka bir okuma hatasında durur ve sahip belgeyi yeniden iletebilir. Sonucu belirsiz bir gönderimden
   sonra ise yalnız okunur, ikinci kez gönderilmez (N11, Pazarama ve PttAVM'de ikinci gönderim eskisinin yerine geçtiği ya da satırlardan
-  görülebildiği için yapılır) (`ManualOrderInvoiceDelivery.cs` › `PrecheckMarketplaceAsync`).
+  görülebildiği için yapılır; ekran bunu önceden söyler, düğme **Kontrol Et ve Tekrar İlet**'tir). İptal edilmiş siparişin belgesi bu yolla da
+  yeniden gönderilmez, incelemeye düşer (`ManualOrderInvoiceDelivery.cs` › `PrecheckMarketplaceAsync`).
 - Hepsiburada'nın faturasız sipariş listesi okunamazsa açılan sorun yalnız liste baştan sona okununca kapanır
   (`InvoiceReconciliationService.cs` › `ReconcileHepsiburadaMissingInvoiceStatuses`).
 - Pazaryerinin fatura durumu: Unknown, NotInvoiced, Received, Invoiced, Rejected. N11, PttAVM ve Pazarama yüklenmiş

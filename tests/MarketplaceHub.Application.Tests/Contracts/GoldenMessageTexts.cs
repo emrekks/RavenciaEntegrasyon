@@ -199,6 +199,7 @@ internal static class GoldenMessageTexts
         ["INVOICE_DELIVERY_ORDER_CANCELLED"] = "Sipariş iptal edildi; fatura linki pazaryerine gönderilmedi. Kesilmiş faturanın e-Arşiv iptali gerekli.",
         ["INVOICE_DELIVERY_ORDER_CANCELLED#2"] = "Sipariş iptal edildi; manuel fatura belgesi pazaryerine gönderilmedi.",
         ["INVOICE_DELIVERY_ORDER_CANCELLED#3"] = "Sipariş iptal edildi; fatura Hepsiburada'ya yeniden gönderilmedi (sipariş y3, fatura DAP2030000000003, paket PKG-y3).",
+        ["INVOICE_DELIVERY_ORDER_CANCELLED#4"] = "Sipariş iptal edildi; önceki iletimin sonucu belirsiz, manuel fatura belgesi yeniden gönderilmedi.",
         ["INVOICE_DELIVERY_PAYLOAD_INVALID"] = "Fatura bağlantısı gönderim isteği okunamadı; pazaryerine gönderilmedi.",
         ["INVOICE_MANUAL_REVIEW_OWNER_ONLY"] = "Fatura incelemede; pazaryerine iletim yalnız sizin işleminizle (Tekrar Gönder) başlar. Otomatik iş faturanın durumunu değiştirmedi.",
         ["INVOICE_MARKETPLACE_LINK_REVOCATION_REQUIRED"] = "DAP2030000000002 sağlayıcıda iptal edildi ancak pazaryerine iletilen fatura bağlantısı duruyor. Fatura detayındaki “Pazaryeri Fatura Linkleri” bölümünden kaldırın veya oradaki adımları izleyin; kaldırılmadan yeni fatura iletilemez.",
