@@ -371,6 +371,9 @@ describe('saving from the variant stock window', () => {
     expect(number('Bordo L').textContent).toBe('3')
   })
 
+})
+
+describe('the variant stock window on touch screens and the keyboard', () => {
   it('on a touch screen a tap on a number does nothing; a long press opens it, with the old count faded', async () => {
     touch = true
     await tap(cell())
