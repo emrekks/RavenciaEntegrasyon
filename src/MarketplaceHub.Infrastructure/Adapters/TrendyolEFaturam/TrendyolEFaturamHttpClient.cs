@@ -363,7 +363,7 @@ public sealed class TrendyolEFaturamHttpClient(
         try
         {
             await response.Content.LoadIntoBufferAsync(64 * 1024, cancellationToken);
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await response.Content.ReadBufferedStringAsync(cancellationToken);
             return MarketplaceErrorRules.GatewayBlocked(response.StatusCode, body, "E-Faturam", "EFATURAM", remoteId);
         }
         catch (HttpRequestException) { return null; }
