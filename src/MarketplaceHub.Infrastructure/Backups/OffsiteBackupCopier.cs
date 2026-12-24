@@ -83,7 +83,7 @@ public sealed class OffsiteBackupCopier(
         try
         {
             var accessToken = await google.RefreshAccessTokenAsync(context.Client, context.RefreshToken, timeout.Token);
-            var folderId = await settingsService.ResolveFolderAsync(context, accessToken, timeout.Token);
+            var folderId = await settingsService.ResolveFolderAsync(context, accessToken, timeout.Token, fullCopy: true);
             var remote = (await google.ListAsync(accessToken, folderId, timeout.Token)).ToList();
             var (set, notes) = await sets.OpenNewestVerifiedAsync(timeout.Token);
             if (set is null)

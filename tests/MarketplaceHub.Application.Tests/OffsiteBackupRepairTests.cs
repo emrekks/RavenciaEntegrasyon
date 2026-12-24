@@ -40,13 +40,15 @@ public sealed class OffsiteBackupRepairPostgreSqlTests(PostgreSqlTenantIsolation
     {
         await using var db = fixture.CreateContext();
         var google = new FakeGoogleDrive();
-        var (service, copier, tenantId, root, _) = await ConnectedAsync(db, google);
+        var clock = new OffsiteClock(new DateTimeOffset(2026, 11, 13, 22, 30, 0, TimeSpan.Zero));
+        var (service, copier, tenantId, root, _) = await ConnectedAsync(db, google, clock);
         using var disposed = root;
         root.WriteSet("20261113T085900Z");
         await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None);
         var first = (await service.GetAsync(tenantId, CancellationToken.None)).FolderId;
 
         // The next folder made gets another id, as Drive's would.
+        clock.Now = clock.Now.AddMinutes(5);
         google.Folder = null;
         google.Files.Clear();
         await service.SaveAsync(tenantId, Guid.CreateVersion7(), "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "Ravencia Yedek", 14, 12, ClientId, null), null, CancellationToken.None);
@@ -54,10 +56,20 @@ public sealed class OffsiteBackupRepairPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Null((await service.TestAsync(tenantId, Guid.CreateVersion7(), "t", CancellationToken.None)).Error);
         Assert.NotNull(google.Folder);
         Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == tenantId && x.Action == "OFFSITE_BACKUP_FOLDER_GONE"));
-
+        // Not at midnight: the full copy is due at once, and once only.
+        Assert.Equal(clock.Now, (await service.GetAsync(tenantId, CancellationToken.None)).NextRunAt);
+        clock.Now = clock.Now.AddMinutes(1);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
         Assert.Contains("20261113T085900Z.tar.age", google.Files.Keys);
         Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.TenantId == tenantId && x.Action == "OFFSITE_BACKUP_FOLDER_GONE"));
+        Assert.True((await service.GetAsync(tenantId, CancellationToken.None)).NextRunAt > clock.Now.AddHours(1));
+
+        // The full copy that finds the folder gone itself fills the new one; it does not ask for another copy.
+        google.Folder = null;
+        google.Files.Clear();
+        clock.Now = clock.Now.AddMinutes(1);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True((await service.GetAsync(tenantId, CancellationToken.None)).NextRunAt > clock.Now.AddHours(1));
     }
 
     // L10-02: under another age key the set is sent again; the copy only the old key opens is kept, also by a later send.
@@ -119,10 +131,10 @@ public sealed class OffsiteBackupRepairPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Null((await service.GetAsync(tenantId, CancellationToken.None)).MediaLastError);
     }
 
-    private async Task<(OffsiteBackupSettingsService Service, OffsiteBackupCopier Copier, Guid TenantId, TempBackupRoot Root, MarkingEncryptor Encryptor)> ConnectedAsync(AppDbContext db, FakeGoogleDrive google)
+    private async Task<(OffsiteBackupSettingsService Service, OffsiteBackupCopier Copier, Guid TenantId, TempBackupRoot Root, MarkingEncryptor Encryptor)> ConnectedAsync(AppDbContext db, FakeGoogleDrive google, OffsiteClock? clock = null)
     {
         var tenantId = Guid.CreateVersion7();
-        var clock = new OffsiteClock(new DateTimeOffset(2026, 11, 13, 22, 30, 0, TimeSpan.Zero));
+        clock ??= new OffsiteClock(new DateTimeOffset(2026, 11, 13, 22, 30, 0, TimeSpan.Zero));
         db.Tenants.Add(new Tenant { Id = tenantId, Code = $"offsite-{tenantId:N}"[..30], DisplayName = "Offsite", CreatedAt = clock.Now, UpdatedAt = clock.Now });
         await db.SaveChangesAsync();
         var service = new OffsiteBackupSettingsService(db, protection, google, clock);

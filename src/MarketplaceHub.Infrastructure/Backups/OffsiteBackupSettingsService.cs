@@ -525,13 +525,17 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
     // NAME: the app's own folder of that name, found or created (and its id kept); ID: the given folder, which must exist
     // and be reachable with drive.file. A kept id is asked for again every time: a folder the owner deleted or moved to Drive's
     // trash is not the backup's folder any more, so the copies go to a new one (NAME) or the run says why (ID).
-    public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken)
+    // fullCopy: the caller is the full copy itself. For any other caller (a WAL delta turn, Bağlantıyı Test Et) a replaced folder
+    // asks for one, or the new folder would hold only deltas, which nothing opens without a set, until midnight.
+    public async Task<string> ResolveFolderAsync(OffsiteBackupRunContext context, string accessToken, CancellationToken cancellationToken, bool fullCopy = false)
     {
+        var replaced = false;
         if (context.FolderId is { Length: > 0 } known)
         {
             if (await google.FolderExistsAsync(accessToken, known, cancellationToken)) return known;
             Audit(context.TenantId, null, $"offsite-folder:{context.TenantId:N}", "OFFSITE_BACKUP_FOLDER_GONE", "Kayıtlı Drive yedek klasörü bulunamadı (silinmiş ya da çöp kutusunda); klasör yeniden aranıyor.");
             await db.SaveChangesAsync(cancellationToken);
+            replaced = true;
         }
         string folderId;
         if (context.FolderMode == OffsiteBackupRules.FolderModeId)
@@ -545,11 +549,14 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
             folderId = await google.FindFolderAsync(accessToken, context.FolderValue, cancellationToken) ?? await google.CreateFolderAsync(accessToken, context.FolderValue, cancellationToken);
         }
         var key = $"{context.ConnectionId:N}|{context.FolderMode}|{context.FolderValue}";
+        var askCopy = replaced && !fullCopy && (await LoadAsync(context.TenantId, cancellationToken)).Settings?.Enabled == true;
+        var now = timeProvider.GetUtcNow();
         await MutateStateAsync(context.TenantId, value =>
         {
             if (value.ConnectionId != context.ConnectionId) return false;
             value.FolderId = folderId;
             value.FolderKey = key;
+            if (askCopy) value.RequestedAt = now;
             return true;
         }, cancellationToken);
         return folderId;
