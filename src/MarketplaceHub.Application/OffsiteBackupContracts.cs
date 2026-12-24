@@ -290,6 +290,10 @@ public static partial class OffsiteBackupRules
         return day.AddDays(2);
     }
 
+    // A run is stopped after two hours (OffsiteBackupCopier.RunTimeout). One still marked as running this long after its start died
+    // with its worker (a crash, a killed container): nobody recorded its end, so it is due again.
+    public static readonly TimeSpan DeadRunAfter = TimeSpan.FromMinutes(125);
+
     // When the next copy runs; null while it cannot run (switched off, not connected, Google authorization invalid).
     // A request from the panel (Şimdi Gönder) runs at once; a failed run is retried after RetryDelay; otherwise the copy
     // runs at the next slot after the last attempt (and at once when it never ran).
@@ -304,9 +308,10 @@ public static partial class OffsiteBackupRules
             var slot = NextSlotAfter(lastAttempt);
             return retry < slot ? retry : slot;
         }
+        if (state.RunningSince is { } running && now >= running + DeadRunAfter) return now;
         return NextSlotAfter(lastAttempt);
     }
 }
 
 // Ready: the age key, the OAuth client and a Google authorization are all saved.
-public sealed record OffsiteBackupScheduleState(bool Enabled, bool Ready, bool AuthorizationInvalid, DateTimeOffset? LastAttemptAt, int ConsecutiveFailures, DateTimeOffset? RequestedAt);
+public sealed record OffsiteBackupScheduleState(bool Enabled, bool Ready, bool AuthorizationInvalid, DateTimeOffset? LastAttemptAt, int ConsecutiveFailures, DateTimeOffset? RequestedAt, DateTimeOffset? RunningSince = null);

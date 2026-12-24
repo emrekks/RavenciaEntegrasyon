@@ -33,6 +33,16 @@ async function open() {
   return host
 }
 
+// L10-05: the set reached Drive, its pictures did not.
+describe('the pictures of the backup', () => {
+  it('says why they did not reach Drive, and nothing while they do', async () => {
+    const callout = (host: HTMLElement) => host.querySelector('.ss-ob-status .ss-callout')?.textContent
+    expect(callout(await open())).toBeUndefined()
+    Object.assign(server.offsite, { mediaLastError: 'Google Drive alanı dolu.' })
+    expect(callout(await open())).toBe('Ürün görselleri Drive’a gönderilemedi: Google Drive alanı dolu. Yedeğin kendisi Drive’da.')
+  })
+})
+
 // Google refuses its consent page inside an app's web view (disallowed_useragent).
 describe('the Google consent in a browser and in the iOS app', () => {
   it.each([['connected', true], ['not connected yet', false]])('leaves it to a computer in the app, and offers it in a browser (%s)', async (_state, connected) => {

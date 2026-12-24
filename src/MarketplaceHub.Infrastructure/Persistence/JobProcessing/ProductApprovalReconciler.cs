@@ -594,6 +594,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         var cardSkus = (await db.ChannelListingVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.ExternalSku).ToListAsync(cancellationToken))
             .Where(sku => !string.IsNullOrWhiteSpace(sku)).Select(sku => sku!.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         lines = lines.Where(line => expectedSkus.Contains(line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase) || !cardSkus.Contains(line.ExternalKey.Trim())).ToList();
+        lines = HepsiburadaMissingLines.AsWaiting(lines, expectedSkus);
         if (listings.Count == 0
             || expectedSkus.Any(string.IsNullOrWhiteSpace)
             || expectedSkus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expectedSkus.Length

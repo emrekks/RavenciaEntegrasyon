@@ -54,8 +54,9 @@ public interface IGoogleDriveApi
     Task<DriveStorageQuota> GetStorageQuotaAsync(string accessToken, CancellationToken cancellationToken);
 }
 
-public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoogleDriveApi
+public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory, TimeProvider? timeProvider = null) : IGoogleDriveApi
 {
+    private readonly GoogleAccessTokens tokens = new(timeProvider ?? TimeProvider.System);
     public const string HttpClientName = "GoogleDrive";
     public const string AuthorizeEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
     private const string TokenEndpoint = "https://oauth2.googleapis.com/token";
@@ -86,6 +87,13 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<string> RefreshAccessTokenAsync(GoogleOAuthClient client, string refreshToken, CancellationToken cancellationToken)
     {
+        var (accessToken, lifetime) = await RequestAccessTokenAsync(client, refreshToken, cancellationToken);
+        tokens.Issued(accessToken, client, refreshToken, lifetime);
+        return accessToken;
+    }
+
+    private async Task<(string AccessToken, TimeSpan Lifetime)> RequestAccessTokenAsync(GoogleOAuthClient client, string refreshToken, CancellationToken cancellationToken)
+    {
         using var response = await Http().PostAsync(TokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["client_id"] = client.ClientId,
@@ -94,7 +102,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
             ["grant_type"] = "refresh_token"
         }), cancellationToken);
         var token = await TokenAsync(response, cancellationToken);
-        return token.AccessToken is { Length: > 0 } accessToken ? accessToken : throw new GoogleDriveException("GOOGLE_TOKEN_EMPTY", "Google erişim anahtarı vermedi.");
+        return token.AccessToken is { Length: > 0 } accessToken ? (accessToken, TimeSpan.FromSeconds(token.ExpiresIn is > 0 and var seconds ? seconds : 3600)) : throw new GoogleDriveException("GOOGLE_TOKEN_EMPTY", "Google erişim anahtarı vermedi.");
     }
 
     public async Task RevokeAsync(string token, CancellationToken cancellationToken)
@@ -108,7 +116,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
     public async Task<string?> FindFolderAsync(string accessToken, string name, CancellationToken cancellationToken)
     {
         var query = $"name = '{name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal)}' and mimeType = '{FolderMimeType}' and 'root' in parents and trashed = false";
-        using var request = Authorized(HttpMethod.Get, $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=files(id,name)&pageSize=10&orderBy=createdTime", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Get, $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=files(id,name)&pageSize=10&orderBy=createdTime", accessToken, cancellationToken);
         using var response = await Http().SendAsync(request, cancellationToken);
         var list = await JsonAsync<FileList>(response, "Drive klasörü aranamadı", cancellationToken);
         return list.Files?.FirstOrDefault()?.Id;
@@ -116,7 +124,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<bool> FolderExistsAsync(string accessToken, string folderId, CancellationToken cancellationToken)
     {
-        using var request = Authorized(HttpMethod.Get, $"{FilesEndpoint}/{Uri.EscapeDataString(folderId)}?fields=id,mimeType,trashed", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Get, $"{FilesEndpoint}/{Uri.EscapeDataString(folderId)}?fields=id,mimeType,trashed", accessToken, cancellationToken);
         using var response = await Http().SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound) return false;
         var file = await JsonAsync<FileResource>(response, "Drive klasörü okunamadı", cancellationToken);
@@ -125,7 +133,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<string> CreateFolderAsync(string accessToken, string name, CancellationToken cancellationToken)
     {
-        using var request = Authorized(HttpMethod.Post, $"{FilesEndpoint}?fields=id", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Post, $"{FilesEndpoint}?fields=id", accessToken, cancellationToken);
         request.Content = JsonContent.Create(new { name, mimeType = FolderMimeType });
         using var response = await Http().SendAsync(request, cancellationToken);
         var file = await JsonAsync<FileResource>(response, "Drive klasörü oluşturulamadı", cancellationToken);
@@ -135,7 +143,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
     public async Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
     {
         var query = $"name = '{Escape(name)}' and mimeType = '{FolderMimeType}' and '{Escape(parentId)}' in parents and trashed = false";
-        using var request = Authorized(HttpMethod.Get, $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=files(id,name)&pageSize=10&orderBy=createdTime", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Get, $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=files(id,name)&pageSize=10&orderBy=createdTime", accessToken, cancellationToken);
         using var response = await Http().SendAsync(request, cancellationToken);
         var list = await JsonAsync<FileList>(response, "Drive alt klasörü aranamadı", cancellationToken);
         return list.Files?.FirstOrDefault()?.Id;
@@ -143,7 +151,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
     {
-        using var request = Authorized(HttpMethod.Post, $"{FilesEndpoint}?fields=id", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Post, $"{FilesEndpoint}?fields=id", accessToken, cancellationToken);
         request.Content = JsonContent.Create(new { name, mimeType = FolderMimeType, parents = new[] { parentId } });
         using var response = await Http().SendAsync(request, cancellationToken);
         var file = await JsonAsync<FileResource>(response, "Drive alt klasörü oluşturulamadı", cancellationToken);
@@ -166,7 +174,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
             if (objects.Count >= MaxListedObjects)
                 throw new GoogleDriveException("DRIVE_LIST_TOO_LONG", $"Drive klasöründe {MaxListedObjects} nesneden fazlası var; liste yarım bırakılmadı, gönderim durdu.");
             var url = $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=nextPageToken,files(id,name,size,md5Checksum)&pageSize=1000{(pageToken is null ? string.Empty : "&pageToken=" + Uri.EscapeDataString(pageToken))}";
-            using var request = Authorized(HttpMethod.Get, url, accessToken);
+            using var request = await AuthorizedAsync(HttpMethod.Get, url, accessToken, cancellationToken);
             using var response = await Http().SendAsync(request, cancellationToken);
             var list = await JsonAsync<FileList>(response, "Drive klasörü listelenemedi", cancellationToken);
             objects.AddRange((list.Files ?? []).Where(file => file.Id is not null && file.Name is not null).Select(file => new DriveObject(file.Id!, file.Name!, ParseSize(file.Size), file.Md5Checksum?.ToLowerInvariant())));
@@ -178,7 +186,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken)
     {
-        using var start = Authorized(HttpMethod.Post, $"{UploadEndpoint}?uploadType=resumable&fields=id,name,size,md5Checksum", accessToken);
+        using var start = await AuthorizedAsync(HttpMethod.Post, $"{UploadEndpoint}?uploadType=resumable&fields=id,name,size,md5Checksum", accessToken, cancellationToken);
         start.Headers.Add("X-Upload-Content-Type", "application/octet-stream");
         start.Content = JsonContent.Create(new { name, parents = new[] { folderId }, mimeType = "application/octet-stream" });
         using var started = await Http().SendAsync(start, cancellationToken);
@@ -217,7 +225,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
                     throw new GoogleDriveException("DRIVE_UPLOAD_EMPTY", "Yüklenecek içerik boş.");
                 // A full chunk may still be the last one; then the size is announced with an empty final request.
                 var total = last ? (offset + filled).ToString(System.Globalization.CultureInfo.InvariantCulture) : "*";
-                using var put = Authorized(HttpMethod.Put, session.ToString(), accessToken);
+                using var put = await AuthorizedAsync(HttpMethod.Put, session.ToString(), accessToken, linked.Token);
                 put.Content = new ByteArrayContent(buffer, 0, filled);
                 put.Content.Headers.ContentLength = filled;
                 put.Content.Headers.TryAddWithoutValidation("Content-Range", filled == 0 ? $"bytes */{total}" : $"bytes {offset}-{offset + filled - 1}/{total}");
@@ -261,7 +269,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task DeleteAsync(string accessToken, string fileId, CancellationToken cancellationToken)
     {
-        using var request = Authorized(HttpMethod.Delete, $"{FilesEndpoint}/{Uri.EscapeDataString(fileId)}", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Delete, $"{FilesEndpoint}/{Uri.EscapeDataString(fileId)}", accessToken, cancellationToken);
         using var response = await Http().SendAsync(request, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound) return;
         if (!response.IsSuccessStatusCode) await ThrowAsync(response, "Drive'daki eski kopya silinemedi", cancellationToken);
@@ -269,7 +277,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
 
     public async Task<DriveStorageQuota> GetStorageQuotaAsync(string accessToken, CancellationToken cancellationToken)
     {
-        using var request = Authorized(HttpMethod.Get, $"{AboutEndpoint}?fields=storageQuota", accessToken);
+        using var request = await AuthorizedAsync(HttpMethod.Get, $"{AboutEndpoint}?fields=storageQuota", accessToken, cancellationToken);
         using var response = await Http().SendAsync(request, cancellationToken);
         var about = await JsonAsync<AboutResource>(response, "Drive alanı okunamadı", cancellationToken);
         return ParseQuota(about.StorageQuota);
@@ -321,8 +329,10 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         return filled;
     }
 
-    private static HttpRequestMessage Authorized(HttpMethod method, string url, string accessToken)
+    // The access token as it is now: Google's lasts an hour, a run may take two, so one about to end is renewed on the way.
+    private async Task<HttpRequestMessage> AuthorizedAsync(HttpMethod method, string url, string issuedToken, CancellationToken cancellationToken)
     {
+        var accessToken = await tokens.CurrentAsync(issuedToken, RequestAccessTokenAsync, cancellationToken);
         var request = new HttpRequestMessage(method, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         return request;
@@ -370,8 +380,10 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         }
         catch (JsonException) { }
         var status = (int)response.StatusCode;
+        // Drive refuses only the short-lived access token here. Whether the owner's authorization still holds is Google's token
+        // endpoint's answer (TokenAsync, invalid_grant), asked again by the next run.
         if (status == 401)
-            throw new GoogleDriveException("GOOGLE_AUTH_INVALID", "Google yetkisi geçersiz. Google ile yeniden bağlanın.", authorization: true);
+            throw new GoogleDriveException("DRIVE_ACCESS_TOKEN_REFUSED", $"{action}: Google kısa süreli oturum anahtarını kabul etmedi; sonraki denemede yenisi alınır.");
         if (status == 403 && reason is "storageQuotaExceeded")
             throw new GoogleDriveException("DRIVE_QUOTA_EXCEEDED", "Google Drive alanı dolu: Drive'da yer açın ya da saklama süresini kısaltın.");
         if (status == 403 && reason is "insufficientPermissions" or "appNotAuthorizedToFile" or "forbidden")
@@ -387,6 +399,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
     {
         [JsonPropertyName("access_token")] public string? AccessToken { get; set; }
         [JsonPropertyName("refresh_token")] public string? RefreshToken { get; set; }
+        [JsonPropertyName("expires_in")] public int? ExpiresIn { get; set; }
         [JsonPropertyName("scope")] public string? Scope { get; set; }
         [JsonPropertyName("id_token")] public string? IdToken { get; set; }
         [JsonPropertyName("error")] public string? Error { get; set; }

@@ -1,3 +1,5 @@
+import { variantCodeMatchKey } from './platform-code-rules'
+
 type VariantGenerationDefaultsInput = {
   modelCode: string
   sequence: number
@@ -47,11 +49,6 @@ export function buildSequentialVariantCodes(modelCode: string, variantCount: num
   if (!modelCode.trim() || count < 1 || count > 1000) return []
 
   return Array.from({ length: count }, (_, index) => buildSequentialVariantCode(modelCode, index + 1))
-}
-
-export function applyGeneratedVariantCodes<T extends { barcode: string; sku: string }>(rows: T[], target: VariantCodeTarget, codes: string[]) {
-  if (rows.length !== codes.length) return rows
-  return rows.map((row, index) => ({ ...row, [target]: codes[index] }))
 }
 
 export type VariantCodePlan = { codesByKey: Record<string, string>; skipped: number; highest: number }
@@ -181,7 +178,8 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
 }): T[] {
   const { key, sort, keepExisting, automaticBarcodes, modelCode, fallbackSalePrice, fallbackListPrice } = options
   const held = new Set(current.map(row => key(row.optionSignature)))
-  const knownBarcodes = new Set(current.map(row => row.barcode.trim()).filter(Boolean))
+  // The number is the barcode and the stock code: neither may be held by a row, compared as the server compares them.
+  const known = new Set(current.flatMap(row => [row.barcode, row.sku]).map(variantCodeMatchKey))
   let nextSequence = current.length + 1
   const additions: T[] = []
   for (const row of generated) {
@@ -190,8 +188,8 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
     held.add(rowKey)
     if (automaticBarcodes && keepExisting) {
       let defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-      while (knownBarcodes.has(defaults.barcode)) defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
-      knownBarcodes.add(defaults.barcode)
+      while (known.has(variantCodeMatchKey(defaults.barcode))) defaults = buildVariantGenerationDefaults({ modelCode, sequence: nextSequence++, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
+      known.add(variantCodeMatchKey(defaults.barcode))
       additions.push({ ...row, ...defaults })
     } else additions.push(row)
   }

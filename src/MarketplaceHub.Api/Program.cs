@@ -18,6 +18,13 @@ using Serilog;
 using Serilog.Events;
 using Serilog.Formatting.Compact;
 
+if (MarketplaceHub.Api.Common.CommandLine.Refusal(args) is { } refusal)
+{
+    Console.Error.WriteLine(refusal);
+    Environment.ExitCode = MarketplaceHub.Api.Common.CommandLine.UsageExitCode;
+    return;
+}
+
 if (args is ["healthcheck"])
 {
     using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };

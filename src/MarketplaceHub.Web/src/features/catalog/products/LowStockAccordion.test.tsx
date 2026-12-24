@@ -156,3 +156,17 @@ describe('Düşük Stok model cards are an accordion', () => {
     expect(colours[other].querySelector('button.rr-thumb')).toBeNull()
   })
 })
+
+// L43-11: the search and the category of one list stayed on the other, which then looked empty.
+it('starts the other list without the search and the category of this one', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['products', 'sold-out-variant-details'], { items: [card('d', 'DDD004')] })
+  root = createRoot(container)
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+  const search = () => document.querySelector<HTMLInputElement>('input[aria-label="Stok eksiklerinde ara"]')!
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search(), 'aaa'); search().dispatchEvent(new Event('input', { bubbles: true })) })
+  expect(cards()).toHaveLength(1)
+  await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent?.includes('Tükenen Varyantlar'))!.click() })
+  expect(search().value).toBe('')
+  expect(cards()).toHaveLength(1)
+})

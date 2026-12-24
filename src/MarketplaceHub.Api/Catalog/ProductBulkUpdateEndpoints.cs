@@ -74,6 +74,7 @@ public static class ProductBulkUpdateEndpoints
         }
         catch (ArgumentException exception)
         {
+            if (!RequestArgumentError.IsRequestCheck(exception)) logger.LogError(exception, "Bulk product update item {ProductId} on {ConnectionId} refused an argument", item.ProductId, item.ConnectionId);
             var (code, message) = RequestArgumentError.From(exception);
             return new(StatusCodes.Status400BadRequest, code, message, null);
         }

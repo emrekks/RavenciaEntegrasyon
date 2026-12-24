@@ -7,6 +7,11 @@ export type PlatformCodeIssue = { platformCode: string; field: PlatformCodeField
 
 export const platformCodeNames: Record<string, string> = platformDisplayNames
 
+// The marketplaces that take a product name of at most 100 characters (Hepsiburada takes 200, N11 255).
+export const shortTitlePlatforms: Readonly<Record<string, string>> = { TRENDYOL: platformDisplayNames.TRENDYOL, PAZARAMA: platformDisplayNames.PAZARAMA }
+// The marketplaces that have a Web Color, sent with the card's product fields.
+export const webColorPlatforms: Readonly<Record<string, true>> = { TRENDYOL: true }
+
 const simpleBarcodePattern = /^[A-Za-z0-9._-]+$/
 
 function barcodeIssue(platformCode: string, barcode: string): string | null {
