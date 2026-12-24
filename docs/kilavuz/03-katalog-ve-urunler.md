@@ -136,6 +136,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 | **Taslak Olarak Kaydet** | yeni kart ya da taslak | Zorunlu alanlar eksik olsa da kaydeder; hiçbir şey göndermez. 1–30 dışında yazılmış Teslimat Süresi kaydı durdurur; boşsa 1 gün yazılır ve bildirim söyler. |
 | **Ürünü Oluştur** | yeni kart | Zorunlu alan eksikse kart **kendiliğinden taslak** olur ve eksikler bildirilir; tamsa satışa açık oluşturulur. |
 | **Kaydet** | mevcut kart | Taslakta: eksik varsa taslak kalır, tamsa kartı **satışa açar** (alt şerit "Taslak ürün · Kaydet ile satışa açılır"). Satışa açık/kapalı kartta: eksik alan varsa kayıt **durur**, kart taslağa düşmez. |
+| **Enter** (bir kutudayken) | mevcut kart | **Kaydet** gibi kaydeder, taslakta **Taslak Olarak Kaydet** gibi; hiçbir zaman yayınlamaz. |
 | **Yayınlamaya Devam Et** | 3. adım (Ürün Varyantları) | Kaydetmez, göndermez; kod ve zorunlu alan kontrolünden sonra 4. adıma (Yayınlama) geçer. Önceki adımlarda aynı düğme sonraki adımın adını taşır (Kategori Özelliklerine / Varyantlara Devam Et) ve kontrolsüz geçer. |
 | **Hızlı Güncelle** | mevcut, taslak olmayan kart | 3.13 |
 
@@ -218,7 +219,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 Başlık "Ürünler"; üst düğmeler **İçe / Dışa Aktar** (dar ekranda "Excel"), **Platformdan Ürün Çek** ("Ürün Çek"),
 **Yeni Ürün Ekle**. Özet kartları: Toplam Ürün, Stok Adeti, Aktif Ürün, Taslak Ürün, Stoksuz Ürün, Düşük Stok.
-Kartların ve sekmelerin ipucu neyin sayıldığını söyler: Toplam (Tüm Ürünler), Aktif (Satışa Açık), Stoksuz ve Düşük Stok
+Süresi dolmuş (1 saat) sayfa adresi 1. sayfayı açar; yeni süzgeç yüklenirken soluk duran eski satırlar kilitlidir
+(`use-product-list-pager.ts` › `useListRowsState`). Kartların ve sekmelerin ipucu neyin sayıldığını söyler: Toplam (Tüm Ürünler), Aktif (Satışa Açık), Stoksuz ve Düşük Stok
 renk kartı; Taslak ve Satışa Kapalı model sayar.
 Filtreler: **Ürün Ara** (ad, stok kodu, barkod), **Stok Durumu**, **Sıralama**, **Platform Durumu** (her platform için
 Aktif = tüm varyantlar eşleşti / Kısmi / eşleşme yok), **Temizle**, **Filtrele** (`ProductsPage.tsx` › `ProductsPage`).
@@ -403,7 +405,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 |---|---|
 | **Temel Ürün Bilgileri** | Ürün Adı, Satış Durumu (Satışa Açık / Satışa Kapalı), Marka, Panel Kategorisi, Model Kodu, Stok Kodu, Barkod, Desi (+ **Hesapla**: En × Boy × Yükseklik / 3000), Garanti Süresi (Ay), Teslimat Süresi (Gün), Açıklama |
 | **Fiyat, Stok ve Vergi** | Liste Fiyatı, Satış Fiyatı, Maliyet (yalnız varyantsız/tek varyantlı kartta), Para Birimi (TRY/USD/EUR), KDV Oranı, KDV Dahil mi, Stok (varyantlıysa salt okunur **Toplam Stok**), Güvenlik Stoğu, **Beden Tablosu**, **Pazaryerlerine Özel Fiyat** |
-| **Kategori Özellikleri** | Seçilen kategorinin özellikleri; Trendyol için **Web Color** ve **Varyant Renklerini Otomatik Aktar** |
+| **Kategori Özellikleri** | Seçilen kategorinin özellikleri (kategori değiştirilip geri seçilirse, kaydedilmemiş formda önceki değerleri geri gelir); Trendyol için **Web Color** ve **Varyant Renklerini Otomatik Aktar** |
 | **Görseller** | Tek aile galerisi (3.6) |
 | **Ürün Seçenekleri** | Seçenek grupları ve değerleri; **Varyantları Oluştur**, **Barkodları Otomatik Oluştur**, **Ürünleri Ekle** / "Seçenekler Güncel" |
 | **Ürün Seçenek Grupları** | Varyant tablosu: Seçenek, Barkod, Stok Kodu, Stok, Satış Fiyatı, Maliyet, Liste Fiyatı; araç çubuğu: Oluşan Varyantları Temizle, Pazaryeri Kodları, Toplu Düzenle |
@@ -512,7 +514,7 @@ yüklenmemiş), `AI_IMAGE_INVALID` (çizim SVG değil), `SIZE_CHART_WRONG_SIZE` 
 
 _Son doğrulama: 9 Aralık 2026._
 
-Ürünler › Toplu İşlemler › **Toplu Değer Ata** (`BulkFieldDialog.tsx`). Alanlar: KDV Oranı, KDV Dahil mi, Desi, Garanti
+Ürünler › Toplu İşlemler › **Toplu Değer Ata** (`BulkFieldDialog.tsx`; okunamayan marka ya da kategori listesi **Yeniden Dene** sunar). Alanlar: KDV Oranı, KDV Dahil mi, Desi, Garanti
 Süresi (Ay), Teslimat Süresi (Gün), Satış Durumu, Marka, Kategori, Güvenlik Stoğu, Açıklama (`BulkProductFields.cs` › `BulkProductFields`).
 Yalnız Sahip ve Yönetici kullanabilir.
 

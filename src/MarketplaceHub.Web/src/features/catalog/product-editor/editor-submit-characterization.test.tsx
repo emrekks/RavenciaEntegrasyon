@@ -890,3 +890,30 @@ describe('a draft without its delivery days', () => {
     expect(JSON.stringify(fixture.state.toasts)).toContain('Teslimat Süresi boştu; 1 gün olarak kaydedildi.')
   })
 })
+
+// L40-5: Enter in a box presses the form's first submit button (the HTML rule), which was Yayınla.
+// L40-3: a category picked by mistake and taken back left the optional attributes and the manual Web Color empty.
+describe('a saved product', () => {
+  const enter = async () => {
+    fixture.state.log.length = 0
+    const form = q<HTMLFormElement>('#product-creation-form')
+    await act(async () => { form.requestSubmit(form.querySelector<HTMLButtonElement>('button[type="submit"]')) })
+    await settle()
+    return (fixture.state.log as Array<{ method: string; path: string; body?: Record<string, unknown> }>).filter(request => request.method !== 'GET')
+  }
+  const pickCategory = async (name: string) => {
+    await click(q('#product-editor-category'))
+    await click(need([...document.querySelectorAll('[role="option"]')].find(option => option.textContent?.trim() === name), name))
+    await settle()
+  }
+  it.each(['ACTIVE', 'DRAFT'])('is saved by Enter as it stands (%s), with its answers when its category was picked again', async status => {
+    fixture.state.status = status
+    await renderAt('/products/p1')
+    setValue(titleInput(), 'Yeni Ad')
+    const [plain, ...more] = await enter()
+    expect([plain.method, plain.path, plain.body!.status, more]).toEqual(['PATCH', '/products/p1', status, []])
+    setValue(titleInput(), 'Yeni Ad 2')
+    for (const name of ['Bluz', 'Elbise']) await pickCategory(name)
+    expect((await enter())[0].body).toEqual({ ...plain.body, title: 'Yeni Ad 2', loadedFamilyVersions: { p1: 2 } })
+  })
+})

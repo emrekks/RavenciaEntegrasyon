@@ -1,11 +1,14 @@
 // 1 Temel Ürün Bilgileri: name, sale state, brand, category, model code, the card's codes, desi, warranty and delivery
 // time. The description is its own full-width card (3 Açıklama, EditorDescriptionSection).
+import { useRef } from 'react'
 import { FieldLabel } from '../../../shared/components'
 import { ModelCodeHolderNotice } from '../model-code-holder'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, automaticCodeHelp, variantCodesReadOnlyTitle, RequiredLabel } from './EditorBits'
 import type { EditorContext } from './editor-context'
 import { notPersonalField } from '../../../shared/not-personal-field'
+
+type CategoryAnswers = Pick<EditorContext, 'variantAttributeIds'> & { selections: EditorContext['attributeSelections']; texts: EditorContext['attributeTextValues']; auto: boolean; manual: string; rows: EditorContext['variantRows'] }
 
 export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
   const {
@@ -31,6 +34,20 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
     modelCodeHolder,
     modelCodeCreateBlock
   } = editor
+  // What each category left behind on this form: picking it again brings its answers back (L40-3). A refilled form starts anew.
+  const version = editor.productToEdit.data?.version
+  const left = useRef<{ version: typeof version; byCategory: Record<string, CategoryAnswers> }>({ version, byCategory: {} })
+  function changeCategory(value: string) {
+    if (value === form.categoryId) return
+    if (left.current.version !== version) left.current = { version, byCategory: {} }
+    const { attributeSelections: selections, attributeTextValues: texts, variantAttributeIds, webColorAutoEnabled: auto, manualWebColorValueId: manual } = editor
+    left.current.byCategory[form.categoryId] = { selections, texts, variantAttributeIds, auto, manual, rows: variantRows }
+    const back = left.current.byCategory[value]
+    updateField('categoryId', value)
+    setAttributeSelections(back?.selections ?? {}); setAttributeTextValues(back?.texts ?? {}); setVariantAttributeIds(back?.variantAttributeIds ?? [])
+    setWebColorAutoEnabled(back?.auto ?? true); setManualWebColorValueId(back?.manual ?? '')
+    if (!editProductId) setVariantRows(back?.rows ?? [])
+  }
   return <>
       <section className="panel product-step-card product-basics-card">
         <div className="editor-section-title"><span>1</span><div><h2>Temel Ürün Bilgileri</h2></div></div>
@@ -83,7 +100,7 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
               form.categoryId
             }
               onChange={
-              value => { updateField('categoryId', value); setAttributeSelections({}); setAttributeTextValues({}); setVariantAttributeIds([]); setWebColorAutoEnabled(true); setManualWebColorValueId(''); if (!editProductId) setVariantRows([]) }
+              changeCategory
             }
               options={
               [{ value: '', label: 'Kategori Seçin' }, ...leafCategories.map(item => ({ value: item.id, label: item.path }))]

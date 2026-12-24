@@ -285,6 +285,8 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       dismissProductError
     }
       noValidate>
+    {/* Enter in a box presses the form's first submit button: on a saved product that is its save, never Yayınla (L40-5). */}
+    {editProductId && !publishOnly && <button type="submit" name="intent" value={editor.draftSaveAvailable ? 'draft' : 'save'} hidden />}
     {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
     <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
       <EditorBasicsSection editor={editor} />
