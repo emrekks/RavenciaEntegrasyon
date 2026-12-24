@@ -547,6 +547,9 @@ public sealed record UpsertCatalogMappingCommand(Guid ConnectionId, Guid Snapsho
 // A refused shrinking brand list read: the current list size, the refusal (its summary names both counts), and whether the owner
 // approved it (ApprovedAt) for the next read, which then applies it once until ApprovalExpiresAt.
 public sealed record BrandListShrinkView(Guid ConnectionId, int CurrentCount, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);
+// The same for a category, field or value list (28-2, 24 Dec 2026): a connection may have several, each named by its issue (Id).
+// ResourceType: CATEGORIES, CATEGORY_ATTRIBUTES or ATTRIBUTE_VALUES; the summary names the category and the field.
+public sealed record ReferenceListShrinkView(Guid Id, string ResourceType, DateTimeOffset LastSeenAt, string Summary, DateTimeOffset? ApprovedAt, DateTimeOffset? ApprovalExpiresAt);
 // "Birebir Eşle" (Shopify): the panel categories mapped (or to be mapped) to the store product type of the same name, how
 // many unmapped ones have no such type, and how many match two of the store's types (left to the user).
 public sealed record ShopifyExactCategoryMatchView(int MatchCount, int WithoutTypeCount, bool Applied, IReadOnlyList<ShopifyExactCategoryMatchItem> Matches);
@@ -611,6 +614,10 @@ public interface IReferenceDataService
     Task<ServiceResult<BrandListShrinkView>> ApproveBrandListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
     // "Onayı Geri Al": that approval taken back before a read used it (the issue Open again); audited, idempotent.
     Task<ServiceResult<BrandListShrinkView>> RevokeBrandListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, string correlationId, CancellationToken cancellationToken);
+    // The same refusal, approval and its revocation for the connection's category, field and value lists.
+    Task<ServiceResult<IReadOnlyList<ReferenceListShrinkView>>> ListShrinksAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken);
+    Task<ServiceResult<ReferenceListShrinkView>> ApproveListShrinkAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<ReferenceListShrinkView>> RevokeListShrinkApprovalAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, Guid issueId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<IReadOnlyList<CatalogMappingView>>> ListMappingsAsync(Guid tenantId, string mappingType, Guid connectionId, string? scopeExternalId, CancellationToken cancellationToken);
     // The panel values mapped in each field of one marketplace category, by the field's external id: the category
     // window's value progress in one read instead of one list per field.

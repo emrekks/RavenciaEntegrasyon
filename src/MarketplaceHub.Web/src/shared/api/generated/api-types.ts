@@ -2671,6 +2671,7 @@ export type OffsiteBackupSettingsView = {
   runningSince?: null | string
   nextRunAt?: null | string
   remoteCopies?: null | number
+  mediaLastError?: null | string
   updatedAt?: null | string
   version: number
 }
@@ -4032,6 +4033,8 @@ export type ProductTransferImportPreview = {
   priceGuardTripped: boolean
   priceGuardChanges: number
   priceGuardLargestShare: number
+  stockSkips?: null | ProductTransferStockSkip[]
+  stockUncompared: number
 }
 
 export type ProductTransferPanelPriceChange = {
@@ -4109,6 +4112,16 @@ export type ProductTransferRowView = {
 export type ProductTransferStockChange = {
   expectedOnHand: number | string
   onHand: number | string
+}
+
+export type ProductTransferStockSkip = {
+  rowNumber: number
+  sku: string
+  productTitle: string
+  variantLabel?: null | string
+  downloadedStock: number
+  fileStock: number
+  currentStock: number
 }
 
 export type ProductTransferStoreView = {
@@ -4629,6 +4642,15 @@ export type ReferenceItemView = {
   isRequired?: null | boolean
   allowsCustomValue?: null | boolean
   allowsMultipleValues?: null | boolean
+}
+
+export type ReferenceListShrinkView = {
+  id: string
+  resourceType: string
+  lastSeenAt: string
+  summary: string
+  approvedAt?: null | string
+  approvalExpiresAt?: null | string
 }
 
 export type ReferenceSliceView = {
@@ -6703,6 +6725,26 @@ export interface ApiOperations {
     status: 200
     response: BrandListShrinkView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  deleteReferenceDataShrinksByIssueIdApproval: {
+    method: "DELETE"
+    path: "/api/v1/reference-data/shrinks/{issueId}/approval"
+    pathParams: {
+      issueId: string
+    }
+    query: {
+      connectionId: string
+    }
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 200
+    response: ReferenceListShrinkView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   deleteSettingsUsersInvitationsByInvitationId: {
     method: "DELETE"
@@ -9049,6 +9091,19 @@ export interface ApiOperations {
     status: 200
     response: ReferenceDataView
     errorStatus: 400 | 401 | 404 | 429 | 500
+  }
+  getReferenceDataShrinks: {
+    method: "GET"
+    path: "/api/v1/reference-data/shrinks"
+    pathParams: Record<string, never>
+    query: {
+      connectionId: string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: ReferenceListShrinkView[]
+    errorStatus: 400 | 401 | 429 | 500
   }
   getReportsAdReport: {
     method: "GET"
@@ -12084,6 +12139,26 @@ export interface ApiOperations {
     status: 200
     response: BrandListShrinkView
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
+  }
+  postReferenceDataShrinksByIssueIdApproval: {
+    method: "POST"
+    path: "/api/v1/reference-data/shrinks/{issueId}/approval"
+    pathParams: {
+      issueId: string
+    }
+    query: {
+      connectionId: string
+    }
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 200
+    response: ReferenceListShrinkView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postReturnQuarantineSeen: {
     method: "POST"

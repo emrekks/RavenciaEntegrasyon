@@ -23,7 +23,12 @@ public static class MarketplaceRejectionPolicy
         "PTTAVM_PRODUCT_REJECTED",
         "PTTAVM_PRODUCT_UPDATE_REJECTED",
         "PAZARAMA_PRODUCT_REJECTED",
-        "PRICE_INVENTORY_LINE_REJECTED"
+        "PRICE_INVENTORY_LINE_REJECTED",
+        // The same answer for some of a product's sizes only (L32-2).
+        "PRODUCT_APPROVAL_PARTIAL_REJECTION",
+        "PRODUCT_BATCH_PARTIAL_FAILURE",
+        "PRODUCT_UPDATE_PARTIAL_FAILURE",
+        "PRODUCT_ARCHIVE_PARTIAL_FAILURE"
     };
 
     public static IReadOnlyCollection<string> Codes => ItemRejectionCodes;

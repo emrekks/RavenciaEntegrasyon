@@ -146,6 +146,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
 | **Net Kâr / Satış Fiyatı Oranı** = Genel Bakış'taki **Kâr Marjı** | Net Kâr ÷ Net Ciro | — | `report-parts.tsx` › `moneyBreakdown` |
 | **Net Kâr / Ürün Maliyeti Oranı** = **Maliyete Göre Kâr** | Net Kâr ÷ Ürün Maliyeti | — | `OverviewTab.tsx` › `onCost` |
 
+- Tahmini hizmet bedeli, stopaj, ödeme komisyonu ve kargo her siparişte ayrı ayrı kuruşa yuvarlanır, sonra toplanır (Hepsiburada'da
+  sipariş başına 13,19 TL): kesintilerin toplamı ile Sipariş Kârlılığı'ndaki siparişlerin toplamı aynıdır (`ReportCosts.cs` › `CostCargo`).
 - Trendyol platform hizmet bedelinin paket kuralı tek yerdedir (`TrendyolPlatformFee.cs` › `PerPackage`); Hakediş tahmini, Kârlılık tahmini
   ve fatura paylaştırması aynı kuralı kullanır. **5,99 TL** yalnız Türkiye vitrininde Trendyol'un açıkça "Bugün Kargoda" işaretlediği **ve** sipariş günü (İstanbul
   takvim günü) kargoya verilen pakettir; işaretli ama sonraki gün verilen paket **13,19 TL** öder. Kargoya veriliş günü bilinmiyorsa 13,19 TL

@@ -254,7 +254,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         {
             null or "" or "failed" => false,
             "manual-review" => true,
-            _ => throw new ArgumentException("kind failed ya da manual-review olmalıdır.")
+            _ => throw new RequestArgumentException("kind failed ya da manual-review olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockFailedPushesView>();
         // The window lists the sends the owner marked "Görüldü" too (owner, 3 Dec 2026), after the unseen ones the monitor counts.
@@ -286,7 +286,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             MarketplaceVariantLinkHealth.NotFound => MarketplaceVariantLinkHealth.NotFound,
             MarketplaceVariantLinkHealth.Rejected => MarketplaceVariantLinkHealth.Rejected,
             MarketplaceVariantLinkHealth.Unlinked => MarketplaceVariantLinkHealth.Unlinked,
-            _ => throw new ArgumentException("health NOT_FOUND, REJECTED ya da UNLINKED olmalıdır.")
+            _ => throw new RequestArgumentException("health NOT_FOUND, REJECTED ya da UNLINKED olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksView>();
         // UNLINKED: the links the owner removed, listed only when asked (for "Eşleştirmeyi Geri Al"); never a problem.

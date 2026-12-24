@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Owner, 10-11 Nov 2026: on a card with variants Liste/Satış Fiyatı are open ("Kilidi kaldır") and Stok Kodu/Barkod read-only; the
 // editor's required fields are marked and stop a save of a card on sale, and a new card with one empty is kept as a draft.
 const fixture = vi.hoisted(() => {
-  const state = { calls: [] as Array<{ method: string; path: string; body: unknown }>, brandId: 'b1' as string | null, gate: null as Promise<void> | null, warrantyMonths: 0 as number | null, status: 'ACTIVE' }
+  const state = { calls: [] as Array<{ method: string; path: string; body: unknown }>, brandId: 'b1' as string | null, gate: null as Promise<void> | null, oneVariant: false, warrantyMonths: 0 as number | null, status: 'ACTIVE' }
   const variant = (
     id: string,
     sku: string,
@@ -51,7 +51,7 @@ const fixture = vi.hoisted(() => {
   )
   const product = () => ({
     id: 'p1', version: 3, title: 'Ürün', description: 'Açıklama', brandId: state.brandId, categoryId: 'c1', status: state.status, updatedAt: '2026-11-10T15:00:00Z',
-    variants: [variant('v1', 'SKU-1', 'Bej'), variant('v2', 'SKU-2', 'Mor')], primaryImageUrl: null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],
+    variants: [variant('v1', 'SKU-1', 'Bej'), ...(state.oneVariant ? [] : [variant('v2', 'SKU-2', 'Mor')])], primaryImageUrl: null, totalStock: 0, startingPrice: 90, currency: 'TRY', modelCode: 'M-1', activePlatforms: [],
     defaultListPrice: 120, defaultSalePrice: 99.9, warrantyMonths: state.warrantyMonths, deliveryDays: 1, vatRate: 20, vatInclusion: 'INCLUDED',
     mediaUrls: [], familyMediaUrls: [], familyMediaItems: [], attributes: [], familyProductIds: ['p1']
   })
@@ -87,6 +87,7 @@ beforeEach(() => {
   fixture.state.gate = null
   fixture.state.warrantyMonths = 0
   fixture.state.status = 'ACTIVE'
+  fixture.state.oneVariant = false
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -228,6 +229,38 @@ describe('Garanti Süresi: 0 is no warranty, empty is not filled', () => {
     await act(async () => { draft.form!.requestSubmit(draft) })
     await settle(20)
     expect(writes().find(call => call.method === 'PATCH')!.body).toMatchObject({ status: 'DRAFT', warrantyMonths: null, clearWarrantyMonths: true })
+  })
+
+  // L100-3: the server stores whole days from 1, so an emptied box is 1 day, and the result says it.
+  it('saves a draft without its delivery days as 1 day, and none typed as 45', async () => {
+    fixture.state.status = 'DRAFT'
+    await renderAt('/products/p1')
+    const save = async () => {
+      const draft = container.querySelector<HTMLButtonElement>('button[data-submit-intent="draft"]')!
+      await act(async () => { draft.form!.requestSubmit(draft) })
+      await settle(20)
+    }
+    const patches = () => writes().filter(call => call.method === 'PATCH')
+    setValue(inputOf('Teslimat Süresi'), '45')
+    await save()
+    expect(patches()).toEqual([])
+    setValue(inputOf('Teslimat Süresi'), '')
+    await save()
+    expect(patches()[0].body).toMatchObject({ status: 'DRAFT', deliveryDays: 1 })
+  })
+})
+
+// L100-T: with one variant section 2's price is the price sold, the card's and the variant's alike.
+describe('a saved product with one variant', () => {
+  it('saves the price of section 2 on the card and on its variant', async () => {
+    fixture.state.oneVariant = true
+    await renderAt('/products/p1')
+    expect(inputOf('Satış Fiyatı').value).toBe('90')
+    setValue(inputOf('Satış Fiyatı'), '85')
+    const save = container.querySelector<HTMLButtonElement>('button[data-submit-intent="save"]')!
+    await act(async () => { save.form!.requestSubmit(save) })
+    await settle(20)
+    expect(writes().find(call => call.method === 'PATCH')!.body).toMatchObject({ defaultSalePrice: 85, variantUpdates: [{ id: 'v1', defaultSalePrice: 85 }] })
   })
 })
 

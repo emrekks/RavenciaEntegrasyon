@@ -339,6 +339,18 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         }
         var versionedDispatch = Guard(MarketplaceJobTypes.StockProjectionDispatch, $"stock-projection:{Guid.NewGuid():N}:{Guid.NewGuid():N}:v7", JobStatus.Succeeded);
         var versionedPush = Guard(MarketplaceJobTypes.PriceInventorySync, $"price-inventory:{Guid.NewGuid():N}:revision:ABC", JobStatus.Succeeded);
+        // L16-3: every other key of a price/stock job names something that never comes back (a price version, a polled job, one
+        // click, one run's batch); a key of an unknown shape is kept.
+        IntegrationJob[] otherVersioned =
+        [
+            Guard(MarketplaceJobTypes.StockProjectionDispatch, StockProjectionOutboxPolicy.PriceChangeDedupKey(Guid.NewGuid(), Guid.NewGuid(), 3), JobStatus.Succeeded),
+            Guard(MarketplaceJobTypes.StockProjectionDispatch, StockProjectionOutboxPolicy.PriceChangeDedupKey(Guid.NewGuid(), Guid.NewGuid(), 3, 9), JobStatus.Succeeded),
+            Guard(MarketplaceJobTypes.StockProjectionDispatch, StockProjectionOutboxPolicy.SupersededDedupKey(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()), JobStatus.Succeeded),
+            Guard(MarketplaceJobTypes.PriceInventorySync, StockResendPolicy.DedupKey($"{Guid.NewGuid():N}", Guid.NewGuid()), JobStatus.Succeeded),
+            Guard(MarketplaceJobTypes.PriceInventorySync, StockResendPolicy.DedupKey($"{Guid.NewGuid():N}", Guid.NewGuid(), StockResendKinds.StockAndPrice), JobStatus.Succeeded),
+            Guard(MarketplaceJobTypes.PriceInventorySync, FullStockReconcilePolicy.BatchDedupKey(Guid.NewGuid(), 500), JobStatus.Succeeded)
+        ];
+        var unknownShape = Guard(MarketplaceJobTypes.PriceInventorySync, $"unknown-shape:{Guid.NewGuid():N}", JobStatus.Succeeded);
         var cancelledBeforeRun = Guard(MarketplaceJobTypes.ShipmentAction, $"shipment:{Guid.NewGuid():N}", JobStatus.Cancelled, attempts: 0);
         var blockedBeforeSend = Guard(MarketplaceJobTypes.ShipmentAction, $"shipment:{Guid.NewGuid():N}", JobStatus.Blocked, error: "CONNECTION_INACTIVE");
         var sentShipment = Guard(MarketplaceJobTypes.ShipmentAction, $"shipment:{Guid.NewGuid():N}", JobStatus.Succeeded);
@@ -353,7 +365,8 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         db.Tenants.Add(tenant);
-        db.IntegrationJobs.AddRange(versionedDispatch, versionedPush, cancelledBeforeRun, blockedBeforeSend, sentShipment, supersededUpdate, supersededCreate);
+        db.IntegrationJobs.AddRange(versionedDispatch, versionedPush, cancelledBeforeRun, blockedBeforeSend, sentShipment, supersededUpdate, supersededCreate, unknownShape);
+        db.IntegrationJobs.AddRange(otherVersioned);
         db.InboxMessages.Add(new InboxMessage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Source = "TRENDYOL_WEBHOOK", ExternalMessageId = inboxKey, PayloadHash = "h", ReceivedAt = old });
         db.ExternalEffectRecords.AddRange(settledEffect, openEffect);
         await db.SaveChangesAsync();
@@ -368,7 +381,7 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         await retention.PurgeCompletedEffectRecordsAsync(TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
 
         var remaining = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync();
-        Assert.Equal(new[] { sentShipment.Id, supersededCreate.Id }.Order(), remaining.Order());
+        Assert.Equal(new[] { sentShipment.Id, supersededCreate.Id, unknownShape.Id }.Order(), remaining.Order());
         Assert.False(await db.InboxMessages.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id));
         Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT coalesce(sum(\"Requests\"), 0)::int AS \"Value\" FROM integration.rate_limit_usage WHERE \"Key\" = {usageKey}").SingleAsync());
         Assert.Equal([openEffect.Id], await db.ExternalEffectRecords.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync());

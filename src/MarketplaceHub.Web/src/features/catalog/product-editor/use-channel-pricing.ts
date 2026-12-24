@@ -141,8 +141,8 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
       return
     }
     setVariantPlatformPricingSaving(true)
+    let savedCount = 0
     try {
-      let savedCount = 0
       for (const target of targets) {
         const { listPrice, salePrice } = target.draft
         const body = {
@@ -184,9 +184,12 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
         adoptOwnProductWrite((await productToEdit.refetch()).data)
       }
     } catch (reason) {
-      showFeedback('Platform Fiyatları Kaydedilemedi', reason instanceof Error ? reason.message : 'Pazaryeri varyant fiyatları kaydedilemedi.', 'error')
+      // The prices written before the failure are this editor's own: counted, and never taken for another operation's change.
+      const written = savedCount ? ` ${savedCount} fiyat kaydedildi, kalan ${targets.length - savedCount} fiyat kaydedilmedi.` : ''
+      showFeedback(savedCount ? 'Platform Fiyatları Kısmen Kaydedildi' : 'Platform Fiyatları Kaydedilemedi', (reason instanceof Error ? reason.message : 'Pazaryeri varyant fiyatları kaydedilemedi.') + written, 'error')
       // The offers written before the failure changed the product's lists: they are read again.
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.product(editProductId) })]).catch(() => undefined)
+      if (savedCount) adoptOwnProductWrite((await productToEdit.refetch()).data)
     } finally {
       setVariantPlatformPricingSaving(false)
     }

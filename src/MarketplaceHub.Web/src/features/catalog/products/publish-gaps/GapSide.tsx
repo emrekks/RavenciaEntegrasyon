@@ -34,10 +34,12 @@ export function Status({ status }: { status: SideStatus }) {
 }
 
 // What a store's left item says: "Kontrol ediliyor" while it is checked, "Hazır", "Kategori seçilmeli" when only a category it lacks is
-// left, else the steps left.
-export function storeStatus(steps: readonly ShownStep[], checking: boolean): SideStatus {
-  if (checking) return { tone: 'busy', text: 'Kontrol ediliyor' }
+// left, else the steps left. With no step left a store is not ready while the fields of a category mapped just now are on their way
+// (`waiting`: their gaps may follow), nor when a record of it could not be read (`unread`: nothing is known about it).
+export function storeStatus(steps: readonly ShownStep[], checking: boolean, waiting = false, unread = false): SideStatus {
   const open = steps.filter(step => step.state !== 'done')
+  if (checking || waiting && !open.length) return { tone: 'busy', text: 'Kontrol ediliyor' }
+  if (unread && !open.length) return { tone: 'warning', text: 'Okunamayan kayıt var' }
   if (!open.length) return { tone: 'ok', text: 'Hazır' }
   const only = open.length === 1 && open[0].live?.kind === 'category' ? open[0].live : null
   if (only?.kind === 'category' && only.cells.some(cell => cell.lacking)) return { tone: 'warning', text: 'Kategori seçilmeli' }

@@ -59,6 +59,10 @@ geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` 
 - Bütün telefonlarının bildirim kaydı silinir. Değişiklik iPhone uygulamasında yapıldıysa ve bildirimler açıksa o telefon sorulmadan
   yeniden kaydolur; diğer telefonlar yeniden giriş ister.
 
+**Yeni Cihazdan Giriş**: hesabın son 90 günde giriş yapmadığı bir cihaz ya da ağdan tamamlanan giriş kişinin bildirimlerine, Sahip ve
+Yöneticide Alarm Bildirimleri kuruluysa e-postaya da düşer. 90 gündür hiç giriş yapılmadıysa hesabın bütün geçmişine bakılır; hesabın
+ilk girişi bildirilmez (`NewSignInNotice.cs` › `AfterSignInAsync`).
+
 **Oturumlar**: aktif oturumlar ("Bu Cihaz" en üstte; son etkinlik ve bitiş zamanı İstanbul saatiyle) ve ayrı listede kapalı
 oturumlar. İşlemler: **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat**, **Kaydı Sil**, **Kapalı Oturumları Sil**; hepsi
 onay penceresiyle. Sonlandırmak o cihazın bağlantısını keser; kaydı silmek yalnız geçmiş satırını kaldırır. (canlı: 2 aktif.)
@@ -84,6 +88,8 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
+- Gmail'in kabul etmediği bir alıcı ötekileri engellemez: panelin gönderdiği e-posta geçerli adreslere gider, test hangi adrese
+  gitmediğini yazar (`AlertEmail.cs` › `SmtpDialogue`).
 
 ## 7.2 Veri › Veritabanı Temizliği
 _Son doğrulama: 9 Aralık 2026._
@@ -179,7 +185,6 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
-| Excel kolon profilleri | `catalog.import_column_profiles`, `catalog.import_column_mappings` |
 
 İstisna: **silinmiş** bir bağlantının bu ayarları, bağlantıyla birlikte kalkar (Bağlantıyı Sil ve saatlik temizlik; 2.7). Açık
 ve pasif bağlantıların ayarlarına dokunulmaz.
@@ -330,7 +335,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
 | Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
 | Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
-| Marka listesinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici. Onay 48 saat geçerlidir; süresi dolunca ekran yeniden onay ister | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice` |
+| Marka, kategori, özellik ve değer listelerinde **Küçülmeyi Onayla** ve **Onayı Geri Al** | Sahip, Yönetici. Onay 48 saat geçerlidir; süresi dolunca ekran yeniden onay ister | `CatalogEndpoints.ReferenceData.cs`; `brand-list-shrink.tsx` › `BrandListShrinkNotice`, `ReferenceListShrinkNotices` |
 | Hızlı Güncelle seçiminin kaydı (`/settings/platform-update`) | Sahip, Yönetici, İşletme | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura kesme, iptal, pazaryerine iletme, link kaldırma | Sahip, Yönetici (sahip kararı, 6 Kas) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | Fatura önizlemesini onaylama, elle yüklenen faturanın linkini gönderme | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |

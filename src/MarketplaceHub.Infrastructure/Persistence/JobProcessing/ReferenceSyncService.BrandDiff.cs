@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   1. The current snapshot's rows are loaded as (ExternalId -> row id, digest of every stored column but Id, SnapshotId
 //      and SortOrder; no brand reader orders by SortOrder). Nothing is written while the list is read.
 //   2. The whole list is read with the same guards as before (ReadBrandPagesAsync). A failed or partial read throws and
-//      changes nothing. An empty list, or one shorter than the shrink rule allows (AllowedBrandListDrop), is unreliable: nothing
+//      changes nothing. An empty list, or one shorter than the shrink rule allows (ReferenceListShrink), is unreliable: nothing
 //      is written or deleted, an operational issue is raised and the job is blocked with its cause.
 //   3. One transaction locks the current snapshot row (FOR UPDATE: a second run of the same list waits, a run that finds
 //      the snapshot changed retries), deletes the vanished rows, updates the changed ones (only where a column IS
@@ -39,21 +39,12 @@ internal static class ReferenceWriteSwitches
 
 internal sealed partial class ReferenceSyncService
 {
-    internal const string BrandListShrankCode = "REFERENCE_LIST_SHRANK";
     internal const string BrandListMovedCode = "REFERENCE_LIST_MOVED";
     internal const string RetiredSnapshotPrefix = "RETIRED-";
-    // The shrink rule (D1, review 27 Nov 2026), in one place: a complete read may lack at most
-    //   max(50 rows, lists up to 100,000: min(20 %, 2,000 rows); larger lists: 2 %)
-    // of the current list. A short page that ends a read early must never delete a large part of a big list (Trendyol
-    // ~820k brands: at most ~16k); a short list may still lose a few brands for real. More is an unreliable read: nothing
-    // is written, an issue is raised, and only the owner's "Küçülmeyi Onayla" lets the next read apply it (once, 48 h).
-    internal const int BrandListShrinkMinimumRows = 50;
-    internal const int BrandListLargeSize = 100_000;
-    internal const int BrandListSmallDropCap = 2_000;
-    internal static readonly TimeSpan BrandListShrinkApprovalLifetime = TimeSpan.FromHours(48);
     private const int BrandDiffChunk = 5_000;
 
-    internal static string BrandListShrankIssueKey(Guid connectionId) => $"reference-list-shrank:{connectionId:N}:BRANDS";
+    // The shrink guard of this run's reads (ReferenceListShrink).
+    private ReferenceListShrink Shrink => new(db, issues, sharedStore, run.JobId);
 
     internal sealed record LockedSnapshotRow(bool IsCurrent, string ContentHash, DateTimeOffset FetchedAt);
 
@@ -77,59 +68,8 @@ internal sealed partial class ReferenceSyncService
         public bool IsEmpty => Added.Count == 0 && Changed.Count == 0 && Vanished.Count == 0;
     }
 
-    // How many brands a complete read may lack against a current list of currentCount (the shrink rule above).
-    internal static int AllowedBrandListDrop(int currentCount) =>
-        Math.Max(BrandListShrinkMinimumRows, currentCount <= BrandListLargeSize ? Math.Min(currentCount / 5, BrandListSmallDropCap) : currentCount / 50);
-
-    // Whether a complete read of readCount brands may replace a list of currentCount: not when it is empty or lacks more
-    // than AllowedBrandListDrop (a marketplace answering a part of its list must never remove the rest).
-    internal static bool IsTrustedBrandListSize(int readCount, int currentCount) =>
-        readCount > 0 && currentCount - readCount <= AllowedBrandListDrop(currentCount);
-
-    // The owner's approval of a refused shrink: the shrink issue acknowledged (its LastSeenAt is the approval time) and
-    // not older than BrandListShrinkApprovalLifetime. The next successful apply resolves the issue, which uses it up.
-    internal static bool IsLiveShrinkApproval(OperationalIssue? issue, DateTimeOffset now) =>
-        issue is { Status: IssueStatus.Acknowledged } && now - issue.LastSeenAt <= BrandListShrinkApprovalLifetime;
-
-    internal static string BrandListShrinkSummary(int currentCount, int readCount)
-    {
-        var turkish = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
-        var missingPercent = Math.Round(100.0 * (currentCount - readCount) / currentCount);
-        return $"Marka listesi {currentCount.ToString("N0", turkish)} kayıttan {readCount.ToString("N0", turkish)} kayda düştü (%{missingPercent} eksik). "
-            + "Okuma güvenilir sayılmadı: hiçbir marka silinmedi, paneldeki liste korunuyor. Küçülme pazaryerinde gerçekse Eşleştirmeler › Marka "
-            + "Eşleme'de «Küçülmeyi Onayla» ile sonraki okumanın bir kez uygulamasına izin verin (48 saat geçerli); değilse bir şey yapmanız gerekmez, "
-            + "sonraki planlı okuma yeniden dener.";
-    }
-
-    // A complete read that lacks more of the current list than the shrink rule allows is not taken (unless the owner
-    // approved the shrink): the stored list stays; the job's first tries are read again later (BrandListShrinkRetry), its
-    // last raises the shrink issue (operational_issues) and ends blocked. Both write paths (diff, full copy) ask here.
-    private async Task RefuseUntrustedBrandListAsync(Guid tenantId, Guid connectionId, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (IsTrustedBrandListSize(readCount, currentCount)) return;
-        if (IsLiveShrinkApproval(await ShrinkIssueAsync(tenantId, connectionId, cancellationToken), now)) return;
-        if (await BrandListShrinkRetry.RetryAsync(db, tenantId, run.JobId, currentCount, readCount, cancellationToken) is { } retry) throw new JobProcessingException(retry);
-        var summary = BrandListShrinkSummary(currentCount, readCount);
-        if (issues is not null)
-        {
-            await issues.RecordAsync(tenantId, BrandListShrankIssueKey(connectionId), BrandListShrankCode, summary, now, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        throw new JobProcessingException(JobExecutionResult.Blocked(BrandListShrankCode, summary));
-    }
-
-    private Task<OperationalIssue?> ShrinkIssueAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
-        db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
-            .OrderByDescending(x => x.LastSeenAt).FirstOrDefaultAsync(cancellationToken);
-
-    // D6: whether the store takes a brand read the connection's own list took: the read is trusted against the store's list it would replace
-    // too (SharedReferenceHolders.ReplaceableCountAsync: none while another active connection reads it), or the owner approved the shrink
-    // (asked before the read resolves the approval). Otherwise the connection keeps the read in its own rows and the store stays: the store
-    // never shrinks without approval, and a read that did not shrink the connection's own list is never refused for the store's sake.
-    private async Task<bool> StoreTakesBrandListAsync(Guid tenantId, Guid connectionId, int readCount, DateTimeOffset now, CancellationToken cancellationToken) =>
-        sharedStore is not null
-        && (IsTrustedBrandListSize(readCount, await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, "BRANDS", "", now, cancellationToken))
-            || IsLiveShrinkApproval(await ShrinkIssueAsync(tenantId, connectionId, cancellationToken), now));
+    private Task RefuseUntrustedBrandListAsync(Guid tenantId, Guid connectionId, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken) =>
+        Shrink.RefuseUntrustedAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", currentCount, readCount, now, cancellationToken);
 
     // The current brand snapshot's rows, or null when the connection has none (or an empty one): the first list is then
     // stored whole by the full-copy path.
@@ -195,8 +135,8 @@ internal sealed partial class ReferenceSyncService
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
         await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
-        // D6: the copy into the store follows only when the store takes the read too (StoreTakesBrandListAsync).
-        var toStore = await StoreTakesBrandListAsync(tenantId, connectionId, diff.ReadCount, now, cancellationToken);
+        // D6: the copy into the store follows only when the store takes the read too (ReferenceListShrink.StoreTakesAsync).
+        var toStore = await Shrink.StoreTakesAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", diff.ReadCount, now, cancellationToken);
         var sourceVersion = await SourceVersionAsync(tenantId, connectionId, cancellationToken);
 
         // Reference refresh can be invoked while the caller already owns a transaction: participate in it then.
@@ -236,7 +176,7 @@ internal sealed partial class ReferenceSyncService
         }
         snapshot.SourceVersion = sourceVersion;
         snapshot.FetchedAt = now;
-        if (issues is not null) await issues.ResolveAsync(tenantId, BrandListShrankIssueKey(connectionId), now, cancellationToken);
+        await Shrink.ResolveAsync(tenantId, connectionId, ReferenceListShrink.Brands, "", now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", snapshot, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

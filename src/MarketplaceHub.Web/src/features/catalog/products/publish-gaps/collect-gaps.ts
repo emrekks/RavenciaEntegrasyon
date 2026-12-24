@@ -91,7 +91,7 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
   const category = { id: categoryId, name: entry.categoryName || 'Kategori' }
   const place = categoryGapKey(store.id, categoryId)
   if (entry.skipped) { if (!found.standing.has(place)) found.standing.set(place, { state: 'live' }); return }
-  if (entry.unread) { failedCheck(found, 'check:products', null, entry.unread, entry); return }
+  if (entry.unread) { failedCheck(found, store, 'check:products', null, entry.unread, entry); return }
   found.variants.set(entry.model.key, (found.variants.get(entry.model.key) ?? new Map()).set(entry.productId, { all: entry.variantCount ?? 0, missing: entry.variantsWithoutMedia ?? 0 }))
   if (entry.modelHasPicture !== undefined) found.modelBare.set(entry.productId, !entry.modelHasPicture)
 
@@ -118,7 +118,7 @@ function collectEntry(found: Found, store: Store, entry: BulkProductReadiness) {
       found.standing.set(place, { state: 'mapped', gap })
     } else found.standing.set(place, { state: 'mapped' })
   }
-  if (entry.checkError) failedCheck(found, `check:${store.id}:${entry.checkError}`, store.id, entry.checkError, entry, category)
+  if (entry.checkError) failedCheck(found, store, `check:${store.id}:${entry.checkError}`, store.id, entry.checkError, entry, category)
   if (entry.fetchingList) found.waiting.get(place, () => ({ key: place, connectionId: store.id, categoryId, categoryName: category.name }))
   for (const gap of entry.productGaps ?? []) collectProductGap(found, store, entry, category, gap)
   for (const issue of entry.mappingIssues ?? []) collectMappingIssue(found, store, entry, category, issue)
@@ -143,8 +143,9 @@ function collectServerGap(found: Found, store: Store, entry: BulkProductReadines
   if (row.models) addModel(found, row as ConnectionGap & { models: GapModel[] }, entry, plain)
 }
 
-function failedCheck(found: Found, key: string, connectionId: string | null, detail: string, entry: BulkProductReadiness, category?: { id: string; name: string }) {
-  const check = found.checks.get(key, () => ({ kind: 'check', key, connectionId, detail, productIds: [], categories: [] }))
+function failedCheck(found: Found, store: Store, key: string, connectionId: string | null, detail: string, entry: BulkProductReadiness, category?: { id: string; name: string }) {
+  const check = found.checks.get(key, () => ({ kind: 'check', key, connectionId, storeIds: [], detail, productIds: [], categories: [] }))
+  if (!check.storeIds.includes(store.id)) check.storeIds.push(store.id)
   if (!check.productIds.includes(entry.productId)) check.productIds.push(entry.productId)
   if (category && !check.categories.some(item => item.id === category.id)) check.categories.push(category)
 }
@@ -154,7 +155,7 @@ function addProductField(found: Found, store: Store, entry: BulkProductReadiness
   const key = `product:${field.field}`
   const gap = found.products.get(key, () => ({ kind: 'product', key, ...field, attributeId: attributeIdOfField(field.field) ?? undefined, opens: field.opens ?? field.field, models: [], connectionIds: [], panel: false, asking: [] }))
   const here = isFilledHere(entry, field)
-  const model = addModel(found, gap, entry, own => ({ ...own, detail, here, categoryId: entry.categoryId ?? '' }))
+  const model = addModel(found, gap, entry, own => ({ ...own, detail, problem: field.problem, here, categoryId: entry.categoryId ?? '' }))
   model.here &&= here
   if (!gap.connectionIds.includes(store.id)) gap.connectionIds.push(store.id)
   if (asked === undefined) gap.panel = true
@@ -178,7 +179,7 @@ function addFieldMapping(found: Found, store: Store, entry: BulkProductReadiness
 
 // What the product checks found on the record itself.
 function collectProductGap(found: Found, store: Store, entry: BulkProductReadiness, category: { id: string; name: string }, gap: PublicationProductGap) {
-  if (gap.problem === 'unread') { failedCheck(found, `check:category:${gap.detail}`, null, gap.detail, entry, category); return }
+  if (gap.problem === 'unread') { failedCheck(found, store, `check:category:${gap.detail}`, null, gap.detail, entry, category); return }
   if (gap.field === 'images' || gap.field === 'variantImages') {
     const key = `images:${entry.model.key}`
     const row = found.images.get(key, () => ({ kind: 'images', key, model: { ...entry.model, productIds: [] }, variantCount: 0, missingCount: 0, connectionIds: [] }))
@@ -283,16 +284,4 @@ export function filterPublishGaps(gaps: PublishGaps, filter: GapFilter): Publish
 export function productGapsHolding(gaps: PublishGaps, connectionId: string): Pick<PublishGaps, 'products' | 'images'> {
   const holds = (gap: { connectionIds: string[] }) => gap.connectionIds.includes(connectionId)
   return { products: gaps.products.filter(holds), images: gaps.images.filter(holds) }
-}
-
-// "x / y kayıt yayına hazır": of the records some store still waits for, those no store misses anything on. A store whose
-// own connection is in the way is left out: no record can be made ready for it.
-export function readyRecords(readiness: Readiness, gaps: Pick<PublishGaps, 'connections'>, stores: readonly Store[]) {
-  const closed = new Set(gaps.connections.filter(gap => !gap.models).map(gap => gap.connectionId))
-  const states = new Map<string, boolean>()
-  for (const store of stores) {
-    if (closed.has(store.id)) continue
-    for (const entry of readiness.get(store.id)?.entries ?? []) if (!entry.skipped) states.set(entry.productId, (states.get(entry.productId) ?? true) && entry.issues.length === 0)
-  }
-  return { ready: [...states.values()].filter(Boolean).length, records: states.size }
 }

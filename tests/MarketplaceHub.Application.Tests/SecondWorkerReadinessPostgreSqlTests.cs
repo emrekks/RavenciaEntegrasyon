@@ -185,6 +185,45 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // 07-4: the time a job waited for its connection's earlier job on the other worker is lock wait, not "no free slot". Worker B's
+    // own ledger never saw A's run, so it gives the whole wait to the slot; the database's attempts correct it. Another group's run
+    // changes nothing, and the correction said twice moves nothing more.
+    [PostgreSqlFact]
+    public async Task L2_AWaitForTheOtherWorkersJobOfTheGroup_IsCountedAsLockWait()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-l2");
+        try
+        {
+            var first = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
+            var second = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
+            var unrelated = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-stock");
+            foreach (var id in new[] { first, unrelated })
+            {
+                var leasedByA = await LeaseAsync("a", clock, onlyJobId: id) ?? throw new InvalidOperationException("A did not lease the job.");
+                clock.Advance(TimeSpan.FromSeconds(40));
+                Assert.True(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(id, leasedByA.LeaseToken, JobExecutionResult.Success(), CancellationToken.None)));
+            }
+            var allSlot = new JobAttemptStart("sw", false, query => new JobWaitBreakdown(0, 0, 0, 0, JobWaitLedger.Milliseconds(query.LeasedAt - query.EligibleAt)));
+            var leasedByB = await WithLeasesAsync("b", clock, leases => leases.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: second, attemptStart: allSlot))
+                ?? throw new InvalidOperationException("B did not lease the job.");
+            var wait = JobWaitLedger.Milliseconds(leasedByB.QueueWait!.Value);
+
+            await using var db = Context("b", clock);
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, CancellationToken.None);
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, CancellationToken.None);
+
+            var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == second);
+            // The jobs become runnable a part of a second after the clock's whole second at which A leased the first.
+            Assert.InRange(attempt.WaitLockMs!.Value, 38_000, 40_000);
+            Assert.Equal(wait, attempt.WaitLockMs + attempt.WaitSlotMs);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
     // (E1) A write's effect record is the write's idempotency across processes: it is saved before the request leaves, and
     // (tenant, effect type, idempotency key) is unique. While worker A's request is in flight, worker B (the job leased again
     // after A's lease ran out) reads the record as open, and a B that raced past that read cannot save its own record: its

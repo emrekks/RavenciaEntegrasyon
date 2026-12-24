@@ -67,8 +67,16 @@ _Son doğrulama: 20 Aralık 2026._
 - **Sayı alanları**: odaktaki sayı alanının üstünde fare tekerleği çevrilince alan odaktan çıkar; değer yanlışlıkla
   değişmez (`number-wheel.ts` › `blurNumberInputOnWheel`).
 - **Zil** (bildirim geçmişi): 7.4.
-- **Çalışanlar** (zilin sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
-- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın altında çıkar. "Bu sürümde" altında sürümün getirdiği notları (`src/MarketplaceHub.Web/release-notes/`) listeler; yeni not yoksa "Son Değişiklikler" en yeni notları gösterir. **Yenile** sayfayı yeniler (kaydedilmemiş iş varsa önce sorar), **Sonra** kartı daha yeni bir sürüme kadar gizler; sayfayı kendiliğinden yenilemez.
+- **Sürüm Notları** (zilin hemen sağındaki yıldız simgesi; `ReleaseNotesButton.tsx` › `ReleaseNotesButton`): panelin bütün sürümlerini gösteren pencereyi açar. Bir sürüm,
+  aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
+  özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
+  - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
+    kategoriye göre: tür (Yeni, İyileştirme, Düzeltme), başlık ve ayrıntılı anlatım (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
+  - Arama ve kategori bütün sürümlere bakar; listede yalnız sonucu olan sürümler kalır. Aramanın getirdiği sürüm, üstüne tıklanmadıkça görüldü sayılmaz.
+    **Tümünü Görüldü Yap** birden çok görülmemiş sürüm varken çıkar.
+  - Telefonda pencere boydan boya bir sayfadır; sürüm ve kategori birer açılır listeden seçilir.
+- **Çalışanlar** (Sürüm Notları'nın sağındaki simge): yalnız süren işleri listeler; sonuç zile düşer (6.10).
+- **Yeni Sürüm Hazır** kartı (`NewBuildNotice.tsx` › `NewBuildNotice`): sunucu bu sekmeden daha yeni bir sürüm çalıştırınca ekranın altında çıkar. "Bu sürümde" altında sürümün getirdiği notları (`src/MarketplaceHub.Web/release-notes/`) listeler; yeni not yoksa "Son Değişiklikler" en yeni notları gösterir. **Tüm Sürüm Notları** Sürüm Notları penceresini açar, **Yenile** sayfayı yeniler (kaydedilmemiş iş varsa önce sorar), **Sonra** kartı daha yeni bir sürüme kadar gizler; sayfayı kendiliğinden yenilemez.
 
 ## 1.4 Oturum ve giriş
 
