@@ -178,7 +178,14 @@ internal sealed class ManualOrderInvoiceDelivery(AppDbContext db, IInvoiceMarket
             // No invoice is visible: on n11 and Pazarama a new link replaces any earlier one, and PTT AVM's lines say no
             // API invoice is there (an earlier uncertain send did not land), so the document is sent.
             beforeStatus = MarketplaceInvoiceStatus.NotInvoiced;
-            if (resendReplacesLink || platformCode == PlatformCodes.PttAvm) run.InspectionOnly = false;
+            if (resendReplacesLink || platformCode == PlatformCodes.PttAvm)
+            {
+                // The read-back becomes a send here, and a cancelled order's document is never sent (StopBeforeTheReadAsync).
+                if (run.InspectionOnly && !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
+                    return StageOutcome.Stop(await StopManualOrderInvoiceDelivery(state, "MANUAL_REVIEW", InvoiceDeliveryGuardPolicy.OrderCancelledCode, before.Value.ExternalReference,
+                        "Sipariş iptal edildi; önceki iletimin sonucu belirsiz, manuel fatura belgesi yeniden gönderilmedi.", cancellationToken));
+                run.InspectionOnly = false;
+            }
         }
         // PTT AVM: an earlier uncertain send of this document that its lines now show (IsInvoice=true; the package was
         // read without an invoice right before it) is this delivery.

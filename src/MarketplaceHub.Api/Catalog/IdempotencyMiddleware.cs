@@ -279,6 +279,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             responseBuffer.Position = 0;
             if (context.Response.StatusCode < 500)
             {
+                Reattach(db, record);
                 record.State = "COMPLETED";
                 // The IN_PROGRESS lease ends here; the answer is replayed for the full window from now on.
                 record.ExpiresAt = timeProvider.GetUtcNow().Add(ReplayWindow);
@@ -320,6 +321,13 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         }
     }
 
+    // An endpoint that cleared the change tracker (the invoice confirmation does, between its invoices) let go of the record too: its answer
+    // would be saved nowhere and the key would stay "in progress".
+    private static void Reattach(DbContext db, ApiIdempotencyRecord record)
+    {
+        if (db.Entry(record).State == EntityState.Detached) db.Attach(record);
+    }
+
     private static void DetachAllBut(DbContext db, ApiIdempotencyRecord record)
     {
         foreach (var entry in db.ChangeTracker.Entries().Where(entry => !ReferenceEquals(entry.Entity, record)).ToList())
@@ -346,6 +354,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         // throwing. Persist only the idempotency state so this recovery marker
         // cannot accidentally commit unrelated work from the failed request.
         DetachAllBut(db, record);
+        Reattach(db, record);
 
         record.State = "UNKNOWN";
         record.ResponseStatus = null;

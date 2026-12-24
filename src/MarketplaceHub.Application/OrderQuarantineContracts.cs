@@ -36,6 +36,11 @@ public static class OrderQuarantinePolicy
     // The refusal of an order whose package number belongs to another order (OrderIngestionService).
     public const string PackageIdConflict = "ORDER_PACKAGE_ID_CONFLICT";
 
+    // An order amount that came without a readable value (Shopify): the order is refused, never stored with 0.
+    public const string TotalUnreadable = "ORDER_TOTAL_UNREADABLE";
+    public const string DiscountUnreadable = "ORDER_DISCOUNT_UNREADABLE";
+    public const string RefundUnreadable = "ORDER_REFUND_UNREADABLE";
+
     public const string KeyPrefix = "order-quarantine:";
     public const string Title = "Sipariş İçeri Alınamadı";
     public const string ActionLabel = "Okunamayan Siparişler";
@@ -62,7 +67,10 @@ public static class OrderQuarantinePolicy
     // An unknown code keeps a general text; it is never shown as anything more specific than it is.
     public static string Reason(string? code) => code?.Trim() switch
     {
-        "ORDER_PACKAGE_INVALID" => "Pazaryeri kaydında zorunlu bir alan eksik ya da okunamıyor (sipariş tarihi, para birimi, paket ya da ürün satırı).",
+        "ORDER_PACKAGE_INVALID" => "Pazaryeri kaydında zorunlu bir alan eksik ya da okunamıyor (örneğin sipariş tarihi, para birimi, tutar, paket ya da ürün satırı).",
+        TotalUnreadable => "Siparişin toplam tutarı okunamadı.",
+        DiscountUnreadable => "Siparişin indirim tutarı okunamadı.",
+        RefundUnreadable => "Siparişteki bir iadenin tutarı okunamadı.",
         "ORDER_PACKAGE_LINE_INVALID" => "Siparişin bir ürün satırı okunamadı.",
         "ORDER_CONTRACT_INVALID" => "Siparişte ürün satırı ya da paket bilgisi yok.",
         "ORDER_LINE_QUANTITY_INVARIANT_REJECTED" => "Bir sipariş satırının kimliği ya da adedi geçersiz.",

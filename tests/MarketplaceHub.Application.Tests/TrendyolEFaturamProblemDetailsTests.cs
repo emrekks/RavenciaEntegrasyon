@@ -22,6 +22,14 @@ public sealed class TrendyolEFaturamProblemDetailsTests
         Assert.DoesNotContain("11111111111", summary);
     }
 
+    // L06-3: an answer that is no object threw out of the reader, and the refusal read as an unknown outcome.
+    [Theory]
+    [InlineData("""["recipientInfo.name is required"]""", null)]
+    [InlineData("\"rejected\"", null)]
+    [InlineData("""{"errors":["recipientInfo.name is required"],"code":"INVALID"}""", "provider:INVALID")]
+    public async Task AnAnswerOfAnotherShapeIsReadWithoutAnException(string body, string? reference) =>
+        Assert.Equal(reference, await TrendyolEFaturamProblemDetails.TryReadReferenceAsync(new StringContent(body), CancellationToken.None));
+
     [Theory]
     [InlineData("provider-detail:Contact test@example.com is invalid")]
     [InlineData("provider-detail:See https://example.invalid for details")]

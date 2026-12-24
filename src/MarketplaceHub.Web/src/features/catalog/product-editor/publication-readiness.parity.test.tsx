@@ -132,6 +132,7 @@ describe('publish readiness parity', () => {
     expect(bulkIssues).toEqual([
       'Açıklama. Açıklama boş.',
       'Garanti Süresi. Garanti Süresi boş.',
+      'KDV Oranı. KDV Oranı boş.',
       'Ürün Görseli. En az bir yüksek çözünürlüklü görsel ekleyin.',
       'Varyant Görselleri. 1 varyanttan 1 tanesinin görseli eşlenmemiş. Görsel yükleyin veya Seçeneklere Görsel Ata ile eşleyin.',
       'Web Color. Web Color için kategori özelliği eşleştirilmemiş.',

@@ -15,7 +15,7 @@ namespace MarketplaceHub.Application.Tests;
 // window is answered TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW without a request.
 public sealed class TrendyolPackageReadWindowTests
 {
-    private sealed class Recorder : HttpMessageHandler
+    private sealed class Recorder(Func<Uri, string>? answer = null) : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = [];
 
@@ -24,10 +24,14 @@ public sealed class TrendyolPackageReadWindowTests
             Requests.Add(request.RequestUri!);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"content":[],"hasMore":false}""", Encoding.UTF8, "application/json")
+                Content = new StringContent(answer?.Invoke(request.RequestUri!) ?? Empty, Encoding.UTF8, "application/json")
             });
         }
     }
+
+    private const string Empty = """{"content":[],"hasMore":false}""";
+    // PKG-1 without its own order date: the mapper refuses it (RefusedOrders).
+    private const string Unreadable = """{"content":[{"id":"PKG-1","orderNumber":"O-1","currencyCode":"TRY","status":"Created","lines":[]}],"hasMore":false}""";
 
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
@@ -38,15 +42,42 @@ public sealed class TrendyolPackageReadWindowTests
         new PlatformConnection { PlatformCode = "TRENDYOL", Environment = "PRODUCTION", Status = "ACTIVE", DisplayName = "Trendyol", ExternalStoreId = "seller-1", ApiVersion = "V2" },
         new Uri("https://apigw.example/"), "key", "secret", "seller-1 - SelfIntegration", false);
 
-    private static async Task<(AdapterResult<RemoteOrderPackage> Result, Recorder Handler)> ReadAsync(PackageLookup lookup)
+    private static async Task<(AdapterResult<RemoteOrderPackage> Result, Recorder Handler)> ReadAsync(PackageLookup lookup, Func<Uri, string>? answer = null)
     {
-        var handler = new Recorder();
+        var handler = new Recorder(answer);
         var client = new TrendyolHttpClient(new Factory(handler), null!, new ConfigurationBuilder().Build(), Options.Create(new TrendyolOptions()), TimeProvider.System, NullLogger<TrendyolHttpClient>.Instance);
         return (await client.ReadShipmentPackageAsync(Account(), "PKG-1", lookup, CancellationToken.None), handler);
     }
 
     private static long Query(Uri uri, string name) =>
         long.Parse(uri.Query.TrimStart('?').Split('&').Single(part => part.StartsWith(name + "=", StringComparison.Ordinal))[(name.Length + 1)..], CultureInfo.InvariantCulture);
+
+    // 02-6: a package Trendyol sends but the panel cannot read is unknown, not one Trendyol no longer keeps: "not found" would
+    // close its invoice warning. Found readable by the other read, it is taken from there.
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, true)]
+    public async Task APackageTrendyolSendsUnreadableIsNotNotFound(bool inV2, bool inStream, bool invoiceOnly)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        var (result, _) = await ReadAsync(new PackageLookup(now.AddDays(-2), new OrderLookupHint(now.AddDays(-3), now.AddDays(-2), "TR"), InvoiceOnly: invoiceOnly),
+            uri => (uri.AbsolutePath.Contains("/orders/stream", StringComparison.Ordinal) ? inStream : inV2) ? Unreadable : Empty);
+
+        Assert.Equal((AdapterErrorClass.ContractViolation, "ORDER_PACKAGE_INVALID"), (result.Error!.Class, result.Error.Code));
+        Assert.Null(result.Error.HttpStatus);
+    }
+
+    [Fact]
+    public async Task AnotherPackagesRefusalIsStillNotFound()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        var (result, _) = await ReadAsync(new PackageLookup(now.AddDays(-2), new OrderLookupHint(now.AddDays(-3), now.AddDays(-2), "TR")), _ => Unreadable.Replace("PKG-1", "PKG-2", StringComparison.Ordinal));
+
+        Assert.Equal("REMOTE_PACKAGE_NOT_FOUND", result.Error!.Code);
+    }
 
     [Fact]
     public async Task APackageOutsideEveryWindowIsNotAskedFor()

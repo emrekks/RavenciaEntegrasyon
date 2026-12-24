@@ -325,6 +325,19 @@ function ReturnReceiptButton({ item, onNotice }: { item: ReturnDetail; onNotice?
 }
 type ReturnDecisionDraft = { action: 'APPROVE' | 'REJECT' | 'PREAPPROVAL_CONFIRM'; reasonCode: string | null; explanation: string | null; evidenceAssetIds: string[]; returnLineIds: string[]; reasonLabel: string | null; finalizedWith: FinalizedWith | null; returnShipment: { shipmentCompanyId: string; trackingNumber: string; companyName: string } | null }
 type ReturnDecisionActionsProps = { item: ReturnDetail; onNotice?: ReturnNoticeHandler; onComplete?: () => void; selectedLineIds?: string[]; onSelectedLineIdsChange?: (ids: string[]) => void; initialAction?: ReturnDecisionDraft['action']; showActionPicker?: boolean }
+// The decision last sent for this return whose outcome the marketplace never confirmed: the buttons are open again, so the
+// return says it before another decision goes.
+function UnresolvedDecisionNote({ item }: { item: ReturnDetail }) {
+  if (!item.unresolvedDecision) return null
+  const marketplaceName = returnPlatformName(item.platformCode)
+  const { action, sentAt } = item.unresolvedDecision
+  const decision = action === 'APPROVE' ? 'onay' : action === 'REJECT' ? 'ret' : 'inceleme için geri gönderim'
+  return <div className="rr-callout rr-warn" role="status">
+    <RrIcon name="alert" />
+    <span><b>Önceki Karar Doğrulanamadı.</b> {returnDateText(sentAt)} tarihinde gönderilen {decision} kararının sonucu {marketplaceName}’dan doğrulanamadı; işlenmiş olabilir.
+      {' '}Yeni karar göndermeden önce {marketplaceName} panelinden kontrol edin.</span>
+  </div>
+}
 function ReturnDecisionActions({ item, onNotice, onComplete, selectedLineIds: controlledSelectedLineIds, onSelectedLineIdsChange, initialAction, showActionPicker = true }: ReturnDecisionActionsProps) {
   const client = useQueryClient(); const lines = (item.lines ?? []).filter(isActionableReturnLine); const isHepsiburada = item.platformCode?.toUpperCase() === 'HEPSIBURADA'; const isAwaitingPreApproval = isHepsiburada && item.rawStatus.replace(/[_-]/gu, '').toUpperCase() === 'AWAITINGPREAPPROVAL'; const [action, setAction] = useState<ReturnDecisionDraft['action']>(() => initialAction ?? (isAwaitingPreApproval ? 'PREAPPROVAL_CONFIRM' : 'APPROVE')); const [reasonId, setReasonId] = useState(''); const [finalizedWith, setFinalizedWith] = useState<FinalizedWith | ''>(() => finalizedWithFor(item.customerRequest)); const [evidence, setEvidence] = useState<Array<{ id: string; name: string }>>([]); const [localSelectedLineIds, setLocalSelectedLineIds] = useState<string[]>(() => lines.map(line => line.id)); const [confirmation, setConfirmation] = useState<ReturnDecisionDraft | null>(null); const isControlled = controlledSelectedLineIds !== undefined; const wholeClaim = item.wholeClaimDecision === true; const [shipmentCompanyId, setShipmentCompanyId] = useState(''); const [trackingNumber, setTrackingNumber] = useState(''); const selectedLineIds = controlledSelectedLineIds ?? localSelectedLineIds; const updateSelectedLineIds = onSelectedLineIdsChange ?? setLocalSelectedLineIds; const externalWritesDisabled = item.externalWritesEnabled !== true
   const marketplaceName = returnPlatformName(item.platformCode)
@@ -396,6 +409,7 @@ function ReturnDecisionActions({ item, onNotice, onComplete, selectedLineIds: co
   const confirmExtra: Array<[string, string]> = !confirmation ? [] : confirmation.action === 'REJECT' ? [['Ret Nedeni', confirmation.reasonLabel ?? '—'], ['Açıklama', confirmation.explanation || '—'], ...(confirmation.returnShipment ? [['Geri Gönderim Kargosu', confirmation.returnShipment.companyName], ['Takip Numarası', confirmation.returnShipment.trackingNumber]] as Array<[string, string]> : [])] : confirmation.action === 'PREAPPROVAL_CONFIRM' ? [['İnceleme Nedeni', 'Ürün incelemesi']] : confirmation.finalizedWith ? [['Para İadesi / Değişim', finalizedWithLabels[confirmation.finalizedWith]]] : []
   return <section className="rr-dsec">
     <header><div className="rr-h3">İade İşlemi<TitleHint label="İade İşlemi">{isAwaitingPreApproval ? 'Ön onay talebinde iade, değişim, ret veya inceleme için geri gönderim kararını seçin.' : 'İade paketi kontrol edildikten sonra kabul veya ret kararını buradan gönderin.'} Birden fazla ürün varsa işlenecekleri kartlara tıklayarak seçin; karar göndermeden önce özet penceresinde onaylarsınız.</TitleHint></div></header>
+    <UnresolvedDecisionNote item={item} />
     {externalWritesDisabled && <div className="rr-callout rr-warn" role="status"><RrIcon name="alert" /><span><b>Dış Yazma Kapalı.</b> Bu iade için onay veya ret gönderilemez.</span></div>}
     {isControlled && <div className="rr-selnote"><strong>{selectedLineIds.length} / {lines.length} ürün seçildi</strong></div>}
     {!isControlled && lines.length > 1 && !wholeClaim && <div className="rr-selnote"><label className="rr-cklabel"><input type="checkbox" className="rr-cb" checked={allLinesSelected} onChange={event => updateSelectedLineIds(event.target.checked ? lines.map(line => line.id) : [])} /><strong>{selectedLineIds.length} / {lines.length} ürün seçildi</strong></label>{lines.map(line => <label key={line.id} className="rr-cklabel"><input type="checkbox" className="rr-cb" checked={selectedLineIds.includes(line.id)} onChange={event => updateSelectedLineIds(event.target.checked ? [...selectedLineIds, line.id] : selectedLineIds.filter(id => id !== line.id))} />{line.title}, {line.quantity.toLocaleString('tr-TR')} adet</label>)}</div>}
@@ -431,7 +445,11 @@ function ReturnDecisionActions({ item, onNotice, onComplete, selectedLineIds: co
 function ReturnInlineActions({ item, onNotice, selectedLineIds, onSelectedLineIdsChange, decisions = false }: { item: ReturnDetail; onNotice?: ReturnNoticeHandler; selectedLineIds?: string[]; onSelectedLineIdsChange?: (ids: string[]) => void; decisions?: boolean }) {
   const marketplaceName = returnPlatformName(item.platformCode)
   if (item.decisionPending) return <div className="rr-callout"><RrIcon name="info" /><span><b>Karar {marketplaceName}’a Gönderildi.</b> Bu iade kararı {marketplaceName}’a anlık olarak iletildi. {marketplaceName}’dan kesin durum yanıtı gelene kadar yeni bir karar gönderilemez.</span></div>
-  return <><ReturnReceiptButton item={item} onNotice={onNotice} />{decisions && <ReturnDecisionActions item={item} onNotice={onNotice} selectedLineIds={selectedLineIds} onSelectedLineIdsChange={onSelectedLineIdsChange} />}</>
+  return <>
+    <ReturnReceiptButton item={item} onNotice={onNotice} />
+    {!decisions && <UnresolvedDecisionNote item={item} />}
+    {decisions && <ReturnDecisionActions item={item} onNotice={onNotice} selectedLineIds={selectedLineIds} onSelectedLineIdsChange={onSelectedLineIdsChange} />}
+  </>
 }
 const returnPageSizes = [20, 50, 100, 200]
 

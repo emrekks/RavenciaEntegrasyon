@@ -29,7 +29,7 @@ public static class InvoiceStateMachine
         {
             [InvoiceStatus.Draft] = [InvoiceStatus.Validating, InvoiceStatus.CancelledLocal],
             [InvoiceStatus.Validating] = [InvoiceStatus.Ready, InvoiceStatus.ValidationFailed],
-            [InvoiceStatus.ValidationFailed] = [InvoiceStatus.Validating, InvoiceStatus.ManualReview],
+            [InvoiceStatus.ValidationFailed] = [InvoiceStatus.Validating, InvoiceStatus.ManualReview, InvoiceStatus.CancelledLocal],
             [InvoiceStatus.Ready] = [InvoiceStatus.Submitting],
             [InvoiceStatus.Submitting] = [InvoiceStatus.Submitted, InvoiceStatus.Rejected, InvoiceStatus.UnknownResult],
             [InvoiceStatus.UnknownResult] = [InvoiceStatus.Submitted, InvoiceStatus.Rejected, InvoiceStatus.ManualReview],

@@ -92,6 +92,14 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
             Assert.Equal("application/pdf", latest.ContentHeaders.ContentType?.MediaType);
             Assert.Equal("no-store, private", latest.Headers.CacheControl?.ToString());
             Assert.Equal(pdf, (await GetAsync(operations, $"/api/v1/invoices/{world.Invoice.Id:D}/documents/{document.Id:D}/content")).Bytes);
+            // L15-4: the provider's document stands before a file uploaded after it; the upload is still served by its id.
+            var provided = Guid.CreateVersion7();
+            await WithDbAsync(async db =>
+            {
+                db.InvoiceDocuments.Add(new InvoiceDocument { Id = provided, TenantId = fixture.TenantId, InvoiceId = world.Invoice.Id, DocumentType = "PDF", FileAssetId = document.FileAssetId, Sha256 = new string('B', 64), CreatedAt = document.CreatedAt.AddHours(-1) });
+                await db.SaveChangesAsync();
+                Assert.Equal(provided, await new InvoiceDocumentReadService(db, null!).LatestDocumentIdAsync(fixture.TenantId, world.Invoice.Id, CancellationToken.None));
+            });
             foreach (var invoiceId in new[] { other.Invoice.Id, Guid.NewGuid() })
             {
                 var none = await GetAsync(operations, $"/api/v1/invoices/{invoiceId:D}/documents/latest/content");

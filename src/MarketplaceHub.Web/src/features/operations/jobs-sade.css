@@ -111,7 +111,7 @@
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section td { padding: 8px 10px; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; vertical-align: top; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-attempts-section td small { display: block; color: var(--rv-color-muted); font-size: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .job-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.app-shell.stitch-shell main .jobs-reference-page :is(.job-detail-actions, .jobs-reference-one-time-invoice) button { height: 36px; min-height: 36px; padding: 0 14px; border-radius: 7px; font-size: 14px; text-transform: none; }
+.app-shell.stitch-shell main .jobs-reference-page .job-detail-actions button { height: 36px; min-height: 36px; padding: 0 14px; border-radius: 7px; font-size: 14px; text-transform: none; }
 
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-toolbar { flex-direction: column; align-items: stretch; }

@@ -28,11 +28,11 @@ namespace MarketplaceHub.Application;
 // The variant, category and status columns are for reading only: a category is a managed tree, not a name a row may
 // open, and a status change starts or stops sales.
 //
-// A card that is not a draft keeps the editor's required fields (ProductRequiredFields): a row that would remove its
-// desi or model code is refused.
+// A row that would remove a desi is refused on every card (the desi is the model's, no save empties it), one that would
+// remove the model code of a card that is not a draft too (ProductRequiredFields).
 //
 // Cell semantics, unchanged for the original fields: an empty cell changes nothing; "-" or "sil" removes a removable
-// value (cost, desi, model code); a value that cannot be removed (stock, prices, VAT, title, barcode) refuses "-".
+// value (cost, model code); a value that cannot be removed (desi, stock, prices, VAT, title, barcode) refuses "-".
 public sealed record ProductTransferSummaryView(int VariantCount, int MissingCostCount, int MissingDesiCount);
 
 // The fields an upload can write.
@@ -155,7 +155,6 @@ public sealed record ProductTransferImportPreview(
     int CostUpdates,
     int CostClears,
     int DesiUpdates,
-    int DesiClears,
     int StockUpdates,
     int PriceUpdates,
     int Unchanged,
@@ -232,7 +231,6 @@ public sealed record ProductTransferApplyResult(
     int CostsUpdated,
     int CostsCleared,
     int DesiUpdated,
-    int DesiCleared,
     int StocksUpdated,
     int PricesUpdated,
     int Products,

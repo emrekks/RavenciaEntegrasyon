@@ -43,7 +43,8 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
         await db.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
     }
 
-    // A price kept without VAT goes to the price/stock send with the VAT added at the offer's own rate, and the rounding mode
+    // A price kept without VAT goes to the price/stock send with the VAT added at the model's rate (never the one
+    // left on the offer, 20 here), and the rounding mode
     // that rounds up takes the next kuruş where the panel's usual one does not, at %1 and at %10 alike.
     [PostgreSqlTheory]
     [InlineData(1, "HALF_EVEN", 100.99, 151.49)]
@@ -55,7 +56,7 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
     public async Task APriceKeptWithoutVat_IsSentWithItsVat_RoundedByTheOffersMode(int vatRate, string roundingMode, double sale, double list)
     {
         var trendyol = NewConnection("TRENDYOL");
-        var (product, variant) = NewVariant("EDGE-1", "8690000000219", null);
+        var (product, variant) = NewVariant("EDGE-1", "8690000000219", null, vatRate, "EXCLUDED");
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
@@ -63,7 +64,7 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
             seed.Products.Add(product);
             seed.ProductVariants.Add(variant);
             seed.InventoryItems.Add(NewInventory(variant));
-            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, SalePrice = 99.991m, ListPrice = 149.991m, Currency = "TRY", VatRate = vatRate, VatInclusion = "EXCLUDED", RoundingMode = roundingMode, Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, SalePrice = 99.991m, ListPrice = 149.991m, Currency = "TRY", VatRate = 20m, VatInclusion = "EXCLUDED", RoundingMode = roundingMode, Status = "ACTIVE", PriceVersion = 1, Version = 1 });
             seed.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = trendyol.Id, VariantId = variant.Id, ExternalId = "778001", ExternalBarcode = "8690000000219" });
             await seed.SaveChangesAsync();
         }
@@ -74,6 +75,14 @@ public sealed class StockPriceOutboundEdgesPostgreSqlTests(PostgreSqlTenantIsola
         Assert.True(draft.Succeeded, draft.Error?.Message);
         var line = Assert.Single(draft.Value!.Lines);
         Assert.Equal(((decimal)sale, (decimal)list), (line.SalePrice, line.ListPrice));
+
+        // A model without a rate leaves the price unknown: the stock goes alone and the line says why.
+        await db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        var stockOnly = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, trendyol.Id, new(), CancellationToken.None);
+        Assert.True(stockOnly.Succeeded, stockOnly.Error?.Message);
+        var unpriced = Assert.Single(stockOnly.Value!.Lines);
+        Assert.Equal((true, false, PanelPriceOfferPolicy.PriceVatUnknownNote), (unpriced.PriceOmitted, unpriced.QuantityOmitted, unpriced.PriceNote));
+        Assert.DoesNotContain("salePrice", stockOnly.Value.PayloadJson, StringComparison.Ordinal);
     }
 
     // A bulk publication of a card priced without VAT: the queued request carries the price with VAT, not the panel's bare one.

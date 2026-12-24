@@ -441,9 +441,7 @@ internal sealed partial class InvoiceReconciliationService(
         var (tenantId, connectionId, isTrendyol, invoiceCursor, totalOrders) = (check.TenantId, check.ConnectionId, check.IsTrendyol, check.Batch.InvoiceCursor, check.TotalOrders);
         if (check.IsHepsiburada)
         {
-            if (check.HepsiburadaInvoiceStatusUnavailable.Count == 0)
-                await ResolveIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:invoice-status-contract", cancellationToken);
-            // The missing-invoice list is read every run: it also names orders the panel lacks.
+            // The missing-invoice list is read every run: it also names orders the panel lacks. Its notice closes only on a complete read of it.
             await ReconcileHepsiburadaMissingInvoiceStatuses(tenantId, connectionId, check.CorrelationId, check.HepsiburadaInvoiceStatusUnavailable, cancellationToken);
         }
 
@@ -1250,6 +1248,7 @@ internal sealed partial class InvoiceReconciliationService(
         // Orders Hepsiburada lists without an invoice but the panel does not have (packaged before
         // the paid-order feed saw them) are read now.
         await ReadMissingHepsiburadaOrdersAsync(tenantId, connectionId, correlationId, missingInvoiceOrderNumbers, cancellationToken);
+        if (externalOrderIds.Count == 0) await ResolveIssue(tenantId, issueKey, cancellationToken);
         if (externalOrderIds.Count == 0) return;
 
         var ordersToReconcile = await db.Orders

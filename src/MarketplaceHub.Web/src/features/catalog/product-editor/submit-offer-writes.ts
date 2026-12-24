@@ -158,7 +158,8 @@ export async function runOfferWrites(input: OfferWritesInput): Promise<{ unprice
       salePrice: offerPrices.salePrice,
       followsPanelPrice: offerPrices.followsPanelPrice,
       currency: platform?.currency ?? form.currency ?? 'TRY',
-      vatRate: parseEditorNumber(form.vatRate || platform?.vatRate || 0),
+      // The form's rate, else the one the row holds, else unknown (null): never a guessed 0.
+      vatRate: form.vatRate.trim() ? parseEditorNumber(form.vatRate) : platform?.vatRate ?? null,
       vatInclusion: form.vatIncluded || platform?.vatInclusion || 'INCLUDED',
       roundingMode: platform?.roundingMode ?? 'HALF_EVEN',
       safetyStock: offerSafetyStock(form.safetyStock, platform?.safetyStock),

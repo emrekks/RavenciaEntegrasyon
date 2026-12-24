@@ -108,28 +108,38 @@ internal sealed class ActionJobService(
             TrackResultFailure(send.Error);
             if (send.Outcome == ExternalEffectSendOutcome.Uncertain) throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS",
                 "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.", send.Error.RemoteRequestId));
-            await effectGuard.ReleaseAsync(effect, cancellationToken); throw JobProcessingException.FromAdapter(send.Error);
+            await effectGuard.ReleaseAsync(effect, cancellationToken);
+            // n11 took some of the package's lines: the order is read now, so the panel shows them before the refusal is reported.
+            if (send.Error.Code == Adapters.N11.N11PackageActionMapper.PartlyRejectedCode)
+                await ReadShipmentOrderBackAsync(tenantId, connectionId, package, payload.Action, job.EffectIdempotencyKey, correlationId, "Paket işleminin bir kısmı kabul edildi", cancellationToken);
+            throw JobProcessingException.FromAdapter(send.Error);
         }
         // KUYRUK-2 step 4: a record an effect check removed meanwhile is put back as applied instead of failing the save.
         await effectGuard.SaveAcceptedAsync([effect], cancellationToken);
         if (string.Equals(payload.Action, "UNPACK", StringComparison.OrdinalIgnoreCase))
             await MarkHepsiburadaPackageUnpackedAsync(tenantId, connectionId, package.Id, effect.CompletedAt!.Value, cancellationToken);
         await RecordN11ShipmentWriteEvidenceAsync(tenantId, connectionId, payload.Action, cancellationToken);
+        await ReadShipmentOrderBackAsync(tenantId, connectionId, package, payload.Action, job.EffectIdempotencyKey, correlationId, "Paket aksiyonu kabul edildi", cancellationToken);
+        return true;
+    }
+
+    // The order read right after a package action, so the panel shows what the marketplace holds now.
+    private async Task ReadShipmentOrderBackAsync(Guid tenantId, Guid connectionId, ShipmentPackage package, string action, string? effectIdempotencyKey, string correlationId, string outcome, CancellationToken cancellationToken)
+    {
         var readbackOrder = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId)
             .Select(x => new { x.OrderNumber, Hint = new OrderLookupHint(x.OrderedAt, x.LastRemoteModifiedAt, x.StoreFrontCode) })
             .SingleAsync(cancellationToken);
         TrackRequest();
-        var readback = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:readback"), readbackOrder.OrderNumber, readbackOrder.Hint, cancellationToken);
+        var readback = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"{effectIdempotencyKey}:readback"), readbackOrder.OrderNumber, readbackOrder.Hint, cancellationToken);
         if (readback.IsSuccess) TrackReceived();
         if (readback.IsSuccess) await UpsertOrder(tenantId, connectionId, readback.Value!, cancellationToken);
         else
         {
-            await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{payload.Action}",
+            await RecordIssue(tenantId, $"shipment-readback:{connectionId}:{package.ExternalPackageId}:{action}",
             "SHIPMENT_ACTION_READBACK_PENDING",
-            "Paket aksiyonu kabul edildi ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken);
+            $"{outcome} ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.", cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
         }
-        return true;
     }
 
     private static JobProcessingException ShipmentActionPayloadInvalid() =>

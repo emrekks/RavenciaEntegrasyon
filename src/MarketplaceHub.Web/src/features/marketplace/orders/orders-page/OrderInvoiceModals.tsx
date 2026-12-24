@@ -7,6 +7,7 @@ import { invoiceSendDeniedReason, useCanSendInvoices } from '../../../../shared/
 import { statusLabel } from '../../../../shared/status-labels'
 import { RrBadge, RrError, RrIcon, RrImagePreview, RrLoading, RrModal, titleTr } from '../../../../shared/ui/rr-components'
 import { visibleOrderLineVariantOptions } from '../../order-line-variant-options'
+import { uncertainManualDeliveryNote } from '../../../invoicing/invoice-copy'
 import { invoiceProviderForEnvironment } from '../../../invoicing/invoice-creation-availability'
 import { InvoiceWorkspacePreviewModal, type InvoicePreviewTarget } from '../../../invoicing/InvoiceWorkspacePreviewModal'
 import { fromDateTimeLocal } from '../../../../shared/format-date'
@@ -259,7 +260,7 @@ export function InvoiceUploadModal({ item, onClose, onFeedback }: { item: Order;
     onSuccess: async result => {
       // 200: every package had already confirmed the document, nothing was queued (the answer says so).
       const notice = !('queuedPackageCount' in result) ? result.message : result.inspectionOnlyPackageCount > 0
-        ? 'Önceki iletim sonucu belirsiz. Yalnızca pazaryeri durumu okunacak; belge tekrar gönderilmeyecek.'
+        ? uncertainManualDeliveryNote(item.platformCode)
         : `${result.queuedPackageCount} paket için manuel fatura iletimi kuyruğa alındı.`
       setMessage(notice)
       onFeedback(notice, 'info')

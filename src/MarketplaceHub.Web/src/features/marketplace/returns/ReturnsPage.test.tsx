@@ -374,4 +374,25 @@ describe('returns page', () => {
       hubApi.mockImplementation(original)
     }
   })
+
+  // Scan row L47-2: a decision whose outcome was never confirmed leaves no hold on the return, so the return says it.
+  it('names the earlier decision whose outcome could not be confirmed', async () => {
+    const hubApi = (await import('../../../shared/api')).hubApi as unknown as { getMockImplementation(): ((path: string) => Promise<unknown>) | undefined; mockImplementation(fn: (path: string) => Promise<unknown>): void }
+    const original = hubApi.getMockImplementation()!
+    hubApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/returns?')) return { items: [claim('6', { status: 'ACTION_REQUIRED' })], nextCursor: null, hasMore: false, totalCount: 1 }
+      if (path === '/returns/6') return claim('6', { platformCode: 'TRENDYOL', status: 'ACTION_REQUIRED', allowedActions: ['APPROVE', 'REJECT'], stockDispositionAvailable: false, externalWritesEnabled: true, decisionPending: false, unresolvedDecision: { action: 'APPROVE', sentAt: '2026-12-20T09:00:00Z' }, wholeClaimDecision: false, rejectNeedsReturnShipment: false, actionDueAtEstimated: false, customerRequest: null, lines: [] })
+      return original(path)
+    })
+    try {
+      const { host } = renderPage()
+      await waitFor(() => host.textContent?.includes('#6'))
+      act(() => { byText<HTMLButtonElement>(host, 'button.rr-trigger', 'İşlemler').click() })
+      act(() => { byText<HTMLButtonElement>(host.ownerDocument.body, '[role="menuitem"]', 'Detaylı Bilgi').click() })
+      await waitFor(() => host.ownerDocument.body.textContent?.includes('Önceki Karar Doğrulanamadı.'))
+      expect(host.ownerDocument.body.textContent).toContain('20.12.2026 12:00 tarihinde gönderilen onay kararının sonucu Trendyol’dan doğrulanamadı')
+    } finally {
+      hubApi.mockImplementation(original)
+    }
+  })
 })

@@ -128,8 +128,9 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
                 db => db.ProductMedia.Where(x => store.CardIds.Contains(x.ProductId)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "ACTIVE"))),
             ("price", db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 0m)),
                 db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 630m))),
-            ("vat", db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8.5m)),
-                db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 10m))),
+            // The rate is the model's, for the read and the send alike.
+            ("vat", db => db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8.5m)),
+                db => db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 10m))),
             ("stock row", db => db.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LocationCode, "OTHER")),
                 db => db.InventoryItems.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.LocationCode, "MAIN"))),
             ("desi", db => db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, (decimal?)null)),
@@ -230,19 +231,23 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.False(await db.ChannelListingProfiles.AnyAsync(x => x.ConnectionId == store.Connection.Id));
             Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == store.TenantId));
         });
-        // No KDV anywhere is one reason, not also a missing price.
+        // No KDV on the model is one reason, not also a missing price.
         await WriteAsync(db => db.ChannelOffers.Where(x => x.TenantId == store.TenantId).ExecuteDeleteAsync());
         await WriteAsync(db => db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, (decimal?)null)));
         Assert.Equal("VAT_RATE_REQUIRED", Assert.Single((await ReadAsync(store)).Gaps).Code);
     }
 
-    // The editor writes the card's KDV over the store's row before it sends: the read of its windows sees the row that write leaves.
+    // The editor writes the card's prices over the store's row before it sends: the read of its windows sees the row that write
+    // leaves. The KDV left on that row stops neither read: the model's is sent.
     [PostgreSqlFact]
     public async Task ThePublishPopupReadsThePricesItsSaveWrites()
     {
         var store = await ReadyStoreAsync("PAZARAMA");
         await WriteAsync(db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8m)));
-        Assert.Equal("VAT_RATE_INVALID", Assert.Single((await ReadAsync(store)).Gaps).Code);
+        Assert.Equal(PublicationReadinessStates.Ready, (await ReadAsync(store)).State);
+        await WriteAsync(db => db.ChannelOffers.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 0m).SetProperty(x => x.FollowsPanelPrice, true)));
+        await WriteAsync(db => db.ProductVariants.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DefaultSalePrice, 500m).SetProperty(x => x.DefaultListPrice, 500m)));
+        Assert.Equal("CHANNEL_OFFER_INVALID", Assert.Single((await ReadAsync(store)).Gaps).Code);
         Assert.Equal(PublicationReadinessStates.Ready, (await ReadAsync(store, pricesFromCard: true)).State);
     }
 

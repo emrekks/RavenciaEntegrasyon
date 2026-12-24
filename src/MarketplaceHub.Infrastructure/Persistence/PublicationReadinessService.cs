@@ -119,7 +119,7 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         public (IReadOnlyList<ChannelOffer> Offers, ServiceError? Refusal) Plan(PlatformConnection connection, CatalogCard card, bool fromCard)
         {
             var variants = Variants.Where(variant => variant.ProductId == card.Id && !(fromCard && variant.Status == ProductStatus.Archived)).ToList();
-            var (missing, refusal) = PublicationOfferPlan.Missing(connection.TenantId, connection.Id, ConnectionDefaults.VatRate(connection.SettingsJson), card, variants, Offers,
+            var (missing, refusal) = PublicationOfferPlan.Missing(connection.TenantId, connection.Id, card, variants, Offers,
                 variant => Offers.FirstOrDefault(offer => offer.VariantId != variant.Id && !string.IsNullOrWhiteSpace(variant.ModelCode)
                     && Variants.Any(item => item.Id == offer.VariantId && item.ProductId != card.Id && string.Equals(item.ModelCode?.Trim(), variant.ModelCode.Trim(), StringComparison.OrdinalIgnoreCase)
                         && Members.Any(member => member.Id == item.ProductId && member.BrandId == card.BrandId && !ProductDraftPolicy.IsDraft(member.Status)))));
@@ -130,8 +130,8 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         }
     }
 
-    // sendsFamilies: a store that sends a model family as one product is asked for. Without one, a card's family is read only when
-    // its KDV may come from a sibling's price (PublicationOfferPlan): the family lookup costs a few reads a card.
+    // sendsFamilies: a store that sends a model family as one product is asked for. Without one, a card is read alone: the family
+    // lookup costs a few reads a card.
     private async Task<Scope> LoadScopeAsync(Guid tenantId, List<Guid> productIds, bool sendsFamilies, CancellationToken cancellationToken)
     {
         var cards = (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && productIds.Contains(x.Id)).ToListAsync(cancellationToken)).OrderBy(x => productIds.IndexOf(x.Id)).ToList();
@@ -139,7 +139,7 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         foreach (var card in cards)
         {
             if (families.ContainsKey(card.Id)) continue;
-            if (!sendsFamilies && card.VatRate is not null) { families[card.Id] = [card.Id]; continue; }
+            if (!sendsFamilies) { families[card.Id] = [card.Id]; continue; }
             var ids = (await CatalogQueries.ProductFamilyProductIdsAsync(db, tenantId, card, cancellationToken)).Append(card.Id).Distinct().ToList();
             foreach (var id in ids) families.TryAdd(id, ids);
         }

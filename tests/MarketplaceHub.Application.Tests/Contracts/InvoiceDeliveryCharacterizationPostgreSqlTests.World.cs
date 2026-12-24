@@ -328,7 +328,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         {
             if (Calls.Count >= 200) throw new InvalidOperationException("golden: runaway calls");
             var flags = new List<string> { $"op={context.Operation}" };
-            if (context.IsOneTimeInvoiceDeliveryAuthorized) flags.Add($"oneTimeInvoice={context.OneTimeInvoiceDeliveryOrderNumber}");
             if (context.IsAutomaticInvoiceMarketplaceDelivery) flags.Add("autoInvoiceDelivery");
             if (context.IsExplicitManualInvoiceDelivery) flags.Add("manualInvoiceDelivery");
             if (context.IsExchangeInvoiceResend) flags.Add("exchangeResend");
