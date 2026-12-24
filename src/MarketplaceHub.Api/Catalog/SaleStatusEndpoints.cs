@@ -4,7 +4,7 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Catalog;
 
-// "Satışa Aç / Satışa Kapat" on one marketplace (SaleStatusService), from the products page: the owner and administrators only,
+// "Satışa Aç / Satışa Kapat" on one marketplace (SaleStatusService), from the products page and the Pazarama connection's page: the owner and administrators only,
 // like "Stok ve Fiyatı Yeniden Gönder". The preview counts from what the panel holds; the request queues one job for one store.
 public static class SaleStatusEndpoints
 {
@@ -25,7 +25,7 @@ public static class SaleStatusEndpoints
             if (RequireIdempotency(http) is { } keyFailure) return keyFailure;
             return Accepted(await service.EnqueuePazaramaSaleStatusAsync(tenant.TenantId, connectionId, command.Barcodes ?? [], command.Close, http.Request.Headers["Idempotency-Key"].ToString(),
                 http.TraceIdentifier, http.RequestAborted, tenant.UserId));
-        }).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
         return api;
     }
 

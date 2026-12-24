@@ -168,7 +168,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             && (currentSettings is not null || hepsiburadaSettings is not null || shopifySettings is not null || efaturamSettings is not null || n11Settings is not null || pazaramaSettings is not null || pttAvmSettings is not null);
         if (command.ExternalWritesEnabled == true && !configuration.GetValue<bool>("FeatureFlags:ExternalWrites"))
             return ServiceResult<ConnectionView>.Fail("EXTERNAL_WRITES_DISABLED", "Global dış yazma anahtarı kapalı olduğu için dış yazma açılamaz.", 422);
-        var requestedExternalWrites = externalWritesRequested && configuration.GetValue<bool>("FeatureFlags:ExternalWrites");
+        // A save that does not name the switch leaves it as the store has it, with the global switch off too: nothing is sent
+        // while the global one is off, and it opens again as the owner left it.
+        var requestedExternalWrites = externalWritesRequested;
         if ((connection.PlatformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm) && requestedExternalWrites && !currentExternalWrites)
         {
             if (!await HasCredential(tenantId, id, cancellationToken))

@@ -52,7 +52,8 @@ panel oturumunun kuralları değişmez.
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
 Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
 paroladan farklıdır; yaygın, ardışık ya da adı veya e-postayı içeren parola kabul edilmez (`PasswordPolicy.cs` › `IsAcceptable`). Yanlış
-geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`):
+geçerli parola, hatalı giriş gibi sayılır. Değişince (`AuthEndpoints.cs` › `ChangePasswordAsync`; hepsi tek adımda: biri
+yapılamazsa parola da eskisi gibi kalır):
 
 - Kişinin diğer bütün oturumları kapanır, bu cihazdaki oturum sürer. Doğrulama açıksa ve bu oturumda henüz kod girilmediyse panel
   önce iki adımlı doğrulama ekranını gösterir.
@@ -91,7 +92,13 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 
 - **Gönderen Gmail Adresi**; **Uygulama Şifresi** (Google'ın 16 harflik uygulama şifresi, hesap şifresi değil; sunucu hiç geri
   göndermez, ekranda "Kayıtlı" ve **Değiştir**); **Alıcılar** (en çok 5).
-- **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır.
+- Kaydetmek **parolanızı** (Authenticator açıksa kodu da) yeniden ister. Alıcılardan çıkarılan adrese, o ana kadarki gönderen
+  hesaptan bir haber e-postası gider; gönderilemezse kayıt yine geçerlidir (`AlertEmailEndpoints.cs` › `SaveAsync`,
+  `AlertRecipientNotice.cs`).
+- **Test E-postası Gönder** yalnız kaydedilmiş ayarlarla çalışır. Kayıtlı uygulama şifresi okunamıyorsa (şifreleme anahtarı
+  değişmiş) "Şifreyi yeniden girin ve kaydedin" der.
+- Sunucu, kurulumdaki ilk sahip hesabının ayarlarını kullanır; başka bir çalışma alanının ayarları sunucu alarmlarını almaz
+  (`AlertEmailSettingsService.cs` › `HostTenantQuery`).
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
@@ -157,7 +164,8 @@ Kutular, kayıt sayıları okunana kadar seçilemez.
 
 **b) Pazaryerleri (toplu Tam Sıfırlama).** Silinmemiş ve gizlenmemiş her pazaryeri bağlantısı listelenir; E-Faturam listede
 yoktur (onun kayıtları faturalardır). Pasif bağlantının satırında "Bağlantı pasif." yazar. Seçilen bağlantının Tam
-Sıfırlaması 2.7'deki listeyi siler (**eşleme şablonlarını ve Platform Varsayılanları'nı da**; kural 10.6); bağlantı ayarları korunur. Satırdaki sayı ürün bağlarını toplama katmaz. Bağlantının
+Sıfırlaması 2.7'deki listeyi siler (**eşleme şablonlarını ve Platform Varsayılanları'nı da**; kural 10.6); bağlantı ayarları korunur. Satırdaki sayı ürün bağlarını toplama katmaz;
+sayı alınamadıysa satırda "Sayı alınamadı" yazar, kutusu kapalı kalır ve **Tümünü Seç** o pazaryerini seçmez. Bağlantının
 Tam Sıfırlama sayıları ve ilerlemesi de yalnız Sahip ve Yönetici içindir (`RoleAuthorizationMiddleware.cs` › `ReadRoles`). Sayfadaki
 bilgi kutusu "Yukarıdaki veri türleri bütün pazaryerleri için birlikte silinir. Yalnız bir pazaryerinin kayıtları için Pazaryerleri
 bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla menüsünü kullanın." der.
@@ -225,7 +233,8 @@ _Son doğrulama: 9 Aralık 2026._
   Barkodu, Gönderici ve Kargo Bilgileri, Özel İçerik Bloğu. Blok ayarları: hizalama, başlık biçimi, satırda 1–3 alan, çerçeve,
   yazı boyutu, büyük harf, **Yazıyı Kutuya Sığdır**, barkod numarası, döndürme (köşe tutamacıyla derece derece, düğmelerle 90°). Klavye: Tab ile blok seçilir, oklarla taşınır
   (Shift ile 5 kat). **Düzeni Toparla**; **Varsayılanı Yükle** (Sticker için Trendyol Express 100 × 100 mm'ye benzer).
-  Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır).
+  Taşma riskinde "Baskıda Sorun Çıkabilir". Kayıt düğmesi **Ayarları Kaydet** (hesaba yazılır);
+  hesabın kargo ayarları sunucudan okunamadıysa kaydetme sunulmaz, ekrandaki geçici ayarlar hesaba yazılmaz.
 - **Kenar durum**: **Şablon Kaydet** ile kaydedilen tasarım şablonları **hesaba** kaydedilir (hesap başına tek liste,
   `/settings/shipping-label-templates`); bütün cihazlarda görünür. Aynı adda bir şablon varsa pencere bunu yazar ve kayıt ancak
   **Üzerine Yaz** ile yapılır. Şablon seçmek Gönderici Adı ve Adresi'ni değiştirmez. Bu tarayıcıda eskiden kalmış bir şablon kopyası varsa hesabın
@@ -297,7 +306,8 @@ _Son doğrulama: 9 Aralık 2026._
 _Son doğrulama: 9 Aralık 2026._
 
 - **Roller**: Sahip (`OWNER`), Yönetici (`ADMINISTRATOR`), İşletme (`OPERATIONS`), Muhasebe (`ACCOUNTING`), Salt Okunur
-  (`READONLY`) (`RoleAuthorizationMiddleware.cs` › `Normalize`).
+  (`READONLY`) (`RoleAuthorizationMiddleware.cs` › `Normalize`). Veritabanında bu beşinden biri olmayan bir rol Salt Okunur sayılır
+  (`IdentityModelConfiguration.cs` › `MembershipRoleConverter`).
 - **Kullanıcı yönetimi: Ayarlar › Kullanıcılar** (sahip kararı, 13 Kas 2026; **yalnız Sahip ve Yönetici**, okuma dahil;
   `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
   ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
@@ -338,7 +348,7 @@ _Son doğrulama: 9 Aralık 2026._
 | İadeler'de **Değişim Onaylandı Olarak İşaretle** ve **İşareti Kaldır** | Sahip, Yönetici. Yalnız panelde bir işarettir, pazaryerine bir şey gitmez | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog` |
 | Siparişler › Yeniden Gönderimler'de **Kargoya Verildi Olarak İşaretle** ve **İşareti Kaldır** (değişim paketi ve elle eklenen kayıt); elle yeniden gönderim ekleme ve kaldırma | Sahip, Yönetici. Yalnız panelde bir kayıttır; listeyi herkes okur | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`; `ExchangeResendShipDialog.tsx`; `ManualResendShipDialog.tsx`; `ManualResendDialog.tsx` |
 | Toplu Değer Ata | Sahip, Yönetici. Tek kategori özelliğini modele yazma da (3.8) | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
-| Ürünler sayfasından tek pazaryerinde satışa açma, kapatma | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
+| Tek pazaryerinde satışa açma, kapatma (Ürünler sayfası ve Pazarama bağlantısındaki satış durumu paneli) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles` |
 | **Stok ve Fiyatı Gönder** ve **Panel Fiyatlarını İlk Pazaryeri Fiyatından Doldur** (önizlemeleri dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |
 | Excel içe aktarmada stok, mağaza fiyatı, panel fiyatı ve marka alanları | Sahip, Yönetici. Diğer alanları İşletme de aktarır | `ProductTransferContracts.cs` › `NeedsElevatedRole` |
 | Stok ve Fiyat Kontrolü (çalıştırma, zamanlama ve sonuçları) ve Pazaryeri Karşılaştırması (okuma dahil) | Sahip, Yönetici | `RoleAuthorizationMiddleware.cs` › `RequiredRoles`, `ReadRoles` |

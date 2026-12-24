@@ -40,6 +40,10 @@ cat > "$work/bin/curl" <<EOF
 case "\$*" in
   *hooks.example.invalid*) [[ ! -e "$work/alert-down" ]] || exit 22; printf '%s\n' "\$*" >> "$work/alerts" ;;
   *second.example.invalid*) exit 22 ;;
+  *mail.example.invalid*) cat >> "$work/alerts" ;;
+  */internal/alert-settings*)
+    while [[ "\$1" != --output ]]; do shift; done
+    printf 'sender@example.com\nowner@example.com\nsecret\n' > "\$2"; printf 200 ;;
   */health/order-reads*) printf '%s' "\${ORDER_READS:-200}" ;;
   */health/queues*) printf '%s' "\${QUEUES:-200}" ;;
   *) printf 200 ;;
@@ -330,6 +334,23 @@ rm -f "$work/alerts"
 printf 'sender@example.com\nowner@example.com\nsecret\n' > "$work/smtp"
 for _ in 1 2 3 4; do RAVENCIA_ALERT_SMTP_URL=smtps://second.example.invalid SMTP_FILE="$work/smtp" QUEUES=503 alert_watch >/dev/null || true; done
 assert_eq "1" "$(sent 'Health check failing')" "one channel delivered, the other failed: not repeated"
+
+# 7b. The panel's e-mail settings cannot be read (no temporary file can be written, no copy on the host): the alert is not
+# counted as sent, and the first run that can read them sends it.
+rm -rf "$work/state" "$work/alerts"; mkdir -p "$work/state"
+printf 'token\n' > "$work/sync-token"
+mail_watch() {
+  RAVENCIA_ALERT_URL_FILE="$work/no-webhook" RAVENCIA_ALERT_SMTP_FILE="$work/host/alert_smtp.txt" RAVENCIA_ALERT_CACHE_FILE="$work/cache/alert_smtp.txt" \
+    RAVENCIA_ALERT_TOKEN_FILE="$work/sync-token" RAVENCIA_ALERT_SYNC_URL=https://panel.example.invalid/internal/alert-settings \
+    RAVENCIA_ALERT_SMTP_URL=smtps://mail.example.invalid QUEUES=503 watch
+}
+for _ in 1 2; do output="$(TMPDIR="$work/no-such-dir" mail_watch)" || true; done
+assert_contains "$output" "Alert delivery failed: " "unread alert settings: the delivery failed ($output)"
+assert_eq "0" "$(sent 'Health check failing')" "and nothing went out"
+mail_watch >/dev/null || true
+assert_eq "1" "$(sent '^Health check failing')" "the next run that can read them sends the alert"
+mail_watch >/dev/null || true
+assert_eq "1" "$(sent '^Health check failing')" "once"
 
 # 8. The state cannot be written (every write answers ENOSPC, as on a full disk): the alert still goes, once an hour.
 rm -rf "$work/state" "$work/alerts"; mkdir -p "$work/state"

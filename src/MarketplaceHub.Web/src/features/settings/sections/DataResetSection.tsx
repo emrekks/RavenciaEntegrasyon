@@ -29,7 +29,7 @@ const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'o
 // Database cleanup: each group has one header with its own select-all and a selected/total count; each data type is
 // a whole-row tile (checkbox beside the title, count as a tag); the notes sit in one callout and the sticky bar shows
 // what goes as chips, the total, the typed confirmation and the reset button. Nothing can be ticked before its count is
-// read (L54-13).
+// read, nor one whose count could not be read (L54-13).
 export type ResetMarketplace = { id: string; platformCode: string; displayName: string; passive: boolean; count: number | undefined; counting?: boolean }
 export function SettingsDataReset({
   forbidden,
@@ -82,6 +82,8 @@ export function SettingsDataReset({
 }) {
   const options = groups.flatMap(group => group.options)
   const going = options.filter(option => picked.includes(option.scope))
+  // A marketplace whose count is not known cannot be ticked, so Tümünü Seç leaves it out.
+  const countedMarketplaces = marketplaces.filter(entry => entry.count !== undefined)
   const goingMarketplaces = marketplaces.filter(entry => marketplacePicked.includes(entry.id))
   const marketplaceTotal = marketplaceResetTotal(goingMarketplaces.map(entry => entry.id), Object.fromEntries(marketplaces.map(entry => [entry.id, entry.count])))
   const known = going.every(option => counts?.[option.scope] !== undefined) && marketplaceTotal !== undefined
@@ -151,12 +153,12 @@ export function SettingsDataReset({
           <button type="button"
             className="ss-btn is-xs"
             disabled={
-            busy || marketplaces.some(entry => entry.counting)
+            busy || !countedMarketplaces.length || marketplaces.some(entry => entry.counting)
           }
             onClick={
-            () => onToggleMarketplaces(marketplaces.map(entry => entry.id), goingMarketplaces.length !== marketplaces.length)
+            () => onToggleMarketplaces(countedMarketplaces.map(entry => entry.id), goingMarketplaces.length < countedMarketplaces.length)
           }>
-            {goingMarketplaces.length === marketplaces.length ? 'Seçimi Kaldır' : 'Tümünü Seç'}
+            {countedMarketplaces.length > 0 && goingMarketplaces.length >= countedMarketplaces.length ? 'Seçimi Kaldır' : 'Tümünü Seç'}
           </button>
         </header>
         <div className="ss-dr-list">{marketplaces.map(entry => {
@@ -164,11 +166,11 @@ export function SettingsDataReset({
           const state = progress[entry.id]
           const text = progressText(state)
           return <label key={entry.id} className={`ss-dr-opt is-mk${on ? ' is-on' : ''}`}>
-            <input type="checkbox" className="ss-cb" checked={on} disabled={busy || entry.counting} onChange={event => onToggleMarketplaces([entry.id], event.target.checked)} />
+            <input type="checkbox" className="ss-cb" checked={on} disabled={busy || entry.count === undefined} onChange={event => onToggleMarketplaces([entry.id], event.target.checked)} />
             <PlatformSquareMark code={entry.platformCode} name={entry.displayName} />
             <span className="ss-dr-text"><b>{entry.displayName}</b><small>{marketplaceResetScope}{entry.passive ? ' Bağlantı pasif.' : ''}</small>
               {text && <span className={`ss-dr-prog is-${state?.state}`} role="status">{state?.state === 'running' && <i style={{ width: `${state.percent ?? 0}%` }} />}<em>{text}</em></span>}</span>
-            {entry.count !== undefined ? <span className="ss-tag ss-dr-count">{resetNumber(entry.count)} kayıt</span> : <span className="ss-tag ss-dr-count">Sayılıyor…</span>}
+            <span className="ss-tag ss-dr-count">{entry.count !== undefined ? `${resetNumber(entry.count)} kayıt` : entry.counting ? 'Sayılıyor…' : 'Sayı alınamadı'}</span>
           </label>
         })}</div>
       </section>}

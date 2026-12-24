@@ -162,18 +162,21 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(context.RequestAborted);
             return Problem("PASSWORD_POLICY_FAILED", "Yeni parola 15-64 karakter olmalı; yaygın bir parola, tekrar eden ya da ardışık karakterler, adınız veya e-postanız ve mevcut parolanız olmamalıdır.", 400);
         }
+        // The password, the end of the other sessions and the phones: all of it or none (a database error undoes the password too).
+        await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
             AuthAudit.Record(db, context, AuthAudit.PasswordChangeFailed, user.Id, session.TenantId, string.Join(',', result.Errors.Select(x => x.Code)), time.GetUtcNow(), session.Id);
-            await db.SaveChangesAsync(context.RequestAborted);
+            await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
             return ApiProblems.Of(context, new("PASSWORD_CHANGE_FAILED", "Parola değiştirilemedi; yeni parola büyük ve küçük harf, rakam ve simge içermelidir.", 400, result.Errors.ToDictionary(x => x.Code, x => new[] { x.Description })));
         }
         // A changed password is the answer to a lost phone: its session ends and then its push registration goes, in every workspace, in
-        // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The password is already saved, so
-        // from here on nothing stops when the client disconnects.
+        // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The new password is accepted, so
+        // from here on nothing stops when the client disconnects. This session's row is locked before the phones, as a registration does.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
         user.ForcePasswordChange = false; user.SessionVersion++;
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session.Id} FOR UPDATE""", CancellationToken.None);
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 CancellationToken.None);
@@ -189,11 +192,16 @@ public static class AuthEndpoints
         if (session.TenantId is null)
         {
             var membership = await ActiveTenantMemberships(db, user.Id).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync(CancellationToken.None);
-            if (membership is null) return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
+            if (membership is null)
+            {
+                await transaction.CommitAsync(CancellationToken.None);
+                return Problem("TENANT_NOT_AVAILABLE", "Aktif çalışma alanı bulunamadı.", 403);
+            }
             session.TenantId = membership.TenantId;
         }
         session.ExpiresAt = SessionLifetime.IdleExpiry(session, time.GetUtcNow());
-        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw); await db.SaveChangesAsync(CancellationToken.None); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
+        var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);
+        await db.SaveChangesAsync(CancellationToken.None); await transaction.CommitAsync(CancellationToken.None); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
 

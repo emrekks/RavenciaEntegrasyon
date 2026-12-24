@@ -477,9 +477,11 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
     [InlineData("remote-1", true, null)]
     [InlineData("remote-1", false, "Trendyol bildirim kaydı silinemedi")]
     [InlineData("MANUAL", true, "Hepsiburada’dan")]
-    public async Task ConnectionDelete_ClosesTheMarketplaceWebhook(string externalId, bool remoteSucceeds, string? notice)
+    // An opening whose answer never came: nothing to remove by id, so the owner is told to look at the marketplace.
+    [InlineData(null, true, "Trendyol tarafında panelin webhook kaydı duruyorsa silin")]
+    public async Task ConnectionDelete_ClosesTheMarketplaceWebhook(string? externalId, bool remoteSucceeds, string? notice)
     {
-        var seed = NewSeed($"dm-wh{(remoteSucceeds ? "o" : "f")}{externalId[..1].ToLowerInvariant()}");
+        var seed = NewSeed($"dm-wh{(remoteSucceeds ? "o" : "f")}{(externalId ?? "u")[..1].ToLowerInvariant()}");
         try
         {
             await SeedAsync(seed, db => db.AddRange(new WebhookSubscription
@@ -512,7 +514,7 @@ public sealed class PostgreSqlDataMaintenanceSecurityTests(PostgreSqlTenantIsola
                 .DeleteConnectionAsync(seed.Tenant.Id, Guid.CreateVersion7(), seed.Marketplace.Id, seed.Marketplace.Version, new DeleteConnectionCommand(seed.Marketplace.DisplayName), "corr", CancellationToken.None);
 
             Assert.True(result.Succeeded);
-            Assert.Equal(externalId == "MANUAL" ? 0 : 1, notifications.Disabled);
+            Assert.Equal(externalId is null or "MANUAL" ? 0 : 1, notifications.Disabled);
             if (notice is null) Assert.Null(result.Value!.WebhookNotice);
             else Assert.Contains(notice, result.Value!.WebhookNotice);
             // Whatever the marketplace answered, no webhook note stays open for a connection that is gone.

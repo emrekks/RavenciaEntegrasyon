@@ -245,6 +245,48 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
         }
     }
 
+    // The new password and the end of the other sessions are one step: when the database refuses the second, the first is undone too, so
+    // no device keeps a session of a password that was replaced.
+    [PostgreSqlFact]
+    public async Task PasswordChange_WhoseOtherSessionsCannotBeEnded_ChangesNothing()
+    {
+        const string changed = "Kx9!mQ2#vT7$pL4@";
+        var email = $"password-atomic-{fixture.Run}@example.invalid";
+        await CreateUserAsync(email, MembershipRole.ReadOnly);
+        var (client, csrf) = await SignInAsync(email, "ACTIVE");
+        var (other, _) = await SignInAsync(email, "ACTIVE");
+        using (client)
+        using (other)
+        {
+            await using var scope = fixture.Host!.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE FUNCTION iam.test_refuse_revoke() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$;
+                CREATE TRIGGER test_refuse_revoke BEFORE UPDATE ON iam.user_sessions FOR EACH ROW WHEN (NEW."State" = 'REVOKED') EXECUTE FUNCTION iam.test_refuse_revoke();
+                """);
+            try { Assert.Equal(HttpStatusCode.InternalServerError, await ChangeAsync()); }
+            finally { await db.Database.ExecuteSqlRawAsync("DROP TRIGGER test_refuse_revoke ON iam.user_sessions; DROP FUNCTION iam.test_refuse_revoke();"); }
+
+            Assert.Equal(HttpStatusCode.OK, await MeAsync(client));
+            Assert.Equal(HttpStatusCode.OK, await MeAsync(other));
+            // The same change goes through once the database answers: the current password is still the old one.
+            Assert.Equal(HttpStatusCode.OK, await ChangeAsync());
+            Assert.Equal(HttpStatusCode.OK, await MeAsync(client));
+            Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(other));
+
+            async Task<HttpStatusCode> ChangeAsync()
+            {
+                using var answer = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/change-password", csrf, new { currentPassword = ApiEndToEndFixture.Password, newPassword = changed }));
+                return answer.StatusCode;
+            }
+            static async Task<HttpStatusCode> MeAsync(HttpClient from)
+            {
+                using var me = await from.GetAsync("/api/v1/auth/me");
+                return me.StatusCode;
+            }
+        }
+    }
+
     [PostgreSqlFact]
     public async Task PasswordChange_ChecksTheCurrentPasswordFirst_CountsAFailure_AndRefusesACommonNewPassword()
     {

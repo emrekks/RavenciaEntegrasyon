@@ -12,9 +12,9 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 bin="$work/bin"
 calls="$work/calls"
-mkdir -p "$bin" "$calls"
+mkdir -p "$bin" "$calls" "$work/tmp"
 
-# Fake curl: each call gets a directory with its argv (one per line), stdin and the --config file it was given.
+# Fake curl: each call gets a directory with its argv (one per line), stdin, what --config held and the files in TMPDIR then.
 cat > "$bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -29,7 +29,11 @@ if printf '%s\n' "$@" | grep -q '/internal/alert-settings'; then
   done
   printf '%s\n' "$*" >> "$FAKE_CURL_DIR/../sync.log"
   if printf '%s\n' "$@" | grep -q '/import$'; then printf '201'; exit 0; fi
-  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then cp -- "$FAKE_PANEL_FILE" "$out"; printf '200'; else printf '204'; fi
+  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then
+    # curl itself exits 23 with the status printed when the answer cannot be written.
+    printf '200'
+    cp -- "$FAKE_PANEL_FILE" "$out" 2>/dev/null || exit 23
+  else printf '204'; fi
   exit 0
 fi
 n=$(find "$FAKE_CURL_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -43,10 +47,15 @@ for arg in "$@"; do
   previous="$arg"
 done
 if [[ -n "$config" ]]; then
-  cp -- "$config" "$dir/config"
-  stat -c '%a' -- "$config" > "$dir/config_mode"
+  if [[ -p "$config" ]]; then echo pipe; else echo file; fi > "$dir/config_kind"
+  cat -- "$config" > "$dir/config"
 fi
+find "${TMPDIR:-/nonexistent}" -mindepth 1 > "$dir/temporary" 2>/dev/null || true
 if printf '%s\n' "$@" | grep -qx -- '--upload-file'; then cat > "$dir/stdin"; fi
+# FAKE_CURL_REFUSED: the server refuses this recipient (curl's exit 55).
+if [[ -n "${FAKE_CURL_REFUSED:-}" ]] && printf '%s\n' "$@" | grep -qxF -- "$FAKE_CURL_REFUSED"; then exit 55; fi
+# FAKE_SMTP_EXIT: the mail server itself fails (no answer, refused sign-in); the webhook is not touched by it.
+if [[ -n "${FAKE_SMTP_EXIT:-}" ]] && printf '%s\n' "$@" | grep -qx -- '--mail-from'; then exit "$FAKE_SMTP_EXIT"; fi
 exit "${FAKE_CURL_EXIT:-0}"
 STUB
 chmod +x "$bin/curl"
@@ -58,7 +67,7 @@ password="abcdefghijklmnop"
 run_alert() {
   local status=0
   rm -rf -- "${calls:?}"/*
-  output="$(PATH="$bin:$PATH" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
+  output="$(PATH="${EXTRA_BIN:-$bin}:$bin:$PATH" TMPDIR="${ALERT_TMPDIR:-$work/tmp}" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
     RAVENCIA_ALERT_CACHE_FILE="$work/cache/alert_smtp.txt" RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" \
     RAVENCIA_ALERT_SYNC_URL="https://panel.example.invalid/internal/alert-settings" \
     bash "$script" "$1" 2>&1)" || status=$?
@@ -83,7 +92,8 @@ assert_contains "$argv" "--ssl-reqd" "e-mail: TLS required"
 assert_contains "$argv" "owner@example.com" "e-mail: recipient"
 assert_not_contains "$argv" "$password" "e-mail: password not on the command line"
 assert_contains "$(cat "$calls/0/config")" "user = \"sender@gmail.com:$password\"" "e-mail: credentials in the curl config"
-assert_eq 600 "$(cat "$calls/0/config_mode")" "e-mail: config file is 0600"
+assert_eq pipe "$(cat "$calls/0/config_kind")" "e-mail: the credentials come through a pipe, not a file"
+assert_eq "" "$(cat "$calls/0/temporary")" "e-mail: no temporary file while it is sent"
 mail="$(cat "$calls/0/stdin")"
 assert_contains "$mail" "From: Ravencia <sender@gmail.com>" "e-mail: From header"
 assert_contains "$mail" "To: <owner@example.com>" "e-mail: To header"
@@ -147,7 +157,9 @@ assert_eq 0 "$exit_code" "panel settings: exit 0"
 argv="$(cat "$calls/0/argv")"
 assert_contains "$argv" "panel@gmail.com" "panel settings: panel sender"
 assert_contains "$argv" "first@example.com" "panel settings: first recipient"
-assert_contains "$argv" "second@example.com" "panel settings: second recipient"
+assert_not_contains "$argv" "second@example.com" "panel settings: one recipient per message"
+assert_contains "$(cat "$calls/1/argv")" "second@example.com" "panel settings: second recipient, in a message of its own"
+assert_contains "$(cat "$calls/1/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: the second message names both too"
 assert_contains "$(cat "$calls/0/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: both recipients in To"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$work/cache/alert_smtp.txt")" "panel settings: cache refreshed"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$smtp")" "panel settings: host file refreshed"
@@ -161,5 +173,92 @@ printf 'host@gmail.com\nowner@example.com\n%s\n' "$password" > "$smtp"
 run_alert "API down"
 assert_eq 0 "$exit_code" "API down: exit 0"
 assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "API down: cached panel settings used"
+
+# No temporary file can be written (a full or read-only disk): the panel cannot be asked, the copies still send the alert.
+echo "no temporary file"
+printf '%s\n' "$token" > "$work/alert_sync_token.txt"
+export FAKE_PANEL_FILE="$work/panel.txt"
+rm -f -- "$work/sync.log"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 0 "$exit_code" "cache: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "cache: the alert goes with the cached settings"
+assert_contains "$(cat "$calls/0/config")" "qrstuvwxyzabcdef" "cache: with the credentials"
+rm -f -- "$work/cache/alert_smtp.txt"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 0 "$exit_code" "host file: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "host@gmail.com" "host file: the alert goes with it when there is no cache"
+
+# No copy either: whether a channel exists is unknown, so the alert failed; it is not "no channel configured".
+rm -f -- "$smtp"
+unread() {
+  assert_eq 1 "$exit_code" "$1: exit 1"
+  assert_contains "$output" "The alert e-mail settings could not be read" "$1: says the settings could not be read"
+  assert_not_contains "$output" "No alert channel is configured" "$1: not taken for no channel"
+  assert_not_contains "$output" "Alert sent to" "$1: nothing claimed"
+}
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+unread "no temporary folder"
+# The folder can be made, but every write into it answers ENOSPC: the token's file, then the panel's answer.
+mkdir -p "$work/full-bin"
+for full in curl.conf panel.txt; do
+  cat > "$work/full-bin/mktemp" <<STUB
+#!/usr/bin/env bash
+mkdir -p "$work/full-$full" && ln -sfn /dev/full "$work/full-$full/$full" && echo "$work/full-$full"
+STUB
+  chmod +x "$work/full-bin/mktemp"
+  EXTRA_BIN="$work/full-bin" run_alert "Disk full"
+  unread "$full cannot be written"
+done
+printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+assert_eq 1 "$exit_code" "unread settings and a webhook: exit 1"
+assert_contains "$output" "Alert delivered to 1 of 2 channel(s)." "unread settings and a webhook: the webhook took it"
+rm -f -- "$webhook"
+
+# The panel answers that it has none and there is no host file: really no channel.
+unset FAKE_PANEL_FILE
+run_alert "No channel"
+assert_eq 0 "$exit_code" "panel empty, no host file: exit 0"
+assert_contains "$output" "No alert channel is configured" "panel empty, no host file: no channel"
+
+# L30-6: one refused address does not keep the alert from the others, and the journal names it masked.
+unset FAKE_PANEL_FILE
+rm -f -- "$work/cache/alert_smtp.txt" "$webhook"
+printf 'sender@gmail.com\nowner@example.com,gone@example.org,third@example.com\n%s\n' "$password" > "$smtp"
+export FAKE_CURL_REFUSED="gone@example.org"
+run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "a refused recipient: the alert is out (exit 0)"
+assert_eq 3 "$call_count" "a refused recipient: every recipient is tried"
+assert_contains "$(cat "$calls/2/argv")" "third@example.com" "a refused recipient: the one after it still gets the alert"
+assert_contains "$output" "could not be delivered to g***@example.org (curl exit 55)" "a refused recipient: named masked"
+assert_not_contains "$output" "gone@example.org" "a refused recipient: the address itself is not written"
+printf 'sender@gmail.com\ngone@example.org\n%s\n' "$password" > "$smtp"
+run_alert "Disk dolu"
+assert_eq 1 "$exit_code" "every recipient refused: the channel failed (exit 1)"
+assert_contains "$output" "reached none of its 1 recipient(s)" "every recipient refused: said so"
+printf 'sender@gmail.com\ngone@example.org,third@example.com\n%s\n' "$password" > "$smtp"
+run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "a refused recipient before a good one: exit 0"
+assert_contains "$output" "could not be delivered to g***@example.org" "a refused recipient before a good one: named masked"
+unset FAKE_CURL_REFUSED
+
+# A mail server that does not answer is tried once, not once per recipient, and the webhook has gone out before it.
+printf 'sender@gmail.com\nowner@example.com,second@example.com,third@example.com\n%s\n' "$password" > "$smtp"
+printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+for smtp_exit in 28 7 67; do
+  export FAKE_SMTP_EXIT="$smtp_exit"
+  run_alert "Disk dolu"
+  assert_eq 1 "$exit_code" "mail server fails ($smtp_exit): the e-mail channel failed (exit 1)"
+  assert_eq 2 "$call_count" "mail server fails ($smtp_exit): the webhook and one e-mail attempt, not one per recipient"
+  assert_contains "$(cat "$calls/0/argv")" "https://hooks.slack.com/services/T000/B000/XXXX" "mail server fails ($smtp_exit): the webhook went first"
+  assert_contains "$(cat "$calls/1/argv")" "owner@example.com" "mail server fails ($smtp_exit): the first recipient was tried"
+  assert_contains "$output" "the other recipient(s) were not tried" "mail server fails ($smtp_exit): said so"
+done
+unset FAKE_SMTP_EXIT
+# The time for e-mail is one sum for all recipients: once it is used up nobody else is tried.
+RAVENCIA_ALERT_EMAIL_BUDGET_SECONDS=0 run_alert "Disk dolu"
+assert_eq 1 "$exit_code" "no time left for e-mail: the channel failed"
+assert_eq 1 "$call_count" "no time left for e-mail: only the webhook was called"
+rm -f -- "$webhook"
 
 finish "send-alert"

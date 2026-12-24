@@ -139,6 +139,21 @@ describe('commission tariff rows for READONLY', () => {
     expect(container.textContent).not.toContain('Toplu Seçim')
   })
 
+  // L47-8: the picks are saved as they change, so both buttons ask before they take them back.
+  it.each([['Yapılan Seçimleri Kaldır', 'column 1'], ['Tüm Kolonlardan Seçimleri Kaldır', 'all']])('%s asks first', async (label, cleared) => {
+    const calls: string[] = []
+    const bulk = { kind: 'tier' as const, tier: 1, minRate: 12, minAmount: null, maxRate: null, maxAmount: null }
+    act(() => root.render(<BulkPicker bulk={bulk} onApply={() => undefined} onClearColumn={column => calls.push(`column ${column}`)} onClearAll={() => calls.push('all')} />))
+    const press = (within: ParentNode, text: string) => act(async () => { [...within.querySelectorAll('button')].find(button => button.textContent?.trim() === text)!.click() })
+    const ask = async () => { act(() => container.querySelector<HTMLButtonElement>('.commission-bulk-trigger')!.click()); await press(container, label) }
+    await ask()
+    await press(document.querySelector('.rv-confirm-dialog')!, 'Vazgeç')
+    expect(calls).toEqual([])
+    await ask()
+    await press(document.querySelector('.rv-confirm-dialog')!, 'Seçimleri Kaldır')
+    expect(calls).toEqual([cleared])
+  })
+
   // L47-8: "12.125" reads as twelve thousand one hundred and twenty-five.
   it('shows the applied Toplu Seçim value with a decimal comma', async () => {
     const bulk = { kind: 'tier' as const, tier: 1, minRate: 12.125, minAmount: null, maxRate: null, maxAmount: null }

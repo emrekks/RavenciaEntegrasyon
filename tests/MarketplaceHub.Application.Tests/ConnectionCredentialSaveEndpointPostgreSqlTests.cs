@@ -389,6 +389,114 @@ public sealed class ConnectionCredentialSaveEndpointPostgreSqlTests(ApiEndToEndF
         finally { await CleanupAsync(seed); }
     }
 
+    // IDEM-1, 72-2: the save drops everything its context tracks, and its answer is kept all the same: a repeat of the key gets it without
+    // a second check. The kept copy, unlike the first answer, holds none of the keys the marketplace quoted.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_repeated_save_gets_the_first_refusal_with_the_keys_masked_and_asks_the_marketplace_once(bool working)
+    {
+        var seed = await SeedAsync(working);
+        var calls = new Calls { Quote = true };
+        try
+        {
+            using var host = Host(Outcome.Refuse, calls);
+            var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+            using (client)
+            {
+                var key = Guid.NewGuid().ToString();
+                async Task<(HttpStatusCode Status, JsonElement Body)> SendAsync()
+                {
+                    var request = SaveRequest(seed.ConnectionId, csrf, 1, key: false);
+                    request.Headers.Add("Idempotency-Key", key);
+                    using var response = await client.SendAsync(request);
+                    return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+                }
+                var first = await SendAsync();
+                var again = await SendAsync();
+
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, HttpStatusCode.UnprocessableEntity, 1), (first.Status, again.Status, calls.Tests));
+                Assert.Contains(NewPassword, first.Body.GetProperty("title").GetString(), StringComparison.Ordinal);
+                Assert.Equal(working ? ConnectionCredentialSave.CheckRefusedCode : ConnectionCredentialSave.SavedUnverifiedCode, again.Body.GetProperty("code").GetString());
+                Assert.Contains(InlineRunSecrets.Mask, again.Body.GetProperty("title").GetString(), StringComparison.Ordinal);
+            }
+            await using var db = NewContext();
+            var id = seed.ConnectionId.ToString("D");
+            var record = await db.ApiIdempotencyRecords.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.RouteTemplate.Contains(id));
+            Assert.Equal(("COMPLETED", (int?)422), (record.State, record.ResponseStatus));
+            var title = JsonDocument.Parse(record.ResponseBody!).RootElement.GetProperty("title").GetString()!;
+            foreach (var form in Forms)
+            {
+                Assert.DoesNotContain(form, record.ResponseBody!, StringComparison.Ordinal);
+                Assert.DoesNotContain(form, title, StringComparison.Ordinal);
+            }
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    private async Task<List<(string Action, string Reason)>> AuditAsync(Guid connectionId)
+    {
+        await using var db = NewContext();
+        var rows = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == fixture.TenantId && x.TargetId == connectionId.ToString("D")).OrderBy(x => x.Id).ToListAsync();
+        Assert.All(rows, row => Assert.Equal("PlatformConnection", row.TargetType));
+        Assert.All(rows, row => Assert.NotNull(row.ActorUserId));
+        return rows.Select(row => (row.Action, row.Reason)).ToList();
+    }
+
+    // L11-02: a key that was saved leaves an audit line, also when the marketplace did not accept it; one that was not saved leaves none.
+    [PostgreSqlTheory]
+    [InlineData(Outcome.Pass, true, "PTTAVM: API bilgileri değişti.")]
+    [InlineData(Outcome.Refuse, false, "PTTAVM: API bilgileri değişti, doğrulanamadı.")]
+    [InlineData(Outcome.Refuse, true, null)]
+    public async Task A_saved_key_leaves_one_audit_line_and_a_refused_one_none(Outcome outcome, bool working, string? expected)
+    {
+        var seed = await SeedAsync(working);
+        try
+        {
+            using var host = Host(outcome, new Calls());
+            await PutAsync(host, seed);
+            Assert.Equal(expected is null ? [] : [("CONNECTION_CREDENTIAL_CHANGED", expected)], await AuditAsync(seed.ConnectionId));
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
+    // L11-02: the settings (old → new) and the on/off switch leave a line each; a save that changes nothing leaves none.
+    [PostgreSqlFact]
+    public async Task Changed_settings_and_the_on_off_switch_leave_audit_lines()
+    {
+        var seed = await SeedAsync();
+        try
+        {
+            using var host = Host(Outcome.Pass, new Calls());
+            var (client, csrf) = await SignInAsync(host, MembershipRole.Administrator);
+            using (client)
+            {
+                async Task SendAsync(HttpMethod method, string path, object body)
+                {
+                    await using var db = NewContext();
+                    var version = await db.PlatformConnections.Where(x => x.Id == seed.ConnectionId).Select(x => x.Version).SingleAsync();
+                    var request = ApiTestHost.Json(method, $"/api/v1/connections/{seed.ConnectionId:D}{path}", csrf, body);
+                    request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+                    request.Headers.TryAddWithoutValidation("If-Match", $"\"v{version}\"");
+                    using var response = await client.SendAsync(request);
+                    Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+                }
+                const string name = "PttAVM kimlik kaydı testi";
+                await SendAsync(HttpMethod.Patch, "", new { displayName = name });
+                Assert.Empty(await AuditAsync(seed.ConnectionId));
+                await SendAsync(HttpMethod.Patch, "", new { displayName = "Yeni Ad", invoiceCreationEnabled = false });
+                await SendAsync(HttpMethod.Put, "/active", new { active = false });
+                await SendAsync(HttpMethod.Put, "/active", new { active = false });
+            }
+            Assert.Equal(
+            [
+                ("CONNECTION_SETTINGS_CHANGED", "PTTAVM: fatura oluşturma açık → kapalı; ad PttAVM kimlik kaydı testi → Yeni Ad."),
+                ("CONNECTION_DEACTIVATED", "PTTAVM: durum ACTIVE → DISABLED.")
+            ], await AuditAsync(seed.ConnectionId));
+        }
+        finally { await CleanupAsync(seed); }
+    }
+
     private sealed class CaptureProvider(System.Collections.Concurrent.ConcurrentQueue<string> lines) : ILoggerProvider
     {
         public ILogger CreateLogger(string categoryName) => new Capture(lines);
