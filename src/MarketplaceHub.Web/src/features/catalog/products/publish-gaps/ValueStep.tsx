@@ -66,7 +66,7 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
 }) {
   const client = useQueryClient()
   const [opened, setOpened] = useState(false)
-  const [matched, setMatched] = useState<{ text: string; tone: 'info' | 'error' } | null>(null)
+  const [matched, setMatched] = useState<{ text: string; tone: 'info' | 'error'; picked?: boolean } | null>(null)
   const [matching, setMatching] = useState(false)
   const { connectionId, scopes, externalAttributeId, offered, categoryNames } = values[0]
   const categoryScope = scopes[0]
@@ -84,6 +84,8 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
   const choices = useMemo(() => list.data && offered ? { ...list.data, options: list.data.options.filter(option => offered.has(option.value)) } : list.data, [list.data, offered])
   const open = useCallback(() => { setOpened(true); if (isError) void refetch() }, [isError, refetch])
   const unchosen = values.filter(gap => !keptFor(work.choices, gap) && keptFor(work.saved, gap) !== true)
+  // The choices the note speaks of were saved or given up (Vazgeç): it goes with them.
+  if (matched?.picked && !matching && !values.some(gap => keptFor(work.choices, gap))) setMatched(null)
   async function matchSameNames() {
     setMatching(true); setMatched(null); setOpened(true)
     let listRead = false
@@ -99,7 +101,7 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
         if (gap) work.choose(gap, { externalId: item.externalId, label: options.find(option => option.value === item.externalId)?.label ?? item.externalId, snapshotId: all.snapshotId })
       }
       setMatched(plan.mappings.length
-        ? { text: `${count(plan.mappings.length)} değer aynı adlı ${store.name} değeriyle seçildi; kontrol edip Kaydet’e basın.`, tone: 'info' }
+        ? { text: `${count(plan.mappings.length)} değer aynı adlı ${store.name} değeriyle seçildi; kontrol edip Kaydet’e basın.`, tone: 'info', picked: true }
         : { text: `Aynı adlı ${store.name} değeri bulunamadı; değerleri listeden seçin.`, tone: 'info' })
     } catch {
       setMatched({ tone: 'error', text: listRead ? 'Aynı adlı değerler seçilemedi; yeniden deneyin.' : `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.` })

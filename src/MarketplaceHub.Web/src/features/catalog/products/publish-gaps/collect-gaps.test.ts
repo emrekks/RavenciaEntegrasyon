@@ -153,6 +153,14 @@ describe('collectPublishGaps', () => {
     expect(gaps.products).toEqual([])
   })
 
+  // L44-2: the first model leaves Materyal empty, the second holds a text the store refuses: each says its own.
+  it('keeps each model’s own problem in a field’s row, whichever came first', () => {
+    const custom = { ...emptyMaterial, problem: 'variants' as const, detail: 'Materyal metni listeden seçilmeli.' }
+    const row = (first: object, second: object) => collectPublishGaps(readinessOf({ ty: [entry('a1', 'A', { productGaps: [first as typeof emptyMaterial] }), entry('b1', 'B', { productGaps: [second as typeof emptyMaterial] })] }), stores).products[0].models.map(model => [model.code, model.problem])
+    expect(row(emptyMaterial, custom)).toEqual([['A', 'empty'], ['B', 'variants']])
+    expect(row(custom, emptyMaterial)).toEqual([['A', 'variants'], ['B', 'empty']])
+  })
+
   it('gives a failed check, an unread product and a closed connection rows of their own', () => {
     const gaps = collectPublishGaps(readinessOf({
       ty: [entry('a1', 'A', { checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('b1', 'B', { ...gomlek, checkError: 'Trendyol özellik bilgisi alınamadı.' }), entry('x', 'X', { unread: 'Ürün okunamadı.' })],

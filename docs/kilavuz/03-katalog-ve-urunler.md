@@ -937,12 +937,15 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
-  Yalnız marka eksikse adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
+  Ürünü ya da panel kategorisi okunamayan mağaza "Hazır" değil "Okunamayan kayıt var" yazar; kayıt eksik sayılmaz, Ürün
+  Bilgileri'ndeki Okunamayan Kayıtlar adımında **Yeniden Dene** ile okunur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
+  adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,
   ötekiler kaydedilir (`save-choices.ts` › `saveChoices`). Sonra yalnız dokunulan mağaza ve kategoriler yeniden kontrol edilir
   (`bulk-publish-recheck.ts` › `recheckTargets`). Eşlenen kategorinin özellik listesi pazaryerinden istenir: 3 saniyede bir, en
-  çok 90 saniye beklenir (`publication-readiness-wait.ts` › `READINESS_WAIT_LIMIT_MS`) ve yeni değer eksikleri kendiliğinden eklenir.
+  çok 90 saniye beklenir (`publication-readiness-wait.ts` › `READINESS_WAIT_LIMIT_MS`) ve yeni değer eksikleri kendiliğinden eklenir;
+  o sırada mağaza "Kontrol ediliyor" yazar.
 - Eşleme kaydı pazaryerine ürün, fiyat ya da stok **göndermez**; yalnız o kategorinin alan ve değer listelerini okuyan iş açılır
   (`ReferenceDataService.cs` › `UpsertMappingAsync`; `ConnectionReferencePlan.cs` › `QueueForSavedCategoryMappingAsync`).
 - Eşlemeyi hesap sahibi, yönetici ve Operasyon kaydeder; öteki roller eksikleri seçicisiz görür (`elevated-role.ts` › `canSaveMappings`).
