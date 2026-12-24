@@ -4,7 +4,7 @@
 // ancestor's overflow, not squeezed into a sliver with a tiny inner scroll, without widening the page, and a window's footer
 // buttons must be reachable. Each opener is scrolled to just above the dock first (the worst place: a layer that opens
 // downwards there used to run under the dock) and tapped with a touch tap.
-//   node tests/visual/phone-layers.mjs [--dist dist] [--only products,orders] [--sizes 402x874,375x812] [--json out.json] [--max 3]
+//   node tests/visual/phone-layers.mjs [--dist dist] [--only products,orders] [--sizes 402x874,375x812] [--json out.json] [--max 3] [--slow 6]
 // --insets emulates the iPhone 16 Pro safe areas (59 px top, 34 px bottom); two popovers still run under the dock there (invoice İşlemler menu, Arayüz teması list).
 // --desktop 1280x800 measures the same openers with a mouse click and writes their rects (to compare placements before and after).
 import { resolve } from 'node:path'
@@ -14,7 +14,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
-import { readWaitingPanels } from './settle.mjs'
+import { readWaitingPanels, waitForLayerAtRest, waitForStill } from './settle.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -83,6 +83,9 @@ function stayedShut() {
   const inPlace = expanded !== null && !element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-describedby]')
   return inPlace || expanded === 'true' ? element.getAttribute('aria-expanded') === expanded : true
 }
+
+// Runs in the page: does the opener announce a layer (a popup or a tip), and not open a part of the page in place?
+function announcesLayer() { return window.__swOpener.element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-describedby]') }
 
 // Runs in the page: puts the opener just above the dock (or the bottom of the window); `still` only reads where it is now.
 function placeLow({ selector, index, at, still }) {
@@ -212,7 +215,10 @@ function measureLayers({ phone, openerWidth = Infinity }) {
       const hit = document.elementFromPoint(x, y)
       if (hit && !button.contains(hit) && !hit.contains(button) && hit.closest('.rv-dock-layer')) problems.push(`button "${(button.textContent || '').trim().slice(0, 24)}" under the dock`)
     }
-    results.push({ layer: describe(box), rect: [r.left, r.top, r.width, r.height].map(v => Math.round(v)), problems })
+    // A layer of its own: it says what it is, floats over the page, or was put into something that stood there before the press. Anything
+    // else came with a new part of the page around it.
+    const own = layer.matches(':popover-open, dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"]') || getComputedStyle(layer).position === 'fixed' || !isNew(layer.parentElement)
+    results.push({ own, layer: describe(box), rect: [r.left, r.top, r.width, r.height].map(v => Math.round(v)), problems })
   }
   const overflow = document.documentElement.scrollWidth > innerWidth + 1 ? `page scrolls sideways ${document.documentElement.scrollWidth}/${innerWidth}` : null
   return { results, overflow, dockTop: Math.round(dockTop), dockShown }
@@ -231,6 +237,8 @@ async function newPage(width, height) {
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
+  // --slow 6: the page's own thread that many times slower, as on a busy runner (what draws late or opens late shows here every time).
+  if (args.slow) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(args.slow) })
   // A "leave with unsaved changes?" question (beforeunload) is accepted so the next load opens; any other dialog is dismissed.
   page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss())
   // --insets: iPhone 16 Pro in a Home Screen app, 59 px safe area on top and 34 px at the bottom (the layers must clear both).
@@ -243,12 +251,12 @@ async function load(page, path) {
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
   await readWaitingPanels(page)
-  await page.waitForTimeout(500)
+  await waitForStill(page)
 }
 
-// One press of an opener. A busy machine draws a layer late or loses the tap: a promised layer gets 3 s here, and the caller
-// presses once more on a fresh page that has come to rest (a scroll closes a tip) before it
-// counts as not opening.
+// One press of an opener. A busy machine draws a layer late or loses the tap: a promised layer gets 3 s here, and is measured only once it
+// is there and stands still. `shut`: it never came. `late`: beside the promised layer the page drew parts of itself, so what is measured is
+// not the layer alone. For both the caller presses once more on a fresh page that has come to rest (a scroll closes a tip).
 async function pressOpener(page, { path, phone, selector, opener, again = false }) {
   const place = { selector, index: opener.index, at: opener.at }
   let at = await page.evaluate(placeLow, place)
@@ -263,13 +271,13 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   await page.waitForTimeout(450)
   if (!page.url().includes(path.split('?')[0])) return { at, left: true }
   const measure = () => page.evaluate(measureLayers, { phone, openerWidth: at.width })
-  let measured = await measure()
+  const opened = async () => (await measure()).results.some(result => result.own)
   let shut = false
-  for (let wait = 0; pressable && !measured.results.length && (shut = await page.evaluate(stayedShut)) && wait < 10; wait += 1) {
-    await page.waitForTimeout(300)
-    if ((await measure()).results.length) { await page.waitForTimeout(300); measured = await measure() }
-  }
-  return { at, measured, covered: !pressable, shut: shut && !measured.results.length }
+  for (let wait = 0; pressable && (shut = !await opened() && await page.evaluate(stayedShut)) && wait < 10; wait += 1) await page.waitForTimeout(300)
+  await waitForLayerAtRest(page)
+  const measured = await measure()
+  const late = pressable && !shut && await page.evaluate(announcesLayer) ? measured.results.filter(result => !result.own).map(result => result.layer) : []
+  return { at, measured, covered: !pressable, shut, late }
 }
 
 const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => sizes.map(size => [route, size]))
@@ -286,12 +294,13 @@ async function worker() {
         const label = `${name}@${width}x${height} "${opener.text || opener.kind}" (${opener.at})`
         try {
           let press = await pressOpener(page, { path, phone, selector, opener })
-          if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+          if (press.shut || press.late?.length) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
           const { at, measured } = press
           if (!at) { failures.push(`${label}: the opener is not on the page any more`); continue }
           if (press.covered) covered.push(label)
           if (press.left) { dirty = true; continue }
-          if (press.shut) { failures.push(`${label}: nothing opened`); dirty = true; continue }
+          if (press.shut) { failures.push(`${label}: did not open (pressed twice, 3 s each)`); dirty = true; continue }
+          if (press.late.length) { failures.push(`${label}: the page drew parts of itself while it opened, twice (${press.late.slice(0, 3).join(', ')}): not measured`); dirty = true; continue }
           for (const result of measured.results) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, at: opener.at, dockTop: measured.dockTop, anchor: [Math.round(at.top), Math.round(at.bottom)], ...result })
             for (const problem of result.problems) failures.push(`${label} -> ${result.layer}: ${problem}`)
