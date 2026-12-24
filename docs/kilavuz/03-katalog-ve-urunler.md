@@ -994,9 +994,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   yanıtından itibaren gitmez. Kart sıfırlanmaz ve hiçbir şey kendiliğinden yeniden açılmaz; ilan yeniden görülürse bağ iyileşir. Varyantların bir
   kısmı duruyorsa kart "Kısmen Yayında" olur. Arşivdeki ürün bulunamadı sayılmaz: "Satışa Kapalı, Arşivde" okunur. İlk kez gönderilmiş,
   hiç onaylanmamış ürün 7 gün beklenir. Panel nedeni bilemediği için hiçbir yerde "silindi" yazmaz.
-- **Sonucu alınamayan ilk gönderim**: pazaryeri gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk 24 saat
-  yayınlanmamış sayılmaz, kontrol sürer: pazaryeri ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
-  hâlâ yoksa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
+- **Trendyol'da sonucu alınamayan ilk gönderim**: Trendyol gönderimin sonucunu hiç bildirmediyse ve ürün listesinde de görünmüyorsa kart ilk
+  24 saat yayınlanmamış sayılmaz, kontrol sürer: Trendyol ürünü geç listeleyebilir, erken dönen kart ikinci kez gönderilirdi. 24 saat sonra
+  hiçbir bedeni bulunamazsa kart yayınlanmamış sayılır (`ProductApprovalReconciliationPolicy.cs` › `ShouldResetMissingPublication`).
 - **"Hepsiburada kabul etti, inceleniyor"da kalan beden** (22 Ara 2026; `ApprovalCheckQueue.cs` › `SettleByListingReadsAsync`): Hepsiburada'nın
   onay kontrolü gönderimin takip numarasını sorar. Bu kontrol sonuçsuz bittiyse ya da gönderim hiç kontrol edilmeden 7 günü geçtiyse sözü mağazanın
   ilan listesi söyler: gönderimden sonraki bir okuma bedeni kendi HB SKU'suyla listede gösterdiyse beden **Yayında** olur (satışa kapalı ilan da

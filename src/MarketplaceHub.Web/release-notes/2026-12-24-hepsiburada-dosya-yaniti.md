@@ -1,8 +1,8 @@
 Kategori: Ürünler ve Katalog
 Tür: Düzeltme
-Başlık: Hepsiburada'da Tek Beden Ötekileri Bekletmez
+Başlık: Hepsiburada'da Tek Beden Bütün Sonucu Bozmaz
 
-Hepsiburada'nın bir beden için verdiği tanınmayan yanıt öteki bedenleri bekletmiyor.
+Hepsiburada'nın bir beden için verdiği tanınmayan yanıt bütün sonucu okunamaz yapmıyor.
 
 Ayrıntı:
-Hepsiburada bir gönderimdeki bedenlerin sonucunu tek dosyada bildirir. Bir beden için panelin tanımadığı bir durum gelirse artık yalnız o bedenin sonucu beklenir ve yeniden sorulur; öteki bedenlerin sonucu hemen işlenir.
+Hepsiburada yeni ürünün beden sonuçlarını birlikte bildirir. Bir beden için panelin tanımadığı bir durum gelirse panel, gönderimden sonraki 30 dakika boyunca yeniden sorar. Yanıt yine netleşmezse öteki bedenlerin sonucu işlenir; o beden onay kontrolünde ayrıca aranır.
