@@ -2,12 +2,15 @@
 // screens). A press on a colour's name marks its whole row, a second press takes the mark off; the numbers and "Toplam" mark nothing. Marks live on screen only and go with the table.
 // A stock is edited in place, as in the list's quick edit (QuickStockInput: the old count stays faded and typing writes over it): a mouse click or Enter opens a number, on a touch screen
 // a long press does (a tap does nothing). Kaydet writes the changed counts through the quick edit's own write (saveVariantStockSets, compare-and-set) and leaves the table open;
-// a refused count keeps what was typed and says why. A number that adds up several variants is not edited here. With a count not saved, every way out asks first.
+// Kaydet first asks in the table's head (the quick edit's words). A refused count keeps what was typed and says why. A number that adds up several variants is not edited here.
+// With a count not saved, every way out asks first; while a save runs nothing is edited and nothing closes the table.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { UiIcon } from '../../../shared/components/UiIcon'
 import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import type { NotificationContext } from '../../../shared/notifications'
+import { autoSendNote } from '../../../shared/draft-edits'
+import { parseTrCount, trCountTooLarge } from '../../../shared/tr-number'
 import { GUARD_ATTR, HELD_ATTR, TIP_CLOSE_EVENT, TIP_GUARD_EVENT, closeTouchTip } from '../../../shared/touch-tips'
 import { compareOptionValues, type Variant } from '../shared'
 import { parseStockInput } from '../variant-stock-set'
@@ -15,11 +18,15 @@ import { quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { QuickStockInput } from './quick-edit-price-parts'
 import { useStockDrafts } from './quick-edit-stock-drafts'
 import { productVariantDisplayGroups } from './variant-display-groups'
-import { closeVariantTip, openVariantTipAnchor, variantCellActivate } from './variant-tip'
+import { closeVariantTip, openVariantTipAnchor, placeVariantTip, variantCellActivate } from './variant-tip'
 
 const LONG_PRESS_MS = 450
 const PRESS_SLOP = 8
-const invalidStock = 'Stok 0 ya da üstü tam sayı olmalı.'
+// Why a typed count cannot be saved; '' when it can.
+const stockProblem = (text: string) => {
+  const count = parseTrCount(text)
+  return count.ok || count.reason === 'empty' ? '' : count.reason === 'tooLarge' ? trCountTooLarge : 'Stok 0 ya da üstü tam sayı olmalı.'
+}
 const isPress = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' '
 const isFinger = (type: string | undefined) => type === 'touch' || type === 'pen'
 
@@ -56,7 +63,8 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set())
   const [editing, setEditing] = useState<string | null>(null)
   const [armed, setArmed] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)
+  // The question in the head: before a save, or before leaving counts that are not saved.
+  const [ask, setAsk] = useState<'save' | 'leave' | null>(null)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
@@ -72,17 +80,24 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
   const groups = productVariantDisplayGroups(variants)
   // Sizes across all colours, small to large (L, XL, 2XL, 3XL), not in the order the first colour happens to list them.
   const sizes = [...new Set(groups.flatMap(item => item.values.map(value => value.label)))].sort((left, right) => compareOptionValues('Beden', left, right))
+  // An open box may be empty for a moment: that is no problem to tell, but nothing to save either.
+  const problem = [...stock.entries.values()].map(entry => stockProblem(entry.value)).find(Boolean) ?? ''
   const invalid = [...stock.entries.values()].some(entry => parseStockInput(entry.value).kind !== 'value')
 
-  const reset = useCallback(() => { setMarked(new Set()); setEditing(null); setArmed(null); setAsking(false); setErrors({}); setMessage(null); revertAll() }, [revertAll])
+  // A count saved here stands in only until the list is read again: after that the list's own number is shown, whatever it is.
+  useEffect(() => {
+    for (const [id, saved] of savedStocks.current) if (variants.find(variant => variant.id === id)?.onHand !== saved.previousOnHand) savedStocks.current.delete(id)
+  }, [variants])
+
+  const reset = useCallback(() => { setMarked(new Set()); setEditing(null); setArmed(null); setAsk(null); setErrors({}); setMessage(null); revertAll() }, [revertAll])
   useEffect(() => {
     const host = anchor.current
     if (!host) return
-    const ask = (event: Event) => { event.preventDefault(); setAsking(true) }
+    const guard = (event: Event) => { event.preventDefault(); if (!saveOnce.held) setAsk('leave') }
     host.addEventListener(TIP_CLOSE_EVENT, reset)
-    host.addEventListener(TIP_GUARD_EVENT, ask)
-    return () => { host.removeEventListener(TIP_CLOSE_EVENT, reset); host.removeEventListener(TIP_GUARD_EVENT, ask) }
-  }, [reset])
+    host.addEventListener(TIP_GUARD_EVENT, guard)
+    return () => { host.removeEventListener(TIP_CLOSE_EVENT, reset); host.removeEventListener(TIP_GUARD_EVENT, guard) }
+  }, [reset, saveOnce])
   // A row that leaves the list takes its open table along.
   useEffect(() => {
     const host = anchor.current
@@ -103,6 +118,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
     closeVariantTip(true)
   }
   const edit = (ids: readonly string[]) => {
+    if (saveOnce.held) return
     if (ids.length === 1) { setMessage(null); setEditing(ids[0]) }
     else setMessage({ text: `${ids.length} varyantın toplamı, Ürünü Düzenle'den değiştirin.` })
   }
@@ -127,7 +143,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
 
   async function save() {
     if (invalid || !stock.count || !saveOnce.take()) return
-    setSaving(true); setErrors({}); setMessage(null); setAsking(false)
+    setSaving(true); setErrors({}); setMessage(null); setAsk(null)
     try {
       const result = await stock.save(id => byId.get(id), savedStocks.current)
       setErrors(Object.fromEntries(result.failed.map(failed => [failed.variantId, failed.message])))
@@ -149,8 +165,12 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
     }
   }
 
-  const held = marked.size > 0 || stock.count > 0 || editing !== null
-  const note = invalid ? { text: invalidStock, bad: true } : message
+  const held = marked.size > 0 || stock.count > 0 || editing !== null || saving
+  const note = problem ? { text: problem, bad: true } : message
+  const asked = stock.count > 0 && !saving ? ask : null
+  // The head grew or shrank: the table takes its height and place again, so its rows are not squeezed.
+  const headText = asked ?? note?.text
+  useLayoutEffect(() => { if (openVariantTipAnchor() === anchor.current) placeVariantTip() }, [headText])
 
   return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'}>
     {/* No focus from a mouse or a finger (preventDefault), so no ring is left around the pill; the keyboard keeps its ring. */}
@@ -158,15 +178,18 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
       onMouseDown={event => event.preventDefault()}
       onClick={event => variantCellActivate(event.currentTarget)}
       onKeyDown={event => { if (isPress(event)) { event.preventDefault(); variantCellActivate(event.currentTarget) } }}><b>{groups.length} seçenek</b><small>{variants.length} varyant</small></span>
-    {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: held ? '' : undefined, [GUARD_ATTR]: stock.count ? '' : undefined }}>
+    {groups.length > 0 && <span className="rr-tip rr-vtip" role="group" aria-label={`${title}: varyant stokları`} {...{ [HELD_ATTR]: held ? '' : undefined, [GUARD_ATTR]: stock.count || saving ? '' : undefined }}>
       <div className="rr-vt-head">
         <div className="rr-vt-bar">
           {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
-          <button type="button" className="rr-btn rr-primary rr-vt-save" disabled={saving || invalid || !stock.count} onClick={() => void save()}>Kaydet</button>
-          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" onClick={event => { if (stock.count) setAsking(true); else close(event.detail === 0) }}><UiIcon name="close" /></button>
+          <button type="button" className="rr-btn rr-primary rr-vt-save" disabled={saving || invalid || !stock.count} onClick={() => setAsk('save')}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" disabled={saving} onClick={event => { if (stock.count) setAsk('leave'); else close(event.detail === 0) }}><UiIcon name="close" /></button>
         </div>
-        {asking && stock.count > 0 ? <div className="rr-vt-ask" role="alert"><span>Kapatırsanız {stock.count} değişiklik silinir.</span>
-          <button type="button" className="rr-btn" onClick={() => setAsking(false)}>Düzenlemeye Dön</button>
+        {asked === 'save' ? <div className="rr-vt-ask" role="alert"><span>{stock.count} stok kaydedilsin mi? {autoSendNote}</span>
+          <button type="button" className="rr-btn rr-primary" disabled={invalid} onClick={() => void save()}>Kaydet</button>
+          <button type="button" className="rr-btn" onClick={() => setAsk(null)}>Vazgeç</button></div>
+          : asked === 'leave' ? <div className="rr-vt-ask" role="alert"><span>Kapatırsanız {stock.count} değişiklik silinir.</span>
+          <button type="button" className="rr-btn" onClick={() => setAsk(null)}>Düzenlemeye Dön</button>
           <button type="button" className="rr-btn rr-danger" onClick={event => close(event.detail === 0)}>Sil ve Kapat</button></div>
           : note && <span className={note.bad ? 'rr-vt-msg rr-bad' : 'rr-vt-msg'} role="status">{note.text}</span>}
       </div>
@@ -188,21 +211,23 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
               const id = value.ids[0]
               const quantity = quantityOf(value)
               const draft = value.ids.length === 1 ? stock.get(id)?.value : undefined
-              const error = draft !== undefined && parseStockInput(draft).kind !== 'value' ? invalidStock : errors[id]
+              const error = stockProblem(draft ?? '') || errors[id]
               const name = `${group.label} ${size}`
               const revert = () => { stock.revert(id); setErrors(current => ({ ...current, [id]: '' })) }
               return <td key={size} className={quantity === 0 ? 'rr-empty' : quantity < 5 ? 'rr-low' : undefined}>
-                {editing === id ? <QuickStockInput className="rr-in rr-num rr-vt-in" ref={focusBox} size={3} aria-label={`${name} stok`} aria-invalid={error ? true : undefined} title={error || undefined} value={draft ?? String(quantity)}
+                {/* The box lies over its number, which stays in place unseen: opening and closing it moves no column. */}
+                {editing === id ? <span className="rr-vt-edit"><span className="rr-vt-x rr-vt-w" aria-hidden="true">{draft ?? quantity}</span>
+                  <QuickStockInput className="rr-in rr-num rr-vt-in" ref={focusBox} readOnly={saving} size={3} aria-label={`${name} stok`} aria-invalid={error ? true : undefined} title={error || undefined} value={draft ?? String(quantity)}
                   onValue={text => { setMessage(null); setErrors(current => ({ ...current, [id]: '' })); stock.set(id, text, quantity) }}
                   onBlur={() => { if (draft?.trim() === '') revert(); setEditing(null) }}
                   onKeyDown={event => {
                     if (event.key === 'Enter') { event.preventDefault(); refocus.current = id; event.currentTarget.blur() }
                     // Escape takes back this count only; the table stays.
                     else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); revert(); refocus.current = id; setEditing(null) }
-                  }} />
+                  }} /></span>
                   : <span className={`rr-vt-n${draft !== undefined ? ' rr-draft' : ''}${armed === id ? ' rr-armed' : ''}${error ? ' rr-bad' : ''}`} role="button" data-vt={id} tabIndex={row === 0 && value === group.values[0] ? 0 : -1}
                     aria-label={`${name}, ${draft ?? quantity} adet${draft !== undefined ? ', kaydedilmedi' : ''}`}
-                    title={error || (draft !== undefined ? `Kayıtlı stok: ${quantity}` : undefined)}
+                    title={error || (draft !== undefined ? `Kayıtlı stok: ${quantity}` : undefined)} data-old={draft !== undefined ? quantity : undefined}
                     {...pressProps(value.ids)}
                     onKeyDown={event => { if (isPress(event)) { event.preventDefault(); edit(value.ids) } else moveInTable(event) }}>{draft ?? quantity}</span>}
               </td>

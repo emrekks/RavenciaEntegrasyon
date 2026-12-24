@@ -46,8 +46,8 @@ export const touchTipFamilies: TipFamily[] = [
 ]
 
 export const OPEN_ATTR = 'data-touch-tip-open'
-// On an element tip that holds something a person put in it (the counted marks of a variant table): a scroll leaves it where it is and
-// a resize places it again, instead of closing it.
+// On an element tip that holds something a person put in it (a variant table's marked rows or stock being edited): a scroll leaves it
+// where it is and a resize does not close it (a new width places it again).
 export const HELD_ATTR = 'data-tip-held'
 // Sent to the host of an element tip when its tip closes.
 export const TIP_CLOSE_EVENT = 'rv-tip-close'
@@ -150,6 +150,18 @@ export function placeBeside(anchor: Box, width: number, height: number, prefer: 
 // of its anchor (or cut in height) when it runs past the bottom of the window or under the sticky top bar.
 export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
   if (typingInside(tip)) return
+  keepScroll(tip, () => fit(anchor, tip))
+}
+
+// Runs a placing of the tip without losing how far its scrolling list (.rr-vt-scroll) was scrolled.
+export function keepScroll(tip: HTMLElement, run: () => void) {
+  const list = tip.querySelector<HTMLElement>('.rr-vt-scroll')
+  const top = list?.scrollTop ?? 0, left = list?.scrollLeft ?? 0
+  run()
+  if (list) { list.scrollTop = top; list.scrollLeft = left }
+}
+
+function fit(anchor: HTMLElement, tip: HTMLElement) {
   unfitTip(tip)
   // Measured without transitions: with reduced motion every property has a .01ms one, so a place just written (or just taken back) read as
   // the old one and the tip was put there.
@@ -253,7 +265,7 @@ function openTouchTip(found: NonNullable<ReturnType<typeof familyOf>>) {
   if (!closeTouchTip()) return
   found.host.setAttribute(OPEN_ATTR, '')
   if ('text' in found) open = { host: found.host, tip: showBubble(found.host, found.text!), bubble: true }
-  else { open = { host: found.host, tip: found.tip!, bubble: false }; fitTip(found.host, found.tip!) }
+  else { open = { host: found.host, tip: found.tip!, bubble: false }; width = window.innerWidth; fitTip(found.host, found.tip!) }
 }
 
 let start: { x: number; y: number; id: number } | null = null
@@ -309,9 +321,13 @@ function onScroll(event: Event) {
   closeTouchTip()
 }
 
+// The window's width when the open tip was last placed: a held one keeps its place when only the height changes (the address bar).
+let width = 0
 function onResize() {
-  if (open && isHeld(open.tip)) fitTip(open.host, open.tip)
-  else closeTouchTip()
+  if (!open || !isHeld(open.tip)) { closeTouchTip(); return }
+  if (window.innerWidth === width) return
+  width = window.innerWidth
+  fitTip(open.host, open.tip)
 }
 const onPointerCancel = () => { start = null }
 

@@ -47,6 +47,8 @@ export function useUnsavedChangesGuard(active: boolean) {
 // What a draft set holds, named in the dialog title ("Stok Kaydedilsin mi?") and in the result toast ("Stok Kaydedildi").
 export type DraftKind = 'stock' | 'price' | 'cost' | 'mixed'
 export const draftKindNoun: Record<DraftKind, string> = { stock: 'Stok', price: 'Fiyat', cost: 'Maliyet', mixed: 'Değişiklikler' }
+// Said by every confirmation that saves a stock or a price.
+export const autoSendNote = 'Otomatik gönderimi açık pazaryerlerine de gider.'
 export const draftKindOf = (stock: number, other: number, cost = 0): DraftKind => [stock, other, cost].filter(Boolean).length !== 1 ? 'mixed' : stock ? 'stock' : cost ? 'cost' : 'price'
 
 // The foot's state: ONE line in one place (the text changes between the states, the line does not move); a line that does not fit

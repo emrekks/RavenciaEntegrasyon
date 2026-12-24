@@ -1,5 +1,5 @@
 import { scrollbarAt } from '../../../shared/scrollbar-visibility'
-import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepTouchTip, mayClose, swallowClick, typingInside, unfitTip } from '../../../shared/touch-tips'
+import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepScroll, keepTouchTip, mayClose, swallowClick, typingInside, unfitTip } from '../../../shared/touch-tips'
 
 // The variant stock table of a product row ("7 seçenek / 28 varyant").
 //
@@ -29,13 +29,20 @@ let open: HTMLElement | null = null
 const tipOf = (anchor: HTMLElement) => anchor.querySelector<HTMLElement>(':scope > .rr-vtip')
 // "N seçenek", the cell's button: it has the focus and says whether the table is open.
 const buttonOf = (anchor: HTMLElement) => anchor.querySelector<HTMLElement>(':scope > .rr-varcell') ?? anchor
+// The window's width when the table was last placed for it.
+let width = 0
 const held = () => open !== null && tipOf(open)?.hasAttribute(HELD_ATTR) === true
 
 function hidePopover(tip: HTMLElement) {
   if (typeof tip.hidePopover === 'function' && tip.matches(':popover-open')) tip.hidePopover()
 }
 
+// The rows scrolled into view stay so: measuring a table opens it to its full height, which puts its scroll back to the top.
 function place(anchor: HTMLElement, tip: HTMLElement) {
+  keepScroll(tip, () => put(anchor, tip))
+}
+
+function put(anchor: HTMLElement, tip: HTMLElement) {
   if (window.matchMedia('(max-width: 1024px)').matches) {
     if (typingInside(tip)) return
     hidePopover(tip)
@@ -77,7 +84,14 @@ function openVariantTip(anchor: HTMLElement) {
   if (open !== anchor) listen(true)
   open = anchor
   buttonOf(anchor).ariaExpanded = 'true'
+  width = window.innerWidth
   place(anchor, tip)
+}
+
+// The open table placed again after its own content changed height.
+export function placeVariantTip() {
+  const tip = open && tipOf(open)
+  if (open && tip) place(open, tip)
 }
 
 // false: the table holds an unsaved stock and stays (force: the row left the list, or the person already answered).
@@ -143,10 +157,12 @@ function onPointerDown(event: PointerEvent) {
 }
 
 const onWindowBlur = () => { if (!held()) closeVariantTip() }
+// A held table keeps its place when only the height changes (a phone's address bar): moving it puts another row under the finger.
 function onResize() {
-  const tip = open && tipOf(open)
-  if (open && tip && held()) place(open, tip)
-  else closeVariantTip()
+  if (!held()) { closeVariantTip(); return }
+  if (window.innerWidth === width) return
+  width = window.innerWidth
+  placeVariantTip()
 }
 
 let listening = false

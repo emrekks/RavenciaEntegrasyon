@@ -6,11 +6,12 @@ import { installTouchTips } from '../../../shared/touch-tips'
 import { ProductVariantCell } from './ProductVariantCell'
 import { closeVariantTip, openVariantTipAnchor } from './variant-tip'
 
-const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; rows: unknown[] }>, refuse: false }))
+const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; rows: unknown[] }>, refuse: false, wait: null as Promise<void> | null }))
 vi.mock('../../../shared/api', async importOriginal => ({ ...await importOriginal<typeof import('../../../shared/api')>(),
   hubApi: vi.fn(async (path: string, init?: RequestInit) => {
     const rows = (JSON.parse(String(init?.body ?? '{}')) as { rows: Array<{ variantId: string }> }).rows
     api.calls.push({ path, method: init?.method, rows })
+    await api.wait
     return { rows: rows.map(row => ({ variantId: row.variantId, stock: api.refuse ? { id: row.variantId, status: 409, code: 'STOCK_CHANGED', message: 'Stok başka bir işlemle değişti.' } : { id: row.variantId, status: 200, version: 2 } })) }
   }) }))
 const saved = vi.fn(async () => undefined)
@@ -42,7 +43,7 @@ const draw = (onHand?: Record<string, number>) => act(async () => {
 beforeEach(async () => {
   vi.useFakeTimers()
   touch = false
-  saved.mockClear(); results.mockClear(); api.calls.length = 0; api.refuse = false
+  saved.mockClear(); results.mockClear(); api.calls.length = 0; api.refuse = false; api.wait = null
   Element.prototype.matches = function (this: Element, selector: string): boolean { return selector === ':popover-open' ? shown.has(this) : originalMatches.call(this, selector) } as typeof Element.prototype.matches
   Object.assign(HTMLElement.prototype, { showPopover(this: HTMLElement) { shown.add(this); this.style.display = 'grid' }, hidePopover(this: HTMLElement) { shown.delete(this); this.style.display = '' } })
   window.matchMedia = (query: string) => ({ matches: query.includes('(hover: none)') ? touch : false, media: query,
@@ -91,6 +92,8 @@ const pointer = (target: Element, name: string, x = 50) => {
 }
 const tap = async (target: Element) => { await pointer(target, 'pointerdown'); await pointer(target, 'pointerup'); await fire(target, new MouseEvent('click', { bubbles: true })) }
 const longPress = async (target: Element) => { await pointer(target, 'pointerdown'); await wait(500); await pointer(target, 'pointerup') }
+// Kaydet asks in the head first; its own Kaydet writes.
+const saveNow = async () => { await press(button('Kaydet')); await press(tip().querySelector('.rr-vt-ask .rr-primary')!) }
 // A count typed into a cell and left there (the focus moves on).
 const change = async (label: string, value: string) => { await press(number(label)); await type(input()!, value); await act(async () => input()!.blur()) }
 
@@ -177,11 +180,28 @@ describe('the variant stock window of a products row', () => {
     expect(button('Kaydet').disabled).toBe(true)
   })
 
+})
+
+describe('saving from the variant stock window', () => {
+  it('Kaydet asks first, in the head, with the quick edit\'s words; Vazgeç writes nothing and keeps the count', async () => {
+    await press(cell())
+    await change('Bordo L', '7')
+    await press(button('Kaydet'))
+    expect(api.calls).toEqual([])
+    expect(tip().querySelector('.rr-vt-ask span')!.textContent).toBe('1 stok kaydedilsin mi? Otomatik gönderimi açık pazaryerlerine de gider.')
+    await press(button('Vazgeç'))
+    expect(tip().querySelector('.rr-vt-ask')).toBeNull()
+    expect(api.calls).toEqual([])
+    expect(number('Bordo L').textContent).toBe('7')
+    // A finger has no tooltip: the saved count stays on the cell.
+    expect(number('Bordo L').getAttribute('data-old')).toBe('3')
+  })
+
   it('Kaydet writes the changed stock against the count on screen, leaves the window open and shows the new count', async () => {
     await press(cell())
     await change('Bordo L', '7')
     expect(number('Bordo L').getAttribute('aria-label')).toBe('Bordo L, 7 adet, kaydedilmedi')
-    await press(button('Kaydet'))
+    await saveNow()
     expect(api.calls).toEqual([{ path: '/variants/bulk-writes', method: 'POST', rows: [{ variantId: 'bordo-l', stock: { onHand: 7, expectedOnHand: 3 } }] }])
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
     await wait(0)
@@ -197,7 +217,7 @@ describe('the variant stock window of a products row', () => {
     api.refuse = true
     await press(cell())
     await change('Bordo L', '7')
-    await press(button('Kaydet'))
+    await saveNow()
     await vi.waitFor(() => expect(saved).toHaveBeenCalled())
     await wait(0)
     expect(number('Bordo L').textContent).toBe('7')
@@ -205,6 +225,89 @@ describe('the variant stock window of a products row', () => {
     expect(number('Bordo L').title).toBe('Stok başka bir işlemle değişti.')
     expect(tip().querySelector('[role="status"]')!.textContent).toContain('Bordo L: Stok başka bir işlemle değişti.')
     expect(isOpen()).toBe(true)
+  })
+
+  it('after a save the list\'s own number is shown again, also when it goes back to the old one', async () => {
+    await press(cell())
+    await change('Bordo L', '7')
+    await saveNow()
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+    await draw({ 'bordo-l': 7, 'bordo-xl': 0, 'gri-l': 12 })
+    await draw({ 'bordo-l': 3, 'bordo-xl': 0, 'gri-l': 12 })
+    expect(number('Bordo L').textContent).toBe('3')
+    expect(total('Bordo').textContent).toBe('3')
+  })
+
+  it('the box lies over its number, which keeps the column\'s width', async () => {
+    await press(cell())
+    await press(number('Bordo L'))
+    const spacer = input()!.previousElementSibling!
+    expect(spacer.classList).toContain('rr-vt-w')
+    expect(spacer.textContent).toBe('3')
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
+    const css = fs.readFileSync('src/features/catalog/products-sade.css', 'utf8')
+    expect(css).toMatch(/\.rr-vtab \.rr-vt-in \{[^}]*position: absolute;/)
+    expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w \{ min-width: 52px; \}/)
+  })
+
+  it('while a save runs nothing is edited and nothing closes the window, and no question is put', async () => {
+    let finish = () => {}
+    api.wait = new Promise<void>(resolve => { finish = resolve })
+    await press(cell())
+    await change('Bordo L', '7')
+    await press(number('Gri L'))
+    await saveNow()
+    expect(input()!.readOnly).toBe(true)
+    expect(tip().querySelector('.rr-vt-save')!.textContent).toBe('Kaydediliyor…')
+    expect(button('Kapat').disabled).toBe(true)
+    await act(async () => input()!.blur())
+    await press(number('Bordo L'))
+    expect(input()).toBeNull()
+    for (const leave of [() => press(document.body), () => key(document.body, 'Escape'), () => press(cell())]) {
+      await leave()
+      expect(isOpen()).toBe(true)
+      expect(tip().querySelector('[role="alert"]')).toBeNull()
+    }
+    await act(async () => { finish() })
+    await vi.waitFor(() => expect(saved).toHaveBeenCalled())
+    await wait(0)
+    expect(button('Kapat').disabled).toBe(false)
+  })
+
+  it('placing the window again keeps the rows scrolled into view, and a new height alone moves nothing', async () => {
+    await press(cell())
+    await press(rowButton('Bordo'))
+    const list = tip().querySelector<HTMLElement>('.rr-vt-scroll')!
+    let scrolled = 40
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = value } })
+    // As a browser does when the window is opened to its full height to be measured.
+    Object.defineProperty(tip(), 'scrollHeight', { configurable: true, get: () => { scrolled = 0; return 200 } })
+    await fire(document.body, new Event('scroll'))
+    expect(scrolled).toBe(40)
+    tip().style.top = '123px'
+    await fire(window, new Event('resize'))
+    expect(tip().style.top).toBe('123px')
+  })
+
+  it('a question in the head gives the window its height again', async () => {
+    let needed = 200
+    await press(cell())
+    Object.defineProperty(tip(), 'scrollHeight', { configurable: true, get: () => needed })
+    await change('Bordo L', '7')
+    needed = 260
+    await press(button('Kaydet'))
+    expect(tip().style.maxHeight).toBe('260px')
+    expect(tip().querySelector('.rr-vt-ask')).not.toBeNull()
+    needed = 200
+    await press(button('Vazgeç'))
+    expect(tip().style.maxHeight).toBe('200px')
+  })
+
+  it('a count over 999.999 says so', async () => {
+    await press(cell())
+    await change('Bordo L', '1000000')
+    expect(tip().querySelector('[role="status"]')!.textContent).toBe('Stok en çok 999.999 olabilir.')
+    expect(button('Kaydet').disabled).toBe(true)
   })
 
   it('a count that is no whole number from 0 cannot be saved', async () => {

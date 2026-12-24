@@ -231,8 +231,9 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   - **İşaretleme** yalnız renk adından: satırın tamamı renklenir, yeniden basınca kalkar. Sayılar ve Toplam işaretlemez; işaret yalnız ekrandadır.
   - **Stok yazma**: sayı fareyle tıklanınca (klavyede Enter), dokunmatik ekranda **uzun basınca** kutu olur; eski adet soluk durur, üstüne yazılır.
     Aynı renk ve bedende birden çok varyantı toplayan sayı buradan değişmez.
-  - **Kaydet** yalnız değişen adetleri hızlı düzenlemenin yazma yoluyla gönderir (`variant-stock-set.ts` › `saveVariantStockSets`: ekrandaki adet
+  - **Kaydet** önce üstte sorar ("N stok kaydedilsin mi? Otomatik gönderimi açık pazaryerlerine de gider."); onaydan sonra yalnız değişen adetleri hızlı düzenlemenin yazma yoluyla gönderir (`variant-stock-set.ts` › `saveVariantStockSets`: ekrandaki adet
     beklenen değerdir, stok arada değiştiyse o varyant reddedilir). Pencere açık kalır; reddedilen hücre yazılan sayıyı tutar ve nedenini söyler.
+    Kayıt sürerken hücre açılmaz ve pencere kapanmaz. Kaydedilmemiş hücrenin köşesinde kayıtlı eski adet soluk durur.
   - Kaydedilmemiş sayı varken çarpı, dışarı basma, Esc ya da başka satırın tablosu önce sorar (**Düzenlemeye Dön** / **Sil ve Kapat**).
 - **Liste veritabanında sayfalanır** (9 Ara 2026): katalog bellekte hiç gruplanmaz. Satır, kayıtlı model bağıyla (`FamilyId`, yoksa kartın
   kendisi) bulunur, satırın kartı en yeni karttır ve yalnız o sayfanın kartları, varyantları ve stokları okunur; fiyat ve stoğa göre
