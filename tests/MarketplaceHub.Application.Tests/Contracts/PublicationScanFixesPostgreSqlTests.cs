@@ -32,9 +32,15 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
             Connection = Seeded.Connections.Single(x => x.PlatformCode == platform);
             await using var db = fixture.CreateContext();
             await db.PlatformConnections.Where(x => x.Id == Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, """{"ExternalWritesEnabled":true}"""));
-            if (platform == "HEPSIBURADA")
+            string[] evidence = platform switch
             {
-                foreach (var code in new[] { MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite })
+                "HEPSIBURADA" => [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite],
+                "SHOPIFY" => [MarketplaceCapabilities.ProductWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite],
+                _ => []
+            };
+            if (evidence.Length > 0)
+            {
+                foreach (var code in evidence)
                     db.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, Code = code, SupportLevel = CapabilitySupportLevel.Supported, ApiVersion = Connection.ApiVersion, Environment = Connection.Environment, StoreScope = Connection.ExternalStoreId, SourceUrl = $"https://{CapabilityEvidencePolicy.OfficialDocumentationHost(platform)}/docs", SourceVersion = "V1", VerifiedAt = Start.AddDays(-1), Version = 1 });
                 await db.SaveChangesAsync();
             }
@@ -397,5 +403,106 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
 
         Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
         Assert.Equal("QUEUED", (await run.ProfileAsync(card.Id)).ActualStatus);
+    }
+
+    // A card not on Hepsiburada yet, sent once with success; its rows then read as `status`.
+    private async Task<(Run Run, Guid ProductId, Guid Sent)> SentOnceAsync(string status)
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("HEPSIBURADA");
+        var card = run.Seeded.Cards[0].Id;
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id).ExecuteDeleteAsync();
+        var sent = await run.PublishAsync(card, "first");
+        Assert.True(sent.Succeeded, sent.Error?.Message);
+        await FinishAsync(run, card, sent.Value, status, Start.AddHours(-2));
+        return (run, card, sent.Value);
+    }
+
+    private async Task FinishAsync(Run run, Guid productId, Guid jobId, string status, DateTimeOffset createdAt)
+    {
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded).SetProperty(x => x.CreatedAt, createdAt));
+        var profile = await run.ProfileAsync(productId);
+        await db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, status));
+        await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, status));
+        var variantIds = await db.ProductVariants.Where(x => x.ProductId == productId).Select(x => x.Id).ToListAsync();
+        await db.MarketplaceListingStates.Where(x => x.ConnectionId == run.Connection.Id && variantIds.Contains(x.VariantId)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, status));
+    }
+
+    // L12-02: a refused card published again unchanged goes again; one nobody refused is still the send it was.
+    [PostgreSqlTheory]
+    [InlineData("REJECTED", true)]
+    [InlineData("DRAFT", false)]
+    public async Task L1202_ARefusedCardPublishedAgainUnchangedIsSentAgain(string status, bool goesAgain)
+    {
+        var (run, card, sent) = await SentOnceAsync(status);
+
+        var again = await run.PublishAsync(card, "again");
+
+        Assert.True(again.Succeeded, again.Error?.Message);
+        Assert.Equal(goesAgain, again.Value != sent);
+        Assert.Equal(goesAgain ? JobStatus.Pending : JobStatus.Succeeded, (await run.JobAsync(again.Value)).Status);
+    }
+
+    // L05-2: content sent as A, then as B, then turned back to A is sent: the old A's success is not what the marketplace holds now.
+    [PostgreSqlFact]
+    public async Task L052_ContentTurnedBackToAnEarlierSendIsSentAgain()
+    {
+        var (run, card, first) = await SentOnceAsync("DRAFT");
+        await using (var db = fixture.CreateContext()) await Rebarcode(db, card, "869000000111", "869000000199");
+        var second = await run.PublishAsync(card, "second");
+        Assert.True(second.Succeeded, second.Error?.Message);
+        Assert.NotEqual(first, second.Value);
+        await FinishAsync(run, card, second.Value, "DRAFT", Start.AddHours(-1));
+        await using (var db = fixture.CreateContext()) await Rebarcode(db, card, "869000000199", "869000000111");
+
+        var third = await run.PublishAsync(card, "third");
+
+        Assert.True(third.Succeeded, third.Error?.Message);
+        Assert.NotEqual(first, third.Value);
+        Assert.Equal(JobStatus.Pending, (await run.JobAsync(third.Value)).Status);
+    }
+
+    // The card live on Shopify by the panel's own send, its variants linked there.
+    private async Task<(Run Run, Guid ProductId, Guid Sent)> LiveOnShopifyAsync()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("SHOPIFY");
+        var card = run.Seeded.Cards[0].Id;
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id).ExecuteDeleteAsync();
+            await db.ProductVariants.Where(x => x.TenantId == run.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "L23A"));
+        }
+        var sent = await run.PublishAsync(card, "first");
+        Assert.True(sent.Succeeded, sent.Error?.Message);
+        await FinishAsync(run, card, sent.Value, "LIVE", Start.AddHours(-2));
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var variantId in await db.ProductVariants.Where(x => x.ProductId == card).Select(x => x.Id).ToListAsync())
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, VariantId = variantId, ExternalId = $"gid://shopify/ProductVariant/{variantId:N}", Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        return (run, card, sent.Value);
+    }
+
+    private async Task<ServiceResult<ProductUpdateQueued>> UpdateAsync(Run run, Guid productId, string key)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(Start));
+        return await run.Catalog(db).EnqueueProductUpdateWithNoticesAsync(run.TenantId, productId, run.Connection.Id, key, "scan", CancellationToken.None);
+    }
+
+    // L05-2 on Shopify: Güncelle always goes; the adapter compares the content with what Shopify holds.
+    [PostgreSqlFact]
+    public async Task L052_AShopifyUpdateIsNeverAnsweredWithAnEarlierSend()
+    {
+        var (run, card, sent) = await LiveOnShopifyAsync();
+
+        var update = await UpdateAsync(run, card, "update");
+
+        Assert.True(update.Succeeded, update.Error?.Message);
+        Assert.NotEqual(sent, update.Value!.JobId);
+        Assert.Equal(JobStatus.Pending, (await run.JobAsync(update.Value.JobId)).Status);
     }
 }
