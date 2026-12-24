@@ -47,7 +47,7 @@ public sealed class OffsiteBackupCopier(
         var (settings, state) = await settingsService.LoadAsync(tenantId, cancellationToken);
         var (context, _) = settingsService.RunContext(tenantId, settings, state);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, context is not null, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         if (context is null || next is null) return (OffsiteBackupRunResult.NotConfigured, null);
         if (next > now) return (OffsiteBackupRunResult.NotDue, null);
         // The midnight copy carries that evening's set: while the 20:30 UTC backup is still being written (or late) the

@@ -663,7 +663,8 @@ Nasıl çalışır:
   doğrulanmamışsa (yedek sürüyor ya da gecikti) zamanlanmış kopya dakikada bir bakarak onu en çok bir saat bekler
   (`OffsiteBackupRules.AwaitsTonightsSet`: set adı 20:30 UTC ya da sonrası); bir saatin sonunda eldeki en yeni seti gönderir
   (düşen yedek kendi alarmını verir). Başarısız bir deneme 15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir yeniden denenir
-  (ertesi gecenin zamanını geçmeden); panelde
+  (ertesi gecenin zamanını geçmeden); worker gönderim sürerken çökerse deneme, başladıktan 2 saat 5 dakika sonra yeniden yapılır
+  (`OffsiteBackupRules.DeadRunAfter`); panelde
   "Şimdi Gönder" bir dakika içinde başlatır. Aynı set ikinci kez yüklenmez; şifreleme anahtarı değiştiyse yeni anahtarla yeniden gönderilir,
   eski anahtarın açtığı kopya da saklama süresi dolana kadar kalır (`OffsiteBackupCopier.cs` › `PresentCopy`). Kaçan bir zaman worker açılınca yapılır.
 - **Akış:** `OffsiteBackupCopier` (worker) seti yedek biriminden salt okunur okur (`backup_staging` →

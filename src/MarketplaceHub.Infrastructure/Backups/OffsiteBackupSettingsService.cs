@@ -650,7 +650,7 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         var connected = !string.IsNullOrEmpty(state.RefreshTokenProtected) && state.ConnectionId is not null && settings?.ClientId is { Length: > 0 } && string.Equals(state.ClientId, settings.ClientId, StringComparison.Ordinal);
         var ready = connected && settings?.AgeRecipient is { Length: > 0 } && !string.IsNullOrEmpty(settings.ClientSecretProtected);
         var now = timeProvider.GetUtcNow();
-        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt), now);
+        var next = OffsiteBackupRules.NextRunAt(new OffsiteBackupScheduleState(settings?.Enabled == true, ready, state.AuthInvalidAt is not null, state.LastAttemptAt, state.ConsecutiveFailures, state.RequestedAt, state.RunningSince), now);
         return new OffsiteBackupView(
             settings?.Enabled == true,
             settings?.AgeRecipient,
