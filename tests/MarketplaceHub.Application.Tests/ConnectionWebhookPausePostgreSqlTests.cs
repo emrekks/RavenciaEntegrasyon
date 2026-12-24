@@ -671,6 +671,38 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
         }
     }
 
+    // L14-6: a webhook that is gone from Trendyol's list was skipped without a word. It is said, never made again unasked.
+    [PostgreSqlFact]
+    public async Task AWebhookGoneFromTrendyol_IsToldOnTheConnection_AndNotCreatedAgain()
+    {
+        var context = await SeedWebhookPauseAsync("webhook-gone-upkeep", PlatformCodes.Trendyol);
+        try
+        {
+            var key = InstantNotificationService.WritesOffPendingKey(context.ConnectionId);
+            await using var db = fixture.CreateContext();
+            var service = context.Notifications(db);
+            Task<OperationalIssue> NoteAsync() => db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == context.TenantId && x.DedupeKey == key);
+            Assert.Null((await service.EnableAsync(context.TenantId, context.ConnectionId, "enable", CancellationToken.None)).Error);
+            var url = context.Port.LastUrl;
+
+            context.Port.Listed.Clear();
+            Assert.Equal(0, await service.ReactivatePassiveAsync(CancellationToken.None));
+            var gone = await NoteAsync();
+            Assert.Equal(IssueStatus.Open, gone.Status);
+            Assert.Contains("Trendyol'da bu bildirim kaydı bulunamadı. Webhook bölümünden Webhook'u Kapat'a", gone.Summary);
+            Assert.Equal(url, context.Port.LastUrl);
+            Assert.Empty(context.Port.Activated);
+
+            context.Port.Listed.Add(new("remote-webhook-1", url, "ACTIVE", null));
+            await service.ReactivatePassiveAsync(CancellationToken.None);
+            Assert.Equal(IssueStatus.Resolved, (await NoteAsync()).Status);
+        }
+        finally
+        {
+            await DeleteWebhookPauseTenantAsync(context.TenantId);
+        }
+    }
+
     // The upkeep's "not reactivated, writes off" note closes when its webhook is closed by hand (Webhook'u Kapat), with the
     // connection deleted (Bağlantıyı Sil, switches off) or with the connection set passive (Pasife Al, switches off).
     [PostgreSqlTheory]
