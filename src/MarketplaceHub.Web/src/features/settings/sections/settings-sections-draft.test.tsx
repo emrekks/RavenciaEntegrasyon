@@ -97,16 +97,21 @@ afterEach(() => {
 
 describe('Alarm Bildirimleri form copy', () => {
   const sender = () => container.querySelector<HTMLInputElement>('input[type="email"]')!
+  const typeOwnPassword = () => input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password')
 
   it('starts from the saved settings, counts a change as unsaved and blocks the test mail until it is saved', async () => {
-    await render(<AlertEmailSettingsSection />)
+    await render(<AlertEmailSettingsSection mfa={false} />)
     expect(sender().value).toBe('ravencia.alarm@gmail.com')
     expect(button('Ayarları Kaydet')!.disabled).toBe(true)
     expect(barCopy()).toMatch(/^Son kayıt/)
     // Case and spaces alone are no change.
     input(sender(), '  RAVENCIA.alarm@gmail.com ')
     expect(button('Ayarları Kaydet')!.disabled).toBe(true)
+    expect(container.querySelector('#ss-alert-password')).toBeNull()
     input(sender(), 'yeni@gmail.com')
+    // L11-06: an unsaved change asks for the signed-in password before it can be saved.
+    expect(button('Ayarları Kaydet')!.disabled).toBe(true)
+    typeOwnPassword()
     expect(button('Ayarları Kaydet')!.disabled).toBe(false)
     expect(barCopy()).toBe('Kaydedilmemiş değişiklikler var')
     expect(button('Test E-postası Gönder')!.disabled).toBe(true)
@@ -116,7 +121,7 @@ describe('Alarm Bildirimleri form copy', () => {
   // UX-010: a section with unsaved edits asks before the tab closes or reloads.
   it('warns before the tab closes while the form holds an unsaved edit, and not before it does', async () => {
     const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
-    await render(<AlertEmailSettingsSection />)
+    await render(<AlertEmailSettingsSection mfa={false} />)
     expect(leave()).toBe(false)
     input(sender(), 'yeni@gmail.com')
     expect(leave()).toBe(true)
@@ -125,7 +130,7 @@ describe('Alarm Bildirimleri form copy', () => {
   })
 
   it('keeps an edit across a refetch of the same version, and drops it for a newer version', async () => {
-    await render(<AlertEmailSettingsSection />)
+    await render(<AlertEmailSettingsSection mfa={false} />)
     input(sender(), 'yeni@gmail.com')
     await refetch('alert-email-settings')
     expect(sender().value).toBe('yeni@gmail.com')
@@ -136,19 +141,31 @@ describe('Alarm Bildirimleri form copy', () => {
   })
 
   it('saves over the version read, says so and starts again from the saved copy', async () => {
-    await render(<AlertEmailSettingsSection />)
+    await render(<AlertEmailSettingsSection mfa={false} />)
     input(sender(), 'yeni@gmail.com')
+    typeOwnPassword()
     await click(button('Ayarları Kaydet'))
-    expect(server.puts.at(-1)).toMatchObject({ ifMatch: '"v2"', body: { senderAddress: 'yeni@gmail.com', appPassword: null } })
+    expect(server.puts.at(-1)).toMatchObject({ ifMatch: '"v2"', body: { senderAddress: 'yeni@gmail.com', appPassword: null, password: 'my-password' } })
     expect(document.body.textContent).toMatch(/Alarm E-postası Ayarları Kaydedildi/)
     expect(sender().value).toBe('yeni@gmail.com')
     expect(button('Ayarları Kaydet')!.disabled).toBe(true)
   })
 
+  it('asks for the authenticator code too when it is on', async () => {
+    await render(<AlertEmailSettingsSection mfa />)
+    input(sender(), 'yeni@gmail.com')
+    typeOwnPassword()
+    expect(button('Ayarları Kaydet')!.disabled).toBe(true)
+    input(container.querySelector<HTMLInputElement>('#ss-alert-code')!, '123456')
+    await click(button('Ayarları Kaydet'))
+    expect(server.puts.at(-1)).toMatchObject({ body: { password: 'my-password', code: '123456' } })
+  })
+
   it('shows a refused save (412) as an error and keeps the edit', async () => {
-    await render(<AlertEmailSettingsSection />)
+    await render(<AlertEmailSettingsSection mfa={false} />)
     input(sender(), 'yeni@gmail.com')
     server.alert = { ...server.alert, version: 9 }
+    typeOwnPassword()
     await click(button('Ayarları Kaydet'))
     expect(document.body.textContent).toContain('Ayar başka bir oturumda değişti')
     expect(sender().value).toBe('yeni@gmail.com')

@@ -2,15 +2,19 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MarketplaceHub.Api.Settings;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Alerts;
-using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Backups;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -193,10 +197,10 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
             using var forbidden = await operations.GetAsync("/api/v1/settings/alert-email");
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
 
-            using var missingPassword = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com" } }));
+            using var missingPassword = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com" }, password = ApiEndToEndFixture.Password }));
             Assert.Equal(HttpStatusCode.BadRequest, missingPassword.StatusCode);
 
-            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "Ravencia.Alarm@gmail.com", recipients = new[] { "owner@example.com" }, appPassword = "qrst uvwx yzab cdef" }));
+            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "Ravencia.Alarm@gmail.com", recipients = new[] { "owner@example.com" }, appPassword = "qrst uvwx yzab cdef", password = ApiEndToEndFixture.Password }));
             var savedText = await saved.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             Assert.DoesNotContain(Password, savedText, StringComparison.Ordinal);
@@ -205,11 +209,11 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
             Assert.Equal("ravencia.alarm@gmail.com", body.GetProperty("senderAddress").GetString());
 
             // D9: a stored setting is not written blind: without If-Match the save is refused (428).
-            using var blind = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "" }));
+            using var blind = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password }));
             Assert.Equal((HttpStatusCode)428, blind.StatusCode);
 
             // A blank password keeps the saved one.
-            var keep = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "" });
+            var keep = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password });
             keep.Headers.TryAddWithoutValidation("If-Match", saved.Headers.ETag!.Tag);
             using var kept = await admin.SendAsync(keep);
             Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
@@ -232,5 +236,110 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
             using var host = await admin.GetAsync("/internal/alert-settings");
             Assert.Equal(HttpStatusCode.NotFound, host.StatusCode);
         }
+    }
+
+    private sealed class CapturingSender : IAlertEmailSender
+    {
+        public List<(AlertEmailCredentials Credentials, string Message)> Sent { get; } = [];
+        public Task SendAsync(AlertEmailCredentials credentials, string message, CancellationToken cancellationToken) { Sent.Add((credentials, message)); return Task.CompletedTask; }
+    }
+
+    // L11-06: where the alarms go changes only with the signed-in password, and an address taken off is told of it. L30-7: a saved
+    // app password that can no longer be decrypted asks to be typed again, and typing it again works.
+    [PostgreSqlFact]
+    public async Task ASaveNeedsThePassword_ARemovedRecipientIsTold_AndAnUnreadableAppPasswordAsksToBeTypedAgain()
+    {
+        var sender = new CapturingSender();
+        await using var app = fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IAlertEmailSender>();
+            services.AddSingleton<IAlertEmailSender>(sender);
+        }));
+        var client = app.CreateClient();
+        var csrf = await fixture.Host!.CsrfAsync(client);
+        using var signIn = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/login", csrf, new { email = fixture.Email(MembershipRole.Owner), password = ApiEndToEndFixture.Password }));
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        async Task<HttpResponseMessage> SaveAsync(string[] recipients, string? password, string? appPassword = null)
+        {
+            using var read = await client.GetAsync("/api/v1/settings/alert-email");
+            var request = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients, appPassword, password });
+            if (read.Headers.ETag is { } tag) request.Headers.TryAddWithoutValidation("If-Match", tag.Tag);
+            return await client.SendAsync(request);
+        }
+
+        using var first = await SaveAsync(["eski@example.com", "kalan@example.com"], ApiEndToEndFixture.Password, Password);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        sender.Sent.Clear();
+
+        foreach (var wrong in new[] { null, "yanlis-parola" })
+        {
+            using var refused = await SaveAsync(["yeni@example.com"], wrong);
+            Assert.False(refused.IsSuccessStatusCode);
+        }
+        var service = app.Services.CreateScope().ServiceProvider.GetRequiredService<AlertEmailSettingsService>();
+        Assert.Equal(["eski@example.com", "kalan@example.com"], (await service.GetAsync(fixture.TenantId, CancellationToken.None)).Recipients);
+        Assert.Empty(sender.Sent);
+
+        using var changed = await SaveAsync(["kalan@example.com", "yeni@example.com"], ApiEndToEndFixture.Password);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        var told = Assert.Single(sender.Sent);
+        Assert.Equal(["eski@example.com"], told.Credentials.Recipients);
+        Assert.Equal(Password, told.Credentials.AppPassword);
+        Assert.Contains("alarm alıcılarından çıkarıldı", told.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("yeni@example.com", told.Message, StringComparison.Ordinal);
+
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.TenantSettings.SingleAsync(x => x.TenantId == fixture.TenantId && x.Key == AlertEmailSettingsService.SettingKey);
+            var value = JsonNode.Parse(row.ValueJson)!;
+            value["appPasswordProtected"] = new EphemeralDataProtectionProvider().CreateProtector("MarketplaceHub.AlertEmail.v1").Protect(Password);
+            row.ValueJson = value.ToJsonString();
+            await db.SaveChangesAsync();
+        }
+        using var test = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/settings/alert-email/test", csrf, new { }));
+        Assert.Equal(HttpStatusCode.Conflict, test.StatusCode);
+        var problem = await ApiTestHost.ProblemAsync(test);
+        Assert.Equal(AlertEmailSettingsService.PasswordUnreadableCode, problem.GetProperty("code").GetString());
+        Assert.Contains("Şifreyi yeniden girin", problem.GetProperty("title").GetString(), StringComparison.Ordinal);
+
+        using var typed = await SaveAsync(["kalan@example.com"], ApiEndToEndFixture.Password, Password);
+        Assert.Equal(HttpStatusCode.OK, typed.StatusCode);
+        using var works = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/settings/alert-email/test", csrf, new { }));
+        Assert.Equal(HttpStatusCode.OK, works.StatusCode);
+    }
+
+    // 87-4: the server's alarms use the settings of the tenant the server was bootstrapped with, never another workspace's.
+    [PostgreSqlFact]
+    public async Task TheHostReadsOnlyTheBootstrappedTenantsSettings()
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<AlertEmailSettingsService>();
+        // The marker row is one per database: changed only inside this transaction, rolled back at the end.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.BootstrapStates.Where(x => x.Key == OffsiteBackupSettingsService.HostBootstrapKey).ExecuteDeleteAsync();
+        var ownerId = await db.Users.Where(x => x.Email == fixture.Email(MembershipRole.Owner)).Select(x => x.Id).SingleAsync();
+        // The other tenant is older and the only one with settings: the earlier rule made it the server's.
+        var (other, host) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var old = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        foreach (var (id, created) in new[] { (other, old), (host, old.AddDays(1)) })
+            db.Tenants.Add(new Tenant { Id = id, Code = $"alarm-{id:N}"[..30], DisplayName = "Alarm", Status = RecordStatus.Active, CreatedAt = created, UpdatedAt = created });
+        await db.SaveChangesAsync();
+        Assert.NotNull((await service.SaveAsync(other, ownerId, "t", "baska@gmail.com", ["baska@example.com"], Password, null, CancellationToken.None)).Settings);
+        var file = new AlertEmailCredentials("ravencia.alarm@gmail.com", ["owner@example.com"], Password);
+
+        // No marker: nothing is read and nothing imported; the host keeps its own file.
+        Assert.Null(await service.LoadForHostAsync(CancellationToken.None));
+        Assert.False(await service.ImportFromHostAsync(file, "t", CancellationToken.None));
+
+        db.BootstrapStates.Add(new BootstrapState { Key = OffsiteBackupSettingsService.HostBootstrapKey, CompletedAt = old, TenantId = host, OwnerUserId = ownerId, ConfigurationFingerprint = "test" });
+        await db.SaveChangesAsync();
+        Assert.Null(await service.LoadForHostAsync(CancellationToken.None));
+        Assert.True(await service.ImportFromHostAsync(file, "t", CancellationToken.None));
+        Assert.Equal("ravencia.alarm@gmail.com", (await service.LoadForHostAsync(CancellationToken.None))?.SenderAddress);
+        Assert.Equal("ravencia.alarm@gmail.com", (await service.GetAsync(host, CancellationToken.None)).SenderAddress);
+        Assert.False(await service.ImportFromHostAsync(file, "t", CancellationToken.None));
+        await transaction.RollbackAsync();
     }
 }

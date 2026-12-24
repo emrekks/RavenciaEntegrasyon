@@ -373,7 +373,7 @@ export function SystemSettingsPage() {
         </>}
         {section === 'push' && <PushNotificationsSection />}
         {section === 'users' && <UserManagementSection mfa={totpEnabled} />}
-        {section === 'alerts' && <AlertEmailSettingsSection />}
+        {section === 'alerts' && <AlertEmailSettingsSection mfa={totpEnabled} />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}
         {section === 'database' && <SettingsDataReset forbidden={resetForbidden} ownerOnlyLocked={actorRole != null && actorRole.toUpperCase() !== 'OWNER'} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}

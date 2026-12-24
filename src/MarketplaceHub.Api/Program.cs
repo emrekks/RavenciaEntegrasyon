@@ -98,6 +98,7 @@ builder.Services.AddRateLimiter(options => RateLimitPolicies.Configure(options, 
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertEmailSettingsService>();
 // Sistem Ayarları › Google Drive Yedeği: tells the owner when the copy's age key or Google account changes.
 builder.Services.AddScoped<MarketplaceHub.Infrastructure.Backups.OffsiteBackupChangeAlert>();
+builder.Services.AddScoped<MarketplaceHub.Infrastructure.Alerts.AlertRecipientNotice>();
 // A completed sign-in from a device the account has not used: the notification center, and the alert e-mail for owners and administrators.
 builder.Services.AddSingleton<NewSignInNotice>();
 // Ayarlar › Yapay Zekâ and its consumers (the size chart). The SDK applies its own per-call timeouts.

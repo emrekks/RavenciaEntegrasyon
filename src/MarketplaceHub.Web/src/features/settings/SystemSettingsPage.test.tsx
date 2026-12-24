@@ -561,17 +561,17 @@ describe('SystemSettingsPage', () => {
     // A new recipient without touching the password: the save keeps the saved one (appPassword null).
     click(button('Alıcı Ekle'))
     input(container.querySelector<HTMLInputElement>('input[aria-label="2. Alıcı"]')!, 'Second@Example.com ')
-    click(button('Ayarları Kaydet'))
+    input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password'); click(button('Ayarları Kaydet'))
     await settle()
     const save = apiState.calls.find(call => call.path === '/settings/alert-email' && call.method === 'PUT')!
-    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null })
+    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null, password: 'my-password' })
     expect(save.headers?.['if-match']).toBe('"v2"')
 
     // "Değiştir" opens the field; the typed password is sent once.
     apiState.calls = []
     click(button('Değiştir'))
     input(container.querySelector<HTMLInputElement>('input[type="password"]')!, 'abcd efgh ijkl mnop')
-    click(button('Ayarları Kaydet'))
+    input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password'); click(button('Ayarları Kaydet'))
     await settle()
     const change = apiState.calls.find(call => call.path === '/settings/alert-email' && call.method === 'PUT')!
     expect(JSON.parse(change.body!).appPassword).toBe('abcd efgh ijkl mnop')

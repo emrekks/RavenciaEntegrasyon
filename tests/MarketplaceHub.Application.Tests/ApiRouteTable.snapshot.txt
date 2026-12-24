@@ -379,7 +379,7 @@ POST   /api/v1/settings/ai/skills/{key}/upload | gate=Elevated | sameOrigin=no |
 POST   /api/v1/settings/ai/test | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/ai/usage | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/settings/alert-email/ | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
-PUT    /api/v1/settings/alert-email/ | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=400 ALERT_EMAIL_SETTINGS_INVALID
+PUT    /api/v1/settings/alert-email/ | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 ALERT_EMAIL_SETTINGS_INVALID | ownerIfMatch=400 ALERT_EMAIL_SETTINGS_INVALID
 POST   /api/v1/settings/alert-email/test | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/appearance | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/appearance | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 APPEARANCE_SETTINGS_INVALID | ownerIfMatch=400 APPEARANCE_SETTINGS_INVALID

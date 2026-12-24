@@ -1,8 +1,9 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MarketplaceHub.Domain;
-using MarketplaceHub.Infrastructure.Persistence;
 using MarketplaceHub.Infrastructure.Backups;
+using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,7 @@ public sealed record AlertEmailSaveResult(AlertEmailSettingsView? Settings, stri
 public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionProvider dataProtection, TimeProvider timeProvider)
 {
     public const string SettingKey = "alert-email";
+    public const string PasswordUnreadableCode = "ALERT_EMAIL_PASSWORD_UNREADABLE";
     private const string ProtectionPurpose = "MarketplaceHub.AlertEmail.v1";
     private readonly IDataProtector protector = dataProtection.CreateProtector(ProtectionPurpose);
 
@@ -154,8 +156,6 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private IQueryable<TenantSetting> HostSettingQuery() =>
-        from setting in db.TenantSettings.AcrossTenants("TenantSetting@AlertEmailSettingsService.HostSettingQuery").AsNoTracking()
     // The server's own tenant, the rule of the off-site copy (OffsiteBackupSettingsService.HostTenantAsync): the first owner's while it is
     // active. Without the bootstrap marker the host gets no settings and keeps the file it has.
     private IQueryable<Guid> HostTenantQuery() =>
@@ -164,6 +164,8 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
         where marker.Key == OffsiteBackupSettingsService.HostBootstrapKey && tenant.Status == RecordStatus.Active
         select marker.TenantId;
 
+    private IQueryable<TenantSetting> HostSettingQuery() =>
+        from setting in db.TenantSettings.AcrossTenants("TenantSetting@AlertEmailSettingsService.HostSettingQuery").AsNoTracking()
         join host in HostTenantQuery() on setting.TenantId equals host
         where setting.Key == SettingKey
         select setting;
@@ -171,7 +173,9 @@ public sealed class AlertEmailSettingsService(AppDbContext db, IDataProtectionPr
     private AlertEmailCredentials? Credentials(Stored? stored)
     {
         if (stored?.SenderAddress is not { Length: > 0 } sender || stored.Recipients is not { Count: > 0 } recipients || string.IsNullOrEmpty(stored.AppPasswordProtected)) return null;
-        return new AlertEmailCredentials(sender, recipients, protector.Unprotect(stored.AppPasswordProtected));
+        try { return new AlertEmailCredentials(sender, recipients, protector.Unprotect(stored.AppPasswordProtected)); }
+        // The key ring that encrypted it is gone: the saved password is lost, and only typing it again helps (L30-7).
+        catch (CryptographicException) { throw new AlertEmailException(PasswordUnreadableCode, "Kayıtlı uygulama şifresi okunamıyor. Şifreyi yeniden girin ve kaydedin."); }
     }
 
     private static AlertEmailSettingsView View(TenantSetting? setting)

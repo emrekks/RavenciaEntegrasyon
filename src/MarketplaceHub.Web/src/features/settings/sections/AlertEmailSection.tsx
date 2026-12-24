@@ -6,6 +6,7 @@ import { FieldHelp, LoadingState } from '../../../shared/components'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
+import { ReauthInputs, reauthBody, reauthReady } from '../../../shared/reauth'
 import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
 
 const maximumAlertRecipients = 5
@@ -18,7 +19,8 @@ const cleanAlertRecipients = (recipients: string[]) => recipients.map(value => v
 // Settings → Alarm Bildirimleri: the Gmail account that sends the server's and the panel's alerts (security plan Y1).
 // The app password is write-only: the server never returns it, the form shows "Kayıtlı" and "Değiştir". The host
 // keeps a root-only copy for alerts while the panel is down (deploy/scripts/alert-settings-sync.sh).
-export function AlertEmailSettingsSection() {
+// A save asks for the signed-in password (and authenticator code) again: it decides who hears of the server's alarms.
+export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
   const client = useQueryClient()
   const query = useQuery({ queryKey: queryKeys.alertEmailSettings(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getSettingsAlertEmail'>>('/settings/alert-email', { signal }), retry: false })
   const saved = query.data
@@ -41,8 +43,12 @@ export function AlertEmailSettingsSection() {
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   const [testResult, setTestResult] = useState<{ kind: 'done' | 'bad'; message: string } | null>(null)
 
+  const [ownPassword, setOwnPassword] = useState('')
+  const [factor, setFactor] = useState('')
+
   const cleanRecipients = cleanAlertRecipients(recipients)
   const dirty = form.dirty
+  const confirmed = reauthReady(ownPassword, factor, mfa)
   const configured = !!saved?.senderAddress && saved.recipients.length > 0 && saved.appPasswordSaved
 
   async function save() {
@@ -51,13 +57,14 @@ export function AlertEmailSettingsSection() {
     try {
       const next = await hubApi<ApiAnswer<'putSettingsAlertEmail'>>(
         '/settings/alert-email',
-        { method: 'PUT', headers: settingsIfMatch(saved.version), body: JSON.stringify({ senderAddress: sender.trim(), recipients: cleanRecipients, appPassword: changingPassword ? password : null }) }
+        { method: 'PUT', headers: settingsIfMatch(saved.version), body: JSON.stringify({ senderAddress: sender.trim(), recipients: cleanRecipients, appPassword: changingPassword ? password : null, ...reauthBody(ownPassword, factor) }) }
       )
       client.setQueryData(queryKeys.alertEmailSettings(), next)
+      setOwnPassword('')
       setNotice({ kind: 'success', message: 'Alarm e-postası ayarları kaydedildi. Sunucu sonraki alarmda bu ayarları kullanır.' })
     } catch (reason) {
       setNotice({ kind: 'error', message: reason instanceof Error ? reason.message : 'Alarm e-postası ayarları kaydedilemedi.' })
-    } finally { setBusy(null) }
+    } finally { setBusy(null); setFactor('') }
   }
   async function sendTest() {
     setBusy('test'); setTestResult(null)
@@ -71,7 +78,8 @@ export function AlertEmailSettingsSection() {
 
   const forbidden = query.error instanceof ApiRequestError && query.error.status === 403
   const bar = <SettingsBar title="Alarm Bildirimleri" dirty={dirty} copy={dirty ? 'Kaydedilmemiş değişiklikler var' : saved?.updatedAt ? `Son kayıt ${formatSettingsDate(saved.updatedAt)}` : 'Henüz kaydedilmedi'}>
-    <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null} onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
+    <button type="button" className="ss-btn is-primary" disabled={!dirty || busy !== null || !confirmed} title={dirty && !confirmed ? 'Kaydetmek için parolanızı girin.' : undefined}
+      onClick={() => void save()}><SettingsIcon name="save" />{busy === 'save' ? 'Kaydediliyor…' : 'Ayarları Kaydet'}</button>
   </SettingsBar>
 
   return <>
@@ -165,6 +173,10 @@ export function AlertEmailSettingsSection() {
           </div>)}
           {recipients.length < maximumAlertRecipients && <div><button type="button" className="ss-btn is-xs" onClick={() => setRecipients(current => [...current, ''])}><SettingsIcon name="plus" />Alıcı Ekle</button></div>}
         </div>
+        {dirty && <div className="ss-pair">
+          <ReauthInputs idPrefix="ss-alert" password={ownPassword} onPassword={setOwnPassword} factor={factor} onFactor={setFactor} mfa={mfa}
+            disabled={busy !== null} fieldClassName="ss-fld" inputClassName="ss-in" captionClassName="ss-fld-cap" />
+        </div>}
         <div className="ss-alert-row">
           <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void sendTest()}><SettingsIcon name="bell" />{busy === 'test' ? 'Gönderiliyor…' : 'Test E-postası Gönder'}</button>
           {testResult ? <span role="status" className="ss-help"><SettingsGlyph state={testResult.kind} />{testResult.message}</span>
