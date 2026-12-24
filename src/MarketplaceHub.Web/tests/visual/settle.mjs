@@ -48,6 +48,51 @@ export async function readWaitingPanels(page, limit = 10000) {
   } finally { page.off('request', began); page.off('requestfinished', ended); page.off('requestfailed', ended) }
 }
 
+/**
+ * Waits until the page has finished drawing itself: 500 ms and at least 12 frames in a row without a new or removed element, the
+ * main thread idle at the end of them. No open request is not enough: a slow runner still turns the answers into elements for a
+ * second after the last one (reports with the CPU slowed 6x: 773 elements at "network idle", 1272 at rest 0.9 s later), and what a
+ * tool marks as "already on the page" before that is missed (Validate 51643546986: report cards judged as a part of the bell's panel).
+ * Throws when the page never comes to rest: it is not measured half-drawn.
+ */
+export async function waitForStill(page, limit = 20000) {
+  const problem = await page.evaluate(async limit => {
+    const count = () => document.querySelectorAll('body *').length
+    const idle = () => new Promise(done => requestIdleCallback(() => done()))
+    const start = performance.now()
+    const first = count()
+    let last = first, since = start, frames = 0
+    while (performance.now() - start < limit) {
+      await new Promise(done => requestAnimationFrame(() => done()))
+      if (count() !== last) { last = count(); since = performance.now(); frames = 0; continue }
+      frames += 1
+      if (frames < 12 || performance.now() - since < 500) continue
+      await idle()
+      if (count() === last) return ''
+    }
+    return `the page is still drawing after ${limit} ms (${first} elements at first, ${last} now)`
+  }, limit)
+  if (problem) throw new Error(problem)
+}
+
+/**
+ * Waits until an opened layer stands still: no finite animation or transition runs anywhere on the page (the top bar's dim and a
+ * backdrop are not inside the window, and start after it), two frames in a row. `lock`: a window is there only when it holds the page
+ * (html[data-rv-layer]), which it does an effect after its first frame; the bar's dim starts with that mark (Validate 51655934742:
+ * the bar measured before its dim began). After `limit` ms the page is measured as it is, so a mark or a dim that never comes fails the check itself.
+ */
+export async function waitForLayerAtRest(page, { lock = false, limit = 3000 } = {}) {
+  await page.evaluate(async ({ lock, limit }) => {
+    const frame = () => new Promise(done => requestAnimationFrame(() => done()))
+    const moving = () => document.getAnimations().some(animation => (animation.pending || animation.playState === 'running') && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity))
+    const start = performance.now()
+    for (let still = 0; still < 2 && performance.now() - start < limit;) {
+      await frame()
+      still = moving() || (lock && !document.documentElement.hasAttribute('data-rv-layer')) ? 0 : still + 1
+    }
+  }, { lock, limit })
+}
+
 /** Chromium arguments of every measuring tool (browser.mjs launchChromium): see the comment there. */
 export const measureArgs = ['--font-render-hinting=none']
 

@@ -2,7 +2,7 @@
 // the dock), rounded on top only, header and footer fixed with only the body scrolling, and a footer of equal 36 px buttons
 // (two side by side, a third on its own row above them, a lone one full width). Opens every window the fixtures can reach
 // (a press on each opener of each route of routes.mjs, windows only: popovers and menus are not windows) and measures it.
-//   node tests/visual/phone-sheets.mjs [--dist dist] [--only products,orders] [--sizes 402x874] [--json out.json] [--shots dir] [--list] [--no-scrolled]
+//   node tests/visual/phone-sheets.mjs [--dist dist] [--only products,orders] [--sizes 402x874] [--json out.json] [--shots dir] [--list] [--no-scrolled] [--slow 6]
 // Every route also runs phone-scrolled-layers.mjs (the layers over a scrolled page, bar shown and slid away); --no-scrolled leaves it out.
 // --shots writes one PNG per window kind (first of its kind); --list prints every window kind found (also without failures).
 import { resolve } from 'node:path'
@@ -12,7 +12,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
-import { readWaitingPanels } from './settle.mjs'
+import { readWaitingPanels, waitForLayerAtRest, waitForStill } from './settle.mjs'
 import { checkScrolledLayers } from './phone-scrolled-layers.mjs'
 
 const argv = process.argv.slice(2)
@@ -66,7 +66,11 @@ function stayedShut() {
   if (element.matches('summary')) return element.closest('details')?.open === open
   const popup = element.matches('[aria-haspopup]:not([aria-haspopup="false"]), [aria-expanded][aria-describedby]')
   if (!popup || expanded === 'true') return expanded !== null && element.getAttribute('aria-expanded') === expanded
-  return ![...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], :popover-open')].some(layer => {
+  return !window.__newLayer()
+}
+// Runs in the page: window.__newLayer tells whether a window, menu, list or tip shows that was not there at the last markVisible.
+function defineNewLayer() {
+  window.__newLayer = () => [...document.querySelectorAll('[role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], :popover-open')].some(layer => {
     const r = layer.getBoundingClientRect()
     return r.width > 1 && r.height > 1 && getComputedStyle(layer).visibility !== 'hidden' && !window.__sheetSeen.has(layer)
   })
@@ -411,6 +415,8 @@ async function newPage(width, height) {
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
+  // --slow 6: the page's own thread that many times slower, as on a busy runner.
+  if (option('slow')) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(option('slow')) })
   await page.addInitScript(() => { try { localStorage.setItem('ravencia.visualTheme', 'dark') } catch { /* no storage */ } })
   // A "leave with unsaved changes?" question (beforeunload) is accepted so the next route opens (dismissing it cancelled the
   // navigation: settings-designer@402, settings-alerts@402); any other browser dialog is dismissed as before.
@@ -424,7 +430,14 @@ async function load(page, path) {
   await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
   await page.waitForLoadState('networkidle').catch(() => undefined)
   await readWaitingPanels(page)
-  await page.waitForTimeout(300)
+  await waitForStill(page)
+  await page.evaluate(defineNewLayer)
+}
+// Asks again until the answer is yes, 3 s at most (a busy machine closes a sheet late); the last answer.
+async function within3s(page, ask) {
+  let yes = await ask()
+  for (let wait = 0; !yes && wait < 10; wait += 1) { await page.waitForTimeout(300); yes = await ask() }
+  return yes
 }
 
 // One press of an opener. A busy machine draws a window or a popup late or loses the tap: a promised one gets 3 s here, and the
@@ -470,8 +483,8 @@ async function worker() {
           if (!at) continue
           const label = `${name}@${width}x${height} "${opener.text || opener.kind}"`
           if (press.left) { if (press.covered) covered.push(label); dirty = true; continue }
-          if (press.shut) failures.push(`${name}@${width} "${opener.text || opener.kind}": nothing opened`)
-          await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
+          if (press.shut) { failures.push(`${name}@${width} "${opener.text || opener.kind}": did not open (pressed twice, 3 s each)`); dirty = true; continue }
+          await waitForLayerAtRest(page, { lock: (await page.evaluate(measureWindows, { phone: false })).length > 0 })
           const windows = await page.evaluate(measureWindows, { phone })
           if (windows.length && !windowOpener) windowOpener = { selector, index: opener.index }
           for (const [i, window_] of windows.entries()) {
@@ -496,7 +509,7 @@ async function worker() {
             dockChecked = true
             for (const problem of dockProblems) failures.push(`${name}@${width} -> dock: ${problem}`)
             await page.waitForTimeout(500)
-            const openWindows = (await page.evaluate(measureWindows, { phone })).length + (await page.evaluate(measureFilterSheets)).length
+            const openWindows = !await within3s(page, async () => !(await page.evaluate(measureWindows, { phone })).length && !(await page.evaluate(measureFilterSheets)).length)
             for (const family of [...windows, ...filterSheets].slice(0, 1)) {
               if (openWindows && !family.full) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
               records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, sig: family.sig, stripClose: !openWindows, problems: [] })
@@ -511,11 +524,11 @@ async function worker() {
           await page.waitForTimeout(200)
           if (filterSheets.length) {
             // Escape closes the sheet and focus goes back to the Filtre button.
-            const after = await page.evaluate(measureFilterSheets)
-            if (after.length) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: Escape did not close the sheet`)
+            if (!await within3s(page, async () => !(await page.evaluate(measureFilterSheets)).length)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: Escape did not close the sheet`)
             else if (!await page.evaluate(() => document.activeElement?.matches('.rr-ftoggle, .qf-toggle, .commission-filter-toggle') ?? false)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: focus did not return to the Filtre button`)
           }
-          dirty = windows.length > 0 || filterSheets.length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
+          // A menu or list that Escape left open would lie over the next openers: they get a fresh page.
+          dirty = windows.length > 0 || filterSheets.length > 0 || await page.evaluate(() => window.__newLayer()) || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
         } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
       }
       if (phone && !flag('no-scrolled')) await checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener, records, failures })
@@ -546,6 +559,7 @@ async function runSynthetic() {
         await page.evaluate(markVisible)
         await page.evaluate(markup => { const holder = document.createElement('div'); holder.id = 'synthetic-window'; holder.innerHTML = markup; document.body.append(holder); document.documentElement.setAttribute('data-rv-layer', '') }, html)
         await page.waitForTimeout(300)
+        await waitForLayerAtRest(page, { lock: true })
         const windows = await page.evaluate(measureWindows, { phone })
         if (!windows.length) failures.push(`synthetic "${name}" did not render as a window`)
         for (const window_ of windows) {
@@ -602,6 +616,8 @@ if (flag('top')) {
 }
 console.log(`${records.length} windows measured, ${kinds.size} kinds`)
 if (covered.length) console.log(`Openers under something else, so not judged when nothing opened (${covered.length}):\n  ${covered.join('\n  ')}`)
-for (const failure of failures.filter(line => flag('all') || !line.includes(' -> ') || line.includes('-> dock:') || line.includes(' scrolled ')).slice(0, flag('all') ? 500 : 20)) console.log(`  ${failure}`)
 console.log(failures.length ? `Phone sheet failures: ${failures.length}` : 'phone sheets ok')
+const listed = failures.slice(0, flag('all') ? 500 : 40)
+for (const failure of listed) console.log(`  ${failure}`)
+if (listed.length < failures.length) console.log(`  ... and ${failures.length - listed.length} more (--all)`)
 process.exitCode = failures.length ? 1 : 0
