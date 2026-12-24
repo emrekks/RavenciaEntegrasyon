@@ -37,6 +37,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         });
     }
 
+    // L15-5: a draft whose own check failed is drafted again from the order, so its row shows the order's buyer, as the preview does.
+    [PostgreSqlFact]
+    public async Task Reader_ShowsTheOrdersBuyerForADraftThatWillBeDraftedAgain()
+    {
+        var world = NewWorld("wf-reader-redraft");
+        await WithWorldAsync(world, async () =>
+        {
+            var row = Assert.Single(await ListAsync(world));
+            Assert.Equal(false, row.Recipient?.FromIssuedInvoice);
+        }, db => db.Invoices.Add(NewInvoice(world, InvoiceStatus.ValidationFailed, "INVOICE_TOTAL_MISMATCH", issued: false)));
+    }
+
     // L16-6: an order moved to Faturalar › İadeler (and taken back) shows in the counters at once.
     [PostgreSqlFact]
     public async Task Reader_CountersFollowAnOrderMovedToReturns()
