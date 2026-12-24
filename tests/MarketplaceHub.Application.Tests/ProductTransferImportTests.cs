@@ -501,7 +501,7 @@ public sealed class ProductTransferImportTests
     public void AModelCodeIsSetOrRemoved_AndAPanelPriceKeepsItsListPriceAboveTheSalePrice()
     {
         var a = Candidate("A-1", null, null, null) with { ModelCode = "M-1", PanelSalePrice = 100m, PanelListPrice = 120m };
-        var b = Candidate("B-1", null, null, null) with { ModelCode = "M-1", PanelSalePrice = 100m, PanelListPrice = 120m, ProductDraft = true }; // only a draft may lose its model code
+        var b = Candidate("B-1", null, null, null) with { ModelCode = "M-3", PanelSalePrice = 100m, PanelListPrice = 120m, ProductDraft = true }; // only a draft may lose its model code
         var c = Candidate("C-1", null, null, null);
         var d = Candidate("D-1", null, null, null) with { PanelSalePrice = 100m, PanelListPrice = 120m };
         var e = Candidate("E-1", null, null, null) with { PanelSalePrice = 100m, PanelListPrice = 120m };
@@ -605,6 +605,47 @@ public sealed class ProductTransferImportTests
         Assert.Equal(["UPDATE"], Outcomes(Empty, ProductTransferValue.Clear, mavi));
         Assert.Equal(["ERROR", "ERROR"], Outcomes(ProductTransferValue.Clear, Empty, siyah, mavi)); // Mavi's VAT changes too
         Assert.Equal(["ERROR", "UPDATE"], Outcomes(ProductTransferValue.Clear, Empty, siyah with { ProductDraft = false }, mavi with { ProductDraft = false }));
+    }
+
+    // 21-4: a file giving two colours two codes where one of the colours' rows is in error, at reading or against the catalogue: the
+    // other colour's code alone would move both. Every code change of the model is refused; the row in error keeps its own message.
+    [Theory]
+    [InlineData("cost unreadable")]
+    [InlineData("code unreadable")]
+    [InlineData("two rows of one size differ")]
+    [InlineData("no stock record")]
+    [InlineData("list price below the sale price")]
+    [InlineData("barcode of another size")]
+    [InlineData("code of a card on sale removed")]
+    public void ModelCodes_AreRefusedTogether_WhenARowOfTheSplitIsInError(string error)
+    {
+        var siyah = Candidate("MZ800-S", "1", null, null) with { ModelCode = "MZ800", PanelSalePrice = 10m, PanelListPrice = 20m, OnHand = 1m };
+        var mavi = Candidate("MZ800-M", "2", null, null) with { ModelCode = "MZ800", PanelSalePrice = 10m, PanelListPrice = 20m };
+        var other = Candidate("MZ801-S", "3", null, null) with { ModelCode = "MZ801" };
+        var blue = new ProductTransferFileRow(3, "MZ800-M", null, Empty, Empty, ModelCode: Text("N2"));
+        ProductTransferFileRow[] wrong = error switch
+        {
+            "cost unreadable" => [blue with { Cost = ProductTransferValue.Invalid("Maliyet okunamadı.") }],
+            "code unreadable" => [blue with { ModelCode = ProductTransferValue.Invalid("Kod okunamadı.") }],
+            "two rows of one size differ" => [blue, blue with { RowNumber = 9, ModelCode = Text("N3") }],
+            "no stock record" => [blue with { Stock = Set(5m) }],
+            "list price below the sale price" => [blue with { PanelList = Set(5m) }],
+            "barcode of another size" => [blue with { NewBarcode = Text("1") }],
+            _ => [blue with { ModelCode = ProductTransferValue.Clear }]
+        };
+        ProductTransferImportPreview Plan(params ProductTransferFileRow[] blueRows) => ProductTransferImportPlanner.Plan("f.xlsx",
+            [new ProductTransferFileRow(2, "MZ800-S", null, Empty, Empty, ModelCode: Text("N1")), .. blueRows, new ProductTransferFileRow(4, "MZ801-S", null, Empty, Empty, ModelCode: Text("N9"))],
+            [siyah, mavi, other], [ProductTransferFields.ModelCode, ProductTransferFields.Cost, ProductTransferFields.Stock, ProductTransferFields.PanelPrices, ProductTransferFields.Barcode]);
+
+        Assert.Equal(3, Plan(blue).Changes.Count);
+        var preview = Plan(wrong);
+        Assert.Equal(other.VariantId, Assert.Single(preview.Changes).VariantId); // another model's code is not held back
+        var failed = string.Join(", ", wrong.Select(row => row.RowNumber));
+        Assert.Equal($"Aynı modelin (MZ800) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş (satır 2, {failed}); ama bu satırlardan hatalı olanlar var (satır {failed}). "
+            + "Hatalı satır kaydedilmez ve rengi yanlış model koduna geçerdi; önce hatalı satırları düzeltip dosyayı yeniden yükleyin.", preview.Rows.Single(row => row.RowNumber == 2).Message);
+        Assert.All(preview.Rows.Where(row => row.RowNumber is 3 or 9), row => Assert.DoesNotContain("Aynı modelin", row.Message));
+        // One code for both colours, whichever row is in error, stays as it was: the model moves together.
+        if (error == "no stock record") Assert.Equal(2, Plan(blue with { ModelCode = Text("N1"), Stock = Set(5m) }).Changes.Count);
     }
 
     // 21-4: the model's other three fields have no column a file can write, so no file can carry them to another colour.

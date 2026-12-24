@@ -22,6 +22,11 @@ internal static class ProductTransferModelSplit
         $"{Start(model, lines)}; ama şu renklere dosyada yeni model kodu yazılmamış: {string.Join(", ", colours.Order(StringComparer.Ordinal))}. "
         + "Bu modelin bütün renklerini dosyaya ekleyin ve her birine yeni model kodunu yazın.";
 
+    // Rows of such a file that are in error themselves (the preview only: they never reach the apply).
+    internal static string ErrorsMessage(string model, string lines, string failed) =>
+        $"{Start(model, lines)}; ama bu satırlardan hatalı olanlar var{failed}. "
+        + "Hatalı satır kaydedilmez ve rengi yanlış model koduna geçerdi; önce hatalı satırları düzeltip dosyayı yeniden yükleyin.";
+
     private static string Start(string model, string lines) => $"Aynı modelin ({model}) renklerine farklı model kodu yazılmış ya da bir rengin model kodu silinmiş{lines}";
 
     // A colour card as the owner knows it: its colour, else its name.

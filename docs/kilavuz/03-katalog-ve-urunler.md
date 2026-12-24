@@ -776,7 +776,8 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   iki farklı yeni değer isterse o modelin satırları reddedilir ve model adıyla bildirilir
   (`ProductTransferFileParser.cs` › `Disagreements`, model = marka + model kodu). Dosya bir modelin renklerine farklı model
   kodları yazıyorsa (ya da birine yeni kod yazıp ötekinin kodunu siliyorsa) modelin arşivde olmayan her rengine yeni kod yazılmalıdır;
-  eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla reddedilir. Yalnız bir taslak rengin kodunu silmek öteki
+  eksik renk varsa modelin kodu değişen satırları, eksik renklerin adıyla reddedilir. Bu satırlardan biri hatalıysa (okunamayan
+  hücre, stok, fiyat, barkod …) modelin bütün kod değişiklikleri reddedilir. Yalnız bir taslak rengin kodunu silmek öteki
   renkleri taşımaz, onlar dosyada istenmez. Kodları ayıran ya da silen dosyada o modelin bu beş alanından hiçbiri değiştirilemez: kodu ya da bu alanları değiştiren satırları, karışan
   alanların adıyla reddedilir, kodlar tek başına yüklenebilir (`ProductTransferFileParser.cs` › `ModelSplits`,
   `ProductTransferModelSplit.cs`). Kategori, teslimat süresi ve garanti dosyayla yazılamaz.

@@ -476,13 +476,21 @@ public static class ProductTransferImportPlanner
             Disagreements(pendingRows, item => item.Row.Desi, item => Key(item.Row.Desi), "desi", DesiChanges),
             // KATALOG-14 phase D5b (owner, 17 Nov 2026): the description is the model's, compared as it would be saved.
             Disagreements(pendingRows, item => item.Row.Description, item => Clean(item.Row.Description.Text!).Value ?? item.Row.Description.Text!, "açıklama", DescriptionChanges),
-            ModelSplits(pendingRows, variants, ModelFieldsChanged));
+            []);
         // A barcode asked for by more than one variant in the file cannot be given to any of them.
         var barcodeClaims = pendingRows
             .Where(item => item.Row.NewBarcode.Kind == ProductTransferValueKind.Set && !string.Equals(item.Row.NewBarcode.Text, item.Variant.Barcode?.Trim(), StringComparison.Ordinal))
             .GroupBy(item => CatalogKeyNormalizer.Key(item.Row.NewBarcode.Text))
             .Where(group => group.Select(item => item.Variant.VariantId).Distinct().Count() > 1)
             .ToDictionary(group => group.Key, group => string.Join(", ", group.Select(item => item.Row.RowNumber)), StringComparer.Ordinal);
+
+        bool Fails(IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate? Variant, string Outcome, string? Message)> group) =>
+            group.Any(item => item.Outcome != "PENDING") || group.Select(item => Signature(item.Row)).Distinct(StringComparer.Ordinal).Count() > 1
+            || PlanRow(group[0].Row, group[0].Variant!, storeNames, byBarcode, barcodeClaims, conflicts, switchedOff, Clean).Error is not null;
+        var broken = SplitsWithErrors(resolved.Where(item => item.Variant is not null).GroupBy(item => item.Variant!.VariantId)
+            .SelectMany(group => group.Select(item => (item.Row, Variant: item.Variant!, Group: group.ToList()))).ToList(), Fails);
+        foreach (var (variantId, message) in ModelSplits(pendingRows.Where(item => !broken.Models.Contains(ModelOf(item.Variant))).ToList(), variants, ModelFieldsChanged).Concat(broken.Rows))
+            conflicts.Split[variantId] = message;
 
         // A variant named by more than one row is written only when every row asks for the same thing; otherwise none
         // of its rows is used, since which one the seller meant cannot be told.
@@ -623,6 +631,30 @@ public static class ProductTransferImportPlanner
 
     private static bool ChangesModelCode((ProductTransferFileRow Row, ProductTransferCandidate Variant) item) => item.Row.ModelCode.Kind is ProductTransferValueKind.Set or ProductTransferValueKind.Clear
         && ProductFamilyKeyPolicy.ModelCodeKey(AskedCode(item.Row)) != ProductFamilyKeyPolicy.ModelCodeKey(item.Variant.ModelCode);
+
+    // 21-4: a file that parts a model's colours while one of the rows changing a code is in error (at reading or against the
+    // catalogue): that row is not saved, so the apply would see the other codes only and move its colour to one of them. Every
+    // code change of the model is refused: the models, and their code-changing rows (by variant) with the message; a row in
+    // error keeps its own. A code cell that cannot be read counts as a code of its own.
+    private static (HashSet<string> Models, Dictionary<Guid, string> Rows) SplitsWithErrors<TGroup>(
+        IReadOnlyList<(ProductTransferFileRow Row, ProductTransferCandidate Variant, TGroup Group)> rows, Func<TGroup, bool> fails)
+    {
+        var (models, result) = (new HashSet<string>(StringComparer.Ordinal), new Dictionary<Guid, string>());
+        foreach (var model in rows.Where(item => item.Row.ModelCode.Kind == ProductTransferValueKind.Invalid || ChangesModelCode((item.Row, item.Variant)))
+                     .GroupBy(item => ModelOf(item.Variant), StringComparer.Ordinal))
+        {
+            var codes = model.Select(item => item.Row.ModelCode.Kind == ProductTransferValueKind.Invalid ? "?" : ProductFamilyKeyPolicy.ModelCodeKey(AskedCode(item.Row)));
+            if (codes.Distinct(StringComparer.Ordinal).Count() < 2 || model.Select(item => item.Variant.ProductId).Distinct().Count() < 2) continue;
+            var failed = model.Where(item => fails(item.Group)).ToList();
+            if (failed.Count == 0) continue;
+            models.Add(model.Key);
+            static string Lines(IEnumerable<(ProductTransferFileRow Row, ProductTransferCandidate Variant, TGroup Group)> items) => $" (satır {string.Join(", ", items.Select(item => item.Row.RowNumber))})";
+            var first = model.First();
+            var message = Persistence.ProductTransferModelSplit.ErrorsMessage(ModelName((first.Row, first.Variant)), Lines(model), Lines(failed));
+            foreach (var item in model.Except(failed)) result[item.Variant.VariantId] = message;
+        }
+        return (models, result);
+    }
 
     // 21-4: the rows of a model the file parts (ProductTransferModelSplit) that change its code or a field of the model, by variant,
     // when a colour has no new code beside two outcomes or a field changes too. A card on sale or closed keeps its code,
