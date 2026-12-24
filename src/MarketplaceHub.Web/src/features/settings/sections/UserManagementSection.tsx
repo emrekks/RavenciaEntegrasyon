@@ -130,6 +130,8 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         setNotice({ kind: 'info', message: addAlreadyDoneMessage })
         return
       }
+      // The server may have used the code up, and a code works once: the next try needs a fresh one.
+      setFactor('')
       setError(reason instanceof Error ? reason.message : 'Kullanıcı eklenemedi.')
     } finally { setBusy(false) }
   }
@@ -173,6 +175,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       if (done[step]) setNotice({ kind: 'success', message: done[step] })
       setDialog(null); setStep(null); setPassword(''); setFactor('')
     } catch (reason) {
+      setFactor('')
       setError(reason instanceof Error ? reason.message : 'İşlem tamamlanamadı.')
     } finally { setBusy(false) }
   }
@@ -188,7 +191,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
   const activeCount = list?.items.filter(user => user.active).length ?? 0
 
   return <>
-    {notice && <SettingsNotice {...notice} />}
+    {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="users"
       description="Bu çalışma alanının kullanıcıları. Yalnız hesap sahibi ve yöneticiler görür; her değişiklik parolanızla onaylanır ve kayda geçer."
       actions={

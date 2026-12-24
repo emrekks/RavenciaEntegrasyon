@@ -272,11 +272,9 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
     // The delivery is keyed by its identity; a record under another identity stops the delivery in review unless the owner sent it again or the record was revoked.
     private async Task AdoptDeliveryIdentity(PackageDelivery run, CancellationToken cancellationToken)
     {
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var ownerRetryAfterIdentityChange = run.OwnerRetryAfterIdentityChange;
         var package = run.Package;
-        var order = run.Order;
         var state = run.State;
         var payload = run.Payload;
         // The delivery is keyed by its identity (invoice, package, invoice number), not by its payload: the latest document
@@ -290,9 +288,7 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
             // REVOKED means a read-back proved the platform does not hold the invoice, so sending again cannot duplicate it.
             var adopt = legacySamePayload
                 || state.Status == "REVOKED"
-                || ownerRetryAfterIdentityChange
-                || state.Status == "FAILED" && oneTimeAuthorization is not null
-                    && OneTimeInvoiceDeliveryPolicy.IsAuthorizedStageDocument(order?.OrderNumber, invoice.Id);
+                || ownerRetryAfterIdentityChange;
             if (!adopt)
             {
                 // Another invoice number or package is on record for this delivery. Nothing is sent; the invoice shows
@@ -315,20 +311,15 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
     private async Task CheckDeliveryEnvironments(PackageDelivery run, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var package = run.Package;
-        var order = run.Order;
         var environments = await db.PlatformConnections.AsNoTracking()
             .Where(connection => connection.TenantId == tenantId && (connection.Id == invoice.ProviderConnectionId || connection.Id == package.ConnectionId))
             .Select(connection => new { connection.Id, connection.Environment })
             .ToDictionaryAsync(connection => connection.Id, connection => connection.Environment, cancellationToken);
         environments.TryGetValue(invoice.ProviderConnectionId, out var providerEnvironment);
         environments.TryGetValue(package.ConnectionId, out var marketplaceEnvironment);
-        if (!InvoiceDeliveryEnvironmentPolicy.IsCompatible(providerEnvironment, marketplaceEnvironment)
-            && !(oneTimeAuthorization is not null
-                && providerEnvironment == "STAGE" && marketplaceEnvironment == "PRODUCTION"
-                && OneTimeInvoiceDeliveryPolicy.IsAuthorizedStageDocument(order?.OrderNumber, invoice.Id)))
+        if (!InvoiceDeliveryEnvironmentPolicy.IsCompatible(providerEnvironment, marketplaceEnvironment))
         {
             InvoiceStatusTransition.Move(invoice, InvoiceStatus.ManualReview, InvoiceDeliveryEnvironmentPolicy.MismatchErrorCode);
             invoice.UpdatedAt = timeProvider.GetUtcNow();
@@ -414,7 +405,6 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
     {
         var tenantId = run.TenantId;
         var correlationId = run.CorrelationId;
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var package = run.Package;
         var order = run.Order;
         var state = run.State!;
@@ -422,17 +412,10 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
         AdapterResult<InvoiceDeliveryResult> result;
         try
         {
-            var context = Context(tenantId, package.ConnectionId, correlationId, state.ExternalIdempotencyKey,
-                oneTimeAuthorization is null ? IntegrationOperation.Automatic : IntegrationOperation.Manual) with
+            var context = Context(tenantId, package.ConnectionId, correlationId, state.ExternalIdempotencyKey, IntegrationOperation.Automatic) with
             {
-                IsAutomaticInvoiceMarketplaceDelivery = oneTimeAuthorization is null
+                IsAutomaticInvoiceMarketplaceDelivery = true
             };
-            if (oneTimeAuthorization is not null)
-                context = context with
-                {
-                    IsOneTimeInvoiceDeliveryAuthorized = true,
-                    OneTimeInvoiceDeliveryOrderNumber = oneTimeAuthorization.OrderNumber
-                };
             result = await marketplace.DeliverAsync(context, new(package.ExternalPackageId, state.DeliveryType, payload, state.RequestHash, order?.StoreFrontCode), cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -485,10 +468,9 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
         }
     }
 
-    // A refused or unclear send: uncertain, refused once for the one-time delivery, retryable or final.
+    // A refused or unclear send: uncertain, retryable or final.
     private async Task SettleSendFailure(PackageDelivery run, AdapterResult<InvoiceDeliveryResult> result, CancellationToken cancellationToken)
     {
-        var oneTimeAuthorization = run.OneTimeAuthorization;
         var invoice = run.Invoice;
         var platformCode = run.PlatformCode;
         var state = run.State!;
@@ -502,9 +484,6 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
                 invoice.BumpVersion();
                 await db.SaveChangesAsync(CancellationToken.None);
-                if (oneTimeAuthorization is not null)
-                    throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", "Tek seferlik fatura gönderiminin sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı.",
-                        result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
                 // n11, Pazarama, PTT AVM: the uncertain delivery goes to the automatic retry schedule (report item 11);
                 // the five-minute recovery brings it back to SettleUncertainDeliveryAsync when it is due.
                 // With its resends used up or the invoice past the 14-day window, no automatic try follows: the recovery
@@ -519,16 +498,6 @@ internal sealed class InvoiceDeliverySend(AppDbContext db, IInvoiceMarketplacePo
                             "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı."));
                 throw new JobProcessingException(JobExecutionResult.Retry("DELIVERY_RESULT_UNKNOWN", "Pazaryerindeki fatura durumu okunana kadar yeniden denenecek; her denemeden önce sipariş durumu doğrulanır.",
                     TimeSpan.FromMinutes(2), result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
-            }
-
-            if (oneTimeAuthorization is not null && disposition == InvoiceDeliveryFailureDisposition.Retry)
-            {
-                AppendDeliveryHistory(state, "FAILED", result.Value?.ExternalReference, result.Error.Code, timeProvider.GetUtcNow());
-                InvoiceStatusTransition.Move(invoice, InvoiceStatus.MarketplaceFailed, result.Error.Code);
-                invoice.UpdatedAt = timeProvider.GetUtcNow();
-                invoice.BumpVersion();
-                await db.SaveChangesAsync(CancellationToken.None);
-                throw new JobProcessingException(JobExecutionResult.Blocked("ONE_TIME_INVOICE_DELIVERY_FAILED", "Tek seferlik fatura iletimi reddedildi; ikinci bir dış istek otomatik olarak gönderilmedi."));
             }
 
             var status = disposition == InvoiceDeliveryFailureDisposition.Retry ? "RETRYABLE_FAILURE" : "FAILED";

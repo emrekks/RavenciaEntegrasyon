@@ -656,6 +656,30 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
     private static MarketplaceVariantLink Link(Seed seed, PlatformConnection connection, ProductVariant variant, string code) =>
         new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = code, Version = 1 };
 
+    // The import's KDV warning closes once every model it was about holds a rate (the sends read the model's), not before.
+    [PostgreSqlFact]
+    public async Task AnUnknownOfferVatIssueClosesOnceTheModelHasARate()
+    {
+        Seed seed;
+        string key;
+        await using (var setup = fixture.CreateContext())
+        {
+            seed = await SeedAsync(setup);
+            key = $"offer-vat-unknown:{seed.N11.Id:N}";
+            var card = AddCard(setup, seed, "VATU");
+            var offer = Offer(seed, seed.N11, card.M, salePrice: 450m);
+            offer.VatRate = null;
+            setup.ChannelOffers.Add(offer);
+            setup.OperationalIssues.Add(Issue(seed, key, "OFFER_VAT_UNKNOWN"));
+            await setup.SaveChangesAsync();
+            await setup.ProductModels.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, (decimal?)null));
+        }
+        Assert.Equal([(key, IssueStatus.Open)], await PassAndReadAsync(seed, key));
+        await using (var db = fixture.CreateContext())
+            await db.ProductModels.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.VatRate, 20m));
+        Assert.Equal([(key, IssueStatus.Resolved)], await PassAndReadAsync(seed, key));
+    }
+
     [PostgreSqlFact]
     public async Task AnN11OfferIssueClosesOnceTheOfferIsInTry()
     {

@@ -41,7 +41,7 @@ public sealed class PublicationUnsentVariantsPostgreSqlTests(PostgreSqlTenantIso
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol eksik varyant", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
         var categoryId = Guid.CreateVersion7();
         var brandId = Guid.CreateVersion7();
-        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Penye Bluz", Description = "Eksik varyant testi", CategoryId = categoryId, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Penye Bluz", Description = "Eksik varyant testi", VatRate = 10m, VatInclusion = "INCLUDED", CategoryId = categoryId, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
         ProductVariant Variant(string code) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = "MZ021Y-CD", OptionSignature = code, Desi = 1m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
         var matched = Variant("MZ021Y-CD13");
         var lost = Variant("MZ021Y-CD14");
@@ -179,7 +179,7 @@ public sealed class PublicationUnsentVariantsPostgreSqlTests(PostgreSqlTenantIso
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol yeni renk", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 };
         var categoryId = Guid.CreateVersion7();
         var brandId = Guid.CreateVersion7();
-        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Kadın Bisiklet Yaka Desenli Triko Kazak", Description = "Yeni renk testi", CategoryId = categoryId, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Kadın Bisiklet Yaka Desenli Triko Kazak", Description = "Yeni renk testi", VatRate = 10m, VatInclusion = "INCLUDED", CategoryId = categoryId, BrandId = brandId, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now, Version = 1 };
         ReferenceSnapshot Snapshot(string type, string scope) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = type, ScopeExternalId = scope, SourceVersion = type, ContentHash = $"hash-{type}", FetchedAt = now, IsCurrent = true, ItemCount = 1 };
         ReferenceItem Item(Guid snapshotId, string type, string externalId, string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = snapshotId, ResourceType = type, ExternalId = externalId, Name = name, NormalizedName = name.ToUpperInvariant(), Path = name, Depth = 0, IsLeaf = true, IsActive = true, PayloadHash = $"payload-{type}-{externalId}" };
         var categories = Snapshot("CATEGORIES", "");

@@ -15,7 +15,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class InvoicingJobProcessorRegistrationTests
 {
     private static readonly Type[] ScopedTypes = [typeof(IInvoicingJobProcessor), typeof(InvoiceDueScan), typeof(InvoiceRejectedReplacementWatch), typeof(ManualOrderInvoiceDelivery),
-        typeof(InvoiceDeliveryConfirmation), typeof(OneTimeInvoiceDeliveryAuthority), typeof(InvoiceDeliverySend), typeof(MarketplaceInvoiceDelivery),
+        typeof(InvoiceDeliveryConfirmation), typeof(InvoiceDeliverySend), typeof(MarketplaceInvoiceDelivery),
         typeof(InvoiceReconcileJob), typeof(InvoiceCancellationJob), typeof(InvoiceSubmissionJob), typeof(InvoiceDocumentFetchJob), typeof(InvoiceStageProbeJob)];
 
     [Fact]
@@ -80,7 +80,6 @@ public sealed class InvoicingJobProcessorRegistrationTests
         var marketplaceDelivery = provider.GetRequiredService<MarketplaceInvoiceDelivery>();
         var confirmation = provider.GetRequiredService<InvoiceDeliveryConfirmation>();
         var send = provider.GetRequiredService<InvoiceDeliverySend>();
-        var oneTimeAuthority = provider.GetRequiredService<OneTimeInvoiceDeliveryAuthority>();
         Assert.Same(marketplaceDelivery, Captured(processor, "marketplaceDelivery"));
         foreach (var part in new object[] { marketplaceDelivery, confirmation, send })
         {
@@ -88,12 +87,10 @@ public sealed class InvoicingJobProcessorRegistrationTests
             Assert.Same(provider.GetRequiredService<IInvoiceMarketplacePort>(), Captured(part, "marketplace"));
             Assert.Same(clock, Captured(part, "timeProvider"));
         }
-        Assert.Same(db, Captured(oneTimeAuthority, "db"));
         Assert.Same(configuration, Captured(marketplaceDelivery, "configuration"));
         Assert.Same(provider.GetRequiredService<IDataProtectionProvider>(), Captured(marketplaceDelivery, "dataProtection"));
         Assert.Same(confirmation, Captured(marketplaceDelivery, "confirmation"));
         Assert.Same(send, Captured(marketplaceDelivery, "send"));
-        Assert.Same(oneTimeAuthority, Captured(marketplaceDelivery, "oneTimeAuthority"));
         Assert.Same(confirmation, Captured(send, "confirmation"));
 
         // The submission, the document, the status read and the cancellation: the scope's own, over the scope's context, provider port and

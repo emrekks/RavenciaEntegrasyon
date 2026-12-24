@@ -22,13 +22,13 @@ import type { EditorForm } from './editor-form'
 
 const NO_WEB_COLOR = '00000000-0000-0000-0000-000000000000'
 
-// What the save writes for the card's title, status and VAT: a draft takes a dated title and keeps an invalid VAT empty.
+// What the save writes for the card's title, status and VAT: a draft takes a dated title; an empty or invalid VAT stays empty.
 export function savedProductFields(form: Pick<EditorForm, 'title' | 'modelCode' | 'status' | 'vatRate' | 'vatIncluded'>, saveDraft: boolean, vatRateIssue: string | undefined, now: Date) {
   return {
     title: saveDraft ? draftProductTitle(form.title, form.modelCode, now) : form.title,
     status: saveDraft ? 'DRAFT' : form.status,
-    vatRate: saveDraft && vatRateIssue ? null : parseEditorNumber(form.vatRate || 0),
-    vatInclusion: saveDraft && vatRateIssue ? null : form.vatIncluded || 'INCLUDED'
+    vatRate: vatRateIssue ? null : parseEditorNumber(form.vatRate),
+    vatInclusion: vatRateIssue ? null : form.vatIncluded || 'INCLUDED'
   }
 }
 export type SavedProductFields = ReturnType<typeof savedProductFields>

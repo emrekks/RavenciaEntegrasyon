@@ -254,6 +254,15 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
                 Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(anonymous, new Uri(urlOnly).PathAndQuery)).Status);
             }
 
+            // L34-03: a file that is gone from the disk is "not found", in the panel and behind the public link.
+            async Task RenameAsync(string from, string to) => await WithDbAsync(db => db.FileAssets.Where(x => x.TenantId == fixture.TenantId && db.ManualOrderInvoiceDocuments.Any(d => d.Id == documentId && d.FileAssetId == x.Id))
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.RelativePath, x => x.RelativePath.Replace(from, to))));
+            await RenameAsync(".pdf", ".gone.pdf");
+            Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(operations, $"{CreatePath}/{documentId:D}/content")).Status);
+            Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(anonymous, link)).Status);
+            await RenameAsync(".gone.pdf", ".pdf");
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(anonymous, link)).Status);
+
             // A replaced PDF is no longer served, in the panel either.
             var replacement = await CallAsync(operations, csrf, HttpMethod.Post, CreatePath, content: DocumentForm(world.Order.Id, PdfBytes("download 2"), ("issuedAt", IssuedAt.ToString("O"))));
             Assert.Equal(HttpStatusCode.OK, replacement.Status);

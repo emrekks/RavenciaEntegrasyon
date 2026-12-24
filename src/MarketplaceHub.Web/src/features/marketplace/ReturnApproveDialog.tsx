@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../shared/api'
 import { PanelSelect } from '../../shared/PanelSelect'
-import { RrError, RrIcon, RrLoading, RrLogo, RrModal, RrThumb } from '../../shared/ui/rr-components'
+import { RrError, RrIcon, RrLoading, RrLogo, RrModal, RrThumb, titleTr } from '../../shared/ui/rr-components'
 import { integrationNotificationTarget, isExternalWriteMessage, type NotificationTarget } from '../../shared/notifications'
+import { decisionVerifying, openDecisionEnding } from './return-decision-outcome'
 import { allocateStock, stockedUnits } from './return-stock-allocation'
 import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
@@ -59,7 +60,7 @@ type Props = {
   // What the Hepsiburada customer asked for (REFUND or CHANGE); preselects the choice, null when the claim does not say.
   customerRequest?: string | null
   onClose: () => void
-  onDone: (message: string, kind: 'success' | 'info' | 'error', details?: Array<{ label: string; value: string; tone?: 'success' | 'error' }>, target?: NotificationTarget | null) => void
+  onDone: (message: string, kind: 'success' | 'info' | 'error', details?: Array<{ label: string; value: string; tone?: 'success' | 'error' }>, target?: NotificationTarget | null, title?: string) => void
 }
 
 // One product with every return line (claim item) the marketplace opened for it. A product returned
@@ -159,11 +160,19 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     },
     onError: reason => {
       const message = reason instanceof Error ? reason.message : 'İade kararı başlatılamadı.'
-      onDone(`${order.orderNumber} siparişinin iade kabul kararı ${marketplaceName}’a iletilemedi: ${message}`, 'error', [
+      const open = openDecisionEnding(reason)
+      onDone(`${order.orderNumber} siparişinin iade kabul kararı${open ?? ` ${marketplaceName}’a iletilemedi`}: ${message}`, open ? 'info' : 'error', [
         { label: 'Sipariş', value: `${order.orderNumber}, ${order.customer}` },
         { label: 'Entegrasyon', value: order.platformName },
-        { label: 'Neden', value: message, tone: 'error' }
-      ], isExternalWriteMessage(message) ? integrationNotificationTarget(order.connectionId, order.platformName) : { href: `/returns?search=${encodeURIComponent(order.orderNumber.replace(/^#/, ''))}`, label: 'İadeyi Gör' })
+        { label: 'Neden', value: message, tone: open ? undefined : 'error' }
+      ],
+      isExternalWriteMessage(message) ? integrationNotificationTarget(order.connectionId, order.platformName) : { href: `/returns?search=${encodeURIComponent(order.orderNumber.replace(/^#/, ''))}`, label: 'İadeyi Gör' },
+      open ? titleTr(`İade kabul kararı${open}`) : undefined)
+      // The server reads the result itself and holds the return meanwhile: nothing is left to press here.
+      if (open !== decisionVerifying) return
+      void client.invalidateQueries({ queryKey: queryKeys.return(claimId) })
+      void client.invalidateQueries({ queryKey: queryKeys.returns() })
+      onClose()
     }
   })
 

@@ -44,16 +44,6 @@ public static class IntegrationRuntimePolicy
             ? IsProduction(connection) && IsActive(connection) && globalWritesEnabled && connectionWritesEnabled
             : AllowsManualWrite(connection, context, globalWritesEnabled, connectionWritesEnabled);
 
-    public static bool AllowsOneTimeHepsiburadaInvoiceDelivery(PlatformConnection connection, AdapterContext context, string? orderNumber) =>
-        context.IsOneTimeInvoiceDeliveryAuthorized
-        && context.Operation == IntegrationOperation.Manual
-        && context.ConnectionId == connection.Id
-        && string.Equals(connection.PlatformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)
-        && IsProduction(connection)
-        && IsActive(connection)
-        && !string.IsNullOrWhiteSpace(orderNumber)
-        && string.Equals(context.OneTimeInvoiceDeliveryOrderNumber, orderNumber, StringComparison.Ordinal);
-
     public static bool AllowsAutomaticInvoiceMarketplaceDelivery(PlatformConnection connection, AdapterContext context, bool invoiceMarketplaceDeliveryWritesEnabled) =>
         invoiceMarketplaceDeliveryWritesEnabled
         && context.IsAutomaticInvoiceMarketplaceDelivery

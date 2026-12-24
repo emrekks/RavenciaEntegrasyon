@@ -24,7 +24,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import type { BulkScope } from './bulk-actions'
 
 const FIELD_HINTS: Partial<Record<BulkFieldKey, string>> = {
-  vatRate: 'Ürün kartlarının KDV oranı; pazaryerlerindeki ilanların KDV’si ve fiyatı değişmez.',
+  vatRate: 'Ürün modelinin KDV oranı. İlanlara yeni oran bir sonraki KDV gönderiminde gider; fiyat değişmez, kaydetmek tek başına bir şey göndermez.',
   vatInclusion: 'Ürün kartlarının KDV dahil bilgisi; ilanların fiyatı değişmez.',
   desi: 'Her rengin her bedenine yazılır. Ondalık girilebilir (ör. 0,5).',
   warrantyMonths: '0 = garanti yok.',

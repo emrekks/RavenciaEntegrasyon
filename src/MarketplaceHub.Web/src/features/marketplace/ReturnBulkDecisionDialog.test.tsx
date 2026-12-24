@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, waitFor } from '../../test/render'
 
 type BulkBody = { action: string; items: Array<{ claimId: string; expectedVersion: number; label: string; command: Record<string, unknown> }> }
-const api = vi.hoisted(() => ({ posts: [] as string[], body: null as BulkBody | null, keys: [] as string[], fail: null as Error | null }))
+const api = vi.hoisted(() => ({ posts: [] as string[], body: null as BulkBody | null, keys: [] as string[], fail: null as Error | null, unread: false }))
 
 vi.mock('../../shared/api', async importOriginal => ({
   ...(await importOriginal<typeof import('../../shared/api')>()),
@@ -16,6 +16,7 @@ vi.mock('../../shared/api', async importOriginal => ({
       if (api.fail) throw api.fail
       return { runId: '0193f1b2-0000-7000-8000-000000000001', queued: [{ claimId: 'a', itemId: 'i-a', jobId: 'j-a' }], refused: [{ claimId: 'b', label: '#200', code: 'RETURN_ACTION_NOT_ALLOWED', message: 'İade artık karar beklemiyor.' }] }
     }
+    if (path === '/returns/b' && api.unread) throw new Error('okunamadı')
     if (path === '/returns/a') return { lines: [{ id: 'a-1', orderLineId: 'ol-a', quantity: 2, remainingQuantity: 2, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Gömlek', imageUrl: null }] }
     if (path === '/returns/b') return { lines: [{ id: 'b-1', orderLineId: 'ol-b', quantity: 1, remainingQuantity: 1, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Pantolon', imageUrl: null }] }
     return { lines: [] }
@@ -43,7 +44,7 @@ const items: BulkDecisionItem[] = [
   { id: 'b', connectionId: 'c1', version: 4, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
 ]
 
-beforeEach(() => { api.posts = []; api.body = null; api.keys = []; api.fail = null; localStorage.clear() })
+beforeEach(() => { api.posts = []; api.body = null; api.keys = []; api.fail = null; api.unread = false; localStorage.clear() })
 afterEach(cleanup)
 
 function renderDialog(onClose = vi.fn(), onDone = vi.fn()) {
@@ -140,6 +141,20 @@ describe('bulk return approval dialog', () => {
     expect(api.posts).toEqual(['/returns/bulk-actions'])
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  // L47-3: a return whose detail could not be read kept Stoğa Ekle off without a reason, and the approval went out all the same.
+  it('names a return whose detail could not be read and approves nothing until it is read', async () => {
+    api.unread = true
+    renderDialog()
+    const callout = await waitFor(() => document.querySelector('.rr-callout.rr-danger'))
+    expect(callout.textContent).toContain('#200 iadesinin ayrıntısı okunamadı')
+    const submit = byText<HTMLButtonElement>(document.body, 'button', '2 İadeyi Onayla')
+    expect(submit.disabled).toBe(true)
+    api.unread = false
+    click(byText(callout, 'button', 'Yeniden Dene'))
+    await waitFor(() => !submit.disabled)
+    expect(document.querySelector('.rr-callout.rr-danger')).toBeNull()
   })
 
   // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım".
