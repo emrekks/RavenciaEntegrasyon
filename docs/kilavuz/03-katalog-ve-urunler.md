@@ -922,6 +922,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   ilandır); tarama ve ardından tekil sorgu bulamadıysa bağ **Bulunamadı**, bedenin durumu bilinmiyor olur. Yalnız ilk taramada görülmeyen beden
   olduğu gibi bekler. Reddedilen ve Hepsiburada'nın "incelemede" dediği beden bu yolla değişmez. Bakım geçişi (beş dakikada bir) yalnız
   panelin kendi kaydını okur; Hepsiburada'ya istek atmaz, hiçbir şey göndermez.
+- **Hepsiburada'nın sonucunda adı geçmeyen beden** (`HepsiburadaMissingLines.cs` › `AsWaiting`): Hepsiburada gönderilen bedenlerin bir
+  kısmına yanıt verdiyse yanıtı gelen bedenler sonucunu alır, geri kalan beden **onay bekliyor** kalır ve yeniden sorulur. Hiç satır
+  gelmezse, aynı kod iki kez ya da gönderilmemiş bir kod gelirse kartın tamamı incelemeye düşer.
 - **Hepsiburada'da onayı okunamamış kendi ürünümüz** (sahip, 21 Ara 2026; `OwnCreatedListingLinks.cs` › `OwnCreatedListingLinks`): panelin
   oluşturduğu ve Hepsiburada'nın kabul ettiği (ya da yalnız "katalog sürecinde" diye yanıtladığı) bir bedenin onayı hiç okunamadıysa (kontrolü yanıtsız bitip incelemeye düşen beden dahil),
   gece ürün doğrulama taraması mağazanın listesinde tam o stok kodunu tek bir HB SKU ile görünce bağı onay okuması gibi yazar
