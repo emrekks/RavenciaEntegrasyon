@@ -12,7 +12,7 @@ import phoneSheetsStylesheet from './styles/phone-sheets.css?url'
 import tabletOpsStylesheet from './styles/tablet-ops.css?url'
 import tabletCatalogStylesheet from './styles/tablet-catalog.css?url'
 import { installScrollbarVisibility } from './shared/scrollbar-visibility'
-import { reloadForNewBuild } from './shared/lazy-page'
+import { reloadIfBuildReplaced } from './shared/lazy-page'
 import { ApiRequestError } from './shared/api'
 import { installSheetSwipeClose } from './shared/sheet-swipe'
 import { persistQuerySnapshot, restoreQuerySnapshot } from './shared/query-snapshot'
@@ -48,8 +48,10 @@ if (!document.querySelector('link[data-screen-stylesheet]')) {
   }
 }
 
-// A preload of the next screen's code failed (an older build is running after a deploy): load the new build.
-window.addEventListener('vite:preloadError', event => { if (reloadForNewBuild()) event.preventDefault() })
+// The code of a screen or a window could not be downloaded: load the new build when a deploy replaced this one. The failure itself
+// goes on to whoever asked (never event.preventDefault(): the import would then answer with no module), so a short network drop is
+// tried again (shared/lazy-page.ts).
+window.addEventListener('vite:preloadError', () => void reloadIfBuildReplaced())
 
 installScrollbarVisibility()
 installSheetSwipeClose()

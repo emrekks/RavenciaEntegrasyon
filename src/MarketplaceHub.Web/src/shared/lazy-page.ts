@@ -1,23 +1,34 @@
+import { ownBuildEntry, readServerEntry } from './new-build'
 import { createElement, lazy, useEffect, useReducer, type ComponentProps, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
 
 // After a deploy the previous build's chunks are gone: the server answers their URLs with 404, so a tab that still runs
-// the old build cannot load the next screen and stays stuck until F5. When a screen's code fails to load, reload once to
-// pick up the new build (at most once in 30 seconds, so a real network outage cannot loop).
+// the old build cannot load the next screen and stays stuck until F5. When a screen's code fails to load and the server runs
+// another build, reload once to pick it up (at most once in 30 seconds). A dropped connection never reloads the page: what is
+// typed in an open form would be lost.
 const reloadKey = 'rv-reloaded-for-new-build'
 
 export function isChunkLoadError(error: unknown) {
   const message = error instanceof Error ? `${error.name} ${error.message}` : String(error)
-  return /dynamically imported module|Importing a module script failed|module script|MIME type|ChunkLoadError|Loading chunk/i.test(message)
+  return /dynamically imported module|Importing a module script failed|module script|MIME type|ChunkLoadError|Loading chunk|Unable to preload CSS/i.test(message)
 }
 
+let reloading = false
 export function reloadForNewBuild() {
+  if (reloading) return true
   try {
     const last = Number(sessionStorage.getItem(reloadKey) ?? 0)
     if (Date.now() - last < 30_000) return false
     sessionStorage.setItem(reloadKey, String(Date.now()))
   } catch { /* storage unavailable: still reload */ }
+  reloading = true
   window.location.reload()
   return true
+}
+
+/** After a failed download: loads the new build when the server says it runs another one. True when the page is being reloaded. */
+export async function reloadIfBuildReplaced(): Promise<boolean> {
+  const current = await readServerEntry()
+  return current !== null && ownBuildEntry !== null && current !== ownBuildEntry && reloadForNewBuild()
 }
 
 // A dropped connection for a moment: the download is tried again after half a second and after 1.5 seconds more.
@@ -28,12 +39,14 @@ const failedPages = new Set<() => void>()
 
 /**
  * React.lazy keeps a failed load for good. The error box calls this before it draws the screen again (Tekrar Dene, or
- * another address): every screen whose load failed gets a fresh lazy component and downloads its code again. Not done
+ * another address): every screen whose load failed gets a fresh lazy component and downloads its code again. False: none did. Not done
  * inside the failed load itself, since React draws a failed tree once more at once and would loop on it.
  */
 export function retryFailedLazyPages() {
+  const any = failedPages.size > 0
   for (const renew of failedPages) renew()
   failedPages.clear()
+  return any
 }
 
 /** A screen loaded on first use, or ahead of it (preload); the options' array form is the retry delays alone. */
@@ -41,7 +54,7 @@ export type LazyPageOptions = readonly number[] | { retryDelaysMs?: readonly num
 export type PreloadablePage<T extends ComponentType<any>> = LazyExoticComponent<T> & { preload: () => Promise<void> } // eslint-disable-line @typescript-eslint/no-explicit-any -- same constraint as React.lazy
 
 /**
- * A screen loaded on first use; a short network drop is tried again, a build replaced by a deploy reloads once.
+ * A screen loaded on first use; a short network drop is tried again, a build a deploy replaced reloads once.
  *
  * Once its code is in, the screen is drawn directly: through React.lazy even a loaded screen suspends on its first render,
  * and React holds a Suspense boundary's content back until 300 ms after its fallback showed (React's FALLBACK_THROTTLE_MS),
@@ -63,7 +76,7 @@ export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ d
         return module
       } catch (error) {
         if (isChunkLoadError(error) && attempt < retryDelaysMs.length) { await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt])); continue }
-        if (isChunkLoadError(error) && reloadForNewBuild()) return new Promise(() => {})
+        if (isChunkLoadError(error) && await reloadIfBuildReplaced()) return new Promise(() => {})
         failedPages.add(renew)
         throw error
       }

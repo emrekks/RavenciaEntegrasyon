@@ -1,7 +1,7 @@
 // Ürün etiketleri: the popovers load with their stylesheet the first time they open, not with the products list (its chunk
 // budget). A popover anchored in the list is pinned to the screen when it opens (RrAnchor), so it must be there at that moment:
 // the trigger loads the module first and opens after (whenOpen), every later open is at once.
-import { isChunkLoadError, reloadForNewBuild } from '../../../shared/lazy-page'
+import { isChunkLoadError, reloadIfBuildReplaced } from '../../../shared/lazy-page'
 import type { ToastInput } from '../../../shared/toast-stack'
 
 type AssignModule = typeof import('./TagAssignPopover')
@@ -30,8 +30,8 @@ export const tagLoadFailedToast: ToastInput = {
 export function whenOpen(kind: 'assign' | 'filter', open: () => void, failed: (error: unknown) => void, load: () => Promise<unknown> = loaders[kind]) {
   const loaded = kind === 'assign' ? assignModule : filterModule
   if (loaded) { open(); return }
-  void load().then(open, (error: unknown) => {
-    if (isChunkLoadError(error) && reloadForNewBuild()) return
+  void load().then(open, async (error: unknown) => {
+    if (isChunkLoadError(error) && await reloadIfBuildReplaced()) return
     failed(error)
   })
 }

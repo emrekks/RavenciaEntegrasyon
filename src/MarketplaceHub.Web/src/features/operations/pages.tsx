@@ -1,5 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { jobStatusLabel } from '../../shared/job-status-labels'
 import { platformDisplayNames } from '../../shared/platform-names'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -38,16 +39,16 @@ import type { IntegrationFeedback } from '../marketplace/shared'
 // The job types that delete data (JobTypeRegistry.DestructiveJobTypes): Manuel Yeniden Dene is not offered for them.
 const destructiveJobTypes: ReadonlySet<string> = new Set(['PANEL_FACTORY_RESET', 'CONNECTION_FULL_RESET'])
 
-const OperationLogs = lazy(() => import('./OperationLogs'))
-const ProblemsView = lazy(() => import('./ProblemsView'))
-const ApiHealthView = lazy(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
-const QueueQuotaView = lazy(() => import('./QueueQuotaView'))
-const NotificationCenter = lazy(() => import('./NotificationCenter'))
-const MarketplaceComparison = lazy(() => import('./MarketplaceComparison'))
+const OperationLogs = lazyPage(() => import('./OperationLogs'))
+const ProblemsView = lazyPage(() => import('./ProblemsView'))
+const ApiHealthView = lazyPage(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
+const QueueQuotaView = lazyPage(() => import('./QueueQuotaView'))
+const NotificationCenter = lazyPage(() => import('./NotificationCenter'))
+const MarketplaceComparison = lazyPage(() => import('./MarketplaceComparison'))
 // İş detayı › Gidenler ve Değişenler, loaded when a price/stock or product import job is opened.
-const JobChanges = lazy(() => import('./JobChanges'))
+const JobChanges = lazyPage(() => import('./JobChanges'))
 // A model's colour cards of one send as one row (JobModelGroupRows), loaded the first time the list holds one.
-const JobModelGroupRows = lazy(() => import('./JobModelGroupRows'))
+const JobModelGroupRows = lazyPage(() => import('./JobModelGroupRows'))
 
 // E-Faturam is the invoicing provider; every other code is a marketplace.
 const jobPlatformLabel = (code: string) => code === 'TRENDYOL_EFATURAM' ? platformDisplayNames.TRENDYOL_EFATURAM : marketplacePlatformLabel(code)

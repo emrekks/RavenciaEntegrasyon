@@ -1,6 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cardCountText } from '../../shared/metric-value'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
+import { lazyPage } from '../../shared/lazy-page'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { hubPoll } from '../../shared/api'
 import { UiIcon } from '../../shared/components'
@@ -42,7 +43,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 // used. Read-only; polled every 30 seconds while open.
 const pollMs = 30_000
 // The Hata window loads on its first open (its own chunk), so the view stays light.
-const QueueFailuresDialog = lazy(() => import('./QueueFailuresDialog').then(module => ({ default: module.QueueFailuresDialog })))
+const QueueFailuresDialog = lazyPage(() => import('./QueueFailuresDialog').then(module => ({ default: module.QueueFailuresDialog })))
 
 function UsageBar({ used, limit, label }: { used: number; limit: number; label: string }) {
   const percent = usagePercent(used, limit)

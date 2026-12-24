@@ -54,6 +54,10 @@ _Son doğrulama: 20 Aralık 2026._
   üst çubuk gizlenir, yukarı kaydırınca gelir (64 px'ten sonra, tek yönde 12 px eşikle; `App.tsx` › `topbarHidden`).
 - **Sayfa değişince** sayfa en üstten açılır (sahip kararı, 12 Kas). Aynı sayfada filtre ya da sekme değişince kaydırma
   korunur (`page-scroll.ts` › `shouldResetScroll`). Açık açılır menüler sayfa değişince kapanır (`App.tsx` › `closeAllDismissables`).
+- **Ekran indirilemezse**: bir ekranın ya da pencerenin kodu inmezse panel 0,5 ve 1,5 saniye sonra yeniden dener. Sunucu artık başka
+  bir sürüm çalıştırıyorsa sayfa bir kez kendiliğinden yenilenir (30 saniyede en çok bir kez); yalnız internet kesildiyse sayfa
+  yenilenmez, o yerde **Tekrar Dene** kutusu çıkar (`lazy-page.ts` › `reloadIfBuildReplaced`). Bildirimler ve Çalışanlar penceresi inmezse
+  hata yalnız o pencerede görünür, panel çalışmayı sürdürür.
 - **Hızlı Arama** (Ctrl+K / ⌘K ya da büyüteç): yalnız **sayfaya gitme** listesidir. Listede Genel Bakış, Ürünler,
   Siparişler, İadeler, Faturalar, Ürün Soruları, Raporlar, Promosyon, Entegrasyonlar, Eşleştirmeler, İşlem Takibi, Sistem
   Ayarları var, yani menünün bütün sayfaları (`App.tsx` › `quickSearchItems`). Sipariş, ürün ya da müşteri **aramaz**.

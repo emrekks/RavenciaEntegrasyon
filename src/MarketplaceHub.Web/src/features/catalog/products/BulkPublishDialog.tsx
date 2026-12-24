@@ -1,5 +1,6 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { Suspense, lazy, useMemo, useRef, useState } from 'react'
+import { Suspense, useMemo, useRef, useState } from 'react'
+import { lazyPage } from '../../../shared/lazy-page'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
@@ -27,8 +28,8 @@ import type { BulkScope } from './bulk-actions'
 
 export type BulkPublishNotice = { title: string; message: string; kind: 'success' | 'error' | 'info' | 'warning'; details?: NotificationDetail[]; lines?: string[]; persistent?: boolean; record?: boolean; settledJobIds?: string[] }
 
-const BulkPublishPlatformCard = lazy(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
-const PublishGapsTab = lazy(() => import('./publish-gaps/PublishGapsTab'))
+const BulkPublishPlatformCard = lazyPage(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
+const PublishGapsTab = lazyPage(() => import('./publish-gaps/PublishGapsTab'))
 
 const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 
