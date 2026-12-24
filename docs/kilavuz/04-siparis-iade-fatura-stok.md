@@ -306,6 +306,8 @@ _Son doğrulama: 9 Aralık 2026._
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
 - Önizleme açıkken sipariş ya da fatura verisi değişirse onay reddedilir ve önizleme yenilenir; pazaryerinin yalnız yeniden okunup aynı bulunması
   değişiklik sayılmaz (`InvoiceWorkspaceWorkflow.cs` › `PreviewDigest`).
+- **İnternet Satış Bilgilerini Doldur** seçeneği, E-Faturam'a ulaşmadan durmuş faturanın yeniden onayında da yeni faturadaki gibi denetlenir: bilgi
+  doldurulamıyorsa kapanır ve nedeni yazılır (`InvoiceWorkspaceWorkflow.cs` › `InternetSalesInfoBlockedReason`).
 - Kesim iki düğmeden başlar, ikisi de yalnız Sahip ve Yönetici içindir: önizlemedeki **Onayla ve Faturayı Kes** (çoklu:
   "Onayla ve Faturayı Kes (n)"; `InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`) ve fatura detayındaki
   **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken

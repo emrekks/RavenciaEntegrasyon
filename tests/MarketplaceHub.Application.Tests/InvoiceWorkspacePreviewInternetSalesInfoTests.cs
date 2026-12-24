@@ -23,6 +23,14 @@ public sealed class InvoiceWorkspacePreviewInternetSalesInfoTests
         Assert.Null(InvoiceWorkspaceWorkflow.InternetSalesInfoBlockedReason(null, "TEMELFATURA", "kargo yok", Connection(PlatformCodes.Shopify), Order("{}")));
     }
 
+    // L51-9: the approval of a draft that never reached the provider writes this choice, so it is asked like a new one.
+    [Fact]
+    public void A_draft_that_never_reached_the_provider_is_asked_like_a_new_one()
+    {
+        var unsent = new Invoice { InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "unsent", Status = InvoiceStatus.ManualReview, LastErrorCode = InvoiceIssuePolicy.PreIssueChangedCode };
+        Assert.StartsWith("Shopify mağaza adresi", InvoiceWorkspaceWorkflow.InternetSalesInfoBlockedReason(unsent, "EARSIVFATURA", null, Connection(PlatformCodes.Shopify), Order("{}")));
+    }
+
     [Fact]
     public void An_unknown_carrier_turns_it_off_before_the_payment_info_is_read() =>
         Assert.Equal(CarrierUnknown,

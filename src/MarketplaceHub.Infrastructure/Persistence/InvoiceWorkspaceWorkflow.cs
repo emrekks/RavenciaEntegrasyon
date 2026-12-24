@@ -281,8 +281,12 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
 
     // The E-Arşiv internet sale info a new invoice carries when the option is on (TrendyolEFaturamCanonicalPayload.Create:
     // paymentInfo, paid on the order date); null when it is off, the invoice is not an e-Archive or one is already on the order.
+    // A draft that never reached the provider takes the choice of this approval too (InvoiceWorkspaceConfirmedIssue), so it is shown like a new one.
+    private static bool TakesInternetSaleChoice(Invoice? existing) =>
+        existing is null || InvoiceDeliveryPolicies.CanRetryPreProviderFailure(existing.Status, existing.LastErrorCode, existing.ExternalReference);
+
     private static InvoiceWorkspacePreviewInternetSale? PreviewInternetSale(Invoice? existing, bool includeInternetSalesInfo, string invoiceType, PlatformConnection marketplace, Order order) =>
-        existing is null && includeInternetSalesInfo && invoiceType == EInvoiceRecipientPolicy.EArchiveType
+        TakesInternetSaleChoice(existing) && includeInternetSalesInfo && invoiceType == EInvoiceRecipientPolicy.EArchiveType
             && TrendyolEFaturamCanonicalPayload.InternetSalePayment(marketplace.PlatformCode, order.CustomerSnapshotJson, order.OrderedAt, out _) is { } payment
             ? new(payment.PurchaseUrl, payment.PaymentAgentName, payment.PaymentMeans, payment.PaymentDate)
             : null;
@@ -476,7 +480,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
     internal static string? InternetSalesInfoBlockedReason(Invoice? existing, string invoiceType, string? deliveryBlockedReason, PlatformConnection marketplace, Order order)
     {
         string? internetSalesInfoBlockedReason = null;
-        if (existing is null && invoiceType == "EARSIVFATURA")
+        if (TakesInternetSaleChoice(existing) && invoiceType == "EARSIVFATURA")
         {
             if (deliveryBlockedReason is not null)
                 internetSalesInfoBlockedReason = "Taşıyıcı henüz belli değil (PttAVM'de takip numarası, Shopify'da gönderim gelmeden bulunamaz); internet satış bilgisi gönderimden sonra eklenebilir.";
