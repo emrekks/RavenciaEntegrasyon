@@ -360,17 +360,19 @@
 ~          "Id": "id84",
 =13  Tables[SyncCursor].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PAZARAMA",
-=3  Tables[SyncCursor].Rows[0].Id
+~          "ConsecutiveFailureCount": 0,
+=2  Tables[SyncCursor].Rows[0].Id
 ~          "Id": "id85",
 ~          "LastAttemptAt": "T+00:06:13",
 =3  Tables[SyncCursor].Rows[0].LastError
-~          "LastError": "PRODUCT_UPDATE_PARTIAL_FAILURE",
-~          "LastErrorAt": "T+00:06:15",
-~          "LastFailedCount": 1,
+~          "LastError": null,
+~          "LastErrorAt": null,
+~          "LastFailedCount": 0,
 =4  Tables[SyncCursor].Rows[0].LastRequestCount
 ~          "LastRequestCount": 0,
-=2  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": "T+00:04:12",
+~          "LastRetryCount": 0,
+=1  Tables[SyncCursor].Rows[0].LastSliceAt
+~          "LastSliceAt": "T+00:06:15",
 =5  Tables[SyncCursor].Rows[0].Version
 ~          "Version": 9
 =14

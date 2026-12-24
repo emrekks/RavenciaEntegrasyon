@@ -629,7 +629,22 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         if (job?.ConnectionId is { } connectionId) MarketplaceHub.Infrastructure.Jobs.ConnectionLeaseClock.Shared.Record(connectionId, now);
         // Queue phase 0: while it runs, its connection's other jobs of its lock group wait for it.
         if (job is not null) waitLedger.RunStarted(job.Id, job.ConnectionId, job.LockGroup, DateTimeOffset.UtcNow);
+        // 07-4: the ledger sees this copy's runs only; what the other copies held the group for is read beside the run.
+        if (multipleCopies && job is not null && MarketplaceHub.Infrastructure.Jobs.OtherCopyLockWaits.Concerns(job)) _ = RecordOtherCopyLockWaitAsync(job);
         return job;
+    }
+
+    // Measurement only: never waited for, and a failure is logged once and leaves the figures as the lease wrote them.
+    private async Task RecordOtherCopyLockWaitAsync(LeasedJob job)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await MarketplaceHub.Infrastructure.Jobs.OtherCopyLockWaits.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), job, timeout.Token);
+        }
+        catch (System.Data.Common.DbException exception) { RecordingFailed("other-copy-lock-wait", exception); }
+        catch (OperationCanceledException exception) { RecordingFailed("other-copy-lock-wait", exception); }
     }
 
     // The fairness order the lease gets now (null when connection fairness is off): when each connection was last served.

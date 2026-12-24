@@ -222,7 +222,7 @@ bağlantı akış penceresinin sayıları aynı adı yazar (`job-status-labels.t
 | İnceleme Bekliyor | `MANUAL_REVIEW` | Sonuç belirsiz ya da beklenmeyen veri; insan kararı gerekir. |
 | Başarılı | `SUCCEEDED` | Bitti ("yapılacak bir şey yoktu" notuyla da olabilir). |
 | Deneme Limiti Doldu | `DEAD` | Deneme hakkı bitti ya da açıkça ölü işaretlendi (eskiden bazı yerlerde "Hata" ya da "Ölen İş" yazılırdı; çiplerde Hata sayılır). |
-| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti. |
+| İptal Edildi | `CANCELLED` | Kullanıcı iptal etti ya da iş hiçbir şey göndermeden yerini aynı ürünün daha yeni işine bıraktı (ürün güncelleme, arşiv, onay kontrolü; fiyatı ya da stoğu gönderilmeden yeniden değişen gönderim: `JobLeaseService.cs` › `SupersededStopCodes`). |
 
 Durum çipleri: **Başarılı**, **Çalışıyor** (Çalışıyor + Devam Ediyor), **Bekliyor** (Bekliyor + Yeniden Denenecek), **Hata** (Engellendi +
 İnceleme Bekliyor + Deneme Limiti Doldu; "görüldü" işaretlenenler Hata sayısına girmez, yanında ayrı yazılır), **İptal** (`job-status-summary.ts` › `jobStatusChip`; çipler `operations/pages.tsx` › `statusChipProps`). Deneme satırında ayrıca "bekliyor" sonucu vardır:
@@ -326,7 +326,7 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs` › `JobRetentionService`): zamanlanmış, doğrulama (`effect-reconcile`) ve elle başlatılan
 okumalar başarılı ya da iptalse 14 gün; webhook işleri ve diğerleri 30 gün; dış etki koruyan işler (ürün oluşturma, fiyat-stok, paket/iade işlemi, fatura kes/ilet/
-iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); sürüm taşıyan stok/fiyat işleri 90 gün; webhook gelen kutusu
+iptal) **silinmez** (tekrar gönderimi önleyen anahtar budur); stok/fiyat gönderimleri (stok ve fiyat değişikliği, düzeltme, yeniden gönderim, tam kontrol partisi: `VersionedGuardKeys`) 90 gün; webhook gelen kutusu
 işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 30 gün (`JobRetentionService.cs` › `RateLimitUsageRetention`). Sorun sayaçlarının hâlâ saydığı
 (görüldü işaretlenmemiş, sonradan başarıyla kapanmamış) hatalı iş yaşına bakılmadan silinmez. (canlı, 12 Kas: 1074 Tamamlandı, 1 İnceleme Bekliyor.)
 
@@ -479,7 +479,7 @@ _Son doğrulama: 9 Aralık 2026._
 | **Inbox** (webhook gelen kutusu) | Her webhook teslimatı bir kez yazılır; aynı teslimat ikinci kez gelirse yeni iş açılmaz. |
 | **İş tekrar anahtarı** | Aynı işin iki kez kuyruğa girmesini ve dış etkinin iki kez uygulanmasını önler. |
 | **İstek tekrar anahtarı** (`Idempotency-Key`) | Yazan isteklerde aynı anahtar + aynı istek aynı cevabı döner; yarım kalmış istek körlemesine tekrar çalışmaz. Kullanıcıya özel; çalışan istek anahtarını 10 dk tutar (süre dolarsa kayıt "belirsiz" olur ve 7 gün saklanır, körlemesine tekrarlanmaz), fatura onayı gibi uzun süren işlemlerde de biten isteğin cevabı 24 saat boyunca aynı anahtarla tekrar sunulur (`IdempotencyMiddleware.cs` › `InProgressLease`, `ReplayWindow`). Anahtarını saklayan ekranlarda yanıtı kaybolan isteğin tekrarı hız sınırına ya da oturum denetimine takılırsa veya sunucu hatası (5xx) alırsa anahtar değişmez, sonraki basış ilk sonucu alır (`idempotency.ts` › `answeredUnderKey`). |
-| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). |
+| **Dış etki kaydı** | Pazaryerine yapılan her yazma önce kaydedilir; sonucu belirsiz kalırsa 2 dk'da bir süpürme **Gönderim Sonucu Doğrulama** işi açar; doğrulanamazsa "çözülemedi" kalır (`WorkerUpkeepLoops.cs` › `RunExternalEffectSweepAsync`). "Uygulanmamış" yalnız okuma değişmesi gereken durumu gösterirse denir: paketi, durumu ya da kargo firmasını getirmeyen okuma ve Trendyol'un kendi incelemesindeki iade (`InAnalysis`, `WaitingFraudCheck`) "bilinmiyor" sayılır (`ExternalEffectJudgement.cs` › `ExternalEffectJudgement`). İade listesinin onayladığı karar doğrulama işiyle başarısıza dönmez. İşlem uygulanmamış çıkarsa doğrulama işi bunu notuyla yazar ve zil bir kez **İşlem Uygulanmamış Görünüyor** der; toplu iade kararını toplu işlemin bitiş bildirimi anlatır (`ExternalEffectNotAppliedNotice.cs` › `ExternalEffectNotAppliedNotice`). Bu işlemlerin ve kabul edilip geri okunamayan paket ya da iade işlemlerinin Sorunlar kaydı, nedeni kalkınca aynı süpürmede kendiliğinden kapanır: paket işleme alınmış ya da kargo firması değişmiş görünür, iade sonuçlanır, sipariş yeniden okunur (`ExternalEffectIssues.cs` › `CloseSettledAsync`). |
 
 ## 6.8 Sağlık izleme, yedekler, güvenlik
 _Son doğrulama: 9 Aralık 2026 (canlı ölçüm notları kendi tarihleriyle durur; koddan doğrulanamaz)._
@@ -582,6 +582,10 @@ _Son doğrulama: 9 Aralık 2026._
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
+- **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
+  mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
+  (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:
+  bulunamayan her varyantın kendi "İlan Bulunamadı" kaydı vardır (`OperationalProblemService.cs` › `Others`).
 - **Görüldü** (sahip kararı 1 Ara 2026, 21 Ara 2026'da yenilendi): Engellendi, İnceleme Bekliyor ya da Deneme Limiti Doldu
   durumundaki bir iş, satırdaki göz düğmesiyle (model satırında o modelin görülmemiş bütün hatalarıyla birlikte) ya da iş
   ayrıntısından görüldü işaretlenir. İş değişmez, yeniden denenmez ve listede kalır; yalnız Hata sayısından, Genel Bakış'ın
@@ -668,7 +672,9 @@ _Son doğrulama: 9 Aralık 2026._
   - Ölçüm: denemenin `Lane` sütunu yeni şerit adını (`kullanici`, `siparis-okuma` ...), `Borrowed` "şeridin kendi payının
     (ayrılmış + pay) dışında çalıştı" bilgisini yazar. `WaitSlotMs` dağıtıcıda slot için beklemedir: bütün bekleme eksi kilit,
     geri çekilme ve kota bekletmesi (sayım ve kira gecikmeleri, engelli şeridin yeniden deneme aralığı dahil; nedeni bilinmeyen
-    bekleme kalmaz).
+    bekleme kalmaz). İki worker kopyası çalışırken aynı mağazanın öteki kopyada süren işini beklemek de kilittir: işin kirasından
+    sonra veritabanındaki denemelerden okunur ve `WaitSlotMs`'ten `WaitLockMs`'e geçer (`OtherCopyLockWaits.cs` › `ApplyAsync`;
+    1 saniyeden kısa beklemeler ve kuyruğa geri verilen çalışmalar hariç).
   - Kanıt: `QueueReplayTests` iki modeli aynı sahte saat ve kira modeliyle oynatır (5 tohum, ortanca ve en düşük-en yüksek
     bant; canlı 27 Kas 13:33-19:43 penceresi esnek modelde canlının p95 ve maksına tolerans içinde oturur).
 - **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;
@@ -689,6 +695,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
     Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
     turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
+  - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
+    Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
   - Metin tür, pazaryeri, mağaza ve (yeni siparişte ve iptalde) sayıdan kurulur; sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
@@ -711,7 +719,7 @@ _Son doğrulama: 9 Aralık 2026._
     sayfa yenilendi, gönderim tarayıcının 30 dakikalık takibinden uzun sürdü) sunucu anlatır: gönderimin son işi kuyruğa
     girdikten 35 dk ve bittikten 1 dk sonra, gönderim başına tek ortak bildirim (`send-result:`). Başlık işlem ve sonuç
     ("Ürün Bilgisi Güncellemesi Kısmen Tamamlandı"), metin model ya da ürün sayısı, pazaryeri, kaç kartın gittiği ve
-    gitmeyenlerin nedeni; bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
+    gitmeyenlerin nedeni (biten Yayınla "gönderildi" diye yazılır, "yayınlandı" denmez: pazaryeri onayı sürüyor olabilir); bağlantı kartınkiyle aynı (tek model: Ürünü Aç, değilse İşlem Takibi'nde gönderimin işleri).
     Kısmen ya da hiç gitmeyen gönderim uyarı ya da hata olarak düşer; işi biten ama sonucu bilinmeyen gönderim
     "gönderildi ama sonucu bilinmiyor" diye bilgi olarak düşer, tamamlandı demez. Yeni bir güncellemenin yerini aldığı gönderim
     anlatılmaz (yenisi anlatır); otomatik gönderimler (gece, sipariş stoku, fiyat değişikliği) hiç anlatılmaz.

@@ -143,7 +143,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         var stamps = await SharedStampsAsync(db, environment);
 
         var shrunk = brands.Take(10).ToList();
-        Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
+        Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
         Assert.True((await ApproveShrinkAsync(db, b)).Succeeded);
         Assert.True((await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).Succeeded);
 
@@ -191,7 +191,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         foreach (var settings in new[] { StoreOnlyBrands(diff: false), Switches(brandDiff: true, connectionWrites: true), Switches(brandDiff: false, connectionWrites: true) })
         {
             var refused = await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", brands.Take(10).ToList(), settings);
-            Assert.Equal(ReferenceSyncService.BrandListShrankCode, refused.ErrorCode);
+            Assert.Equal(ReferenceListShrink.Code, refused.ErrorCode);
             Assert.Equal(stamps, await SharedStampsAsync(db, environment));
             Assert.Equal(200, (await ListAsync(db, environment, "BRANDS")).ItemCount);
             var current = await CurrentAsync(db, connection, "BRANDS");
@@ -272,7 +272,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         var vanishing = await MapBrandAsync(db, tenant, connection, snapshot.Id, "Z0150");
 
         var shrunk = brands.Take(10).ToList();
-        Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
+        Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).ErrorCode);
         Assert.True((await ApproveShrinkAsync(db, connection)).Succeeded);
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", shrunk, StoreOnlyBrands(diff: true))).Succeeded);
         Assert.Equal(10, (await ListAsync(db, environment, "BRANDS")).ItemCount);
@@ -285,8 +285,8 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.StartsWith(ReferenceSyncService.RetiredSnapshotPrefix, (await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Id == retired.SnapshotId)).ContentHash, StringComparison.Ordinal);
         Assert.Equal("Marka 150", await MappedNameAsync(db, retired));
         // The approval is used up.
-        Assert.False(ReferenceSyncService.IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenant.Id && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(connection.Id)).SingleAsync(), fixture.TimeProvider.GetUtcNow()));
+        Assert.False(ReferenceListShrink.IsLiveApproval(await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenant.Id && x.DedupeKey == ReferenceListShrink.IssueKey(connection.Id)).SingleAsync(), fixture.TimeProvider.GetUtcNow()));
 
         Assert.True((await ReadAsync(db, connection, """{"resourceType":"BRANDS"}""", brands, StoreOnlyBrands(diff: true))).Succeeded);
         Assert.Equal(200, (await ListAsync(db, environment, "BRANDS")).ItemCount);
@@ -341,7 +341,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
 
         foreach (var settings in everyPath)
         {
-            Assert.Equal(ReferenceSyncService.BrandListShrankCode, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", cut, settings)).ErrorCode);
+            Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, b, """{"resourceType":"BRANDS"}""", cut, settings)).ErrorCode);
             Assert.Equal(stamps, await SharedStampsAsync(db, environment));
             Assert.Equal(200, (await ListAsync(db, environment, "BRANDS")).ItemCount);
             Assert.False(await db.ReferenceSnapshots.AnyAsync(x => x.TenantId == tenantB.Id && x.IsCurrent));
@@ -360,7 +360,7 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
             Assert.Equal(stamps, await SharedStampsAsync(db, environment));
             Assert.Equal(10, await db.ReferenceItems.CountAsync(x => x.TenantId == tenantC.Id && x.SnapshotId == ofC.Id));
             Assert.Equal(ofC.Id, (await CurrentAsync(db, c, "BRANDS")).Id);
-            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantC.Id && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(c.Id)));
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantC.Id && x.DedupeKey == ReferenceListShrink.IssueKey(c.Id)));
         }
         await transaction.RollbackAsync();
     }
