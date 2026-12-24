@@ -501,7 +501,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             Describe(issue, OperationalIssueKinds.ReconcileCapped, check.ConnectionId, FullStockReconcileHourly.HealthCursor);
             (issue.Summary, issue.OccurrenceCount, issue.LastSeenAt) = (check.Problem!, check.Offers, now);
         }
-        counts.Resolved += CloseGone(issues, live, now, judged.Where(x => !x.Off).Select(x => (tenant, OperationalIssueKeys.ReconcileCapped(x.ConnectionId))).ToHashSet());
+        counts.Resolved += CloseGone(issues, live, now, judged.Select(x => (tenant, OperationalIssueKeys.ReconcileCapped(x.ConnectionId))).ToHashSet());
     }
 
     // The open records of these kinds whose condition no longer holds close AUTO (STALE where autoOnly is given and does not hold the

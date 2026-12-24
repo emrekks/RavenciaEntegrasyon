@@ -12,32 +12,29 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class ReconcileCaps
 {
     // Problem: the open problem's text (null: none). Fresh: the stop is recent enough to open a problem (an old one of a schedule
-    // switched off and on again is not news). Off: no hourly cycle sends on this connection now.
-    internal sealed record Judged(Guid ConnectionId, string? Problem, int Offers, DateTimeOffset Since, bool Fresh, bool Off);
+    // switched off and on again is not news).
+    internal sealed record Judged(Guid ConnectionId, string? Problem, int Offers, DateTimeOffset Since, bool Fresh);
 
+    // The connections whose hourly cycles send now; any other is not judged (its open problem closes STALE).
     internal static async Task<IReadOnlyList<Judged>> JudgeAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, IConfiguration? configuration, CancellationToken cancellationToken)
     {
-        var (connectionIds, eligible) = await ReconcileStalls.EligibleAsync(db, tenantId, configuration, cancellationToken);
-        var schedules = await db.FullStockReconcileSchedules.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CycleMode == FullStockReconcileModes.Diff)
-            .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
+        var schedules = (await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && x.CycleMode == FullStockReconcileModes.Diff).ToListAsync(cancellationToken))
+            .Where(x => FullStockReconcilePolicy.SubDaily(x.Frequency)).ToList();
+        if (schedules.Count == 0) return [];
+        var (_, eligible) = await ReconcileStalls.EligibleAsync(db, tenantId, configuration, cancellationToken);
         var judged = new List<Judged>();
-        foreach (var connectionId in connectionIds)
+        foreach (var schedule in schedules.Where(x => eligible.Contains(x.ConnectionId)))
         {
-            if (!eligible.Contains(connectionId) || !schedules.TryGetValue(connectionId, out var schedule) || !FullStockReconcilePolicy.SubDaily(schedule.Frequency))
-            {
-                judged.Add(new(connectionId, null, 0, now, false, true));
-                continue;
-            }
+            var connectionId = schedule.ConnectionId;
             var last = await db.FullStockReconcileRuns.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Cycle == FullStockReconcileCycles.Hourly && x.Mode == FullStockReconcileModes.Diff
                     && (x.Status == FullStockReconcilePolicy.Completed || x.Status == FullStockReconcilePolicy.Incomplete)
                     && x.ListingsRead != null && (x.Breaker == null || x.Breaker == HourlyBreakers.DiffCap))
                 .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
                 .Select(x => new { x.Breaker, x.PauseReason, x.DiffCount, At = x.CompletedAt ?? x.UpdatedAt }).FirstOrDefaultAsync(cancellationToken);
-            if (last?.Breaker is null) { judged.Add(new(connectionId, null, 0, now, false, false)); continue; }
+            if (last?.Breaker is null) { judged.Add(new(connectionId, null, 0, now, false)); continue; }
             judged.Add(new(connectionId, HourlySummaryText.CappedProblem(last.PauseReason), last.DiffCount ?? 0, last.At,
-                now - last.At <= ReconcileStallPolicy.Threshold(schedule.Frequency), false));
+                now - last.At <= ReconcileStallPolicy.Threshold(schedule.Frequency)));
         }
         return judged;
     }
