@@ -166,18 +166,11 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             // per problem and open (OperationalIssueAlerts). Failed jobs keep ringing through the job alerts.
             var raised = await OperationalIssueAlerts.RaiseAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
             if (raised > 0) logger.LogInformation("Issue alerts: {Raised} bell notification(s) raised", raised);
-            // The morning report of what the hourly stock check closed yesterday, once a day (ReconcileDigestNotices): a scope and
-            // a failure of its own.
-            try
-            {
-                await using var digestScope = scopeFactory.CreateAsyncScope();
-                var told = await ReconcileDigestNotices.RaiseAsync(digestScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
-                if (told > 0) logger.LogInformation("Stock check digest: {Count} bell notice(s) written", told);
-            }
-            catch (Exception exception) when (DatabaseFaults.IsStoreFault(exception))
-            {
-                logger.LogError(exception, "Stock check digest failed; it tries again in the next pass");
-            }
+            // The morning report of what the hourly stock check closed yesterday, once a day (ReconcileDigestNotices). The pass's last
+            // step, in a scope of its own: a failure takes nothing from the steps above and is tried again in the next pass.
+            await using var digestScope = scopeFactory.CreateAsyncScope();
+            var told = await ReconcileDigestNotices.RaiseAsync(digestScope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
+            if (told > 0) logger.LogInformation("Stock check digest: {Count} bell notice(s) written", told);
         }, exception => logger.LogError(exception, "Issue sync pass failed"), stoppingToken, "issue-sync");
 
     // KATALOG-6: half an hour after start and then daily, every card is linked to its model again (a link that failed after

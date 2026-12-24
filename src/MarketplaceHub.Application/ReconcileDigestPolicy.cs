@@ -49,14 +49,17 @@ public static class ReconcileDigestPolicy
         {
             using var document = JsonDocument.Parse(payloadJson);
             return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("digest", out var digest) && digest.ValueKind == JsonValueKind.Object
-                && digest.TryGetProperty("closed", out var closed) && closed.TryGetInt32(out var closedCount) && digest.TryGetProperty("open", out var open) && open.TryGetInt32(out var openCount)
-                ? $"Dün {Figures(closedCount, openCount, "Fark Kapandı", "Fark Kapanmadı")}" : null;
+                && Number(digest, "closed") is { } closed && Number(digest, "open") is { } open
+                ? $"Dün {Figures(closed, open, "Fark Kapandı", "Fark Kapanmadı")}" : null;
         }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        catch (JsonException)
         {
             return null;
         }
     }
+
+    private static int? Number(JsonElement card, string name) =>
+        card.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
 
     private static string Figures(int closed, int open, string closedWords, string openWords) =>
         string.Join(", ", new[] { closed > 0 ? $"{TurkishNumber.Count(closed)} {closedWords}" : null, open > 0 ? $"{TurkishNumber.Count(open)} {openWords}" : null }.Where(text => text is not null));

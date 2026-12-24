@@ -164,7 +164,8 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var sends = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(RunningSendNoticePolicy.KeyPrefix)}%", RunningSendNoticePolicy.NoticeListLimit, cancellationToken);
         // The hourly stock check's morning report ("stock-check-digest:", ReconcileDigestPolicy): one a day.
         var digests = await Shared(tenantId, userId, $"{CatalogText.EscapeLike(ReconcileDigestPolicy.KeyPrefix)}%", PanelNotificationPolicy.Retention.Days, cancellationToken);
-        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests).OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
+        return [.. orders.Concat(alerts).Concat(invoiceAlerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).Concat(runs).Concat(sends).Concat(digests)
+            .OrderByDescending(x => x.Row.CreatedAt).ThenByDescending(x => x.Row.Id).Select(View)];
     }
 
     private Task<List<SeenNotification>> Shared(Guid tenantId, Guid userId, string pattern, int limit, CancellationToken cancellationToken, string? except = null) =>
