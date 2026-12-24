@@ -1454,10 +1454,19 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Atlanan tarafın girdileri tabandakiyle bayt bayt aynıdır ve taban Validate'ten geçmiştir: kural hiçbir zaman girdisi değişmiş bir denetimi
   atlamaz, yalnız işaretin vereceği kararı işareti beklemeden verir. Backend atlandığında `doc-tests` bütün ağacı okuyan belge testlerini
   koşar (aşağıya bakın). `main`'e giden sha için kural aynıdır; aynı sha'nın dal sonucunu yeniden kullanma (`prior-run`) yalnız o sha içindir
-  ve değişmedi. `gate` yalnız planın istemediği işin atlanmasını geçmiş sayar; planın istediği (ya da her koşuda zorunlu olan: `ops`,
-  `backup-chain`, `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
+  (sonraki madde). `gate` yalnız planın istemediği işin atlanmasını geçmiş sayar; planın istediği (ya da zorunlu olan: her koşuda `ops`,
+  aynı sha daha önce geçmediyse `backup-chain` ve `postgres-boot`) iş, dayandığı iş bitmediği için atlandıysa kırmızıdır (`tests/ops/test-ci-gate.sh`). Mutasyon işleri ayrı workflow'dur ve yalnız kendi C# sınıflarının yollarıyla başlar; web
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
+- **Aynı commit iki kez doğrulanmaz** (`plan` › "Look up an earlier green run of this commit", `.github/scripts/prior-validate.sh`): kuyruk
+  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da dalın commit'inin kendisidir. `main`
+  push'undaki koşu bu commit için yeşil bir koşu bulursa yalnız `plan`, `ops`'un anlık adımları (önceki `main`'le karşılaştıran kapılar dahil),
+  `image-mirror`, `nuget-cache` ve `gate` koşar; `backup-chain`, `postgres-boot` ve `ops`'un uzun adımları (kabuk testleri, shellcheck,
+  systemd, Compose) da atlanır. Koşu yine `main`'in kendi yeşil Validate'idir: Deploy aynı sinyali bekler, işaretler ve NuGet önbelleği yine
+  `main`'in önbelleğine yazılır. Önceki koşu ancak şunların hepsi doğruysa sayılır: aynı `head_sha` (dolayısıyla aynı ağaç ve aynı `ci.yml`),
+  bu deponun kendi `push` koşusu (`main` ya da `codex/**`; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
+  Başka sha (birleştirme commit'i, değişen `ci.yml`), kırmızı ya da iptal edilmiş koşu ve üç denemede cevap vermeyen GitHub: her şey koşar.
+  `tests/ops/test-ci-prior-validate.sh` ve `test-ci-gate.sh` sınar.
 - `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
   kapanış kilidi beklemesi). Yerelde: `bash tests/ops/run.sh` (GNU coreutils, git, flock gerekir).

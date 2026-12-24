@@ -40,7 +40,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   and prints its result lines (`.claude/skills/ship/SKILL.md`). Run it once; never a hand-written retry loop.
 - The workflow is the one queue for `main` (`.github/ship/queue.sh`, `ship-queue/*` and `ship-lock/*` refs): it waits for
   Validate on `codex/<topic>`, merges a moved `main` itself and validates that merge, pushes `main` only when `main` is
-  its ancestor, waits for Deploy, then runs the live image check.
+  its ancestor, waits for Deploy, then runs the live image check. `main`'s own Validate does not run a commit's checks again when
+  that very sha is already green on its branch.
 - Ship runs that wait together go to `main` as one train automatically (one Validate, one push, one Deploy;
   `.github/ship/train.sh`, up to `SHIP_TRAIN_MAX`, default 10), so never hand-build a train branch; `SHIP_TRAIN=0` ships alone.
 - `SHIP_LOCAL=1` (also the automatic fallback when `gh` cannot dispatch) ships from this computer, still taking the same
