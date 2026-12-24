@@ -94,6 +94,14 @@ function openSection(label: string) {
 
 const marketplaces = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM', 'SHOPIFY']
 
+const openVeriEsitleme = async (withFullStockRow = false) => {
+  openSection('Veri Eşitleme')
+  await until(() => container.textContent?.includes('Bekleyen Stok ve Fiyat Gönderimi'), 'the Veri Eşitleme flows')
+  if (withFullStockRow) await until(() => container.querySelector('[data-flow="full-stock-reconcile"]'), 'the full stock flow row')
+  await settle()
+}
+const lifecycle = (resourceType: string, healthStatus: string, consecutiveFailureCount = 0) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: 1800, overlapSeconds: 0, jitterSeconds: 0, enabled: true, version: 1, lastSuccessAt: '2026-12-04T16:15:09Z', lastModifiedWatermark: null, healthStatus, consecutiveFailureCount, requiresExternalWrites: false })
+
 describe('integration settings parity', () => {
   it.each(marketplaces)('%s has the common sections in the same order', async platformCode => {
     await renderFor(platformCode)
@@ -132,12 +140,6 @@ describe('integration settings parity', () => {
   })
 
   const marketplacesWithFull = marketplaces.filter(code => code !== 'SHOPIFY')
-  const openVeriEsitleme = async (withFullStockRow = false) => {
-    openSection('Veri Eşitleme')
-    await until(() => container.textContent?.includes('Bekleyen Stok ve Fiyat Gönderimi'), 'the Veri Eşitleme flows')
-    if (withFullStockRow) await until(() => container.querySelector('[data-flow="full-stock-reconcile"]'), 'the full stock flow row')
-    await settle()
-  }
 
   it.each(marketplacesWithFull)('%s keeps the full stock panel closed under its flow row, opens it on a click and not on the switch', async platformCode => {
     await renderFor(platformCode)
@@ -301,7 +303,6 @@ describe('integration settings parity', () => {
   })
 
   // Live 6 Dec 2026: "Açık İade Takibi · Beklemede · Açık iade yok" stood under Dikkat İsteyenler with no open return.
-  const lifecycle = (resourceType: string, healthStatus: string, consecutiveFailureCount = 0) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: 1800, overlapSeconds: 0, jitterSeconds: 0, enabled: true, version: 1, lastSuccessAt: '2026-12-04T16:15:09Z', lastModifiedWatermark: null, healthStatus, consecutiveFailureCount, requiresExternalWrites: false })
   const attentionCard = () => Array.from(container.querySelectorAll('.cs-card')).find(card => card.querySelector('.cs-label')?.textContent === 'Dikkat İsteyenler')!
   const statusCard = () => Array.from(container.querySelectorAll('.cs-card')).find(card => card.querySelector('.cs-label')?.textContent === 'Akış Durumları')!
   const tabBadges = () => Array.from(container.querySelectorAll('.cs-tabs [role="tab"] .rv-tab-count')).map(badge => badge.textContent)
@@ -368,7 +369,9 @@ describe('integration settings parity', () => {
     const chip = Array.from(container.querySelectorAll('.cs-chip')).find(button => button.textContent?.startsWith('Dikkat'))!
     expect(chip.querySelector('b')!.textContent).toBe('1')
   })
+})
 
+describe('switching the flows of a connection', () => {
   const groupButton = (group: string) => Array.from(container.querySelectorAll('.cs-fgroup')).find(row => row.querySelector('b')?.textContent === group)!.querySelector('button')!
   const flowSaves = () => apiState.calls.filter(call => call.method === 'PUT').map(call => call.path.split('/').at(-1)).sort()
 

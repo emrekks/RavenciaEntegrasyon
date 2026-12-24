@@ -374,7 +374,9 @@ describe('returns page', () => {
       hubApi.mockImplementation(original)
     }
   })
+})
 
+describe('the detail of a return with an earlier decision', () => {
   // Scan row L47-2: a decision whose outcome was never confirmed leaves no hold on the return, so the return says it.
   it('names the earlier decision whose outcome could not be confirmed', async () => {
     const hubApi = (await import('../../../shared/api')).hubApi as unknown as { getMockImplementation(): ((path: string) => Promise<unknown>) | undefined; mockImplementation(fn: (path: string) => Promise<unknown>): void }
