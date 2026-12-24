@@ -34,7 +34,10 @@ public sealed class ProductFamilyVariantPlacementTests
     public void AColourWithoutACard_InAFamilyOfSeveralCards_IsNamedForANewCard_PerRow()
     {
         var placement = ProductFamilyVariantPlacement.Place(Mavi, [Mavi, Bordo, Murdum], Family(),
+            [Options("Haki", "L"), Options("Bordo", "L"), Options("haki", "XL"), Options("Siyah", "L")]);
 
+        Assert.Equal(["Haki", "Siyah"], placement.ColorsWithoutCard);
+        Assert.Equal(["Haki", null, "Haki", "Siyah"], placement.RowColorsWithoutCard);
         Assert.Equal(Bordo, placement.ProductIds[1]);
     }
 
@@ -45,6 +48,9 @@ public sealed class ProductFamilyVariantPlacementTests
     [InlineData("Kadın İndigo Hırka", "Indigo", "Mor", "Kadın Mor Hırka")]
     [InlineData("Kadın Siyahımsı Hırka", "Siyah", "Mor", "Kadın Siyahımsı Hırka Mor")]
     [InlineData("Kadın Hırka", null, "Mor", "Kadın Hırka Mor")]
+    // A new colour that is only a part of a word of the title ("Haki" in "Hakim") is not in the title.
+    [InlineData("Kadın Hakim Yaka Hırka", null, "Haki", "Kadın Hakim Yaka Hırka Haki")]
+    [InlineData("Kadın Haki Hırka", null, "Haki", "Kadın Haki Hırka")]
     [InlineData("Kadın Siyah Hırka 🎀", "Siyah", "Mor", "Kadın Mor Hırka 🎀")]
     public void ANewColourCard_TakesTheOpenedTitle_WithItsOwnColour(string title, string? openedColor, string newColor, string expected) =>
         Assert.Equal(expected, ProductFamilyNewColorCard.Title(title, openedColor, newColor));
@@ -68,6 +74,7 @@ public sealed class ProductFamilyVariantPlacementTests
     [Fact]
     public void ASingleCard_TakesEveryNewColour_AndARowWithoutColourStaysOnTheOpenedCard()
     {
+        var single = ProductFamilyVariantPlacement.Place(Mavi, [Mavi], Card(Mavi, "Mavi", "L").ToList(), [Options("Haki", "L")]);
         Assert.Empty(single.ColorsWithoutCard);
         Assert.Equal([Mavi], single.ProductIds);
 
@@ -80,6 +87,7 @@ public sealed class ProductFamilyVariantPlacementTests
     public void AFamilyNotSplitByColour_KeepsNewRowsOnTheOpenedCard()
     {
         var rows = new List<Row> { new(Mavi, "Beden: L"), new(Bordo, "Beden: XL") };
+        var placement = ProductFamilyVariantPlacement.Place(Mavi, [Mavi, Bordo], rows, [Options("Haki", "L")]);
 
         Assert.Empty(placement.ColorsWithoutCard);
         Assert.Equal([Mavi], placement.ProductIds);

@@ -29,7 +29,7 @@ public static class ProductFamilyNewColorCard
                 search = index + 1;
             }
         }
-        return foldedTitle.Contains(Fold(color), StringComparison.Ordinal) ? title : $"{title} {color}";
+        return HasColorWord(title, color) ? title : $"{title} {color}";
     }
 
     // True when the title holds the colour as a whole word (case, accents and the Turkish dotted/dotless i aside).
