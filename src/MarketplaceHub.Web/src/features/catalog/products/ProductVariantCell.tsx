@@ -10,16 +10,16 @@ import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import type { NotificationContext } from '../../../shared/notifications'
 import { GUARD_ATTR, HELD_ATTR, TIP_CLOSE_EVENT, TIP_GUARD_EVENT, closeTouchTip } from '../../../shared/touch-tips'
 import { compareOptionValues, type Variant } from '../shared'
-import { parseStockInput, saveVariantStockSets, type VariantStockSet } from '../variant-stock-set'
+import { parseStockInput } from '../variant-stock-set'
 import { quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { QuickStockInput } from './quick-edit-price-parts'
-import { amountAskedAgain, useStockDrafts } from './quick-edit-stock-drafts'
+import { useStockDrafts } from './quick-edit-stock-drafts'
 import { productVariantDisplayGroups } from './variant-display-groups'
 import { closeVariantTip, openVariantTipAnchor, variantCellActivate } from './variant-tip'
 
 const LONG_PRESS_MS = 450
 const PRESS_SLOP = 8
-const invalidStock = 'Stok 0 veya daha büyük bir tam sayı olmalı.'
+const invalidStock = 'Stok 0 ya da üstü tam sayı olmalı.'
 const isPress = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' '
 const isFinger = (type: string | undefined) => type === 'touch' || type === 'pen'
 
@@ -48,7 +48,7 @@ function titleWhenCut(event: MouseEvent<HTMLElement>, label: string) {
 type Props = {
   title: string; productId: string; variants: Variant[]; modelCode: string
   onSaved: () => Promise<unknown>
-  onResult?: (title: string, message: string, kind: 'success' | 'error', context?: NotificationContext) => void
+  onResult?: (title: string, message: string, kind: 'success', context?: NotificationContext) => void
 }
 
 export function ProductVariantCell({ title, productId, variants, modelCode, onSaved, onResult }: Props) {
@@ -104,7 +104,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
   }
   const edit = (ids: readonly string[]) => {
     if (ids.length === 1) { setMessage(null); setEditing(ids[0]) }
-    else setMessage({ text: `Bu sayı ${ids.length} varyantın toplamı; stoklarını Ürünü Düzenle ekranından değiştirin.` })
+    else setMessage({ text: `${ids.length} varyantın toplamı, Ürünü Düzenle'den değiştirin.` })
   }
 
   // A finger opens a number only after it has rested on it: armed by the timer (or the browser's own long-press menu), opened as it lifts,
@@ -125,43 +125,22 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
     onClick: () => { if (!isFinger(press.current.type)) edit(ids) }
   })
 
-  const placeOf = (id: string) => {
-    for (const group of groups) for (const value of group.values) if (value.ids.includes(id)) return { color: group.label, size: value.label }
-    return { color: '', size: '' }
-  }
   async function save() {
     if (invalid || !stock.count || !saveOnce.take()) return
     setSaving(true); setErrors({}); setMessage(null); setAsking(false)
     try {
-      const updates: VariantStockSet[] = []; const same: string[] = []
-      for (const [id, entry] of stock.entries) {
-        const variant = byId.get(id); const parsed = parseStockInput(entry.value)
-        if (!variant || parsed.kind !== 'value') continue
-        // "05" over 5 changes nothing: that draft leaves.
-        if (parsed.value === Number(entry.original)) same.push(id)
-        else updates.push({ variantId: id, sku: variant.sku, onHand: parsed.value, expectedOnHand: Number(entry.original), ...(stock.isAmount(id) ? { relative: true } : {}) })
-      }
-      const result = await saveVariantStockSets(updates, 'Hızlı varyant stok düzenleme')
-      for (const saved of result.saved) savedStocks.current.set(saved.variantId, { value: saved.onHand, previousOnHand: byId.get(saved.variantId)?.onHand ?? saved.expectedOnHand })
-      stock.remove([...same, ...result.saved.map(saved => saved.variantId)])
-      const askedAgain = stock.keepFailed(result.failed, stock.entries)
-      const refused: Record<string, string> = {}
-      for (const failed of result.failed) {
-        refused[failed.variantId] = askedAgain.has(failed.variantId) ? amountAskedAgain : failed.message
-        if (failed.stale) savedStocks.current.delete(failed.variantId)
-      }
-      setErrors(refused)
+      const result = await stock.save(id => byId.get(id), savedStocks.current)
+      setErrors(Object.fromEntries(result.failed.map(failed => [failed.variantId, failed.message])))
+      const places = new Map(groups.flatMap(group => group.values.flatMap(value => value.ids.map(id => [id, { color: group.label, size: value.label }] as const))))
       if (result.failed.length) {
-        const reasons = result.failed.slice(0, 3).map(failed => `${placeOf(failed.variantId).color} ${placeOf(failed.variantId).size}: ${refused[failed.variantId]}`).join('; ')
-        const text = `${result.saved.length ? `${result.saved.length} kaydedildi, ` : ''}${result.failed.length} stok kaydedilemedi. ${reasons}`
-        setMessage({ text, bad: true })
-        onResult?.('Hızlı Düzenleme Tamamlanamadı', text, 'error')
+        const reasons = result.failed.slice(0, 3).map(failed => `${places.get(failed.variantId)?.color} ${places.get(failed.variantId)?.size}: ${failed.message}`).join('; ')
+        setMessage({ text: `${result.failed.length} stok kaydedilemedi. ${reasons}`, bad: true })
       } else if (result.saved.length) {
         setMessage({ text: `${result.saved.length} varyantın stoğu kaydedildi.` })
         const report = (await import('./quick-edit-report')).quickEditSaveReport({ product: { id: productId, modelCode: modelCode === '—' ? '' : modelCode, title },
           stock: result.saved.map(saved => ({ id: saved.variantId, before: saved.expectedOnHand, after: saved.onHand })), price: [],
-          info: id => ({ ...placeOf(id), barcode: byId.get(id)?.barcode ?? null, sku: byId.get(id)?.sku ?? '' }),
-          order: groups.flatMap(group => group.values.flatMap(value => value.ids)), id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
+          info: id => ({ ...places.get(id)!, ...byId.get(id)! }),
+          order: [...places.keys()], id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
         onResult?.('Stok Kaydedildi', report.message, 'success', { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey })
       }
     } finally {
@@ -171,7 +150,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
   }
 
   const held = marked.size > 0 || stock.count > 0 || editing !== null
-  const note = saving ? { text: 'Kaydediliyor…', bad: false } : invalid ? { text: invalidStock, bad: true } : message
+  const note = invalid ? { text: invalidStock, bad: true } : message
 
   return <span ref={anchor} className={groups.length ? 'rr-vhover' : 'rr-vhover rr-vhover-none'}>
     {/* No focus from a mouse or a finger (preventDefault), so no ring is left around the pill; the keyboard keeps its ring. */}
@@ -184,7 +163,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
         <div className="rr-vt-bar">
           {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
           <button type="button" className="rr-btn rr-primary rr-vt-save" disabled={saving || invalid || !stock.count} onClick={() => void save()}>Kaydet</button>
-          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" title="Kapat" onClick={event => { if (stock.count) setAsking(true); else close(event.detail === 0) }}><UiIcon name="close" /></button>
+          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" onClick={event => { if (stock.count) setAsking(true); else close(event.detail === 0) }}><UiIcon name="close" /></button>
         </div>
         {asking && stock.count > 0 ? <div className="rr-vt-ask" role="alert"><span>Kapatırsanız {stock.count} değişiklik silinir.</span>
           <button type="button" className="rr-btn" onClick={() => setAsking(false)}>Düzenlemeye Dön</button>
@@ -201,7 +180,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
             const sum = group.values.reduce((total, value) => total + quantityOf(value), 0)
             const toggle = () => setMarked(current => new Set(current.has(group.label) ? [...current].filter(label => label !== group.label) : [...current, group.label]))
             return <tr key={group.label} className={on ? 'rr-vt-on' : undefined}><th onMouseEnter={event => titleWhenCut(event, group.label)}>{group.values.length ? <span className="rr-vt-r" role="button" tabIndex={-1} aria-pressed={on}
-              aria-label={`${group.label}, toplam ${sum} adet, ${on ? 'işaretli, işareti kaldır' : 'satırı işaretle'}`}
+              aria-label={`${group.label}, toplam ${sum} adet`}
               onClick={toggle}
               onKeyDown={event => { if (isPress(event)) { event.preventDefault(); toggle() } else moveInTable(event) }}>{group.label}</span> : group.label}</th>{sizes.map(size => {
               const value = group.values.find(entry => entry.label === size)
@@ -223,7 +202,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
                   }} />
                   : <span className={`rr-vt-n${draft !== undefined ? ' rr-draft' : ''}${armed === id ? ' rr-armed' : ''}${error ? ' rr-bad' : ''}`} role="button" data-vt={id} tabIndex={row === 0 && value === group.values[0] ? 0 : -1}
                     aria-label={`${name}, ${draft ?? quantity} adet${draft !== undefined ? ', kaydedilmedi' : ''}`}
-                    title={error || (value.ids.length > 1 ? `${value.ids.length} varyantın toplamı` : draft !== undefined ? `Kaydedilmedi, kayıtlı stok: ${quantity}` : undefined)}
+                    title={error || (draft !== undefined ? `Kayıtlı stok: ${quantity}` : undefined)}
                     {...pressProps(value.ids)}
                     onKeyDown={event => { if (isPress(event)) { event.preventDefault(); edit(value.ids) } else moveInTable(event) }}>{draft ?? quantity}</span>}
               </td>

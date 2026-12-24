@@ -109,7 +109,7 @@ describe('the variant stock window of a products row', () => {
     await press(rowButton('Bordo'))
     expect(marked()).toEqual(['Bordo'])
     expect(rowButton('Bordo').getAttribute('aria-pressed')).toBe('true')
-    expect(rowButton('Bordo').getAttribute('aria-label')).toBe('Bordo, toplam 3 adet, işaretli, işareti kaldır')
+    expect(rowButton('Bordo').getAttribute('aria-label')).toBe('Bordo, toplam 3 adet')
     expect(rowButton('Gri').getAttribute('aria-pressed')).toBe('false')
     await press(rowButton('Bordo'))
     expect(marked()).toEqual([])
@@ -264,7 +264,7 @@ describe('the variant stock window of a products row', () => {
     await press(cell())
     await press(number('Bordo L'))
     expect(input()).toBeNull()
-    expect(tip().querySelector('[role="status"]')!.textContent).toContain('2 varyantın toplamı')
+    expect(tip().querySelector('[role="status"]')!.textContent).toBe('2 varyantın toplamı, Ürünü Düzenle\'den değiştirin.')
   })
 
   it('a refresh of the list keeps the window open and the row marked', async () => {

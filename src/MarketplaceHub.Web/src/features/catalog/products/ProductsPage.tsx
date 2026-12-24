@@ -143,7 +143,7 @@ type ProductRowActions = {
   sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
   /** A stock saved in the row's variant table: the lists are read again, and the result is told as a quick edit's is. */
   stockSaved: () => Promise<unknown>
-  toast: (title: string, message: string, kind: 'success' | 'error', context?: NotificationContext) => void
+  toast: (title: string, message: string, kind: 'success', context?: NotificationContext) => void
 }
 const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions, elevatedDenied = false, updateConnections }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions; elevatedDenied?: boolean; updateConnections: readonly MarketplaceConnection[] }) {
   const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
