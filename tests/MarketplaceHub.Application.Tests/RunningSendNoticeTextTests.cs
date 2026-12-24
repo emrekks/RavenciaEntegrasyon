@@ -57,9 +57,19 @@ public sealed class RunningSendNoticeTextTests
         var opened = For(RunningSendPolicy.SaleOpen, "Pazarama", "MZ300", 1, Card, "c", [new(Result.Unknown, null), new(Result.Unknown, null)])!;
         Assert.Equal(("INFO", "Satışa Açma Sonucu Bilinmiyor", "MZ300, Pazarama: 2 kart gönderildi ama sonucu bilinmiyor."), (opened.Severity, opened.Title, opened.Message));
         var mixed = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Done, null), new(Result.Unknown, null)])!;
-        Assert.Equal(("WARNING", "Ürün Yayını Kısmen Tamamlandı", "MZ300, Trendyol: 1 / 2 kart yayınlandı, 1 kart gönderildi ama sonucu bilinmiyor."), (mixed.Severity, mixed.Title, mixed.Message));
+        Assert.Equal(("WARNING", "Ürün Yayını Kısmen Tamamlandı", "MZ300, Trendyol: 1 / 2 kart gönderildi, 1 kart gönderildi ama sonucu bilinmiyor."), (mixed.Severity, mixed.Title, mixed.Message));
         var refused = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Failed, "Desi eksik."), new(Result.Unknown, null)])!;
         Assert.Equal(("ERROR", "Ürün Yayını Tamamlanamadı", "MZ300, Trendyol: 1 kart yayınlanamadı, 1 kart gönderildi ama sonucu bilinmiyor: Desi eksik."), (refused.Severity, refused.Title, refused.Message));
+    }
+
+    // A create job ends when the marketplace takes the batch; its approval can still be open, so the send is told as sent.
+    [Fact]
+    public void A_done_publish_says_sent_and_never_published()
+    {
+        var one = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Done, null)])!;
+        Assert.Equal(("SUCCESS", "Ürün Yayını Tamamlandı", "MZ300, Trendyol: gönderildi."), (one.Severity, one.Title, one.Message));
+        var partly = For(RunningSendPolicy.Publish, "Trendyol", "MZ300", 1, Card, "c", [new(Result.Partial, "MZ300-S: reddedildi")])!;
+        Assert.Equal("MZ300, Trendyol: kısmen gönderildi: MZ300-S: reddedildi.", partly.Message);
     }
 
     [Fact]

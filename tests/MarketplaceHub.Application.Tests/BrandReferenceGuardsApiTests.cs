@@ -112,7 +112,7 @@ public sealed class BrandReferenceGuardsApiTests(ApiEndToEndFixture fixture) : I
             await using (var scope = fixture.Host!.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, DedupeKey = ReferenceSyncService.BrandListShrankIssueKey(connectionId), Code = ReferenceSyncService.BrandListShrankCode, Summary = ReferenceSyncService.BrandListShrinkSummary(3, 1), Status = IssueStatus.Open, FirstSeenAt = seenAt, LastSeenAt = seenAt, OccurrenceCount = 1 });
+                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, DedupeKey = ReferenceListShrink.IssueKey(connectionId), Code = ReferenceListShrink.Code, Summary = ReferenceListShrink.Summary(3, 1), Status = IssueStatus.Open, FirstSeenAt = seenAt, LastSeenAt = seenAt, OccurrenceCount = 1 });
                 await db.SaveChangesAsync();
             }
 
@@ -135,7 +135,7 @@ public sealed class BrandReferenceGuardsApiTests(ApiEndToEndFixture fixture) : I
             await using (var scope = fixture.Host!.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(connectionId));
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.DedupeKey == ReferenceListShrink.IssueKey(connectionId));
                 Assert.Equal(IssueStatus.Acknowledged, issue.Status);
                 var audit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Action == "REFERENCE_LIST_SHRINK_APPROVED" && x.TargetId == connectionId.ToString());
                 Assert.NotNull(audit.ActorUserId);
@@ -155,10 +155,62 @@ public sealed class BrandReferenceGuardsApiTests(ApiEndToEndFixture fixture) : I
             await using (var scope = fixture.Host!.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.DedupeKey == ReferenceSyncService.BrandListShrankIssueKey(connectionId));
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.DedupeKey == ReferenceListShrink.IssueKey(connectionId));
                 Assert.Equal(IssueStatus.Open, issue.Status);
                 var revokedAudit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Action == "REFERENCE_LIST_SHRINK_APPROVAL_REVOKED" && x.TargetId == connectionId.ToString());
                 Assert.NotNull(revokedAudit.ActorUserId);
+            }
+        }
+    }
+
+    // 28-2: a category, field or value list's shrink, by its issue: the same roles, never another store's issue.
+    [PostgreSqlFact]
+    public async Task ACategoryListShrinkIsShownAndApprovedByItsIssue_ByOwnersAndAdministratorsOnly()
+    {
+        var (connectionId, _, _) = await SeedAsync();
+        var (operations, operationsCsrf, operationsSignIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        var (admin, csrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Administrator);
+        using (operations)
+        using (operationsSignIn)
+        using (admin)
+        using (adminSignIn)
+        {
+            var seenAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+            OperationalIssue Issue(Guid connection, string type, string scope) => new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                DedupeKey = ReferenceListShrink.IssueKey(connection, type, scope),
+                Code = ReferenceListShrink.Code,
+                Summary = "Liste düştü.",
+                Status = IssueStatus.Open,
+                FirstSeenAt = seenAt,
+                LastSeenAt = seenAt,
+                OccurrenceCount = 1
+            };
+            var (own, other) = (Issue(connectionId, "CATEGORY_ATTRIBUTES", "11"), Issue(Guid.CreateVersion7(), "CATEGORIES", ""));
+            await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.OperationalIssues.AddRange(own, other);
+                await db.SaveChangesAsync();
+            }
+            string Path(Guid issueId) => $"/api/v1/reference-data/shrinks/{issueId}/approval?connectionId={connectionId}";
+            using (var list = await operations.GetAsync($"/api/v1/reference-data/shrinks?connectionId={connectionId}"))
+            {
+                var view = Assert.Single(JsonDocument.Parse(await list.Content.ReadAsStringAsync()).RootElement.EnumerateArray());
+                Assert.Equal((own.Id, "CATEGORY_ATTRIBUTES"), (view.GetProperty("id").GetGuid(), view.GetProperty("resourceType").GetString()));
+            }
+            using (var forbidden = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Post, Path(own.Id), operationsCsrf, new { })))
+                Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+            using (var foreign = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, Path(other.Id), csrf, new { })))
+                Assert.Equal(HttpStatusCode.NotFound, foreign.StatusCode);
+            foreach (var (method, status) in new[] { (HttpMethod.Post, IssueStatus.Acknowledged), (HttpMethod.Delete, IssueStatus.Open) })
+            {
+                using var answer = await admin.SendAsync(ApiTestHost.Json(method, Path(own.Id), csrf, new { }));
+                Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+                await using var scope = fixture.Host!.Services.CreateAsyncScope();
+                Assert.Equal(status, (await scope.ServiceProvider.GetRequiredService<AppDbContext>().OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == own.Id)).Status);
             }
         }
     }

@@ -392,6 +392,36 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
     }
 
+    // 27-3: an answer without one of the file's sizes sent every size of the card to review.
+    [PostgreSqlFact]
+    public async Task ASizeTheAnswerLeavesOut_WaitsAlone_AndABrokenAnswerStillGoesToReview()
+    {
+        var seed = await SeedCardAsync("hb-left-out");
+        var approvalId = await QueueApprovalAsync(seed, "trk-l", notSent: null, prepare: db =>
+        {
+            db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.KeptVariantId).ExecuteDelete();
+            db.MarketplaceListingStates.Where(x => x.VariantId == seed.KeptVariantId).ExecuteUpdate(set => set.SetProperty(x => x.PayloadHash, "H-NEW"));
+        });
+        RemoteOperationLine Matched(string sku, string hbSku) => new(sku, true, hbSku, null, false, "MATCHED");
+        var port = new Port { Operation = new("trk-l", "COMPLETED", [Matched(seed.NewSku, "HBCV-L-1")]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
+        await using (var db = fixture.CreateContext())
+        {
+            var states = await db.MarketplaceListingStates.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.VariantId, x => x.ActualStatus);
+            Assert.Equal(("LIVE", "APPROVAL_PENDING"), (states[seed.NewVariantId], states[seed.KeptVariantId]));
+            Assert.Null(await db.MarketplaceVariantLinks.AsNoTracking().SingleOrDefaultAsync(x => x.VariantId == seed.KeptVariantId));
+        }
+
+        foreach (var broken in new RemoteOperationLine[][] { [], [Matched("NOT-OURS", "HBCV-X")], [Matched(seed.NewSku, "HBCV-L-1"), Matched(seed.NewSku, "HBCV-L-1")] })
+        {
+            port.Operation = new("trk-l", "COMPLETED", broken);
+            Assert.Equal("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", (await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId)).ErrorCode);
+        }
+    }
+
     // Live 1 Dec 2026, finding 3: a size whose stock sends were refused twice (REJECTED, ListingNotFound) before its listing
     // existed waits for its listing again when Hepsiburada answers it matched, instead of being healed and refused again.
     [PostgreSqlFact]

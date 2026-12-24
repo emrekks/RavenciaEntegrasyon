@@ -413,7 +413,8 @@ internal sealed partial class ReturnIngestionService
 
     // A decision whose outcome is still open: sent (PENDING/SUBMITTED),
     // waiting on an unclear marketplace answer (MANUAL_REVIEW with an
-    // EXTERNAL_EFFECT_* code) or closed as unresolved, is settled by what the
+    // EXTERNAL_EFFECT_* code), closed as unresolved or taken for not applied
+    // (unless the owner decided its lines again), is settled by what the
     // marketplace reports. A decision that names its lines is settled by those
     // lines (the claim's other lines may still wait for their own decision);
     // one recorded before its lines were kept is settled by the claim status,
@@ -424,13 +425,14 @@ internal sealed partial class ReturnIngestionService
             .Where(x => x.TenantId == tenantId && x.ClaimId == claimId
                 && (x.Status == "PENDING" || x.Status == "SUBMITTED"
                     || x.Status == "MANUAL_REVIEW" && x.ErrorCode != null && x.ErrorCode.StartsWith("EXTERNAL_EFFECT_")
-                    || x.Status == "FAILED" && x.ErrorCode == "EXTERNAL_EFFECT_UNRESOLVED"))
+                    || x.Status == "FAILED" && (x.ErrorCode == ReturnPendingStockPolicy.UnresolvedCode || x.ErrorCode == ReturnPendingStockPolicy.NotAppliedCode)))
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
         for (var index = 0; index < decisions.Count; index++)
         {
             var decision = decisions[index];
             if (decision.ReturnLineIds is not { Length: > 0 } && index > 0) continue;
+            if (await ReturnNotAppliedDecisions.SupersededAsync(db, decision, cancellationToken)) continue;
             var decisionTarget = decision.ReturnLineIds is { Length: > 0 } decisionLineIds
                 ? ReturnDecisionLinePolicy.Outcome(target, decisionLineIds.Select(lineId => lineStatuses.GetValueOrDefault(lineId)).ToList())
                 : target;
@@ -451,7 +453,7 @@ internal sealed partial class ReturnIngestionService
             || action == "REJECT" && target is ReturnClaimStatus.Approved or ReturnClaimStatus.Completed
             || action == "PREAPPROVAL_CONFIRM" && target is ReturnClaimStatus.Approved or ReturnClaimStatus.Rejected or ReturnClaimStatus.Cancelled;
         if (confirmed) return ("SUCCEEDED", null);
-        // An unresolved decision only ever moves on to a confirmed outcome.
+        // An unresolved or not applied decision only ever moves on to a confirmed outcome.
         if (currentStatus == "FAILED") return null;
         if (conflictingTerminal) return ("MANUAL_REVIEW", "RETURN_ACTION_READBACK_CONFLICT");
         return currentStatus is "PENDING" or "SUBMITTED" ? ("SUBMITTED", null) : null;

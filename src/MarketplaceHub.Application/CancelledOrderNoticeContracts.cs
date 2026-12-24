@@ -23,6 +23,8 @@ public static class CancelledOrderNoticePolicy
     public const string Title = "Sipariş İptal Edildi";
     public const string ActionLabel = "İptallere Git";
     public const string SingleActionLabel = "Siparişe Git";
+    // Marks a partial cancellation in its record's label on the notice's card; the phone's line counts them apart (PushText).
+    public const string PartialLabelSuffix = " (Kısmi İptal)";
     // The Siparişler page's İptal tab, and its Kısmi İptal tab for partial cancellations alone.
     public const string CancelledTabHref = "/orders?status=CANCELLED";
     public const string PartialTabHref = "/orders?status=PARTIALLY_CANCELLED";
