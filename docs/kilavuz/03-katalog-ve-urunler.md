@@ -926,6 +926,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   bağda olmayan HB SKU. Hiçbir şey yeniden gönderilmez; sonra fiyat ve stok olağan kurallarla gider (panel stok kaynağıdır).
 - Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
   **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
+  Genel fiyatı olmayan beden başka pazaryerindeki **kendi** fiyatıyla ve o fiyatın "KDV dahil" bilgisiyle gider; hiç fiyatı olmayan
+  beden başka bedenin fiyatını almaz, kart durur ve fiyat ister (`PublicationOfferPlan.cs` › `Missing`).
 
 **Toplu yayında Eksikleri Gider** (sahip, 17 Ara 2026; `PublishGapsTab.tsx` › `PublishGapsTab`): birden çok kart seçilince açılan
 pencerenin ikinci sekmesi. Eksikler ürün ürün değil **nedenine göre** ve bütün mağazalar için tek listededir; sekmedeki ve
