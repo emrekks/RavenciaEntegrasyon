@@ -77,20 +77,20 @@
       "Category": "COMMISSION",
       "Label": "Komisyon",
       "IsCost": true,
-      "Amount": 17,
+      "Amount": 27.75,
       "Records": 2,
       "OrderLinked": 17,
-      "Estimated": 0,
+      "Estimated": 10.75,
       "Trendyol": null
     },
     {
       "Category": "CARGO",
       "Label": "Kargo",
       "IsCost": true,
-      "Amount": 44.24,
+      "Amount": 142.58,
       "Records": 2,
       "OrderLinked": 44.24,
-      "Estimated": 0,
+      "Estimated": 98.34,
       "Trendyol": null
     },
     {
