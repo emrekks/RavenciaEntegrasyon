@@ -67,6 +67,7 @@ const BulkFieldDialog = lazyPage(() => import('./BulkFieldDialog').then(module =
 const FilterPriceStockWindow = lazyPage(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
 const StockResendDialog = lazyPage(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
 const ProductSaleFlow = lazyPage(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
+const LowStockDetailsModal = lazyPage(() => import('./LowStockDetailsModal').then(module => ({ default: module.LowStockDetailsModal })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
 const ProductComparison = lazyPage(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
@@ -81,7 +82,6 @@ import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
 import { groupByFamily, productFamilyKey } from './product-family-key'
-import { LowStockDetailsModal } from './LowStockDetailsModal'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
 const productSortValues = productCatalogSortOptions.map(option => option[0])
@@ -806,7 +806,7 @@ export function ProductsPage() {
     {bulkPublishTarget && bulkPublishTarget.cardCount === 1 && bulkPublishTarget.ids[0] && <Suspense fallback={null}><ProductPublishPopup productId={bulkPublishTarget.ids[0]} onClose={() => { setBulkPublishTarget(null); void client.invalidateQueries({ queryKey: queryKeys.products() }) }} /></Suspense>}
     {(bulkUpdateTarget || rowUpdateIds) && <Suspense fallback={null}><BulkPlatformUpdateDialog productIds={rowUpdateIds ?? bulkUpdateTarget?.ids ?? []} cardCount={rowUpdateIds ? 1 : bulkUpdateTarget?.cardCount ?? 0} scope={rowUpdateIds ? 'selection' : bulkUpdateTarget?.scope} connections={connectionsQuery.data?.items ?? []} products={[...(bulkUpdateTarget?.records ?? Object.values(selectedProductCache)), ...products]} onClose={() => { setBulkUpdateTarget(null); setRowUpdateIds(null) }} onDone={notice => showProductToast(notice.title, notice.message, notice.kind, { operation: 'Toplu Güncelleme', settledJobIds: notice.settledJobIds, ...notice.details ? { details: notice.details, record: true } : { record: notice.record } }, { lines: notice.lines, persistent: notice.persistent })} /></Suspense>}
     {bulkPublishTarget && bulkPublishTarget.cardCount !== 1 && <Suspense fallback={null}><BulkPublishDialog productIds={bulkPublishTarget.ids} cardCount={bulkPublishTarget.cardCount} scope={bulkPublishTarget.scope} connections={publicationConnections} products={[...bulkPublishTarget.records, ...products]} onClose={() => setBulkPublishTarget(null)} onDone={notice => showProductToast(notice.title, notice.message, notice.kind, { operation: 'Toplu Yayın', settledJobIds: notice.settledJobIds, ...notice.details ? { details: notice.details, record: true } : { record: notice.record } }, { lines: notice.lines, persistent: notice.persistent })} /></Suspense>}
-    {lowStockOpen && <LowStockDetailsModal products={lowStockQuery.data?.items ?? []} loading={lowStockQuery.isLoading} error={lowStockQuery.error} onClose={() => setLowStockOpen(false)} onImageClick={(url, title, modelCode, color) => setLightboxImage({ url, title, modelCode, color })} />}
+    {lowStockOpen && <Suspense fallback={null}><LowStockDetailsModal products={lowStockQuery.data?.items ?? []} loading={lowStockQuery.isLoading} error={lowStockQuery.error} onClose={() => setLowStockOpen(false)} onImageClick={(url, title, modelCode, color) => setLightboxImage({ url, title, modelCode, color })} /></Suspense>}
     {lightboxImage && <ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} />}
   </section>
 }
