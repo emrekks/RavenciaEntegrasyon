@@ -161,6 +161,22 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal(new PttAvmNoChangeMeasure(1, 0, 1, 0), measure);
     }
 
+    // The measurement fails no send: a line whose offer it cannot find is one warning, without a code, and is not counted.
+    [Fact]
+    public void AMeasurementThatFails_IsOneWarning_AndThrowsNothing()
+    {
+        var line = new PriceInventoryPushLine(Guid.CreateVersion7(), Guid.CreateVersion7(), "NC-1/1", 4m, 120m, 120m, "TRY", 2, 2, "hash", ExternalVariantId: "NC-1");
+        var logger = new CapturedLog();
+
+        var measure = PttAvmNoChangeMeasure.TryOf([line], new Dictionary<Guid, ChannelOffer>(), Tracked("t:1", [new("NC-1", null, null)]).Lines.ToDictionary(x => x.ExternalKey), logger);
+
+        Assert.Null(measure);
+        var warning = Assert.Single(logger.Lines);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.StartsWith("PTTAVM_NO_CHANGE_MEASURE could not be taken", warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("NC-1", warning.Message, StringComparison.Ordinal);
+    }
+
     private sealed class CapturedLog : ILogger<MarketplaceJobProcessor>
     {
         public List<(LogLevel Level, string Message)> Lines { get; } = [];

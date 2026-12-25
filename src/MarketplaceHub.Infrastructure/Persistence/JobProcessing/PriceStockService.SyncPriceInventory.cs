@@ -531,7 +531,7 @@ internal sealed partial class PriceStockService
         // The connection's open refused-price marks (TrendyolPriceRefusal), read once for the whole answer.
         var refusedPrices = isTrendyol ? await TrendyolPriceRefusal.OpenIssuesAsync(db, tenantId, connectionId, cancellationToken) : [];
         // Counted before the loop below records the sent values as the confirmed ones.
-        sync.NoChange = isPttAvm ? PttAvmNoChangeMeasure.Of(payload.Lines, offers, lineByBarcode) : null;
+        sync.NoChange = isPttAvm ? PttAvmNoChangeMeasure.TryOf(payload.Lines, offers, lineByBarcode, logger) : null;
         foreach (var line in payload.Lines)
         {
             var found = isHepsiburada

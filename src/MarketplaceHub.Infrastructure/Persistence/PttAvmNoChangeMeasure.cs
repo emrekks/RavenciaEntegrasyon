@@ -36,6 +36,15 @@ internal sealed record PttAvmNoChangeMeasure(int Lines, int PriceChanged, int St
         return count == 0 ? null : new(count, price, stock, never);
     }
 
+    // A measurement never fails the send it measures: a line whose offer is not among those read is left out of the count and told in
+    // one warning, and nothing here throws.
+    public static PttAvmNoChangeMeasure? TryOf(IReadOnlyList<PriceInventoryPushLine> lines, IReadOnlyDictionary<Guid, ChannelOffer> offers, IReadOnlyDictionary<string, RemoteOperationLine> answers, ILogger? logger)
+    {
+        var known = lines.Where(line => offers.ContainsKey(line.OfferId)).ToList();
+        if (known.Count < lines.Count) logger?.LogWarning("PTTAVM_NO_CHANGE_MEASURE could not be taken for {Lines} lines: their offers were not read", lines.Count - known.Count);
+        return Of(known, offers, answers);
+    }
+
     // Numbers and ids only: no barcode, code or name.
     public void Log(ILogger? logger, Guid connectionId, Guid jobId) =>
         logger?.LogInformation("PTTAVM_NO_CHANGE_MEASURE ConnectionId: {ConnectionId}, JobId: {JobId}, Lines: {Lines}, PriceChanged: {PriceChanged}, StockChanged: {StockChanged}, NeverConfirmed: {NeverConfirmed}",
