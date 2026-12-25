@@ -349,13 +349,16 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
   "Müşteri isteği bilinmiyor; göndermeden önce seçin." (`ReturnFinalizedWithChoice.tsx` › `ReturnFinalizedWithChoice`).
 - **Değişimle kapanan Hepsiburada talebi**: daha önce iletilmiş **aynı fatura linki** Hepsiburada'ya kendiliğinden yeniden
   gönderilir; yeni fatura kesilmez, E-Faturam'a gidilmez. Paket kesin bilinmiyorsa ya da fatura iletim anahtarı kapalıysa
-  hiçbir şey gönderilmez, sorun kaydı açılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
+  hiçbir şey gönderilmez, kayıt bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
   Hepsiburada'nın belgesine göre faturası olan pakete gönderilen link reddedilir (409, "Pakete ait fatura eklenmiş"); bu ret canlıda doğrulanmadı.
   Hepsiburada reddederse ya da denemeler biterse iş İşlem Takibi › İşler'de açık kalır; iş **Manuel Yeniden Dene**
   ile yeniden gönderilebilir, başarılı gönderim işi ve kaydı kapatır (`InvoiceDueScan.cs` › `CloseDeliveryJobsSettledElsewhere`).
-  Üç durumda da kayıt Sorunlar'da sayılan **Yeniden Gönderilemeyen Fatura** türündedir, yaşından kapanmaz; zil kayıt başına bir kez çalar
-  (iş kendisi yeniden deniyorsa ancak denemeler bitince), link gönderilince ya da yeniden sıraya alınınca kayıtla birlikte bildirim de kapanır
-  (`ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
+  Reddedilen, sonucu alınamayan ya da paketi bilinmeyen gönderim Sorunlar'da sayılan **Yeniden Gönderilemeyen Fatura** türündedir, yaşından
+  kapanmaz; zil kayıt başına bir kez çalar (iş kendisi yeniden deniyorsa ancak denemeler bitince). İletim anahtarının kapalı olması sizin
+  ayarınızdır: sorun sayılmaz, zil çalmaz, notu "Diğer (Sayılmaz)" türünde kalır. Link gönderilince ya da yeniden sıraya alınınca kayıtla birlikte
+  bildirim de kapanır. İş yeniden denendiğinde talep değişimle kapanmış görünmüyorsa, fatura iptal sürecindeyse ya da sipariş tümden iptalse
+  link gönderilmez, kayıt ve bildirim "Artık Gerekmiyor" diye kapanır (`MarketplaceInvoiceDelivery.cs` › `NoLongerDueAsync`;
+  `ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).

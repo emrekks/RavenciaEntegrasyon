@@ -1,9 +1,11 @@
+using System.Data.Common;
 using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -490,22 +492,23 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         }
     }
 
-    // The claim read that sends nothing rings once too, as a warning (nothing was refused); the read that queues the re-send closes it.
+    // The package is not known: the claim read rings once, as a warning (nothing was refused); the read that queues the re-send closes it.
     [PostgreSqlFact]
-    public async Task AReadThatSendsNothingRingsOnceAndClosesWhenTheResendIsQueued()
+    public async Task AReadThatDoesNotKnowThePackageRingsOnceAndClosesWhenTheResendIsQueued()
     {
-        var seed = NewSeed("exch-switch", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
-        await SeedAsync(seed);
+        var (seed, second) = await SeedUnknownPackageAsync("exch-read");
         try
         {
             for (var read = 0; read < 2; read++)
             {
-                await ReadClaimAsync(seed, deliveryWrites: false);
+                await ReadClaimAsync(seed, deliveryWrites: true);
                 var warning = Assert.Single(await NoticesAsync(seed));
                 Assert.Equal(PanelNotificationSeverities.Warning, warning.Severity);
                 Assert.False(PushKinds.Qualifies(PushKinds.Of(warning.ClientKey)!, warning.Severity, warning.ClientKey));
                 Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
             }
+            await using (var db = fixture.CreateContext())
+                await db.MarketplaceDeliveryStates.Where(x => x.PackageId == second.Id).ExecuteDeleteAsync();
             await ReadClaimAsync(seed, deliveryWrites: true);
             Assert.Equal(PanelNotificationSeverities.Info, Assert.Single(await NoticesAsync(seed)).Severity);
             Assert.Equal(0, (await ProblemsAsync(seed)).Counts.Open);
@@ -516,10 +519,196 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         }
     }
 
-    // What the claim's read does (ReturnIngestionService.SettleClaimReadAsync).
-    private async Task ReadClaimAsync(Seed seed, bool deliveryWrites)
+    // Owner, 25 Dec 2026: the delivery switch is his own setting (OpenJobFailures.SettingBlockCodes), no problem and no bell, whether the
+    // claim read or the queued job meets it. A refusal that already stands stays the problem it is.
+    [PostgreSqlFact]
+    public async Task AClosedDeliverySwitchIsNoProblemAndDoesNotRing()
     {
-        await using var db = fixture.CreateContext();
+        var seed = NewSeed("exch-switch", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            await ReadClaimAsync(seed, deliveryWrites: false);
+            await AssertUncountedAsync();
+            await ReadClaimAsync(seed, deliveryWrites: true);
+            Guid jobId;
+            await using (var db = fixture.CreateContext())
+                jobId = await db.IntegrationJobs.Where(x => x.TenantId == seed.Tenant.Id).Select(x => x.Id).SingleAsync();
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace(), CancellationToken.None, writes: false);
+            await AssertUncountedAsync();
+
+            await RetryAsync(seed, jobId, new FakeMarketplace { Error = Refused });
+            Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+            await RetryAsync(seed, jobId, new FakeMarketplace(), writes: false);
+            Assert.Equal((ExchangeInvoiceResendPolicy.FailedCode, OperationalIssueKinds.InvoiceResendFailed), ((await StoredAsync(seed, jobId)).Note.Code, (await StoredAsync(seed, jobId)).Note.Kind));
+            Assert.Equal(PanelNotificationSeverities.Error, Assert.Single(await NoticesAsync(seed)).Severity);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+
+        async Task AssertUncountedAsync()
+        {
+            await using var db = fixture.CreateContext();
+            Assert.Null((await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id)).Kind);
+            Assert.Equal(0, (await ProblemsAsync(seed)).Counts.Open);
+            Assert.Empty(await NoticesAsync(seed));
+        }
+    }
+
+    // The re-send is not needed any more: the record and its notice close, never as sent.
+    [PostgreSqlTheory]
+    [InlineData("claim")]
+    [InlineData("invoice")]
+    [InlineData("order")]
+    public async Task AStopThatNeedsNoResendAnyMoreClosesTheProblem(string stop)
+    {
+        var seed = NewSeed($"exch-gone-{stop}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = Refused }, CancellationToken.None);
+            Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+            await using (var db = fixture.CreateContext())
+            {
+                if (stop == "claim") await db.ReturnClaims.Where(x => x.Id == seed.Claim.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ResolvedWith, ReturnCustomerRequestPolicy.Refund));
+                if (stop == "invoice") await db.Invoices.Where(x => x.Id == seed.Invoice.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, InvoiceStatus.CancellationPending));
+                if (stop == "order")
+                {
+                    await db.ShipmentPackages.Where(x => x.OrderId == seed.Order.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ShipmentPackageStatus.Cancelled));
+                    await db.Orders.Where(x => x.Id == seed.Order.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DerivedStatus, "CANCELLED"));
+                }
+            }
+            var marketplace = new FakeMarketplace();
+            await RetryAsync(seed, jobId, marketplace);
+
+            Assert.Empty(marketplace.Deliveries);
+            var note = (await StoredAsync(seed, jobId)).Note;
+            Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (note.Status, note.ResolutionKind));
+            Assert.StartsWith("Artık gerekmiyor: ", note.Summary, StringComparison.Ordinal);
+            Assert.Equal(0, (await ProblemsAsync(seed)).Counts.Open);
+            var notice = Assert.Single(await NoticesAsync(seed));
+            Assert.Equal((PanelNotificationSeverities.Info, "Fatura Gönderimi Artık Gerekmiyor"), (notice.Severity, notice.Title));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The issue sync's own record of the stopped job (JOB_FAILED, JOB_PARTIAL) is an invoice job's, which Sorunlar neither lists nor counts
+    // (OperationalProblems.Records): the refusal counts once.
+    [PostgreSqlTheory]
+    [InlineData(AdapterErrorClass.BusinessConflict, OperationalIssueKinds.JobFailed)]
+    [InlineData(AdapterErrorClass.ContractViolation, OperationalIssueKinds.JobPartial)]
+    public async Task AFailedResendCountsOnceAfterTheIssueSync(AdapterErrorClass error, string jobKind)
+    {
+        var seed = NewSeed($"exch-sync-{jobKind}", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = new AdapterError(error, "HEPSIBURADA_CONFLICT", "Hepsiburada isteği reddetti.", 409, null, null) }, CancellationToken.None);
+            await using (var db = fixture.CreateContext())
+                await new OperationalIssueSync(db, fixture.TimeProvider).RunAsync(CancellationToken.None);
+
+            await using (var db = fixture.CreateContext())
+                Assert.True(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Kind == jobKind && x.Status == IssueStatus.Open));
+            var problems = await ProblemsAsync(seed);
+            Assert.Equal(OperationalIssueKinds.InvoiceResendFailed, Assert.Single(problems.Items).Kind);
+            Assert.Equal(1, problems.Counts.Open);
+            Assert.Equal(1, Assert.Single(problems.Counts.Connections).Open);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A notice that could not be written is not taken for announced: the next read rings, once.
+    [PostgreSqlFact]
+    public async Task ANoticeThatCouldNotBeWrittenRingsOnTheNextRead()
+    {
+        var (seed, _) = await SeedUnknownPackageAsync("exch-lost");
+        try
+        {
+            await ReadClaimAsync(seed, deliveryWrites: true, new RefuseNotices());
+            Assert.Empty(await NoticesAsync(seed));
+            Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+
+            await ReadClaimAsync(seed, deliveryWrites: true);
+            await ReadClaimAsync(seed, deliveryWrites: true);
+            Assert.Single(await NoticesAsync(seed));
+            Assert.Equal(1, Assert.Single((await ProblemsAsync(seed)).Items).OccurrenceCount);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A note of before the kind keeps the age rule; the counted problem has none.
+    [PostgreSqlFact]
+    public async Task OnlyACountedProblemIsKeptFromTheAgeRule()
+    {
+        var seed = NewSeed("exch-age", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = Refused }, CancellationToken.None);
+            foreach (var (kind, status) in new[] { (OperationalIssueKinds.InvoiceResendFailed, IssueStatus.Open), ((string?)null, IssueStatus.Resolved) })
+            {
+                await using var db = fixture.CreateContext();
+                await db.OperationalIssues.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSeenAt, fixture.Now.AddDays(-90)).SetProperty(x => x.Kind, kind));
+                await new OperationalIssueRetentionService(db, fixture.TimeProvider).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+                Assert.Equal(status, (await StoredAsync(seed, jobId)).Note.Status);
+            }
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    private static AdapterError Refused => new(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_CONFLICT", "Hepsiburada isteği reddetti.", 409, null, null);
+
+    // Two packages hold the delivered invoice and the claim's line is tied to neither.
+    private async Task<(Seed Seed, ShipmentPackage Second)> SeedUnknownPackageAsync(string code)
+    {
+        var seed = NewSeed(code, ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        var second = NewPackage(seed, $"{seed.Package.ExternalPackageId}-2");
+        await SeedAsync(seed, allocate: false, extra: db =>
+        {
+            db.ShipmentPackages.Add(second);
+            db.MarketplaceDeliveryStates.Add(NewState(seed, second));
+        });
+        return (seed, second);
+    }
+
+    // The owner's "Manuel Yeniden Dene" and the run it starts.
+    private async Task RetryAsync(Seed seed, Guid jobId, FakeMarketplace marketplace, bool writes = true)
+    {
+        await using (var db = fixture.CreateContext())
+            Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(seed.Tenant.Id, jobId, CancellationToken.None)).Succeeded);
+        await RunLikeTheWorkerAsync(seed, jobId, marketplace, CancellationToken.None, writes);
+    }
+
+    // The database refuses every new row of the bell.
+    private sealed class RefuseNotices : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("INSERT INTO ops.panel_notifications", StringComparison.Ordinal)
+                ? throw new InvalidOperationException("the test refuses the notice")
+                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
+    // What the claim's read does (ReturnIngestionService.SettleClaimReadAsync).
+    private async Task ReadClaimAsync(Seed seed, bool deliveryWrites, IInterceptor? interceptor = null)
+    {
+        await using var db = interceptor is null ? fixture.CreateContext() : fixture.CreateContextWith(interceptor);
         var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.Claim.Id);
         if (await HepsiburadaExchangeInvoiceResend.QueueAsync(db, seed.Tenant.Id, claim, true, deliveryWrites, fixture.Now, CancellationToken.None))
             await ExchangeInvoiceResendNotices.SaveAsync(db, claim, CancellationToken.None);
@@ -606,7 +795,7 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
     }
 
     // One leased run, its outcome recorded; a killed worker records none and its lease runs out.
-    private async Task RunLikeTheWorkerAsync(Seed seed, Guid jobId, FakeMarketplace marketplace, CancellationToken cancellationToken)
+    private async Task RunLikeTheWorkerAsync(Seed seed, Guid jobId, FakeMarketplace marketplace, CancellationToken cancellationToken, bool writes = true)
     {
         await using (var db = fixture.CreateContext())
             await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.AvailableAt, fixture.TimeProvider.GetUtcNow().AddSeconds(-1)));
@@ -618,7 +807,7 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         {
             JobExecutionResult result;
             await using (var db = fixture.CreateContext())
-                result = await NewProcessor(db, marketplace, writes: true).ProcessAsync(seed.Tenant.Id, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
+                result = await NewProcessor(db, marketplace, writes).ProcessAsync(seed.Tenant.Id, leased.ConnectionId, leased.JobType, leased.PayloadJson, leased.CorrelationId, cancellationToken);
             await using (var db = fixture.CreateContext())
                 Assert.True(await JobLeases.For(db, fixture.TokenHasher, fixture.TimeProvider).CompleteAsync(jobId, leased.LeaseToken, result, CancellationToken.None));
         }

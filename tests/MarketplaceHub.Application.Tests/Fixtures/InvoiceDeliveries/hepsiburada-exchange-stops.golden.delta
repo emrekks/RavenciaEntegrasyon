@@ -321,10 +321,10 @@
 +          "DedupeKey": "hb-exchange-invoice:claim-y1",
 +          "FirstSeenAt": "T+00:00:13",
 +          "Id": "id1",
-+          "Kind": "INVOICE_RESEND_FAILED",
++          "Kind": null,
 +          "LastJobId": null,
 +          "LastSeenAt": "T+00:00:13",
-+          "NotifiedOpenCount": 1,
++          "NotifiedOpenCount": 0,
 +          "OccurrenceCount": 1,
 +          "OpenCount": 1,
 +          "ReopenedAt": null,
@@ -422,31 +422,6 @@
 +      ]
 +    },
 +    {
-+      "Table": "PanelNotification",
-+      "Rows": [
-+        {
-+          "ActionLabel": "Faturaya Git",
-+          "Category": "INVOICE",
-+          "ClientKey": "invoice-problem:invoice-y1:exchange-resend:claim-y1:1",
-+          "Count": 1,
-+          "CreatedAt": "<now>",
-+          "DismissedAt": null,
-+          "Href": "/invoices?tab=ALL&q=y1",
-+          "Id": "id9",
-+          "Message": "İade değişimle kapandı ama pazaryerine fatura iletme kapalı olduğu için mevcut fatura yeniden gönderilmedi. Ayrıntı Sorunlar'da.",
-+          "Payload": "{\"id\":\"invoice-problem:invoice-y1:exchange-resend:claim-y1:\",\"message\":\"\\u0130ade de\\u011Fi\\u015Fimle kapand\\u0131 ama pazaryerine fatura iletme kapal\\u0131 oldu\\u011Fu i\\u00E7in mevcut fatura yeniden g\\u00F6nderilmedi. Ayr\\u0131nt\\u0131 Sorunlar\\u0027da.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"De\\u011Fi\\u015Fim Faturas\\u0131 Yeniden G\\u00F6nderilmedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=y1\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-y1\",\"label\":\"#y1\",\"href\":\"/invoices?tab=ALL\\u0026q=y1\"},\"groupKey\":\"invoice-problem:invoice-y1:exchange-resend:claim-y1:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_EXCHANGE_INVOICE_DELIVERY_DISABLED\"}",
-+          "PlatformCode": "HEPSIBURADA",
-+          "ReadAt": null,
-+          "Severity": "WARNING",
-+          "StoreName": "HEPSIBURADA",
-+          "TenantId": "tenant",
-+          "Title": "Değişim Faturası Yeniden Gönderilmedi",
-+          "UpdatedAt": "<now>",
-+          "UserId": null
-+        }
-+      ]
-+    },
-+    {
 +      "Table": "PlatformConnection",
 +      "Rows": [
 +        {
@@ -467,7 +442,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1053-1070 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1028-1045 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "HEPSIBURADA",
 =1
@@ -519,31 +494,31 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 1094-1129 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
+@ 1069-1104 "other-order"→"refund"  Tables[ReturnClaim].Rows[1]
 =15
 ~          "OrderId": "order-y1",
 =12
 ~          "ResolvedWith": "REFUND",
 =7
-@ 1130-1165 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
+@ 1105-1140 "refund"→"unknown"  Tables[ReturnClaim].Rows[2]
 =28
 ~          "ResolvedWith": null,
 =7
-@ 1166-1201 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
+@ 1141-1176 "unknown"→"y1"  Tables[ReturnClaim].Rows[3]
 =28
 ~          "ResolvedWith": "CHANGE",
 =7
-@ 1202-1237 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
+@ 1177-1212 "y1"→"y2"  Tables[ReturnClaim].Rows[4]
 =36
-@ 1238-1273 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
+@ 1213-1248 "y2"→"y3"  Tables[ReturnClaim].Rows[5]
 =36
-@ 1274-1309 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
+@ 1249-1284 "y3"→"y4"  Tables[ReturnClaim].Rows[6]
 =36
-@ 1310-1345 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
+@ 1285-1320 "y4"→"y5"  Tables[ReturnClaim].Rows[7]
 =36
-@ 1346-1381 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
+@ 1321-1356 "y5"→"y6"  Tables[ReturnClaim].Rows[8]
 =36
-@ 1382-1417 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
+@ 1357-1392 "y6"→"y7"  Tables[ReturnClaim].Rows[9]
 =35
 ~        }
 +      ]
@@ -581,19 +556,19 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1459-1488 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
+@ 1434-1463 "y1"→"y2"  Tables[ShipmentPackage].Rows[1]
 =16
 ~          "MarketplaceInvoiceStatus": "Unknown",
 =13
-@ 1489-1518 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
+@ 1464-1493 "y2"→"y3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1519-1548 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
+@ 1494-1523 "y3"→"y4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1549-1578 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
+@ 1524-1553 "y4"→"y5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1579-1608 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
+@ 1554-1583 "y5"→"y6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1459-1488 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
+@ 1434-1463 "y1"→"y7"  Tables[ShipmentPackage].Rows[6]
 =29
 ~        }
 +      ]

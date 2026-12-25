@@ -9,8 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// Owner decision (6 Nov 2026, ExchangeInvoiceResendPolicy): a Hepsiburada claim closed as an exchange queues one
 /// INVOICE_MARKETPLACE_DELIVERY job that sends the order's already delivered invoice link to Hepsiburada again (the same
 /// document, no new invoice, no cancellation, no E-Faturam call). One job per claim, kept by its dedup key; a package
-/// that is not known for certain, or a closed invoice delivery switch, sends nothing and leaves a note for the owner: a counted
-/// problem (OperationalIssueKinds.InvoiceResendFailed) that rings the bell once when it is saved (ExchangeInvoiceResendNotices).
+/// that is not known for certain, or a closed invoice delivery switch, sends nothing and leaves a note for the owner. An
+/// unknown package or a failed send is a counted problem (OperationalIssueKinds.InvoiceResendFailed) that rings the bell once
+/// (ExchangeInvoiceResendNotices); the closed switch is the owner's setting, neither counted nor rung (OpenJobFailures.SettingBlockCodes).
 /// </summary>
 public static class HepsiburadaExchangeInvoiceResend
 {
@@ -98,14 +99,20 @@ public static class HepsiburadaExchangeInvoiceResend
         return true;
     }
 
-    // Opens (or refreshes) the claim's note for the owner; false when the same note is already open. An open note is a counted problem of
-    // the claim's connection and order; one that closed and opens again is a new occurrence (IssueRecorder.Reopen).
+    // Opens (or refreshes) the claim's note for the owner; false when there is nothing to save or ring: the same note is open and its bell
+    // rang. An open note is a counted problem of the claim's connection and order, except the closed switch's; one that closed and opens
+    // again is a new occurrence (IssueRecorder.Reopen).
     public static async Task<bool> NoteAsync(AppDbContext db, ReturnClaim claim, string? orderNumber, string code, string summary, DateTimeOffset now, CancellationToken cancellationToken, bool resolved = false)
     {
         var key = ExchangeInvoiceResendPolicy.IssueKey(claim.Id);
         var issue = await FindNoteAsync(db, claim, cancellationToken);
         var status = resolved ? IssueStatus.Resolved : IssueStatus.Open;
-        if (issue is not null && issue.Status == status && issue.Code == code && issue.Summary == summary && (resolved || issue.Kind == OperationalIssueKinds.InvoiceResendFailed)) return false;
+        var problem = !resolved && code != ExchangeInvoiceResendPolicy.DeliveryDisabledCode;
+        // A refusal still stands while the switch is off: it stays the problem it is.
+        if (!resolved && !problem && issue is { Status: not IssueStatus.Resolved, Code: ExchangeInvoiceResendPolicy.FailedCode }) return false;
+        var kind = problem ? OperationalIssueKinds.InvoiceResendFailed : null;
+        if (issue is not null && issue.Status == status && issue.Code == code && issue.Summary == summary && (resolved || issue.Kind == kind))
+            return problem && issue.NotifiedOpenCount < issue.OpenCount;
         if (issue is null)
         {
             issue = new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = claim.TenantId, DedupeKey = key, Code = code, Summary = summary, Status = status, FirstSeenAt = now };
@@ -124,12 +131,23 @@ public static class HepsiburadaExchangeInvoiceResend
             IssueRecorder.Close(issue, now);
             return true;
         }
-        // A sent link that was never a problem stays a plain record: only an open note takes the kind.
+        // A sent link that was never a problem stays a plain record: only an open problem takes the kind.
         issue.Status = status;
         issue.ResolvedAt = null;
-        issue.Kind = OperationalIssueKinds.InvoiceResendFailed;
+        issue.Kind = kind;
         issue.ConnectionId = claim.ConnectionId;
         issue.Subject = orderNumber;
+        return true;
+    }
+
+    // No re-send is due any more (the caller's reason): an open note closes with it. Nothing to close: false.
+    internal static async Task<bool> CloseNoLongerDueAsync(AppDbContext db, ReturnClaim claim, string reason, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var note = await FindNoteAsync(db, claim, cancellationToken);
+        if (note is null || note.Status == IssueStatus.Resolved) return false;
+        note.Code = ExchangeInvoiceResendPolicy.NoLongerDueCode;
+        note.Summary = $"Artık gerekmiyor: {reason}";
+        IssueRecorder.Close(note, clock.GetUtcNow());
         return true;
     }
 

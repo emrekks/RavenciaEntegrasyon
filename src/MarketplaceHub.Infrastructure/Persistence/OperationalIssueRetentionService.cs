@@ -24,21 +24,17 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // sighting: without the row "not found" would count as proof again and a second invoice could be issued. It is neither closed nor deleted.
     // "Fatura Düzeltme Gerekli" and "İade Belgesi Gerekli" are work that waits for the owner (24 Dec 2026): the invoice scan writes them
     // once and does not see them again, so their age says nothing. They close when the work is done or no longer needed
-    // (InvoiceAdjustmentTracking) or when the owner marks them handled. An exchange's invoice that could not be sent again waits the
-    // same way (25 Dec 2026); it closes when it is sent (HepsiburadaExchangeInvoiceResend).
-    private static readonly string[] OwnerWorkCodes =
-    [
-        InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode,
-        ExchangeInvoiceResendPolicy.FailedCode, ExchangeInvoiceResendPolicy.PackageUnknownCode, ExchangeInvoiceResendPolicy.DeliveryDisabledCode
-    ];
+    // (InvoiceAdjustmentTracking) or when the owner marks them handled.
+    private static readonly string[] OwnerWorkCodes = [InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode];
 
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var cutoff = now - staleAfter;
         // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
-        // missing listing, a failing sync) closes when its condition clears, however long that takes.
-        var derived = OperationalIssueKinds.StateDerived;
+        // missing listing, a failing sync) closes when its condition clears, however long that takes. An exchange's invoice that could
+        // not be sent again waits for the owner the same way (25 Dec 2026); its uncounted notes (no kind) keep the age rule.
+        string[] derived = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.InvoiceResendFailed];
         return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
             .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
                 && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode && !OwnerWorkCodes.Contains(issue.Code)

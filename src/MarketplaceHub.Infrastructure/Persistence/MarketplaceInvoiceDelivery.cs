@@ -134,14 +134,14 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 .OrderByDescending(x => x.CreatedAt).Select(x => x.ReasonCode).FirstOrDefaultAsync(cancellationToken)
             : null;
         if (!ExchangeInvoiceResendPolicy.ClosedAsExchange(claim.Status, claim.RawStatus, claim.ResolvedWith, panelApprovedWith))
-            throw new JobProcessingException(JobExecutionResult.Blocked("HEPSIBURADA_EXCHANGE_NOT_CONFIRMED",
-                $"Talep {claim.ExternalClaimId} artık değişimle kapanmış görünmüyor; fatura yeniden gönderilmedi ({facts})."));
+            throw await NoLongerDueAsync(claim, invoice.Id, "HEPSIBURADA_EXCHANGE_NOT_CONFIRMED",
+                $"Talep {claim.ExternalClaimId} artık değişimle kapanmış görünmüyor; fatura yeniden gönderilmedi ({facts}).", cancellationToken);
         if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(invoice.Status))
-            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
-                $"Fatura iptal sürecinde, iptal edilmiş, reddedilmiş veya düzeltme bekliyor; Hepsiburada'ya yeniden gönderilmedi ({facts})."));
+            throw await NoLongerDueAsync(claim, invoice.Id, InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
+                $"Fatura iptal sürecinde, iptal edilmiş, reddedilmiş veya düzeltme bekliyor; Hepsiburada'ya yeniden gönderilmedi ({facts}).", cancellationToken);
         if (await OrderFullyCancelledAsync(tenantId, invoice.OrderId, cancellationToken))
-            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.OrderCancelledCode,
-                $"Sipariş iptal edildi; fatura Hepsiburada'ya yeniden gönderilmedi ({facts})."));
+            throw await NoLongerDueAsync(claim, invoice.Id, InvoiceDeliveryGuardPolicy.OrderCancelledCode,
+                $"Sipariş iptal edildi; fatura Hepsiburada'ya yeniden gönderilmedi ({facts}).", cancellationToken);
         var state = await db.MarketplaceDeliveryStates.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.PackageId == package.Id, cancellationToken);
         var document = await confirmation.LoadPermanentInvoiceDocumentAsync(tenantId, invoice.Id, cancellationToken);
         // The SAME link means the one this package's delivery carried (E-Faturam's URL or the panel link), never the one
@@ -220,6 +220,15 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         });
         await ExchangeInvoiceResendNotices.SaveAsync(db, claim, cancellationToken, invoice.Id);
         return Finished(ExchangeInvoiceResendPolicy.ResentCode, done);
+    }
+
+    // The claim, the invoice or the order changed and nothing is to be sent again: the job stops as before, the claim's open record and
+    // its notice close.
+    private async Task<JobProcessingException> NoLongerDueAsync(ReturnClaim claim, Guid invoiceId, string code, string message, CancellationToken cancellationToken)
+    {
+        if (await HepsiburadaExchangeInvoiceResend.CloseNoLongerDueAsync(db, claim, message, timeProvider, cancellationToken))
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, cancellationToken, invoiceId);
+        return new JobProcessingException(JobExecutionResult.Blocked(code, message));
     }
 
     // In order: the job's target and its gates, the delivery state and the link to send, what the stored state already says, the uncertain delivery's

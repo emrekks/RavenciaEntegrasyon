@@ -297,9 +297,10 @@ public static class OperationalIssueKinds
     public const string ReconcileOpenDiff = "RECONCILE_OPEN_DIFF";
 
     // A Hepsiburada exchange whose delivered invoice link could not be sent again (ExchangeInvoiceResendPolicy; owner, 25 Dec 2026):
-    // refused, the package not known for certain, or the delivery switch off. One record per claim, with the claim's connection and
-    // the order number as subject. It counts, and rings through the invoice notices (ExchangeInvoiceResendNotices), not through
-    // OperationalIssueAlerts. It closes when the link is sent again or queued to be, never for its age.
+    // refused or without an answer, or the package not known for certain. The delivery switch off is the owner's setting: its note
+    // carries no kind. One record per claim, with the claim's connection and the order number as subject. It counts, and rings through
+    // the invoice notices (ExchangeInvoiceResendNotices), not through OperationalIssueAlerts. It closes when the link is sent again,
+    // queued to be or no longer due, never for its age.
     public const string InvoiceResendFailed = "INVOICE_RESEND_FAILED";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.

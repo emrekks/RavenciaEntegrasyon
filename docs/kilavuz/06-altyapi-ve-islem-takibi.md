@@ -600,10 +600,12 @@ _Son doğrulama: 9 Aralık 2026._
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
-- **Yeniden Gönderilemeyen Fatura** (Sorunlar türü): değişimle kapanan Hepsiburada iadesinde mevcut fatura linki yeniden gönderilemedi (4.3).
-  İade başına bir kayıttır, sayılır, mağazası ve sipariş numarası yazar; elle "Çözüldü" yapılmaz, Görüldü işareti sayaçtan çıkarır
-  (`OperationalProblemService.cs` › `OperationalProblems`). Zil fatura bildirimleri arasında bir kez çalar: Hepsiburada reddettiyse ya da denemeler
-  bittiyse hata, paket bilinmediği ya da iletim anahtarı kapalı olduğu için gönderilmediyse uyarı. Aynı duruş için ayrıca iş uyarısı gelmez
+- **Yeniden Gönderilemeyen Fatura** (Sorunlar türü): değişimle kapanan Hepsiburada iadesinde mevcut fatura linki yeniden gönderilemedi: Hepsiburada
+  reddetti, sonuç alınamadı ya da paket bilinmiyor (4.3). Fatura iletme anahtarının kapalı olması bu türe girmez, sayılmaz, zil çalmaz.
+  İade başına bir kayıttır, sayılır, mağazası ve sipariş numarası yazar; elle "Çözüldü" yapılmaz; artık gerekmiyorsa Görüldü işareti sayaçtan çıkarır.
+  Aynı duran işin kendi iş kaydı fatura işi olduğu için Sorunlar'da listelenmez ve sayılmaz (`OperationalProblemService.cs` › `OperationalProblems`). Zil fatura bildirimleri arasında bir kez çalar: Hepsiburada reddettiyse ya da denemeler
+  bittiyse hata, paket bilinmediği için gönderilmediyse uyarı. Yazılamayan bildirim sonraki okumada ya da denemede çalar. Bildirim açıkken aynı
+  duruş için ayrıca iş uyarısı gelmez
   (`ExchangeInvoiceResendNoticeTexts.cs` › `ExchangeInvoiceResendNoticeTexts`; `JobFailureAlerts.cs` › `RaiseAsync`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür

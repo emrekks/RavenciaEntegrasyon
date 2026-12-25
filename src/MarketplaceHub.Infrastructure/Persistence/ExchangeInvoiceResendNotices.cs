@@ -6,8 +6,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The bell of an exchange's invoice re-send (ExchangeInvoiceResendNoticeTexts), written once the save of the claim's note stood
 // (HepsiburadaExchangeInvoiceResend.NoteAsync). It rings once per open of the record (NotifiedOpenCount < OpenCount, kept with the
-// record, so a notice the owner removed or the retention deleted never rings again) and closes with the record. It writes the bell's
-// rows alone, through the invoice notices' guard: a notice that cannot be written never fails the read or the delivery.
+// record, so a notice the owner removed or the retention deleted never rings again) and closes with the record, or when the record stops
+// being a problem. The notice and the mark that it rang are one transaction: a notice that cannot be written leaves the open unannounced,
+// for the next read or attempt to ring, and never fails the read or the delivery (the invoice notices' guard).
 internal static class ExchangeInvoiceResendNotices
 {
     // Saves the note with what else the caller holds, then rings or closes. invoiceId: the invoice of the re-send; null (nothing was
@@ -18,10 +19,28 @@ internal static class ExchangeInvoiceResendNotices
         var note = await HepsiburadaExchangeInvoiceResend.FindNoteAsync(db, claim, cancellationToken);
         var ring = note is { Kind: OperationalIssueKinds.InvoiceResendFailed } && note.Status != IssueStatus.Resolved && note.NotifiedOpenCount < note.OpenCount
             && !await RetriedByItselfAsync(db, claim, result, cancellationToken);
-        if (ring) note!.NotifiedOpenCount = note.OpenCount;
         await db.SaveChangesAsync(cancellationToken);
-        if (ring) await InvoiceProblemNotices.GuardedAsync(db, () => RaiseAsync(db, claim, invoiceId, note!.Code));
-        else if (note?.Status == IssueStatus.Resolved) await InvoiceProblemNotices.GuardedAsync(db, () => CloseAsync(db, claim, note.Code));
+        if (ring) await InvoiceProblemNotices.GuardedAsync(db, () => RingAsync(db, claim, invoiceId, note!));
+        else if (note is { Status: IssueStatus.Resolved } or { Kind: null }) await InvoiceProblemNotices.GuardedAsync(db, () => CloseAsync(db, claim, note.Code));
+    }
+
+    private static async Task RingAsync(AppDbContext db, ReturnClaim claim, Guid? invoiceId, OperationalIssue note)
+    {
+        // Inside a caller's transaction the guard's savepoint holds the two together.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(CancellationToken.None) : null;
+        try
+        {
+            if (!await RaiseAsync(db, claim, invoiceId, note.Code)) return;
+            note.NotifiedOpenCount = note.OpenCount;
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (transaction is not null) await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // Read again by whoever needs it: neither the mark nor its row version stood.
+            db.Entry(note).State = EntityState.Detached;
+            throw;
+        }
     }
 
     // As the lease's own completion decides it (JobLeaseService.CompleteAsync): a retry, unless the attempts are used up.
@@ -34,18 +53,20 @@ internal static class ExchangeInvoiceResendNotices
             && job.JobDedupKey == jobKey && job.AttemptCount < job.MaxAttempts, cancellationToken);
     }
 
-    private static async Task RaiseAsync(AppDbContext db, ReturnClaim claim, Guid? invoiceId, string code)
+    // False: there is no invoice or order to name, so nothing rang.
+    private static async Task<bool> RaiseAsync(AppDbContext db, ReturnClaim claim, Guid? invoiceId, string code)
     {
         invoiceId ??= await db.Invoices.AsNoTracking()
             .Where(invoice => invoice.TenantId == claim.TenantId && invoice.OrderId == claim.OrderId && invoice.SequencePurpose == "SALE" && invoice.InvoiceNumber != null)
             .OrderByDescending(invoice => invoice.CreatedAt).ThenByDescending(invoice => invoice.Id)
             .Select(invoice => (Guid?)invoice.Id)
             .FirstOrDefaultAsync(CancellationToken.None);
-        if (invoiceId is not { } id) return;
+        if (invoiceId is not { } id) return false;
         var (title, message, severity) = (ExchangeInvoiceResendNoticeTexts.Title(code), ExchangeInvoiceResendNoticeTexts.Message(code), ExchangeInvoiceResendNoticeTexts.Severity(code));
-        if (await CardAsync(db, claim, id, title, message, severity, code) is not { } card) return;
+        if (await CardAsync(db, claim, id, title, message, severity, code) is not { } card) return false;
         await ServerNotices.RaiseNumberedAsync(db, new ServerNotices.Notice(claim.TenantId, card.Stem, severity, "INVOICE", title, message, card.Href,
             InvoiceProblemNoticePolicy.ActionLabel, card.PlatformCode, card.StoreName, 1, card.Payload, card.Now), InvoiceProblemNoticePolicy.OpenSeverities, CancellationToken.None);
+        return true;
     }
 
     // Every open notice of the claim, whichever invoice it was raised for.

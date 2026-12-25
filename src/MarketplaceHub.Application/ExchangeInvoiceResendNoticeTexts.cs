@@ -16,23 +16,26 @@ public static class ExchangeInvoiceResendNoticeTexts
 
     public static string ClaimPart(Guid claimId) => $":{StateCode}:{claimId:N}:";
 
-    // Refused or without an answer: an error. Not sent on purpose (the switch, a package not known): a warning, as
-    // InvoiceProblemNoticePolicy.Severity reads a skipped delivery.
+    // Refused or without an answer: an error. Not sent because the package is not known: a warning, as InvoiceProblemNoticePolicy.Severity
+    // reads a skipped delivery. The closed delivery switch rings nothing (the owner's setting).
     public static string Severity(string code) => code == ExchangeInvoiceResendPolicy.FailedCode ? PanelNotificationSeverities.Error : PanelNotificationSeverities.Warning;
 
     public static string Title(string code) => code == ExchangeInvoiceResendPolicy.FailedCode ? "Değişim Faturası Yeniden Gönderilemedi" : "Değişim Faturası Yeniden Gönderilmedi";
 
-    public static string Message(string code) => code switch
-    {
-        ExchangeInvoiceResendPolicy.PackageUnknownCode =>
-            "İade değişimle kapandı ama mevcut faturanın hangi pakete yeniden gönderileceği bilinmiyor; fatura gönderilmedi. Hepsiburada panelinden kontrol edin; ayrıntı Sorunlar'da.",
-        ExchangeInvoiceResendPolicy.DeliveryDisabledCode =>
-            "İade değişimle kapandı ama pazaryerine fatura iletme kapalı olduğu için mevcut fatura yeniden gönderilmedi. Ayrıntı Sorunlar'da.",
-        _ => "İade değişimle kapandı ama mevcut fatura Hepsiburada'ya yeniden gönderilemedi. Neden Sorunlar'da yazar; iş İşlem Takibi'nden Manuel Yeniden Dene ile yeniden gönderilebilir, yeni fatura kesilmez."
-    };
+    public static string Message(string code) => code == ExchangeInvoiceResendPolicy.PackageUnknownCode
+        ? "İade değişimle kapandı ama mevcut faturanın hangi pakete yeniden gönderileceği bilinmiyor; fatura gönderilmedi. Hepsiburada panelinden kontrol edin; ayrıntı Sorunlar'da."
+        : "İade değişimle kapandı ama mevcut fatura Hepsiburada'ya yeniden gönderilemedi. Neden Sorunlar'da yazar; iş İşlem Takibi'nden Manuel Yeniden Dene ile yeniden gönderilebilir, yeni fatura kesilmez.";
 
-    // code: the closed record's. Sent, or only queued again (what stood in its way is gone; its result is not known yet).
-    public static InvoiceProblemNoticePolicy.Closing Closing(string code) => code == ExchangeInvoiceResendPolicy.ResentCode
-        ? new(InvoiceProblemNoticePolicy.ResolvedTitle, "Değişimle kapanan iadenin mevcut faturası Hepsiburada'ya yeniden gönderildi.", PanelNotificationSeverities.Success)
-        : new("Fatura Yeniden Gönderime Alındı", "Değişimle kapanan iadenin mevcut faturası Hepsiburada'ya yeniden gönderilmek üzere sıraya alındı.", PanelNotificationSeverities.Info);
+    // code: the record's. Sent; no longer due; no problem any more (only the switch is off); or only queued again (what stood in its way
+    // is gone, its result is not known yet).
+    public static InvoiceProblemNoticePolicy.Closing Closing(string code) => code switch
+    {
+        ExchangeInvoiceResendPolicy.ResentCode =>
+            new(InvoiceProblemNoticePolicy.ResolvedTitle, "Değişimle kapanan iadenin mevcut faturası Hepsiburada'ya yeniden gönderildi.", PanelNotificationSeverities.Success),
+        ExchangeInvoiceResendPolicy.NoLongerDueCode =>
+            new("Fatura Gönderimi Artık Gerekmiyor", "İadenin, faturanın ya da siparişin durumu değişti; faturanın Hepsiburada'ya yeniden gönderilmesi artık gerekmiyor.", PanelNotificationSeverities.Info),
+        ExchangeInvoiceResendPolicy.DeliveryDisabledCode =>
+            new("Fatura İletme Kapalı", "Değişimle kapanan iadenin faturasının paketi artık biliniyor; pazaryerine fatura iletme kapalı olduğu için fatura gönderilmedi.", PanelNotificationSeverities.Info),
+        _ => new("Fatura Yeniden Gönderime Alındı", "Değişimle kapanan iadenin mevcut faturası Hepsiburada'ya yeniden gönderilmek üzere sıraya alındı.", PanelNotificationSeverities.Info)
+    };
 }
