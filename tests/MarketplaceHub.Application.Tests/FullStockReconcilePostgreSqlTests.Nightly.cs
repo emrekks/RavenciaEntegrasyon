@@ -206,7 +206,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Contains(view.Gate!.Reasons, reason => reason.Contains("göndermeyeceği 1 satırı", StringComparison.Ordinal));
     }
 
-    // "Pazaryerinde Yok" (Missing): FULL sends its stock, so DIFF sends it too; it counts with the unknowns.
+    // "Pazaryerinde Yok" for the first time: FULL sends its stock, so DIFF sends it too; it counts with the unknowns.
     [PostgreSqlFact]
     public async Task Diff_SendsAnOfferTheReadDidNotList()
     {
@@ -226,7 +226,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(seed.Variants["B-S"], Assert.Single((await PendingBatchAsync(seed)).Lines).VariantId);
         var run = await RunRowAsync(runId);
         Assert.Equal((1, 0), (run.UnreadableSentCount, run.DiffCount));
-        Assert.Equal(NightlyReadKinds.Missing, Assert.Single(await LinesAsync(runId)).ReadOutcome);
+        Assert.Equal(NightlyReadKinds.MissingFirst, Assert.Single(await LinesAsync(runId)).ReadOutcome);
     }
 
     // Follow-up of the week's reviews (8 Dec 2026): two turns of one deep run in READ whose read failed (the first turn's lease

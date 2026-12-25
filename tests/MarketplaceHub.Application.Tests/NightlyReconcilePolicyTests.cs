@@ -70,7 +70,12 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal(NightlyReadKinds.UnreadableNotSendable, kinds[shopifyUntracked]);
         Assert.Equal(NightlyReadKinds.UnreadableSent, kinds[pttValuesOnly]);
         Assert.Equal(NightlyReadKinds.Skipped, kinds[skipped]);
-        // "Pazaryerinde Yok": FULL sends its stock, so DIFF sends it too (with the unknowns).
+        // "Pazaryerinde Yok" goes with the unknowns until a second night in a row misses it (owner, 25 Dec 2026).
+        var confirmed = selection.JudgeMissing(_ => (NightlyReadKinds.MissingConfirmed, NightlySummaryText.NotListedNote));
+        Assert.Equal([missing], confirmed.Of(NightlyReadKinds.MissingConfirmed));
+        Assert.Equal(selection.Send.Except([missing]).Order(), confirmed.Send.Order());
+        Assert.Equal(selection.Send.Order(), selection.JudgeMissing(_ => (NightlyReadKinds.MissingFirst, NightlySummaryText.FirstMissNote)).Send.Order());
+        Assert.False(NightlyGatePolicy.OutsideDiff(NightlyReadKinds.MissingConfirmed));
         Assert.Equal(NightlyReadKinds.Missing, kinds[missing]);
         Assert.Equal(MarketplaceComparisonOutcomes.NotApproved, kinds[notApproved]);
         Assert.Equal(NightlyReadKinds.NoRow, kinds[noRow]);
@@ -137,6 +142,7 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal("HELD", NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.PriceHeldGuard));
         Assert.Equal("NOT_PROVEN", NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.NotProvenEnded));
         Assert.Equal("NOT_SENDABLE", NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.NotSendable));
+        Assert.Equal("NOT_LISTED", NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.NotSentNotListed));
     }
 
     // Rows as the comparison writes them: the row's outcome is the comparison's own RowOutcome over its cells.
@@ -216,6 +222,10 @@ public sealed class NightlyReconcilePolicyTests
             NightlySummaryText.Line(FullStockReconcileModes.Shadow, 3012, view));
         Assert.Contains("3 kanıtlanamadı (2 tanesi pazaryeri listesinde yok), ", NightlySummaryText.Line(FullStockReconcileModes.Diff, 41,
             view with { Outcomes = [new(NightlyReconcileOutcomes.NotProvenNotListed, "", "NOT_PROVEN", 2)] }), StringComparison.Ordinal);
+        // The variants two nights did not list are named apart, not among the unread ones: withheld, or (PTT AVM) still sent.
+        Assert.Contains("pazaryerinde bulunamayan 27 seçeneğe gönderilmedi, 4 okunamadı, ", NightlySummaryText.Line(FullStockReconcileModes.Diff, 41,
+            view with { MissingConfirmed = 27, Outcomes = [new(NightlyReconcileOutcomes.NotSentNotListed, "", "NOT_LISTED", 27)] }), StringComparison.Ordinal);
+        Assert.Contains("pazaryerinde bulunamayan 27 seçenek, 4 okunamadı, ", NightlySummaryText.Line(FullStockReconcileModes.Shadow, 41, view with { MissingConfirmed = 27 }), StringComparison.Ordinal);
         var fellBack = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, "Okuma başarısız: yetki.", null, null, null, null, null, null, null, null, null, null, null, null, null, []);
         Assert.Equal("3.012 gönderildi, tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
@@ -231,6 +241,7 @@ public sealed class NightlyReconcilePolicyTests
     [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.UnreadableSent, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.NotProvenUnreadable, NightlyReadKinds.Different, 1, false, true)]
     [InlineData(NightlyReconcileOutcomes.NotProvenNotListed, NightlyReadKinds.Missing, null, false, true)]
+    [InlineData(NightlyReconcileOutcomes.NotSentNotListed, NightlyReadKinds.MissingConfirmed, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.NoRow, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.Unit, null, false, false)]
     [InlineData(NightlyReconcileOutcomes.Closed, NightlyReadKinds.Different, 1, false, false)]

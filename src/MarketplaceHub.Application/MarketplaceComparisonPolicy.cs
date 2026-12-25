@@ -300,9 +300,9 @@ public static class MarketplaceComparisonNotes
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
     public const string NoLink = "Panelde eşleşen varyant yok";
     public const string NotListed = "Bağlı, ama okumada pazaryerinde görülmedi";
-    // A linked variant a read whose list moved under it did not see (MarketplaceComparisonRun.ListShifts): unknown, never
+    // A linked variant a read whose list moved under it, or came with a page the adapter could not read whole, did not see (MarketplaceComparisonRun.ListShifts): unknown, never
     // "Pazaryerinde Yok"; the plans treat it as the missing one they replace (sent by the deep run, held hourly).
-    public const string ListShifted = "Okunamadı: pazaryeri listesi okuma sırasında kaydı (bir ilan iki kez geldi ya da ilan sayısı değişti); bu bağlı ilan okunmamış olabilir, \"Pazaryerinde Yok\" sayılmadı";
+    public const string ListShifted = "Okunamadı: pazaryeri listesi okuma sırasında kaydı ya da eksik geldi (bir ilan iki kez geldi, ilan sayısı değişti ya da bir ürün okunamadı); bu bağlı ilan okunmamış olabilir, \"Pazaryerinde Yok\" sayılmadı";
     public const string PendingApproval = "Onay Bekliyor";
     public const string PttModelValuesOnly = "PTT AVM bu modelin renk ve bedenlerini ayrı listeliyor: model pazaryerinde var, varyant başına stok ve fiyat okunamıyor";
     public const string Rejected = "Reddedildi";

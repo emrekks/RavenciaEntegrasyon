@@ -994,6 +994,8 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
         public AdapterError? FailAtPage1 { get; init; }
         // The total each page names (by its index); without it every page names the listings of all pages.
         public IReadOnlyList<int?>? Totals { get; init; }
+        // What the adapter says it could not read of the first page.
+        public IReadOnlyList<AdapterPageIssue>? Issues { get; init; }
         public int Reads { get; private set; }
         public List<string?> Cursors { get; } = [];
         public List<ProductReadFilter> Filters { get; } = [];
@@ -1008,7 +1010,7 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
             if (BeforePage is not null) await BeforePage(index);
             if (index == 1 && FailAtPage1 is { } error) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error);
             var more = index + 1 < pages.Count;
-            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, Totals is { } totals ? totals[index] : pages.Sum(x => x.Count)));
+            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, Totals is { } totals ? totals[index] : pages.Sum(x => x.Count), index == 0 ? Issues : null));
         }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();

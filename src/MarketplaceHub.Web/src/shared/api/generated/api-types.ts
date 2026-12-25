@@ -1183,6 +1183,7 @@ export type FullStockReconcileNightlyView = {
   damped?: null | number
   unreadableHeld?: null | number
   notListed?: null | number
+  missingConfirmed?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {
