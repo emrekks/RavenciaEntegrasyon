@@ -6,7 +6,7 @@
 +      "Succeeded": false,
 +      "Error": {
 +        "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
-+        "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.",
++        "Message": "'HP-B' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir.",
 +        "Status": 409
 +      },
 +      "Payload": null,
@@ -104,13 +104,13 @@
 +          "VariantId": "variant-HP-B",
 +          "Sku": "HP-B",
 +          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
-+          "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++          "Message": "'HP-B' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir."
 +        },
 +        {
 +          "VariantId": "variant-HP-C",
 +          "Sku": "HP-C",
 +          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
-+          "Message": "'HP-C' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++          "Message": "'HP-C' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir."
 +        }
 +      ],
 =2
@@ -119,13 +119,13 @@
 +          "VariantId": "variant-HP-B",
 +          "Sku": "HP-B",
 +          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
-+          "Message": "'HP-B' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++          "Message": "'HP-B' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir."
 +        },
 +        {
 +          "VariantId": "variant-HP-C",
 +          "Sku": "HP-C",
 +          "Code": "HEPSIBURADA_LISTING_LINK_REQUIRED",
-+          "Message": "'HP-C' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir."
++          "Message": "'HP-C' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir."
 +        }
 +      ],
 =7

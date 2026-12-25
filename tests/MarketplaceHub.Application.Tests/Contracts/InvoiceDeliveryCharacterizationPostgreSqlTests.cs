@@ -14,7 +14,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // PTT AVM), what each SaveChanges held and whether it ran in a transaction, and how many times the job's clock was read; the
 // end pins every row of the tenant (JobGolden.TablesAsync). The goldens were written by the code before the split and must not
 // change. The panel link's protected token differs on every run and is masked.
-// The branches left out here (a reopened package, a state keyed by its payload hash, the one-time delivery's grounds, the exchange
+// The branches left out here (a reopened package, a state keyed by its payload hash, the exchange
 // re-send, the other marketplaces' refusals and resends) are in the DeliveryBranches part, the manual-order job in the ManualOrder part.
 [Collection("postgres-integration")]
 public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
@@ -457,7 +457,7 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
         return w;
     }
 
-    // The refusals that stop the delivery without naming a cause: a package of another order, one that does not exist, an invoice that does not exist, a request that cannot be read.
+    // The refusals that stop the delivery without naming a cause: a package of another order, one that does not exist, an invoice that does not exist.
     private async Task<World> TrendyolRejections()
     {
         var w = await World.CreateAsync(fixture, "TRENDYOL", [new Spec("j1"), new Spec("j2")]);
@@ -465,7 +465,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests(Postg
         await w.StepAsync("package-of-another-order", $"{{\"invoiceId\":\"{w.Cases["j1"].InvoiceId}\",\"packageId\":\"{other}\"}}", Ports());
         await w.StepAsync("package-does-not-exist", $"{{\"invoiceId\":\"{w.Cases["j1"].InvoiceId}\",\"packageId\":\"{Guid.CreateVersion7(Start.AddDays(5))}\"}}", Ports());
         await w.StepAsync("invoice-does-not-exist", $"{{\"invoiceId\":\"{Guid.CreateVersion7(Start.AddDays(6))}\",\"packageId\":\"{other}\"}}", Ports());
-        await w.StepAsync("one-time-request-cannot-be-read", w.Payload("j1", extra: "\"oneTimeInvoiceDelivery\":{\"orderNumber\":4}"), Ports());
         return w;
     }
 

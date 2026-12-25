@@ -46,7 +46,7 @@ public sealed class PublicInvoiceLinkApiTests(ApiEndToEndFixture fixture) : ICla
             await using var content = new MemoryStream(pdf, writable: false);
             var stored = await files.SaveAsync(tenantId, $"{assetId:N}-invoice.pdf", "application/pdf", content, pdf.LongLength, CancellationToken.None);
             var asset = new FileAsset { Id = assetId, TenantId = tenantId, Classification = "INVOICE_DOCUMENT", RelativePath = stored, OriginalNameSafe = "invoice.pdf", MimeType = "application/pdf", SizeBytes = pdf.LongLength, Sha256 = Convert.ToHexString(SHA256.HashData(pdf)), Status = "ACTIVE", CreatedAt = now };
-            var providerRow = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, DocumentType = "PDF", FileAssetId = asset.Id, Sha256 = asset.Sha256, PermanentUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/5072747", CreatedAt = now };
+            var providerRow = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, DocumentType = "PDF", FileAssetId = asset.Id, Sha256 = asset.Sha256, PermanentUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/1000001", CreatedAt = now };
             var panelRow = new InvoiceDocument { Id = Guid.CreateVersion7(), TenantId = tenantId, InvoiceId = invoice.Id, DocumentType = InvoiceDeliveredLinks.MarketplaceDeliveryDocumentType, FileAssetId = asset.Id, Sha256 = asset.Sha256, CreatedAt = now.AddMinutes(1) };
             panelRow.PermanentUrl = InvoiceDocumentLink.Create(protection, PublicBaseUrl, tenantId, invoice.Id, panelRow.Id);
             panelLink = panelRow.PermanentUrl;

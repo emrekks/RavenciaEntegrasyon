@@ -30,7 +30,7 @@ export type FollowedJob = { jobId: string; platformName: string; what: string; /
   /** An update (not a first publish) of the card: the grouped lines then say güncellendi / güncellenemedi. */
   update?: boolean }
 
-export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'unknown'
+export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'none' | 'unknown'
 /** The refused variants of one job grouped by the marketplace's own reason (read from the job's per-variant answers, not from its sentence). */
 export type JobRefusal = { reason: string; codes: string[] }
 export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[]
@@ -126,6 +126,8 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
       return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     }
     if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
+    // Every variant was left out: nothing went, so nothing is said to have been transferred.
+    if (leftOut && !unanswered && items.every(isLeftOut)) return { state: 'none', line: `${name}: ${leftOut}; yeni gönderim yapılmadı.` }
     if (unanswered) return { state: 'review', line: `${name}: ${sent.length ? `${sent.length} varyant aktarıldı; ` : ''}${leftOut}.` }
     if (leftOut && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${leftOutNote}.` }
     return { state: 'succeeded', line: `${name}: ${followed.what} aktarıldı.` }
@@ -149,7 +151,7 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   return { state: 'running', line: `${name}: ${followed.what} ${followed.update ? 'güncellemesi' : 'aktarımı'} sürüyor; sonuç gelince bildirilecek.` }
 }
 
-const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced'])
+const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced', 'none'])
 export const isSettledOutcome = (outcome: JobOutcome) => settledStates.has(outcome.state)
 
 export type JobOutcomeFeedback = {
@@ -226,6 +228,7 @@ export function jobOutcomeFeedback(outcomes: readonly JobOutcome[], target: stri
   }
   // Every job was replaced by a newer update: a quiet note, never an error (the newer job's result follows).
   if (outcomes.every(outcome => outcome.state === 'replaced')) return { title: 'Güncelleme Yenisiyle Değişti', kind: 'info', lines, settled }
+  if (has('none') && !has('succeeded')) return { title: 'Yeni Gönderim Yapılmadı', kind: 'info', lines, settled }
   if (has('cancelled')) return { title: 'Aktarım Durduruldu', kind: 'info', lines, settled }
   return { title: updating ? 'Güncellendi' : `${target} Aktarıldı`, kind: 'success', lines, settled }
 }
@@ -340,8 +343,9 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
 }
 
 const outcomeWords: Record<JobOutcomeState,
-string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
-const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced']
+string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti',
+  none: 'için yeni gönderim yapılmadı', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
+const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced', 'none']
 
 /**
  * The toast for many jobs (Toplu Yayın, a store-wide push): one line per marketplace with how many ended which way,

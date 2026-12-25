@@ -245,6 +245,7 @@ internal sealed partial class PriceStockService
                 if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                 draft = whole.Value!;
             }
+            else if (await Gathering(tenantId, cancellationToken).RefreshAsync(job, payload, draft, cancellationToken) is { } refreshed) (payload, draft) = refreshed;
             else if (resend is null)
             {
                 // A decrease that was not sent hands its place to the change that replaced it, which carries its stock too.
@@ -321,7 +322,11 @@ internal sealed partial class PriceStockService
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();
-            return inventoryPrice.PushPriceAndInventoryAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey) with { Operation = hepsiburadaStageManual ? IntegrationOperation.Manual : IntegrationOperation.Automatic },
+            return inventoryPrice.PushPriceAndInventoryAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey) with
+            {
+                Operation = hepsiburadaStageManual ? IntegrationOperation.Manual : IntegrationOperation.Automatic,
+                IsolatesRefusedLines = payload.GatheredVariantIds is not null
+            },
                 payload.PayloadJson, cancellationToken);
         }, cancellationToken);
         sync.Effect = effect;

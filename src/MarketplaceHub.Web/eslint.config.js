@@ -119,6 +119,19 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', { patterns: testCodePatterns }] },
   },
   {
+    // A promise nobody waits for hides its failure: await it, return it, or give it a .catch; `void` marks one whose failure is handled
+    // elsewhere. The one rule that needs type information, so the parser reads tsconfig.app.json here (typescript 6, as all of eslint).
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { parserOptions: { project: './tsconfig.app.json', tsconfigRootDir: import.meta.dirname } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': ['error', {
+        // navigate()'s promise only says that the navigation settled: the panel's one route (main.tsx) has no loader, action or lazy
+        // module that could fail in it, and a render error goes to the ErrorBoundary.
+        allowForKnownSafeCalls: [{ from: 'package', name: 'NavigateFunction', package: 'react-router' }],
+      }],
+    },
+  },
+  {
     files: ['*.config.ts'],
     languageOptions: { globals: globals.node },
   },

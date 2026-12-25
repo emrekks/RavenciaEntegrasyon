@@ -225,11 +225,11 @@
 =5
 @ 847-854 "barcode held by another card on this store"→"stock code blank"  [stock code blank]
 =2
-~    "Refusal": "MERCHANT_SKU_INVALID 422: Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.",
+~    "Refusal": "MERCHANT_SKU_INVALID 422: Hepsiburada'ya giden stok kodu boş olamaz ve en çok 100 karakter olabilir.",
 =5
 @ 855-862 "stock code blank"→"two stock codes alike once normalised"  [two stock codes alike once normalised]
 =2
-~    "Refusal": "MERCHANT_SKU_DUPLICATE 422: Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.",
+~    "Refusal": "MERCHANT_SKU_DUPLICATE 422: Stok kodları Hepsiburada'ya büyük harfle ve boşluk yerine tireyle gider; bu üründe iki varyantın kodu aynı kalıyor, birini değiştirin.",
 =5
 @ 325-417 "listing category agrees"→"stock code with inner spaces"  [stock code with inner spaces]
 =6
@@ -363,7 +363,7 @@
 =11
 @ 1539-1546 "desi with three decimals"→"two values of one attribute"  [two values of one attribute]
 =2
-~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: 'Kumaş' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış.",
+~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: 'Kumaş' özelliğine birden fazla değer Hepsiburada'ya gönderilemiyor; tek değer seçin.",
 =5
 @ 1733-1740 "two values of one attribute"→"attribute value without a value mapping"  [attribute value without a value mapping]
 =2

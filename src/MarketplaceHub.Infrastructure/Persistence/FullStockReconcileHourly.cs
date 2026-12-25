@@ -260,10 +260,10 @@ internal static class FullStockReconcileHourly
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(x => x.Id).Take(HistoryDepth).ToListAsync(cancellationToken);
         var history = trusted.Count == 0 ? [] : await db.FullStockReconcileLines.AsNoTracking()
             .Where(x => x.TenantId == tenantId && trusted.Contains(x.RunId) && ids.Contains(x.VariantId))
-            .Select(x => new { x.RunId, x.VariantId, x.Outcome, x.PanelStockAtRead, x.MarketStockAtRead, x.PanelSaleAtRead, x.PanelListAtRead }).ToListAsync(cancellationToken);
+            .Select(x => new { x.RunId, x.VariantId, x.Outcome, x.PanelStockAtRead, x.MarketStockAtRead, x.PanelSaleAtRead, x.PanelListAtRead, x.SendResult }).ToListAsync(cancellationToken);
         var historyBy = history.GroupBy(x => (x.RunId, x.VariantId)).ToDictionary(group => group.Key, group => group.First());
         List<HourlyHistoryLine?> HistoryOf(Guid variantId) => trusted.Select(runId => historyBy.TryGetValue((runId, variantId), out var line)
-            ? new HourlyHistoryLine(line.Outcome, line.PanelStockAtRead, line.MarketStockAtRead, line.PanelSaleAtRead, line.PanelListAtRead) : null).ToList();
+            ? new HourlyHistoryLine(line.Outcome, line.PanelStockAtRead, line.MarketStockAtRead, line.PanelSaleAtRead, line.PanelListAtRead, line.SendResult) : null).ToList();
 
         // K3: the send log's last row of each variant and its offer's last confirmed send.
         var windowStart = HourlyReconcilePolicy.InFlightWindowStart(now, readStart).ToUniversalTime();

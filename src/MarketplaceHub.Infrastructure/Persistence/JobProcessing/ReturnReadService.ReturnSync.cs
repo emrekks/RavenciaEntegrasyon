@@ -247,7 +247,7 @@ internal sealed partial class ReturnReadService
             if (page.Value.HasMore)
             {
                 if (string.IsNullOrWhiteSpace(page.Value.NextCursor) || string.Equals(page.Value.NextCursor, state.Cursor, StringComparison.Ordinal))
-                    throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.ContractViolation, "SHOPIFY_RETURN_CURSOR_INVALID", "Shopify iade akışı geçersiz veya yinelenen sayfa imleci döndürdü.", 502, null, null));
+                    throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.ContractViolation, "SHOPIFY_RETURN_CURSOR_INVALID", "Shopify iade listesinin sonraki sayfası okunamadı.", 502, null, null));
                 // ISLEYICI-9 round 10: a read that never ends stops here with its own code (a repeated cursor stops above). The
                 // position saved after the previous page stays, the watermark does not move, and the next run resumes there.
                 if (walk.After(state.Cursor, page.Value.NextCursor) == PagedReadStop.PageCap)

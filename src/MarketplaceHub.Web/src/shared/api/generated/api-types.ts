@@ -3399,6 +3399,7 @@ export type PayoutLinesPage = {
   page: number
   pageSize: number
   net: number
+  collected?: null | number
   nextCursor?: null | string
   hasMore: boolean
 }
@@ -5691,6 +5692,7 @@ export type SecurityPolicyView = {
 export type SecurityStatusView = {
   totpState: string
   recoveryCodesRemaining: number
+  mfaRequired: boolean
 }
 
 export type SessionsRevokedView = {

@@ -136,7 +136,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
         if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength)
-            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title")) is { } refusal) return refusal;
+            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; ürün adını kısaltın.", "title")) is { } refusal) return refusal;
         if (description.Length == 0)
             if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "PttAVM ürün açıklaması boş olamaz.")) is { } refusal) return refusal;
 
@@ -183,7 +183,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var title = (leadProfile?.TitleOverride ?? lead.Title).Trim();
         var description = (leadProfile?.DescriptionOverride ?? lead.Description).Trim();
         if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength && run.Stops(Fail("PRODUCT_TITLE_INVALID",
-            $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının listing profilinde kısa bir başlık girin.",
+            $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının adını kısaltın.",
             "title")) is { } titleRefusal) return titleRefusal;
         if (description.Length == 0)
             if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", $"PttAVM ürün açıklaması boş olamaz ('{lead.Title}' kartı).")) is { } refusal) return refusal;

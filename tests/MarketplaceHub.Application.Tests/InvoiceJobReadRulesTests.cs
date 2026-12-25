@@ -88,11 +88,11 @@ public sealed class InvoiceJobReadRulesTests
         // Without the order's date there is no window: the adapter reads its own default.
         Assert.Null(Call<PackageLookup?>("LookupFor", lookupTypes, null, modifiedAt, "TR", package));
 
-        var reference = new ExternalInvoiceDeliveryReference("3471234567", "10583914730");
+        var reference = new ExternalInvoiceDeliveryReference("3471234567", "10500000001");
         var order = new Order
         {
-            ExternalOrderId = "10583914730",
-            OrderNumber = "10583914730",
+            ExternalOrderId = "10500000001",
+            OrderNumber = "10500000001",
             Currency = "TRY",
             CustomerSnapshotJson = "{}",
             ShipmentAddressSnapshotJson = "{}",
