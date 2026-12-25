@@ -147,11 +147,11 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     {
         if (!await db.FullStockReconcileRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken))
             return ServiceResult<IReadOnlyList<FullStockReconcileLineView>>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        var open = NightlyReconcileOutcomes.ProblemCodes.Concat(NightlyReconcileOutcomes.NotProvenCodes).Append(NightlyReconcileOutcomes.NotSentNotListed).ToArray();
+        var open = NightlyReconcileOutcomes.ProblemCodes.Concat(NightlyReconcileOutcomes.NotProvenCodes).ToArray();
         var rows = await (from line in db.FullStockReconcileLines.AsNoTracking()
                           join variant in db.ProductVariants.AsNoTracking() on new { line.TenantId, Id = line.VariantId } equals new { variant.TenantId, variant.Id } into variants
                           from variant in variants.DefaultIfEmpty()
-                          where line.TenantId == tenantId && line.RunId == runId && (!openOnly || line.Outcome != null && open.Contains(line.Outcome))
+                          where line.TenantId == tenantId && line.RunId == runId && (!openOnly || line.ReadOutcome == NightlyReadKinds.MissingConfirmed || line.Outcome != null && open.Contains(line.Outcome))
                           orderby variant.ModelCode, variant.Sku
                           select new { line, Sku = variant == null ? null : variant.Sku, ModelCode = variant == null ? null : variant.ModelCode })
             .Take(5000).ToListAsync(cancellationToken);

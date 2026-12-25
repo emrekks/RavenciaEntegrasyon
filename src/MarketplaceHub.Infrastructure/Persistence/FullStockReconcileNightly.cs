@@ -15,8 +15,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // PLAN (same round, one save): the difference set (NightlyDiffPolicy) goes through the normal plan (PlanAsync(only: …)), so
 //   every composer exclusion, PTT AVM's whole products, the nightly first-price hold and price guard apply unchanged; the
 //   lines (full_stock_reconcile_lines) and the read's counts are written with the plan. SHADOW sends the full plan as a FULL
-//   run does (byte for byte) and only counts what DIFF would send; neither sends a variant the complete read did not list
-//   (owner, 25 Dec 2026: FullStockReconcileNotListed); DIFF sends its difference set (nothing when empty).
+//   run does (byte for byte) and only counts what DIFF would send; neither sends a variant two nights in a row did
+//   not list (owner, 25 Dec 2026: FullStockReconcileNotListed; PTT AVM's products still go whole); DIFF sends its difference set (nothing when empty).
 // SEND: unchanged. Its end goes to VERIFY_WAIT instead of completing the run (a fallback run completes as FULL does).
 // VERIFY: a second read (Purpose NIGHTLY_VERIFY) VerifyDelay after the last batch's answer; each line is classified
 //   (NightlyVerifyPolicy); a line that may still be on its way waits for one more read (VerifyRetry later, at most
@@ -294,10 +294,11 @@ internal static class FullStockReconcileNightly
         var readStartedAt = comparison.StartedAt ?? comparison.CreatedAt;
         var full = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, full.Candidates ?? []);
-        // What the marketplace's complete list does not hold gets nothing; a list shorter than the earlier reads proves no absence.
-        if (selection.NotListed.Count > 0 && await FullStockReconcileNotListed.MayBeShortAsync(db, run, comparison.ListingsRead, now, cancellationToken))
-            selection = selection.UnlistedUnknown();
-        var notListed = selection.NotListed;
+        // What two trusted nights in a row did not list is told, and gets nothing where a send carries single variants; a PTT AVM
+        // product goes whole, as before.
+        selection = await FullStockReconcileNotListed.JudgeAsync(db, run, selection, comparison.ListingsRead, now, cancellationToken);
+        var absent = selection.Of(NightlyReadKinds.MissingConfirmed);
+        IReadOnlyList<Guid> notListed = FullStockReconcileRuns.IsPttAvm(connection.PlatformCode) ? [] : absent;
         if (notListed.Count > 0) full = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, notListed: notListed);
         var send = selection.Send.ToHashSet();
         // A PTT AVM product goes whole: every variant of a unit that holds one to send. A Hepsiburada listing whose stock
@@ -310,7 +311,7 @@ internal static class FullStockReconcileNightly
         await FullStockReconcileRuns.RecordDraftHeldAsync(db, tenantId, connection.Id, sending, now, cancellationToken);
         var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await FullStockReconcileRuns.ScheduledHoldsAsync(db, tenantId, connection, sending, configuration, now, cancellationToken) : NoHolds;
         SetPlan(run, sending, held, heldReason);
-        await WriteLinesAsync(db, run, selection, rows, diff, sending, now, cancellationToken);
+        await WriteLinesAsync(db, run, selection, rows, diff, sending, notListed, now, cancellationToken);
         run.ListingsRead = comparison.ListingsRead;
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         var different = selection.Choices.Where(choice => choice.Kind == NightlyReadKinds.Different).ToList();
@@ -318,10 +319,10 @@ internal static class FullStockReconcileNightly
         run.DiffCount = different.Count;
         run.DiffStockCount = different.Count(choice => choice.StockDiff);
         run.DiffPriceCount = different.Count(choice => choice.PriceDiff);
-        run.UnreadableSentCount = selection.Count(NightlyReadKinds.UnreadableSent) + selection.Count(NightlyReadKinds.NoRow);
+        run.UnreadableSentCount = selection.Count(NightlyReadKinds.UnreadableSent) + selection.Count(NightlyReadKinds.NoRow) + selection.Count(NightlyReadKinds.MissingFirst) + absent.Count - notListed.Count;
         run.UnreadableNotSendableCount = selection.Count(NightlyReadKinds.UnreadableNotSendable) + notListed.Count;
         run.WouldSendCount = diff.Lines.Count;
-        await FullStockReconcileNotListed.NotifyAsync(db, run, connection, notListed, now, cancellationToken);
+        await FullStockReconcileNotListed.NotifyAsync(db, run, connection, absent, withheld: notListed.Count > 0, now, cancellationToken);
         // §1.1: a DIFF run whose read found nothing to send sends nothing; the read is the proof.
         if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
@@ -342,7 +343,7 @@ internal static class FullStockReconcileNightly
     // The lines of a run (plan §5.4): every variant the read found different or unknown, a planned one it gave no row, a
     // skipped listing's difference, and the siblings a PTT AVM product carries along; what the read saw, copied.
     private static async Task WriteLinesAsync(AppDbContext db, FullStockReconcileRun run, NightlyDiffSelection selection,
-        IReadOnlyList<NightlyReadRow> rows, FullStockReconcileRuns.Plan diff, FullStockReconcileRuns.Plan sending, DateTimeOffset now,
+        IReadOnlyList<NightlyReadRow> rows, FullStockReconcileRuns.Plan diff, FullStockReconcileRuns.Plan sending, IReadOnlyList<Guid> notListed, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var chosen = selection.Choices.Where(choice => !NotLines.Contains(choice.Kind)).ToDictionary(choice => choice.VariantId);
@@ -365,10 +366,10 @@ internal static class FullStockReconcileNightly
             var (outcome, note) = choice.Kind switch
             {
                 NightlyReadKinds.UnreadableNotSendable => (NightlyReconcileOutcomes.NotSendable, choice.Note),
-                NightlyReadKinds.Missing => (NightlyReconcileOutcomes.NotSentNotListed, (string?)NightlySummaryText.NotListedNote),
+                NightlyReadKinds.MissingConfirmed when notListed.Contains(variantId) => (NightlyReconcileOutcomes.NotSentNotListed, choice.Note),
                 NightlyReadKinds.Skipped => (NightlyReconcileOutcomes.SkippedBySend, choice.Note),
                 // The plan's composer left it out (a refused link, an invalid offer, PTT AVM's draft sibling): it cannot go.
-                _ when NightlyReadKinds.Sends(choice.Kind) && !planned.Contains(variantId) => (NightlyReconcileOutcomes.NotSentExcluded, (string?)"Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil)."),
+                _ when (NightlyReadKinds.Sends(choice.Kind) || choice.Kind == NightlyReadKinds.MissingConfirmed) && !planned.Contains(variantId) => (NightlyReconcileOutcomes.NotSentExcluded, (string?)"Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil)."),
                 _ => ((string?)null, choice.Note)
             };
             db.FullStockReconcileLines.Add(new FullStockReconcileLine
@@ -538,6 +539,7 @@ internal static class FullStockReconcileNightly
         }
         stored[NightlyReconcileOutcomes.ProblemCountKey] = lines.Count(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead));
         stored[NightlyReconcileOutcomes.ProvenKey] = proven ? 1 : 0;
+        if (lines.Count(x => x.ReadOutcome == NightlyReadKinds.MissingConfirmed) is > 0 and var absent) stored[NightlyReconcileOutcomes.MissingConfirmedKey] = absent;
         run.OutcomeJson = JsonSerializer.Serialize(stored);
         SetPhase(run, FullStockReconcilePhases.Done, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -670,13 +672,14 @@ internal static class FullStockReconcileNightly
         int? problems = tally.TryGetValue(NightlyReconcileOutcomes.ProblemCountKey, out var counted) ? counted : null;
         var proven = Proven(tally);
         var outcomes = tally.Where(x =>
-            x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey or NightlyReconcileOutcomes.ProblemCountKey or NightlyReconcileOutcomes.ProvenKey)
+            x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey or NightlyReconcileOutcomes.ProblemCountKey or NightlyReconcileOutcomes.ProvenKey
+                or NightlyReconcileOutcomes.MissingConfirmedKey)
             && !HourlyDecisions.Held.Contains(x.Key) && x.Value > 0)
             .Select(x => new FullStockReconcileOutcomeCount(x.Key, NightlyReconcileOutcomes.Label(x.Key), NightlyReconcileOutcomes.Kind(x.Key), x.Value))
             .OrderBy(x => x.Kind switch { "OPEN" => 0, "NOT_PROVEN" => 1, "HELD" => 2, "TRANSIENT" => 3, "NOT_SENDABLE" => 4, _ => 5 }).ThenByDescending(x => x.Count).ToList();
         var view = new FullStockReconcileNightlyView(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
             run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount,
-                run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff, ProblemCount: problems, Proven: proven);
+                run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff, ProblemCount: problems, Proven: proven, MissingConfirmed: tally.TryGetValue(NightlyReconcileOutcomes.MissingConfirmedKey, out var absent) ? absent : null);
         if (run.Cycle == FullStockReconcileCycles.Hourly)
         {
             int? Held(string code) => tally.TryGetValue(code, out var count) ? count : null;

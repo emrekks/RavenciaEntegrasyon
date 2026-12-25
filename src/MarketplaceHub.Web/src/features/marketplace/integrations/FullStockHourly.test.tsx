@@ -10,7 +10,7 @@ import { setBrowserTimeZone } from '../../../test/browser-time-zone'
 const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode })
 const nightly = (extra: Record<string, unknown> = {}) => ({
   phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
-  unreadableSent: null, unreadableNotSendable: 0, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
+  unreadableSent: null, unreadableNotSendable: 0, missingConfirmed: null, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
   line: '3.930 okundu, 3.900 aynı, 4 fark (3 stok / 1 fiyat), gönderilirdi 2 (gölge, gönderilmedi), 1 doğrulama bekliyor', proven: true,
   cycle: 'HOURLY', breaker: null, breakerLabel: null, awaitingApproval: false, waitingConfirmation: 1, inFlight: 1, damped: 0, unreadableHeld: 2, ...extra
 })

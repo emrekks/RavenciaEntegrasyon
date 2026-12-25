@@ -36,14 +36,12 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
             var steady = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == steadyRunId);
             Assert.Equal((0, (int?)2, 4), (steady.ListShifts, steady.Missing, steady.ListingsRead));
 
-            // The deep run sends what the moved list skipped (unknown) and not what the steady list does not hold (owner, 25 Dec
-            // 2026); the hourly cycle holds the same variants of both reads.
+            // What the plans take from both reads is the same: the same variants sent by the deep run (counted with the
+            // unknowns), the same held by the hourly cycle, nothing else changes.
             var candidates = await check.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).Select(x => x.VariantId).ToListAsync();
             var moved = NightlyDiffPolicy.Select(await FullStockReconcileNightly.ReadRowsAsync(check, seed.Tenant.Id, runId, CancellationToken.None), candidates);
             var still = NightlyDiffPolicy.Select(await FullStockReconcileNightly.ReadRowsAsync(check, seed.Tenant.Id, steadyRunId, CancellationToken.None), candidates);
-            Assert.Equal(new[] { seed.NoStock.Id, seed.Missing.Id }.Order(), still.NotListed.Order());
-            Assert.Empty(moved.NotListed);
-            Assert.Equal(still.Send.Concat(still.NotListed).Order().ToArray(), moved.Send.Order().ToArray());
+            Assert.Equal(still.Send.Order().ToArray(), moved.Send.Order().ToArray());
             Assert.Contains(seed.NoStock.Id, moved.Send);
             Assert.Contains(seed.Missing.Id, moved.Send);
             Assert.Equal(still.Count(NightlyReadKinds.Missing), moved.Count(NightlyReadKinds.UnreadableSent));

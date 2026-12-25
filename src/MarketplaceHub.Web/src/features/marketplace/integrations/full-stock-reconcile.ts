@@ -25,7 +25,7 @@ export const fullStockHint =
   `${mode === 'DIFF'
     ? `${cycleMode ? 'Günlük tur önce' : 'Önce'} bu mağazadaki bağlı teklifleri okur; paneldeki stoğu ve geçerli fiyatı yalnız farklı ya da okunamayan tekliflere yazar, ` +
       'sonra kanıt okumasıyla denetler. Okuma başarısız olursa bütün bağlı tekliflere yazar.'
-    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`}${mode === 'SHADOW' || mode === 'DIFF' ? ' Pazaryerinin listesinde bulunmayan seçeneğe göndermez.' : ''} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
+    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`}${platformCode !== 'PTTAVM' && (mode === 'SHADOW' || mode === 'DIFF') ? ' Pazaryerinin listesinde iki gece üst üste bulunamayan seçeneğe göndermez.' : ''} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
 export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -324,12 +324,12 @@ export function phaseText(run: Pick<FullStockRun, 'status' | 'processed' | 'plan
 
 const maybe = (value?: number | null) => value == null ? '—' : count(value)
 
-/** Variants the marketplace's complete list did not hold: the night sent them nothing (owner, 25 Dec 2026). */
-export const notListedCount = (nightly: Pick<FullStockNightly, 'outcomes'>) => nightly.outcomes.find(outcome => outcome.code === 'NOT_SENT_NOT_LISTED')?.count ?? 0
-
 /** The summary of a SHADOW or DIFF run: read, same, different (stock / price), sent, closed, not closed, unknown, held. */
 export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly: FullStockNightly): Array<{ label: string; value: string; tone?: 'warn' }> {
-  const notListed = notListedCount(nightly)
+  // Variants two nights in a row did not list (owner, 25 Dec 2026): sent nothing, or (PTT AVM) their product still went whole.
+  const notListed = nightly.missingConfirmed ?? 0
+  const withheld = nightly.outcomes.find(outcome => outcome.code === 'NOT_SENT_NOT_LISTED')?.count ?? 0
+  const less = (value: number | null | undefined, part: number) => value == null ? null : Math.max(0, value - part)
   return [
     { label: 'Okunan', value: maybe(nightly.listingsRead) },
     { label: 'Aynı', value: maybe(nightly.same) },
@@ -339,7 +339,7 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
     { label: 'Kapandı', value: maybe(nightly.closed) },
     // The lines that really did not close (the problem record's count); older runs carry only the wider count.
     { label: 'Kapanmadı', value: maybe(nightly.problemCount ?? nightly.openDiff), tone: (nightly.problemCount ?? nightly.openDiff ?? 0) > 0 ? 'warn' : undefined },
-    { label: 'Okunamadı (Giden / Gidemeyen)', value: `${maybe(nightly.unreadableSent)} / ${maybe(nightly.unreadableNotSendable == null ? null : Math.max(0, nightly.unreadableNotSendable - notListed))}` },
+    { label: 'Okunamadı (Giden / Gidemeyen)', value: `${maybe(less(nightly.unreadableSent, notListed - withheld))} / ${maybe(less(nightly.unreadableNotSendable, withheld))}` },
     ...(notListed > 0 ? [{ label: 'Pazaryerinde Bulunamayan', value: count(notListed), tone: 'warn' as const }] : []),
     // Of the prices the run held (first-ever or the guard), those the read found different on the marketplace (§4.3 PRICE_HELD_*).
     { label: 'Fiyatı Farklı Olup Tutulan', value: maybe(nightly.heldPriceDiff) },

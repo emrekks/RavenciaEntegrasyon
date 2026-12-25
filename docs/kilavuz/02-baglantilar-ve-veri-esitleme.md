@@ -588,13 +588,19 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
 - **Pazaryerinde bulunamayan seçenek** (sahip, 25 Ara 2026): gece turu önce pazaryerinin listesini okuyorsa (**Gölge** ve **Yalnız Farkı
-  Gönder**), listenin tamamında bulunmayan bağlı seçeneğe stok ve fiyat göndermez. PttAVM ürünü bütün gönderir: bulunamayan seçenek
-  istekten çıkar, ürünün listedeki seçenekleri gider. Gecenin özet satırı "pazaryerinde bulunamayan 27 seçeneğe gönderilmedi" yazar,
-  hangileri olduğu Stok ve Fiyat Kontrolü penceresindeki **Pazaryerinde Bulunamayan Seçenekler** listesindedir. Zil küme değişince haber
-  verir, aynı küme her gece yeniden çalmaz (`FullStockReconcileNotListed.cs` › `NotifyAsync`). Bu seçenekler Kapanmayan Fark'a sayılmaz.
-  Okuma başarısız ya da yarımsa, liste okuma sırasında değiştiyse veya son 7 günün güvenilir okumalarının en büyüğünden %10'dan fazla
-  kısaysa bulunamadı sayılmaz: seçenek bilinmiyor kalır ve gönderilir (`FullStockReconcileNotListed.cs` › `MayBeShortAsync`). **Tam
-  Gönderim** listeyi okumadığı için bunları ayıramaz. Saatlik tur bulunamayan seçeneğe göndermez; stok ya da fiyat değişince yapılan anlık gönderim bu kuralın dışındadır.
+  Gönder**), art arda iki güvenilir gece okumasında görülmeyen bağlı seçenek bulunamadı sayılır. İlk gece bilinmiyor sayılır ve gönderilir;
+  ikinci geceden başlayarak stok ve fiyat gitmez, zil haber verir. İki okuma arasında en az 12 saat olmalıdır; aradaki bir gece seçeneği
+  görürse ya da okuması güvenilir değilse sayım baştan başlar (`FullStockReconcileNotListed.cs` › `JudgeAsync`). **PttAVM** ürünü bütün
+  aldığı için gönderim sürer; bulunamayan seçenek yalnız bildirilir. Gecenin özet satırı "pazaryerinde bulunamayan 27 seçeneğe
+  gönderilmedi" (PttAVM'de "pazaryerinde bulunamayan 27 seçenek") yazar, hangileri olduğu Stok ve Fiyat Kontrolü penceresindeki
+  **Pazaryerinde Bulunamayan Seçenekler** listesindedir. Zil küme değişince haber verir, aynı küme her gece yeniden çalmaz
+  (`FullStockReconcileNotListed.cs` › `NotifyAsync`). Bu seçenekler Kapanmayan Fark'a sayılmaz.
+- **Bulunamadı sayılmayanlar**: okuma başarısız ya da yarımsa, liste okuma sırasında kaydıysa, pazaryerinin bir sayfası eksik geldiyse
+  (okunamayan ürün, PttAVM'nin alınamayan varyant listesi) veya liste son 7 günün en büyük güvenilir okumasından %10'dan fazla kısaysa
+  hiçbir seçenek bulunamadı sayılmaz. Panelde gönderimi, onayı ya da reddi süren ilan da sayılmaz: bu okuma yalnız onaylı ilanları
+  ister. Bunlar bilinmiyor kalır ve gönderilir. **Tam Gönderim** listeyi okumadığı için bulunamayanı ayıramaz. Saatlik tur bulunamayan
+  seçeneğe göndermez; stok ya da fiyat değişince yapılan anlık gönderim bu kuralın dışındadır. Saatlik turun **İlanı Yok** sayısı bağlı
+  ilanı olmayan teklifleri de sayar, gecenin Pazaryerinde Bulunamayan sayısı saymaz; iki sayı bu yüzden farklı çıkar.
 - **Kanıtlanamayan teklif**: kanıt okuması bitti ama ürünü pazaryerinin listesinde görmediyse nedeni "Kanıtlanamadı: ürün pazaryeri
   listesinde yok" yazar ve gecenin özet satırı kaç tanesinin böyle olduğunu söyler; ürün listede olup değeri okunamadıysa "kanıt
   okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.
@@ -658,9 +664,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - **Liste kayması ve "Okunamadı"** (9 Ara 2026): Hepsiburada ilanları sıra numarasıyla sayfalanır (sıralama ya da imleç yok); 8 Aralık'ta
   bir ilan iki kez okunup komşusu hiç okunmadığı için bağlı bir varyant "Pazaryerinde Yok" göründü. Bir okumada aynı
   `hepsiburadaSku` ikinci kez gelirse düşürülür; sıra numarasıyla okunan her pazaryerinde (Hepsiburada, n11, Trendyol, PttAVM) tekrar
-  gelen ilan ya da sayfalar arasında değişen toplam, okumanın `ListShifts` sayacına (karşılaştırma okuması kaydında; ekranda sayaç yok) yazılır. Sayı 0'ın üstündeyse
+  gelen ilan, sayfalar arasında değişen toplam ya da eksik gelen sayfa (okunamayan ürün, alınamayan PttAVM varyant listesi), okumanın `ListShifts` sayacına (karşılaştırma okuması kaydında; ekranda sayaç yok) yazılır. Sayı 0'ın üstündeyse
   okumanın görmediği bağlı varyant "Pazaryerinde Yok" değil **Okunamadı** olur ("Okunamadı: pazaryeri listesi okuma sırasında
-  kaydı…" notuyla). Planlar onu eskiden Yok'a verdikleri kararla ele alır: derin (gece) tur gönderir (`UNREADABLE_SENT`), saatlik tur
+  kaydı ya da eksik geldi…" notuyla). Derin (gece) tur gönderir (`UNREADABLE_SENT`), saatlik tur
   tutar (`HOURLY_UNREADABLE_HELD`), kanıt okuması kanıtlanmamış sayar. Okumanın hatası boş kalır, ek pazaryeri isteği yapılmaz
   (`MarketplaceComparisonPolicy.cs` › `ListShifted`; `MarketplaceComparisonJob.cs` › `ListShifts`).
 - **Trendyol'da ilan barkoddur** (9 Ara 2026): Trendyol tek `variantId` altında 2-53 barkod listeler (canlıda 18 variantId, 198 fazla satır;

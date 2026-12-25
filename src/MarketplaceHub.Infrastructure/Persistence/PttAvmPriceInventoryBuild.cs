@@ -163,9 +163,8 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                           orderby variant.ProductId, variant.SortOrder, variant.Id
                           select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus))
             .ToListAsync(cancellationToken);
-        // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends. So is a variant the
-        // night's complete read did not list: its product's other variants go without it.
-        if (rows.RemoveAll(row => composer.notListed.Contains(row.Variant.Id) || MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
+        // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends.
+        if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
         if (rows.Count == 0)
             return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "PttAVM fiyat-stok gönderimi için PttAVM'ye bağlı varyant ve ACTIVE PttAVM teklifi gerekir.", 422));
         var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();

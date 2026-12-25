@@ -60,8 +60,7 @@ public sealed class NightlyReconcilePolicyTests
         };
         var candidates = new[] { same, stockDiff, priceDiff, noStockInAnswer, noInventory, fulfilled, fulfilledPriceDiff, shopifyUntracked, pttValuesOnly, skipped, missing, notApproved, noRow };
         var selection = NightlyDiffPolicy.Select(rows, candidates);
-        Assert.Equal(new[] { stockDiff, priceDiff, noStockInAnswer, fulfilledPriceDiff, pttValuesOnly, noRow }.Order(), selection.Send.Order());
-        Assert.Equal([missing], selection.NotListed);
+        Assert.Equal(new[] { stockDiff, priceDiff, noStockInAnswer, fulfilledPriceDiff, pttValuesOnly, missing, noRow }.Order(), selection.Send.Order());
         var kinds = selection.Choices.ToDictionary(choice => choice.VariantId, choice => choice.Kind);
         Assert.Equal(NightlyReadKinds.Same, kinds[same]);
         Assert.Equal(NightlyReadKinds.Different, kinds[stockDiff]);
@@ -71,11 +70,12 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal(NightlyReadKinds.UnreadableNotSendable, kinds[shopifyUntracked]);
         Assert.Equal(NightlyReadKinds.UnreadableSent, kinds[pttValuesOnly]);
         Assert.Equal(NightlyReadKinds.Skipped, kinds[skipped]);
-        // "Pazaryerinde Yok" (owner, 25 Dec 2026): the night sends it nothing; a read that may be short makes it an unknown, sent as before.
-        var shortRead = selection.UnlistedUnknown();
-        Assert.Empty(shortRead.NotListed);
-        Assert.Equal(selection.Send.Append(missing).Order(), shortRead.Send.Order());
-        Assert.False(NightlyGatePolicy.OutsideDiff(NightlyReadKinds.Missing));
+        // "Pazaryerinde Yok" goes with the unknowns until a second night in a row misses it (owner, 25 Dec 2026).
+        var confirmed = selection.JudgeMissing(_ => (NightlyReadKinds.MissingConfirmed, NightlySummaryText.NotListedNote));
+        Assert.Equal([missing], confirmed.Of(NightlyReadKinds.MissingConfirmed));
+        Assert.Equal(selection.Send.Except([missing]).Order(), confirmed.Send.Order());
+        Assert.Equal(selection.Send.Order(), selection.JudgeMissing(_ => (NightlyReadKinds.MissingFirst, NightlySummaryText.FirstMissNote)).Send.Order());
+        Assert.False(NightlyGatePolicy.OutsideDiff(NightlyReadKinds.MissingConfirmed));
         Assert.Equal(NightlyReadKinds.Missing, kinds[missing]);
         Assert.Equal(MarketplaceComparisonOutcomes.NotApproved, kinds[notApproved]);
         Assert.Equal(NightlyReadKinds.NoRow, kinds[noRow]);
@@ -222,9 +222,10 @@ public sealed class NightlyReconcilePolicyTests
             NightlySummaryText.Line(FullStockReconcileModes.Shadow, 3012, view));
         Assert.Contains("3 kanıtlanamadı (2 tanesi pazaryeri listesinde yok), ", NightlySummaryText.Line(FullStockReconcileModes.Diff, 41,
             view with { Outcomes = [new(NightlyReconcileOutcomes.NotProvenNotListed, "", "NOT_PROVEN", 2)] }), StringComparison.Ordinal);
-        // The withheld variants are named apart, not among the unread ones.
+        // The variants two nights did not list are named apart, not among the unread ones: withheld, or (PTT AVM) still sent.
         Assert.Contains("pazaryerinde bulunamayan 27 seçeneğe gönderilmedi, 4 okunamadı, ", NightlySummaryText.Line(FullStockReconcileModes.Diff, 41,
-            view with { Outcomes = [new(NightlyReconcileOutcomes.NotSentNotListed, "", "NOT_LISTED", 27)] }), StringComparison.Ordinal);
+            view with { MissingConfirmed = 27, Outcomes = [new(NightlyReconcileOutcomes.NotSentNotListed, "", "NOT_LISTED", 27)] }), StringComparison.Ordinal);
+        Assert.Contains("pazaryerinde bulunamayan 27 seçenek, 4 okunamadı, ", NightlySummaryText.Line(FullStockReconcileModes.Shadow, 41, view with { MissingConfirmed = 27 }), StringComparison.Ordinal);
         var fellBack = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, "Okuma başarısız: yetki.", null, null, null, null, null, null, null, null, null, null, null, null, null, []);
         Assert.Equal("3.012 gönderildi, tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
@@ -240,7 +241,7 @@ public sealed class NightlyReconcilePolicyTests
     [InlineData(NightlyReconcileOutcomes.NotSentExcluded, NightlyReadKinds.UnreadableSent, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.NotProvenUnreadable, NightlyReadKinds.Different, 1, false, true)]
     [InlineData(NightlyReconcileOutcomes.NotProvenNotListed, NightlyReadKinds.Missing, null, false, true)]
-    [InlineData(NightlyReconcileOutcomes.NotSentNotListed, NightlyReadKinds.Missing, null, false, true)]
+    [InlineData(NightlyReconcileOutcomes.NotSentNotListed, NightlyReadKinds.MissingConfirmed, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.NoRow, null, false, true)]
     [InlineData(NightlyReconcileOutcomes.Rejected, NightlyReadKinds.Unit, null, false, false)]
     [InlineData(NightlyReconcileOutcomes.Closed, NightlyReadKinds.Different, 1, false, false)]

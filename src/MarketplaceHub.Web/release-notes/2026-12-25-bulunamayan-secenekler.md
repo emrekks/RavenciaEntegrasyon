@@ -1,11 +1,13 @@
 Kategori: Stok ve Fiyat
 Tür: İyileştirme
-Başlık: Pazaryerinde Olmayan Seçeneğe Gönderim Yok
+Başlık: Pazaryerinde Bulunamayan Seçenekler Bildirilir
 
-Gece kontrolü, pazaryerinin listesinde bulamadığı seçeneklere stok ve fiyat göndermez.
-Kaç seçenek bulunamadığını zil bir kez, gecenin özeti her gece yazar.
+Gece kontrolünün iki gece üst üste bulamadığı seçeneklere stok ve fiyat gönderilmez.
+PttAVM ürünü bütün aldığı için gönderim sürer; bulunamayan seçenek sana bildirilir.
 
 Ayrıntı:
-Zil, bulunamayan seçenekler değişince yeniden haber verir. Hangileri olduğunu Entegrasyonlar'daki Stok ve Fiyat Kontrolü penceresinde, Pazaryerinde Bulunamayan Seçenekler listesinde görürsünüz.
+Zil bir kez çalar, bulunamayan seçenekler değişince yeniden haber verir. Hangileri olduğunu Entegrasyonlar'daki Stok ve Fiyat Kontrolü penceresinde, Pazaryerinde Bulunamayan Seçenekler listesinde görürsün.
 
-Pazaryerinin listesi eksik okunmuş görünüyorsa hiçbir seçenek bulunamadı sayılmaz. Tam Gönderim yöntemi listeyi okumadığı için bu ayrımı yapamaz.
+Bir seçenek ilk kez görülmediğinde gönderim sürer ve zil çalmaz. Liste eksik okunmuş görünüyorsa ya da ilan panelde onay bekliyor veya reddedilmiş görünüyorsa seçenek bulunamadı sayılmaz.
+
+Tam Gönderim yöntemi pazaryerinin listesini okumadığı için bu ayrımı yapamaz.

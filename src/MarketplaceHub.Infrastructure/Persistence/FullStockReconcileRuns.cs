@@ -160,7 +160,7 @@ internal static class FullStockReconcileRuns
     // bypassed, price held where the marketplace takes stock alone, a PTT AVM product whole and never with a draft card).
     // only: the remaining units of a paused run (Devam Et's summary); null plans every offer.
     // fulfilledPrice: a nightly DIFF plan (K-1): a listing whose stock Hepsiburada keeps gets its price-only line.
-    // notListed: the variants a night's complete read did not find on the marketplace; they are no candidates of the plan.
+    // notListed: the variants two nights in a row did not find on the marketplace; they are no candidates of the plan.
     internal static async Task<Plan> PlanAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null, bool fulfilledPrice = false,
         IReadOnlyCollection<Guid>? notListed = null)
     {
@@ -182,15 +182,7 @@ internal static class FullStockReconcileRuns
         {
             var chunk = candidates.Skip(start).Take(PlanChunk).ToArray();
             var composer = new PriceInventoryComposer(db);
-            var build = await composer.BuildAsync(tenantId, connection.Id, new()
-            {
-                Automatic = true,
-                ResendVariantIds = chunk,
-                ResendRideAlong = true,
-                ResendPrice = true,
-                ResendFulfilledPrice = fulfilledPrice,
-                NotListedVariantIds = notListed
-            }, cancellationToken);
+            var build = await composer.BuildAsync(tenantId, connection.Id, new() { Automatic = true, ResendVariantIds = chunk, ResendRideAlong = true, ResendPrice = true, ResendFulfilledPrice = fulfilledPrice }, cancellationToken);
             if (build.Succeeded)
                 foreach (var line in build.Value!.Lines.Where(line => candidateSet.Contains(line.VariantId))) lines.TryAdd(line.VariantId, line);
             foreach (var refused in composer.InvalidOffers)

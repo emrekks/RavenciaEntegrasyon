@@ -92,6 +92,9 @@ internal sealed class MarketplaceComparisonJob(
             // A list read by position whose total moved between two pages moved under the read: a listing may be skipped.
             if (MarketplaceComparisonPolicy.ReadByPosition(connection.PlatformCode) && MarketplaceComparisonPolicy.TotalMoved(comparison.PagesRead, comparison.TotalListings, page.TotalCount))
                 comparison.ListShifts++;
+            // The adapter says it could not read the page whole (a product without its code, PTT AVM's variant list, a repeated
+            // page): the list is incomplete, so what it does not show is unknown.
+            if (page.Issues is { Count: > 0 }) comparison.ListShifts++;
             comparison.NextCursor = page.HasMore ? page.NextCursor : null;
             comparison.PagesRead++;
             comparison.ListingsRead += read;
@@ -146,7 +149,7 @@ internal sealed class MarketplaceComparisonJob(
             + $"{TurkishNumber.Count(comparison.Same)} aynı, {TurkishNumber.Count(comparison.Different)} farklı, "
             + $"{TurkishNumber.Count(comparison.Unmatched)} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? TurkishNumber.Count(missing) : "hesaplanmadı")} panelde var pazaryerinde yok, "
                 + $"{TurkishNumber.Count(comparison.Skipped)} gönderimin atladığı ilanda farklı, {TurkishNumber.Count(comparison.Unreadable)} okunamadı."
-            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({TurkishNumber.Count(comparison.ListShifts)} kez): okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
+            + (comparison.ListShifts > 0 ? $" Pazaryeri listesi okuma sırasında kaydı ({TurkishNumber.Count(comparison.ListShifts)} kez) ya da eksik geldi: okumada görülmeyen bağlı ilanlar \"Pazaryerinde Yok\" değil, okunamadı sayıldı." : "")
             + " Hiçbir şey gönderilmedi.";
         return blocked is not null
             ? JobExecutionResult.Blocked(blocked, error)
@@ -578,7 +581,7 @@ internal sealed class MarketplaceComparisonJob(
     }
 
     // A linked panel variant (not archived) the complete read never listed: "Pazaryerinde Yok", or unknown when the list
-    // moved under the read (ListShifts), since a skipped listing is not one the marketplace lacks.
+    // moved under the read or came incomplete (ListShifts), since a skipped listing is not one the marketplace lacks.
     // Returns the linked variants (in scope) and how many of them the read did not see (either way).
     private async Task<(int Linked, int Missing)> RecordMissing(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
     {

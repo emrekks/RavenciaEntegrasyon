@@ -206,6 +206,29 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Contains(view.Gate!.Reasons, reason => reason.Contains("göndermeyeceği 1 satırı", StringComparison.Ordinal));
     }
 
+    // "Pazaryerinde Yok" for the first time: FULL sends its stock, so DIFF sends it too; it counts with the unknowns.
+    [PostgreSqlFact]
+    public async Task Diff_SendsAnOfferTheReadDidNotList()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        var readId = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
+        await CompleteComparisonAsync(seed, readId, [new("A-S", 0, 0), new("A-M", 5, 5)]);
+        await using (var db = fixture.CreateContext())
+        {
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, RunId = readId, Outcome = MarketplaceComparisonOutcomes.Missing, VariantId = seed.Variants["B-S"], Note = MarketplaceComparisonNotes.NotListed });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        Assert.Equal(seed.Variants["B-S"], Assert.Single((await PendingBatchAsync(seed)).Lines).VariantId);
+        var run = await RunRowAsync(runId);
+        Assert.Equal((1, 0), (run.UnreadableSentCount, run.DiffCount));
+        Assert.Equal(NightlyReadKinds.MissingFirst, Assert.Single(await LinesAsync(runId)).ReadOutcome);
+    }
+
     // Follow-up of the week's reviews (8 Dec 2026): two turns of one deep run in READ whose read failed (the first turn's lease
     // ran out; its retry loaded the run before the first one's fallback was saved). The first falls back to the full plan; the
     // late turn finds the run claimed, as the plan's own claim does, and touches nothing: no second plan, no issue or notice of

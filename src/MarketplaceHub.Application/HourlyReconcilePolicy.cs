@@ -30,7 +30,7 @@ public static class HourlyDecisions
     public const string InFlight = "HOURLY_IN_FLIGHT";
     // K5: sent and not reflected on three proofs in a row: no longer sent hourly (the deep run tries once a day).
     public const string Damped = "HOURLY_DAMPED";
-    // K6: read as unknown: never sent hourly (the deep run sends it as before).
+    // K6: read as unknown: never sent hourly (the deep run sends it, except a variant two of its nights in a row did not list).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";

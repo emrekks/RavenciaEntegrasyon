@@ -35161,6 +35161,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "missingConfirmed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
