@@ -212,7 +212,7 @@ public sealed partial class HepsiburadaHttpClient
             catch (JsonException exception)
             {
                 return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
-                    $"Hepsiburada ürün import durum yanıtı beklenen biçimde değil: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})",
+                    $"Hepsiburada ürün aktarım durum yanıtı beklenen biçimde değil: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})",
                     HttpStatusCode.BadGateway);
             }
         }
