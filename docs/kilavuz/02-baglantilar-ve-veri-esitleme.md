@@ -623,7 +623,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   saatinde başlayamazsa (worker kapalıysa) iki saat içinde yine başlar (`FullStockReconcileContracts.cs` › `DueSlot`). PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
-  hattından gönderir, ayrı kanıt okuması yapmaz. Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
+  hattından gönderir, ayrı kanıt okuması yapmaz. Aynı değer üst üste üç kez gönderilip yansımazsa ya da pazaryeri reddederse saatlik tur o teklifi
+  bırakır (**Pazaryeri Farklı Gösteriyor**); günün derin kontrolü günde bir dener, paneldeki stok ya da fiyat değişince saatlik tur
+  yeniden gönderir (`HourlyReconcilePolicy.cs` › `NotReflectedStreak`). Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
   yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
   `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
   bu mağazada bağlı ilanı yok) okunamayanlardan (**Okunamadı**: ilan var ya da olabilir, değeri okunamadı) ayrı sayılır; ikisi de saatlik turda
@@ -650,7 +652,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   hiçbir şey göndermez. Günde bir tane olduğu için sorun ve iş uyarılarının günlük payından düşmez.
   - **Gönderildi ve kapandı**: turun gönderdiği ve o gün (00:00-24:00) sonraki okumada kapandığı görülen fark (`CLOSED`, `CLOSED_PANEL_MOVED`).
     Aynı beden günde iki kez farklı çıkıp kapandıysa iki fark sayılır.
-  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı için saatlik
+  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı ya da reddedildiği için saatlik
     gönderimi durdurulan ve günün son güvenilir okumasında hâlâ duran teklif.
   - İki sayıya da girmeyen: doğrulama ya da fiyat onayı bekleyen, sonucu okunmayan (derin kontrolden hemen önceki turun gönderdikleri
     dahil), yargılanan bir gönderim olmadan kaybolan fark, derin kontrolün kendi farkları ve fark sınırında duran turun beklettiği farklar
