@@ -111,7 +111,7 @@ public sealed class PayoutTrendyolEstimateTests
         Assert.Equal(1225.60m - 295.02m - 98.34m - 39.57m - 27.68m - 14.61m, day.Amount);
     }
 
-    // Live payouts 79184295, 79332591, 79390131 (Nov-Dec 2026): a "Bugün Kargoda" (SameDayShipping) package pays 5.99 TL.
+    // Live payouts 79000003, 79000005, 79000006 (Nov-Dec 2026): a "Bugün Kargoda" (SameDayShipping) package pays 5.99 TL.
     [Fact]
     public void A_same_day_package_on_a_turkiye_payout_day_pays_the_lower_platform_fee()
     {

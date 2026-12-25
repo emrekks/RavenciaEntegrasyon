@@ -471,8 +471,10 @@ internal sealed partial class OfferWriteModel
                             if (carriesPrice) price = OfferWriteStateMachine.Unknown(price, jobId, send.ErrorCode);
                             break;
                         default:
-                            if (carriesStock) stock = OfferWriteStateMachine.NotSent(stock, jobId, send.ErrorCode);
-                            if (carriesPrice) price = OfferWriteStateMachine.NotSent(price, jobId, send.ErrorCode);
+                            // A gathered Pazarama line one of whose two requests was taken (PriceSendGathering): that lane is confirmed.
+                            var taken = options.Verdicts?.GetValueOrDefault(send.OfferId) ?? default;
+                            if (carriesStock) stock = taken.StockTaken ? Applied(stock, "STOCK", stockVersion, stockValue) : OfferWriteStateMachine.NotSent(stock, jobId, send.ErrorCode);
+                            if (carriesPrice) price = taken.PriceTaken ? Applied(price, "PRICE", priceVersion, priceValue) : OfferWriteStateMachine.NotSent(price, jobId, send.ErrorCode);
                             break;
                     }
                     break;

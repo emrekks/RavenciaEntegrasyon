@@ -9,7 +9,7 @@ import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { Modal } from '../../../shared/components'
 import { ReauthInputs, reauthBody, reauthReady } from '../../../shared/reauth'
-import { SettingsGlyph, SettingsIcon } from '../settings-ui'
+import { SettingsIcon, SettingsError, SettingsCard, SettingsOnOff } from '../settings-ui'
 
 type SecurityPolicy = ApiAnswer<'getSettingsSecurityPolicy'>
 
@@ -44,6 +44,8 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
       )
       client.setQueryData(queryKeys.securityPolicy(), next)
       await client.invalidateQueries({ queryKey: queryKeys.me() })
+      // Whether the person's own authenticator may be turned off (AuthenticatorSection) follows the switch.
+      await client.invalidateQueries({ queryKey: queryKeys.security() })
       setTarget(null)
     } catch (reason) {
       setFactor('')
@@ -52,17 +54,11 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
   }
 
   return <>
-    <div className="ss-auth">
-      <span className="ss-tile is-lg"><SettingsIcon name="lock" /></span>
-      <div className="ss-auth-main">
-        <h3>
-          <span>Sahip ve Yöneticiler İçin Zorunlu</span> {enabled ? <span className="ss-tag is-ok"><SettingsGlyph state="done" />Açık</span> : <span className="ss-tag"><SettingsGlyph state="none" />Kapalı</span>}
-          {policy.data.enforcedByServer && <span className="ss-tag is-ink">Sunucuda Açık</span>}
-        </h3>
-        <p className="ss-auth-copy">Açıkken sahip ve yöneticiler Authenticator kurmadan değişiklik yapamaz; giriş ve kurulum açık kalır.{action.note ? ` ${action.note}` : ''}</p>
-      </div>
-      <div className="ss-auth-side">{action.allowed && <button type="button" className={`ss-btn${enabled ? ' is-danger' : ''}`} onClick={open}><SettingsIcon name="lock" />{enabled ? 'Zorunluluğu Kaldır' : 'Zorunlu Kıl'}</button>}</div>
-    </div>
+    <SettingsCard icon="lock" title="Sahip ve Yöneticiler İçin Zorunlu"
+      tag={<><SettingsOnOff on={enabled} label={enabled ? 'Açık' : 'Kapalı'} />{policy.data.enforcedByServer && <span className="ss-tag is-ink">Sunucuda Açık</span>}</>}
+      copy={<>Açıkken sahip ve yöneticiler Authenticator kurmadan değişiklik yapamaz; giriş ve kurulum açık kalır.{action.note ? ` ${action.note}` : ''}</>}>
+      {action.allowed && <button type="button" className={`ss-btn${enabled ? ' is-danger' : ''}`} onClick={open}><SettingsIcon name="lock" />{enabled ? 'Zorunluluğu Kaldır' : 'Zorunlu Kıl'}</button>}
+    </SettingsCard>
     <Modal open={
       target !== null
     }
@@ -93,7 +89,7 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
       }>
       <form id="ss-security-policy" className="ss-stack" onSubmit={event => void save(event)}>
         <ReauthInputs idPrefix="ss-security-policy" password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={totpEnabled} disabled={busy} fieldClassName="ss-fld" inputClassName="ss-in" captionClassName="ss-fld-cap" />
-        {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
+        <SettingsError>{error}</SettingsError>
       </form>
     </Modal>
   </>

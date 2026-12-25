@@ -21,7 +21,7 @@ const payoutLines = {
     { externalId: '900000001', connectionId: 'c-ty', platformCode: 'TRENDYOL', transactionType: 'Satış', category: 'SALE', transactionDate: ist('2026-10-14 10:00'), dueDay: '2026-10-22', orderNumber: '10400000001', invoiceNumber: null, country: 'Türkiye', region: 'TR_GULF', gross: 1299.9, commission: 279.5, net: 1020.4, status: 'EXPECTED', paymentOrderId: null, barcode: '8684471201111', currency: 'TRY' },
     { externalId: '900000002', connectionId: 'c-ty', platformCode: 'TRENDYOL', transactionType: 'Satış', category: 'SALE', transactionDate: ist('2026-10-14 15:40'), dueDay: '2026-10-22', orderNumber: '10400000002', invoiceNumber: null, country: 'Türkiye', region: 'TR_GULF', gross: 899, commission: 193.3, net: 705.7, status: 'EXPECTED', paymentOrderId: null, barcode: '8684471202222', currency: 'TRY' },
   ],
-  totalCount: 2, page: 0, pageSize: 100, net: 1726.1, nextCursor: null, hasMore: false,
+  totalCount: 2, page: 0, pageSize: 100, net: 1726.1, collected: null, nextCursor: null, hasMore: false,
 }
 
 const assumptionStore = (connectionId, platformCode, displayName, orders, sales, rate) => ({

@@ -389,7 +389,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açılır):
 1. `gh pr list --author app/dependabot --state open` — her PR'ın Validate sonucu ve yaşı. 4 haftadan eski PR kalmaz:
    ya birleşir ya gerekçesiyle kapatılır (`gh pr close <n> --comment "<neden>"`).
-2. **Minor/patch grupları** (actions, `web-minor-patch`, `nuget-minor-patch`, dotnet/edge imajları): Validate yeşilse
+2. **Minor/patch grupları** (actions, `web-minor-patch`, `nuget-minor-patch`, dotnet/edge imajları; `mobile-minor-patch`'te ayrıca `iOS`): Validate yeşilse
    ve değişiklik notunda kırıcı bir şey yoksa birleştirilir. Birleştirme normal ship yoludur: `main`'e giden her sha
    önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
@@ -619,6 +619,12 @@ Varsayılan boş = kodun varsayılanı; `true`/`false` onu ezer; başka bir değ
 satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker compose up -d`); `docker restart` yetmez. Geri dönüş: satırı silip aynı adım.
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
+
+## Pazarama toplu fiyat gönderimi
+
+Anahtar `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
+açar. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
+kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Pazarama toplu fiyat gönderimi".
 
 ## İkinci worker
 
@@ -1202,7 +1208,38 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 
 ## Bulut oturumları
 
-Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Çalışan bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar) ve canlı sunucuya erişmez; dalı inceletip `ship.yml` ile yayınlayan ve `live-check.yml` ile doğrulayan yönetici oturumudur (ortak bulut yönetici oturumu ya da yereldeki). GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
+Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, `codex/<konu>` dalını iter, `ship.yml` ile
+yayınlar, `live-check.yml` ile canlıyı okur. Kurallar: `CLAUDE.md` "Cloud sessions".
+
+**Hazırlık.** `.claude/scripts/cloud-session-start.sh` klonu derlemeye ve teste hazırlar; yerelde (`CLAUDE_CODE_REMOTE` `true` değilken)
+ilk satırda çıkar. Tek başına açılan bulut oturumunda `.claude/settings.json` içindeki SessionStart kancası onu kendisi çalıştırır; proje
+iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle çalıştırır ve değişkenleri
+`source ~/.cache/ravencia-cloud/session-env.sh` ile alır. Betik:
+
+- web için `npm ci` koşar (kilit dosyaları değişmediyse atlanır);
+- `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince
+  `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır). İmaj önce Docker Hub'dan istenir: Amazon'un
+  kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
+- `dotnet restore --locked-mode` ve `dotnet tool restore` koşar;
+- sığ klonun git geçmişini tamamlar (`main` ile karşılaştıran testler ortak atayı ister);
+- klona `main`'e itmeyi reddeden bir pre-push kancası koyar.
+
+Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz. Bulut oturumu root olarak çalışır; klasör izni deneyen testler
+root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
+`SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
+
+**Yayın.** Bulutta `gh workflow run` ve `gh run watch` yerine REST kullanılır:
+
+```bash
+R=repos/emrekks/RavenciaEntegrasyon
+git push -u origin codex/<konu>
+gh api -X POST $R/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>' -f "inputs[sha]=$(git rev-parse HEAD)"
+gh api "$R/actions/workflows/ship.yml/runs?per_page=5" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion) \(.display_title)"'
+gh api $R/actions/runs/<id>/jobs --jq '.jobs[]|.id,(.steps[]|"\(.name): \(.status) \(.conclusion)")'
+gh api $R/actions/jobs/<iş id> --jq .conclusion && gh api $R/actions/jobs/<iş id>/logs | grep -E 'live|not pushed|not shipped|pushed'
+```
+
+Yayın ancak çalışmanın `live:` satırıyla biter. Oturum canlı sunucuya ssh ile bağlanmaz; canlıyı `Live check` iş akışıyla okur.
 
 ## Buluttan yayın ve canlı denetim
 
@@ -1215,7 +1252,7 @@ Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.j
 3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
 
 `.github/workflows/ship.yml` (`Ship`) yayını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken de yayın olur.
-`ship.sh` de onu başlatıp izler; bulut yöneticisi doğrudan başlatır. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu
+`ship.sh` de onu başlatıp izler; bulut oturumu doğrudan başlatır. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu
 salt okunur `ravencia-ro` girişiyle okur. Kuyruk tektir: `ship.sh`'ın yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`)
 `main`'e dokunmadan önce aynı `ship-queue/*` / `ship-lock/*` dallarını alır (yukarıda "Tek yayın kuyruğu, yerel yedek yol ve tren"),
 bu yüzden iki yol hiçbir zaman aynı anda `main`'e çıkmaz.
@@ -1257,9 +1294,13 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
-   Bekleyen bir yayın GitHub'a saatte yaklaşık 135, kilidi tutup iki yayını trene alan yaklaşık 365 istek gönderir (üçü birlikte
-   yaklaşık 635): depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını paylaşır. İstek sayısını
-   `tests/ops/test-ship-actions-queue.sh` sabitler.
+   Önünde 2, 4 ya da 6 bilet olan yayın yalnız 2, 3 ya da 4 aralıkta bir tam bakar (en çok 8 dakika); aradaki her aralıkta tek istekle
+   kuyruk dallarını okur, bu yüzden trenle `main`'e çıktığını ya da kuyruğun ilerlediğini yine en çok bir aralık geç görür. Bekleme süresi
+   dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar. Kilidi tutan yayın trenindeki
+   yayınları, sayılarına göre, aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
+   bilet olan yayın 130, en arkadaki 60, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 455, on
+   yayın birlikte 980. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
+   sayısını `tests/ops/test-ship-actions-queue.sh` sabitler.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
@@ -1376,11 +1417,15 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 
 `.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
-- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
+- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
   yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+  Dependabot yalnız `package.json` ile `package-lock.json`'u değiştirir; Capacitor sürümü değişince yalnız son adım
+  (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
+  Aynı anda en çok 3 güncelleme PR'ı açık durur (`open-pull-requests-limit`); Dependabot'un her yeni push'u ve rebase'i iki mac işini
+  yeniden başlatır, dalın süren çalışması iptal edilir.
 - `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.

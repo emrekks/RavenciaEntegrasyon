@@ -4,7 +4,7 @@ namespace MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 
 // The invoice recipient's name when the recipient is a person: first name and surname apart. A tax id of 11 digits that
 // is not the consumer placeholder 11111111111 is a TCKN, and a UBL party under a TCKN is a Person (first name and family
-// name), also for a corporate buyer: a sole proprietor invoiced on his own TCKN (Hepsiburada 4404029900, Trendyol's
+// name), also for a corporate buyer: a sole proprietor invoiced on his own TCKN (Hepsiburada 4400000001, Trendyol's
 // commercial orders with an 11-digit tax number; review, 18 Dec 2026). A company under a 10-digit VKN keeps its company
 // name (TrendyolEFaturamCanonicalPayload.RecipientName).
 internal static class RecipientPersonName

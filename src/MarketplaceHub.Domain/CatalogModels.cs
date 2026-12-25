@@ -798,6 +798,7 @@ public sealed class ChannelListingProfile : IConcurrencyVersioned
     public string? ExternalCategoryId { get; set; }
     public string? ExternalBrandId { get; set; }
     public int? DeliveryTimeDays { get; set; }
+    // CargoProfile and PackageContent are unused: nothing reads or writes them; the columns stay.
     public string? CargoProfile { get; set; }
     public string? Origin { get; set; }
     public string? Warranty { get; set; }

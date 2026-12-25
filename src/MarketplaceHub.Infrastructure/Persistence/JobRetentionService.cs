@@ -53,12 +53,12 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
     internal static readonly string[] VersionedGuardJobTypes = [MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.PriceInventorySync];
 
     // The keys those jobs are queued under (LIKE patterns), each naming something that never comes back: a stock projection's or a
-    // price's version, the polled job a correction answers, the values' versions, one resend click, one full check's batch
+    // price's version, the polled job a correction answers, the values' versions, one gathered send, one resend click, one full check's batch
     // (StockProjectionOutboxPolicy, PriceInventoryOutboxPolicy, StockResendPolicy, FullStockReconcilePolicy). Any other key is kept.
     internal static readonly string[] VersionedGuardKeys =
     [
         "stock-projection:%:v%", "price-change:%:p%", "stock-superseded:%:j%",
-        "price-inventory:%:revision:%", "stock-resend:%", "full-stock-reconcile:%:batch:%"
+        "price-inventory:%:revision:%", "price-inventory:%:gathered:%", "stock-resend:%", "full-stock-reconcile:%:batch:%"
     ];
 
     // Blocks that happen before anything is sent to the marketplace, or after which the job's key guards nothing.
