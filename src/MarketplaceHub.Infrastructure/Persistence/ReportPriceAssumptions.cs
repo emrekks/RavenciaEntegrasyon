@@ -32,8 +32,9 @@ internal static class ReportPriceAssumptions
     }
 
     // Hepsiburada's service charges in its accounting records (live, Sep-Nov 2026): PaymentServiceCostReflection on every
-    // payment (~0.86 % of it) and its refund, and ProcessingFeeExpense (13.19 TL) on a few orders only. The reports cost
-    // a 13.19 TL fee on every order (ReportPlatformCosts); the hint shows what the records charged.
+    // payment (~0.86 % of it) and its refund, and ProcessingFeeExpense (13.19 TL) on a few orders only. The reports take
+    // an order's own records (ReportMarketplaceCharges) and estimate 13.19 TL only without them; the hint shows what the
+    // records charged.
     internal static readonly IReadOnlySet<string> HepsiburadaServiceFeeTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "ProcessingFeeExpense", "ProcessingFeeExpenseRefund", "PaymentServiceCostReflection", "PaymentServiceCostReflectionRefund"
@@ -109,10 +110,8 @@ internal static class ReportPriceAssumptions
     // One parcel of the order out (no return), as the reports cost it from the platform's tariff (ReportOrderProfit).
     private static decimal OneWayCargo(ReportBuilder.OrderFact order, IReadOnlyDictionary<Guid, string?> carriers, ReportDesiInput desiInput)
     {
-        var (desi, _) = ReportParcelDesi.ForOrder(
-            desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
-            order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)), desiInput.Learned);
-        return ReportPlatformCosts.For(order.PlatformCode, order.Amount, 0m, false, desi, carriers.GetValueOrDefault(order.Order.Id)).Cargo;
+        var (desi, _) = ReportPlatformOrderCost.Desi(desiInput, order);
+        return ReportPlatformCosts.For(order.PlatformCode, order.Amount, 0m, false, desi, carriers.GetValueOrDefault(order.Order.Id), ReportPlatformOrderCost.Paid(order)).Cargo;
     }
 
     // The amount most orders were costed at (ties to the dearer), as Trendyol's tariff is read; null without orders.

@@ -74,7 +74,7 @@ assert_eq "os.list " "$(listing "$apt")" "and nothing is disabled when no Ubuntu
 assert_contains "$output" "nothing was changed" "which the log says"
 
 # The workflow: every step that lets Playwright run apt calls the script first, inside the step, before the retry loop.
-# The same for the one step that calls apt-get itself (Install age), and no workflow has another apt step.
+# The same for the step that calls apt-get itself (Install age, in backup-chain and copied to frontend), and no workflow has another apt step.
 age="$(awk '
   /^      - name: / { in_step = ($0 ~ /^      - name: Install age[ \t]*$/) }
   !in_step || /^ *#/ { next }
@@ -84,7 +84,7 @@ age="$(awk '
 ' "$workflow")"
 assert_eq "yes" "$age" "the Install age step disables the other sources before its apt-get update"
 apt_steps="$(cat "$repository_root"/.github/workflows/*.yml | grep -vE '^ *#' | grep -cE 'apt(-get)? .*(update|install)|playwright install' || true)"
-assert_eq "8" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
+assert_eq "10" "$apt_steps" "no workflow has another apt or Playwright install line (protect a new one and update this count)"
 # The script is there when it is called: each of these jobs checks the whole repository out (no sparse checkout, no path)
 # before the call, so $GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh exists.
 # shellcheck disable=SC2016
@@ -99,7 +99,7 @@ checkouts_program='
   END { close_job(); printf "%d %d", jobs, ok }
 '
 checkouts="$(awk "$checkouts_program" "$workflow")"
-assert_eq "3 3" "$checkouts" "the three jobs that call the script (backup-chain, ui-layout, ui-design) check the whole repository out first"
+assert_eq "4 4" "$checkouts" "the four jobs that call the script (backup-chain, frontend, ui-layout, ui-design) check the whole repository out first"
 if git -C "$repository_root" ls-files --error-unmatch .claude/scripts/ci-apt-ubuntu-only.sh > /dev/null 2>&1; then
   pass "the script is tracked by git, so a checkout brings it"
 else

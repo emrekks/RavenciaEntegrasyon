@@ -188,7 +188,15 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
     // Review of 2 Dec 2026, item 5b: İşlem Takibi names a variant left out of a send because it still waits for approval
     // as waiting, not as already on the marketplace.
     [PostgreSqlFact]
-    public async Task Review5b_JobVariantResultsNameAVariantAwaitingApprovalAsWaiting()
+    public Task Review5b_JobVariantResultsNameAVariantAwaitingApprovalAsWaiting() =>
+        LeftOutVariantSaysAsync(null, JobVariantResultPolicy.AwaitingApprovalReason);
+
+    // L37-04: one whose last send ended without an answer is not said to wait for an approval.
+    [PostgreSqlFact]
+    public Task L37_JobVariantResultsNameAVariantWithoutAnAnswerAsUnknown() =>
+        LeftOutVariantSaysAsync(ProductBatchResultPolicy.ResultUnknownStatus, JobVariantResultPolicy.ResultUnknownReason);
+
+    private async Task LeftOutVariantSaysAsync(string? listingStatus, string reason)
     {
         var run = new Run(fixture);
         await run.SeedAsync("TRENDYOL");
@@ -199,6 +207,13 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
             await Rebarcode(db, card.Id, "869000000111", "869000000199");
+            if (listingStatus is not null)
+            {
+                var accepted = await db.ProductVariants.Where(x => x.TenantId == run.TenantId && x.Barcode == "869000000011").Select(x => x.Id).SingleAsync();
+                Assert.Equal(1, await db.ChannelListingVariants
+                    .Where(x => x.TenantId == run.TenantId && x.VariantId == accepted && db.ChannelListingProfiles.Any(profile => profile.Id == x.ProfileId && profile.ConnectionId == run.Connection.Id))
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, listingStatus)));
+            }
         }
         var resend = await run.PublishAsync(card.Id, "resend");
         Assert.True(resend.Succeeded, resend.Error?.Message);
@@ -208,7 +223,7 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
 
         Assert.True(detail.Succeeded, detail.Error?.Message);
         var waiting = Assert.Single(detail.Value!.VariantResults!.Items, x => x.Barcode == "869000000011");
-        Assert.Equal(JobVariantResultPolicy.AwaitingApprovalReason, waiting.Reason);
+        Assert.Equal(reason, waiting.Reason);
     }
 
     // Review of 2 Dec 2026, item 6: İşlem Takibi's retry of an old create does not run it while another send of the card runs.
