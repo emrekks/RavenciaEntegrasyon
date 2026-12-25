@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MarketplaceHub.Api.Operations;
+using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -394,6 +395,26 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.True(await Registered(bound));
         Assert.True(await Registered(here));
         Assert.True(await Registered(there));
+    }
+
+    // A signed-in session guessing the second factor: the fifth wrong code ends it and takes its phone, not the ones of other sessions.
+    [PostgreSqlFact]
+    public async Task ASessionEndedByWrongCodesLosesItsPhone()
+    {
+        var (user, here, there) = await UserWithTwoPhones();
+        var (client, csrf) = await SignIn(user);
+        using var _ = client;
+        var bound = PushDevicePostgreSqlTests.NewToken();
+        await NoContent(await Send(client, HttpMethod.Put, "/device", csrf, Device(bound)));
+        await ApiSecurityEndToEndTests.ConfirmAsync(client, csrf, await ApiSecurityEndToEndTests.StartSetupAsync(client, csrf, new { password = ApiEndToEndFixture.Password }));
+        for (var attempt = 1; attempt <= MfaAttemptPolicy.MaximumFailures; attempt++)
+        {
+            Assert.True(await Registered(bound));
+            using var wrong = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/mfa/disable", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode = "AAAA-AAAA" }));
+            Assert.Equal(attempt < MfaAttemptPolicy.MaximumFailures ? "SECOND_FACTOR_FAILED" : "MFA_ATTEMPTS_EXCEEDED", (await ApiTestHost.ProblemAsync(wrong)).GetProperty("code").GetString());
+        }
+        Assert.False(await Registered(bound));
+        foreach (var kept in new[] { here, there }) Assert.True(await Registered(kept));
     }
 
     [PostgreSqlFact]

@@ -18,7 +18,7 @@ Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.c
 
 | Tablo | Süre |
 |---|---|
-| `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, oturumunu elle kapatmak, parola değişikliği ve Pasife Al daha önce siler (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
+| `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, oturumunu elle kapatmak, 5. yanlış kod, parola değişikliği ve Pasife Al daha önce siler; başka yolla kapanan ya da kaydı silinen oturumun telefonunu bildirim gönderen tur siler (15 sn'de bir, `PushDeviceStore.RemoveOfEndedSessionsAsync`). Süresi dolan oturum telefonu silmez (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
 | `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
 | `ops.push_kind_preferences` | Süresiz; kullanıcı ayarı |
 

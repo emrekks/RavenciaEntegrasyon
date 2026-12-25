@@ -709,8 +709,8 @@ _Son doğrulama: 9 Aralık 2026._
   - Hangileri: yeni sipariş, iptal edilen sipariş, işlem hatası, fatura hatası, Günlük Stok ve Fiyat Özeti, okunamayan sipariş (`PushContracts.cs` › `PushKinds`). İşlem ve
     fatura bildirimlerinden yalnız hata düzeyinde olanlar ve zilde uyarı olan **Fatura Sonucu Belirsiz** gider (telefonda da bu adla; "Fatura
     Hataları" anahtarına bağlıdır); okunamayan sipariş yalnız Sahip ve Yönetici'ye. Tarayıcının yazdığı bildirimler gitmez.
-  - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalıdır. Bu,
-    gönderimden hemen önce yeniden okunur.
+  - Kime: bildirimin hesabına kayıtlı, bildirimden önce kaydolmuş telefonlara; kişinin üyeliği ve hesabı etkin, o tür açık olmalı, telefonun
+    oturumu kapatılmış olmamalıdır (süresi dolan oturum engel değildir; 7.1). Bu, gönderimden hemen önce yeniden okunur.
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
     Gönderim sırasında worker kapanırsa o bildirim yeniden denenmez (telefona gitmeyebilir, zilde durur). İki saatten eskisi gönderilmez.
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
