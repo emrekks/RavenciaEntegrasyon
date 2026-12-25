@@ -119,7 +119,7 @@ public sealed partial class HepsiburadaHttpClient
                 (int)status, null, requestId),
         HttpStatusCode.Forbidden =>
             new(AdapterErrorClass.Authentication, "HEPSIBURADA_ACCESS_FORBIDDEN",
-                "Hepsiburada HTTP 403: mağaza veya endpoint erişim yetkisi reddedildi. Mağaza ID’sini ve entegratör erişim yetkisini kontrol edin.",
+                "Hepsiburada HTTP 403: mağazaya erişim yetkisi reddedildi. Mağaza ID’sini ve entegratör erişim yetkisini kontrol edin.",
                 (int)status, null, requestId),
         // B-10: a rate limit header that says 0 (or less) is never "retry at once": at least one second.
         HttpStatusCode.TooManyRequests =>

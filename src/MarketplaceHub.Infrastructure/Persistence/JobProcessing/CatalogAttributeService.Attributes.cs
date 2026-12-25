@@ -60,7 +60,7 @@ internal sealed partial class CatalogAttributeService
         if (categoryItem is null)
         {
             await RecordIssue(tenantId, $"product-category-reference:{connectionId}:{externalCategoryId}", "PRODUCT_CATEGORY_REFERENCE_MISSING",
-                "Ürünün kategori kimliği güncel pazar yeri snapshot'ında bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
+                "Ürünün kategorisi pazaryerinin güncel kategori listesinde bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
             return null;
         }
 

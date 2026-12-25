@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# SessionStart hook (.claude/settings.json) for Claude Code cloud sessions. Locally it leaves at the first line: nothing is
+# SessionStart hook (.claude/settings.json) for Claude Code cloud sessions; a project thread does not run repository hooks and
+# starts it by hand (CLAUDE.md "Cloud sessions"). Locally it leaves at the first line: nothing is
 # read, started or written unless CLAUDE_CODE_REMOTE is "true". In a cloud session it makes the clone ready to build and test:
 #   - web: npm ci in src/MarketplaceHub.Web, skipped while package.json and package-lock.json keep the hash of the last
 #     install (node_modules/.cloud-npm-ci.sha256); Node 24 (/opt/node24/bin, package.json "engines") comes first on PATH;
@@ -9,8 +10,9 @@
 #     it the PostgreSQL tests skip instead of failing;
 #   - .NET: dotnet restore --locked-mode and dotnet tool restore, skipped while the restore inputs keep their hash; a missing
 #     SDK, or one global.json does not accept, is a warning naming the command that installs the right one;
+#   - git: the full history of a shallow clone (tests that compare with main, cascade-allow among them, need the merge base);
 #   - a pre-push hook in the clone that refuses a push to main (docs/CI-CD-DEPLOY.md "Bulut oturumları").
-# The three slow steps run side by side. The variables reach the session's commands through CLAUDE_ENV_FILE (else a file
+# The slow steps run side by side. The variables reach the session's commands through CLAUDE_ENV_FILE (else a file
 # to source, named in the output). Every step is best effort: a failure is reported in the output Claude reads at session
 # start and never stops the session (exit 0). The cloud environment's setup script, kept in the owner's notes and not in
 # git, installs the .NET SDK and the Playwright Chromium and pulls the PostgreSQL image; this script only starts and restores.
@@ -100,12 +102,12 @@ pg_step() {
     current=""
   fi
   if [[ -z "$current" ]]; then
-    # Amazon's public copy of Docker Hub first (as Validate, .github/scripts/pg-image.sh), Docker Hub itself second.
-    for candidate in "public.ecr.aws/docker/library/$pinned" "$pinned"; do
+    # Docker Hub first: the layers of Amazon's public copy come from a cloudfront.net host the cloud network does not allow.
+    for candidate in "$pinned" "public.ecr.aws/docker/library/$pinned"; do
       if docker image inspect "$candidate" >/dev/null 2>&1; then ref="$candidate"; break; fi
     done
     if [[ -z "$ref" ]]; then
-      for candidate in "public.ecr.aws/docker/library/$pinned" "$pinned"; do
+      for candidate in "$pinned" "public.ecr.aws/docker/library/$pinned"; do
         if run_limited 240 docker pull --quiet "$candidate" >>"$logs/pg.log" 2>&1; then ref="$candidate"; break; fi
       done
     fi
@@ -164,6 +166,16 @@ dotnet_step() {
   fi
 }
 
+history_step() {
+  [[ "$(git -C "$root" rev-parse --is-shallow-repository 2>/dev/null)" == true ]] || { echo "full"; return 0; }
+  if run_limited 180 git -C "$root" fetch --quiet --unshallow origin >"$logs/git-history.log" 2>&1; then
+    echo "full (the clone was shallow)"
+  else
+    echo "FAILED: git fetch --unshallow ($logs/git-history.log: $(last_line "$logs/git-history.log")); tests that compare with main can fail"
+    return 1
+  fi
+}
+
 guard_step() {
   local hooks hook
   hooks="$(git -C "$root" rev-parse --path-format=absolute --git-path hooks 2>/dev/null)" || { echo "skipped: not a git clone"; return 0; }
@@ -175,7 +187,7 @@ guard_step() {
   mkdir -p -- "$hooks" && cat >"$hook" <<'HOOK' && chmod +x "$hook" && echo "pre-push hook refuses a push to main"
 #!/usr/bin/env bash
 # ravencia-cloud-push-guard, written by .claude/scripts/cloud-session-start.sh in a Claude Code cloud session's clone: that
-# session never pushes main; it pushes its own codex/<topic> branch and the local manager ships it (docs/CI-CD-DEPLOY.md "Bulut oturumları").
+# session never pushes main; it pushes its own codex/<topic> branch and ship.yml takes it to main (docs/CI-CD-DEPLOY.md "Bulut oturumları").
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
   if [ "$remote_ref" = "refs/heads/main" ]; then
     echo "Refused: a cloud session never pushes main. Push your own codex/<topic> branch (docs/CI-CD-DEPLOY.md, Bulut oturumları)." >&2
@@ -189,6 +201,7 @@ HOOK
 web_step >"$state/web.status" 2>>"$logs/steps.log" &
 pg_step >"$state/pg.status" 2>>"$logs/steps.log" &
 dotnet_step >"$state/dotnet.status" 2>>"$logs/steps.log" &
+history_step >"$state/history.status" 2>>"$logs/steps.log" &
 guard_status="$(guard_step 2>&1)"
 wait
 
@@ -197,7 +210,7 @@ if [[ -s "$state/pg-ready" ]]; then
   set_env MARKETPLACEHUB_TEST_CONNECTION "$(head -n 1 "$state/pg-ready")"
   pg_note=" MARKETPLACEHUB_TEST_CONNECTION is set, so a bare dotnet test runs every PostgreSQL test too: pass --filter."
 fi
-if compgen -G "${HOME:-/root}/.cache/ms-playwright/chromium-*" >/dev/null; then
+if compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}/chromium-*" >/dev/null; then
   playwright="Chromium of Playwright installed (visual checks can run)"
 else
   playwright="no Playwright Chromium: the visual checks (npm run test:layout and the like) need npx playwright install chromium first"
@@ -222,8 +235,9 @@ echo "Cloud session setup (.claude/scripts/cloud-session-start.sh, ${SECONDS} s;
 echo "- Web: $(status_of web)"
 echo "- PostgreSQL: $(status_of pg)$pg_note"
 echo "- .NET: $(status_of dotnet)"
+echo "- Git history: $(status_of history)"
 echo "- Push guard: $guard_status"
 echo "- Playwright: $playwright"
 echo "- Variables: $env_note"
-echo "Rules: docs/CI-CD-DEPLOY.md \"Bulut oturumları\" (push only your own codex/<topic> branch, never main or ship.sh; no live access)."
+echo "Rules: CLAUDE.md \"Cloud sessions\" (push your own codex/<topic> branch, never main; ship with ship.yml, check live with live-check.yml)."
 exit 0

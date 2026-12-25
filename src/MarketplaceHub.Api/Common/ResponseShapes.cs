@@ -24,7 +24,7 @@ public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName,
 public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);
 
 /// <summary>GET /auth/security-status.</summary>
-public sealed record SecurityStatusView(string TotpState, int RecoveryCodesRemaining);
+public sealed record SecurityStatusView(string TotpState, int RecoveryCodesRemaining, bool MfaRequired);
 
 /// <summary>One row of GET /auth/sessions.</summary>
 public sealed record SignInSessionView(Guid Id, string State, DateTimeOffset IssuedAt, DateTimeOffset? LastSeenAt, DateTimeOffset ExpiresAt, bool Current);

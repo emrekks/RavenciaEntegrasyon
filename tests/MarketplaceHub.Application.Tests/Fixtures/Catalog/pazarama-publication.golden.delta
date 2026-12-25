@@ -225,7 +225,7 @@
 =5
 @ 1089-1096 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.",
 =5
 @ 1097-1104 "not in the snapshot"→"whose id is not a GUID"  [a mapping to a field whose id is not a GUID]
 =2
@@ -313,7 +313,7 @@
 =5
 @ 1435-1442 "no MAIN stock row"→"title too long"  [title too long]
 =2
-~    "Refusal": "PRODUCT_TITLE_INVALID 422: Pazarama ürün adı 1-100 karakter olmalıdır; listing profilinde kısa bir başlık girin. title=[Pazarama ürün adı 1-100 karakter olmalıdır; listing profilinde kısa bir başlık girin.]",
+~    "Refusal": "PRODUCT_TITLE_INVALID 422: Pazarama ürün adı 1-100 karakter olmalıdır; ürün adını kısaltın. title=[Pazarama ürün adı 1-100 karakter olmalıdır; ürün adını kısaltın.]",
 =5
 @ 1443-1450 "title too long"→"description override blank"  [description override blank]
 =2

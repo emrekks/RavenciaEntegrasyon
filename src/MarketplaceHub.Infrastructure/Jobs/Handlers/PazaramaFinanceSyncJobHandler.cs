@@ -200,7 +200,7 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
         error.Class is AdapterErrorClass.NotFound or AdapterErrorClass.Validation or AdapterErrorClass.ContractViolation or AdapterErrorClass.BusinessConflict;
 
     // The id a movement is stored under. Pazarama sends a sale and its refund under one trxCode (live 23 Nov-7 Dec 2026:
-    // orders 674544454 and 739518832 listed "Satış" +725 and "İade" −725 with the same code; the refund, read last, was
+    // orders 674000002 and 739000001 listed "Satış" +725 and "İade" −725 with the same code; the refund, read last, was
     // written over the sale and the sale's allowance was lost). A refund (a negative amount, filed RETURN by Fill) is
     // kept under "{code}:RETURN", as n11's return lines are (N11SettlementSyncJobHandler.ExternalId); a sale keeps the
     // bare code, so a row a refund overwrote turns back into its sale on the next read and the refund is added beside it.

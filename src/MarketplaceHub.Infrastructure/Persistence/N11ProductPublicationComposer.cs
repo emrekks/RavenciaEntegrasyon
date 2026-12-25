@@ -229,7 +229,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var mappingsByLocalId = AttributeFieldConflict.ByLocalId(attributeMappings);
         foreach (var mapping in attributeMappings)
         {
-            if (!remoteById.ContainsKey(mapping.ExternalId)) return Refuse<AttributeContext>("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel N11 kategori snapshot'ında bulunamadı.", status: 409);
+            if (!remoteById.ContainsKey(mapping.ExternalId)) return Refuse<AttributeContext>("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi N11 kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.", status: 409);
             if (!long.TryParse(mapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out _)) return Refuse<AttributeContext>("MAPPING_IDENTIFIER_INVALID", "N11 özellik kimlikleri sayısal olmalıdır.");
         }
         // The brand (attribute 1) is always filled from the product brand, so it needs no mapping.
@@ -310,7 +310,8 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             foreach (var optionMapping in optionMappings)
             {
                 if (optionMapping.ExternalId == BrandAttributeId) continue;
-                if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel N11 kategori snapshot'ında bulunamadı.");
+                if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
+                    $"'{option.Label}' eşlemesi N11 kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.");
                 var optionAttributeId = long.Parse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture);
                 var localValue = context.LocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 N11SkuAttribute optionAttribute;

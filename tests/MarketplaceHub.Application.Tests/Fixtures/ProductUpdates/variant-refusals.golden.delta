@@ -302,7 +302,7 @@
 ~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
 =1
 ~          "attributes": [
-~            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
+~            "Seçilen özelliklerin tümü etkin ve bu çalışma alanında tanımlı olmalıdır."
 =6
 @ 122-138 "8. variant-price-negative-create"→"39. new-row-option-groups-over-limit"  Runs[39. new-row-option-groups-over-limit]
 =6

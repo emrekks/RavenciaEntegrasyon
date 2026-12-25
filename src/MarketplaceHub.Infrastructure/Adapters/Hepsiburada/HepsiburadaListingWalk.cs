@@ -82,7 +82,7 @@ internal static class HepsiburadaListingWalk
         catch (JsonException)
         {
             return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_LISTING_CONTRACT_INVALID",
-                "Hepsiburada listing yanıtı beklenen sayfa sözleşmesiyle eşleşmiyor.", (int)HttpStatusCode.BadGateway, null, null));
+                "Hepsiburada ilan yanıtı beklenen biçimde değil.", (int)HttpStatusCode.BadGateway, null, null));
         }
     }
 

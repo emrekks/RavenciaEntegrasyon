@@ -1,5 +1,5 @@
 import { ownBuildEntry, readServerEntry } from './new-build'
-import { createElement, lazy, useEffect, useReducer, type ComponentProps, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
+import { createElement, lazy, useEffect, useState, type ComponentProps, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react'
 
 // After a deploy the previous build's chunks are gone: the server answers their URLs with 404, so a tab that still runs
 // the old build cannot load the next screen and stays stuck until F5. When a screen's code fails to load and the server runs
@@ -82,6 +82,10 @@ export type PreloadablePage<T extends ComponentType<any>> = LazyExoticComponent<
  * so a reload of Siparişler drew the shell and then waited ~300 ms more for a page whose code was already there (20 Dec
  * 2026). `preload()` starts the download ahead (the address a reload opens, main.tsx); a screen whose preload is still
  * under way draws `waiting` (a skeleton of the page) instead of suspending, and itself as soon as its code is in.
+ *
+ * A mount keeps the element type it began with (state, not `loaded` read on every render): to React the lazy element and the
+ * loaded component are two components, so a screen mounted through React.lazy and drawn directly on its next render was taken
+ * down and mounted afresh, and its open menu and picks were gone (25 Dec 2026: the first filter pick on Ürünler).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same constraint as React.lazy
 export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ default: T }>, options: LazyPageOptions = loadRetryDelaysMs): PreloadablePage<T> {
@@ -107,19 +111,20 @@ export function lazyPage<T extends ComponentType<any>>(loader: () => Promise<{ d
   const loadOnce = () => pending ??= load().catch(error => { pending = null; throw error })
   const renew = () => { current = lazy(loadOnce) }
   let current: LazyExoticComponent<T> = lazy(loadOnce)
+  // What a mount draws: the screen itself, `waiting` until a preload under way has ended, or the screen through React.lazy.
+  type Held = { type: T | LazyExoticComponent<T> | null; waitFor: Promise<unknown> | null }
+  const choose = (): Held => loaded ? { type: loaded, waitFor: null } : preloading ? { type: null, waitFor: preloading } : { type: current, waitFor: null }
   function LazyPage(props: ComponentProps<T>) {
-    const [, settle] = useReducer((count: number) => count + 1, 0)
-    const waitFor = loaded ? null : preloading
+    const [held, hold] = useState(() => choose())
+    const { waitFor } = held
     useEffect(() => {
       if (!waitFor) return undefined
       let live = true
-      const done = () => { if (live) settle() }
+      const done = () => { if (live) hold({ type: loaded ?? current, waitFor: null }) }
       void waitFor.then(done, done)
       return () => { live = false }
     }, [waitFor])
-    if (loaded) return createElement(loaded, props)
-    if (waitFor) return waiting
-    return createElement(current, props)
+    return held.type ? createElement(held.type as ComponentType<ComponentProps<T>>, props) : waiting
   }
   const page = LazyPage as unknown as PreloadablePage<T>
   page.preload = () => {
