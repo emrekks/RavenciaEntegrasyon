@@ -5,8 +5,9 @@ import { formatMoney } from '../../shared/format-money'
 import { formatPackageLabel } from '../../shared/package-label'
 import { productImageFallbackUrls, productImageThumbnailLookup } from '../marketplace/product-image-lookups'
 import { BuyerTypeTag } from '../marketplace/orders/order-row-marks'
-import { invoiceDraftTitle, invoiceScenarioLabel, invoiceTypeCodeLabel, paymentMeansLabel, recipientAddressLines, recipientDisplayName, recipientIdentityLabel, recipientIdentityNote,
+import { invoiceDraftTitle, invoiceScenarioLabel, invoiceTypeCodeLabel, paymentMeansLabel, recipientAddressLines, recipientDisplayName, isPersonRecipient, recipientIdentityLabel, recipientIdentityNote,
   recipientStopText, recipientTaxpayerText, type InvoiceRecipient } from './invoice-recipient'
+import { personName } from '../../shared/person-name'
 import './invoice-recipient.css'
 
 // The preview's invoice draft (owner, 18 Dec 2026: "gerçek fatura taslağı gibi olsun, gerekli şeyler olsun"), laid out like a
@@ -63,7 +64,11 @@ function DraftParties({ item }: { item: DraftItem }) {
     </section>
     {recipient && <section className="inv-draft-party is-buyer" aria-label="Alıcı">
       <h4>Sayın</h4>
-      <p className="inv-draft-name">{name ?? 'Ad bilgisi yok'}<BuyerTypeTag buyerType={recipient.buyerType} /></p>
+      {/* A person's name and surname go to the invoice as two fields, split by the server: each on its own line, so a wrong split shows. */}
+      {name && isPersonRecipient(recipient) ? <dl className="inv-draft-person">
+        <div><dt>Ad</dt><dd className="inv-draft-name">{personName(recipient.firstName) || '—'}<BuyerTypeTag buyerType={recipient.buyerType} /></dd></div>
+        <div><dt>Soyad</dt><dd className="inv-draft-name">{personName(recipient.surname) || '—'}</dd></div>
+      </dl> : <p className="inv-draft-name">{name ?? 'Ad bilgisi yok'}<BuyerTypeTag buyerType={recipient.buyerType} /></p>}
       {recipientAddressLines(recipient).map((line, index) => <p key={`${index}-${line}`} className="inv-draft-address">{line}</p>)}
       <dl className="inv-draft-meta">
         <Fact label={recipientIdentityLabel(recipient.identityKind)}>{recipient.identityNumber || 'Yok'}{note && <small>{note}</small>}</Fact>
