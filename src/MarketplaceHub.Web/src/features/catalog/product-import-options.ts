@@ -16,7 +16,7 @@ export type ProductImportOptionVisibility = {
   readOnlyNotes: string[]
   showArchived: boolean
   showPendingApproval: boolean
-  // "Yalnız Eşleme Özeti": Ürün Eşleme as a summary that writes nothing, offered where every selected platform has one.
+  // "Yalnız Eşleme Özeti": Ürün Eşleme as a summary that writes nothing, offered where a selected platform has one.
   showMappingPreview: boolean
   showOptionsSection: boolean
 }
@@ -38,6 +38,21 @@ export function productImportWritesPriceStock(platformCode: string): boolean {
 
 // The API refuses the summary elsewhere (PlatformProfile.PreviewsMapping, PRODUCT_MAPPING_PREVIEW_UNSUPPORTED).
 const mappingPreviews: Record<string, true | undefined> = { PTTAVM: true }
+export const productImportPreviewsMapping = (platformCode: string) => mappingPreviews[platformCode.trim().toUpperCase()] === true
+
+// What the window is about to start where the summary box is on offer: the summary alone, the summary beside the other selected
+// marketplaces' real mapping, or the mapping itself. Null: no box, the window's usual words.
+export type MappingStart = 'summary' | 'mixed' | 'mapping'
+export function mappingStart(offered: boolean, summaryOnly: boolean, platformCodes: string[]): MappingStart | null {
+  if (!offered) return null
+  if (!summaryOnly) return 'mapping'
+  return distinctCodes(platformCodes).every(productImportPreviewsMapping) ? 'summary' : 'mixed'
+}
+export const mappingStartWords: Record<MappingStart, { run: string; button: string; queued: string }> = {
+  summary: { run: 'Yalnız Eşleme Özeti', button: 'Özeti Al', queued: 'Eşleme Özeti Kuyruğa Alındı' },
+  mixed: { run: 'Ürün Eşleme, PttAVM’de Yalnız Özet', button: 'Eşlemeyi Başlat', queued: 'Ürün Eşleme Kuyruğa Alındı' },
+  mapping: { run: 'Ürün Eşleme', button: 'Eşlemeyi Başlat', queued: 'Ürün Eşleme Kuyruğa Alındı' }
+}
 
 function distinctCodes(platformCodes: string[]): string[] {
   return [...new Set(platformCodes.map(code => code.trim().toUpperCase()).filter(Boolean))]
@@ -104,7 +119,7 @@ export function productImportOptionVisibility(options: {
     readOnlyNotes,
     showArchived,
     showPendingApproval,
-    showMappingPreview: isBulk && options.mode === 'MAPPING_ONLY' && codes.length > 0 && codes.every(code => mappingPreviews[code]),
+    showMappingPreview: isBulk && options.mode === 'MAPPING_ONLY' && codes.some(productImportPreviewsMapping),
     showOptionsSection: hasVisibleOptions
   }
 }
@@ -145,9 +160,11 @@ export const updateExistingHint = (on: boolean) => on
   : 'Kapalı: ürün içeriği, özellikler ve görseller değişmez; yeni bedenler eklenmez, iş özetinde bildirilir.'
 
 // "Yalnız Eşleme Özeti"'s own line: the run reads the marketplace and writes nothing (PttAvmProductMapping, preview).
-export const mappingPreviewHint = (on: boolean) => on
-  ? 'Açık: hiçbir şey bağlanmaz; kaç seçeneğin bağlanacağını ve hangi modeller olduğunu İşlem Takibi’ndeki iş gösterir.'
-  : 'Kapalı: eşleşen seçenekler bağlanır. Önce özeti görmek istersen işaretle.'
+export const mappingPreviewHints: Record<MappingStart, string> = {
+  summary: 'Açık: hiçbir şey bağlanmaz; sonuç İşlem Takibi’nde. Bağlamak için işareti kaldır.',
+  mixed: 'PttAVM için yalnız özet çıkar; öteki pazaryerlerinde eşleme yapılır.',
+  mapping: 'Kapalı: PttAVM’de eşleşen seçenekler bağlanır.'
+}
 
 // The one line beside the start button that says what the run will change.
 export function productImportChoiceSummary(method: ProductImportMethod, choices: ProductImportChoices): string {
@@ -192,7 +209,7 @@ export function productImportOverwriteConfirmation(updatePrices: boolean, update
 
 export type ProductImportStartedInput = {
   connectionCount: number
-  scope: 'single' | 'full' | 'new' | 'mapping' | 'mappingPreview' | 'existing'
+  scope: 'single' | 'full' | 'new' | 'mapping' | 'mappingPreview' | 'mappingMixed' | 'existing'
   includeArchived: boolean
   includeDrafts: boolean
   includePendingApproval: boolean
@@ -203,7 +220,7 @@ export type ProductImportStartedInput = {
 }
 
 const importScopeWords: Record<ProductImportStartedInput['scope'], string> = {
-  single: 'seçtiğiniz ürün', full: 'tüm ürünler', new: 'yeni ürünler', mapping: 'ürün eşlemeleri', mappingPreview: 'ürünler', existing: 'mevcut ürünlerin bilgileri'
+  single: 'seçtiğiniz ürün', full: 'tüm ürünler', new: 'yeni ürünler', mapping: 'ürün eşlemeleri', mappingPreview: 'ürünler', mappingMixed: 'ürün eşlemeleri', existing: 'mevcut ürünlerin bilgileri'
 }
 
 function joinWords(parts: string[]) {
@@ -216,6 +233,7 @@ export function productImportStartedMessage(input: ProductImportStartedInput): s
   const where = input.connectionCount === 1 ? 'Mağazadaki' : `${input.connectionCount} mağazadaki`
   const first = `${where} ${importScopeWords[input.scope]}${included.length ? `, ${joinWords(included)} dahil,` : ''} panele çekiliyor.`
   if (input.scope === 'mappingPreview') return `${where} ürünler okunuyor; hiçbir şey bağlanmaz. Kaç seçeneğin bağlanacağını İşlem Takibi’ndeki işin ayrıntısında görürsün.`
+  if (input.scope === 'mappingMixed') return 'PttAVM için yalnız özet çıkıyor: hiçbir şey bağlanmaz, sonucu İşlem Takibi’ndeki işin ayrıntısında görürsün. Seçtiğin öteki pazaryerlerinde ürünler eşleniyor.'
   const kept: string[] = []
   if (input.contentChoice !== null) kept.push(`Paneldeki mevcut ürün bilgileri ${input.contentChoice ? 'güncellenecek' : 'değişmeyecek'}.`)
   if (input.priceStock) kept.push(`Mevcut fiyatlar ${input.priceStock.updatePrices ? 'güncellenecek' : 'korunacak'}, mevcut stoklar ${input.priceStock.updateStock ? 'güncellenecek' : 'korunacak'}.`)

@@ -758,10 +758,20 @@ karşılığı yok · Çakışma.
   bağlanınca uyarı kapanır.
 - **Var olan bağ değişmez**; listede olmasa da kalır. Sahibin kestiği bağ açılmaz.
 - PttAVM gönderimde seçeneği renk ve beden adıyla tanır: adı panelden farklı olan yeni bağ PttAVM'nin adını saklar
-  (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. İlk fiyat ve stok olağan
-  gönderimle gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.
-- **Yalnız Eşleme Özeti** (Gelişmiş Seçenekler; yalnız PttAVM seçiliyken ve Ürün Eşleme'de): PttAVM'yi okur, bağ, teklif ve uyarı
-  yazmaz. İşlem Takibi'ndeki iş kaç seçeneğin bağlanacağını, Çekilen Kayıtlar her modelin seçeneklerini ve bağlanmayanın nedenini yazar.
+  (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. Tam Katalog Taraması ve Tek
+  Ürün Çekimi de kurduğu yeni bağda bu adı saklar.
+- **Taslak ürün bağlanmaz:** kartı Taslak olan seçenek özette "Taslak" sayısında, Çekilen Kayıtlar'da adıyla görünür; Sorunlar'a
+  yazılmaz.
+- **Yeni bağın teklifi modelinin durumunu alır:** modelin PttAVM'deki öteki teklifleri etkinse ürün PttAVM'de satışa kapalı olsa da
+  etkin açılır (PttAVM kapalı ürüne de fiyat ve stok alır), hepsi duraklatılmışsa duraklatılmış açılır. Modelin orada başka teklifi
+  yoksa PttAVM'nin durumu geçerlidir: kapalı ürünün teklifi duraklatılmış açılır.
+- **Yeni bağ bir kez mutlaka gönderilir:** fiyatı ve stoğu PttAVM ile aynı olsa da gönderilmiş sayılmaz, çünkü PttAVM'nin hiç
+  onaylamadığı fiyat gece kontrolünde bütün ürünü bekletir. İlk fiyat ve stok olağan gönderimle ("Bekleyen Stok ve Fiyat Gönderimi")
+  gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.
+- **Yalnız Eşleme Özeti** (Gelişmiş Seçenekler; Ürün Eşleme'de, seçilenler arasında PttAVM varsa; pencere **işaretli** açılır):
+  PttAVM'yi okur, bağ, teklif ve uyarı yazmaz. Düğme işaretliyken **Özeti Al**, değilken **Eşlemeyi Başlat** yazar. PttAVM ile
+  birlikte başka pazaryeri seçiliyse özet yalnız PttAVM içindir, ötekilerde eşleme yapılır. İş yarıda kalıp yeniden başlarsa özet
+  baştan sayılır. İşlem Takibi'nde adı **Eşleme Özeti**'dir; iş kaç seçeneğin bağlanacağını, Çekilen Kayıtlar her modelin seçeneklerini ve bağlanmayanın nedenini yazar.
 
 **Gelişmiş Seçenekler** (`product-import-options.ts` › `ProductImportOptionVisibility`):
 
@@ -771,7 +781,7 @@ karşılığı yok · Çakışma.
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |
-| **Yalnız Eşleme Özeti** | kapalı | yalnız PttAVM ve Ürün Eşleme: hiçbir şey bağlanmaz, iş özeti ne bağlanacağını yazar |
+| **Yalnız Eşleme Özeti** | açık | Ürün Eşleme, seçilenler arasında PttAVM varsa: PttAVM'de hiçbir şey bağlanmaz, iş özeti ne bağlanacağını yazar; işaret kalkınca bağlar |
 | **Onay Bekleyen Ürünleri Dahil Et** | kapalı | Trendyol onay sürecindeki ürünler; N11/Pazarama/PttAVM'de her zaman dahil |
 
 - Yalnız Fiyat ve/veya Stok işaretli, içerik kutusu kapalıysa **yalnız fiyat/stok** yazılır; kategori, özellik, görsel,
