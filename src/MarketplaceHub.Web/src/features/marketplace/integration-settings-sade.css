@@ -133,13 +133,11 @@
 @layer features { .app-shell.stitch-shell main .cs-workspace :is(.cs-write-groups) .sync-policy-card-summary strong { font-size: 14px; font-weight: 600; } }
 .app-shell.stitch-shell main .cs-workspace .cs-pane button:not(.cs-chip):not(.cs-fname):not(.cs-quiet):not(.title-hint):not(.field-help) { height: 36px; min-height: 36px; padding: 0 12px; border-radius: 7px; font-size: 14px; text-transform: none; }
 
-
 @media (max-width: 860px) { .cs-workspace .cs-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } }
 @layer features { @media (max-width: 860px) { .cs-workspace .cs-head { flex-wrap: wrap; padding: 14px 16px; }
   .cs-workspace .cs-pane { padding: 16px; } } }
 @media (max-width: 860px) { .cs-workspace .cs-frow { grid-template-columns: minmax(0, 1fr) 44px; }
   .cs-workspace .cs-frow.is-head { display: none; } }
-
 
 /* Live check fixes: the global checkbox rule (17px square) and the global centred button text outrank the plain rules above. */
 .app-shell.stitch-shell main .cs-workspace input.cs-switch,
@@ -263,7 +261,6 @@
 .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-detail-write-heading { align-items: center; }
 .app-shell.stitch-shell main .cs-workspace .cs-pane .integration-detail-write-status { align-self: center; height: 22px; min-height: 22px; }
 
-
 @layer features { /* Phones: the head keeps logo, name and close on one line with the status tags under the name; a flow that needs
    attention shows its name on the full width and its actions on the line below, so the name never breaks word by word. */ }
 
@@ -274,8 +271,7 @@
   .cs-workspace .cs-head > .cs-grow { display: none; } } }
 @media (max-width: 760px) { /* logo, switcher and close share the title row (36 px, the switcher); tags and the meta line sit under the name */
   .app-shell.stitch-shell main .cs-workspace .cs-head > .cs-close { grid-column: 3; grid-row: 1; align-self: start; width: 32px; min-width: 32px; height: 32px; min-height: 32px; margin: 2px -6px 0 0; }
-  /* the switcher is as wide as its name, not a full-width bar; no 20px gap between the head and the tab strip (the strip has its own 12px margin) */
-  html body .cs-workspace .cs-switcher.pm-select, html body .cs-workspace .cs-switcher .pm-anchor { display: inline-block; width: auto; min-width: 0; max-width: 100%; }
+  /* no 20px gap between the head and the tab strip (the strip has its own 12px margin) */
   html body .app-shell.stitch-shell main .cs-workspace { gap: 0; } }
 @layer features { @media (max-width: 760px) { .cs-workspace .cs-title-line { gap: 4px 6px; }
   .cs-workspace .cs-title-line .cs-tag { height: 20px; padding: 0 5px; gap: 4px; font-size: 11.5px; } } }
@@ -378,7 +374,6 @@
 @layer features { .cs-workspace .cs-title-line { flex-wrap: nowrap; gap: 10px; }
 .cs-workspace .cs-title-line h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-workspace .cs-tags-row { flex: none; align-items: center; } }
-.app-shell.stitch-shell main .cs-workspace .cs-switcher { flex: none; }
 .cs-workspace .cs-title-switch { flex: none; width: max-content; max-width: none; }
 html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; width: max-content; max-width: none; }
 .app-shell.stitch-shell main .cs-workspace .cs-title-switch .pm-trigger { width: max-content; min-width: 0; max-width: none; height: 36px; min-height: 36px; gap: 6px; margin-left: -8px; white-space: nowrap; padding: 0 8px;
@@ -387,9 +382,6 @@ html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; wid
 .cs-workspace .cs-title-switch .pm-trigger > span { flex: none; min-width: max-content; overflow: visible; }
 @layer features { .cs-workspace .cs-title-switch .pm-trigger h2 { min-width: max-content; overflow: visible; text-overflow: clip; white-space: nowrap; } }
 .cs-workspace .cs-title-switch .pm-trigger svg { flex: none; color: var(--rv-color-muted); }
-.app-shell.stitch-shell main .cs-workspace .cs-switcher .pm-trigger { width: auto; min-width: 0; height: 36px; min-height: 36px; gap: 6px; padding: 0 10px 0 12px; color: var(--rv-color-muted); background: none;
-  border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.app-shell.stitch-shell main .cs-workspace .cs-switcher .pm-trigger:hover, .app-shell.stitch-shell main .cs-workspace .cs-switcher .pm-trigger.rr-on { color: var(--rv-color-ink); background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .cs-workspace .cs-head > .cs-close { width: 36px; min-width: 36px; height: 36px; min-height: 36px; margin-right: -8px; }
 
 /* Layout: summary column + (tabs, pane) */
@@ -442,16 +434,13 @@ html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; wid
 @layer features { @media (max-width: 960px) { .cs-workspace .cs-summary .cs-label { display: none; }
   .cs-workspace .cs-facts { margin-top: 0; } } }
 
-
 @media (max-width: 760px) { .cs-workspace .cs-head { grid-template-columns: 36px minmax(0, 1fr) 36px; } }
 @layer features { @media (max-width: 760px) { .cs-workspace .cs-title-line { flex-wrap: wrap; } } }
 @media (max-width: 760px) { .cs-workspace .cs-form-grid { grid-template-columns: minmax(0, 1fr); }
-  .cs-workspace .cs-head > .cs-switcher { grid-column: 2 / 4; grid-row: 2; justify-self: start; }
   .app-shell.stitch-shell main .cs-workspace .cs-head > .cs-close { grid-column: 3; margin: 0 -8px 0 0; } }
 @layer features { @media (max-width: 760px) { .app-shell.stitch-shell main .cs-workspace .cs-form-card { padding: 16px; }
   .cs-workspace .cs-form-foot { margin: 4px -16px -16px; padding: 12px 16px; } } }
 @media (max-width: 760px) { .app-shell.stitch-shell main .cs-workspace .cs-form-foot > button { flex: 1 1 0; padding: 0 12px; } }
-
 
 /* Tool panels (N11, Pazarama, PttAVM): their action buttons sit at the right of the card like the form cards'. */
 @media (min-width: 761px) {
@@ -475,13 +464,11 @@ html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; wid
   html body .app-shell.stitch-shell main .cs-workspace .cs-title-switch .cs-title-stack { width: max-content; overflow: visible; } }
 @layer features { @media (max-width: 760px) { html body .app-shell.stitch-shell main .cs-workspace .cs-title-switch .cs-title-stack > h2 { width: max-content; max-width: calc(100vw - 170px); overflow: hidden; text-overflow: ellipsis; } } }
 
-
 @layer features { /* Bağlantı Özeti, phone (owner, 18 Nov 2026): no scroll box of its own — it opens at its content's height and the window's body scrolls; the
    rows are 32 px. */ }
 
 @layer features { @media (max-width: 760px) { html body .app-shell.stitch-shell main .cs-workspace .cs-summary-body { max-height: none; overflow: visible; } } }
 @media (max-width: 760px) { html body .app-shell.stitch-shell main .cs-workspace .cs-facts > div { min-height: 32px; padding-block: 5px; align-items: center; } }
-
 
 @layer features { /* Phone: the note line of the connection head ("Canlı · Mağaza …") is one line cut with an ellipsis (a long store id made it two, 115 px head on Hepsiburada). */
 @media (max-width: 760px) {
@@ -498,7 +485,6 @@ html body .cs-workspace .cs-title-switch .pm-anchor { display: inline-block; wid
 @media (max-width: 760px) { .app-shell.stitch-shell main .instant-notifications-actions { flex-direction: column; align-items: stretch; width: 100%; }
   .app-shell.stitch-shell main .instant-notifications-actions > button { width: 100%; min-height: 44px; }
   .app-shell.stitch-shell main .instant-notifications-setup pre { overflow-wrap: anywhere; } }
-
 
 /* Phones: the connection name starts 14 px after the logo (the trigger's -8 px pull-back left it at 11 px). */
 @media (max-width: 760px) {
