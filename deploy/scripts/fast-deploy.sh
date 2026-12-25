@@ -381,15 +381,15 @@ fi
 if (( release_status != 0 )); then
   echo "Release $revision did not start or failed verification (exit code $release_status)." >&2
   if attempt_automatic_rollback; then
-    "$script_dir/send-alert.sh" "Deploy of $revision failed verification and was rolled back automatically to $rollback_target; $revision is held from automatic redeploys. Log: ~/deploy-logs/" \
+    "$script_dir/send-alert.sh" "Yeni sürüm açılamadı, önceki sürüme dönüldü. Panel şimdi önceki sürümle ($rollback_target) çalışıyor. Açılamayan sürüm ($revision) kendiliğinden yeniden denenmez; düzeltilmiş yeni bir sürüm yayınlaman gerekiyor. Kayıtlar sunucuda ~/deploy-logs/ klasöründe." \
       || echo "Rollback alert could not be sent." >&2
     echo "Deploy failed; the previous release $rollback_target is serving again." >&2
   elif [[ "$rollback_attempted" == true ]]; then
-    "$script_dir/send-alert.sh" "Deploy of $revision failed verification and the automatic rollback to $rollback_target FAILED too; act now: ~/deploy-logs/, docs/RUNBOOK-GERI-ALMA.md." \
+    "$script_dir/send-alert.sh" "ACİL: yeni sürüm açılamadı, önceki sürüme de dönülemedi. Panel şu an çalışmıyor olabilir. Açılamayan sürüm $revision, dönülmek istenen sürüm $rollback_target. Hemen docs/RUNBOOK-GERI-ALMA.md belgesindeki adımları izle; kayıtlar sunucuda ~/deploy-logs/ klasöründe." \
       || echo "Failure alert could not be sent." >&2
     echo "Deploy failed and the automatic rollback to $rollback_target failed; see docs/RUNBOOK-GERI-ALMA.md." >&2
   else
-    "$script_dir/send-alert.sh" "Deploy of $revision failed verification and was NOT rolled back automatically; check ~/deploy-logs/ and docs/RUNBOOK-GERI-ALMA.md." \
+    "$script_dir/send-alert.sh" "Yeni sürüm açılamadı ve önceki sürüme kendiliğinden dönülmedi. Açılamayan sürüm: $revision. Paneli açıp çalıştığına bak, sonra docs/RUNBOOK-GERI-ALMA.md belgesindeki adımları izle; kayıtlar sunucuda ~/deploy-logs/ klasöründe." \
       || echo "Failure alert could not be sent." >&2
     echo "Deploy failed and the stack was left as it is; see docs/RUNBOOK-GERI-ALMA.md." >&2
   fi

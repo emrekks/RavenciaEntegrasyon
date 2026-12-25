@@ -22,7 +22,7 @@ public sealed class AlertEmailException(string code, string message) : Exception
 public static partial class AlertEmailRules
 {
     public const int MaximumRecipients = 5;
-    public const string TestMessage = "Ravencia alarm testi — e-posta kanalı çalışıyor";
+    public const string TestMessage = "Ravencia alarm testi — E-posta kanalı çalışıyor";
     public const string SomeRefusedCode = "ALERT_EMAIL_SOME_RECIPIENTS_REFUSED";
 
     [GeneratedRegex(@"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")]
@@ -76,8 +76,12 @@ public static partial class AlertEmailRules
         return Validate(sender, recipients) is null && password.Length > 0 ? new AlertEmailCredentials(sender, recipients, password) : null;
     }
 
-    // RFC 5322 message, as send-alert.sh writes it: UTF-8 text body, subject "[Ravencia] <first 80 characters>".
-    public static string BuildMessage(string senderAddress, IReadOnlyList<string> recipients, string message, DateTimeOffset now, string host)
+    // RFC 5322 message, as send-alert.sh writes it: subject "[Ravencia] <first 80 characters>", the text and its HTML form with the
+    // embedded logo (AlertEmailContent).
+    public static string BuildMessage(string senderAddress, IReadOnlyList<string> recipients, string message, DateTimeOffset now, string host) =>
+        BuildMessage(senderAddress, recipients, message, now, host, AlertEmailContent.Logo);
+
+    public static string BuildMessage(string senderAddress, IReadOnlyList<string> recipients, string message, DateTimeOffset now, string host, byte[]? logo)
     {
         var clean = new string(message.Select(character => char.IsControl(character) ? ' ' : character).ToArray()).Trim();
         var subject = $"[Ravencia] {(clean.Length > 80 ? clean[..80] : clean)}";
@@ -88,13 +92,8 @@ public static partial class AlertEmailRules
         builder.Append("Date: ").Append(now.ToUniversalTime().ToString("ddd, dd MMM yyyy HH:mm:ss '+0000'", CultureInfo.InvariantCulture)).Append("\r\n");
         builder.Append("Message-ID: <").Append(Guid.CreateVersion7().ToString("N")).Append(".ravencia@").Append(host).Append(">\r\n");
         builder.Append("MIME-Version: 1.0\r\n");
-        builder.Append("Content-Type: text/plain; charset=UTF-8\r\n");
-        builder.Append("Content-Transfer-Encoding: base64\r\n\r\n");
-        var body = $"{message}\n\n-- \n{host}, {now.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)}\n";
-        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(body.Replace("\n", "\r\n", StringComparison.Ordinal)));
-        for (var index = 0; index < encoded.Length; index += 76)
-            builder.Append(encoded, index, Math.Min(76, encoded.Length - index)).Append("\r\n");
-        return builder.ToString();
+        var text = $"{message}\n\n-- \n{host}, {now.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)}\n";
+        return builder.Append(AlertEmailContent.MimeBody(text, message, "Panel", now, logo)).ToString();
     }
 }
 

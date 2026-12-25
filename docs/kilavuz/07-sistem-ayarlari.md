@@ -95,6 +95,9 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
 - Sunucu bu ayarların bir kopyasını tutar; panel çökse de alarm gider. Panel ayarı tek doğru kaynaktır; her alarmdan önce ve
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
+- E-posta logolu ve düzenlidir: başlık (iletinin ilk cümlesi), ileti, **Paneli Aç** düğmesi, altta kaynağı (Panel ya da Sunucu) ve
+  İstanbul saatiyle tarihi. Logo iletinin içindedir, panel kapalıyken de görünür; HTML göstermeyen okuyucu düz metni gösterir
+  (`AlertEmailContent.cs`, `deploy/scripts/alert-email/`).
 - Gmail'in kabul etmediği bir alıcı ötekileri engellemez: panelin gönderdiği e-posta geçerli adreslere gider, test hangi adrese
   gitmediğini yazar (`AlertEmail.cs` › `SmtpDialogue`).
 
