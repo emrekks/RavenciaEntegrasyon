@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { launchChromium } from './browser.mjs'
+import { sweepCoverage } from './design-sweep-coverage.mjs'
 import { missingFixtureReporter } from './fixture-coverage.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
@@ -355,6 +356,7 @@ async function job({ route: [name, path], size: [width, height] }) {
     let opened = 0
     const pending = openers.slice(0, maxOpeners * 3)
     const again = new Set()
+    const pressed = new Set()
     for (let opener = pending.shift(); opener && opened < maxOpeners; opener = pending.shift()) {
       const before = opened
       let measured = null
@@ -364,6 +366,7 @@ async function job({ route: [name, path], size: [width, height] }) {
         if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
         const { at, at2, layers } = press
         if (!at) continue
+        pressed.add(opener)
         if (press.covered && !layers?.length) covered.push(`${name}@${width}x${height} "${opener.text || opener.kind}"`)
         if (press.shut) findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: 'basıldı, hiçbir şey açılmadı', sev: 'high', count: 1 })
         if (press.left || !layers.length) { dirty = true; continue }
@@ -396,6 +399,7 @@ async function job({ route: [name, path], size: [width, height] }) {
       }
       if (measured) { capture.layers.push(measured.entry); findings.push(...measured.list) }
     }
+    capture.unpressed = openers.filter(opener => !pressed.has(opener)).map(opener => opener.text || opener.kind)
   } catch (error) {
     unreachable.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`)
     findings.push({ rule: 'K13', route: name, width, height, where: 'page', sig: null, msg: `ölçülemedi: ${String(error.message).split(/\r?\n/)[0]}`, sev: 'high', count: 1 })
@@ -416,10 +420,11 @@ const keyOf = finding => `${finding.rule}|${finding.route}|${finding.width}|${fi
 for (const finding of findings) { finding.key = keyOf(finding); delete finding.attr; delete finding.mark }
 const allowed = new Set(designAllow)
 const open = findings.filter(finding => !allowed.has(finding.key))
+const coverage = sweepCoverage(captures)
 const seconds = ((Date.now() - started) / 1000).toFixed(0)
 const byRule = {}
 for (const finding of findings) byRule[finding.rule] = (byRule[finding.rule] ?? 0) + 1
-writeFileSync(resolve(outDir, 'bulgular.json'), `${JSON.stringify({ when: new Date().toISOString(), seconds: Number(seconds), sizes, routes: captures.length, layers: captures.reduce((sum, capture) => sum + capture.layers.filter(layer => !layer.error).length, 0), byRule, ruleNames: allNames, unreachable, stats: statsAll, captures: captures.sort((a, b) => a.route.localeCompare(b.route) || a.width - b.width), findings }, null, 1)}\n`)
+writeFileSync(resolve(outDir, 'bulgular.json'), `${JSON.stringify({ when: new Date().toISOString(), seconds: Number(seconds), sizes, routes: captures.length, layers: coverage.layers, openers: coverage.openers, unpressed: coverage.unpressed, byRule, ruleNames: allNames, unreachable, stats: statsAll, captures: captures.sort((a, b) => a.route.localeCompare(b.route) || a.width - b.width), findings }, null, 1)}\n`)
 if (flag('write-allow')) {
   if (only || option('sizes')) { console.error('--write-allow yalnız tam taramada (--only / --sizes olmadan)'); process.exit(2) }
   const keys = [...new Set(findings.map(finding => finding.key))].sort()
@@ -431,8 +436,9 @@ if (flag('write-allow')) {
   console.log(`design-sweep-allow.mjs yazıldı: ${keys.length} kayıt`)
 }
 if (covered.length) console.log(`Üstü örtülü olduğu için bir şey açılmayınca yargılanmayan açıcılar (${covered.length}):\n  ${covered.join('\n  ')}`)
+if (coverage.lines.length) console.log(`Basılmadığı için yargılanmayan açıcılar (${coverage.unpressed}; ekran başına en çok ${maxOpeners} pencere):\n  ${coverage.lines.join('\n  ')}`)
 const perRule = Object.entries(byRule).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')
 for (const finding of open.slice(0, Number(option('print') ?? 60))) console.log(`${finding.route}@${finding.width} ${finding.where === 'page' ? '' : `[${finding.opener}] `}${finding.rule} ${allNames[finding.rule] ?? ''}  ${finding.path ?? finding.sig ?? ''}: ${finding.msg}${finding.count > 1 ? ` (×${finding.count})` : ''}${finding.source ? `  ← ${finding.source}` : ''}`)
-console.log(`tasarım taraması: ${captures.length} çekim, ${captures.reduce((sum, capture) => sum + capture.layers.length, 0)} katman, ${seconds} sn; bulgu ${findings.length} (${perRule}); yeni (istisnada olmayan) ${open.length}${unreachable.length ? `; açılamayan ${unreachable.length}` : ''} → ${resolve(outDir, 'bulgular.json')}`)
+console.log(`tasarım taraması: ${captures.length} çekim, ${coverage.layers} katman${coverage.unmeasured ? ` (${coverage.unmeasured} ölçülemedi)` : ''}, ${coverage.openers} açıcının ${coverage.unpressed} tanesine basılmadı, ${seconds} sn; bulgu ${findings.length} (${perRule}); yeni (istisnada olmayan) ${open.length}${unreachable.length ? `; açılamayan ${unreachable.length}` : ''} → ${resolve(outDir, 'bulgular.json')}`)
 if (missingFixtures.note()) console.log(missingFixtures.note())
 process.exitCode = (open.length && !flag('write-allow')) || selfTestFailures.length ? 1 : 0

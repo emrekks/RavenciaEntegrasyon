@@ -1620,6 +1620,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
   (`gate` planın istemediği işi başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
   anahtarlıdır, bu yüzden dilimleme istisna listesini etkilemez.
+  Pencere sözü veren ama iki denemede de açılmayan ve ölçümü hata veren açıcı bulgudur (`D0`, koşu kırmızı). Üstü örtülü olduğu için ya da
+  ekran başına 14 pencere sınırı yüzünden basılmadığı için yargılanmayan açıcılar bulgu değildir: günlükte adlarıyla listelenir, son satır ölçülen katman ile
+  basılmayan açıcı sayısını yazar. (`design-sweep.mjs`; `design-sweep-coverage.mjs` › `sweepCoverage`)
 - Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
   (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
   `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
