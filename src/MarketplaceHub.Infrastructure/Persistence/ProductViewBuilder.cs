@@ -57,7 +57,9 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         ILookup<Guid, ListingRow> ListingsByProfile);
 
     // One card's variants, profiles and links on the page, as its variant and platform marks read them.
-    private sealed record CardRows(List<CatalogVariant> Variants, HashSet<Guid> VariantIds, List<ChannelListingProfile> Profiles, List<LinkRow> Links, HashSet<(Guid VariantId, Guid ConnectionId)> MissingLinks);
+    // GoneLinks: the missing ones and those the owner removed (UNLINKED), which read as not linked; Links leaves the removed out.
+    private sealed record CardRows(List<CatalogVariant> Variants, HashSet<Guid> VariantIds, List<ChannelListingProfile> Profiles, List<LinkRow> Links,
+        HashSet<(Guid VariantId, Guid ConnectionId)> MissingLinks, HashSet<(Guid VariantId, Guid ConnectionId)> GoneLinks);
 
     // listShape: the products list's slim card (GET /products). It carries what the list screens show (the card's platform
     // marks and sale state, prices, stock, options, the first picture) and leaves out what only the product editor reads
@@ -263,25 +265,26 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             .Where(x => x.ConnectionId is not null)
             .Select(x => (x.VariantId, x.ConnectionId!.Value))
             .ToHashSet();
-        var productLinks = page.LinksByProduct[product.Id].Where(x => !heldLinks.Contains((x.VariantId, x.ConnectionId))).ToList();
+        var removedLinks = page.LinksByProduct[product.Id].Where(x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked).Select(x => (x.VariantId, x.ConnectionId)).ToHashSet();
+        var productLinks = page.LinksByProduct[product.Id].Where(x => !heldLinks.Contains((x.VariantId, x.ConnectionId)) && !removedLinks.Contains((x.VariantId, x.ConnectionId))).ToList();
         // The variants the marketplace no longer knows, per connection: neither matched nor live there.
         var productArchived = product.Status == ProductStatus.Archived;
         var missingLinks = productLinks
             .Where(x => ProductListingHealth.CountsAsMissing(x.HealthStatus, productArchived, productProfiles.FirstOrDefault(profile => profile.ConnectionId == x.ConnectionId)?.ActualStatus))
             .Select(x => (x.VariantId, x.ConnectionId))
             .ToHashSet();
-        return new CardRows(productVariants, productVariantIds, productProfiles, productLinks, missingLinks);
+        return new CardRows(productVariants, productVariantIds, productProfiles, productLinks, missingLinks, [.. missingLinks, .. removedLinks]);
     }
 
     private static ProductVariantView BuildVariantView(CatalogVariant variant, CardRows card, PageRows page, bool listShape)
     {
-        var (productProfiles, productLinks, missingLinks, listingsByVariant) = (card.Profiles, card.Links, card.MissingLinks, page.ListingsByVariant);
+        var (productProfiles, productLinks, goneLinks, listingsByVariant) = (card.Profiles, card.Links, card.GoneLinks, page.ListingsByVariant);
         page.InventoryByVariant.TryGetValue(variant.Id, out var inventory); page.OfferByVariant.TryGetValue(variant.Id, out var offer);
-        var linkedConnectionIds = productLinks.Where(x => x.VariantId == variant.Id && !missingLinks.Contains((x.VariantId, x.ConnectionId))).Select(x => x.ConnectionId).ToHashSet();
+        var linkedConnectionIds = productLinks.Where(x => x.VariantId == variant.Id && !goneLinks.Contains((x.VariantId, x.ConnectionId))).Select(x => x.ConnectionId).ToHashSet();
         var listingConnectionIds = listingsByVariant[variant.Id]
             .Select(x => productProfiles.FirstOrDefault(profile => profile.Id == x.ProfileId)?.ConnectionId)
             .OfType<Guid>()
-            .Where(connectionId => !missingLinks.Contains((variant.Id, connectionId)))
+            .Where(connectionId => !goneLinks.Contains((variant.Id, connectionId)))
             .ToHashSet();
         // Present on a connection: a healthy link, or a LIVE listing (a family send lists colour cards that get
         // no link of their own; live 2026-10-29 MZ053TCD on PTT AVM: 24 LIVE variants, 9 links).
@@ -289,7 +292,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             .Where(x => x.ActualStatus == "LIVE")
             .Select(x => productProfiles.FirstOrDefault(profile => profile.Id == x.ProfileId)?.ConnectionId)
             .OfType<Guid>()
-            .Where(connectionId => !missingLinks.Contains((variant.Id, connectionId)))
+            .Where(connectionId => !goneLinks.Contains((variant.Id, connectionId)))
             .ToHashSet();
         var variantPlatformStatuses = listShape ? null : VariantPlatformStatuses(variant, card, page, linkedConnectionIds, listingConnectionIds, liveListingConnectionIds);
         var (mediaUrlsByVariant, variantOptionsByVariant, variantAttributesByVariant) = (page.Media.MediaUrlsByVariant, page.Catalog.VariantOptionsByVariant, page.Catalog.VariantAttributesByVariant);
@@ -309,6 +312,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
                 var profile = productProfiles.FirstOrDefault(x => x.ConnectionId == connectionId);
                 var isLinked = linkedConnectionIds.Contains(connectionId) || listingConnectionIds.Contains(connectionId);
                 var isMissing = missingLinks.Contains((variant.Id, connectionId));
+                var isRemoved = !isMissing && card.GoneLinks.Contains((variant.Id, connectionId));
                 offerByVariantConnection.TryGetValue((variant.Id, connectionId), out var channelOffer);
                 // The sale state rides on the variant's link; a variant the marketplace no longer knows has none.
                 var saleLink = isMissing ? null : productLinks.FirstOrDefault(x => x.VariantId == variant.Id && x.ConnectionId == connectionId);
@@ -317,7 +321,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
                     connection.Value.DisplayName,
                     connection.Value.PlatformCode,
                     isLinked,
-                    isMissing ? ProductListingHealth.NotFound : profile?.ActualStatus ?? (isLinked ? "LINKED" : "UNLINKED"),
+                    isMissing ? ProductListingHealth.NotFound : isRemoved ? ProductListingHealth.NotLinked : profile?.ActualStatus ?? (isLinked ? "LINKED" : "UNLINKED"),
                     connectionId,
                     channelOffer?.Id,
                     channelOffer?.ListPrice,
@@ -352,7 +356,10 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         {
             foreach (var listing in listingsByProfile[profile.Id].Where(x => x.ActualStatus == "LIVE")) linkedVariantIds.Add(listing.VariantId);
         }
-        // A variant the marketplace no longer knows is not matched there, even with a LIVE listing behind it.
+        // A variant the marketplace no longer knows, or whose link the owner removed, is not matched there, even with a LIVE listing behind it.
+        var removedVariantCount = card.GoneLinks.Count(x => x.ConnectionId == connectionId && !missingLinks.Contains(x));
+        linkedVariantIds.RemoveWhere(variantId => card.GoneLinks.Contains((variantId, connectionId)) && !missingLinks.Contains((variantId, connectionId)));
+        var unlinkedVariantCount = card.GoneLinks.Count(x => x.ConnectionId == connectionId && !missingLinks.Contains(x) && productVariantIds.Contains(x.VariantId));
         var missingVariantCount = linkedVariantIds.RemoveWhere(variantId => missingLinks.Contains((variantId, connectionId)));
         // A variant whose listing waits for a person (MANUAL_REVIEW: the marketplace's answer could not be
         // settled, e.g. Trendyol's approval check found another product id) is not counted live there: the
@@ -360,7 +367,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         var reviewVariantCount = profile is null ? 0 : linkedVariantIds.RemoveWhere(variantId => listingsByProfile[profile.Id].Any(x => x.VariantId == variantId && x.ActualStatus == "MANUAL_REVIEW"));
 
         var matchedVariantCount = linkedVariantIds.Count;
-        var status = ProductListingHealth.Status(profile?.ActualStatus, matchedVariantCount, missingVariantCount, productVariantIds.Count);
+        var status = ProductListingHealth.Status(profile?.ActualStatus, matchedVariantCount, missingVariantCount, productVariantIds.Count, removedVariantCount);
         var connection = page.Connections[connectionId];
         // The sale state of the matched variants, from their links (a variant matched only through a LIVE
         // listing has no link and stays unknown).
@@ -385,6 +392,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             UpdatingVariantCount = updating ? matchedVariantCount : 0,
             ReviewVariantCount = reviewVariantCount,
             ListedActiveVariantCount = saleLinks.Count(x => x.SaleState == null && x.SaleStateReason == ListingSaleState.ListedActive) is > 0 and var listedActive ? listedActive : null,
+            UnlinkedVariantCount = unlinkedVariantCount > 0 ? unlinkedVariantCount : null,
             SaleRequest = OpenSaleRequest(connection.PlatformCode, saleLinks)
         };
     }

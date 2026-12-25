@@ -124,6 +124,23 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(undo()).toBeNull()
   })
 
+  it('says so when a question cannot be downloaded, and sends nothing', async () => {
+    hubPoll.mockResolvedValue(page([problem({ kind: 'JOB_PARTIAL', canResolve: true }), problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', linkHealth: 'NOT_FOUND', lastJobId: null })]))
+    await mount(<ProblemsView />, 'OWNER')
+    vi.doMock('./problem-confirms', () => { throw new TypeError('Failed to fetch dynamically imported module') })
+    try {
+      for (const label of ['Çözüldü İşaretle', 'Eşleştirmeyi Kaldır']) {
+        const pressed = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === label)!
+        await act(async () => { pressed.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
+        await vi.waitFor(() => expect(document.body.querySelector('.md-error')?.textContent).toBe('Pencere yüklenemedi. Bağlantını kontrol edip yeniden dene.'))
+        expect(document.body.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
+      }
+      expect(hubApi).not.toHaveBeenCalled()
+    } finally {
+      vi.doUnmock('./problem-confirms')
+    }
+  })
+
   it('hides every action button from a role the server refuses and keeps the links', async () => {
     hubPoll.mockResolvedValue(page([problem({ kind: 'JOB_PARTIAL', canResolve: true }), problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', lastJobId: null })]))
     await mount(<ProblemsView />, 'OPERATIONS')

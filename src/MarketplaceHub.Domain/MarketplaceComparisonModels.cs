@@ -39,7 +39,8 @@ public sealed class MarketplaceComparisonRun : IConcurrencyVersioned
     public int NotApproved { get; set; }
     public int Unreadable { get; set; }
     // How often a read by position saw its list move under it (MarketplaceComparisonPolicy.ReadByPosition): a listing read
-    // again (dropped, never its own second listing) or a total that changed between pages. Above 0, a linked variant the read
+    // again (dropped, never its own second listing) or a total that changed between pages; also a page that came with issues (a
+    // product or PTT AVM's variant list the adapter could not read). Above 0, a linked variant the read
     // did not see is unknown (MarketplaceComparisonNotes.ListShifted), never "Pazaryerinde Yok".
     public int ListShifts { get; set; }
     public string? Error { get; set; }

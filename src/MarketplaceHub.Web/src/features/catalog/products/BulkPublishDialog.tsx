@@ -13,7 +13,7 @@ import type { NotificationDetail } from '../../../shared/notifications'
 import { DraftLeaveDialog } from '../../../shared/draft-edits'
 import type { MarketplaceConnection, Product } from '../shared'
 import { addBulkPublicationResult, bulkPublishFailureDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationResult } from './bulk-publish-run'
-import { allRecordsBlocked, bulkPublishPlan } from './bulk-publish-readiness'
+import { bulkPublishPlan, nothingToSend } from './bulk-publish-readiness'
 import { useBulkPublicationReadiness } from './use-bulk-readiness'
 import { bulkPublishModelTooltip, bulkPublishPlatformName, summarizeBulkPublishModels, summarizeBulkPublishStatus } from './bulk-publish-status'
 import { BulkPublishTabs, type BulkPublishTab } from './BulkPublishTabs'
@@ -83,8 +83,8 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   // The editor's publish checks on every selected record; the cards stay masked until all are checked.
   const readiness = useBulkPublicationReadiness(productIds, connections, selectedRecords)
   const checking = !readiness.done || readiness.rechecking.size > 0
-  // A store the checks hold back entirely is not published to, also when it was picked before they said so.
-  const connectionIds = pickedIds.filter(id => !allRecordsBlocked(readiness.byConnection.get(id)))
+  // A store nothing would go to (every record held back, there already or cut) is not published to, also when it was picked before they said so.
+  const connectionIds = pickedIds.filter(id => !nothingToSend(readiness.byConnection.get(id)))
   const selectedModels = modelCodesText(knownRecords)
   const models = scope === 'filter' && selectedModels ? `Filtredeki ${selectedModels.replace(' model seçili:', ' model:')}` : selectedModels
   // A record the list has no status for, and whose publication status says it is not out there, counts as not published.
@@ -172,8 +172,8 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
 
   const selectedCount = connectionIds.length
   // "Tümünü Seç" picks every platform a card can be selected on: one where the selected records are not all live yet and
-  // not all held back by required gaps.
-  const selectableIds = connections.filter(connection => !summaries.get(connection.id)?.allLive && !allRecordsBlocked(readiness.byConnection.get(connection.id))).map(connection => connection.id)
+  // some record would go.
+  const selectableIds = connections.filter(connection => !summaries.get(connection.id)?.allLive && !nothingToSend(readiness.byConnection.get(connection.id))).map(connection => connection.id)
   const partlyHeldBack = connectionIds.some(id => (readiness.byConnection.get(id)?.blocked.length ?? 0) > 0)
   const allSelectableSelected = selectableIds.length > 0 && selectableIds.every(id => connectionIds.includes(id))
   const toggleAll = () => setPickedIds(allSelectableSelected ? [] : selectableIds)

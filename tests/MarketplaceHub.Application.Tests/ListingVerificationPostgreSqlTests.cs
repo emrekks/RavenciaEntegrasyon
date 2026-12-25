@@ -322,6 +322,106 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Null(link.ExternalBarcode);
     }
 
+    // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): the broken links are asked once by the lookup that exists. A code the marketplace
+    // holds heals; a refused one it does not hold stays as it was, with no new notice. A healthy link is never asked. A press has its own
+    // quarter of an hour and leaves the automatic lookups' stamp (their six hours) where it was.
+    [PostgreSqlFact]
+    public async Task The_owners_lookup_asks_the_broken_links_once_and_only_heals()
+    {
+        var seed = await Seed("TRENDYOL");
+        // Whole seconds: the database keeps microseconds.
+        var automatic = DateTimeOffset.FromUnixTimeSeconds(fixture.Now.AddHours(-1).ToUnixTimeSeconds());
+        void InAQuarterOfAnHour(DateTimeOffset? nextAt) => Assert.InRange(nextAt!.Value, automatic.AddMinutes(74), automatic.AddMinutes(80));
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2))
+                    .SetProperty(x => x.LastLookupAt, automatic).SetProperty(x => x.LastLookupOutcome, MarketplaceListingLookupOutcome.Unknown));
+        async Task<ServiceResult<PriceStockLostLinksLookupView>> Ask(Guid tenantId)
+        {
+            await using var db = fixture.CreateContext();
+            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], "test", CancellationToken.None);
+        }
+
+        Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
+        var asked = (await Ask(seed.Tenant.Id)).Value!;
+        // The automatic lookup of an hour ago does not hold the press back.
+        Assert.Equal((1, 0, 1), (asked.Asked, asked.AskedRecently, asked.NotAskable));
+        InAQuarterOfAnHour(asked.NextAt);
+        // The same press again while it waits: the same job.
+        Assert.Equal(asked.JobId, (await Ask(seed.Tenant.Id)).Value!.JobId);
+
+        var missing = new ScriptedProductPort();
+        var notHeld = await RunLookupJob(seed, missing);
+        Assert.True(notHeld.Succeeded, notHeld.ErrorSummary);
+        Assert.Contains("0 varyant bulundu, 1 varyant bulunamadı", notHeld.ErrorSummary);
+        Assert.All(missing.LookupFilters, filter => Assert.Equal("869100000002", filter.Barcode));
+        await using (var db = fixture.CreateContext())
+        {
+            var link = await Link(db, seed.Connection.Id, seed.Missed.Id);
+            Assert.Equal((MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.Unknown), (link.HealthStatus, link.LastLookupOutcome));
+            Assert.Equal(automatic, link.LastLookupAt);
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
+        }
+        // Within the quarter of an hour nothing is asked again, and the answer says when it may be.
+        var early = (await Ask(seed.Tenant.Id)).Value!;
+        Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
+        InAQuarterOfAnHour(early.NextAt);
+        // A press that ended before it asked anything (its codes still wait in the payload) holds nobody back.
+        await using (var db = fixture.CreateContext())
+        {
+            var job = await db.IntegrationJobs.SingleAsync(x => x.Id == asked.JobId);
+            var payload = job.PayloadJson;
+            job.PayloadJson = System.Text.Json.JsonSerializer.Serialize(new ListingVerificationService.ListingLookupJobPayload(seed.Connection.Id, [seed.Missed.Id], "PANEL", AskedVariantIds: [seed.Missed.Id]));
+            job.Status = JobStatus.Dead;
+            await db.SaveChangesAsync();
+            Assert.Empty(ListingVerificationService.AskedByThePress(job.PayloadJson, closed: true));
+            Assert.Equal([seed.Missed.Id], ListingVerificationService.AskedByThePress(job.PayloadJson, closed: false));
+            Assert.Equal([seed.Missed.Id], ListingVerificationService.AskedByThePress(payload, closed: true));
+            job.PayloadJson = payload;
+            job.Status = JobStatus.Succeeded;
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == asked.JobId)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, fixture.Now.AddMinutes(-16)).SetProperty(x => x.CompletedAt, fixture.Now.AddMinutes(-15)));
+        var second = (await Ask(seed.Tenant.Id)).Value!;
+        Assert.Equal(1, second.Asked);
+        Assert.NotEqual(asked.JobId, second.JobId);
+        var held = await RunLookupJob(seed, new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000002")] });
+        Assert.Contains("1 varyant bulundu, 0 varyant bulunamadı", held.ErrorSummary);
+        await using (var db = fixture.CreateContext())
+        {
+            var healed = await Link(db, seed.Connection.Id, seed.Missed.Id);
+            Assert.Equal((null, MarketplaceListingLookupOutcome.Found, automatic), (healed.HealthStatus, healed.LastLookupOutcome, healed.LastLookupAt));
+        }
+    }
+
+    // The press's job died before its first question: the next press asks at once, without the quarter of an hour.
+    [PostgreSqlFact]
+    public async Task A_press_that_asked_nothing_does_not_hold_the_next_one_back()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+        async Task<PriceStockLostLinksLookupView> Ask()
+        {
+            await using var db = fixture.CreateContext();
+            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], "test", CancellationToken.None)).Value!;
+        }
+
+        var died = await Ask();
+        Assert.Equal(1, died.Asked);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == died.JobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.CompletedAt, fixture.Now));
+
+        var again = await Ask();
+        Assert.Equal((1, 0), (again.Asked, again.AskedRecently));
+        Assert.NotNull(again.JobId);
+        Assert.NotEqual(died.JobId, again.JobId);
+    }
+
     [PostgreSqlFact]
     public async Task A_suspect_code_missed_again_after_an_undecided_lookup_breaks_on_the_second_scan()
     {

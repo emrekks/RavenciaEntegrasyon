@@ -326,12 +326,12 @@ Google Drive Yedeği). `deploy/backup/offsite-copy.sh` (rclone) ikincil sunucu y
 
 `ravencia-restore-drill.timer` her ayın ilk Pazar'ı 22:00 TR'de en yeni seti izole konteynerlere geri
 yükler; başarısızlıkta alarm gelir, **başarıda da** alarm kanallarına (panelin e-postası ve/veya webhook) tek satırlık
-rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off-site record check passed: …`,
+rapor gider ("Aylık yedek denemesi başarılı. …": hangi yedek, Drive kopyasının durumu; ham sonuç satırları günlüktedir;
 `monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır.
 Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
 Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
 WAL arşivi açıkken (`archive_mode=on`, bölüm 9a) aynı çalışma ayrıca `restore-drill.sh --pitr` ile 30 dk öncesine
-zamana dönük bir kurtarma dener ve raporuna `PITR drill passed: ... durationSeconds=` satırını ekler; arşiv kapalıysa atlar. En eski taban yedek 30 dk'dan gençse
+zamana dönük bir kurtarma dener ve raporuna "Veritabanı ara yedekten yarım saat öncesine de geri getirilebildi." cümlesini ekler (günlükte `PITR drill passed: … durationSeconds=`); arşiv kapalıysa atlar. En eski taban yedek 30 dk'dan gençse
 (arşivin açıldığı gün) adım ATLANIR ve başarısız sayılmaz; arşiv açıkken hiç taban yedek yoksa başarısız olur (gerçek alarm).
 Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
 (`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.

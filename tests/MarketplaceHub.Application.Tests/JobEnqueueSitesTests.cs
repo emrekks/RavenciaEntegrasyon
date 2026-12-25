@@ -36,7 +36,8 @@ public sealed partial class JobEnqueueSitesTests
         // 57 since the late re-read of a refused Hepsiburada product update (ProductJobService.ScheduleHepsiburadaLateReadAsync);
         // 56 since the instant order refresh became a job (InstantOrderReadRunner, ARC-007 F2); 55 since the panel's connection test did (F1);
         // 54 before, since the B14A-05 watch read of a replaced refused invoice (InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch).
-        Assert.Equal(61, JobEnqueueSites.All.Count);
+        // 62 since the owner may ask about a product's broken links from its mark (LostLinkLookupService, 25 Dec 2026).
+        Assert.Equal(62, JobEnqueueSites.All.Count);
         foreach (var site in JobEnqueueSites.All)
             Assert.True(site.AutoFillIdentical == (site.PriorityToday == JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)),
                 $"{site.Location}: today {site.PriorityToday}, policy {JobPriorityPolicy.For(site.SampleJobType, site.UserInitiated)}, table says identical={site.AutoFillIdentical}");

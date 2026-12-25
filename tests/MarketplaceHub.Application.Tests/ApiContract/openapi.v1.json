@@ -18869,6 +18869,13 @@
               "format": "int32",
               "default": 50
             }
+          },
+          {
+            "name": "productIds",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19034,6 +19041,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PriceStockLostLinksAcknowledgeView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/price-stock-monitor/{connectionId}/lost-links/lookup": {
+      "post": {
+        "tags": [
+          "price-stock-monitor"
+        ],
+        "operationId": "postPriceStockMonitorByConnectionIdLostLinksLookup",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceStockLostLinksCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceStockLostLinksLookupView"
                 }
               }
             }
@@ -35168,6 +35257,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "missingConfirmed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -46611,6 +46707,42 @@
           }
         }
       },
+      "PriceStockLostLinksLookupView": {
+        "required": [
+          "asked",
+          "askedRecently",
+          "notAskable"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "asked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "askedRecently": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notAskable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "PriceStockLostLinksUnlinkView": {
         "required": [
           "removed",
@@ -47990,6 +48122,13 @@
             "format": "int32"
           },
           "listedActiveVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unlinkedVariantCount": {
             "type": [
               "null",
               "integer"

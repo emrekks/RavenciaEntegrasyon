@@ -23,12 +23,12 @@ const pieces = (parts: Array<[number, string]>) => parts.filter(([count]) => cou
 
 /** Line 2: how the variants stand on the marketplace. Matched ones include those on sale, closed or of unknown sale state (line 3 splits those). */
 export function platformVariantsLine(counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null, waitingUncounted = false) {
-  const resubmitted = counts.resubmitted ?? 0; const review = counts.review ?? 0
-  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review)
+  const resubmitted = counts.resubmitted ?? 0; const review = counts.review ?? 0; const unlinked = counts.unlinked ?? 0
+  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review - unlinked)
   const reason = rejectionReason?.trim()
   const parts = pieces([
     [counts.matched, 'eşleşti'], [counts.updating ?? 0, 'güncelleniyor'], [counts.pending, 'onay bekliyor'], [resubmitted, 'yeniden onaya gönderildi'],
-    [counts.rejected, reason ? `reddedildi (${reason})` : 'reddedildi'], [review, 'incelemede'], [counts.missing, 'bulunamadı'], [passive, 'eşleşmedi']
+    [counts.rejected, reason ? `reddedildi (${reason})` : 'reddedildi'], [review, 'incelemede'], [counts.missing, 'bulunamadı'], [unlinked, 'bağlantısı koparıldı'], [passive, 'eşleşmedi']
   ])
   return `${counts.variantCount} varyant: ${parts}${waitingUncounted && counts.pending === 0 ? ', onay bekliyor' : ''}`
 }

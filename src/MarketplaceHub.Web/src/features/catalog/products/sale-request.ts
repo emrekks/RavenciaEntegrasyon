@@ -2,7 +2,7 @@
 // The question, the bulk window and the result are in sale-flow-text.ts, loaded with ProductSaleFlow when the owner presses one. The
 // panel product's own Satışa Aç / Satışa Kapat (bulk-status-run.ts) is another action: it changes the card for every marketplace.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { dative } from '../../../shared/job-outcome'
+import { dative, locative } from '../../../shared/job-outcome'
 import { formatDate, formatIstanbul } from '../../../shared/format-date'
 import type { ProductPlatformStatus } from '../shared'
 
@@ -28,14 +28,15 @@ export function saleRequestLine(platform: string, request: SaleRequest): string 
 }
 
 export type SaleChoices = { open: boolean; close: boolean; reason?: string }
-export type SaleCounts = { matched: number; onSale: number; offSale: number; offSaleStockZero?: number }
+export type SaleCounts = { matched: number; onSale: number; offSale: number; offSaleStockZero?: number; missing?: number; unlinked?: number }
 /**
  * What the menu offers: only what can change something, both while some variants differ or are unknown. A variant closed only for a
  * stock of 0 is open as far as the switch goes (the owner's rule of 6 Nov 2026, the server's SaleStatusPlatform.SwitchState): opening
  * it changes nothing, closing it does.
  */
 export function saleChoices(platform: string, counts: SaleCounts, sellable: boolean): SaleChoices {
-  if (counts.matched <= 0) return { open: false, close: false, reason: `Bu ürün ${dative(platform)} bağlı değil.` }
+  if (counts.matched <= 0) return { open: false, close: false, reason: counts.missing ? `Varyantlar ${locative(platform)} bulunamadığı için satış durumu değiştirilemez.`
+    : counts.unlinked ? `Bu ürünün ${platform} bağlantısını sen kopardın.` : `Bu ürün ${dative(platform)} bağlı değil.` }
   const stockZero = Math.min(counts.offSaleStockZero ?? 0, counts.offSale)
   const open = counts.onSale + stockZero < counts.matched
   return { open: open && sellable, close: counts.offSale - stockZero < counts.matched, reason: open && !sellable ? 'Panelde satışta değil; burada açmak için önce panelde satışa açın.' : undefined }
