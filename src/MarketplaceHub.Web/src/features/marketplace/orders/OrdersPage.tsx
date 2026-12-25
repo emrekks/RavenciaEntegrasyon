@@ -116,7 +116,7 @@ function orderFilterParams(filters: OrderFilters) {
   // Orders with a line cancelled on these Istanbul days (the dashboard's İptaller card opens today's).
   if (filters.cancelFrom) params.set('cancelFrom', istanbulDayBoundary(filters.cancelFrom))
   if (filters.cancelTo) params.set('cancelTo', istanbulDayBoundary(filters.cancelTo, true))
-  // Orders with some products cancelled, open or closed (a delivered one is not in the Kısmi İptal tab).
+  // The Kısmi İptal tab's orders, in any tab.
   if (filters.cancelPart === 'PARTIAL') params.set('partialCancel', 'true')
   // Trendyol micro-export orders: the orders the row's flag icon marks (the summary card counts the same ones).
   if (filters.kind === 'MICRO') params.set('micro', 'true')
@@ -305,7 +305,7 @@ export function OrdersPage() {
     const next = ordersQuery.data?.nextCursor
     if (next) rememberCursor(page + 1, next)
   }, [ordersQuery.data?.nextCursor, page, rememberCursor])
-  // A link opened while the list is on screen (a notice, "Kalan ürün", the menu) shows its own list, as on a fresh opening:
+  // A link opened while the list is on screen (a notice, the menu) shows its own list, as on a fresh opening:
   // tab, search and every filter from the address, nothing left of the list before.
   const openLink = (params: URLSearchParams) => { const list = orderListFromUrl(params); setFilterForm(list.filters); setFilters(list.filters); setSelectedPlatforms(list.platforms); setPageSize(list.pageSize); setPage(list.page) }
   useListUrlSync({ search: filters.search, status: filters.status, platforms: selectedPlatforms, listing: filters.listing, cargo: filters.cargo, invoice: filters.invoice, invoiceType: filters.invoiceType, invoiceRegion: filters.invoiceRegion, label: filters.label, sort: filters.sort, from: filters.dateFrom, to: filters.dateTo, cancelFrom: filters.cancelFrom, cancelTo: filters.cancelTo, cancelPart: filters.cancelPart, kind: filters.kind, size: pageSize, page }, { status: 'ALL', listing: 'ALL', cancelPart: 'ALL', kind: 'ALL', cargo: 'ALL', invoice: 'ALL', invoiceType: 'ALL', invoiceRegion: 'ALL', label: 'ALL', sort: 'DATE_DESC', size: 50, page: 1 }, openLink)
@@ -375,7 +375,10 @@ export function OrdersPage() {
     previewImage: preview => setPreviewImage(preview)
   })
   const picked = new Set(selectedIds)
-  const orderRows = progressiveOrders.rows.map(item => <OrderListRow item={item} key={item.id} actions={rowActions} noBuyer={noBuyer} selected={picked.has(item.id)} processing={processingOrderId === item.id} openMenu={menu?.orderId === item.id ? menu.kind : null} labelSettings={labelSettings} printedLabels={printedLabels} tab={filters.status} showCancelled={filters.cancelPart === 'PARTIAL'} />)
+  // Every row of the Kısmi İptal tab and of the Ürün İptali filter is a partly cancelled order (not the list before it,
+  // which stays on screen while the new one loads).
+  const partlyCancelledRows = !ordersQuery.isPlaceholderData && (filters.status === 'PARTIALLY_CANCELLED' || filters.cancelPart === 'PARTIAL')
+  const orderRows = progressiveOrders.rows.map(item => <OrderListRow item={item} key={item.id} actions={rowActions} noBuyer={noBuyer} selected={picked.has(item.id)} processing={processingOrderId === item.id} openMenu={menu?.orderId === item.id ? menu.kind : null} labelSettings={labelSettings} printedLabels={printedLabels} tab={filters.status} showCancelled={filters.cancelPart === 'PARTIAL'} partlyCancelled={partlyCancelledRows} />)
   return <section className="content f3 rr rr-orders">
     <div className="rr-ph"><div><div className="rr-crumb">Pazaryeri Operasyonu</div><h1>Siparişler</h1></div><div className="rr-acts"><UnreadableOrdersLink /><button type="button" className="rr-btn" disabled={readOnly || !items.length || exporting} aria-busy={exporting} title={readOnly ? READONLY_EXPORT_NOTE : exporting ? 'Dışa Aktarılıyor…' : undefined} onClick={() => void exportOrders()}><RrIcon name="export" />Dışa Aktar</button><button type="button" className="rr-btn" onClick={() => setShopifyCsvImportOpen(true)}><RrIcon name="import" />İçe Aktar</button><button type="button" className="rr-btn rr-primary" onClick={() => setSingleSyncOpen(true)}><RrIcon name="refresh" />Sipariş Aktar</button></div></div>
     <OrderMetricCards newOrders={cardSource(summaryMetric(summary, value => value.new))} newUnits={newUnits?.units} newRows={newUnits?.rows} newCargo={summary.data?.newByCargo} processing={cardSource(summaryMetric(summary, value => value.processing))} processingUnits={processingUnits?.units} processingRows={processingUnits?.rows} processingCargo={summary.data?.processingByCargo} late={cardSource(summaryMetric(summary, value => value.late))} microExport={cardSource(summaryMetric(cards, value => value.microExport))} microCountries={cards.isError ? undefined : cards.data?.microExportCountries ?? undefined} resent={cardSource(summaryMetric(cards, value => value.resent))} resentRows={resentStores} resentReminder={resendReminder.count} onOpenResentRecords={() => setManualResendOpen(true)} lateRows={lateStores} cancelledRows={cancelStores} cancelled={cardSource(todayCancellationMetric(counts => counts.whole + counts.partial))} cancelledUnits={todayCancellations?.wholeUnits} partiallyCancelled={todayCancellationMetric(counts => counts.partial)} partialUnits={todayCancellations?.partialUnits} />

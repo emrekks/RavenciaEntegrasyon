@@ -35,7 +35,7 @@ async function open(address: string) {
   return { host, settle, tab, list, search, address: () => host.querySelector('output')!.textContent }
 }
 
-// L49-2: with Siparişler open, a notice or a "Kalan ürün" link changed the address but kept the tab and the filters.
+// L49-2: with Siparişler open, a notice's link changed the address but kept the tab and the filters.
 describe('a link opened while Siparişler is on screen', () => {
   it.each([['pushes', false], ['replaces (the phone\'s notification sheet)', true]])('shows the order it names when it %s the address', async (_name, replace) => {
     const page = await open('/orders?status=CANCELLED&cargo=Aras%20Kargo&platforms=TRENDYOL&page=2')
