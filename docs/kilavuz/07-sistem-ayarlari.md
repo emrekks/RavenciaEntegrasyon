@@ -33,8 +33,9 @@ _Son doğrulama: 9 Aralık 2026._
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
    Sakladım** ile. **Kopyala** panoya alır. 10 kod verilir, her biri bir kez kullanılır (`RecoveryCodes.cs` › `RecoveryCodes`).
 
-QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır (`AuthEndpoints.cs` › `MfaConfirmAsync`). Bundan sonra
-girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
+QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır, o oturumlardan kayıtlı telefonlar silinir
+(`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
+bir kurtarma kodu istenir.
 
 Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
 Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
@@ -77,14 +78,14 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 
 - Her kayıt, telefonun son kaydolduğu oturuma bağlıdır. Uygulama her açılışta, uygulamaya her dönüşte ve yeniden girişte kaydını
   yeniler (`PushSettingsService.cs` › `RegisterDeviceAsync`); kapanmış oturumdan kayıt kabul edilmez.
-- **Oturumu Sonlandır** ve **Diğer Tüm Oturumları Kapat**, kapattıkları oturumların telefonlarının kaydını siler
+- **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat** ve Authenticator’ı kurmak, değiştirmek ya da kapatmak, kapattıkları oturumların telefonlarının kaydını siler
   (`PushDeviceStore.cs` › `RemoveForSessionsAsync`): o telefona bildirim gitmez, telefonda yeniden giriş yapılınca geri gelir. Bu
   cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
   İki onay penceresi de bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
 - Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması, iki adımlı doğrulama değişiklikleri ve yöneticinin Kullanıcılar'daki **Oturumları
-  Kapat** işlemi.
+- Silmeyenler: oturumun süresinin dolması ve yöneticinin Kullanıcılar'daki **Oturumları Kapat** ve iki adımlı doğrulamayı sıfırlama
+  işlemleri.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 

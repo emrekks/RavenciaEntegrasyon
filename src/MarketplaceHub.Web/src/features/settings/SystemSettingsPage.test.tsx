@@ -24,7 +24,7 @@ vi.mock('../../shared/api', async importOriginal => {
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? init.body : undefined
     apiState.calls.push({ path, method, body, headers: Object.fromEntries(new Headers(init?.headers).entries()) })
-    if (path === '/security-status') return { totpState: 'DISABLED', recoveryCodesRemaining: 0 }
+    if (path === '/security-status') return { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false }
     if (path === '/sessions') return [
       { id: 's1', state: 'ACTIVE', current: true, issuedAt: '2026-10-16T08:00:00Z', lastSeenAt: '2026-10-16T18:42:00Z', expiresAt: '2026-10-23T18:42:00Z' },
       { id: 's2', state: 'ACTIVE', current: false, issuedAt: '2026-10-15T08:00:00Z', lastSeenAt: '2026-10-16T17:05:00Z', expiresAt: '2026-10-23T09:12:00Z' },
@@ -32,7 +32,7 @@ vi.mock('../../shared/api', async importOriginal => {
     ]
     if (path === '/sessions/revoke-others') return undefined
     if (path === '/settings/shipping-label' && method === 'PUT' && apiState.failShippingSave) throw new Error(apiState.failShippingSave)
-    if (path === '/mfa/setup') return { otpauthUri: 'otpauth://totp/MarketplaceHub:a?secret=JBSWY3DPEHPK3PXPJBSW&issuer=MarketplaceHub', qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"/>', expiresAt: '2026-10-20T10:00:00Z' }
+    if (path === '/mfa/setup') return { otpauthUri: 'otpauth://totp/MarketplaceHub:a?secret=JBSWY3DPEHPK3PXPJBSW&issuer=MarketplaceHub', secret: 'JBSW Y3DP EHPK 3PXP JBSW', qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"/>', expiresAt: '2026-10-20T10:00:00Z' }
     if (path === '/mfa/confirm') return { recoveryCodes: ['ABCD-EFGH-JKMN', 'PQRS-TVWX-YZ01'] }
     if (path === '/settings/shipping-label') return { settings: method === 'PUT' ? JSON.parse(body ?? 'null') : null, version: method === 'PUT' ? 4 : 3 }
     if (path === '/settings/appearance') return { settings: null, version: 0 }
@@ -107,7 +107,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { downloadText, generateBackupKeyPair } from './offsite-backup-crypto'
 import { SystemSettingsPage } from './SystemSettingsPage'
 import { shippingLabelTemplatesQueryKey } from '../shipping'
-import { busyExcept, settleWhileBusy } from '../../test/render'
+import { busyExcept, settleWhileBusy, waitFor } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -220,7 +220,7 @@ describe('SystemSettingsPage', () => {
   it('sets up the authenticator with the password in the setup call, shows the base32 key and keeps the codes open on Escape (W31)', async () => {
     await renderPage()
     click(button('Authenticator’ı Etkinleştir'))
-    input(document.querySelector<HTMLInputElement>('#ss-mfa-password input[name="password"]')!, 'gizli-parola')
+    input(await waitFor(() => document.querySelector<HTMLInputElement>('#ss-mfa-password input[name="password"]')), 'gizli-parola')
     act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-password')!.requestSubmit() })
     await settle()
     const setup = apiState.calls.find(call => call.path === '/mfa/setup')

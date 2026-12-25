@@ -5665,6 +5665,7 @@ export type SecurityPolicyView = {
 export type SecurityStatusView = {
   totpState: string
   recoveryCodesRemaining: number
+  mfaRequired: boolean
 }
 
 export type SessionsRevokedView = {
