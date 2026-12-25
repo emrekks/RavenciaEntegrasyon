@@ -222,7 +222,7 @@ function GroupRow({ group, open, showStore, canAct, pending, onToggle, onAck }: 
     </td>
     <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(first) : undefined}>{state.label}</StatusBadge></td>
     <td className="md-act"><div className="pb-acts">
-      {first.status !== 'Resolved' && <JobAckControl allowed={canAct} pending={pending} unseen={seen ? [] : ids} seen={seen ? ids : []} seenTitle={seenTitle(first)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
+      {first.status !== 'Resolved' && first.kind !== OTHER_KIND && <JobAckControl allowed={canAct} pending={pending} unseen={seen ? [] : ids} seen={seen ? ids : []} seenTitle={seenTitle(first)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
       <span className="pb-acts-links">
         <button type="button" className="rr-btn rr-link" aria-expanded={open} onClick={onToggle}>{group.noun === 'beden' ? 'Bedenleri' : 'Varyantları'} {open ? 'Gizle' : 'Göster'}</button>
         {openProduct(first.productId)}

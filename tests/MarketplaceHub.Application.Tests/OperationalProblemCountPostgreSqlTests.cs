@@ -105,6 +105,56 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Null(all.Single(x => x.Id == unnamed.Id).PlatformCode);
     }
 
+    // L52-R1, C-05: the sizes of one product with the same problem on a store count as one; a "Diğer" record names its product, so
+    // the list joins its sizes as well.
+    [PostgreSqlFact]
+    public async Task The_sizes_of_one_product_count_once_and_other_records_name_their_product()
+    {
+        var tenant = NewTenant();
+        var (trendyol, n11) = (Connection(tenant, "TRENDYOL"), Connection(tenant, "N11"));
+        var now = DateTimeOffset.UtcNow;
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Tepsi", Description = "x", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        ProductVariant Size(string size) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = $"TP-{size}", SkuNormalized = $"TP-{size}", Barcode = $"869{size}", BarcodeNormalized = $"869{size}", OptionSignature = $"Beden: {size}", CreatedAt = now, UpdatedAt = now };
+        var (m, l, xl) = (Size("M"), Size("L"), Size("XL"));
+        string Subject(ProductVariant variant) => variant.Id.ToString("D");
+        OperationalIssue Other(string key)
+        {
+            var issue = Issue(tenant, null, null, "", now);
+            issue.DedupeKey = key;
+            return issue;
+        }
+        OperationalIssue[] others =
+        [
+            Other($"price-inventory:{n11.Id}:869M:N11_LINE_REJECTED"), Other($"price-inventory:{n11.Id}:TP-L:N11_LINE_REJECTED"),
+            Other($"product-web-color-mapping:{product.Id}:{xl.Id}:{Guid.NewGuid()}"), Other($"price-inventory:{n11.Id}:UNKNOWN:N11_LINE_REJECTED")
+        ];
+        await SeedAsync([tenant], [trendyol, n11],
+        [
+            .. new[] { m, l, xl }.Select(variant => Issue(tenant, trendyol, OperationalIssueKinds.ListingMissing, Subject(variant), now)),
+            Issue(tenant, n11, OperationalIssueKinds.ListingMissing, Subject(m), now), Issue(tenant, n11, OperationalIssueKinds.ListingMissing, Subject(l), now, seen: true),
+            Issue(tenant, trendyol, OperationalIssueKinds.OfferUnsendable, Subject(m), now),
+            // Two variants the panel no longer has: each by itself.
+            Issue(tenant, trendyol, OperationalIssueKinds.ListingMissing, Guid.NewGuid().ToString("D"), now), Issue(tenant, trendyol, OperationalIssueKinds.ListingMissing, Guid.NewGuid().ToString("D"), now),
+            Issue(tenant, trendyol, OperationalIssueKinds.SyncFailing, "ORDERS_HOT", now),
+            .. others
+        ]);
+        await using var db = fixture.CreateContext();
+        db.Products.Add(product);
+        db.ProductVariants.AddRange(m, l, xl);
+        await db.SaveChangesAsync();
+
+        var service = new OperationalProblemService(db);
+        var counts = await service.CountsAsync(tenant.Id, CancellationToken.None);
+        // Trendyol: the lost listing of three sizes, the offer, two of gone variants, the read; N11: one open, one seen.
+        Assert.Equal((6, 1), (counts.Open, counts.Seen));
+        Assert.Equal([(5, 0), (1, 1)], new[] { trendyol, n11 }.Select(store => counts.Connections.Single(x => x.ConnectionId == store.Id)).Select(x => (x.Open, x.Seen)));
+        var rows = (await service.ListAsync(tenant.Id, new OperationalProblemQuery("open", null, OperationalProblems.OtherKind, null, 1, 50), CancellationToken.None)).Items.ToDictionary(x => x.Id);
+        // The code a refusal's sentence names is the row's code, so the shared sentence is recognised.
+        Assert.Equal([(product.Id, "869M"), (product.Id, "TP-L"), (product.Id, "TP-XL"), ((Guid?)null, null)], others.Select(issue => (rows[issue.Id].ProductId, rows[issue.Id].Sku)));
+        await db.ProductVariants.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        await db.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+    }
+
     [PostgreSqlFact]
     public async Task Every_counter_reads_the_same_number_from_the_same_data()
     {

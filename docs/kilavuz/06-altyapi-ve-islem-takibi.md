@@ -595,9 +595,10 @@ _Son doğrulama: 9 Aralık 2026._
   üç örnek stok kodu yazılır; her varyantın kendi nedeni iş ayrıntısında kalır. Reddedilen ürün gönderimi satırı okunurken
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
-- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası (Bulunamayan İlan ya da Gönderilemeyen
-  Teklif) "…, Siyah, 3 beden" diye bir satırda toplanır; **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
-  Kayıtlar beden başına kalır: sekme ve menü sayıları bedenleri sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+- **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası
+  "…, Siyah, 3 beden" diye bir satırda toplanır; Diğer'deki fiyat-stok reddi, boş Web Color, panelde olmayan özellik değeri ve PttAVM varyant kayıtları da
+  (varyantı kaydın anahtarından bulunur, `OtherIssueVariants.cs` › `ReadAsync`); **Bedenleri Göster** her bedeni kendi düğmeleriyle açar, göz düğmesi hepsini Görüldü yapar.
+  Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları ürünü bir kez sayar (`OperationalProblemService.cs` › `CountsAsync`), Geçmiş ve sayfa altındaki toplam kayıtları sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).

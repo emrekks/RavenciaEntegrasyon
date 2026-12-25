@@ -12,6 +12,9 @@ public static class OperationalProblems
     public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff,
         OperationalIssueKinds.InvoiceResendFailed];
 
+    // The kinds that keep one record per variant, the variant's id their subject.
+    internal static readonly string?[] VariantKinds = [OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable];
+
     // "Diğer" (review 3 Dec 2026): the open issues of the older writers (no kind: a held Trendyol price, an order not imported
     // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
     public const string OtherKind = "OTHER";
@@ -44,11 +47,22 @@ public static class OperationalProblems
 
     public static async Task<OperationalProblemCountsView> CountsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
     {
-        var groups = await Records(db, tenantId)
+        var perVariant = VariantKinds;
+        var groups = await Records(db, tenantId).Where(x => x.Status == IssueStatus.Resolved || !perVariant.Contains(x.Kind))
             // Open and unseen, open and seen (SeenMarks.IssueUnseen, IssueSeen), closed: one read, grouped.
             .GroupBy(x => new { x.ConnectionId, Resolved = x.Status == IssueStatus.Resolved, Seen = x.AcknowledgedAt != null })
             .Select(group => new { group.Key.ConnectionId, group.Key.Resolved, group.Key.Seen, Count = group.Count() })
             .ToListAsync(cancellationToken);
+        // The sizes of one product with the same problem on a store are one problem (owner's list shows them as one row, L52-R1). A
+        // variant the panel no longer has counts by itself; the closed ones stay counted as records.
+        var sizes = await Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && perVariant.Contains(x.Kind))
+            .Select(x => new { x.Id, x.ConnectionId, x.Kind, x.Subject, Seen = x.AcknowledgedAt != null }).ToListAsync(cancellationToken);
+        var variantIds = sizes.Select(x => Guid.TryParse(x.Subject, out var id) ? id : Guid.Empty).Distinct().ToArray();
+        var productOf = variantIds.Length == 0 ? [] : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.ProductId, cancellationToken);
+        groups.AddRange(sizes
+            .GroupBy(x => (x.ConnectionId, x.Kind, x.Seen, About: Guid.TryParse(x.Subject, out var id) && productOf.TryGetValue(id, out var productId) ? productId : x.Id))
+            .Select(group => new { group.Key.ConnectionId, Resolved = false, group.Key.Seen, Count = 1 }));
         var open = groups.Where(x => !x.Resolved && !x.Seen).Sum(x => x.Count);
         var seen = groups.Where(x => !x.Resolved && x.Seen).Sum(x => x.Count);
         var history = groups.Where(x => x.Resolved).Sum(x => x.Count);
@@ -115,7 +129,9 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             .Select(x => new { x.Id, x.LastErrorCode })
             .ToDictionaryAsync(x => x.Id, x => x.LastErrorCode, cancellationToken);
         var refusals = await RefusedSendRows.ReadAsync(db, tenantId, issues, codes, connections.ToDictionary(x => x.Key, x => x.Value.PlatformCode), cancellationToken);
-        var variantIds = issues.Where(x => VariantKind(x.Kind) && Guid.TryParse(x.Subject, out _)).Select(x => Guid.Parse(x.Subject!)).Distinct().ToArray();
+        var named = await OtherIssueVariants.ReadAsync(db, tenantId, issues, cancellationToken);
+        Guid? VariantOf(OperationalIssue issue) => VariantKind(issue.Kind) && Guid.TryParse(issue.Subject, out var id) ? id : named.GetValueOrDefault(issue.Id)?.VariantId;
+        var variantIds = issues.Select(VariantOf).OfType<Guid>().Distinct().ToArray();
         var variants = variantIds.Length == 0 ? [] : await (
                 from variant in db.ProductVariants.AsNoTracking()
                 join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
@@ -129,7 +145,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         return issues.Select(issue =>
         {
             var connection = stores.TryGetValue(issue.Id, out var id) && connections.TryGetValue(id, out var found) ? found : null;
-            var variant = VariantKind(issue.Kind) && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
+            var variant = VariantOf(issue) is { } variantId && variants.TryGetValue(variantId, out var known) ? known : null;
             var health = variant is null || issue.Kind != OperationalIssueKinds.ListingMissing ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
             var (headline, nextStep) = Text(issue, code, refusals.GetValueOrDefault(issue.Id));
@@ -137,13 +153,14 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
                 issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
                 OperationalIssueShownText.ForMarketplace(headline, connection?.PlatformCode)!, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
-                issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
+                issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature),
+                variant is null ? null : named.GetValueOrDefault(issue.Id)?.Code ?? variant.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue),
                 nextStep);
         }).ToList();
     }
 
-    private static bool VariantKind(string? kind) => kind is OperationalIssueKinds.ListingMissing or OperationalIssueKinds.OfferUnsendable;
+    private static bool VariantKind(string? kind) => OperationalProblems.VariantKinds.Contains(kind);
 
     // What the row says and what to do next: a refused send's own sentence first, else the record's text; a product waiting
     // for its Hepsiburada listing says when it is sent again.
