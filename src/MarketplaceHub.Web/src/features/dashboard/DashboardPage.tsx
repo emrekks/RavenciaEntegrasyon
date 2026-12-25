@@ -311,7 +311,10 @@ export function DashboardPage() {
     const name = store(row.connectionId)?.displayName ?? 'Kaldırılmış mağaza', code = store(row.connectionId)?.platformCode ?? ''
     const known = row.cancelledOrders + row.partialOrders
     return [
-      ...(known ? [{ key: row.connectionId, code, name, to: dayCancellationsLink(today, !row.cancelledOrders, code), value: <>{row.cancelledOrders ? `${count(row.cancelledOrders)} sipariş` : ''}{row.cancelledOrders && row.partialOrders ? ', ' : ''}{row.partialOrders ? <span data-to={partialLink(code)}>{count(row.partialOrders)} kısmi</span> : null}</> }] : []),
+      ...(known ? [{
+        key: row.connectionId, code, name, to: dayCancellationsLink(today, !row.cancelledOrders, code),
+        value: <>{row.cancelledOrders ? `${count(row.cancelledOrders)} sipariş` : ''}{row.cancelledOrders && row.partialOrders ? ', ' : ''}{row.partialOrders ? <span data-to={partialLink(code)}>{count(row.partialOrders)} kısmi</span> : null}</>,
+      }] : []),
       ...(row.unknownTimeOrders ? [{ key: `${row.connectionId}-unknown`, code, name: `${name} (Zamanı Bilinmiyor)`, value: `${count(row.unknownTimeOrders)} sipariş` }] : []),
     ]
   })
