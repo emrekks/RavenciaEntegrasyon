@@ -78,6 +78,44 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal(300m, Assert.Single(Payload(Assert.Single(await SendsAsync(store)).PayloadJson).Lines).SalePrice);
     }
 
+    // The first panel price of a variant whose Özel Fiyat was never chosen, with a store price in the same file: the panel price goes too.
+    [PostgreSqlFact]
+    public async Task AFirstPanelPriceWithAStorePrice_SendsThePanelPrice_WhenTheChoiceWasNeverStored()
+    {
+        var store = await SeedStoreAsync("TRENDYOL");
+        await PanelPriceAsync(store, null, null, followsPanel: null);
+
+        var applied = await ApplyFileAsync(store, new(store.Offer.Id, 1, 749m, 799m), new(300m, 320m));
+
+        Assert.Equal((0, 1), (applied.PricesUpdated, applied.OwnPricesKept));
+        Assert.Equal((300m, 320m, 749m, 799m, 2L, (bool?)null), await OfferAsync(store));
+        await RunUnleasedAsync(Assert.Single(await DispatchesAsync(store, "price")), ended: true);
+        Assert.Equal(300m, Assert.Single(Payload(Assert.Single(await SendsAsync(store)).PayloadJson).Lines).SalePrice);
+    }
+
+    // Özel Fiyat saved with its price and turned off again: the kept price was used up, so it does not come back.
+    [PostgreSqlFact]
+    public async Task AKeptPrice_DoesNotComeBack_AfterOwnPriceWasSavedAndTurnedOff()
+    {
+        var store = await SeedStoreAsync("TRENDYOL");
+        await PanelPriceAsync(store, 200m, 210m, followsPanel: true);
+        await ApplyFileAsync(store, new(store.Offer.Id, 1, 749m, 799m));
+        await using (var db = database.CreateContext())
+        {
+            var saved = await Inventory(db).UpdateOfferAsync(store.Tenant.Id, Actor, store.Offer.Id, 1, new(650m, 600m, "TRY", 20m, "INCLUDED", "HALF_EVEN", 0m, "ACTIVE", "Özel Fiyat", FollowsPanelPrice: false), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+
+        await using (var db = database.CreateContext())
+        {
+            var turnedOff = await Inventory(db).SetOfferPanelFollowAsync(store.Tenant.Id, new(store.Connection.Id, [store.Variant.Id], true), CancellationToken.None);
+            Assert.True(turnedOff.Succeeded, turnedOff.Error?.Message);
+        }
+
+        var offer = await OfferAsync(store);
+        Assert.Equal((null, null, true), (offer.OwnSale, offer.OwnList, offer.Follows));
+    }
+
     private async Task PanelPriceAsync(Store store, decimal? sale, decimal? list, bool? followsPanel)
     {
         await using var db = database.CreateContext();

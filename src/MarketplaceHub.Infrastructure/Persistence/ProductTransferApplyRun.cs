@@ -930,7 +930,6 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     private bool WaitsForOwnPrice(Guid variantId, ChannelOffer offer) =>
         offer.FollowsPanelPrice != false && (byId[variantId].DefaultSalePrice is > 0 || cardsWithPanelPrice.Contains(byId[variantId].ProductId));
 
-
     private static ServiceResult<ProductTransferApplyResult> Invalid(string code, string message) => ServiceResult<ProductTransferApplyResult>.Fail(code, message, 400);
     private static ServiceResult<ProductTransferApplyResult> Stale(string message) => ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_STALE", message, 409);
 }

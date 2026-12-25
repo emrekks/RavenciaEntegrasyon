@@ -39,7 +39,12 @@ const fixture = vi.hoisted(() => {
     options: {},
     attributes: []
   }
-  const state = { waiting: false, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
+  // A size that sells on Trendyol at the panel price, with the own price the product file left waiting there.
+  const waitingVariant = (size: string, own: number | null) => ({
+    ...variant, id: `v-${size}`, sku: `RYP006-${size}`, barcode: `RYP006000${size}`, optionSignature: `Beden:${size}`, options: { Beden: size },
+    platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: `o-${size}`, offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: own && own + 50, ownSalePrice: own }]
+  })
+  const state = { waiting: {} as Record<string, number | null>, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
   const product = () => (
     {
       id: 'p1',
@@ -53,7 +58,7 @@ const fixture = vi.hoisted(() => {
       vatRate: 20,
       vatInclusion: 'INCLUDED',
       updatedAt: '2026-11-01T10:00:00Z',
-      variants: [state.waiting ? { ...variant, platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: 'o1', offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: 799, ownSalePrice: 749 }] } : variant],
+      variants: Object.keys(state.waiting).length ? Object.entries(state.waiting).map(([size, own]) => waitingVariant(size, own)) : [variant],
       primaryImageUrl: null,
       totalStock: 3,
       startingPrice: 90,
@@ -183,7 +188,7 @@ async function bumpVersion() {
 describe('editor dirty state with marketplace prices', () => {
   // Owner, 24 Dec 2026: the store price the product file left waiting fills the boxes when the switch is turned on, as typed.
   it('turning Özel Fiyat on fills the boxes with the price the product file left waiting', async () => {
-    fixture.state.waiting = true
+    fixture.state.waiting = { S: 749 }
     try {
       await openEditor()
       expect(unloadBlocked()).toBe(false)
@@ -193,7 +198,34 @@ describe('editor dirty state with marketplace prices', () => {
       const fields = container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')
       expect([fields[0].value, fields[1].value]).toEqual(['799', '749'])
       expect(unloadBlocked()).toBe(true)
-    } finally { fixture.state.waiting = false }
+    } finally { fixture.state.waiting = {} }
+  })
+
+  // The waiting prices are not the marketplace's one price, so its boxes stay empty: the window names them, and a price typed in the boxes
+  // counts only the variants it reaches.
+  it.each([
+    ['one of two variants', { S: 749, M: null }, '2 varyanttan 1 tanesinde dosyadan saklanan fiyat var: S ₺749,00. Kaydedince o fiyat gider; değiştirmek için Toplu Düzenle’yi aç.', 'Kaydedince Trendyol Mağaza pazaryerindeki 1 varyantın fiyatı ₺600,00 olacak.'],
+    ['two variants with different prices', { S: 749, M: 649 }, '2 varyantın hepsinde dosyadan saklanan fiyat var: S ₺749,00; M ₺649,00. Kaydedince bu fiyatlar gider; değiştirmek için Toplu Düzenle’yi aç.', null]
+  ])('turning Özel Fiyat on says under the boxes which prices wait: %s', async (_, waiting, kept, reached) => {
+    fixture.state.waiting = waiting
+    try {
+      await openEditor()
+      await openPriceWindow()
+      const notes = () => [...container.querySelectorAll('.marketplace-pricing-note')].map(note => note.textContent?.replaceAll('\u00a0', ' '))
+      const flip = () => act(() => container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.click())
+      expect(notes()).toEqual([])
+      flip()
+      await settle(2)
+      expect(notes()).toEqual([kept])
+      const fields = container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')
+      setValue(fields[0], '600')
+      setValue(fields[1], '600')
+      await settle(2)
+      expect(notes()).toEqual(reached ? [kept, reached] : [kept])
+      flip()
+      await settle(2)
+      expect(notes()).toEqual([])
+    } finally { fixture.state.waiting = {} }
   })
 
   it('a freshly opened editor is clean; a title edit warns on unload and survives a newer version (stale banner)', async () => {

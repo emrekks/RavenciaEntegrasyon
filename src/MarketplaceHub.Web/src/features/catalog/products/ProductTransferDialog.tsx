@@ -389,7 +389,7 @@ function FieldPicker({
     {
       fields.includes('PRICES') && <p className="pci-note"
         role="note">
-        <b>Mağaza fiyatları</b> panele kaydedilir. Mağazanın otomatik fiyat ve stok gönderimi açıksa o mağazaya hemen gönderim başlar; kapalıysa başlamaz, Hızlı Güncelle ya da Platformlara Güncelle ile elle gönderilir. O mağazada Özel Fiyat seçili değilse ve ürünün panel fiyatı varsa pazaryerine dosyadaki mağaza fiyatı değil <b>panel fiyatı</b> gider. Yalnız fiyat kaydı olan mağazalar güncellenir.</p>
+        <b>Mağaza fiyatları</b> panele kaydedilir. Mağazanın otomatik fiyat ve stok gönderimi açıksa o mağazaya hemen gönderim başlar; kapalıysa başlamaz, Hızlı Güncelle ya da Platformlara Güncelle ile elle gönderilir. O mağazada Özel Fiyat seçili değilse ve ürünün panel fiyatı varsa pazaryerine dosyadaki mağaza fiyatı değil <b>panel fiyatı</b> gider; dosyadaki fiyat saklanır, Özel Fiyat’ı açınca kutuya gelir. Yalnız fiyat kaydı olan mağazalar güncellenir.</p>
     }
   </fieldset>
 }

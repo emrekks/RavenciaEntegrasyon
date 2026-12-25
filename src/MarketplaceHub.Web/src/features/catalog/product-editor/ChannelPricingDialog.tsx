@@ -17,6 +17,7 @@ import type { EditorContext } from './editor-context'
 import { channelFieldKey, readMoneyField } from './seeded-fields'
 import { customChannelFieldIssues, customChannelIssue } from './validate-editor'
 import { channelFollowMix } from '../quick-price-edit'
+import { keptPricesNote, rowsWithoutStagedPrice } from '../own-price-amount'
 import { formatMoney } from '../../../shared/format-money'
 
 export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
@@ -38,17 +39,24 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
   }
   const apply = () => { if (decided.current) return; decided.current = 'apply'; close() }
   const changed = JSON.stringify([channelPricing, variantChannelPricing]) !== JSON.stringify([opened.pricing, opened.staged])
-  // A card price saved for a marketplace becomes every variant's price there (a price typed in the variant table wins):
-  // said under its row when the card price was really changed. Text only; the save logic is untouched.
+  // A card price saved for a marketplace becomes every variant's price there (a price waiting for one variant wins, so
+  // that variant is not counted): said under its row when the card price was really changed. Text only; the save logic is untouched.
   const manyVariants = variantRows.length > 1
   const channelNote = (connectionId: string, name: string) => {
     if (!manyVariants || !(connectionId in channelPricing) || !channelPriceEdited(connectionId)) return null
     const sale = readMoneyField(channelFieldKey(connectionId, 'salePrice'), channelPriceDraft(connectionId).salePrice)
     if (!(sale > 0)) return null
-    const known = new Set(variantRows.flatMap(row => (row.platformStatuses ?? []).filter(status => status.connectionId === connectionId && status.salePrice != null).map(status => status.salePrice)))
+    const reached = rowsWithoutStagedPrice(variantRows, variantChannelPricing, connectionId)
+    if (!reached.length) return null
+    const known = new Set(reached.flatMap(row => (row.platformStatuses ?? []).filter(status => status.connectionId === connectionId && status.salePrice != null).map(status => status.salePrice)))
     return <small className="marketplace-pricing-note"
-      role="status">Kaydedince {name} pazaryerindeki {variantRows.length} varyantın fiyatı {formatMoney(sale)} olacak.{known.size > 1 && ' Şu an varyantlarda farklı fiyatlar var; bu fark silinir.'}
+      role="status">Kaydedince {name} pazaryerindeki {reached.length} varyantın fiyatı {formatMoney(sale)} olacak.{known.size > 1 && ' Şu an varyantlarda farklı fiyatlar var; bu fark silinir.'}
     </small>
+  }
+  // The prices the product file left waiting, when they differ by variant: the boxes do not show them.
+  const keptNote = (connectionId: string) => {
+    const text = connectionId in channelPricing ? keptPricesNote(variantRows, variantChannelPricing, connectionId) : null
+    return text && <small className="marketplace-pricing-note" role="status">{text}</small>
   }
   return <RrModal title="Pazaryerlerine Özel Fiyat"
     desc="Kapalı olan pazaryerleri ana fiyatla satılır. Değişiklikler ürünün Kaydet düğmesiyle kaydedilir."
@@ -130,7 +138,7 @@ export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {
               autoComplete="off" />
           </label>
         </div>
-        <EditorFieldError message={cardIssue} />{channelNote(card.connection.id, card.name)}
+        <EditorFieldError message={cardIssue} />{keptNote(card.connection.id)}{channelNote(card.connection.id, card.name)}
       </fieldset>
     })}</div>
   </RrModal>

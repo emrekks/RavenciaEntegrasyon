@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { testVariantPlatformStatus } from '../../test/product'
-import { openedOwnPrices, waitingOwnPrice, waitingOwnPriceTexts } from './own-price-amount'
+import { keptPricesNote, openedOwnPrices, rowsWithoutStagedPrice, waitingOwnPrice, waitingOwnPriceTexts } from './own-price-amount'
 import { editorDataStamp } from './product-editor-state'
 
 const row = (key: string, own: { ownListPrice?: number | null; ownSalePrice?: number | null }, follows: boolean | null = true) =>
@@ -23,6 +23,19 @@ describe('the own price a product file left waiting', () => {
     expect(openedOwnPrices([row('s', same), row('m', {})], 'c1')).toEqual({ card: null, variants: { 's:c1': { listPrice: 799, salePrice: 749 } } })
     expect(openedOwnPrices([row('s', same), row('m', { ownListPrice: 699, ownSalePrice: 649 })], 'c1').variants).toEqual({ 's:c1': { listPrice: 799, salePrice: 749 }, 'm:c1': { listPrice: 699, salePrice: 649 } })
     expect(openedOwnPrices([row('s', {})], 'c1')).toEqual({ card: null, variants: {} })
+  })
+
+  it('are named under the boxes, the first few and a count of the rest; one typed over is not', () => {
+    const sized = (size: string, sale: number | null) => ({ ...row(size, { ownListPrice: sale, ownSalePrice: sale }), sku: `SKU-${size}`, options: { Renk: 'Bej', Beden: size } })
+    const rows = ['XS', 'S', 'M', 'L', 'XL', '2XL'].map((size, index) => sized(size, 700 + index))
+    const { variants } = openedOwnPrices(rows, 'c1')
+    const text = (staged: typeof variants) => keptPricesNote(rows, staged, 'c1')?.replaceAll('\u00a0', ' ')
+    expect(text(variants)).toBe('6 varyantın hepsinde dosyadan saklanan fiyat var: XS ₺700,00; S ₺701,00; M ₺702,00; L ₺703,00 +2. Kaydedince bu fiyatlar gider; değiştirmek için Toplu Düzenle’yi aç.')
+    const typed = { ...variants, 'XS:c1': { listPrice: 500, salePrice: 500 } }
+    expect(text(typed)).toContain('6 varyanttan 5 tanesinde dosyadan saklanan fiyat var: S ₺701,00;')
+    expect(rowsWithoutStagedPrice(rows, typed, 'c1')).toEqual([])
+    expect(text({})).toBeUndefined()
+    expect(keptPricesNote([{ ...sized('S', 749), options: {} }], { 'S:c1': { listPrice: 749, salePrice: 749 } }, 'c1')).toContain('SKU-S')
   })
 
   it('refreshes an open form when it changes', () => {
