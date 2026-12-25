@@ -382,7 +382,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         {
             var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString);
             if (interceptor is not null) builder.AddInterceptors(interceptor);
-            return new(builder.Options);
+            return new(PostgreSqlTenantIsolationFixture.WithServices(builder.Options));
         }
 
         public async Task InitializeAsync()

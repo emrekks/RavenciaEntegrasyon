@@ -62,7 +62,7 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
 
     // A Trendyol quantity refusal of a package that no longer needs one: the package is superseded (a stored package
     // names it as its origin: a split parent whose children were read), or Trendyol no longer lists it (it was not
-    // reported again for absentAfter and the panel never stored it; live 2 Nov 2026: 4040543346, a removed split
+    // reported again for absentAfter and the panel never stored it; live 2 Nov 2026: 4040000001, a removed split
     // parent, is not in the Trendyol panel).
     public async Task<int> ResolveSupersededPackageQuantityIssuesAsync(TimeSpan absentAfter, CancellationToken cancellationToken)
     {

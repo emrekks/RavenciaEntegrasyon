@@ -102,7 +102,8 @@ assert_contains "$out" "- PostgreSQL: PostgreSQL 18.6 ready on 127.0.0.1:55432" 
 assert_contains "$out" "- .NET: dotnet restore and tool restore done; SDK 10.0.302" "NuGet and the tools are restored"
 assert_contains "$out" "- Push guard: pre-push hook refuses a push to main" "the push guard is installed"
 assert_contains "$(cat "$STUB_LOG")" "docker run -d --name ravencia-test-pg -p 127.0.0.1:55432:5432" "the container publishes on 127.0.0.1:55432 only"
-assert_contains "$(cat "$STUB_LOG")" "public.ecr.aws/docker/library/$pinned" "with the image compose.yaml pins, digest included"
+assert_contains "$(grep '^docker run' "$STUB_LOG")" " $pinned " "with the image compose.yaml pins, digest included, from Docker Hub"
+assert_contains "$out" "- Git history: full" "a full clone is left as it is"
 assert_contains "$(cat "$STUB_LOG")" "dotnet restore MarketplaceHub.sln --locked-mode" "restore runs in locked mode, as Validate"
 # shellcheck disable=SC2016 # expanded by the inner bash
 connection="$(env -i "$BASH" -c 'source "$1"; printf "%s|%s" "$MARKETPLACEHUB_TEST_CONNECTION" "$FeatureFlags__ExternalWrites"' _ "$work/env")"
@@ -136,5 +137,16 @@ assert_contains "$out" "- Web: FAILED: npm ci" "a failed npm ci is named"
 assert_contains "$out" "does not satisfy global.json (10.0.302)" "an SDK global.json rejects is named with the wanted version"
 assert_contains "$out" "dotnet-install.sh | bash -s -- --version 10.0.302" "with the command that installs it"
 assert_contains "$out" "- PostgreSQL: PostgreSQL 18.6 ready" "the other steps still run"
+
+# A shallow clone gets its whole history: tests that compare with main need the merge base.
+git -C "$repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m second
+shallow="$work/shallow"
+git clone -q --depth 1 "file://$repo" "$shallow"
+assert_eq "true" "$(git -C "$shallow" rev-parse --is-shallow-repository)" "the test clone starts shallow"
+repo="$shallow"
+remote_run
+assert_eq "0" "$status" "shallow clone: exit 0"
+assert_contains "$out" "- Git history: full (the clone was shallow)" "the missing history is fetched"
+assert_eq "false" "$(git -C "$shallow" rev-parse --is-shallow-repository)" "and the clone is whole"
 
 finish "cloud session start"

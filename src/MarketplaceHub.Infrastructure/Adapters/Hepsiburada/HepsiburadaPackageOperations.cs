@@ -47,7 +47,7 @@ public sealed partial class HepsiburadaHttpClient
             }
             catch (JsonException)
             {
-                return Failure<PackageActionResult>(AdapterErrorClass.Validation, "HEPSIBURADA_CARGO_COMPANY_PAYLOAD_INVALID", "Kargo firması payloadı geçerli JSON olmalıdır.", HttpStatusCode.BadRequest);
+                return Failure<PackageActionResult>(AdapterErrorClass.Validation, "HEPSIBURADA_CARGO_COMPANY_PAYLOAD_INVALID", "Kargo firması değişikliği isteği okunamadı.", HttpStatusCode.BadRequest);
             }
             if (string.IsNullOrWhiteSpace(shortName) || shortName.Length > 80 || shortName.Any(char.IsWhiteSpace))
                 return Failure<PackageActionResult>(AdapterErrorClass.Validation, "HEPSIBURADA_CARGO_COMPANY_REQUIRED", "CargoCompanyShortName zorunludur.", HttpStatusCode.BadRequest);
@@ -82,7 +82,7 @@ public sealed partial class HepsiburadaHttpClient
         catch (JsonException)
         {
             return Failure<IReadOnlyList<RemoteCargoCompany>>(AdapterErrorClass.ContractViolation,
-            "HEPSIBURADA_CARGO_COMPANY_CONTRACT_INVALID", "Hepsiburada değiştirilebilir kargo firması yanıtı beklenen sözleşmeyle eşleşmiyor.",
+            "HEPSIBURADA_CARGO_COMPANY_CONTRACT_INVALID", "Hepsiburada değiştirilebilir kargo firması yanıtı beklenen biçimde değil.",
             HttpStatusCode.BadGateway);
         }
     }
@@ -104,7 +104,7 @@ public sealed partial class HepsiburadaHttpClient
         catch (JsonException)
         {
             return Failure<IReadOnlyList<RemotePackageableLine>>(AdapterErrorClass.ContractViolation,
-            "HEPSIBURADA_PACKAGEABLE_LINES_CONTRACT_INVALID", "Hepsiburada paketlenebilir kalem yanıtı beklenen sözleşmeyle eşleşmiyor.",
+            "HEPSIBURADA_PACKAGEABLE_LINES_CONTRACT_INVALID", "Hepsiburada paketlenebilir kalem yanıtı beklenen biçimde değil.",
             HttpStatusCode.BadGateway);
         }
     }

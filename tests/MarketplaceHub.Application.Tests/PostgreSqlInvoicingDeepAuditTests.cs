@@ -885,7 +885,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
         }
     }
 
-    // Y4 (2 Nov 2026): an issued invoice whose document fetch ended in review (DAP2026000000452's case: MarketplaceFailed,
+    // Y4 (2 Nov 2026): an issued invoice whose document fetch ended in review (DAP2026000000006's case: MarketplaceFailed,
     // no document, a read-only REVOKED state, the after-acceptance fetch in MANUAL_REVIEW) is fetched again by the scan
     // under a new key, counted, and offered for a manual retry once the attempts are used up. Nothing is issued.
     [PostgreSqlFact]

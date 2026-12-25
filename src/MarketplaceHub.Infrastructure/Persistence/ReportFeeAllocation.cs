@@ -23,11 +23,11 @@ internal sealed record ReportPayoutLine(Guid ConnectionId, string PaymentOrderId
 //                          so a return taken back in a payout gives its order its tax back.
 // A platform fee total the tariff does not explain is spread over the packages in the same proportion, never left out or
 // guessed onto one order. Live, 4 of the 28 Türkiye-Körfez payouts of 17 Sep - 21 Dec 2026 were billed one package (13.19 TL)
-// more than they paid sales of: 78995937 and 79077501 for the first or second parcel of an order sent twice whose sale a
-// later payout paid (its cargo was billed twice too), 77925883 and 78542975 for a package no record names. It adds 0.22 to
+// more than they paid sales of: 78000005 and 79000001 for the first or second parcel of an order sent twice whose sale a
+// later payout paid (its cargo was billed twice too), 77000002 and 78000002 for a package no record names. It adds 0.22 to
 // 0.37 TL to each of their packages. Two Azerbaijan payouts of one package each were billed 21.98 TL, one fee of 10.99 TL
-// more: 77804545 on one invoice (cause unknown) and 79452805 on two, of 29 Nov and 2 Dec 2026 (perhaps the late bill of
-// 79251351, 26 Nov, whose one package has no fee invoice; no record says so). Their one order carries the whole 21.98 TL.
+// more: 77000001 on one invoice (cause unknown) and 79000007 on two, of 29 Nov and 2 Dec 2026 (perhaps the late bill of
+// 79000004, 26 Nov, whose one package has no fee invoice; no record says so). Their one order carries the whole 21.98 TL.
 // An invoice whose payout lines are not read yet (Trendyol lists a payout after paying it and its lines a day later),
 // or that names no payout, is not split: it stays a record of no order.
 internal static class ReportFeeAllocation

@@ -368,9 +368,13 @@ public sealed class TrendyolFinanceTests
         Assert.Equal(2, costs.FinanceOrders);
         Assert.Equal(1, costs.SettledOrders);
         Assert.Equal(0.5m, costs.Coverage);
-        Amount(costs, MarketplaceFinanceCategories.Commission, 17m);
-        // Only the cargo lines of the period's orders; the invoice read as a whole belongs to no order.
-        Amount(costs, MarketplaceFinanceCategories.Cargo, 44.24m);
+        // The settled order's records and the other's estimate, apart on the line; the profit's own views hold the same sums.
+        Assert.Equal((27.75m, 17m, 10.75m), costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.Commission) is var fees ? (fees.Amount, fees.OrderLinked, fees.Estimated) : default);
+        Assert.Equal((27.75m, 17m, 10.75m), (costs.Commission!.Combined, costs.Commission.Real, costs.Commission.EstimatedForUnsettled));
+        // Only the cargo lines of the period's orders; the invoice read as a whole belongs to no order. One way not billed
+        // yet is estimated at the store's 98.34.
+        Assert.Equal((142.58m, 98.34m), costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.Cargo) is var carried ? (carried.Amount, carried.Estimated) : default);
+        Assert.Equal((142.58m, 44.24m, 98.34m), (costs.Cargo!.Combined, costs.Cargo.Real, costs.Cargo.Estimated!.Value));
         // Trendyol ties no service fee or withholding tax to an order: both orders, settled or not, are estimated; the
         // invoices that cannot be split are covered by those estimates and never added on top.
         Amount(costs, MarketplaceFinanceCategories.ServiceFee, 2 * 13.19m);

@@ -12,7 +12,8 @@ import { pathToFileURL } from 'node:url'
 //   3. WEB-ALTYAPI-14: every chunk (a page, a dialog, shared code, a vendor library, the main ones too) may not grow more
 //      than its headroom over the size bundle-budget-baseline.json records for it, and all JavaScript together neither. A new
 //      chunk may not be larger than the biggest chunk allowed. A change that has to grow a chunk records the new sizes with
-//      `node scripts/check-bundle-budget.mjs --write-baseline` after a build, so the growth is seen in review.
+//      `node scripts/check-bundle-budget.mjs --write-baseline` after a build. That raises only the chunks over their limit (every
+//      other number is kept or lowered), and Validate's baseline-raise gate asks for the reason of each raise.
 // The total of all JavaScript stays as well: the first-visit budget does not see the lazy chunks, and only the total bounds
 // how many new chunks may appear.
 
@@ -143,6 +144,17 @@ export function judgeChunks({ chunks, totalJs }, baseline) {
   return { failures, lines }
 }
 
+/**
+ * The baseline --write-baseline writes: a new chunk at its size, a recorded one at the lower of its recorded and its current size,
+ * and at its current size only when it is over its limit, so that a re-recording does not raise every chunk that drifted.
+ */
+export function recordBaseline({ chunks, totalJs }, baseline) {
+  const record = (bytes, base) => (base === undefined || bytes > base + headroom(base) ? bytes : Math.min(bytes, base))
+  const next = Object.entries(chunks).sort(([a], [b]) => a.localeCompare(b)).map(([name, sizes]) => [name, sizes.map((bytes, index) => record(bytes, baseline.chunks[name]?.[index]))])
+  const total = totalJs > baseline.totalJs + Math.ceil(baseline.totalJs * 0.1) ? totalJs : Math.min(totalJs, baseline.totalJs)
+  return { totalJs: total, chunks: Object.fromEntries(next) }
+}
+
 function main() {
   const distDirectory = join(process.cwd(), 'dist')
   const assetsDirectory = join(distDirectory, 'assets')
@@ -166,9 +178,9 @@ function main() {
   if (process.argv.includes('--write-baseline') && measured.totalJs > totalJsCeilingBytes) {
     failures.push(`Toplam JavaScript mutlak tavanın üstünde: ${kib(measured.totalJs)} > ${kib(totalJsCeilingBytes)}; taban yazılmadı.`)
   } else if (process.argv.includes('--write-baseline')) {
-    const sorted = Object.fromEntries(Object.entries(measured.chunks).sort(([a], [b]) => a.localeCompare(b)))
-    writeFileSync(baselineFile, `${JSON.stringify({ totalJs: measured.totalJs, chunks: sorted }, null, 2)}\n`)
-    console.log(`Parça tabanı yazıldı: ${Object.keys(sorted).length} ad, toplam JavaScript ${kib(measured.totalJs)}.`)
+    const next = recordBaseline(measured, JSON.parse(readFileSync(baselineFile, 'utf8')))
+    writeFileSync(baselineFile, `${JSON.stringify(next, null, 2)}\n`)
+    console.log(`Parça tabanı yazıldı: ${Object.keys(next.chunks).length} ad, toplam JavaScript ${kib(measured.totalJs)}.`)
   } else {
     const verdict = judgeChunks(measured, JSON.parse(readFileSync(baselineFile, 'utf8')))
     for (const line of verdict.lines) console.log(line)
