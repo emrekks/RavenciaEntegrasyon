@@ -7,7 +7,7 @@ import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow,
 import { setBrowserTimeZone } from '../../../test/browser-time-zone'
 
 // Hourly checking (plan of 5 Dec 2026, S1): the Zamanlama choices and an hourly cycle's summary. Made-up store and numbers.
-const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode })
+const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode, closedFrequency: null, closedCycleMode: null })
 const nightly = (extra: Record<string, unknown> = {}) => ({
   phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
   unreadableSent: null, unreadableNotSendable: 0, missingConfirmed: null, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
@@ -198,10 +198,9 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(selects.some(label => label.startsWith('Saatlik Tur Yöntemi:'))).toBe(false)
   })
 
-  // L48-01: Otomatik Çalışma switched on again brings back what this browser closed, the hourly method too.
+  // L48-01: Otomatik Çalışma switched on again brings back what the server kept of the closed schedule, the hourly method too.
   it('opens a closed schedule with the frequency and hourly method it was closed with', async () => {
-    state.schedule = schedule('OFF', 1, 10, 'DIFF', null)
-    localStorage.setItem('rv-full-stock:c1', JSON.stringify({ frequency: 'EVERY_2_HOURS', cycleMode: 'DIFF', version: 1 }))
+    state.schedule = { ...schedule('OFF', 1, 10, 'DIFF', null), closedFrequency: 'EVERY_2_HOURS', closedCycleMode: 'DIFF' }
     await render()
     await act(async () => { document.querySelector<HTMLInputElement>('.fsr-window input[role=switch]')!.click() })
     const labels = [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].map(button => button.getAttribute('aria-label') ?? '')
@@ -209,6 +208,5 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
     await settleWhileBusy(null, 1, 20)
     expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'EVERY_2_HOURS', mode: 'DIFF', cycleMode: 'DIFF' })
-    localStorage.clear()
   })
 })

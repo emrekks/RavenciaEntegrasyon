@@ -1255,6 +1255,8 @@ export type FullStockReconcileScheduleView = {
   lastSkipReason?: null | string
   mode: string
   cycleMode?: null | string
+  closedFrequency?: null | string
+  closedCycleMode?: null | string
 }
 
 export type FullStockReconcileShadowGate = {
