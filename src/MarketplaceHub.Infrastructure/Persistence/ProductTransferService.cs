@@ -80,7 +80,8 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         var offers = await db.ChannelOffers.AsNoTracking()
             .Where(offer => offer.TenantId == tenantId)
             .OrderByDescending(offer => offer.Status == "ACTIVE").ThenBy(offer => offer.Id)
-            .Select(offer => new { offer.VariantId, offer.ConnectionId, offer.SalePrice, offer.ListPrice })
+            // An own price waiting for Özel Fiyat is the one shown: an unedited file must not replace it with the panel price.
+            .Select(offer => new { offer.VariantId, offer.ConnectionId, SalePrice = offer.OwnSalePrice ?? offer.SalePrice, ListPrice = offer.OwnListPrice ?? offer.ListPrice })
             .ToListAsync(cancellationToken);
         var offerByVariantStore = offers.GroupBy(offer => (offer.VariantId, offer.ConnectionId)).ToDictionary(group => group.Key, group => group.First());
         var stockByVariant = (await db.InventoryItems.AsNoTracking()
@@ -149,7 +150,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             new object?[] { "Stok: ana depodaki eldeki stok, tam sayı. Ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir." },
             new object?[] { "İndirilen Stok: dosyayı indirdiğiniz andaki stok; bu sütunu değiştirmeyin. Stok hücresini değiştirmezseniz stok yazılmaz. "
                 + "Dosyayı indirdikten sonra stoğu değişen (örneğin satılan) bir üründe Stok hücresini de değiştirdiyseniz o satır atlanır ve önizlemede listelenir." },
-            new object?[] { "Mağaza fiyatları: her mağaza için satış ve liste fiyatı. Yalnız o mağazada fiyat kaydı olan varyantlar güncellenir; liste fiyatı satış fiyatından küçük olamaz. Fiyat panele kaydedilir; mağazanın otomatik fiyat ve stok gönderimi açıksa kayıttan hemen sonra o mağazaya gönderim başlar, kapalıysa başlamaz. O mağazada Özel Fiyat seçili değilse ve ürünün panel fiyatı varsa pazaryerine buradaki fiyat değil panel fiyatı gider; buradaki fiyatın gitmesi için ürün sayfasında o mağazanın Özel Fiyat'ını açın." },
+            new object?[] { "Mağaza fiyatları: her mağaza için satış ve liste fiyatı. Yalnız o mağazada fiyat kaydı olan varyantlar güncellenir; liste fiyatı satış fiyatından küçük olamaz. Fiyat panele kaydedilir; mağazanın otomatik fiyat ve stok gönderimi açıksa kayıttan hemen sonra o mağazaya gönderim başlar, kapalıysa başlamaz. O mağazada Özel Fiyat seçili değilse ve ürünün panel fiyatı varsa pazaryerine buradaki fiyat değil panel fiyatı gider; buradaki fiyat saklanır ve ürün sayfasında o mağazanın Özel Fiyat'ını açtığınızda kutuya gelir, Kaydet ile gider." },
             new object?[] { "Sayılar 123,45 ya da 1.234,56 biçiminde yazılabilir; ₺ ve TL işaretleri yok sayılır. Yalnız noktalı 1.234 belirsizdir ve reddedilir: 1234 ya da 1,234 yazın." },
             new object?[] { "Boş hücre değiştirilmez. Kayıtlı bir maliyeti ya da model kodunu silmek için hücreye - ya da sil yazın (model kodu yalnız taslak üründe); desi, stok, fiyat, KDV, ürün adı, marka ve barkod silinemez." },
             new object?[] { "Satır önce Stok Kodu, bulunamazsa Barkod ile eşleştirilir. Stok Kodu sütununu ve sütun başlıklarını değiştirmeyin." },
@@ -237,7 +238,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         var storeIds = stores.Select(store => store.ConnectionId).ToArray();
         var offersByVariant = fields.Contains(ProductTransferFields.Prices)
             ? (await db.ChannelOffers.AsNoTracking().Where(offer => offer.TenantId == tenantId && storeIds.Contains(offer.ConnectionId))
-                .Select(offer => new { offer.VariantId, Offer = new ProductTransferOffer(offer.ConnectionId, offer.Id, offer.Version, offer.SalePrice, offer.ListPrice) }).ToListAsync(cancellationToken))
+                .Select(offer => new { offer.VariantId, Offer = new ProductTransferOffer(offer.ConnectionId, offer.Id, offer.Version, offer.OwnSalePrice ?? offer.SalePrice, offer.OwnListPrice ?? offer.ListPrice) }).ToListAsync(cancellationToken))
                 .GroupBy(item => item.VariantId).ToDictionary(group => group.Key, group => (IReadOnlyList<ProductTransferOffer>)group.Select(item => item.Offer).ToList())
             : [];
         // The model's description each card reads (only when the description is picked: it can be long).

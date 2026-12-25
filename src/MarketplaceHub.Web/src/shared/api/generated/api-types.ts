@@ -4005,6 +4005,7 @@ export type ProductTransferApplyResult = {
   brandsCreated: number
   modelColours: number
   descriptionsUpdated: number
+  ownPricesKept: number
 }
 
 export type ProductTransferChange = {
@@ -4271,6 +4272,8 @@ export type ProductVariantPlatformStatusView = {
   saleStateReason?: null | string
   listingStatus?: null | string
   rejectionReason?: null | string
+  ownListPrice?: null | number
+  ownSalePrice?: null | number
 }
 
 export type ProductVariantView = {

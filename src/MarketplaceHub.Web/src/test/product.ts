@@ -6,7 +6,7 @@ export type TestVariantPlatformStatus = NonNullable<Variant['platformStatuses']>
 export function testVariantPlatformStatus(overrides: Partial<TestVariantPlatformStatus> & Pick<TestVariantPlatformStatus, 'platform' | 'platformCode'>): TestVariantPlatformStatus {
   return {
     isLinked: true, status: 'LIVE', connectionId: null, offerId: null, listPrice: null, salePrice: null, currency: null, vatRate: null, vatInclusion: null,
-    roundingMode: null, safetyStock: null, offerVersion: null, isMatched: true, isMissing: false, offerStatus: null, followsPanelPrice: null,
+    roundingMode: null, safetyStock: null, offerVersion: null, isMatched: true, isMissing: false, offerStatus: null, followsPanelPrice: null, ownListPrice: null, ownSalePrice: null,
     saleState: null, saleStateReason: null, listingStatus: null, rejectionReason: null,
     ...overrides
   }

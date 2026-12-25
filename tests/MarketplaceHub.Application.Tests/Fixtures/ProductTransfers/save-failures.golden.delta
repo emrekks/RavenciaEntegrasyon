@@ -11,7 +11,7 @@
 ~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı kayıtlar kayıt sırasında değişti; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.",
 ~      "Saves": 1,
 ~      "Transactions": "begun 1, committed 0, rolled back 1",
-~      "State": "bc50e88eddd62c96"
+~      "State": "d9271b9115193f4a"
 =3  Runs[3].Value
 ~      "Value": null,
 ~      "Refusal": "409 PRODUCT_TRANSFER_STALE: Bazı kayıtlar kayıt sırasında değişti; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.",
@@ -30,12 +30,13 @@
 -        "BrandsUpdated": 0,
 -        "BrandsCreated": 0,
 -        "ModelColours": 0,
--        "DescriptionsUpdated": 0
+-        "DescriptionsUpdated": 0,
+-        "OwnPricesKept": 0
 -      },
 -      "Refusal": null,
 =1  Runs[3].Transactions
 ~      "Transactions": "begun 1, committed 0, rolled back 1",
-~      "State": "2b2221d1233d6b8a"
+~      "State": "35025f3db96fb1c5"
 =5  Runs[4].Value.CostsUpdated
 ~        "CostsUpdated": 1,
 =4  Runs[4].Value.Products
@@ -47,10 +48,10 @@
 ~        "VatUpdated": 2,
 =2  Runs[4].Value.ModelColours
 ~        "ModelColours": 2,
-=5  Runs[4].State
-~      "State": "a51b4e8cf1b55031"
+=6  Runs[4].State
+~      "State": "fb71f1144198aad3"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (2 ürün); maliyet 1 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 2; açıklama 0; barkod 1; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 2; marka 0 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (2 ürün); maliyet 1 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 2; açıklama 0; barkod 1; model kodu 0 güncellendi, 0 silindi; panel fiyatı 0; KDV 2; marka 0 ürün kartı (0 yeni marka).",
 =3  Tables[AuditLog].Rows[0]
 -        },
 -        {
@@ -59,11 +60,11 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
-=439  Tables[MarketplaceProductLink].Rows[0].ExternalId
+=453  Tables[MarketplaceProductLink].Rows[0].ExternalId
 ~          "ExternalId": "TY-A",
 ~          "Id": "link:A@TRENDYOL",
 =6  Tables[MarketplaceProductLink].Rows[0].ProductId
@@ -144,7 +145,7 @@
 =2  Tables[ProductChangeEntry].Rows[3].VariantId
 ~          "VariantId": null
 +        },
-@ 807-828 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[4]
+@ 822-843 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[4]
 =5
 ~          "Id": "id5",
 =4

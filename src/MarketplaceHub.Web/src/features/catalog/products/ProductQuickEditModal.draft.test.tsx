@@ -208,6 +208,20 @@ describe('the editor window with marketplace prices', () => {
       expect(applied).toHaveBeenCalledWith([{ rowKey: 'b-s', connectionId: 'c-ty', listPrice: 200, salePrice: 200 }])
     })
 
+    // The store price the product file left waiting (owner, 24 Dec 2026) is in its cell; switched off again it goes.
+    it('opens a cell with the price the product file left waiting and hands it over', async () => {
+      const applied = await mount({ channels: channels(false), channelPrice: key => { const cell = following.channelPrice(key); return cell && { ...cell, own: key === 'b-s' ? { list: '799', sale: '749' } : null } } })
+      await pickValue('Trendyol')
+      const flip = () => click(document.body.querySelector<HTMLInputElement>('input[aria-label="Trendyol özel fiyat"]')!)
+      await flip()
+      expect([box('S').value, box('S', 'liste').value, box('XL').value]).toEqual(['749,00', '799,00', ''])
+      await flip()
+      expect(box('S')).toBeNull()
+      await flip()
+      await hand()
+      expect(applied).toHaveBeenCalledWith([{ rowKey: 'b-s', connectionId: 'c-ty', listPrice: 799, salePrice: 749 }])
+    })
+
     it('does not take a list price alone, typed in a cell or for all', async () => {
       const applied = await turnOn()
       await type(box('S', 'liste'), '480')

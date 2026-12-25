@@ -7,13 +7,17 @@
 +      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "fd74de823c066b70"
++      "State": "385855f70144b7b5"
 +    },
-@ 3-10 "1"→"2"  Runs[1]
-=3
-~      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
-=4
-@ 3-10 "1"→"3"  Runs[2]
++    {
++      "Step": 2,
++      "Value": null,
++      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
++      "Saves": 0,
++      "Transactions": "begun 0, committed 0, rolled back 0",
++      "State": "385855f70144b7b5"
++    },
+@ 11-18 "2"→"3"  Runs[2]
 =3
 ~      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 =4
@@ -36,21 +40,22 @@
 +        "BrandsUpdated": 0,
 +        "BrandsCreated": 0,
 +        "ModelColours": 0,
-+        "DescriptionsUpdated": 0
++        "DescriptionsUpdated": 0,
++        "OwnPricesKept": 0
 +      },
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "c6cc3fb42589b0ee"
++      "State": "086390c4bbf0de90"
 +    },
-@ 27-52 "4"→"5"  Runs[4]
+@ 27-53 "4"→"5"  Runs[4]
 =5
 ~        "CostsCleared": 0,
 =6
 ~        "ModelCodesUpdated": 1,
 ~        "ModelCodesCleared": 0,
-=10
-~      "State": "e2ea8175339f721d"
+=11
+~      "State": "6f9f3b9d4faf1793"
 ~    }
 +  ],
 +  "Tables": [
@@ -63,12 +68,12 @@
 +          "CorrelationId": "golden-correlation",
 +          "CreatedAt": "T+00:00:00",
 +          "Id": "<sequence>",
-+          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
++          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 +          "TargetId": null,
 +          "TargetType": "ProductVariant",
 +          "TenantId": "tenant"
 +        },
-@ 84-94 "0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0"→"1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1"  Tables[AuditLog].Rows[1]
+@ 86-96 "0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0"→"1 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1"  Tables[AuditLog].Rows[1]
 =10
 ~        }
 +      ]
@@ -86,13 +91,13 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 111-120 "Kapali"→"Lavian"  Tables[Brand].Rows[1]
+@ 113-122 "Kapali"→"Lavian"  Tables[Brand].Rows[1]
 =3
 ~          "IsActive": true,
 =1
 ~          "NormalizedName": "LAVIAN",
 =4
-@ 121-130 "Lavian"→"Ravencia"  Tables[Brand].Rows[2]
+@ 123-132 "Lavian"→"Ravencia"  Tables[Brand].Rows[2]
 =5
 ~          "NormalizedName": "RAVENCIA",
 =3
@@ -134,6 +139,8 @@
 +          "LastSentSalePrice": null,
 +          "LastStockProjectionVersion": null,
 +          "ListPrice": 880.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -145,49 +152,49 @@
 +          "VatRate": 10.0000,
 +          "Version": 1
 +        },
-@ 165-188 "false"→"null"  Tables[ChannelOffer].Rows[1]
+@ 167-192 "false"→"null"  Tables[ChannelOffer].Rows[1]
 =4
 ~          "Id": "offer:D-1@N11",
 =7
 ~          "ListPrice": 400.0000,
-=3
+=5
 ~          "SalePrice": 300.0000,
 =2
 ~          "VariantId": "variant:D-1",
 =4
-@ 189-212 "N11"→"TRENDYOL"  Tables[ChannelOffer].Rows[2]
+@ 193-218 "N11"→"TRENDYOL"  Tables[ChannelOffer].Rows[2]
 =4
 ~          "Id": "offer:B-M@TRENDYOL",
 =7
 ~          "ListPrice": 900.0000,
-=3
+=5
 ~          "SalePrice": 630.0000,
 =2
 ~          "VariantId": "variant:B-M",
 =4
-@ 213-236 "B-M"→"D-1"  Tables[ChannelOffer].Rows[3]
+@ 219-244 "B-M"→"D-1"  Tables[ChannelOffer].Rows[3]
 =12
 ~          "ListPrice": 0.0000,
-=3
+=5
 ~          "SalePrice": 0.0000,
 =7
-@ 213-236 "B-M"→"E-1"  Tables[ChannelOffer].Rows[4]
+@ 219-244 "B-M"→"E-1"  Tables[ChannelOffer].Rows[4]
 =12
 ~          "ListPrice": 500.0000,
-=3
+=5
 ~          "SalePrice": 350.0000,
 =7
-@ 213-236  Tables[ChannelOffer].Rows[5]
+@ 219-244  Tables[ChannelOffer].Rows[5]
 =3
 ~          "FollowsPanelPrice": true,
 ~          "Id": "offer:A-L@TRENDYOL",
-=14
+=16
 ~          "VariantId": "variant:A-L",
 =4
-@ 285-308  Tables[ChannelOffer].Rows[6]
+@ 297-322  Tables[ChannelOffer].Rows[6]
 =4
 ~          "Id": "offer:A-M@TRENDYOL",
-=14
+=16
 ~          "VariantId": "variant:A-M",
 =3
 ~        }
@@ -212,15 +219,15 @@
 +          "UserDefined": false,
 +          "Version": 1
 +        },
-@ 338-353 "price"→"stock"  Tables[ConnectionSyncPolicy].Rows[1]
+@ 354-369 "price"→"stock"  Tables[ConnectionSyncPolicy].Rows[1]
 =11
 ~          "ResourceType": "STOCK_WRITE",
 =4
-@ 338-353 "N11"→"TRENDYOL"  Tables[ConnectionSyncPolicy].Rows[2]
+@ 354-369 "N11"→"TRENDYOL"  Tables[ConnectionSyncPolicy].Rows[2]
 =2
 ~          "Enabled": true,
 =13
-@ 370-385 "price"→"stock"  Tables[ConnectionSyncPolicy].Rows[3]
+@ 386-401 "price"→"stock"  Tables[ConnectionSyncPolicy].Rows[3]
 =11
 ~          "ResourceType": "STOCK_WRITE",
 =3
@@ -244,21 +251,21 @@
 +          "VariantId": "variant:A-L",
 +          "Version": 1
 +        },
-@ 407-420 "L"→"M"  Tables[InventoryItem].Rows[1]
+@ 423-436 "L"→"M"  Tables[InventoryItem].Rows[1]
 =3
 ~          "LocationCode": "MAIN",
 =10
-@ 421-434 "A-M"→"B-L"  Tables[InventoryItem].Rows[2]
+@ 437-450 "A-M"→"B-L"  Tables[InventoryItem].Rows[2]
 =14
-@ 435-448 "B"→"C"  Tables[InventoryItem].Rows[3]
+@ 451-464 "B"→"C"  Tables[InventoryItem].Rows[3]
 =14
-@ 435-448 "B-L"→"C-M"  Tables[InventoryItem].Rows[4]
+@ 451-464 "B-L"→"C-M"  Tables[InventoryItem].Rows[4]
 =14
-@ 463-476 "C-M"→"D-1"  Tables[InventoryItem].Rows[5]
+@ 479-492 "C-M"→"D-1"  Tables[InventoryItem].Rows[5]
 =14
-@ 477-490 "D"→"E"  Tables[InventoryItem].Rows[6]
+@ 493-506 "D"→"E"  Tables[InventoryItem].Rows[6]
 =14
-@ 491-504 "E"→"F"  Tables[InventoryItem].Rows[7]
+@ 507-520 "E"→"F"  Tables[InventoryItem].Rows[7]
 =14
 +        {
 +          "Available": 7.0000,
@@ -315,7 +322,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 557-573 "A"→"C"  Tables[MarketplaceProductLink].Rows[2]
+@ 573-589 "A"→"C"  Tables[MarketplaceProductLink].Rows[2]
 =7
 ~          "LastImportedAt": null,
 =2
@@ -347,7 +354,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 596-615 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
+@ 612-631 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[1]
 =19
 ~        }
 +      ]
@@ -379,7 +386,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 641-664 "25"→"36"  Tables[Product].Rows[1]
+@ 657-680 "25"→"36"  Tables[Product].Rows[1]
 =5
 ~          "DefaultListPrice": 900.0000,
 ~          "DefaultSalePrice": 630.0000,
@@ -391,13 +398,13 @@
 =3
 ~          "Title": "Kadın Siyah Etek",
 =8
-@ 665-688 "Lavian"→"Ravencia"  Tables[Product].Rows[2]
+@ 681-704 "Lavian"→"Ravencia"  Tables[Product].Rows[2]
 =4
 ~          "CreatedAt": "T+00:14:00",
 =6
 ~          "Id": "card:A",
 =12
-@ 689-712 "14"→"19"  Tables[Product].Rows[3]
+@ 705-728 "14"→"19"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card:B",
 =3
@@ -427,7 +434,7 @@
 +          "Version": 3,
 +          "WarrantyMonths": 0
 +        },
-@ 713-736 "19"→"33"  Tables[Product].Rows[5]
+@ 729-752 "19"→"33"  Tables[Product].Rows[5]
 =5
 ~          "DefaultListPrice": 500.0000,
 ~          "DefaultSalePrice": 350.0000,
@@ -467,7 +474,7 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:D-1"
 +        },
-@ 790-811 "COST"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[1]
+@ 806-827 "COST"→"MODEL_CODE"  Tables[ProductChangeEntry].Rows[1]
 =5
 ~          "Id": "id2",
 =4
@@ -475,7 +482,7 @@
 =5
 ~          "PreviousValue": null,
 =5
-@ 812-833 "id2"→"id3"  Tables[ProductChangeEntry].Rows[2]
+@ 828-849 "id2"→"id3"  Tables[ProductChangeEntry].Rows[2]
 =10
 ~          "NewValue": null,
 =5
@@ -508,7 +515,7 @@
 +          "Version": 2,
 +          "WarrantyMonths": 0
 +        },
-@ 861-881 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
+@ 877-897 "Gri Tulum"→"Siyah Etek"  Tables[ProductModel].Rows[1]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -518,9 +525,9 @@
 =2
 ~          "TitleColor": "Siyah",
 =6
-@ 882-902 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
+@ 898-918 "Lavian"→"Ravencia"  Tables[ProductModel].Rows[2]
 =21
-@ 903-923 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
+@ 919-939 "Kadın Siyah Etek"→"Taslak Elbise"  Tables[ProductModel].Rows[3]
 =7
 ~          "Desi": 1.5000,
 =1
@@ -530,7 +537,7 @@
 =2
 ~          "TitleColor": null,
 =6
-@ 924-944 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
+@ 940-960 "Taslak Elbise"→"Tek Varyant Gömlek"  Tables[ProductModel].Rows[4]
 =7
 ~          "Desi": 1.0000,
 =1
@@ -567,7 +574,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 971-993 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
+@ 987-1009 "869000000001"→"869000000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant:A-L",
 =2
@@ -577,7 +584,7 @@
 ~          "SkuNormalized": "SKU-A-L",
 ~          "SortOrder": 1,
 =7
-@ 971-993 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
+@ 987-1009 "869000000001"→"869000000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant:B-M",
 =2
@@ -586,7 +593,7 @@
 ~          "Sku": "SKU-B-M",
 ~          "SkuNormalized": "SKU-B-M",
 =8
-@ 994-1016 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
+@ 1010-1032 "869000000002"→"869000000004"  Tables[ProductVariant].Rows[3]
 =3
 ~          "CostPrice": null,
 =4
@@ -597,7 +604,7 @@
 ~          "Sku": "SKU-B-L",
 ~          "SkuNormalized": "SKU-B-L",
 =8
-@ 1017-1039 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
+@ 1033-1055 "869000000003"→"869000000005"  Tables[ProductVariant].Rows[4]
 =3
 ~          "CostPrice": 200.0000,
 =1
@@ -612,7 +619,7 @@
 ~          "Sku": "SKU-C-M",
 ~          "SkuNormalized": "SKU-C-M",
 =8
-@ 1063-1085 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
+@ 1079-1101 "869000000005"→"869000000006"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant:C-L",
 =2
@@ -645,7 +652,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1063-1085 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
+@ 1079-1101 "869000000005"→"869000000008"  Tables[ProductVariant].Rows[7]
 =3
 ~          "CostPrice": 150.0000,
 =1
@@ -660,7 +667,7 @@
 ~          "Sku": "SKU-E-1",
 ~          "SkuNormalized": "SKU-E-1",
 =8
-@ 971-993 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
+@ 987-1009 "869000000001"→"869000000009"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant:F-1",
 =3

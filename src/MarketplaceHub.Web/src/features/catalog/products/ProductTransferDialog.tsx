@@ -79,7 +79,7 @@ export function readTransferPreview(raw: TransferPreviewAnswer): ProductTransfer
   }
 }
 export type ProductTransferApplyResult = {
-  variants: number; costsUpdated: number; costsCleared: number; desiUpdated: number; stocksUpdated: number; pricesUpdated: number; products: number
+  variants: number; costsUpdated: number; costsCleared: number; desiUpdated: number; stocksUpdated: number; pricesUpdated: number; products: number; ownPricesKept?: number
   titlesUpdated?: number; barcodesUpdated?: number; modelCodesUpdated?: number; modelCodesCleared?: number; panelPricesUpdated?: number; vatUpdated?: number; brandsUpdated?: number; brandsCreated?: number
   // KATALOG-14 phase D5b: the colour cards of the models a model field (name, VAT, brand, desi) reached.
   modelColours?: number
@@ -412,12 +412,14 @@ function appliedText(done: ProductTransferApplyResult) {
     done.costsCleared ? `${count(done.costsCleared)} maliyet silindi` : '',
     done.desiUpdated ? `${count(done.desiUpdated)} desi güncellendi` : '',
     done.stocksUpdated ? `${count(done.stocksUpdated)} stok güncellendi` : '',
-    done.pricesUpdated ? `${count(done.pricesUpdated)} mağaza fiyatı güncellendi` : ''
+    done.pricesUpdated ? `${count(done.pricesUpdated)} mağaza fiyatı güncellendi` : '',
+    done.ownPricesKept ? `${count(done.ownPricesKept)} fiyat Özel Fiyat olarak kaydedildi` : ''
   ].filter(Boolean)
   const model = done.modelColours ? ` Model İçindeki ${count(done.modelColours)} Renge Uygulandı.` : ''
   // A VAT rate saved in the panel sends nothing: the listings keep the old one until the owner sends it.
   const vat = done.vatUpdated ? ' İlanlara yeni oran, Ürün Bilgilerini Güncelle ile KDV Oranı’nı gönderdiğinizde gider.' : ''
-  return `${count(done.variants)} varyant kaydedildi (${count(done.products)} ürün): ${parts.join(', ')}.${model}${vat}`
+  const own = done.ownPricesKept ? ' Özel Fiyat kapalı olduğu için panel fiyatı gidiyor.' : ''
+  return `${count(done.variants)} varyant kaydedildi (${count(done.products)} ürün): ${parts.join(', ')}.${own}${model}${vat}`
 }
 
 function FieldCell<T>({ change, oldValue, newValue, format }: { change: ProductTransferFieldChange | undefined; oldValue: T | null | undefined; newValue: T | null | undefined; format: (value: T | null) => string }) {

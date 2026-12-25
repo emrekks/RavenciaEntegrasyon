@@ -306,7 +306,7 @@ okunandan farklıysa taslak düşer ve miktar yeniden istenir. İstek baştan re
 kalır; yanıtı kaybolan isteği panel kendisi yeniden yollar, o deneme reddedilirse ilk istek yazılmış olabileceği için miktar
 yanıtsız sayılır (`variant-stock-set.ts` › `requestRefused`). Hiçbir şey yazılmadıysa bildirim "Değişiklik Yok" der ve eşit
 değerli taslak kalkar. Kaydet için gereken dosya yüklenemezse hiçbir şey yazılmaz ve sayfayı yenilemeniz istenir. Bir mağazanın **Özel Fiyat** anahtarı açılınca o güne kadar panel fiyatıyla satılan varyantların
-hücreleri boşalır ve "Tutar yazın" diye işaretlenir; hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
+hücreleri boşalır ve "Tutar yazın" diye işaretlenir (ürün dosyasından saklanan fiyatı olan hücre o fiyatla dolu açılır); hepsine tutar yazılmadan Kaydet açılmaz, seçim tutarla birlikte
 kaydolur. Mağazaya bağlı ama fiyat kaydı olmayan varyant da tutar ister, kaydı o tutar açar; hiçbir varyantın satılmadığı mağazada
 en az bir tutar yazılmalıdır. Tutarların bir kısmı reddedilirse mağaza karışık kalır: yazılanlar özel fiyatta, ötekiler taslaktadır.
 Ürün düzenlemedeki Toplu Düzenle'de de hücreler boş ve işaretli açılır, yalnız Liste Fiyatı yazmak yetmez. Anahtarı kapatmak
@@ -490,7 +490,8 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   0 ya da okunamıyorsa kayıt geçmez (Kaydet, taslağı satışa açan Kaydet, Hızlı Güncelle, Yayınla): pencere açılır, kutular "Tutar
   yazın" diye işaretlenir. Kayıtlı fiyatı 0 olan özel fiyat olduğu gibi görünür ve bir sonraki kayıtta tutar ister. Taslak kaydı tutar
   beklemez (yalnız okunamayan tutar durdurur): ne anahtarı ne tutarı saklar, bunu söyler. Mağazada fiyat kaydı olan bütün varyantlara
-  Toplu Düzenle'de tutar yazıldıysa kart tutarı istenmez. Kapatmak tutar istemez. Sunucu da
+  Toplu Düzenle'de tutar yazıldıysa kart tutarı istenmez. Ürün dosyasından saklanan fiyat (3.12) anahtar açılınca kendiliğinden gelir: bütün
+  varyantlarda aynıysa kart tutarı, değilse her varyantın kendi tutarı olarak (`own-price-amount.ts` › `openedOwnPrices`). Kapatmak tutar istemez. Sunucu da
   tutarsız açmayı reddeder (`validate-editor.ts` › `customChannelFieldIssues`; `InventoryService.cs` › `SetOfferPanelFollowAsync`).
   Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar
   kaydedilmemiş değişiklik olarak formda kalır. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
@@ -931,9 +932,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   yükleyin." Önizleme ilk 200 satırı gösterir; Kaydet hepsini yazar.
 - Ad, barkod ya da model kodu değişirse ürünün pazaryeri bağları "yerel değişiklik" işaretlenir; pazaryerine bir şey gitmez.
 - KDV Oranı değişirse de pazaryerine kendiliğinden bir şey gitmez; sonuç penceresi yeni oranın Ürün Bilgilerini Güncelle ile gideceğini söyler.
-- **Panel Fiyatı** değişen bedenin panel fiyatını izleyen teklifleri (Özel Fiyat kapalı; seçimi kaydedilmemişse bedenin
-  önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
-  kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
+- **Panel Fiyatı** değişen bedenin panel fiyatını izleyen teklifleri (Özel Fiyat kapalı ya da seçimi
+  hiç kaydedilmemiş; ilk panel fiyatında da) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
+  fiyat Özel Fiyat için saklanır (`PanelPriceOffers.RepriceFollowersAsync`).
 - **Stok, indirilen stokla karşılaştırılır** (sahip kararı, 24 Ara 2026: "Değişen Satırlar Atlansın";
   `ProductTransferDownloadedStock.cs` › `Skip`). Stok hücresi İndirilen Stok ile aynıysa stok yazılmaz, satırın öteki alanları yazılır. Hücre
   değiştirilmiş ve panelin stoğu indirmeden sonra değişmişse satırın tamamı atlanır; önizleme ve sonuç atlanan satırları indirilen, dosyadaki ve
@@ -941,8 +942,10 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   yazılır ve önizleme "N satırın stoğu karşılaştırılamadı" diye uyarır.
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
   stok yazması açıksa (`ProductTransferApplyRun.cs` › `EnqueuePriceChangesAsync`). Giden, geçerli fiyattır (2. bölüm): Özel
-  Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı kayda yazılır ama pazaryerine panel fiyatı gider;
-  dosya Özel Fiyat'ı açmaz (`PanelPriceOfferPolicy.cs` › `InForce`).
+  Fiyat'ı kapalı ve panel fiyatı kayıtlı teklifte dosyanın mağaza fiyatı saklanır (`ChannelOffer.OwnSalePrice`), panel fiyatı
+  gitmeye devam eder ve gönderim işi açılmaz; dosya Özel Fiyat'ı açmaz (`ProductTransferApplyRun.cs` › `WaitsForOwnPrice`). Özel Fiyat
+  açılınca saklanan fiyat kutuya gelir ve Kaydet ile gider (`own-price-amount.ts` › `waitingOwnPrice`). İndirilen dosyada mağaza
+  sütunu saklanan fiyatı gösterir; sonuç kaç fiyatın saklandığını söyler.
 
 ## 3.13 Yayınlama ve güncelleme
 

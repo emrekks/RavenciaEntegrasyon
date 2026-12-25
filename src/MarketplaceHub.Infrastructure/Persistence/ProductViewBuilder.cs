@@ -339,7 +339,9 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
                     saleLink?.SaleState,
                     saleLink?.SaleStateReason,
                     listing?.ActualStatus,
-                    CatalogPublicationService.VariantRejectionReason(listing?.ActualStatus, listing?.RejectionCode));
+                    CatalogPublicationService.VariantRejectionReason(listing?.ActualStatus, listing?.RejectionCode),
+                    channelOffer?.OwnListPrice,
+                    channelOffer?.OwnSalePrice);
             })
             .ToList();
     }

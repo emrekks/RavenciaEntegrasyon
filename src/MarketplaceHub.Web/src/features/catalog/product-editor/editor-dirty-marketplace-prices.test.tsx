@@ -39,7 +39,7 @@ const fixture = vi.hoisted(() => {
     options: {},
     attributes: []
   }
-  const state = { version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
+  const state = { waiting: false, version: 1, holdWrites: false, description: 'x', status: 'ACTIVE', requests: 0, patches: [] as Array<{ ifMatch: string | null; body: Record<string, unknown> }> }
   const product = () => (
     {
       id: 'p1',
@@ -53,7 +53,7 @@ const fixture = vi.hoisted(() => {
       vatRate: 20,
       vatInclusion: 'INCLUDED',
       updatedAt: '2026-11-01T10:00:00Z',
-      variants: [variant],
+      variants: [state.waiting ? { ...variant, platformStatuses: [{ platform: 'Trendyol', platformCode: 'TRENDYOL', connectionId: 'ty', offerId: 'o1', offerVersion: 1, listPrice: 100, salePrice: 90, currency: 'TRY', followsPanelPrice: true, ownListPrice: 799, ownSalePrice: 749 }] } : variant],
       primaryImageUrl: null,
       totalStock: 3,
       startingPrice: 90,
@@ -181,6 +181,21 @@ async function bumpVersion() {
 }
 
 describe('editor dirty state with marketplace prices', () => {
+  // Owner, 24 Dec 2026: the store price the product file left waiting fills the boxes when the switch is turned on, as typed.
+  it('turning Özel Fiyat on fills the boxes with the price the product file left waiting', async () => {
+    fixture.state.waiting = true
+    try {
+      await openEditor()
+      expect(unloadBlocked()).toBe(false)
+      await openPriceWindow()
+      act(() => container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.click())
+      await settle(2)
+      const fields = container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')
+      expect([fields[0].value, fields[1].value]).toEqual(['799', '749'])
+      expect(unloadBlocked()).toBe(true)
+    } finally { fixture.state.waiting = false }
+  })
+
   it('a freshly opened editor is clean; a title edit warns on unload and survives a newer version (stale banner)', async () => {
     await openEditor()
     expect(unloadBlocked()).toBe(false)
