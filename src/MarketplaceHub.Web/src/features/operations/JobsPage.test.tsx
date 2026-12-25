@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../shared/api'
 import { busyExcept, settleWhileBusy, until } from '../../test/render'
 
-const apiState = vi.hoisted(() => ({ calls: [] as string[], retryGate: Promise.resolve() as Promise<void>, failNextPage: false, fullFirstPage: false, extraCountRows: [] as Array<{ status: string; jobType: string; count: number }>, sendLog: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, sendLogCounts: [] as Array<{ result: string; count: number }>, activity: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, activityCounts: [] as Array<{ kind: string; count: number }> }))
+const apiState = vi.hoisted(() => ({ calls: [] as string[], retryGate: Promise.resolve() as Promise<void>, failNextPage: false, fullFirstPage: false, batchCount: 1, extraCountRows: [] as Array<{ status: string; jobType: string; count: number }>, sendLog: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, sendLogCounts: [] as Array<{ result: string; count: number }>, activity: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, activityCounts: [] as Array<{ kind: string; count: number }> }))
 
 // A job older than every loaded page and the default range, found only by the server lookup.
 const oldJobId = vi.hoisted(() => '01a1631c-aa8f-79f0-8ff6-9ccd6c21023e')
@@ -20,7 +20,7 @@ function job(id: string, jobType: string, status: string, createdAt: string) {
   return {
     id, connectionId: null, jobType, status, attemptCount: 1, maxAttempts: 3, availableAt: createdAt, lastErrorCode: null, lastErrorSummary: null,
     correlationId: `corr-${id}`, createdAt, startedAt: createdAt, completedAt: createdAt, marketplace: 'Trendyol', externalId: null, firstFailedAt: null,
-    lastFailedAt: null, nextRetryAt: null, batchCount: 1, progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null,
+    lastFailedAt: null, nextRetryAt: null, batchCount: apiState.batchCount, progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null,
     progressReceived: 0, progressProcessed: 0, progressSkipped: 0, progressFailed: 0, lastAttemptStartedAt: createdAt, heartbeatAt: null
   }
 }
@@ -164,6 +164,7 @@ beforeEach(() => {
   apiState.failNextPage = false
   apiState.fullFirstPage = false
   apiState.extraCountRows = []
+  apiState.batchCount = 1
   apiState.sendLog = { items: [], nextCursor: null, hasMore: false }
   apiState.sendLogCounts = []
   apiState.activity = { items: [], nextCursor: null, hasMore: false }
@@ -182,6 +183,15 @@ afterEach(() => {
 const confirmButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.rv-confirm-dialog button')].find(item => item.textContent === label)
 
 describe('JobsPage detail actions', () => {
+  // 79-1: the drawer's subtitle names a bulk operation's jobs in Turkish.
+  it('counts the jobs of a bulk operation as iş', async () => {
+    apiState.batchCount = 3
+    await renderPage()
+    await act(async () => { container.querySelectorAll<HTMLElement>('.jobs-reference-row')[0].click() })
+    await settle()
+    expect(container.querySelector('.jobs-reference-drawer-header p')?.textContent).toContain('Toplu İşlem (3 iş)')
+  })
+
   // Scan 25 Nov 2026 (D-5): Manuel Yeniden Dene changed the job at once; it asks first, and Vazgeç sends nothing.
   it('asks before it retries a job and sends nothing on Vazgeç', async () => {
     await renderPage()

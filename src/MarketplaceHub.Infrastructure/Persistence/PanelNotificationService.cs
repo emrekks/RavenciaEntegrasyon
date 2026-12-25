@@ -234,9 +234,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     private static PanelNotificationView View(SeenNotification seen)
     {
         var row = seen.Row;
-        return new(row.Id, row.ClientKey, row.Severity, row.Category, row.Title, row.Message, row.Href, row.ActionLabel,
-            row.PlatformCode, row.StoreName, row.Count, row.Payload, row.UserId is null, row.CreatedAt, row.UpdatedAt, seen.ReadAt, seen.DismissedAt);
+        return new(row.Id, row.ClientKey, row.Severity, row.Category, CurrentNames(row.Title), CurrentNames(row.Message), row.Href, row.ActionLabel,
+            row.PlatformCode, row.StoreName, row.Count, CurrentNames(row.Payload), row.UserId is null, row.CreatedAt, row.UpdatedAt, seen.ReadAt, seen.DismissedAt);
     }
+
+    // A notice stored while İşlem Takibi was still written "İş Takibi" is read with today's name; a card's JSON may hold it escaped.
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
+    private static string? CurrentNames(string? text) =>
+        text?.Replace("İş Takib", "İşlem Takib", StringComparison.Ordinal).Replace(@"\u0130\u015F Takib", @"\u0130\u015Flem Takib", StringComparison.Ordinal);
 
     private static string? Clip(string? value, int maximum)
     {

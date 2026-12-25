@@ -723,11 +723,13 @@ _Son doğrulama: 9 Aralık 2026._
   - Bir bildirim telefonu bir kez çaldırır: yenilenen, yeniden açılan ya da uyarıyken sonradan hataya dönen aynı bildirim tekrar gitmez.
     Gönderim sırasında worker kapanırsa o bildirim yeniden denenmez (telefona gitmeyebilir, zilde durur). İki saatten eskisi gönderilmez.
   - Yığılma: aynı mağazadan aynı türde üçten çok bildirim tek bildirim olur. Yeni siparişte ve iptalde toplam sayı yazılır ("Trendyol
-    Ravencia: 200 Yeni Sipariş"); işlem hatası, fatura hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem Hatası"). Bir
+    Ravencia: 200 Yeni Sipariş"). Fatura hatasında birleşen hata bildirimlerinin sayısı yazılır ("Trendyol Ravencia: 5 Fatura Hatası"; sonucu
+    belirsiz olanlar sayılmaz); tek bildirimde sayı yoktur. İşlem hatası ve okunamayan siparişte sayı yazılmaz ("Trendyol Ravencia: İşlem
+    Hatası"). Bir
     turda telefon başına ondan fazlası "N Yeni Bildirim" olarak bu sayfaya götürür (`PushPlan.cs` › `For`; `PushText.cs` › `Body`).
   - Yalnız bazı ürünleri iptal edilen sipariş telefonda "Kısmi İptal" diye ayrı sayılır ("Trendyol Ravencia: 2 Sipariş İptal Edildi, 1
     Kısmi İptal"; `PushText.cs` › `CountOf`; `CancelledOrderNoticePolicy`).
-  - Metin tür, pazaryeri, mağaza ve (yeni siparişte, iptalde ve günlük özette) sayıdan kurulur ("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı"); sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
+  - Metin tür, pazaryeri, mağaza ve (yeni siparişte, iptalde, birleşen fatura hatalarında ve günlük özette) sayıdan kurulur ("Ravencia: Dün 37 Fark Kapandı, 2 Fark Kapanmadı"); sipariş numarası ve hata metni kilit ekranına yazılmaz (`PushText.cs` › `Body`). Simgedeki
     sayı kişinin zilde okumadığı ve kaldırmadığı bildirimlerdir; okunamayan sipariş bildirimi yalnız Sahip ve Yönetici'de sayılır. Aynı sayıyı
     `GET /api/v1/notifications/push/badge` verir (`PanelNotificationService.cs` › `UnreadInBellAsync`).
   - Apple'ın cevabı: geçersiz telefon kaydı silinir (o andan sonra yeniden kaydolduysa kalır); Apple tarafındaki hata 15 ve 30 dk, ağ hatası 1 ve
