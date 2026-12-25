@@ -624,7 +624,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
   hattından gönderir, ayrı kanıt okuması yapmaz. Aynı değer üst üste üç kez gönderilip yansımazsa ya da pazaryeri reddederse saatlik tur o teklifi
-  bırakır (**Pazaryeri Farklı Gösteriyor**); günün derin kontrolü günde bir dener, paneldeki stok ya da fiyat değişince saatlik tur
+  bırakır (**Pazaryeri Farklı Gösteriyor**); yarıda kesilen ya da yüklemesi başarısız olan gönderim ret sayılmaz, diziyi ne artırır ne bozar; günün derin kontrolü günde bir dener, paneldeki stok ya da fiyat değişince saatlik tur
   yeniden gönderir (`HourlyReconcilePolicy.cs` › `NotReflectedStreak`). Kontrol kapatılıp yeniden açılınca kapatmadan önceki zamanlama ve saatlik
   yöntem geri gelir; ikisi sunucuda saklandığı için hangi cihazdan açıldığı fark etmez (`FullStockReconcileService.cs` › `SetScheduleAsync`;
   `full-stock-reconcile.ts` › `reopenedSchedule`). Saklanmış zamanlaması olmayan kapalı kontrol Günde Bir açılır. Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
