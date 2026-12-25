@@ -136,7 +136,7 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
             }
           </div>
         </div>
-        <div className="ss-fld" role="group" aria-label="Alıcılar"><small>Alıcılar</small>
+        <div className="ss-fld ss-alert-list" role="group" aria-label="Alıcılar"><small>Alıcılar</small>
           {recipients.map((recipient, index) => <div key={index} className="ss-alert-row">
             <input className="ss-in"
               type="email"
@@ -171,17 +171,17 @@ export function AlertEmailSettingsSection({ mfa }: { mfa: boolean }) {
               </button>
             }
           </div>)}
-          {recipients.length < maximumAlertRecipients && <div><button type="button" className="ss-btn is-xs" onClick={() => setRecipients(current => [...current, ''])}><SettingsIcon name="plus" />Alıcı Ekle</button></div>}
+        </div>
+        <div className="ss-alert-row">
+          {recipients.length < maximumAlertRecipients && <button type="button" className="ss-btn" onClick={() => setRecipients(current => [...current, ''])}><SettingsIcon name="plus" />Alıcı Ekle</button>}
+          <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void sendTest()}><SettingsIcon name="bell" />{busy === 'test' ? 'Gönderiliyor…' : 'Test E-postası Gönder'}</button>
+          {testResult ? <span role="status" className="ss-help"><SettingsGlyph state={testResult.kind} />{testResult.message}</span>
+            : <span className="ss-help">{dirty ? 'Test için önce değişiklikleri kaydedin.' : configured ? '' : 'Test için önce gönderen adresi, alıcıları ve uygulama şifresini kaydedin.'}</span>}
         </div>
         {dirty && <div className="ss-pair">
           <ReauthInputs idPrefix="ss-alert" password={ownPassword} onPassword={setOwnPassword} factor={factor} onFactor={setFactor} mfa={mfa}
             disabled={busy !== null} fieldClassName="ss-fld" inputClassName="ss-in" captionClassName="ss-fld-cap" />
         </div>}
-        <div className="ss-alert-row">
-          <button type="button" className="ss-btn" disabled={!configured || dirty || busy !== null} onClick={() => void sendTest()}><SettingsIcon name="bell" />{busy === 'test' ? 'Gönderiliyor…' : 'Test E-postası Gönder'}</button>
-          {testResult ? <span role="status" className="ss-help"><SettingsGlyph state={testResult.kind} />{testResult.message}</span>
-            : <span className="ss-help">{dirty ? 'Test için önce değişiklikleri kaydedin.' : configured ? '' : 'Test için önce gönderen adresi, alıcıları ve uygulama şifresini kaydedin.'}</span>}
-        </div>
       </>}
     </div>
     {saved && !forbidden ? bar : null}

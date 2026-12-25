@@ -66,9 +66,9 @@ const managedDesc = (user: ManagedUser) => [user.email, userRoleLabel(user.role)
 
 function userStatusTag(user: ManagedUser) {
   if (!user.active) return <span className="ss-tag"><SettingsGlyph state="none" />Pasif</span>
-  if (user.lockedOut) return <span className="ss-tag"><SettingsGlyph state="bad" />Kilitli</span>
-  if (user.passwordChangePending) return <span className="ss-tag" title="İlk girişte parolasını değiştirecek"><SettingsGlyph state="pending" />Parola Bekliyor</span>
-  return <span className="ss-tag is-ink"><SettingsGlyph state="done" />Etkin</span>
+  if (user.lockedOut) return <span className="ss-tag is-bad"><SettingsGlyph state="bad" />Kilitli</span>
+  if (user.passwordChangePending) return <span className="ss-tag is-warn" title="İlk girişte parolasını değiştirecek"><SettingsGlyph state="pending" />Parola Bekliyor</span>
+  return <span className="ss-tag is-ok"><SettingsGlyph state="done" />Etkin</span>
 }
 
 // Ayarlar › Kullanıcılar: owners and administrators list, add and change the workspace's users (user-management.ts).
@@ -208,9 +208,9 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
             <table className="ss-users">
               <thead><tr><th scope="col">Ad Soyad ve E-posta</th><th scope="col">Rol</th><th scope="col">2FA</th><th scope="col">Son Giriş</th><th scope="col">Durum</th><th scope="col" aria-label="İşlemler" /></tr></thead>
               <tbody>{list.items.map(user => <tr key={user.id} className={user.active ? undefined : 'is-off'}>
-                <td className="ss-users-name"><span><b title={user.displayName}>{user.displayName}</b>{user.self && <span className="ss-tag is-ink">Siz</span>}</span><small title={user.email ?? undefined}>{user.email ?? '—'}</small></td>
+                <td className="ss-users-name"><span><b title={user.displayName}>{user.displayName}</b>{user.self && <span className="ss-tag is-me">Siz</span>}</span><small title={user.email ?? undefined}>{user.email ?? '—'}</small></td>
                 <td data-label="Rol">{userRoleLabel(user.role)}</td>
-                <td data-label="2FA"><span className={`ss-tag${user.mfaEnabled ? ' is-ink' : ''}`}><SettingsGlyph state={user.mfaEnabled ? 'done' : 'none'} />{user.mfaEnabled ? 'Açık' : 'Kapalı'}</span></td>
+                <td data-label="2FA"><span className={`ss-tag${user.mfaEnabled ? ' is-ok' : ''}`}><SettingsGlyph state={user.mfaEnabled ? 'done' : 'none'} />{user.mfaEnabled ? 'Açık' : 'Kapalı'}</span></td>
                 <td data-label="Son Giriş" className="is-num">{user.lastLoginAt ? formatSettingsDate(user.lastLoginAt) : 'Hiç Girmedi'}</td>
                 <td data-label="Durum">{userStatusTag(user)}</td>
                 <td className="ss-users-act"><button type="button" className="ss-btn is-xs" onClick={() => open({ kind: 'manage', userId: user.id })} aria-label={`${user.displayName} kullanıcısını yönet`}>Yönet</button></td>
@@ -223,7 +223,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
                 <td data-label="Son Giriş" className="is-num" title={`Davet: ${formatSettingsDate(invitation.invitedAt)}, Son geçerlilik: ${formatSettingsDate(invitation.expiresAt)}`}>Hiç Girmedi</td>
                 <td data-label="Durum">{invitation.expired
                   ? <span className="ss-tag" title="Kabul süresi doldu; yeniden ekleyerek daveti yenileyebilirsiniz."><SettingsGlyph state="none" />Süresi Doldu</span>
-                  : <span className="ss-tag" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}</td>
+                  : <span className="ss-tag is-warn" title={`Davet ${formatSettingsDate(invitation.expiresAt)} tarihine kadar geçerli; kişi kendi hesabıyla girip kabul edince katılır.`}><SettingsGlyph state="pending" />Bekliyor</span>}</td>
                 <td className="ss-users-act">
                   {
                     canWithdrawInvitation(

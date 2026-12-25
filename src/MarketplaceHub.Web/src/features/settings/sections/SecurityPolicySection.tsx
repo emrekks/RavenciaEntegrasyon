@@ -56,7 +56,7 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
       <span className="ss-tile is-lg"><SettingsIcon name="lock" /></span>
       <div className="ss-auth-main">
         <h3>
-          <span>Sahip ve Yöneticiler İçin Zorunlu</span> {enabled ? <span className="ss-tag is-ink"><SettingsGlyph state="done" />Açık</span> : <span className="ss-tag"><SettingsGlyph state="none" />Kapalı</span>}
+          <span>Sahip ve Yöneticiler İçin Zorunlu</span> {enabled ? <span className="ss-tag is-ok"><SettingsGlyph state="done" />Açık</span> : <span className="ss-tag"><SettingsGlyph state="none" />Kapalı</span>}
           {policy.data.enforcedByServer && <span className="ss-tag is-ink">Sunucuda Açık</span>}
         </h3>
         <p className="ss-auth-copy">Açıkken sahip ve yöneticiler Authenticator kurmadan değişiklik yapamaz; giriş ve kurulum açık kalır.{action.note ? ` ${action.note}` : ''}</p>

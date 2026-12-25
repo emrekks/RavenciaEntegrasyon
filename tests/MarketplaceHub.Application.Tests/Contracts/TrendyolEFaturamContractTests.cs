@@ -67,7 +67,11 @@ public sealed class TrendyolEFaturamContractTests
         ContractFixture.MatchesGolden("EFaturam/taxpayers.golden.json", lookups);
         Assert.Equal(EInvoiceTaxpayerState.Registered, lookups["registered"].State);
         Assert.Equal("urn:mail:defaultpk@example.test", Assert.Single(lookups["registered"].InvoiceAliases).Alias);
-        Assert.Equal(("EINVOICE_TAXPAYER_IDENTITY_MISMATCH", "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"), (lookups["otherTaxId"].ErrorCode, lookups["deletedOnly"].ErrorCode));
+        Assert.Equal("EINVOICE_TAXPAYER_IDENTITY_MISMATCH", lookups["otherTaxId"].ErrorCode);
+        // No live row: not on the list. A live row that is no invoice mailbox keeps the answer unknown.
+        Assert.All(["empty", "deletedOnly"], name => Assert.Equal(EInvoiceTaxpayerState.NotRegistered, lookups[name].State));
+        Assert.All(["despatchOnly", "senderOnly", "deletedBesideDespatch", "blankDeletedAt"],
+            name => Assert.Equal((EInvoiceTaxpayerState.Unknown, "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"), (lookups[name].State, lookups[name].ErrorCode)));
         Assert.NotEqual(EInvoiceTaxpayerState.Registered, lookups["otherTaxId"].State);
     }
 
