@@ -218,7 +218,8 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > * { flex: 1 0 100%; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-applyrow { flex: 1 1 560px; gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-mirror { flex: none; min-height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-applied:has(> span:empty) { position: absolute; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { min-width: 100px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 150px; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 170px; min-width: 0; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f120, :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f140 { width: 110px; }
 }

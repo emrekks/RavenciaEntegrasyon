@@ -283,13 +283,13 @@ describe('saving from the variant stock window', () => {
     const spacer = input()!.previousElementSibling!
     expect(spacer.classList).toContain('rr-vt-w')
     expect(spacer.textContent).toBe('3')
+    // One frame inside its cell (no halo), and small buttons on a wider screen.
+    expect([input()!.style.height, input()!.style.boxShadow]).toEqual(['28px', 'none'])
+    expect([tip().querySelector<HTMLElement>('.rr-vt-save')!.style.height, button('Kapat').style.width]).toEqual(['28px', '28px'])
     const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
     const css = fs.readFileSync('src/features/catalog/products-sade.css', 'utf8')
     expect(css).toMatch(/\.rr-vtab \.rr-vt-in \{[^}]*position: absolute;/)
     expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w, \.rr-vt-edit \{ width: 52px;/)
-    // One frame, inside its cell, and small buttons on a wider screen.
-    expect(css).toMatch(/\.rr-in\.rr-vt-in \{ height: 28px;[^}]*outline: 0; box-shadow: none; \}/)
-    expect(css).toMatch(/@media \(min-width: 761px\) \{\s+[^\n]*\.rr-vt-bar \.rr-btn \{ height: 28px;/)
   })
 
   it('while a save runs nothing is edited and nothing closes the window, and no question is put', async () => {
