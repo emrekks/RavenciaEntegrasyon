@@ -108,7 +108,7 @@ internal sealed partial class PriceStockService(
     // carries, so the four SUBMIT paths (the check, the guard's re-check, PTT AVM's whole fallback and its partial build)
     // cannot drift apart. resend: the variants to resend as the payload or the guard left them.
     private Task<ServiceResult<PriceInventoryDraft>> RebuildAsync(PriceInventoryComposer composer, Guid tenantId, Guid connectionId, PriceInventoryJobPayload payload, IReadOnlyCollection<Guid>? resend, CancellationToken cancellationToken) =>
-        composer.BuildAsync(tenantId, connectionId, new() { VariantId = payload.VariantId, ProductId = payload.ProductId, Automatic = payload.Automatic, HoldPrice = payload.HoldPrice, HoldStock = payload.HoldStock, ResendVariantIds = resend, ResendRideAlong = payload.ResendRideAlong, ResendPrice = payload.ResendPrice, PriceHeldVariantIds = payload.PriceHeldVariantIds, PttAvmPartialAllowed = payload.PttAvmPartialAllowed, HoldFirstPrices = payload.HoldFirstPrices, ResendFulfilledPrice = payload.ResendFulfilledPrice, ReplayModelChoices = payload.Automatic && resend is null ? payload.ModelChoices ?? [] : null, ReplayModelFirstPriceHolds = payload.ModelFirstPriceHolds, SaleOpening = payload.SaleOpening }, cancellationToken);
+        composer.BuildAsync(tenantId, connectionId, new() { VariantId = payload.VariantId, ProductId = payload.ProductId, VariantIds = payload.GatheredVariantIds, Automatic = payload.Automatic, HoldPrice = payload.HoldPrice, HoldStock = payload.HoldStock, ResendVariantIds = resend, ResendRideAlong = payload.ResendRideAlong, ResendPrice = payload.ResendPrice, PriceHeldVariantIds = payload.PriceHeldVariantIds, PttAvmPartialAllowed = payload.PttAvmPartialAllowed, HoldFirstPrices = payload.HoldFirstPrices, ResendFulfilledPrice = payload.ResendFulfilledPrice, ReplayModelChoices = payload.Automatic && resend is null ? payload.ModelChoices ?? [] : null, ReplayModelFirstPriceHolds = payload.ModelFirstPriceHolds, SaleOpening = payload.SaleOpening }, cancellationToken);
 
     internal async Task<JobExecutionResult> SyncPriceInventory(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
@@ -347,7 +347,12 @@ internal sealed partial class PriceStockService(
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
         if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
         var origin = await StockDispatchOrigin.ReadAsync(db, tenantId, sourceEventId, jobId, cancellationToken);
-        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, origin); }
+        try
+        {
+            return (decision == StockProjectionDispatchDecision.Dispatch
+                    ? await Gathering(tenantId, cancellationToken).DispatchAsync(new(tenantId, connectionId, variantId, jobId, sourceEventId, trigger, correlationId, origin), cancellationToken) : null)
+                ?? await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, origin);
+        }
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
     }
 
@@ -406,35 +411,20 @@ internal sealed partial class PriceStockService(
         return rows.GroupBy(x => x.JobId).ToDictionary(group => group.Key, group => group.Select(x => x.OfferId).ToHashSet());
     }
 
-    // Owner decision C: an automatic send waits (bounded) for an order read of the connection that started after the
-    // change was queued, so an order placed before the change is taken off the panel before the absolute number goes out.
-    // The job's own creation time is the change's time: the outbox queues it in the same save as the change.
+    // Owner decision C (OrderFreshnessWait): a send waits for the order read that covers its change. The job's own creation time is
+    // the change's time: the outbox queues it in the same save as the change.
     private async Task<JobExecutionResult?> OrderFreshnessWaitAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken)
     {
         if (jobId is not { } id) return null;
         var changedAt = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => (DateTimeOffset?)x.CreatedAt).SingleOrDefaultAsync(cancellationToken);
-        var readsOrders = await db.ConnectionSyncPolicies.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "ORDERS" && x.Enabled, cancellationToken);
-        var cursor = await db.SyncCursors.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == OrderFreshnessGatePolicy.OrderReadCursor)
-            .Select(x => new { x.LastAttemptAt, x.LastSuccessAt })
-            .SingleOrDefaultAsync(cancellationToken);
-        var maxWait = TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("MarketplaceSync:StockPush:OrderFreshnessMaxWaitSeconds", (int)OrderFreshnessGatePolicy.DefaultMaxWait.TotalSeconds), 0, 3_600));
-        var now = timeProvider.GetUtcNow();
-        var decision = OrderFreshnessGatePolicy.Decide(readsOrders && cursor is not null, changedAt, cursor?.LastAttemptAt, cursor?.LastSuccessAt, now, maxWait);
-        // Webhook first: healthy order notifications cover the change once they have had time to arrive and every one
-        // received has been ingested, without waiting for the (stretched) scheduled read.
-        if (decision == OrderFreshnessDecision.Wait && OrderFreshnessGatePolicy.NotificationGraceElapsed(changedAt, now)
-            && await ScheduledJobProducer.WebhookHealthyAsync(db, tenantId, connectionId, now, cancellationToken))
-        {
-            var notificationsPending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (x.JobType == MarketplaceJobTypes.WebhookIngest || x.JobType == MarketplaceJobTypes.ShopifyWebhookIngest || x.JobType == MarketplaceJobTypes.HepsiburadaWebhookIngest)
-                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
-            decision = OrderFreshnessGatePolicy.Decide(readsOrders && cursor is not null, changedAt, cursor?.LastAttemptAt, cursor?.LastSuccessAt, now, maxWait, webhookHealthy: true, notificationsPending);
-        }
-        return decision == OrderFreshnessDecision.Wait
+        return await OrderFreshnessWait.WaitsAsync(db, configuration, timeProvider, tenantId, connectionId, changedAt, cancellationToken)
             ? JobExecutionResult.Deferred(OrderFreshnessGatePolicy.WaitCode, OrderFreshnessGatePolicy.WaitMessage, OrderFreshnessGatePolicy.RecheckDelay)
             : null;
     }
+
+    // Pazarama's price edits and increases waiting together go in one request (off by default, PriceSendGathering.Setting).
+    private PriceSendGathering Gathering(Guid tenantId, CancellationToken cancellationToken) => new(db, configuration, timeProvider, writeSwitches, () => Composer(ShadowObservations),
+        payload => RebuildAsync(Composer(ShadowRebuild), tenantId, payload.ConnectionId, payload, null, cancellationToken));
 
     // Whether an automatic stock write may go out on the connection at all; read once per reconcile pass
     // instead of once per candidate. A write policy without a row is off (owner decision A).

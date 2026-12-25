@@ -744,6 +744,12 @@ Hareketleri (3.14).
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
   gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
   (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
+- **Pazarama toplu fiyat gönderimi** (ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): Pazarama fiyat ve stok isteklerini 12,5 saniyede
+  bir alır. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada bekleyen aynı tür değişiklikleri kendi isteğine toplar (kendisiyle birlikte en
+  çok 500 iş). Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
+  gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
+  İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
+  satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
 
 **Otomatik fiyat/stok yazması** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

@@ -244,6 +244,7 @@ internal sealed partial class PriceStockService
                 if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                 draft = whole.Value!;
             }
+            else if (await Gathering(tenantId, cancellationToken).RefreshAsync(job, payload, draft, cancellationToken) is { } refreshed) (payload, draft) = refreshed;
             else if (resend is null)
             {
                 // A decrease that was not sent hands its place to the change that replaced it, which carries its stock too.

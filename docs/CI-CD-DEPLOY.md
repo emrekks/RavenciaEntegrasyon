@@ -619,6 +619,12 @@ satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker c
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
+## Pazarama toplu fiyat gönderimi
+
+Anahtar `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
+açar. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
+kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Pazarama toplu fiyat gönderimi".
+
 ## İkinci worker
 
 `MARKETPLACEHUB_WORKER_REPLICAS` (`production.env`, varsayılan 1, canlıda 2 21 Aralık 2026'dan beri): worker kopya sayısı (compose `scale`) ve her kopyanın havuz ve
