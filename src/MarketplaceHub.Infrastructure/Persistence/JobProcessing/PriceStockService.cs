@@ -274,7 +274,7 @@ internal sealed partial class PriceStockService(
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, PlatformCodes.Pazarama, movedMarks, cancellationToken);
-        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, left, cancellationToken);
+        if (left.Count > 0) await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, left, cancellationToken);
         await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => confirmedOffers.Contains(line.OfferId) && !verdicts.ContainsKey(line.OfferId)), payload.SubmittedAt, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
