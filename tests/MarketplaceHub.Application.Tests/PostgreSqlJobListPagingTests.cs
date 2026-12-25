@@ -123,6 +123,28 @@ public sealed class PostgreSqlJobListPagingTests(PostgreSqlTenantIsolationFixtur
         }
     }
 
+    // L01-5: the other tabs and devices refresh their job list at once for a job a person retried, whatever its type; the
+    // operation says so, the resource is "jobs" as every job event's.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderSync)]
+    [InlineData(MarketplaceJobTypes.OrderReconciliation)]
+    public async Task ARetriedJobIsAnnouncedAsRetried(string jobType)
+    {
+        var tenant = NewTenant("job-list-retried");
+        var job = NewJob(tenant.Id, DateTimeOffset.UtcNow.AddHours(-1), JobStatus.Dead);
+        job.JobType = jobType;
+        IntegrationJobMetadataPolicy.Stamp(job);
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        db.IntegrationJobs.Add(job);
+        await db.SaveChangesAsync();
+        Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(tenant.Id, job.Id, CancellationToken.None)).Succeeded);
+        var announced = await db.IntegrationOutboxEvents.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.AggregateId == job.Id);
+        Assert.Equal(("jobs", "retried"), (announced.ResourceType, announced.OperationType));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task JobPageAndCounts_KeepOnlyTheChosenPlatformsConnections()
     {

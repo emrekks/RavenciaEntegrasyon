@@ -234,7 +234,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (await InvoiceCancellationRequests.RetryRefusalAsync(db, job, cancellationToken) is { } refusal) return new(null, refusal);
 
         // The retry's attempt is spent on running the job: a busy lock or quota wait right after it keeps the attempt.
-        JobStateMachine.Retry(db, job, now, JobEvent.Publish);
+        JobStateMachine.Retry(db, job, now, JobEvent.None);
+        JobStateMachine.Publish(db, job, now).OperationType = JobStateMachine.RetriedOperation;
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<JobDetailView>.Ok(await details.DetailAsync(job, cancellationToken));
     }
