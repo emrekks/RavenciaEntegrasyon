@@ -603,6 +603,8 @@
 .ss-page .ss-alert-row > .ss-in { flex: 1 1 220px; min-width: 0; }
 .ss-page .ss-alert-row > .ss-help { display: inline-flex; align-items: center; gap: 6px; }
 .ss-page .ss-alert-row > .ss-help:empty { display: none; }
+/* The recipients stand 12 px apart (6 px under their label, as every field); Alıcı Ekle and the test share the row below. */
+.ss-page .ss-alert-list > .ss-alert-row + .ss-alert-row { margin-top: 6px; }
 /* Yapay Zekâ: the skills the server uploads and the log of every AI run. */
 .ss-page .ss-ai-skills { display: grid; gap: 8px; }
 .ss-page .ss-ai-skill { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--rv-color-border); border-radius: 12px; }
