@@ -30,11 +30,21 @@ public sealed partial class JobOperationsService
         // Grouped by the stored code and summary in SQL, then by the sentence a job screen shows (a code with a plain
         // sentence reads the same whatever its stored summary said).
         var stored = await failed
-            .GroupBy(x => new { x.Attempt.ErrorCode, x.Attempt.ErrorSummary })
-            .Select(group => new { group.Key.ErrorCode, group.Key.ErrorSummary, Count = group.Count(), First = group.Min(x => x.Attempt.StartedAt), Last = group.Max(x => x.Attempt.StartedAt) })
+            .GroupBy(x => new { x.ConnectionId, x.Attempt.ErrorCode, x.Attempt.ErrorSummary })
+            .Select(group => new { group.Key.ConnectionId, group.Key.ErrorCode, group.Key.ErrorSummary, Count = group.Count(), First = group.Min(x => x.Attempt.StartedAt), Last = group.Max(x => x.Attempt.StartedAt) })
             .ToListAsync(cancellationToken);
+        var connectionIds = stored.Where(row => row.ConnectionId != null).Select(row => row.ConnectionId!.Value).Distinct().ToArray();
+        Dictionary<Guid, FailureConnection> connections = connectionIds.Length == 0
+            ? []
+            : await db.PlatformConnections.AsNoTracking()
+                .Where(connection => connection.TenantId == tenantId && connectionIds.Contains(connection.Id))
+                .Select(connection => new { connection.Id, connection.DisplayName, connection.PlatformCode })
+                .ToDictionaryAsync(connection => connection.Id, connection => new FailureConnection(connection.DisplayName, connection.PlatformCode), cancellationToken);
+        FailureConnection? Connection(Guid? connectionId) => connectionId is { } id ? connections.GetValueOrDefault(id) : null;
+        string? Reason(Guid? connectionId, string? code, string? summary) =>
+            OperationalIssueShownText.ForMarketplace(JobErrorMessages.Display(code, summary), Connection(connectionId)?.PlatformCode);
         var groups = stored
-            .GroupBy(row => (row.ErrorCode, Reason: JobErrorMessages.Display(row.ErrorCode, row.ErrorSummary)))
+            .GroupBy(row => (row.ErrorCode, Reason: Reason(row.ConnectionId, row.ErrorCode, row.ErrorSummary)))
             .Select(group => new JobTypeFailureGroupView(group.Key.ErrorCode, group.Key.Reason, group.Sum(row => row.Count), group.Min(row => row.First), group.Max(row => row.Last), ConnectionRetestPolicy.IsTransient(group.Key.ErrorCode)))
             .OrderByDescending(group => group.Count).ThenByDescending(group => group.LastSeen).ThenBy(group => group.ErrorCode, StringComparer.Ordinal)
             .ToList();
@@ -45,18 +55,11 @@ public sealed partial class JobOperationsService
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(x => new { x.Attempt.Id, x.Attempt.JobId, x.Attempt.StartedAt, x.Attempt.AttemptNumber, x.Attempt.ErrorCode, x.Attempt.ErrorSummary, x.Status, x.ConnectionId })
             .ToListAsync(cancellationToken);
-        var connectionIds = rows.Where(row => row.ConnectionId != null).Select(row => row.ConnectionId!.Value).Distinct().ToArray();
-        Dictionary<Guid, FailureConnection> connections = connectionIds.Length == 0
-            ? []
-            : await db.PlatformConnections.AsNoTracking()
-                .Where(connection => connection.TenantId == tenantId && connectionIds.Contains(connection.Id))
-                .Select(connection => new { connection.Id, connection.DisplayName, connection.PlatformCode })
-                .ToDictionaryAsync(connection => connection.Id, connection => new FailureConnection(connection.DisplayName, connection.PlatformCode), cancellationToken);
         var items = rows.Select(row =>
         {
-            var connection = row.ConnectionId is { } id ? connections.GetValueOrDefault(id) : null;
+            var connection = Connection(row.ConnectionId);
             return new JobTypeFailureView(row.JobId, row.Id, row.StartedAt, row.AttemptNumber, connection?.DisplayName, connection?.PlatformCode, row.ErrorCode,
-                JobErrorMessages.Display(row.ErrorCode, row.ErrorSummary), JobStatusText(row.Status), ConnectionRetestPolicy.IsTransient(row.ErrorCode));
+                Reason(row.ConnectionId, row.ErrorCode, row.ErrorSummary), JobStatusText(row.Status), ConnectionRetestPolicy.IsTransient(row.ErrorCode));
         }).ToList();
         return new(type, total, groups.Count, [.. groups.Take(JobTypeFailuresView.MaximumGroups)], items, page, pageSize);
     }

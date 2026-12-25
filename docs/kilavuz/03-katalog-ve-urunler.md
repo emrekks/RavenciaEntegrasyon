@@ -994,8 +994,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
   Süre dolunca yazılan ileti mağazanın kendi adını ve aranacak anahtarı söyler (`ProductApprovalReconciliationPolicy.cs` ›
   `DeadlineExpiredMessage`): Trendyol, Pazarama ve PttAVM'de barkod, Hepsiburada, N11 ve Shopify'da stok kodu; Hepsiburada'da bakılacak yer
-  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla kaydedilmiş eski ileti Sorunlar'da ve iş
-  ekranlarında Hepsiburada'nın iletisi olarak gösterilir; kayıt değiştirilmez (`OperationalIssueShownText.cs` › `ForMarketplace`).
+  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla, N11 ve Shopify için
+  "Barkodu" diyerek kaydedilmiş eski ileti Sorunlar'da, işin listesinde ve ayrıntısında, Kuyruk ve Kota ile API Sağlık hata
+  pencerelerinde ve Panel'in Entegrasyon Durumu'nda mağazanın bugünkü iletisiyle gösterilir; kayıt değiştirilmez
+  (`OperationalIssueShownText.cs` › `ForMarketplace`).
 - **Aynı içerikle yeniden Yayınla**: önceki başarılı gönderim hâlâ geçerliyse yeni iş açılmaz. Pazaryeri kartı sonradan reddettiyse, kart
   arada başka içerikle gönderildiyse ya da varyantı pazaryerinde bulunamıyorsa yeniden gönderilir (`PublicationResend.cs` ›
   `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.
