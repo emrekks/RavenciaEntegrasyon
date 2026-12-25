@@ -20,7 +20,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     // The trace of a walk at 10 as the code before the page size (main 419137198) gave it, requests included: this test ran
     // there with the same made-up list. One change since (V8a-2, 23 Dec 2026): the different row no longer carries "Fiyat-stok
     // gönderimi yolda" for the check's own job; with that note put back the trace is the old one to the byte.
-    private const string TraceAtTenBefore = "D820E19A89B0BF7AFEA15639645E09C8 B40FB1956959B6C95CDD0B7E52F9CBC0";
+    // A second one (owner, 25 Dec 2026): B-S, which the list does not hold, is no longer planned or sent; the read part is unchanged.
+    private const string TraceAtTenBefore = "13409CE0782776F5F5828AC0ABD53DA5 D9EB245303492A46D5AE05D491BA0295";
 
     private sealed record ListingPagesTrace(string Requests, string Result);
 
@@ -101,7 +102,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Contains("read=237/237 shifts=0", rows.Result, StringComparison.Ordinal);
         Assert.Contains("row MISSING B-S", rows.Result, StringComparison.Ordinal);
         Assert.Contains("kept A-S", aside.Result, StringComparison.Ordinal);
-        Assert.Contains("A-M,B-S", rows.Result, StringComparison.Ordinal);
+        Assert.DoesNotContain("A-M,B-S", rows.Result, StringComparison.Ordinal);
         Assert.Equal(24, rows.Requests.Split('\n').Length);
         var digest = $"{Digest(rows)} {Digest(aside)}";
         Assert.True(TraceAtTenBefore == digest, $"digest {digest}\n{rows.Requests}\n{rows.Result[..Math.Min(rows.Result.Length, 3000)]}\n---\n{rows.Result[^Math.Min(rows.Result.Length, 2500)..]}");

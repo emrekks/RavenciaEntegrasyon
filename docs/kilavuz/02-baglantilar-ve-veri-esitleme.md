@@ -587,6 +587,14 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs` › `FirstEverPrice`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, koruma `DefaultScheduledPriceChangeLimit`).
+- **Pazaryerinde bulunamayan seçenek** (sahip, 25 Ara 2026): gece turu önce pazaryerinin listesini okuyorsa (**Gölge** ve **Yalnız Farkı
+  Gönder**), listenin tamamında bulunmayan bağlı seçeneğe stok ve fiyat göndermez. PttAVM ürünü bütün gönderir: bulunamayan seçenek
+  istekten çıkar, ürünün listedeki seçenekleri gider. Gecenin özet satırı "pazaryerinde bulunamayan 27 seçeneğe gönderilmedi" yazar,
+  hangileri olduğu Stok ve Fiyat Kontrolü penceresindeki **Pazaryerinde Bulunamayan Seçenekler** listesindedir. Zil küme değişince haber
+  verir, aynı küme her gece yeniden çalmaz (`FullStockReconcileNotListed.cs` › `NotifyAsync`). Bu seçenekler Kapanmayan Fark'a sayılmaz.
+  Okuma başarısız ya da yarımsa, liste okuma sırasında değiştiyse veya son 7 günün güvenilir okumalarının en büyüğünden %10'dan fazla
+  kısaysa bulunamadı sayılmaz: seçenek bilinmiyor kalır ve gönderilir (`FullStockReconcileNotListed.cs` › `MayBeShortAsync`). **Tam
+  Gönderim** listeyi okumadığı için bunları ayıramaz. Saatlik tur bulunamayan seçeneğe göndermez; stok ya da fiyat değişince yapılan anlık gönderim bu kuralın dışındadır.
 - **Kanıtlanamayan teklif**: kanıt okuması bitti ama ürünü pazaryerinin listesinde görmediyse nedeni "Kanıtlanamadı: ürün pazaryeri
   listesinde yok" yazar ve gecenin özet satırı kaç tanesinin böyle olduğunu söyler; ürün listede olup değeri okunamadıysa "kanıt
   okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.

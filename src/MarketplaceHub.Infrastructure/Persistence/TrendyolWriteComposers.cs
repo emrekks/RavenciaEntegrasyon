@@ -61,8 +61,10 @@ internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, st
 // PttAvmPartialAllowed: handed on to the PTT AVM build's partial-variant send (BuildPttAvmAsync, PttAvmPartialVariantPolicy).
 // ResendFulfilledPrice: a nightly DIFF run's batch (K-1) sends the price alone of a listing Hepsiburada fulfils; it counts
 // only for a resend (ResendVariantIds) with ResendPrice.
+// NotListedVariantIds: PTT AVM variants the night's complete read did not list; a product goes without them.
 internal sealed record PriceInventoryBuildOptions
 {
+    public IReadOnlyCollection<Guid>? NotListedVariantIds { get; init; }
     public Guid? VariantId { get; init; }
     public Guid? ProductId { get; init; }
     public bool Automatic { get; init; }
@@ -122,6 +124,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         saleOpening = options.SaleOpening;
         var resend = options.ResendVariantIds?.Distinct().ToArray();
         heldPrices = options.PriceHeldVariantIds is { Count: > 0 } held ? held.ToHashSet() : [];
+        notListed = options.NotListedVariantIds is { Count: > 0 } unlisted ? unlisted.ToHashSet() : [];
         observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
         var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken,
             options.VariantId, options.ProductId, automatic, invalid, holdPrice, holdStock, resend, options.ResendRideAlong, options.ResendPrice,
@@ -133,6 +136,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     }
 
     internal HashSet<Guid> heldPrices = [];
+    internal HashSet<Guid> notListed = [];
     // Offer write model F4: the model's choices (and first price holds) of this build that differ from legacy, and those a SUBMIT rebuild replays.
     internal readonly Dictionary<Guid, OfferModelChoice> modelChoices = [];
     internal IReadOnlyDictionary<Guid, OfferModelChoice>? ReplayChoices { get; private set; }

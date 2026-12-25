@@ -88,6 +88,26 @@ vi.mock('../../../shared/api', async importOriginal => {
         sentSale: 500,
         verifySale: 500,
         problem: false
+      },
+      {
+        variantId: 'v3',
+        sku: 'KZK-01-XL',
+        modelCode: 'KZK-01',
+        readOutcome: 'MISSING',
+        diffFields: [],
+        outcome: 'NOT_SENT_NOT_LISTED',
+        outcomeLabel: 'Gönderilmedi: pazaryerinde bulunamadı',
+        outcomeKind: 'NOT_LISTED',
+        note: null,
+        panelStock: null,
+        marketStock: null,
+        sentQuantity: null,
+        verifyStock: null,
+        panelSale: null,
+        marketSale: null,
+        sentSale: null,
+        verifySale: null,
+        problem: false
       }
     ]
     if (path.endsWith('/resume-preview') && state.holdResumePreview) await state.holdResumePreview
@@ -625,6 +645,9 @@ describe('full stock nightly way', () => {
     expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0', '4 / 0'])
+    // Withheld variants are their own figure, not among the unread ones.
+    expect(nightlyFigures(run, { ...nightly, unreadableNotSendable: 33, outcomes: [{ code: 'NOT_SENT_NOT_LISTED', label: '', kind: 'NOT_LISTED', count: 27 }] }).slice(7, 9)).toEqual([
+      { label: 'Okunamadı (Giden / Gidemeyen)', value: '25 / 6' }, { label: 'Pazaryerinde Bulunamayan', value: '27', tone: 'warn' }])
     expect(gateText(gate)).toBe('Gölge geceleri: 1, yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0, okunamayan: %1, tam gönderime dönen: 0')
     expect(gateStatus(gate, 'TRENDYOL')).toMatchObject({ text: 'Fark Moduna Geçiş: 1 / 3 Gece', warn: false })
     expect(gateStatus({ ...gate, nights: 4, ready: true, reasons: [] }, 'TRENDYOL').text).toBe('Fark Moduna Geçiş: Hazır (3 / 3 Gece)')
@@ -665,6 +688,8 @@ describe('full stock nightly way', () => {
     // The lines the proof could not judge are apart, closed by default.
     expect(document.querySelector('details.fsr-excluded summary')?.textContent).toBe('Kanıtlanamayan Teklifler (1)')
     expect(document.querySelector('details.fsr-excluded')?.hasAttribute('open')).toBe(false)
+    // Those the marketplace's list did not hold (owner, 25 Dec 2026): sent nothing, listed by name.
+    expect(document.querySelectorAll('details.fsr-excluded')[1]?.textContent).toBe('Pazaryerinde Bulunamayan Seçenekler (1)KZK-01-XLGönderilmedi: pazaryerinde bulunamadı')
     // The window's hint tells what the chosen way sends.
     const hint = () => document.getElementById(document.querySelector('.fsr-window .title-hint')!.getAttribute('aria-describedby')!)!.textContent
     expect(hint()).toContain('bütün bağlı tekliflere yeniden yazar')

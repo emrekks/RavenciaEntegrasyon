@@ -166,7 +166,7 @@ internal static class FullStockReconcileIssues
         var nights = await EarlierNightsAsync(db, run, opened, cancellationToken);
         if (nights.Count == 0) return hourlyUnread?.Count ?? 0;
         Guid[] read = [run.Id, .. nights.Select(x => x.Id)];
-        string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes, .. NightlyReconcileOutcomes.NotProvenCodes];
+        string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes, .. NightlyReconcileOutcomes.NotProvenCodes, NightlyReconcileOutcomes.NotSentNotListed];
         var lines = (await db.FullStockReconcileLines.AsNoTracking()
                 .Where(x => x.TenantId == run.TenantId && read.Contains(x.RunId) && x.Outcome != null && codes.Contains(x.Outcome))
                 .Select(x => new { x.RunId, x.VariantId, x.Outcome, x.ReadOutcome, x.MarketStockAtRead }).ToListAsync(cancellationToken))

@@ -252,6 +252,11 @@ public static class FullStockReconcilePolicy
     }
     public static string PttHeldMessage(int variants) =>
         $"{Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi; onaylamak için özeti görüp elle başlatın.";
+    // Variants a night's complete read did not list (owner, 25 Dec 2026): one notice per set (HeldSetKey with this kind).
+    public const string NotListedKeyKind = "not-listed";
+    public const string NotListedTitle = "Pazaryerinde Bulunamayan Seçenekler";
+    public static string NotListedMessage(string store, int count) =>
+        $"{store} pazaryerinde bulunamayan {Tr(count)} seçenek var; gece kontrolü bunlara stok ve fiyat göndermedi. Hangileri olduğunu Stok ve Fiyat Kontrolü penceresinde görebilir, ürünlere pazaryerinin kendi panelinde bakabilirsiniz.";
     // First-ever prices held by "Bekleyen Stok ve Fiyat Gönderimi": one notice per unchanged held set (HeldSetKey with this kind).
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
