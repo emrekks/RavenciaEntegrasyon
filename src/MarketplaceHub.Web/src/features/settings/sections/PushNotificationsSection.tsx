@@ -81,7 +81,7 @@ function PhoneCard({ configured }: { configured: boolean }) {
     <div className="ss-auth">
       <span className="ss-tile is-lg"><SettingsIcon name="phone" /></span>
       <div className="ss-auth-main">
-        <h3><span>{isNativeApp() ? 'Bu Telefon' : 'iPhone Uygulaması'}</span>{known && <span className={`ss-tag${active ? ' is-ink' : ''}`}><SettingsGlyph state={active ? 'done' : 'none'} />{active ? 'Açık' : 'Kapalı'}</span>}</h3>
+        <h3><span>{isNativeApp() ? 'Bu Telefon' : 'iPhone Uygulaması'}</span>{known && <span className={`ss-tag${active ? ' is-ok' : ''}`}><SettingsGlyph state={active ? 'done' : 'none'} />{active ? 'Açık' : 'Kapalı'}</span>}</h3>
         <p className="ss-auth-copy">{phoneNote(permission, on, configured)}</p>
       </div>
       {offered && <div className="ss-auth-side">

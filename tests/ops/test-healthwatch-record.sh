@@ -40,7 +40,8 @@ cat > "$work/bin/curl" <<EOF
 case "\$*" in
   *hooks.example.invalid*) [[ ! -e "$work/alert-down" ]] || exit 22; printf '%s\n' "\$*" >> "$work/alerts" ;;
   *second.example.invalid*) exit 22 ;;
-  *mail.example.invalid*) cat >> "$work/alerts" ;;
+  *mail.example.invalid*) # the text part, decoded
+    awk '/^Content-Type: text\/plain/ { part = 1; next } part == 1 && \$0 == "" { part = 2; next } part == 2 && /^--/ { exit } part == 2' | base64 -d >> "$work/alerts" ;;
   */internal/alert-settings*)
     while [[ "\$1" != --output ]]; do shift; done
     printf 'sender@example.com\nowner@example.com\nsecret\n' > "\$2"; printf 200 ;;
@@ -314,26 +315,26 @@ sent() { if [[ -e "$work/alerts" ]]; then grep -c "$1" "$work/alerts" || true; e
 rm -rf "$work/state"; mkdir -p "$work/state"
 touch "$work/alert-down"
 for _ in 1 2; do ORDER_READS=503 alert_watch >/dev/null || true; done
-assert_eq "0" "$(sent 'order reads have stopped\|New-order reads')" "the order-read alert could not be delivered"
+assert_eq "0" "$(sent 'siparişler okunamıyor')" "the order-read alert could not be delivered"
 rm -f "$work/alert-down"
 ORDER_READS=503 alert_watch >/dev/null || true
-assert_eq "1" "$(sent 'New-order reads')" "the next run sends the order-read alert that failed"
+assert_eq "1" "$(sent 'Yeni siparişler okunamıyor')" "the next run sends the order-read alert that failed"
 ORDER_READS=503 alert_watch >/dev/null || true
-assert_eq "1" "$(sent 'New-order reads')" "and once delivered it is not repeated"
+assert_eq "1" "$(sent 'Yeni siparişler okunamıyor')" "and once delivered it is not repeated"
 touch "$work/alert-down"; alert_watch >/dev/null || true; rm -f "$work/alert-down"
 alert_watch >/dev/null || true; alert_watch >/dev/null || true
-assert_eq "1" "$(sent 'Recovered: new-order')" "a failed recovery message is sent by the next run, once"
+assert_eq "1" "$(sent 'Düzeldi: yeni siparişler')" "a failed recovery message is sent by the next run, once"
 touch "$work/alert-down"
 for _ in 1 2; do QUEUES=503 alert_watch >/dev/null || true; done
 rm -f "$work/alert-down"
 for _ in 1 2; do QUEUES=503 alert_watch >/dev/null || true; done
-assert_eq "1" "$(sent 'Health check failing')" "a failed health alert is sent by the next run, then at most hourly"
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "a failed health alert is sent by the next run, then at most hourly"
 alert_watch >/dev/null || true
 # One of two channels down: somebody was told, so the alert is not repeated on every run.
 rm -f "$work/alerts"
 printf 'sender@example.com\nowner@example.com\nsecret\n' > "$work/smtp"
 for _ in 1 2 3 4; do RAVENCIA_ALERT_SMTP_URL=smtps://second.example.invalid SMTP_FILE="$work/smtp" QUEUES=503 alert_watch >/dev/null || true; done
-assert_eq "1" "$(sent 'Health check failing')" "one channel delivered, the other failed: not repeated"
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "one channel delivered, the other failed: not repeated"
 
 # 7b. The panel's e-mail settings cannot be read (no temporary file can be written, no copy on the host): the alert is not
 # counted as sent, and the first run that can read them sends it.
@@ -346,21 +347,21 @@ mail_watch() {
 }
 for _ in 1 2; do output="$(TMPDIR="$work/no-such-dir" mail_watch)" || true; done
 assert_contains "$output" "Alert delivery failed: " "unread alert settings: the delivery failed ($output)"
-assert_eq "0" "$(sent 'Health check failing')" "and nothing went out"
+assert_eq "0" "$(sent 'Arka plan işleri birikti')" "and nothing went out"
 mail_watch >/dev/null || true
-assert_eq "1" "$(sent '^Health check failing')" "the next run that can read them sends the alert"
+assert_eq "1" "$(sent '^Arka plan işleri birikti')" "the next run that can read them sends the alert"
 mail_watch >/dev/null || true
-assert_eq "1" "$(sent '^Health check failing')" "once"
+assert_eq "1" "$(sent '^Arka plan işleri birikti')" "once"
 
 # 8. The state cannot be written (every write answers ENOSPC, as on a full disk): the alert still goes, once an hour.
 rm -rf "$work/state" "$work/alerts"; mkdir -p "$work/state"
 for name in .state.new failing_runs; do ln -s /dev/full "$work/state/$name"; done
 hour="$(( $(date +%s) / 3600 * 3600 ))"
 output="$(RAVENCIA_HEALTHWATCH_NOW="$((hour + 30))" QUEUES=503 alert_watch)" || true
-assert_eq "1" "$(sent 'Health check failing')" "a full disk does not stop the health alert ($output)"
-assert_eq "1" "$(sent 'cannot write its state')" "and the alert names the full disk"
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "a full disk does not stop the health alert ($output)"
+assert_eq "1" "$(sent 'kendi kaydını yazamıyor')" "and the alert names the full disk"
 for minute in 5 30 55; do RAVENCIA_HEALTHWATCH_NOW="$((hour + minute * 60 + 30))" QUEUES=503 alert_watch >/dev/null || true; done
-assert_eq "1" "$(sent 'Health check failing')" "the later runs of the hour do not repeat it"
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "the later runs of the hour do not repeat it"
 rm -rf "$work/state"; mkdir -p "$work/state"
 printf 'x' > "$work/state/last.txt"
 

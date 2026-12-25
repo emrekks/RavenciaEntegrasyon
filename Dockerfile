@@ -21,6 +21,7 @@ COPY src/MarketplaceHub.Domain/ src/MarketplaceHub.Domain/
 COPY src/MarketplaceHub.Infrastructure/ src/MarketplaceHub.Infrastructure/
 COPY src/MarketplaceHub.Worker/ src/MarketplaceHub.Worker/
 COPY skills/ skills/
+COPY deploy/scripts/alert-email/ deploy/scripts/alert-email/
 RUN dotnet publish src/MarketplaceHub.Api/MarketplaceHub.Api.csproj -c Release --no-restore -o /out/api \
  && dotnet publish src/MarketplaceHub.Worker/MarketplaceHub.Worker.csproj -c Release --no-restore -o /out/worker
 

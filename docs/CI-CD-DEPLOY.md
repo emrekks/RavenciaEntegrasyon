@@ -968,8 +968,13 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   Host dosyası `deploy/secrets/alert_smtp.txt` (root:root 600), üç satır: gönderen Gmail adresi, alıcı adresleri
   (virgülle), 16 karakterlik Gmail uygulama şifresi (boşluksuz). Gönderen bir **@gmail.com** adresi
   olmalı (`@ravencia.com` adına gönderim SPF/DMARC yüzünden spama düşer). `curl --ssl-reqd` ile
-  `smtps://smtp.gmail.com:465`'e RFC 5322 ileti (From, To, `[Ravencia] <ilk 80 karakter>` konusu, Date, UTF-8
-  gövde) gider. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e bir boruyla
+  `smtps://smtp.gmail.com:465`'e RFC 5322 ileti (From, To, `[Ravencia] <ilk 80 karakter>` konusu, Date) gider.
+  Gövde `multipart/alternative`'dir: düz metin ve HTML; HTML parçası logoyu iletinin içinde taşır (`multipart/related`, Content-ID),
+  uzaktan hiçbir şey yüklemez. Şablon ve logo tek yerdedir, `deploy/scripts/alert-email/` (`template.html`; `logo.png`,
+  `pack/brand/` altındaki koyu zemin sembolü ile yazısından üretildi): sunucu dosyadan okur, panel aynı dosyaları derlemede gömer
+  (`AlertEmailContent.cs`), bu yüzden klasör `release-scope.sh`'ta backend girdisidir. Logo okunamazsa ileti logosuz, şablon da
+  okunamazsa yalnız düz metin gider; tasarım dosyası bir alarmı durdurmaz. İletinin ilk cümlesi başlık olur, değişken metinler
+  HTML için kaçışlanır. Şifre hiçbir zaman yazdırılmaz ve komut satırına girmez: curl'e bir boruyla
   verilir (`--config <(…)`; `ps`'te görünmez, diske yazılmaz, dolu diskte de çalışır). Test: `tests/ops/test-send-alert.sh` (sahte curl).
   Her alıcıya ayrı ileti gider (To başlığı hepsini sayar): sunucunun reddettiği bir adres ötekilerin alarmını durdurmaz. Ulaşmayan
   adres günlüğe gizlenerek yazılır (`a***@alan.com`); en az bir alıcıya ulaştıysa çıkış 0, hiçbirine ulaşmadıysa 1'dir.
@@ -989,7 +994,8 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
 
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
-düzelince "Recovered" mesajı. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
+düzelince "Düzeldi" iletisi. Alarm metni Türkçedir (`alert-texts.sh`); günlük ve `last.txt` satırları İngilizce kalır, Türkçesi
+yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
 biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
 her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
