@@ -53,9 +53,9 @@ internal sealed class ListingVerificationService(
     private Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken) =>
         catalogImport.CompleteImportedListingProfiles(tenantId, connectionId, snapshots, cancellationToken);
 
-    private static IReadOnlySet<string> PttAvmOptionValues(IEnumerable<RemoteCatalogVariant> remoteVariants) => CatalogImportService.PttAvmOptionValues(remoteVariants);
+    private static IReadOnlySet<string> PttAvmOptionValues(IEnumerable<RemoteCatalogVariant> remoteVariants) => PttAvmVariantMatch.OptionValues(remoteVariants);
 
-    private static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues) => CatalogImportService.PttAvmMissingOptionValues(localSignature, optionValues);
+    private static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues) => PttAvmVariantMatch.MissingOptionValues(localSignature, optionValues);
 
     // The scan asks for the largest page any adapter takes; each brings it to its own maximum (n11 250, Trendyol and Pazarama
     // 100, Shopify 5, Hepsiburada 10 or the size its read probe proved). The lookups by a code keep 100.
@@ -477,7 +477,7 @@ internal sealed class ListingVerificationService(
 
     // PTT AVM lists a product with variants under its model code and names its variants only by their colour and size
     // values (GetProductsWithVariants: VariantId, VariantName, no code), while the panel links each variant by its own
-    // stock code (MapPttAvmProduct). Matching codes alone therefore saw only products without variants: 20 of 3,017
+    // stock code (PttAvmProductMapping). Matching codes alone therefore saw only products without variants: 20 of 3,017
     // linked codes every night from 30 Oct to 6 Nov 2026. A linked panel variant of the listed model counts as seen by
     // the same rule the mapping links it by: PTT AVM lists every colour and size value it has. Its sale state is the
     // model's (a variant entry carries no Aktif of its own), only when every listed variant says the same, by the newest-read rule

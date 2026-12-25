@@ -238,7 +238,7 @@
 +      ]
 +    },
 +    {
-=54  Tables[PlatformConnection].Rows[0].DisplayName
+=56  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
 =7  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",

@@ -257,7 +257,7 @@
 +      ]
 +    },
 +    {
-=71  Tables[PlatformConnection].Table
+=74  Tables[PlatformConnection].Table
 -      "Table": "PanelNotification",
 -      "Rows": [
 -        {

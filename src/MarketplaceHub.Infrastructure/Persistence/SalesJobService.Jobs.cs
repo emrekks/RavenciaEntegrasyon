@@ -25,7 +25,7 @@ internal sealed partial class SalesJobService
 
     public async Task<ServiceResult<Guid>> EnqueueProductSyncAsync(Guid tenantId, Guid connectionId, bool full, bool newOnly, bool existingOnly,
         bool mappingOnly, bool optionsOnly, bool includeArchived, bool includeDrafts, bool includePendingApproval, bool? updateExistingProducts,
-        bool updatePrices, bool updateStock, string? productLookup, string correlationId, CancellationToken cancellationToken)
+        bool updatePrices, bool updateStock, string? productLookup, string correlationId, CancellationToken cancellationToken, bool mappingPreview = false)
     {
         var platform = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Id == connectionId)
@@ -33,6 +33,8 @@ internal sealed partial class SalesJobService
             .SingleOrDefaultAsync(cancellationToken);
         if (optionsOnly && !string.Equals(platform, PlatformCodes.Trendyol, StringComparison.OrdinalIgnoreCase))
             return ServiceResult<Guid>.Fail("PRODUCT_OPTIONS_REPAIR_UNSUPPORTED", "Varyant seçeneklerini tek başına yenileme şu anda yalnızca Trendyol bağlantılarında kullanılabilir.", 422);
+        if (mappingPreview && !(mappingOnly && !optionsOnly && PlatformProfile.TryOfIgnoreCase(platform)?.PreviewsMapping == true))
+            return ServiceResult<Guid>.Fail("PRODUCT_MAPPING_PREVIEW_UNSUPPORTED", ProductImportScanPolicy.MappingPreviewUnsupported, 422);
         if (optionsOnly)
         {
             full = true;
@@ -97,7 +99,8 @@ internal sealed partial class SalesJobService
                 rewriteUnchanged = updateExistingProducts == true,
                 updatePrices,
                 updateStock,
-                productLookup
+                productLookup,
+                mappingPreview
             }),
             correlationId, cancellationToken);
     }

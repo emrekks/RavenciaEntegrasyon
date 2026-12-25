@@ -75,7 +75,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
     }
 
     // One PTT AVM row: the offer, its variant and MAIN stock row (if any), and its link's code and health.
-    private sealed record PttAvmRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Code, string? Health);
+    private sealed record PttAvmRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Code, string? Health, string? OwnOptions);
 
     private sealed record PttAvmRows(List<PttAvmRow> Rows, List<string> MissingInventory);
 
@@ -161,7 +161,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                           where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
                                && (scope == null || scope.Contains(variant.ProductId))
                           orderby variant.ProductId, variant.SortOrder, variant.Id
-                          select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus))
+                          select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus, remoteLink.ExternalOptionSignature))
             .ToListAsync(cancellationToken);
         // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends.
         if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
@@ -326,7 +326,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice && confirmed.SaleAt(code) == salePrice;
             priced.Add(new(new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory!.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
-                vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
+                vatRate, priceChanged, changed, row.OwnOptions ?? row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
         }
         return StageOutcome.Continue(new PttAvmPricedProduct(priced, productRefused, refusedSkus));
     }

@@ -3,6 +3,7 @@ using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using Microsoft.EntityFrameworkCore;
+using ImportSummaryMode = MarketplaceHub.Infrastructure.Persistence.MarketplaceJobProcessor.ImportSummaryMode;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -269,177 +270,34 @@ internal sealed partial class CatalogImportService
         return matchedVariantCount;
     }
 
-    // PTT AVM keeps a product by its barcode, which is also its seller stock code: the model code for a product with
-    // variants, the product's own code for one without. Its variants are colour and size combinations, each with a
-    // variant stock code equal to the panel variant's stock code; the SOAP service lists only the colour and size
-    // values of a product ("FK4530/7101" = "Lacivert"), never the combinations or their codes. So the product is
-    // found by its barcode (a panel model code, else a panel variant's code), every active panel variant of that
-    // model is linked by its own stock code, and a variant whose colour or size PTT AVM does not list is left out.
-    private async Task<bool> MapPttAvmProduct(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, bool reportUnmatched, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, CancellationToken cancellationToken)
+    // PTT AVM's own mapping (PttAvmProductMapping): by the barcodes its variant list gives.
+    private Task<bool> MapPttAvmProduct(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, bool reportUnmatched, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, CancellationToken cancellationToken) =>
+        new PttAvmProductMapping(db, timeProvider, run,
+            (key, code, summary, token) => RecordIssue(tenantId, key, code, summary, token),
+            (key, token) => ResolveOpenListingIssue(tenantId, connectionId, key, token),
+            (variantId, row, token) => seedOffers ? SeedChannelOfferAsync(tenantId, connectionId, variantId, row, inventoryPolicy, timeProvider.GetUtcNow(), token, PlatformCodes.PttAvm) : Task.CompletedTask,
+            (outcome, reason) => RecordProductRead(snapshot, outcome, reason))
+            .MapAsync(tenantId, connectionId, snapshot, reportUnmatched, cancellationToken);
+
+    private string ProductImportProgressLabel(int? total, int received, bool mappingOnly)
     {
-        var externalProductId = Short(snapshot.ExternalProductId, 256);
-        var productCode = snapshot.ProductMainId?.Trim();
-        var codeKey = NormalizeCatalogKey(productCode, 160);
-        if (string.IsNullOrWhiteSpace(externalProductId) || codeKey.Length == 0) return false;
-        var remoteVariants = snapshot.Variants.Where(variant => !string.IsNullOrWhiteSpace(variant.ExternalVariantId)).ToList();
-        if (remoteVariants.Count == 0) return false;
-        var now = timeProvider.GetUtcNow();
-        var lookupKeys = CatalogKeyNormalizer.LookupKeys(productCode);
-
-        // A product with variants: the panel model whose code is the product barcode; else the model of the panel
-        // variant whose own code it is (a product kept on PTT AVM under one variant's code).
-        var byModel = await db.ProductVariants.AsNoTracking()
-            .Where(variant => variant.TenantId == tenantId && variant.Status != ProductStatus.Archived && variant.ModelCode != null && variant.ModelCode == productCode)
-            .ToListAsync(cancellationToken);
-        var byCode = await db.ProductVariants.AsNoTracking()
-            .Where(variant => variant.TenantId == tenantId && variant.Status != ProductStatus.Archived
-                && ((variant.SkuNormalized != null && lookupKeys.Contains(variant.SkuNormalized)) || (variant.BarcodeNormalized != null && lookupKeys.Contains(variant.BarcodeNormalized))))
-            .ToListAsync(cancellationToken);
-        var optionValues = PttAvmOptionValues(remoteVariants);
-        List<ProductVariant> modelVariants;
-        var compliant = true;
-        if (byModel.Count > 0)
+        if (run.PttAvmMapping.Preview) return run.PttAvmMapping.Label();
+        // Label and count pairs as a comma list ("Alınan: 120, İşlenen: 118, …"; no " · ", owner 18 Dec 2026).
+        var failedPart = $", Hatalı: {TrCount(run.ImportFailedCount)}";
+        switch (run.ImportSummaryMode)
         {
-            modelVariants = byModel;
+            case ImportSummaryMode.FocusedPriceStock:
+                return $"Alınan: {TrCount(received)}, Fiyatı değişen: {TrCount(run.PriceChangedVariantIds.Count)} varyant, Stoğu değişen: {TrCount(run.StockChangedVariantIds.Count)} varyant, Değişmeyen: {TrCount(run.UnchangedVariantCount)}, Yeni beden: {TrCount(run.UnaddedSizeCount)}{failedPart}";
+            case ImportSummaryMode.NewOnly:
+                return $"Alınan: {TrCount(received)}, Yeni ürün: {TrCount(run.NewProductCount)}, Yeni beden: {TrCount(run.NewSizeCount)}, Zaten panelde: {TrCount(run.AlreadyInPanelCount)}{failedPart}";
+            case ImportSummaryMode.Mapping:
+                // "Eşlenen" also tells the panel's job card to name its counters for mapping.
+                return $"Alınan: {TrCount(received)}, Eşlenen: {TrCount(run.MappedCount)}, Zaten eşli: {TrCount(run.AlreadyMappedCount)}, Panelde karşılığı yok: {TrCount(run.NoCounterpartCount)}, Çakışma: {TrCount(run.MappingConflictCount)}{failedPart}";
         }
-        else if (byCode.Count == 1 && (optionValues.Count == 0 || string.IsNullOrWhiteSpace(byCode[0].ModelCode)))
-        {
-            // A product without variants: its barcode is the panel variant's own code.
-            modelVariants = byCode;
-        }
-        else if (byCode.Count == 1)
-        {
-            var modelCode = byCode[0].ModelCode;
-            modelVariants = await db.ProductVariants.AsNoTracking()
-                .Where(variant => variant.TenantId == tenantId && variant.Status != ProductStatus.Archived && variant.ModelCode == modelCode)
-                .ToListAsync(cancellationToken);
-            compliant = false;
-        }
-        else
-        {
-            if (reportUnmatched)
-                await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:ptt:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                    Short(byCode.Count > 1
-                        ? $"PttAVM ürün kodu {productCode} panelde {byCode.Count} varyantın kodu; hangisi olduğu seçilemedi ({snapshot.Title})."
-                        : $"PttAVM ürün kodu {productCode} panelde yok: aynı model kodu veya stok kodu bulunamadı ({snapshot.Title}).", 1000), cancellationToken);
-            return false;
-        }
-
-        // The panel may keep one model as several products (one per colour, as Trendyol lists it): every variant is
-        // linked, and the PTT AVM product links to the product of the model's first variant; the others reach the
-        // product's barcode through the model code when price and stock are sent.
-        var productId = modelVariants.OrderBy(variant => variant.Sku, StringComparer.Ordinal).ThenBy(variant => variant.Id).First().ProductId;
-        if (!compliant && reportUnmatched)
-            await RecordIssue(tenantId, $"pttavm-product-code:{connectionId}:{externalProductId}", "PTTAVM_PRODUCT_CODE_NOT_MODEL",
-                Short($"PttAVM'de varyantlı ürünün barkodu/satıcı stok kodu {productCode}, panel model kodu {modelVariants[0].ModelCode}. Kurala göre PttAVM'de model koduna çevirin ({snapshot.Title}).", 1000), cancellationToken);
-
-        var variantIds = modelVariants.Select(variant => variant.Id).ToArray();
-        var codes = modelVariants.Select(PttAvmVariantCode).Where(code => code is not null).Select(code => code!).ToArray();
-        var existingVariantLinks = await db.MarketplaceVariantLinks
-            .Where(existing => existing.TenantId == tenantId && existing.ConnectionId == connectionId && (variantIds.Contains(existing.VariantId) || codes.Contains(existing.ExternalId)))
-            .ToListAsync(cancellationToken);
-        var matched = 0;
-        foreach (var variant in modelVariants.OrderBy(variant => variant.SortOrder).ThenBy(variant => variant.Id))
-        {
-            var code = PttAvmVariantCode(variant);
-            var own = existingVariantLinks.FirstOrDefault(existing => existing.VariantId == variant.Id);
-            var missing = code is null ? [] : PttAvmMissingOptionValues(variant.OptionSignature, optionValues);
-            if (code is null || missing.Count > 0)
-            {
-                // A stale link (an old "MODEL/123" option id) of a variant PTT AVM does not sell is removed, so price and
-                // stock are never sent for it.
-                if (own is not null && PttAvmVariantMapper.IsModelVariantId(own.ExternalId)) db.MarketplaceVariantLinks.Remove(own);
-                if (reportUnmatched)
-                    await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{variant.Id:N}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short(code is null
-                            ? $"PttAVM varyantı bağlanmadı: panel varyantının stok kodu ve barkodu yok ({snapshot.Title})."
-                            : $"PttAVM'de bu renk/beden yok: {string.Join(", ", missing)} ({code}); ürün {productCode} ({snapshot.Title}).", 1000), cancellationToken);
-                continue;
-            }
-            var taken = existingVariantLinks.FirstOrDefault(existing => existing.VariantId != variant.Id && string.Equals(existing.ExternalId, code, StringComparison.OrdinalIgnoreCase));
-            if (taken is not null)
-            {
-                if (reportUnmatched)
-                    await RecordIssue(tenantId, $"product-mapping-unmatched:{connectionId}:{variant.Id:N}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"PttAVM kodu {code} başka bir panel varyantına bağlı; {variant.Sku} bağlanmadı ({snapshot.Title}).", 1000), cancellationToken);
-                continue;
-            }
-            if (own is null)
-            {
-                own = new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = code, ExternalBarcode = variant.Barcode?.Trim(), ExternalSku = variant.Sku.Trim(), Version = 1 };
-                // The model's sale state, as MarkPttAvmModelLinksSeen reads it for a link that already existed.
-                var (modelSaleState, modelSaleReason) = PttAvmModelSaleState(snapshot);
-                ListingSaleStateReads.ApplyToNewLink(own, modelSaleState, modelSaleReason, timeProvider.GetUtcNow());
-                db.MarketplaceVariantLinks.Add(own);
-                existingVariantLinks.Add(own);
-                run.InsertedCount++;
-            }
-            else if (own.ExternalId != code || own.ExternalBarcode != variant.Barcode?.Trim() || own.ExternalSku != variant.Sku.Trim())
-            {
-                own.ExternalId = code;
-                own.ExternalBarcode = variant.Barcode?.Trim();
-                own.ExternalSku = variant.Sku.Trim();
-                own.BumpVersion();
-            }
-            // PTT AVM listed this product with the variant's colour/size: its code holds there.
-            MarketplaceVariantLinkHealth.MarkSeen(own, now);
-            matched++;
-            if (seedOffers)
-            {
-                var seed = remoteVariants.FirstOrDefault(remote => HasOptionValues(variant.OptionSignature, remote.Options)) ?? remoteVariants[0];
-                // A colour or size row's stock is not the variant's, so it never marks the panel stock as already sent.
-                if (PttAvmVariantMapper.IsModelVariantId(seed.ExternalVariantId)) seed = seed with { StockQuantity = null };
-                await SeedChannelOfferAsync(tenantId, connectionId, variant.Id, seed, inventoryPolicy, now, cancellationToken, PlatformCodes.PttAvm);
-            }
-        }
-        if (matched == 0) return false;
-
-        var link = await db.MarketplaceProductLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == externalProductId, cancellationToken);
-        if (link is null)
-        {
-            if (await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(existing => existing.TenantId == tenantId && existing.ConnectionId == connectionId && existing.ProductId == productId, cancellationToken))
-            {
-                if (reportUnmatched)
-                    await RecordIssue(tenantId, $"pttavm-product-link:{connectionId}:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED",
-                        Short($"Panel ürünü başka bir PttAVM ürününe bağlı; {productCode} varyantları bağlandı, ürün bağı kurulmadı ({snapshot.Title}).", 1000), cancellationToken);
-                return true;
-            }
-            db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId, ExternalId = externalProductId, ExternalCode = productCode, SyncStatus = "MAPPED", LastImportedAt = now, Version = 1 });
-            run.InsertedCount++;
-        }
-        else
-        {
-            // B-10: an existing link keeps its sync state (pending panel edits, synced), as on the other marketplaces;
-            // mapping only (re)names the product it points at.
-            link.ExternalCode = productCode;
-            link.LastImportedAt = now;
-            link.BumpVersion();
-        }
-        return true;
-    }
-
-    // The code PTT AVM keeps a panel variant by: its stock code (PTT AVM's variant stock code), else its barcode.
-    private static string? PttAvmVariantCode(ProductVariant variant) =>
-        !string.IsNullOrWhiteSpace(variant.Sku) ? variant.Sku.Trim() : string.IsNullOrWhiteSpace(variant.Barcode) ? null : variant.Barcode.Trim();
-
-    // The colour and size values PTT AVM lists for a product (its "variants" are these values, one per row).
-    internal static IReadOnlySet<string> PttAvmOptionValues(IEnumerable<RemoteCatalogVariant> remoteVariants) =>
-        remoteVariants
-            .Where(variant => PttAvmVariantMapper.IsModelVariantId(variant.ExternalVariantId))
-            .SelectMany(variant => variant.Options.Values)
-            .Select(value => NormalizeCatalogKey(CleanCatalogOptionValue(value), 120))
-            .Where(value => value.Length > 0)
-            .ToHashSet(StringComparer.Ordinal);
-
-    // The panel variant's colour and size values PTT AVM does not list for the product; none when it lists no values.
-    internal static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues)
-    {
-        if (optionValues.Count == 0 || string.IsNullOrWhiteSpace(localSignature)) return [];
-        return VariantOptionSignature.ParseKeyed(localSignature)
-            .Where(option => IsRealColorOptionKey(option.Key) || IsSizeOptionKey(option.Key))
-            .Select(option => option.Value)
-            .Where(value => value.Length > 0 && !optionValues.Contains(value))
-            .ToList();
+        var processedLabel = mappingOnly ? "Eşlenen" : "İşlenen";
+        var skippedLabel = mappingOnly ? "Eşleşmeyen" : "Atlanan";
+        var unaddedPart = run.UnaddedSizeCount > 0 ? $", Eklenmeyen yeni beden: {TrCount(run.UnaddedSizeCount)}" : "";
+        return $"Alınan: {TrCount(received)}, {processedLabel}: {TrCount(run.ImportProcessedCount)}, {skippedLabel}: {TrCount(run.ImportSkippedCount)}, Hatalı: {TrCount(run.ImportFailedCount)}{unaddedPart}";
     }
 
     internal const string PttAvmProfileModelAmbiguousCode = OrphanedOperationalIssues.PttAvmProfileModelAmbiguousCode;

@@ -607,6 +607,9 @@ public sealed class MarketplaceVariantLink : IConcurrencyVersioned
     // differ from the panel's: writes address the marketplace by its own codes.
     public string? ExternalBarcode { get; set; }
     public string? ExternalSku { get; set; }
+    // PttAVM's own colour and size of a variant linked by its barcode, where they differ from the panel's ("Renk: Lacivert |
+    // Beden: XL"): PttAVM names a variant only by them, so its sends carry these. Null: the panel's names are used.
+    public string? ExternalOptionSignature { get; set; }
     // Whether the code still holds at the marketplace, from signals the panel already gets: the last product import
     // that saw it, a full scan that no longer did (NOT_FOUND) or a price/stock push refused for an unknown code
     // (REJECTED). Null status is healthy; a link never seen is unverified (see MarketplaceVariantLinkHealth).

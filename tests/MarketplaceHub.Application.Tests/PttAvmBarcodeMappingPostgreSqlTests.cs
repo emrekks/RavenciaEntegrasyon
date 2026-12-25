@@ -1,0 +1,172 @@
+using MarketplaceHub.Application.Tests.Contracts;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Ürün Eşleme on PTT AVM through its job (owner, 25 Dec 2026): the variants PTT AVM lists by barcode are linked, the ones it does
+// not list never, a healthy link stays as it is, and the new link's first price and stock go with the panel's usual send.
+[Collection("postgres-integration")]
+public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Mapping = """{"mappingOnly":true,"includeArchived":true}""";
+    private const string Preview = """{"mappingOnly":true,"includeArchived":true,"mappingPreview":true}""";
+
+    private sealed record Store(Tenant Tenant, PlatformConnection Connection, Product Card, ProductVariant Black, ProductVariant Indigo, ProductVariant Mustard);
+
+    // The panel's MZ015U: Siyah / XL linked and sold on PTT AVM at 500, İndigo / XL (PTT AVM calls it Lacivert) and Hardal / XL unlinked.
+    private async Task<Store> SeedAsync(string label, decimal indigoPrice = 500m, decimal indigoStock = 0m)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"ptt-{label}-{Guid.NewGuid():N}"[..30], DisplayName = label, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = PlatformCodes.PttAvm, Environment = "PRODUCTION", DisplayName = label, ExternalStoreId = $"{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{\"ExternalWritesEnabled\":true}" };
+        var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Mini Etek", Description = "ptt", VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        ProductVariant Variant(string code, string colour, decimal price) => new()
+        {
+            Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = "MZ015U",
+            OptionSignature = $"Renk: {colour} | Beden: XL", DefaultSalePrice = price, DefaultListPrice = price, CreatedAt = now, UpdatedAt = now
+        };
+        var store = new Store(tenant, connection, card, Variant("MZ015U02", "Siyah", 500m), Variant("MZ015U29", "İndigo", indigoPrice), Variant("MZ015U19", "Hardal", 500m));
+        await using var db = fixture.CreateContext();
+        db.AddRange(tenant, connection, card, store.Black, store.Indigo, store.Mustard,
+            new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = store.Black.Id, ExternalId = "MZ015U02", ExternalBarcode = "MZ015U02", ExternalSku = "MZ015U02", Version = 7 },
+            new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = card.Id, ExternalId = "900015", ExternalCode = "MZ015U", SyncStatus = "SYNCED", Version = 1 },
+            new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = store.Black.Id, ListPrice = 500m, SalePrice = 500m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", LastPriceHash = "SENT", LastStockProjectionVersion = 0 });
+        foreach (var (variant, stock) in new[] { (store.Black, 4m), (store.Indigo, indigoStock), (store.Mustard, 6m) })
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = stock, Available = stock });
+        await db.SaveChangesAsync();
+        return store;
+    }
+
+    private static RemoteCatalogVariant Row(string barcode, string name, decimal stock = 3m) =>
+        new(barcode, barcode, barcode, "MZ015U", new Dictionary<string, string> { ["Varyant"] = name }, false, 500m, null, 10m, stock, "TRY", "{}");
+
+    private static RemoteCatalogProduct Listing(params RemoteCatalogVariant[] rows) => new("900015", "MZ015U", "Mini Etek", "", null, null, null, null, [], rows, "{}");
+
+    private async Task RunAsync(Store store, string payload, Guid? jobId = null, params RemoteCatalogProduct[] products)
+    {
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, new ProductImportGoldenPostgreSqlTests.RefusingReferences(), new ReaddressedOfferMarksCharacterizationPostgreSqlTests.CatalogPage(products),
+            null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(store.Tenant.Id, store.Connection.Id, MarketplaceJobTypes.ProductSync, payload, $"ptt-map-{Guid.NewGuid():N}", CancellationToken.None, jobId);
+        Assert.True(result.Kind == JobCompletionKind.Succeeded, $"{result.Kind} {result.ErrorCode} {result.ErrorSummary}");
+    }
+
+    private async Task<Dictionary<Guid, MarketplaceVariantLink>> LinksAsync(Store store)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == store.Tenant.Id).ToDictionaryAsync(x => x.VariantId);
+    }
+
+    private async Task<List<string>> WarningsAsync(Store store)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == store.Tenant.Id && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).ToListAsync();
+    }
+
+    private static string Warning(Store store, ProductVariant variant) => $"product-mapping-unmatched:{store.Connection.Id}:{variant.Id:N}";
+
+    // The product goes whole with the new variant in it: the lowest price in force is the product price, each variant its
+    // difference to it; the new variant goes under PTT AVM's own colour name and its panel stock of 0.
+    [PostgreSqlTheory]
+    [InlineData(450, 450, 0, 50)]
+    [InlineData(500, 500, 0, 0)]
+    [InlineData(620, 500, 120, 0)]
+    public async Task AListedBarcode_IsLinked_AndTheProductPriceStaysRight(decimal indigoPrice, decimal productPrice, decimal indigoDifference, decimal blackDifference)
+    {
+        var store = await SeedAsync("floor", indigoPrice);
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+
+        var links = await LinksAsync(store);
+        Assert.Equal(("MZ015U29", "Renk: Lacivert | Beden: XL"), (links[store.Indigo.Id].ExternalId, links[store.Indigo.Id].ExternalOptionSignature));
+        await using var db = fixture.CreateContext();
+        var draft = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new(), CancellationToken.None);
+        Assert.True(draft.Succeeded, draft.Error?.Message);
+        var item = Assert.Single(PttAvmPriceInventoryRules.Items(draft.Value!.PayloadJson)!);
+        Assert.Equal(("MZ015U", (decimal?)productPrice), (item.Barcode, item.PriceWithVat));
+        PttAvmPriceInventoryRules.VariantItem Of(string colour) => item.Variants!.Single(variant => variant.Attributes.Contains(new("Renk", colour)));
+        Assert.Equal(2, item.Variants!.Count);
+        Assert.Equal((0, (decimal?)indigoDifference), (Of("Lacivert").Quantity, Of("Lacivert").Price));
+        Assert.Equal((4, (decimal?)blackDifference), (Of("Siyah").Quantity, Of("Siyah").Price));
+    }
+
+    [PostgreSqlFact]
+    public async Task AVariantPttAvmDoesNotList_IsNeverLinked_AndAHealthyLinkStays()
+    {
+        var store = await SeedAsync("unlisted");
+        var before = (await LinksAsync(store))[store.Black.Id];
+        // Black is linked but missing from the list, mustard is unlinked and missing from it.
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U29", "Lacivert / XL")));
+
+        var links = await LinksAsync(store);
+        Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, links.Keys.ToHashSet());
+        Assert.Equal((before.Version, before.ExternalId, before.LastSeenAt, before.HealthStatus), (links[store.Black.Id].Version, links[store.Black.Id].ExternalId, links[store.Black.Id].LastSeenAt, links[store.Black.Id].HealthStatus));
+        Assert.Equal([Warning(store, store.Mustard)], await WarningsAsync(store));
+
+        // Listed later: linked, and its warning closes.
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"), Row("MZ015U19", "Hardal / XL")));
+        links = await LinksAsync(store);
+        Assert.Equal((3, (string?)null, before.Version), (links.Count, links[store.Mustard.Id].ExternalOptionSignature, links[store.Black.Id].Version));
+        Assert.Empty(await WarningsAsync(store));
+    }
+
+    // The risk found on 24 Dec 2026: a product read without its variants linked every variant of the model.
+    [PostgreSqlFact]
+    public async Task AProductReadWithoutItsVariants_LinksNothing()
+    {
+        var store = await SeedAsync("unread");
+        await RunAsync(store, Mapping, null, Listing(new RemoteCatalogVariant("MZ015U", "MZ015U", "MZ015U", null, new Dictionary<string, string>(), false, 500m, null, 10m, 9m, "TRY", "{}")));
+        Assert.Equal([store.Black.Id], (await LinksAsync(store)).Keys);
+    }
+
+    [PostgreSqlFact]
+    public async Task ABarcodePttAvmListsInTwoProducts_LinksNothing_AndIsReported()
+    {
+        var store = await SeedAsync("twice");
+        var other = new RemoteCatalogProduct("900099", "OTHER", "Başka", "", null, null, null, null, [], [Row("MZ015U29", "Lacivert / XL") with { ModelCode = "OTHER" }], "{}");
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")), other);
+        Assert.Equal([store.Black.Id], (await LinksAsync(store)).Keys);
+        Assert.Contains(Warning(store, store.Indigo), await WarningsAsync(store));
+    }
+
+    [PostgreSqlFact]
+    public async Task ThePreview_SaysWhatWouldBeLinked_AndWritesNothing()
+    {
+        var store = await SeedAsync("preview");
+        var jobId = Guid.CreateVersion7();
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobType = MarketplaceJobTypes.ProductSync, PayloadJson = Preview, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ptt-preview:{jobId:N}", EffectIdempotencyKey = $"ptt-preview:{jobId:N}", Status = JobStatus.Leased, AvailableAt = fixture.Now, CorrelationId = "ptt-preview", CreatedAt = fixture.Now, StartedAt = fixture.Now, AttemptCount = 1, Version = 1 }.Stamped());
+            await seed.SaveChangesAsync();
+        }
+        await RunAsync(store, Preview, jobId, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"), Row("MZ015U77", "Mor / XL")));
+
+        var link = Assert.Single(await LinksAsync(store)).Value;
+        Assert.Equal((store.Black.Id, 7L, (DateTimeOffset?)null), (link.VariantId, link.Version, link.LastSeenAt));
+        Assert.Empty(await WarningsAsync(store));
+        await using var db = fixture.CreateContext();
+        Assert.Equal(1, await db.ChannelOffers.CountAsync(x => x.TenantId == store.Tenant.Id));
+        Assert.False(await db.SyncCursors.AnyAsync(x => x.TenantId == store.Tenant.Id && x.ResourceType == "PRODUCTS" && x.LastModifiedWatermark != null));
+        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 1, Belirsiz: 0, Panelde yok: 1",
+            await db.IntegrationJobs.Where(x => x.Id == jobId).Select(x => x.ProgressLabel).SingleAsync());
+        var records = await db.JobReadSummaries.Where(x => x.JobId == jobId).Select(x => x.RecordsJson).SingleAsync();
+        var record = Assert.Single(System.Text.Json.JsonDocument.Parse(records).RootElement.EnumerateArray());
+        Assert.Contains("Bağlanacak (1): MZ015U29 (PttAVM'de Renk: Lacivert, Beden: XL)", string.Join("\n", record.EnumerateObject().Where(field => field.Value.ValueKind == System.Text.Json.JsonValueKind.String).Select(field => field.Value.GetString())));
+    }
+
+    [PostgreSqlFact]
+    public async Task ThePreview_IsRefused_OutsidePttAvmsOwnMapping()
+    {
+        var store = await SeedAsync("refused");
+        await using var db = fixture.CreateContext();
+        await db.PlatformConnections.Where(x => x.Id == store.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PlatformCode, PlatformCodes.N11));
+        var processor = new MarketplaceJobProcessor(db, null!, new ProductImportGoldenPostgreSqlTests.RefusingReferences(), new ReaddressedOfferMarksCharacterizationPostgreSqlTests.CatalogPage([]),
+            null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+        var result = await processor.ProcessAsync(store.Tenant.Id, store.Connection.Id, MarketplaceJobTypes.ProductSync, Preview, "ptt-refused", CancellationToken.None);
+        Assert.Equal("PRODUCT_MAPPING_PREVIEW_UNSUPPORTED", result.ErrorCode);
+    }
+}

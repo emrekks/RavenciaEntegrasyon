@@ -6,7 +6,7 @@
 ~      "Calls": []
 -        "inventory.Push key=price-inventory:job op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
 -      ]
-=293  Tables[PlatformConnection].Rows[0].SettingsJson
+=295  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

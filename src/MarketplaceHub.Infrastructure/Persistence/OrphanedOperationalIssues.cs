@@ -128,7 +128,7 @@ public static class OrphanedOperationalIssues
         .. PriceStockOfferIssueCodes.All.Select(code => VariantGoneRule("variant-gone", code, $"{KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone}")),
         // product-sync-model-code-conflict:{connection}:{variant:N} (CatalogImportService): the variant whose model code change clashed.
         VariantGoneRule("variant-gone", ModelCodeUniquenessPolicy.ChangeConflictCode, $"{KeyStarts("product-sync-model-code-conflict:")} AND {Hex32AtThreeAlone}"),
-        // PttAVM keys its variant warnings by the panel variant (MapPttAvmProduct: no code, colour/size not listed, code taken):
+        // PttAVM keys its variant warnings by the panel variant (PttAvmProductMapping: no code, colour/size not listed, code taken):
         // product-mapping-unmatched:{connection}:{variant:N} on a PttAVM connection, summary written by that mapping.
         VariantGoneRule("variant-gone", MappingUnmatchedCode, $"""
             {KeyStarts(Unmatched)} AND {Hex32AtThreeAlone} AND i."Summary" LIKE 'PttAVM%'

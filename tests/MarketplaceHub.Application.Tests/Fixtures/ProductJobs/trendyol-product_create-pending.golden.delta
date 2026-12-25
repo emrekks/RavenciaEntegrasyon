@@ -328,7 +328,7 @@
 ~          "LastRejectionCode": null,
 =3  Tables[MarketplaceListingState].Rows[1].Version
 ~          "Version": 5
-=280  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=292  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id43",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id44",

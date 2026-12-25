@@ -45,7 +45,7 @@
 =59  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": "batch-golden-1",
 ~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
-=137  Tables[PriceStockSendLog].Table
+=139  Tables[PriceStockSendLog].Table
 +      "Table": "PriceStockSendLog",
 +      "Rows": [
 +        {
@@ -73,7 +73,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 363-387 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 365-389 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =9
 ~          "Id": "id3",
 =4

@@ -743,8 +743,25 @@ Hepsiburada, N11, Pazarama, PttAVM; durum `ACTIVE` ya da `VERIFIED`. Yöntem: **
 
 **Ürün Eşleme nasıl eşler** (`CatalogImportService.ProductImportMapping.cs` › `MapExistingCatalogProduct`): önce barkod, sonra stok kodu, ikisi bulamazsa model
 kodu + renk + beden. Tek varyanta inmeyen model kodu asla seçilmez. N11/Pazarama'da çapraz bakılır (uzak stok kodu ↔ panel
-barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır. Sonuç: Eşlenen · Zaten eşli · Panelde karşılığı
-yok · Çakışma.
+barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır (aşağıda). Sonuç: Eşlenen · Zaten eşli · Panelde
+karşılığı yok · Çakışma.
+
+**PttAVM'de Ürün Eşleme** (`PttAvmProductMapping.cs` › `PttAvmProductMapping`, karar `PttAvmVariantMatch.cs` › `PttAvmVariantMatch`):
+
+- **Önce barkod:** PttAVM'nin listede barkoduyla verdiği seçenek, aynı barkodu (ya da stok kodunu) taşıyan etkin panel seçeneğine
+  bağlanır; iki tarafın renk adı farklı olabilir (PttAVM "Lacivert", panel "İndigo").
+- **Listede olmayan seçenek bağlanmaz.** PttAVM ürünün seçenek listesini vermezse yalnız tek seçenekli model bağlanır.
+- **Barkod yoksa renk ve beden adı** yalnız kesin olduğunda bağlar: listede tek renk ya da tek beden vardır ve model o renk ile bedeni
+  bir kez taşır.
+- **Belirsizse bağlanmaz, Sorunlar'a yazılır** (`PRODUCT_MAPPING_UNMATCHED`): aynı barkod iki panel seçeneğinde ya da PttAVM'de iki
+  yerde, barkod başka modelde, PttAVM'nin verdiği renk ve beden adı okunamıyor ya da modelin başka bir seçeneğiyle aynı. Seçenek sonra
+  bağlanınca uyarı kapanır.
+- **Var olan bağ değişmez**; listede olmasa da kalır. Sahibin kestiği bağ açılmaz.
+- PttAVM gönderimde seçeneği renk ve beden adıyla tanır: adı panelden farklı olan yeni bağ PttAVM'nin adını saklar
+  (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. İlk fiyat ve stok olağan
+  gönderimle gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.
+- **Yalnız Eşleme Özeti** (Gelişmiş Seçenekler; yalnız PttAVM seçiliyken ve Ürün Eşleme'de): PttAVM'yi okur, bağ, teklif ve uyarı
+  yazmaz. İşlem Takibi'ndeki iş kaç seçeneğin bağlanacağını, Çekilen Kayıtlar her modelin seçeneklerini ve bağlanmayanın nedenini yazar.
 
 **Gelişmiş Seçenekler** (`product-import-options.ts` › `ProductImportOptionVisibility`):
 
@@ -754,6 +771,7 @@ yok · Çakışma.
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |
+| **Yalnız Eşleme Özeti** | kapalı | yalnız PttAVM ve Ürün Eşleme: hiçbir şey bağlanmaz, iş özeti ne bağlanacağını yazar |
 | **Onay Bekleyen Ürünleri Dahil Et** | kapalı | Trendyol onay sürecindeki ürünler; N11/Pazarama/PttAVM'de her zaman dahil |
 
 - Yalnız Fiyat ve/veya Stok işaretli, içerik kutusu kapalıysa **yalnız fiyat/stok** yazılır; kategori, özellik, görsel,

@@ -486,12 +486,12 @@
 =1  Tables[MarketplaceListingState].Rows[1].Id
 ~          "Id": "id44",
 ~          "LastRejectionCode": null,
-=273  Tables[MarketplaceVariantLink].Rows[11]
+=285  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2742-2763 "N11"→"SHOPIFY"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2748-2770 "N11"→"SHOPIFY"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "9002",
-=2
+=3
 ~          "HealthChangedAt": "T+00:02:11",
 =2
 ~          "Id": "id45",
@@ -502,6 +502,7 @@
 +          "ConnectionId": "connection-SHOPIFY",
 +          "ExternalBarcode": "869000000111",
 +          "ExternalId": "9001",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "MZ300-0L",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": "T+00:02:12",
@@ -540,11 +541,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2923-2940 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2937-2954 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2941-2958 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2955-2972 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2959-2976 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 2973-2990 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

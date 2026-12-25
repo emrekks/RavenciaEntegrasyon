@@ -102,6 +102,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "8690000000410",
 +          "ExternalId": "8690000000410",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "UH-A",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -176,7 +177,7 @@
 +        }
 +      ]
 +    },
-@ 219-247 "Product"→"ProductModel"  Tables[ProductModel]
+@ 220-248 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3

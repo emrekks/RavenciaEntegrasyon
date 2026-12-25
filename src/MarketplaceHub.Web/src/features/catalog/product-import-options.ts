@@ -16,6 +16,8 @@ export type ProductImportOptionVisibility = {
   readOnlyNotes: string[]
   showArchived: boolean
   showPendingApproval: boolean
+  // "Yalnız Eşleme Özeti": Ürün Eşleme as a summary that writes nothing, offered where every selected platform has one.
+  showMappingPreview: boolean
   showOptionsSection: boolean
 }
 
@@ -33,6 +35,9 @@ export function productImportWritesContent(platformCode: string): boolean {
 export function productImportWritesPriceStock(platformCode: string): boolean {
   return ['TRENDYOL', 'SHOPIFY'].includes(platformCode.trim().toUpperCase())
 }
+
+// The API refuses the summary elsewhere (PlatformProfile.PreviewsMapping, PRODUCT_MAPPING_PREVIEW_UNSUPPORTED).
+const mappingPreviews: Record<string, true | undefined> = { PTTAVM: true }
 
 function distinctCodes(platformCodes: string[]): string[] {
   return [...new Set(platformCodes.map(code => code.trim().toUpperCase()).filter(Boolean))]
@@ -67,6 +72,7 @@ export function productImportOptionVisibility(options: {
       readOnlyNotes: [],
       showArchived: false,
       showPendingApproval: false,
+      showMappingPreview: false,
       showOptionsSection: false
     }
   }
@@ -98,6 +104,7 @@ export function productImportOptionVisibility(options: {
     readOnlyNotes,
     showArchived,
     showPendingApproval,
+    showMappingPreview: isBulk && options.mode === 'MAPPING_ONLY' && codes.length > 0 && codes.every(code => mappingPreviews[code]),
     showOptionsSection: hasVisibleOptions
   }
 }
@@ -136,6 +143,11 @@ export const updateExistingHint = (on: boolean) => on
     + 'Ürün adı, açıklama, marka, kategori, KDV ve desi değişmez, yalnız boş olan doldurulur. '
     + 'Modelin yeni beden ve renkleri doğru renk kartına eklenir; panelde yaptığınız görsel atamaları ve sıralaması korunur.'
   : 'Kapalı: ürün içeriği, özellikler ve görseller değişmez; yeni bedenler eklenmez, iş özetinde bildirilir.'
+
+// "Yalnız Eşleme Özeti"'s own line: the run reads the marketplace and writes nothing (PttAvmProductMapping, preview).
+export const mappingPreviewHint = (on: boolean) => on
+  ? 'Açık: hiçbir şey bağlanmaz; kaç seçeneğin bağlanacağını ve hangi modeller olduğunu İşlem Takibi’ndeki iş gösterir.'
+  : 'Kapalı: eşleşen seçenekler bağlanır. Önce özeti görmek istersen işaretle.'
 
 // The one line beside the start button that says what the run will change.
 export function productImportChoiceSummary(method: ProductImportMethod, choices: ProductImportChoices): string {
@@ -180,7 +192,7 @@ export function productImportOverwriteConfirmation(updatePrices: boolean, update
 
 export type ProductImportStartedInput = {
   connectionCount: number
-  scope: 'single' | 'full' | 'new' | 'mapping' | 'existing'
+  scope: 'single' | 'full' | 'new' | 'mapping' | 'mappingPreview' | 'existing'
   includeArchived: boolean
   includeDrafts: boolean
   includePendingApproval: boolean
@@ -191,7 +203,7 @@ export type ProductImportStartedInput = {
 }
 
 const importScopeWords: Record<ProductImportStartedInput['scope'], string> = {
-  single: 'seçtiğiniz ürün', full: 'tüm ürünler', new: 'yeni ürünler', mapping: 'ürün eşlemeleri', existing: 'mevcut ürünlerin bilgileri'
+  single: 'seçtiğiniz ürün', full: 'tüm ürünler', new: 'yeni ürünler', mapping: 'ürün eşlemeleri', mappingPreview: 'ürünler', existing: 'mevcut ürünlerin bilgileri'
 }
 
 function joinWords(parts: string[]) {
@@ -203,6 +215,7 @@ export function productImportStartedMessage(input: ProductImportStartedInput): s
   const included = [input.includeArchived ? (input.includeDrafts ? 'arşivdekiler ve taslaklar' : 'arşivdekiler') : '', input.includePendingApproval ? 'onay bekleyenler' : ''].filter(Boolean)
   const where = input.connectionCount === 1 ? 'Mağazadaki' : `${input.connectionCount} mağazadaki`
   const first = `${where} ${importScopeWords[input.scope]}${included.length ? `, ${joinWords(included)} dahil,` : ''} panele çekiliyor.`
+  if (input.scope === 'mappingPreview') return `${where} ürünler okunuyor; hiçbir şey bağlanmaz. Kaç seçeneğin bağlanacağını İşlem Takibi’ndeki işin ayrıntısında görürsün.`
   const kept: string[] = []
   if (input.contentChoice !== null) kept.push(`Paneldeki mevcut ürün bilgileri ${input.contentChoice ? 'güncellenecek' : 'değişmeyecek'}.`)
   if (input.priceStock) kept.push(`Mevcut fiyatlar ${input.priceStock.updatePrices ? 'güncellenecek' : 'korunacak'}, mevcut stoklar ${input.priceStock.updateStock ? 'güncellenecek' : 'korunacak'}.`)

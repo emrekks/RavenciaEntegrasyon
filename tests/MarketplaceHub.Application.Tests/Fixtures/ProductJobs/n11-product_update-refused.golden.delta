@@ -248,7 +248,7 @@
 ~          "ConnectionId": "connection-N11",
 =1  Tables[MarketplaceListingState].Rows[5].Id
 ~          "Id": "id45",
-=285  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=297  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id46",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id47",

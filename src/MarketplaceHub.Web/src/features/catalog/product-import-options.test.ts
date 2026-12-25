@@ -74,6 +74,7 @@ describe('product import options', () => {
       readOnlyNotes: [],
       showArchived: true,
       showPendingApproval: false,
+      showMappingPreview: false,
       showOptionsSection: true
     })
     expect(visibility('BULK', 'MAPPING_ONLY', ['TRENDYOL'], true))
@@ -143,6 +144,16 @@ describe('product import options', () => {
       showPendingApproval: false,
       showOptionsSection: false
     })
+  })
+})
+
+describe('Yalnız Eşleme Özeti', () => {
+  it('is offered for Ürün Eşleme alone, and only where every selected platform has a summary', () => {
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(true)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM', 'N11'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: [], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'FULL', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'SINGLE', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
   })
 })
 

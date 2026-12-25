@@ -24,13 +24,13 @@
 -            ],
 =3  Tables[IntegrationJob].Rows[0].PayloadJson.RunSummary
 ~            "RunSummary": "PttAVM doğrulama taraması (gözlem 1/2): 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 0 kod şüpheli, 0 kod bulunamadı işaretlenecekti, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu). Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi."
-=69  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+=71  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": null,
 ~          "HealthReason": null,
 ~          "HealthStatus": null,
 =1  Tables[MarketplaceVariantLink].Rows[1].LastLookupAt
 ~          "LastLookupAt": "T+00:01:17",
-=17  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
+=18  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
 ~          "HealthChangedAt": "T-5.00:00:00",
 ~          "HealthReason": "Art arda iki tam ürün taramasında pazaryerinde bulunamadı.",
 ~          "HealthStatus": "NOT_FOUND",

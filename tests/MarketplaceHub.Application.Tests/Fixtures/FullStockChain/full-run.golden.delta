@@ -612,6 +612,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "869700000001",
 +          "ExternalId": "869700000001",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "FSR001-AS",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -630,16 +631,16 @@
 +          "VariantId": "variant-FSR001-AS",
 +          "Version": 1
 +        },
-@ 1169-1190 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 1169-1191 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "FSR001-AM",
 =4
 ~          "Id": "link-FSR001-AM",
 =9
 ~          "VariantId": "variant-FSR001-AM",
 =2
-@ 1191-1212 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 1192-1214 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "FSR001-BS",
 =4
 ~          "Id": "link-FSR001-BS",
@@ -806,7 +807,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1370-1393  Tables[Product].Rows[1]
+@ 1373-1396  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -863,7 +864,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1449-1471 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 1452-1474 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -872,7 +873,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 1472-1494 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 1475-1497 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2
@@ -915,7 +916,7 @@
 +          "TenantId": "tenant",
 +          "Version": 13
 +        },
-@ 1523-1550 "id15"→"id16"  Tables[SyncCursor].Rows[1]
+@ 1526-1553 "id15"→"id16"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+03:07:31",
 ~          "LastChangedCount": 0,

@@ -1,12 +1,12 @@
 ## 01 a new listing
 upsert 7000001 changed True
-statements 90 sha 0CEEF51D646E7290
+statements 90 sha 102900B72BBB3813
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha C4FEC9782A21C699
-"catalog"."marketplace_variant_links" rows 2 sha 4384F385E05A140B
+"catalog"."marketplace_variant_links" rows 2 sha B1794EA4696D0579
 "catalog"."product_change_entries" rows 2 sha 461E8AE5519B9B88
 "catalog"."product_media" rows 2 sha AAC16F0CF5A21ABE
 "catalog"."product_models" rows 5 sha 97D9B99ED3499883
@@ -33,7 +33,7 @@ statements 11 sha 74C74BE856544B9F
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha C4FEC9782A21C699
-"catalog"."marketplace_variant_links" rows 2 sha 4384F385E05A140B
+"catalog"."marketplace_variant_links" rows 2 sha B1794EA4696D0579
 "catalog"."product_change_entries" rows 2 sha 461E8AE5519B9B88
 "catalog"."product_media" rows 2 sha AAC16F0CF5A21ABE
 "catalog"."product_models" rows 5 sha 97D9B99ED3499883
@@ -54,13 +54,13 @@ statements 11 sha 74C74BE856544B9F
 
 ## 03 the same listing over a local edit
 upsert 7000001 changed False
-statements 35 sha 436D0A4659681367
+statements 35 sha 61179941BEB93375
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
-"catalog"."marketplace_variant_links" rows 2 sha 4384F385E05A140B
+"catalog"."marketplace_variant_links" rows 2 sha B1794EA4696D0579
 "catalog"."product_change_entries" rows 2 sha E16889725B34F246
 "catalog"."product_media" rows 2 sha 7F386043D93F2641
 "catalog"."product_models" rows 5 sha E33667801C68C8DA
@@ -81,13 +81,13 @@ statements 35 sha 436D0A4659681367
 
 ## 04 a listing whose size a panel card owns
 upsert 7000002 changed True
-statements 16 sha 1897E41FC4A15E80
+statements 16 sha F41F62E0388769D4
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
-"catalog"."marketplace_variant_links" rows 2 sha 4384F385E05A140B
+"catalog"."marketplace_variant_links" rows 2 sha B1794EA4696D0579
 "catalog"."product_change_entries" rows 3 sha 1663B91C41847637
 "catalog"."product_media" rows 2 sha 7F386043D93F2641
 "catalog"."product_models" rows 5 sha E33667801C68C8DA
@@ -108,13 +108,13 @@ statements 16 sha 1897E41FC4A15E80
 
 ## 05 new sizes only
 upsert 7000001 changed True
-statements 79 sha B8ECD258B23399C4
+statements 79 sha 150D19EA31B7682E
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
-"catalog"."marketplace_variant_links" rows 3 sha F583B9DEDD7F6B87
+"catalog"."marketplace_variant_links" rows 3 sha A1062F339BB0A9D0
 "catalog"."product_change_entries" rows 4 sha 23957B624DA43CCE
 "catalog"."product_media" rows 2 sha 7F386043D93F2641
 "catalog"."product_models" rows 5 sha E33667801C68C8DA
@@ -135,13 +135,13 @@ statements 79 sha B8ECD258B23399C4
 
 ## 06 an observed listing whose every size is another card's
 upsert O-1 exception DbUpdateException An error occurred while saving the entity changes. See the inner exception for details. / PostgresException 23505: duplicate key value violates unique constraint "IX_product_variants_TenantId_SkuNormalized" DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.
-statements 30 sha B84B4546B9F88392
+statements 30 sha 5FE68B1A945B266D
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
 "catalog"."category_mappings" rows 1 sha 458D885FB9064873
 "catalog"."marketplace_product_links" rows 1 sha 13FF3AEF9DBF930F
-"catalog"."marketplace_variant_links" rows 3 sha F583B9DEDD7F6B87
+"catalog"."marketplace_variant_links" rows 3 sha A1062F339BB0A9D0
 "catalog"."product_change_entries" rows 4 sha 23957B624DA43CCE
 "catalog"."product_media" rows 2 sha 7F386043D93F2641
 "catalog"."product_models" rows 5 sha E33667801C68C8DA

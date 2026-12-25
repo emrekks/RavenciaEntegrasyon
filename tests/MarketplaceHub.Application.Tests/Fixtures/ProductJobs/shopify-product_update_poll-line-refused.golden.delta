@@ -410,12 +410,13 @@
 -          "TenantId": "tenant",
 =1  Tables[MarketplaceListingState].Rows[5].Version
 ~          "Version": 4
-=269  Tables[MarketplaceVariantLink].Rows[11]
+=281  Tables[MarketplaceVariantLink].Rows[11]
 +        },
 +        {
 +          "ConnectionId": "connection-SHOPIFY",
 +          "ExternalBarcode": "869000000011",
 +          "ExternalId": "9002",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "MZ300-0M",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": "T+00:02:11",
@@ -454,11 +455,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2946-2963 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2959-2976 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2964-2981 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2977-2994 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2982-2999 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 2995-3012 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

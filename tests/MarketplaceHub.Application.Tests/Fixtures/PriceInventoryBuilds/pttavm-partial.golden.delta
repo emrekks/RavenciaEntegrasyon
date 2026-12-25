@@ -433,6 +433,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "PP1L",
 +          "ExternalId": "PP1L",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "PP-1L",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -451,80 +452,80 @@
 +          "VariantId": "variant-PP-1L",
 +          "Version": 1
 +        },
-@ 1957-1978 "PP1L"→"PP1M"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 1957-1979 "PP1L"→"PP1M"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "PP-1M",
 =4
 ~          "Id": "link-PP-1M",
 =9
 ~          "VariantId": "variant-PP-1M",
 =2
-@ 1979-2000 "PP1M"→"PP1S"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 1980-2002 "PP1M"→"PP1S"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "PP-1S",
 =4
 ~          "Id": "link-PP-1S",
 =9
 ~          "VariantId": "variant-PP-1S",
 =2
-@ 2001-2022 "PP1S"→"PP2M"  Tables[MarketplaceVariantLink].Rows[3]
-=4
+@ 2003-2025 "PP1S"→"PP2M"  Tables[MarketplaceVariantLink].Rows[3]
+=5
 ~          "ExternalSku": "PP-2M",
 =4
 ~          "Id": "link-PP-2M",
 =9
 ~          "VariantId": "variant-PP-2M",
 =2
-@ 2023-2044 "PP2M"→"PP2S"  Tables[MarketplaceVariantLink].Rows[4]
-=4
+@ 2026-2048 "PP2M"→"PP2S"  Tables[MarketplaceVariantLink].Rows[4]
+=5
 ~          "ExternalSku": "PP-2S",
 =4
 ~          "Id": "link-PP-2S",
 =9
 ~          "VariantId": "variant-PP-2S",
 =2
-@ 2045-2066 "PP2S"→"PP3M"  Tables[MarketplaceVariantLink].Rows[5]
-=4
+@ 2049-2071 "PP2S"→"PP3M"  Tables[MarketplaceVariantLink].Rows[5]
+=5
 ~          "ExternalSku": "PP-3M",
 =4
 ~          "Id": "link-PP-3M",
 =9
 ~          "VariantId": "variant-PP-3M",
 =2
-@ 2067-2088 "PP3M"→"PP3S"  Tables[MarketplaceVariantLink].Rows[6]
-=4
+@ 2072-2094 "PP3M"→"PP3S"  Tables[MarketplaceVariantLink].Rows[6]
+=5
 ~          "ExternalSku": "PP-3S",
 =4
 ~          "Id": "link-PP-3S",
 =9
 ~          "VariantId": "variant-PP-3S",
 =2
-@ 2089-2110 "PP3S"→"PP4M"  Tables[MarketplaceVariantLink].Rows[7]
-=4
+@ 2095-2117 "PP3S"→"PP4M"  Tables[MarketplaceVariantLink].Rows[7]
+=5
 ~          "ExternalSku": "PP-4M",
 =4
 ~          "Id": "link-PP-4M",
 =9
 ~          "VariantId": "variant-PP-4M",
 =2
-@ 2111-2132 "PP4M"→"PP4S"  Tables[MarketplaceVariantLink].Rows[8]
-=4
+@ 2118-2140 "PP4M"→"PP4S"  Tables[MarketplaceVariantLink].Rows[8]
+=5
 ~          "ExternalSku": "PP-4S",
 =4
 ~          "Id": "link-PP-4S",
 =9
 ~          "VariantId": "variant-PP-4S",
 =2
-@ 2133-2154 "PP4S"→"PP5M"  Tables[MarketplaceVariantLink].Rows[9]
-=4
+@ 2141-2163 "PP4S"→"PP5M"  Tables[MarketplaceVariantLink].Rows[9]
+=5
 ~          "ExternalSku": "PP-5M",
 =4
 ~          "Id": "link-PP-5M",
 =9
 ~          "VariantId": "variant-PP-5M",
 =2
-@ 2155-2176 "PP5M"→"PP5S"  Tables[MarketplaceVariantLink].Rows[10]
-=4
+@ 2164-2186 "PP5M"→"PP5S"  Tables[MarketplaceVariantLink].Rows[10]
+=5
 ~          "ExternalSku": "PP-5S",
 =4
 ~          "Id": "link-PP-5S",
@@ -586,25 +587,25 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 2229-2252 "id1"→"id2"  Tables[Product].Rows[1]
+@ 2240-2263 "id1"→"id2"  Tables[Product].Rows[1]
 =11
 ~          "Id": "card-Q2",
 =3
 ~          "Title": "Kart Q2",
 =8
-@ 2253-2276 "id2"→"id3"  Tables[Product].Rows[2]
+@ 2264-2287 "id2"→"id3"  Tables[Product].Rows[2]
 =11
 ~          "Id": "card-Q3",
 =3
 ~          "Title": "Kart Q3",
 =8
-@ 2277-2300 "id3"→"id4"  Tables[Product].Rows[3]
+@ 2288-2311 "id3"→"id4"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card-Q4",
 =3
 ~          "Title": "Kart Q4",
 =8
-@ 2301-2324 "id4"→"id5"  Tables[Product].Rows[4]
+@ 2312-2335 "id4"→"id5"  Tables[Product].Rows[4]
 =11
 ~          "Id": "card-Q5",
 =3
@@ -615,7 +616,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 2228-2349 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 2239-2360 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -709,7 +710,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2464-2486 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
+@ 2475-2497 "PP1L"→"PP1M"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PP-1M",
 =2
@@ -719,7 +720,7 @@
 ~          "SkuNormalized": "PP-1M",
 ~          "SortOrder": 2,
 =7
-@ 2487-2509 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
+@ 2498-2520 "PP1M"→"PP1S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PP-1S",
 =2
@@ -729,7 +730,7 @@
 ~          "SkuNormalized": "PP-1S",
 ~          "SortOrder": 1,
 =7
-@ 2510-2532 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
+@ 2521-2543 "PP1S"→"PP2M"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-PP-2M",
 =1
@@ -740,7 +741,7 @@
 ~          "SkuNormalized": "PP-2M",
 ~          "SortOrder": 5,
 =7
-@ 2533-2555 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
+@ 2544-2566 "PP2M"→"PP2S"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-PP-2S",
 =2
@@ -750,7 +751,7 @@
 ~          "SkuNormalized": "PP-2S",
 ~          "SortOrder": 4,
 =7
-@ 2556-2578 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
+@ 2567-2589 "PP2S"→"PP3M"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-PP-3M",
 =1
@@ -761,7 +762,7 @@
 ~          "SkuNormalized": "PP-3M",
 ~          "SortOrder": 7,
 =7
-@ 2579-2601 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
+@ 2590-2612 "PP3M"→"PP3S"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-PP-3S",
 =2
@@ -771,7 +772,7 @@
 ~          "SkuNormalized": "PP-3S",
 ~          "SortOrder": 6,
 =7
-@ 2602-2624 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
+@ 2613-2635 "PP3S"→"PP4M"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-PP-4M",
 =1
@@ -782,7 +783,7 @@
 ~          "SkuNormalized": "PP-4M",
 ~          "SortOrder": 9,
 =7
-@ 2625-2647 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
+@ 2636-2658 "PP4M"→"PP4S"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant-PP-4S",
 =2
@@ -792,7 +793,7 @@
 ~          "SkuNormalized": "PP-4S",
 ~          "SortOrder": 8,
 =7
-@ 2648-2670 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
+@ 2659-2681 "PP4S"→"PP5M"  Tables[ProductVariant].Rows[9]
 =8
 ~          "Id": "variant-PP-5M",
 =1
@@ -803,7 +804,7 @@
 ~          "SkuNormalized": "PP-5M",
 ~          "SortOrder": 11,
 =7
-@ 2671-2693 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
+@ 2682-2704 "PP5M"→"PP5S"  Tables[ProductVariant].Rows[10]
 =8
 ~          "Id": "variant-PP-5S",
 =2

@@ -385,6 +385,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "869200000001",
 +          "ExternalId": "HBV00001GOLDEN",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "PS-1",
 +          "FulfilledByMarketplace": true,
 +          "HealthChangedAt": null,
@@ -403,9 +404,10 @@
 +          "VariantId": "variant-PS-1",
 +          "Version": 1
 +        },
-@ 902-923 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 902-924 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
 =3
 ~          "ExternalId": "HBV00002GOLDEN",
+=1
 ~          "ExternalSku": "PS-2",
 ~          "FulfilledByMarketplace": null,
 =3
@@ -444,7 +446,7 @@
 +          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Fiyat sınırı aşıldı.",
 +          "TenantId": "tenant"
 +        },
-@ 951-975 "HEPSIBURADA_LISTING_REFUSED"→"PRICE_INVENTORY_UPLOAD_FAILED"  Tables[OperationalIssue].Rows[1]
+@ 953-977 "HEPSIBURADA_LISTING_REFUSED"→"PRICE_INVENTORY_UPLOAD_FAILED"  Tables[OperationalIssue].Rows[1]
 =8
 ~          "DedupeKey": "price-inventory:connection:869200000001:PRICE_INVENTORY_UPLOAD_FAILED",
 ~          "FirstSeenAt": "T+00:02:38",
@@ -454,7 +456,7 @@
 =8
 ~          "Summary": "Pazar yeri fiyat-stok yüklemesi başarısız döndü ve 869200000001 için satır sonucu vermedi; gönderilmiş sayılmadı.",
 =2
-@ 976-1000 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[2]
+@ 978-1002 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[2]
 =9
 ~          "FirstSeenAt": "T+00:02:39",
 ~          "Id": "id7",
@@ -517,7 +519,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 1056-1080 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
+@ 1058-1082 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -529,7 +531,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1081-1105 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
+@ 1083-1107 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -541,14 +543,14 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1056-1080 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
+@ 1058-1082 "01:14"→"03:54"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:45",
 =4
 ~          "Id": "id11",
 ~          "JobId": "job-4",
 =14
-@ 1056-1080 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
+@ 1058-1082 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[4]
 =6
 ~          "ErrorCode": "HEPSIBURADA_LISTING_REFUSED",
 ~          "ErrorMessage": "Fiyat sınırı aşıldı",
@@ -564,7 +566,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1156-1180 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
+@ 1158-1182 "14"→"56"  Tables[PriceStockSendLog].Rows[5]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -576,7 +578,7 @@
 =8
 ~          "Result": "UNKNOWN",
 =5
-@ 1181-1205 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
+@ 1183-1207 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[6]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -588,7 +590,7 @@
 =8
 ~          "Result": "FAILED",
 =5
-@ 1131-1155 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
+@ 1133-1157 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[7]
 =9
 ~          "Id": "id15",
 =2
@@ -631,7 +633,7 @@
 +        }
 +      ]
 +    },
-@ 1258-1286 "Product"→"ProductModel"  Tables[ProductModel]
+@ 1260-1288 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -673,7 +675,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1316-1338 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
+@ 1318-1340 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PS-2",
 =2
