@@ -11,15 +11,16 @@ const draftTotals = { lineExtensionAmount: 624.92, allowanceTotalAmount: 0, taxE
 const hubPollMock = vi.hoisted(() => vi.fn())
 const confirmAnswer = vi.hoisted(() => ({ value: null as unknown }))
 const previewExtra = vi.hoisted(() => ({ value: {} as Record<string, unknown> }))
+const previewRows = vi.hoisted(() => ({ value: [{}] as Array<Record<string, unknown>> }))
 vi.mock('../../shared/api', () => ({
   hubPoll: hubPollMock,
-  hubApi: vi.fn(async (path: string) => path === '/invoice-workspace/confirm' ? confirmAnswer.value : [{
-    orderId: 'order-1', packageId: 'pkg-1', providerConnectionId: 'provider-1', orderNumber: 'PTTEM-UTEST0001-181026', platformCode: 'PTTAVM', platformName: 'PttAVM', environment: 'PRODUCTION',
+  hubApi: vi.fn(async (path: string) => path === '/invoice-workspace/confirm' ? confirmAnswer.value : previewRows.value.map((row, index) => ({
+    orderId: `order-${index + 1}`, packageId: `pkg-${index + 1}`, providerConnectionId: 'provider-1', orderNumber: 'PTTEM-UTEST0001-181026', platformCode: 'PTTAVM', platformName: 'PttAVM', environment: 'PRODUCTION',
     customerType: 'CORPORATE', customerName: 'PTTEM Teknoloji', taxIdentityNumber: '7330638410', invoiceAddressJson: '{"address":"Beytepe Mahallesi","city":"ANKARA"}', invoiceType: 'EARCHIVE', currency: 'TRY',
     taxExclusiveTotal: 635.45, discountTotal: 0, taxTotal: 63.55, payableTotal: 699, lines: [], canConfirm: true, blockedReason: null,
     previewDigest: 'digest', existingInvoiceId: null, existingInvoiceStatus: null, nextAction: 'CREATE_AND_SUBMIT', includeInternetSalesInfo: false,
-    targetPackageNumbers: [virtualPackage], deliveryCarrierName: null, deliverySentAt: null, deliveryPackageNumber: virtualPackage, ...previewExtra.value,
-  }]),
+    targetPackageNumbers: [virtualPackage], deliveryCarrierName: null, deliverySentAt: null, deliveryPackageNumber: virtualPackage, ...previewExtra.value, ...row,
+  }))),
 }))
 
 import { InvoiceWorkspacePreviewModal } from './InvoiceWorkspacePreviewModal'
@@ -51,6 +52,7 @@ function confirmButton() {
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   previewExtra.value = {}
+  previewRows.value = [{}]
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -83,6 +85,37 @@ describe('InvoiceWorkspacePreviewModal', () => {
     previewExtra.value = { existingInvoiceId: 'invoice-1', existingInvoiceStatus: 'ACCEPTED', totals: null, lines: [] }
     await open()
     expect(document.body.textContent).toContain('Bu siparişin faturası daha önce kesildi; alıcısı')
+  })
+
+  it('says of the locked internet sale option that a record exists, not that an invoice was made', async () => {
+    previewExtra.value = { existingInvoiceId: 'invoice-1', existingInvoiceStatus: 'UNKNOWNRESULT', nextAction: 'WAIT', canConfirm: false, totals: null, lines: [] }
+    await open()
+    expect(document.body.querySelector('.invoice-workspace-internet-sales-toggle')?.getAttribute('title')).toBe('Bu siparişte bir fatura kaydı var; seçenek onu değiştirmez.')
+  })
+
+  // L51-8: an approval that only delivers an issued invoice never speaks of issuing one; one that issues always does.
+  it('speaks of delivering when the approval only delivers', async () => {
+    previewExtra.value = { existingInvoiceId: 'invoice-1', existingInvoiceStatus: 'ACCEPTED', nextAction: 'DELIVERY_ONLY', totals: null, lines: [] }
+    confirmAnswer.value = { items: [{ packageId: 'pkg-1', invoiceId: 'invoice-1', jobId: null, status: 'COMPLETED', action: 'DELIVERY_ONLY', message: 'Fatura iletildi.' }] }
+    const notices: string[] = []
+    await open('ADMINISTRATOR', message => notices.push(message))
+    expect(document.body.textContent).toContain('onayladığınızda kesilmiş fatura pazaryerine iletilir')
+    expect(document.body.textContent).toContain('Kesilmiş fatura 1 pakete iletilir')
+    expect(confirmButton()).toBeUndefined()
+    const deliver = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Platforma İletimi Başlat')!
+    await act(async () => { deliver.click() })
+    expect(notices[0]).toBe('#PTTEM-UTEST0001-181026 nolu siparişin faturası pazaryerine iletiliyor…')
+  })
+
+  it.each([
+    [[{ nextAction: 'DELIVERY_ONLY' }, { nextAction: 'DELIVERY_ONLY' }], 'Platforma İletimi Başlat (2)'],
+    [[{ nextAction: 'DELIVERY_ONLY' }, {}], 'Onayla ve Faturayı Kes (2)'],
+    // The one order the approval acts on is issued, whatever stands first in the list.
+    [[{ nextAction: 'DELIVERY_ONLY', canConfirm: false }, {}], 'Onayla ve Faturayı Kes']
+  ])('names the button after what the approval does to the selection %#', async (rows, label) => {
+    previewRows.value = rows
+    await open()
+    expect(document.body.querySelector('.invoice-detail-footer button:last-child')?.textContent).toBe(label)
   })
 
   // B14A-09 (audit 6 Dec 2026): when the sent date is not a recorded "shipped" status, the preview says which time the

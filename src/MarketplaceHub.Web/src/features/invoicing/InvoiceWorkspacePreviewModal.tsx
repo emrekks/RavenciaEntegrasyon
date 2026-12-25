@@ -131,6 +131,9 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const targetPayload = useMemo(() => JSON.stringify(targets.map(target => acknowledged.includes(target.orderId) ? { ...target, acknowledgeNoInvoiceDue: true } : target)), [targets, acknowledged])
   const previews = useMemo(() => allPreviews.filter(item => !skipped.includes(item.orderId)), [allPreviews, skipped])
   const pendingWarning = answered || loading ? [] : pendingNoInvoiceDue(allPreviews)
+  // What the approval acts on, and whether it only delivers invoices already issued: the button and the texts then say so.
+  const eligible = previews.filter(item => item.canConfirm)
+  const deliveryOnly = previews.length > 0 && (eligible.length ? eligible : previews).every(item => item.nextAction === 'DELIVERY_ONLY')
 
   useEffect(() => {
     let active = true
@@ -144,7 +147,6 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
 
   // The write goes out immediately: the dialog closes right away and the outcome arrives as a notification.
   function confirm() {
-    const eligible = previews.filter(item => item.canConfirm)
     const body = JSON.stringify({ items: eligible.map(item => ({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: item.providerConnectionId, previewDigest: item.previewDigest, ...(item.noInvoiceDueAcknowledged ? { acknowledgeNoInvoiceDue: true } : {}) })), includeInternetSalesInfo })
     const labels = new Map(eligible.map(item => [item.packageId, `#${item.orderNumber}`]))
     const previewsByPackage = new Map(eligible.map(item => [item.packageId, item]))
@@ -160,7 +162,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       return { title, operation: 'Fatura kesme', platformCode: preview?.platformCode, subject, code: issued ? undefined : result.errorCode ?? (result.status === 'QUEUED' ? undefined : result.status), jobId: result.jobId ?? undefined, groupKey: failed ? `invoice-failed:${result.status}:${result.errorCode ?? result.message}` : undefined, groupMessage: result.status === deliveryFailedStatus ? '{count} siparişin faturası kesildi ama pazaryerine iletilemedi.' : '{count} siparişin faturası kesilemedi.' }
     }
     onClose()
-    onNotice(eligible.length === 1 ? `${labels.get(eligible[0].packageId)} nolu siparişin faturası oluşturuluyor ve pazaryerine iletiliyor…` : `${eligible.length} siparişin faturası oluşturuluyor ve pazaryerine iletiliyor…`, 'pending')
+    onNotice(`${eligible.length === 1 ? `#${eligible[0].orderNumber} nolu` : eligible.length} siparişin faturası ${deliveryOnly ? '' : 'oluşturuluyor ve '}pazaryerine iletiliyor…`, 'pending')
     void hubApi<ApiAnswer<'postInvoiceWorkspaceConfirm'>>('/invoice-workspace/confirm', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-workspace-confirm') }, body })
       .then(response => {
         let succeeded = 0
@@ -249,7 +251,6 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
       .finally(onComplete)
   }
 
-  const eligibleCount = previews.filter(item => item.canConfirm).length
   const internetSalesInfoLocked = previews.length > 0 && previews.every(item => item.existingInvoiceId !== null && item.nextAction !== 'SUBMIT_RETRY')
   // Every selected order lacks what the internet sale info needs: the option stays off, with the reason.
   const internetSalesInfoBlockedReason = previews.length > 0 && previews.every(item => item.internetSalesInfoBlockedReason) ? previews[0].internetSalesInfoBlockedReason ?? null : null
@@ -258,7 +259,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
     onInvoiceAnyway={ids => { setAcknowledged(ids); setSkipped(pendingWarning.map(item => item.orderId).filter(id => !ids.includes(id))); setAnswered(true) }} /></Suspense>
   return <div className="invoice-detail-backdrop invoice-workspace-preview-backdrop" role="presentation" onMouseDown={onClose}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
-      <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda fatura hemen kesilir ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
+      <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda {deliveryOnly ? 'kesilmiş fatura pazaryerine iletilir' : 'fatura hemen kesilir'} ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
       <div className="invoice-detail-body">
         {loading ? <Busy text="Sipariş ve fatura verileri okunuyor…" /> : error && !previews.length ? <ErrorBox error={error} /> : <>
           {error && <ErrorBox error={error} />}
@@ -266,7 +267,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           {previews.map(item => {
             return <article className="invoice-workspace-preview-card" key={item.orderId}>
               <div className="invoice-workspace-preview-heading"><div><strong><PlatformSquareMark code={item.platformCode} name={item.platformName} size="sm" /> {item.platformName} #{item.orderNumber}</strong><span>{[invoiceEnvironmentLabel(item.environment), item.customerType, item.invoiceType && invoiceTypeLabel(item.invoiceType)].filter(Boolean).join(', ')}</span></div><span className={`badge ${item.canConfirm ? 'good' : 'neutral'}`}><i aria-hidden="true" />{actionLabel(item.nextAction)}</span></div>
-              <div className="invoice-workspace-preview-targets"><span className="invoice-workspace-preview-targets-label">Tek mali fatura kesilir ve {(item.targetPackageNumbers?.length ?? 0) || 1} pakete iletilir</span>{(item.targetPackageNumbers?.length ? item.targetPackageNumbers : []).filter(number => formatPackageLabel(number)).map(number => <span className="invoice-workspace-preview-package" key={number}><UiIcon name="box" size={14} />{formatPackageLabel(number)}</span>)}{!item.targetPackageNumbers?.length && <span className="invoice-workspace-preview-package">Paket numarası yok</span>}</div>
+              <div className="invoice-workspace-preview-targets"><span className="invoice-workspace-preview-targets-label">{item.nextAction === 'DELIVERY_ONLY' ? 'Kesilmiş fatura' : 'Tek mali fatura kesilir ve'} {(item.targetPackageNumbers?.length ?? 0) || 1} pakete iletilir</span>{(item.targetPackageNumbers?.length ? item.targetPackageNumbers : []).filter(number => formatPackageLabel(number)).map(number => <span className="invoice-workspace-preview-package" key={number}><UiIcon name="box" size={14} />{formatPackageLabel(number)}</span>)}{!item.targetPackageNumbers?.length && <span className="invoice-workspace-preview-package">Paket numarası yok</span>}</div>
               {item.lines.length > 0 && item.totals ? <InvoiceDraftDocument item={item} /> : item.existingInvoiceId && <p className="invoice-detail-muted">
                 {issuedInvoiceStatuses.has(item.existingInvoiceStatus ?? '') ? 'Bu siparişin faturası daha önce kesildi' : 'Bu siparişte bir fatura kaydı var'}; alıcısı ve tutarları fatura kaydındadır, burada yeniden hesaplanmaz.</p>}
               {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description}: {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
@@ -276,7 +277,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
           })}
         </>}
       </div>
-      <footer className="invoice-detail-footer"><label className="invoice-workspace-internet-sales-toggle" title={internetSalesInfoBlockedReason ?? (internetSalesInfoLocked ? 'Bu kayıtta mali fatura daha önce oluşturulmuş; seçenek mevcut faturayı değiştirmez.' : 'Kapalıysa e-Arşiv faturasına web sitesi, ödeme ve aracı hizmet bilgileri eklenmez. Kargo bilgisi bundan etkilenmez.')}><input type="checkbox" checked={includeInternetSalesInfo && !internetSalesInfoBlockedReason} disabled={loading || internetSalesInfoLocked || Boolean(internetSalesInfoBlockedReason)} onChange={event => setIncludeInternetSalesInfo(event.target.checked)} /><span>İnternet Satış Bilgilerini Doldur</span></label>{!allowed && <small className="invoice-detail-muted">{invoiceSendDeniedReason}</small>}<button type="button" className="secondary" onClick={onClose}>Vazgeç</button><button type="button" disabled={!allowed || loading || eligibleCount === 0} title={allowed ? undefined : invoiceSendDeniedReason} onClick={confirm}>{eligibleCount > 1 ? `Onayla ve Faturayı Kes (${eligibleCount})` : previews[0]?.nextAction === 'DELIVERY_ONLY' ? 'Platforma İletimi Başlat' : 'Onayla ve Faturayı Kes'}</button></footer>
+      <footer className="invoice-detail-footer"><label className="invoice-workspace-internet-sales-toggle" title={internetSalesInfoBlockedReason ?? (internetSalesInfoLocked ? 'Bu siparişte bir fatura kaydı var; seçenek onu değiştirmez.' : 'Kapalıysa e-Arşiv faturasına web sitesi, ödeme ve aracı hizmet bilgileri eklenmez. Kargo bilgisi bundan etkilenmez.')}><input type="checkbox" checked={includeInternetSalesInfo && !internetSalesInfoBlockedReason} disabled={loading || internetSalesInfoLocked || Boolean(internetSalesInfoBlockedReason)} onChange={event => setIncludeInternetSalesInfo(event.target.checked)} /><span>İnternet Satış Bilgilerini Doldur</span></label>{!allowed && <small className="invoice-detail-muted">{invoiceSendDeniedReason}</small>}<button type="button" className="secondary" onClick={onClose}>Vazgeç</button><button type="button" disabled={!allowed || loading || !eligible.length} title={allowed ? undefined : invoiceSendDeniedReason} onClick={confirm}>{(deliveryOnly ? 'Platforma İletimi Başlat' : 'Onayla ve Faturayı Kes') + (eligible.length > 1 ? ` (${eligible.length})` : '')}</button></footer>
     </DialogSurface>
   </div>
 }
