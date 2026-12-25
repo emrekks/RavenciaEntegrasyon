@@ -292,6 +292,17 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([null, refused, refused, refused], 5, 500, 600));
     }
 
+    // A send that broke down (cut off, a failed upload) got no refusal: it neither counts towards the three nor ends the row.
+    [Fact]
+    public void K5_ABrokenSend_NeitherCountsNorEndsTheStreak()
+    {
+        var refused = new HourlyHistoryLine(NightlyReconcileOutcomes.Rejected, 5, 3, 500, 600, "REJECTED");
+        var broken = refused with { SendResult = "FAILED" };
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([broken, broken, broken], 5, 500, 600));
+        Assert.Equal(3, HourlyReconcilePolicy.NotReflectedStreak([refused, broken, refused, broken, refused], 5, 500, 600));
+        Assert.Equal(1, HourlyReconcilePolicy.NotReflectedStreak([refused, broken with { PanelStock = 6 }, refused], 5, 500, 600));
+    }
+
     // Review finding 1: once damped, an offer stays damped for hourly cycles however many damped cycles followed the three
     // proofs (no sliding window), and the deep run's retry does not undo it; it ends when the value reflects (a trusted read
     // without a line), a proof closes it, or the panel's value changes.
