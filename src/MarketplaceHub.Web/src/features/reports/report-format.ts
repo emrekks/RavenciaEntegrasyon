@@ -101,6 +101,8 @@ export type ReportCosts = {
     combined: number;
     platformOrders?: number;
     platformEstimated?: number;
+    // The other platforms' cargo from their own finance records, and the orders it covers (part of combined, not of real).
+    platformReal?: number; platformBilledOrders?: number
     desiSources?: ReportDesiSources | null
     // unbilledReturns: returned orders whose return cargo is estimated; unestimatedOrders: orders whose cargo could not be
     // estimated (store without a tariff), so estimated and combined are short of them.
@@ -109,7 +111,9 @@ export type ReportCosts = {
     // Trendyol's "Yurtdışı Operasyon İade Bedeli" records dated in the period (they name no order).
     returnBilled?: number; returnBilledOrders?: number; returnOperationFees?: number; returnOperationRecords?: number } | null
   // The costs of the period's orders only: amount = orderLinked (their own records) + estimated (orders without one).
-  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number }>
+  lines: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number; orderLinked: number; estimated?: number
+    // Trendyol's own part, when another platform's orders are in the line too.
+    trendyol?: { amount: number; records: number; orderLinked: number; estimated: number } | null }>
   // The records of the period's dates tied to no order of the period (the previous payment day's service fee and
   // withholding tax, advertising): shown apart and taken off the net profit in a line of their own (never off an order's
   // profit); unlinkedTotal adds up the deductions (isCost).
@@ -120,7 +124,7 @@ export type ReportCosts = {
   coveredByEstimate?: Array<{ category: string; label: string; isCost: boolean; amount: number; records: number }> | null
   // The net VAT of the Trendyol orders (server-side estimate): sales VAT less the VAT in the product cost and in Trendyol's
   // charges; below zero it is carried forward.
-  netVat?: { salesVat: number; productCostVat: number; expenseVat: number; net: number } | null
+  netVat?: { salesVat: number; productCostVat: number; expenseVat: number; net: number; unknownCountryOrders?: number } | null
   channels: Array<{ connectionId: string; platformCode: string; displayName: string; source: string; realCommission: number; estimatedCommission: number; amounts: Array<{ category: string; amount: number }>; estimatedCargo: number; total: number }>
   products: Array<{ variantId: string | null; title: string; sku: string; barcode: string; commission: number; discount: number; coupon: number; records: number }>
 }

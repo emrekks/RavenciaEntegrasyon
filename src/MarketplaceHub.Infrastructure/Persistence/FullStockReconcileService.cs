@@ -162,7 +162,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     }
 
     private static FullStockReconcileScheduleView ScheduleView(FullStockReconcileSchedule row) =>
-        new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version, row.Minute, row.LastSkippedAt, row.LastSkipReason, FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full, row.CycleMode);
+        new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version, row.Minute, row.LastSkippedAt, row.LastSkipReason, FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full, row.CycleMode,
+            row.ClosedFrequency, row.ClosedCycleMode);
 
     private FullStockReconcileConnectionSummary Summary(PlatformConnection connection, FullStockReconcileRuns.Plan plan, int batch, Guid? activeRunId) =>
         new(connection.Id, connection.PlatformCode, connection.DisplayName, true, null, plan.Lines.Count, plan.Zero, plan.Lines.Count - plan.Zero, plan.NeverSent, plan.Units.Count,
@@ -509,6 +510,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         }
         else
         {
+            // L48-01: a schedule being closed keeps what it was closed with; one saved closed again keeps it, one switched on drops it.
+            if (frequency != FullStockReconcilePolicy.Off) (row.ClosedFrequency, row.ClosedCycleMode) = (null, null);
+            else if (row.Frequency != FullStockReconcilePolicy.Off) (row.ClosedFrequency, row.ClosedCycleMode) = (row.Frequency, row.CycleMode);
             row.Frequency = frequency; row.Hour = command.Hour; row.Minute = command.Minute; row.DayOfWeek = command.DayOfWeek; row.UpdatedAt = now; row.BumpVersion();
         }
         // The nightly way (plan §6.1): owner and administrators only (the route's role rule), written to the audit log.

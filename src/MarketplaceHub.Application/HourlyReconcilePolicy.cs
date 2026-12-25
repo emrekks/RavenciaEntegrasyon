@@ -28,7 +28,7 @@ public static class HourlyDecisions
     public const string WaitOrderSync = "HOURLY_WAIT_ORDER_SYNC";
     // K3: a send of the offer in the last 15 minutes or one whose result is not known yet.
     public const string InFlight = "HOURLY_IN_FLIGHT";
-    // K5: sent and not reflected on three proofs in a row: no longer sent hourly (the deep run tries once a day).
+    // K5: sent and not reflected, or refused, on three proofs in a row: no longer sent hourly (the deep run tries once a day).
     public const string Damped = "HOURLY_DAMPED";
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
@@ -50,7 +50,7 @@ public static class HourlyDecisions
         WaitConfirmation => "Doğrulama bekliyor: pazaryerinde stok panelden az",
         WaitOrderSync => "Sipariş okuması bekleniyor: pazaryerinde stok panelden az",
         InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
-        Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı",
+        Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı ya da reddedildi",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
         NotListed => "İlanı yok: saatlik turda gönderilmez",
         WouldSend => "Gölge: gönderilirdi",
@@ -202,7 +202,8 @@ public static class HourlyReconcilePolicy
         previous is { PanelStock: { } p0, MarketStock: { } m0 } && panel is { } p && market is { } m
         && NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, p0, p) && NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, m0, m);
 
-    // K5: how many proofs in a row (newest first) found the value sent for the same panel value not reflected. Once damped, a
+    // K5: how many proofs in a row (newest first) found the value sent for the same panel value not reflected, or the marketplace
+    // refusing it (VD8-1: a refused value was sent again every hour). An unclear answer is neither and ends the streak. Once damped, a
     // value stays damped (DampAfter at once): a damped line of the same panel value found before any other judgement keeps it
     // so, however long ago the three proofs were; the deep run's own proofs of it (not reflected) do not end it either. It ends
     // only when a trusted read has no difference for the variant (reflected: no line), a proof finds it closed, or the panel's
@@ -215,7 +216,7 @@ public static class HourlyReconcilePolicy
             if (line is null || !SamePanel(line, panelStock, panelSale, panelList)) break;
             if (line.Outcome == HourlyDecisions.Damped) return Math.Max(streak, DampAfter);
             if (line.Outcome is HourlyDecisions.BreakerHeld or HourlyDecisions.InFlight) continue;
-            if (line.Outcome != NightlyReconcileOutcomes.NotReflected) break;
+            if (line.Outcome is not (NightlyReconcileOutcomes.NotReflected or NightlyReconcileOutcomes.Rejected)) break;
             streak++;
         }
         return streak;
@@ -228,7 +229,7 @@ public static class HourlyReconcilePolicy
         left is null && right is null || left is { } l && right is { } r && NightlyVerifyPolicy.Equal(field, l, r);
 
     // The decision for one variant of a complete, trusted read (K2, K3, K5, K6), in this order: what no cycle sends stays
-    // out; an unknown is never sent hourly; a send on its way is not a difference; a value three proofs did not reflect is
+    // out; an unknown is never sent hourly; a send on its way is not a difference; a value three proofs did not reflect or refused is
     // not sent again; a stock the marketplace shows above the panel's goes now; one below goes only when the order sync is
     // fresh, the variant had no order activity and the previous cycle saw the same difference; a price difference goes.
     // When unsure it waits: a line with a stock below the panel's never goes for its price alone.

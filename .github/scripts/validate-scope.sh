@@ -26,6 +26,9 @@ shared_files=(
   src/MarketplaceHub.Web/src/features/invoicing/invoice-failure-reasons.ts
   src/MarketplaceHub.Web/src/shared/boot-reads.ts
   docs/SAKLAMA-SURELERI.md
+  docs/kargo-tarifeleri/n11-2026-10-24.tsv
+  docs/kargo-tarifeleri/pazarama-2026-10-07.tsv
+  docs/kargo-tarifeleri/pttavm-2026-03-27.tsv
   .claude/scripts/shadow-code-growth-gate.sh
   # read by web tests
   src/MarketplaceHub.Application/ProductRequiredFields.cs
