@@ -244,7 +244,7 @@
 ~          "LastRejectionCode": null,
 =3  Tables[MarketplaceListingState].Rows[5].Version
 ~          "Version": 2
-=344  Tables[PlatformConnection].Rows[3].SettingsJson
+=356  Tables[PlatformConnection].Rows[3].SettingsJson
 ~          "SettingsJson": {
 +            "ExternalWritesEnabled": true
 +          },

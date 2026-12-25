@@ -242,6 +242,9 @@ public static class PttAvmPriceInventoryRules
         catch (JsonException) { return null; }
     }
 
+    // What PTT AVM tells two variants of a product apart by; a request that names one twice is refused whole (Items).
+    internal static string NameKey(IReadOnlyList<VariantAttribute> attributes) => string.Join("|", attributes.Select(a => $"{a.Definition.Trim()}={a.Value.Trim()}".ToUpperInvariant()));
+
     private static List<VariantItem>? Variants(JsonElement list)
     {
         var variants = new List<VariantItem>();
@@ -262,7 +265,7 @@ public static class PttAvmPriceInventoryRules
             if (attributes.Count == 0 || quantity is not (>= 0 and <= MaxQuantity) || entry.TryGetProperty("price", out _) && price is null) return null;
             variants.Add(new(attributes, quantity.Value, price is { } difference ? Price(difference) : null));
         }
-        var keys = variants.Select(x => string.Join("|", x.Attributes.Select(a => $"{a.Definition}={a.Value}".ToUpperInvariant()))).ToList();
+        var keys = variants.Select(x => NameKey(x.Attributes)).ToList();
         return variants.Count is > 0 and <= MaxVariantsPerProduct && keys.Distinct(StringComparer.Ordinal).Count() == keys.Count ? variants : null;
     }
 

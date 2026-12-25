@@ -2,7 +2,7 @@
 payload {"full":true}
 result Succeeded - -
 reads 0,2,4
-statements 442 sha 25362109315EA640
+statements 442 sha 329BBEBFDCFB9078
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -13,7 +13,7 @@ statements 442 sha 25362109315EA640
 "catalog"."marketplace_listing_states" rows 6 sha DF4A69FCCFCAC4AE
 "catalog"."marketplace_model_links" rows 3 sha 93F05D44C12356DA
 "catalog"."marketplace_product_links" rows 4 sha D27D603F3AD86D50
-"catalog"."marketplace_variant_links" rows 6 sha 918B25AFB05E5BB6
+"catalog"."marketplace_variant_links" rows 6 sha 1C531E60F2F24B14
 "catalog"."product_change_entries" rows 6 sha 4CD0D0F5E8A6FA8B
 "catalog"."product_import_sessions" rows 1 sha FB408D088B73AB7F
 "catalog"."product_media" rows 8 sha 253A8D109EB40837
@@ -37,7 +37,7 @@ statements 442 sha 25362109315EA640
 payload {"full":true}
 result Succeeded - -
 reads 0,2,4
-statements 228 sha 274D21F7552BAC02
+statements 228 sha B0FADD6169E4C36B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -48,7 +48,7 @@ statements 228 sha 274D21F7552BAC02
 "catalog"."marketplace_listing_states" rows 6 sha DF4A69FCCFCAC4AE
 "catalog"."marketplace_model_links" rows 3 sha 29EEC14F0CA5C7A3
 "catalog"."marketplace_product_links" rows 4 sha D27D603F3AD86D50
-"catalog"."marketplace_variant_links" rows 6 sha 918B25AFB05E5BB6
+"catalog"."marketplace_variant_links" rows 6 sha 1C531E60F2F24B14
 "catalog"."product_change_entries" rows 6 sha 4CD0D0F5E8A6FA8B
 "catalog"."product_import_sessions" rows 2 sha 04725E3EEC7AA1F1
 "catalog"."product_media" rows 8 sha 253A8D109EB40837
@@ -72,7 +72,7 @@ statements 228 sha 274D21F7552BAC02
 payload {}
 result Succeeded - -
 reads 0~
-statements 288 sha 27FA937B32C98694
+statements 288 sha D442978DE866A402
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -83,7 +83,7 @@ statements 288 sha 27FA937B32C98694
 "catalog"."marketplace_listing_states" rows 7 sha 281EDFDFFA24FEAF
 "catalog"."marketplace_model_links" rows 3 sha 3A5E278EE5E36E5A
 "catalog"."marketplace_product_links" rows 4 sha 32C142BD0EC70D6F
-"catalog"."marketplace_variant_links" rows 7 sha 160D0148F76B0EE8
+"catalog"."marketplace_variant_links" rows 7 sha 35366D31B815A24B
 "catalog"."product_change_entries" rows 7 sha 702148CC2410876C
 "catalog"."product_import_sessions" rows 3 sha 396B1A9CCA47F71F
 "catalog"."product_media" rows 9 sha 0B44AC2C9E95EBFD
@@ -107,7 +107,7 @@ statements 288 sha 27FA937B32C98694
 payload {"updateExistingProducts":false}
 result Succeeded - -
 reads 0~
-statements 215 sha BBA8BCCD0CEEC753
+statements 215 sha 576843C4AA613F17
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -118,7 +118,7 @@ statements 215 sha BBA8BCCD0CEEC753
 "catalog"."marketplace_listing_states" rows 7 sha 281EDFDFFA24FEAF
 "catalog"."marketplace_model_links" rows 3 sha A2D8839851F9968B
 "catalog"."marketplace_product_links" rows 4 sha 4CCA473294D38EF0
-"catalog"."marketplace_variant_links" rows 7 sha 160D0148F76B0EE8
+"catalog"."marketplace_variant_links" rows 7 sha 35366D31B815A24B
 "catalog"."product_change_entries" rows 7 sha FBB854A719809C10
 "catalog"."product_import_sessions" rows 4 sha BAC9E17CE728C90F
 "catalog"."product_media" rows 9 sha 02B4FEBA73BECA29
@@ -143,7 +143,7 @@ statements 215 sha BBA8BCCD0CEEC753
 payload {"updateExistingProducts":true}
 result Succeeded - -
 reads 0~
-statements 247 sha 0ADFA726C879DF89
+statements 247 sha 66A9E126FE839F0A
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -154,7 +154,7 @@ statements 247 sha 0ADFA726C879DF89
 "catalog"."marketplace_listing_states" rows 7 sha 281EDFDFFA24FEAF
 "catalog"."marketplace_model_links" rows 3 sha E93CC9E15FE48AAC
 "catalog"."marketplace_product_links" rows 4 sha 568B60947AD98C83
-"catalog"."marketplace_variant_links" rows 7 sha 160D0148F76B0EE8
+"catalog"."marketplace_variant_links" rows 7 sha 35366D31B815A24B
 "catalog"."product_change_entries" rows 7 sha FBB854A719809C10
 "catalog"."product_import_sessions" rows 5 sha 87A3F088697DC239
 "catalog"."product_media" rows 9 sha 41279AB54A6794EB
@@ -179,7 +179,7 @@ statements 247 sha 0ADFA726C879DF89
 payload {"newOnly":true}
 result Succeeded - -
 reads 0~
-statements 305 sha 307A2A83ECF012D6
+statements 305 sha 09DA9016143BDE7B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -190,7 +190,7 @@ statements 305 sha 307A2A83ECF012D6
 "catalog"."marketplace_listing_states" rows 7 sha 281EDFDFFA24FEAF
 "catalog"."marketplace_model_links" rows 4 sha 117AFF6F8D4F3732
 "catalog"."marketplace_product_links" rows 5 sha 701D57471DC10122
-"catalog"."marketplace_variant_links" rows 11 sha BD52ADB9D80DB3F3
+"catalog"."marketplace_variant_links" rows 11 sha E8DBCC1560B1D959
 "catalog"."product_change_entries" rows 11 sha E201B46286A8D248
 "catalog"."product_import_sessions" rows 6 sha 0027569C6963A373
 "catalog"."product_media" rows 11 sha 3C021F234140F15D
@@ -226,7 +226,7 @@ statements 110 sha 1482791E141B1308
 "catalog"."marketplace_listing_states" rows 7 sha 281EDFDFFA24FEAF
 "catalog"."marketplace_model_links" rows 4 sha 207602B5534097AB
 "catalog"."marketplace_product_links" rows 5 sha 701D57471DC10122
-"catalog"."marketplace_variant_links" rows 11 sha BD52ADB9D80DB3F3
+"catalog"."marketplace_variant_links" rows 11 sha E8DBCC1560B1D959
 "catalog"."product_change_entries" rows 11 sha E201B46286A8D248
 "catalog"."product_import_sessions" rows 7 sha 6AF95CE4E065E712
 "catalog"."product_media" rows 11 sha 3C021F234140F15D
@@ -251,7 +251,7 @@ statements 110 sha 1482791E141B1308
 payload {"existingOnly":true,"updatePrices":true,"updateStock":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 234 sha 24021D3AE01D417F
+statements 234 sha E67D082D2317B189
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -262,7 +262,7 @@ statements 234 sha 24021D3AE01D417F
 "catalog"."marketplace_listing_states" rows 7 sha C7716A3160A1D9B9
 "catalog"."marketplace_model_links" rows 4 sha B571306BBE318AA4
 "catalog"."marketplace_product_links" rows 5 sha 701D57471DC10122
-"catalog"."marketplace_variant_links" rows 11 sha 5BED014D487F5AE0
+"catalog"."marketplace_variant_links" rows 11 sha 1A5A46F2219D85C6
 "catalog"."product_change_entries" rows 17 sha 77784E01B460666A
 "catalog"."product_import_sessions" rows 8 sha B22C0DD337B15AB6
 "catalog"."product_media" rows 11 sha F5E9302DF6B5EDEF
@@ -287,7 +287,7 @@ statements 234 sha 24021D3AE01D417F
 payload {"productLookup":"TYQ","updatePrices":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0?TYQ
-statements 141 sha 3F0541136BE9F9E9
+statements 141 sha 5ACFD0D2A2FE58AE
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -298,7 +298,7 @@ statements 141 sha 3F0541136BE9F9E9
 "catalog"."marketplace_listing_states" rows 7 sha C7716A3160A1D9B9
 "catalog"."marketplace_model_links" rows 5 sha 0E93D0995BF98F9A
 "catalog"."marketplace_product_links" rows 6 sha E3B9F87D904C4453
-"catalog"."marketplace_variant_links" rows 12 sha ED031840988B688D
+"catalog"."marketplace_variant_links" rows 12 sha 5AD1E8B76153DD12
 "catalog"."product_change_entries" rows 18 sha FF7BA360929793C4
 "catalog"."product_import_sessions" rows 9 sha D8C7A854953BCAC3
 "catalog"."product_media" rows 13 sha BE6B6F8320379F9F
@@ -323,7 +323,7 @@ statements 141 sha 3F0541136BE9F9E9
 payload {"existingOnly":true,"updatePrices":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 173 sha B84B980AD46DED79
+statements 173 sha 95283985E9E3FDE8
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -334,7 +334,7 @@ statements 173 sha B84B980AD46DED79
 "catalog"."marketplace_listing_states" rows 7 sha 5CAB15BA977BB90F
 "catalog"."marketplace_model_links" rows 5 sha CFBE65194842692F
 "catalog"."marketplace_product_links" rows 6 sha E3B9F87D904C4453
-"catalog"."marketplace_variant_links" rows 12 sha 5A9A1CC8E12FBEAF
+"catalog"."marketplace_variant_links" rows 12 sha D751E001E1F79B98
 "catalog"."product_change_entries" rows 29 sha 2F97F528257EAC74
 "catalog"."product_import_sessions" rows 10 sha CC5058C37F918460
 "catalog"."product_media" rows 13 sha C13077FD378B4F07
@@ -359,7 +359,7 @@ statements 173 sha B84B980AD46DED79
 payload {"existingOnly":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 432 sha 4ED0AF7533DDC694
+statements 432 sha 7F3F3756768058CB
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -370,7 +370,7 @@ statements 432 sha 4ED0AF7533DDC694
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 5 sha 5E7212EA59722923
 "catalog"."marketplace_product_links" rows 6 sha FA5149758806F375
-"catalog"."marketplace_variant_links" rows 13 sha 0E71C44D54EA7142
+"catalog"."marketplace_variant_links" rows 13 sha F0EA0D5486E2F989
 "catalog"."product_change_entries" rows 30 sha 144CC69155418866
 "catalog"."product_import_sessions" rows 11 sha 40E602BBA268980B
 "catalog"."product_media" rows 13 sha 7435238851893EDC
@@ -395,7 +395,7 @@ statements 432 sha 4ED0AF7533DDC694
 payload {"productLookup":"TYB","updateExistingProducts":true}
 result Succeeded - -
 reads 0?TYB
-statements 139 sha EFEEDB676E4C5198
+statements 139 sha 473E00FE64E7B6FE
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -406,7 +406,7 @@ statements 139 sha EFEEDB676E4C5198
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 5 sha 155659A2395473A7
 "catalog"."marketplace_product_links" rows 6 sha 43EC0D245E6A8209
-"catalog"."marketplace_variant_links" rows 13 sha 0E71C44D54EA7142
+"catalog"."marketplace_variant_links" rows 13 sha F0EA0D5486E2F989
 "catalog"."product_change_entries" rows 30 sha 23751485CA74B100
 "catalog"."product_import_sessions" rows 12 sha 0953668F7F6D7972
 "catalog"."product_media" rows 13 sha 0CB30842D0336008
@@ -431,7 +431,7 @@ statements 139 sha EFEEDB676E4C5198
 payload {"productLookup":"tyb","updateExistingProducts":true}
 result Succeeded - -
 reads 0?tyb,0?TYB
-statements 140 sha 0646F718B55BA5A4
+statements 140 sha 03A6BEB6AD6DDA92
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -442,7 +442,7 @@ statements 140 sha 0646F718B55BA5A4
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 5 sha 2B4E7BBF1D492752
 "catalog"."marketplace_product_links" rows 6 sha 05F7958B678F0B56
-"catalog"."marketplace_variant_links" rows 13 sha 0E71C44D54EA7142
+"catalog"."marketplace_variant_links" rows 13 sha F0EA0D5486E2F989
 "catalog"."product_change_entries" rows 30 sha 50698D46C28A7B51
 "catalog"."product_import_sessions" rows 13 sha 2AD45DE0479BC63C
 "catalog"."product_media" rows 13 sha 79A90C4EC12CF816
@@ -467,7 +467,7 @@ statements 140 sha 0646F718B55BA5A4
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 144 sha 9361520A6401F295
+statements 144 sha B64A0119D0EB102F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -478,7 +478,7 @@ statements 144 sha 9361520A6401F295
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 6 sha 3BAB3F597489A3A3
 "catalog"."marketplace_product_links" rows 7 sha F55896E1A50D6F79
-"catalog"."marketplace_variant_links" rows 15 sha F9886C7DCC284C2C
+"catalog"."marketplace_variant_links" rows 15 sha 935F431095D89623
 "catalog"."product_change_entries" rows 30 sha 50698D46C28A7B51
 "catalog"."product_import_sessions" rows 14 sha D4D45DA89A45D83D
 "catalog"."product_media" rows 13 sha 79A90C4EC12CF816
@@ -503,7 +503,7 @@ statements 144 sha 9361520A6401F295
 payload {"full":true,"existingOnly":true,"optionsOnly":true,"includeArchived":true,"includePendingApproval":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 250 sha 5ACD844D7EBD721C
+statements 250 sha 45331AD1DAB08F81
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -514,7 +514,7 @@ statements 250 sha 5ACD844D7EBD721C
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 6 sha 8F223E6A989AE962
 "catalog"."marketplace_product_links" rows 7 sha F55896E1A50D6F79
-"catalog"."marketplace_variant_links" rows 15 sha 17BF85FC41D6842F
+"catalog"."marketplace_variant_links" rows 15 sha 76427552A0406B16
 "catalog"."product_change_entries" rows 30 sha 50698D46C28A7B51
 "catalog"."product_import_sessions" rows 15 sha 2E11FCFD72849724
 "catalog"."product_media" rows 13 sha 79A90C4EC12CF816
@@ -542,7 +542,7 @@ statements 250 sha 5ACD844D7EBD721C
 payload {"full":true,"existingOnly":true,"optionsOnly":true,"includeArchived":true,"includePendingApproval":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 195 sha 2F5DC201F36B2961
+statements 195 sha 1242B98AC0F102E5
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -553,7 +553,7 @@ statements 195 sha 2F5DC201F36B2961
 "catalog"."marketplace_listing_states" rows 12 sha C140CED2D5228112
 "catalog"."marketplace_model_links" rows 6 sha 0434290A13CB0A2C
 "catalog"."marketplace_product_links" rows 7 sha F55896E1A50D6F79
-"catalog"."marketplace_variant_links" rows 15 sha 17BF85FC41D6842F
+"catalog"."marketplace_variant_links" rows 15 sha 76427552A0406B16
 "catalog"."product_change_entries" rows 30 sha 50698D46C28A7B51
 "catalog"."product_import_sessions" rows 16 sha A8CB45C2DF50D191
 "catalog"."product_media" rows 13 sha 79A90C4EC12CF816
@@ -581,7 +581,7 @@ statements 195 sha 2F5DC201F36B2961
 payload {"full":true,"includeArchived":true,"includePendingApproval":true,"includeDrafts":true}
 result Succeeded - -
 reads 0
-statements 591 sha F063825968599829
+statements 591 sha EB00EE755DDA6763
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -592,7 +592,7 @@ statements 591 sha F063825968599829
 "catalog"."marketplace_listing_states" rows 15 sha 0AB61FDC3294AC20
 "catalog"."marketplace_model_links" rows 7 sha D712B19AB878883A
 "catalog"."marketplace_product_links" rows 8 sha BD96BFE6AF777FC9
-"catalog"."marketplace_variant_links" rows 17 sha 7E828B5114E46FE4
+"catalog"."marketplace_variant_links" rows 17 sha 99FA259DC674786D
 "catalog"."product_change_entries" rows 32 sha 11C7DF59382D20F2
 "catalog"."product_import_sessions" rows 17 sha BD7437B4FDC63F39
 "catalog"."product_media" rows 18 sha 1019253EF77FE519
@@ -631,7 +631,7 @@ statements 33 sha 4978B8A546F44E8E
 "catalog"."marketplace_listing_states" rows 15 sha 0AB61FDC3294AC20
 "catalog"."marketplace_model_links" rows 7 sha D712B19AB878883A
 "catalog"."marketplace_product_links" rows 8 sha BD96BFE6AF777FC9
-"catalog"."marketplace_variant_links" rows 17 sha 7E828B5114E46FE4
+"catalog"."marketplace_variant_links" rows 17 sha 99FA259DC674786D
 "catalog"."product_change_entries" rows 32 sha 11C7DF59382D20F2
 "catalog"."product_import_sessions" rows 18 sha 1E31EBDD41506104
 "catalog"."product_import_staging_records" rows 3 sha F19D9B051B0DFEFE
@@ -660,7 +660,7 @@ statements 33 sha 4978B8A546F44E8E
 payload {"full":true}
 result Succeeded - -
 reads 3,6
-statements 452 sha 31D82CF3724BFBA1
+statements 452 sha EB0E8B714CBEE6A5
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -671,7 +671,7 @@ statements 452 sha 31D82CF3724BFBA1
 "catalog"."marketplace_listing_states" rows 16 sha 1FB9C024885FF3FC
 "catalog"."marketplace_model_links" rows 8 sha F8ECF962606712A3
 "catalog"."marketplace_product_links" rows 9 sha F216DC9D09FE8F69
-"catalog"."marketplace_variant_links" rows 18 sha 595E9DD8CF494781
+"catalog"."marketplace_variant_links" rows 18 sha 918E316E0D0D7007
 "catalog"."product_change_entries" rows 33 sha 60E7AF3BE9C4BCF7
 "catalog"."product_import_sessions" rows 18 sha 64EF69C709958A64
 "catalog"."product_media" rows 20 sha 4484457C79B745AB
@@ -710,7 +710,7 @@ statements 15 sha 03DBD0413E1D9519
 "catalog"."marketplace_listing_states" rows 16 sha 1FB9C024885FF3FC
 "catalog"."marketplace_model_links" rows 8 sha F8ECF962606712A3
 "catalog"."marketplace_product_links" rows 9 sha F216DC9D09FE8F69
-"catalog"."marketplace_variant_links" rows 18 sha 595E9DD8CF494781
+"catalog"."marketplace_variant_links" rows 18 sha 918E316E0D0D7007
 "catalog"."product_change_entries" rows 33 sha 60E7AF3BE9C4BCF7
 "catalog"."product_import_sessions" rows 18 sha 64EF69C709958A64
 "catalog"."product_media" rows 20 sha 4484457C79B745AB
@@ -738,7 +738,7 @@ statements 15 sha 03DBD0413E1D9519
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 638 sha 53B4F0224A8DAD32
+statements 638 sha 0CEEEB3438AA3A05
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -749,7 +749,7 @@ statements 638 sha 53B4F0224A8DAD32
 "catalog"."marketplace_listing_states" rows 16 sha 1FB9C024885FF3FC
 "catalog"."marketplace_model_links" rows 8 sha 5C835D5B509EC4FC
 "catalog"."marketplace_product_links" rows 9 sha 0AC4FD563CCA5201
-"catalog"."marketplace_variant_links" rows 18 sha 595E9DD8CF494781
+"catalog"."marketplace_variant_links" rows 18 sha 918E316E0D0D7007
 "catalog"."product_change_entries" rows 33 sha 3F70360E33C9EC2D
 "catalog"."product_import_sessions" rows 19 sha 451E14540BF151D2
 "catalog"."product_media" rows 20 sha 8048663E343F46AA
@@ -777,7 +777,7 @@ statements 638 sha 53B4F0224A8DAD32
 payload {}
 result Succeeded - -
 reads 0~
-statements 433 sha 8F8CEA39B7DDBC0D
+statements 433 sha 658879ABC4301197
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -788,7 +788,7 @@ statements 433 sha 8F8CEA39B7DDBC0D
 "catalog"."marketplace_listing_states" rows 16 sha 1FB9C024885FF3FC
 "catalog"."marketplace_model_links" rows 8 sha ABE9582383D42295
 "catalog"."marketplace_product_links" rows 9 sha FDF2B472EA5EB95F
-"catalog"."marketplace_variant_links" rows 18 sha 595E9DD8CF494781
+"catalog"."marketplace_variant_links" rows 18 sha 918E316E0D0D7007
 "catalog"."product_change_entries" rows 33 sha 79601D4B11FFBE52
 "catalog"."product_import_sessions" rows 20 sha E58FFD5D9732608D
 "catalog"."product_media" rows 20 sha 0DCA02B8B01D8532
@@ -816,7 +816,7 @@ statements 433 sha 8F8CEA39B7DDBC0D
 payload {"full":true,"updateExistingProducts":true}
 result ManualReview PRODUCT_IMPORT_ALL_FAILED Ürün çekimindeki kayıtların tamamı işlenemedi; çekim başarılı sayılmadı.
 reads 0
-statements 127 sha 92D3B650C216A741
+statements 127 sha 3740B102913496B3
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -827,7 +827,7 @@ statements 127 sha 92D3B650C216A741
 "catalog"."marketplace_listing_states" rows 16 sha 1FB9C024885FF3FC
 "catalog"."marketplace_model_links" rows 8 sha ABE9582383D42295
 "catalog"."marketplace_product_links" rows 9 sha FDF2B472EA5EB95F
-"catalog"."marketplace_variant_links" rows 18 sha 595E9DD8CF494781
+"catalog"."marketplace_variant_links" rows 18 sha 918E316E0D0D7007
 "catalog"."product_change_entries" rows 33 sha 79601D4B11FFBE52
 "catalog"."product_import_sessions" rows 21 sha 6AA8A2FEC70577B4
 "catalog"."product_import_staging_records" rows 1 sha E2DD2957ACF39D48

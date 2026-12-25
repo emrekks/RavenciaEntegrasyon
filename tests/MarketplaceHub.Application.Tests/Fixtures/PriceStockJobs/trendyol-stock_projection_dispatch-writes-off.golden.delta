@@ -157,7 +157,7 @@
 -      ]
 -    },
 -    {
-=97  Tables[PlatformConnection].Rows[0].SettingsJson
+=99  Tables[PlatformConnection].Rows[0].SettingsJson
 ~          "SettingsJson": {},
 -            "ExternalWritesEnabled": true
 -          },

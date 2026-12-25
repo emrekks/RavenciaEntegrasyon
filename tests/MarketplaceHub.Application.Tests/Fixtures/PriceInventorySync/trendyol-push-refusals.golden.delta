@@ -68,7 +68,7 @@
 ~          "CreatedAt": "T+00:00:25",
 =6  Tables[ExternalEffectRecord].Rows[0].SentAt
 ~          "SentAt": "T+00:00:27",
-=216  Tables[PlatformConnection].Rows[0].LastErrorClass
+=218  Tables[PlatformConnection].Rows[0].LastErrorClass
 ~          "LastErrorClass": "Authentication",
 ~          "LastErrorCode": "TRENDYOL_UNAUTHORIZED",
 =18  Tables[PriceStockSendLog].Rows[0].CompletedAt
@@ -95,14 +95,14 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 517-541 "10"→"16"  Tables[PriceStockSendLog].Rows[1]
+@ 519-543 "10"→"16"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "TRENDYOL_UNAUTHORIZED",
 ~          "ErrorMessage": "golden: TRENDYOL_UNAUTHORIZED",
 =1
 ~          "Id": "id3",
 =15
-@ 542-566 "16"→"22"  Tables[PriceStockSendLog].Rows[2]
+@ 544-568 "16"→"22"  Tables[PriceStockSendLog].Rows[2]
 =6
 ~          "ErrorCode": "TRENDYOL_CONFLICT",
 ~          "ErrorMessage": "golden: TRENDYOL_CONFLICT",
@@ -141,7 +141,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-2"
 +        },
-@ 617-641 "10"→"16"  Tables[PriceStockSendLog].Rows[5]
+@ 619-643 "10"→"16"  Tables[PriceStockSendLog].Rows[5]
 =6
 ~          "ErrorCode": "TRENDYOL_UNAUTHORIZED",
 ~          "ErrorMessage": "golden: TRENDYOL_UNAUTHORIZED",
@@ -150,7 +150,7 @@
 =8
 ~          "PreviousSalePrice": 100.0000,
 =6
-@ 642-666 "16"→"22"  Tables[PriceStockSendLog].Rows[6]
+@ 644-668 "16"→"22"  Tables[PriceStockSendLog].Rows[6]
 =6
 ~          "ErrorCode": "TRENDYOL_CONFLICT",
 ~          "ErrorMessage": "golden: TRENDYOL_CONFLICT",

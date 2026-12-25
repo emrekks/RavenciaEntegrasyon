@@ -473,9 +473,10 @@
 +      ]
 +    },
 +    {
-=136  Tables[MarketplaceVariantLink].Rows[6].ExternalBarcode
+=142  Tables[MarketplaceVariantLink].Rows[6].ExternalBarcode
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-MZ300-0L",
+=1  Tables[MarketplaceVariantLink].Rows[6].ExternalSku
 ~          "ExternalSku": null,
 =4  Tables[MarketplaceVariantLink].Rows[6].Id
 ~          "Id": "id48",
@@ -489,6 +490,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000000111",
 -          "ExternalId": "MZ300-0L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-0L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -507,6 +509,7 @@
 =5  Tables[MarketplaceVariantLink].Rows[7].ExternalBarcode
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-MZ300-0M",
+=1  Tables[MarketplaceVariantLink].Rows[7].ExternalSku
 ~          "ExternalSku": null,
 =4  Tables[MarketplaceVariantLink].Rows[7].Id
 ~          "Id": "id49",
@@ -520,6 +523,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000001111",
 -          "ExternalId": "MZ300-1L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-1L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -542,6 +546,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000002011",
 -          "ExternalId": "MZ300-2M",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2M",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -564,6 +569,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000002111",
 -          "ExternalId": "MZ300-2L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,

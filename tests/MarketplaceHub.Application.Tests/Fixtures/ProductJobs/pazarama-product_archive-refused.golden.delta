@@ -319,12 +319,12 @@
 -      ]
 -    },
 -    {
-=265  Tables[MarketplaceVariantLink].Rows[11]
+=277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2447-2468 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2453-2475 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "869000000011",
-=5
+=6
 ~          "Id": "id40",
 =2
 ~          "LastSeenAt": null,
@@ -333,6 +333,7 @@
 +          "ConnectionId": "connection-PAZARAMA",
 +          "ExternalBarcode": "869000000111",
 +          "ExternalId": "869000000111",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "MZ300-0L",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -378,7 +379,7 @@
 +          "Summary": "Pazarama satışa kapatma işlemini reddetti: 869000000011; nedeni: golden: REMOTE_VALIDATION",
 +          "TenantId": "tenant"
 +        },
-@ 2628-2652 "869000000011"→"869000000111"  Tables[OperationalIssue].Rows[1]
+@ 2642-2666 "869000000011"→"869000000111"  Tables[OperationalIssue].Rows[1]
 =10
 ~          "Id": "id43",
 =13

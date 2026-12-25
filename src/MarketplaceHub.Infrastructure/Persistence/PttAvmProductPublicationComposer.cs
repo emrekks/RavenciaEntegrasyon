@@ -209,11 +209,15 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var modelVatRates = members.ToDictionary(x => x.Id, x => DraftRate(x.VatRate, vatRequired));
         // The product price and each variant's difference from the price in force, as the price-stock send computes them.
         var cardPrices = await CardPricesAsync(db, tenantId, familyVariants.Select(x => x.ProductId), vatRequired, cancellationToken);
+        // A variant PTT AVM lists under its own colour or size name keeps that name (MarketplaceVariantLink.ExternalOptionSignature).
+        var ownNames = await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.ExternalOptionSignature != null)
+            .ToDictionaryAsync(x => x.VariantId, x => x.ExternalOptionSignature, cancellationToken);
         var rows = familyVariants.Select(variant =>
         {
             var offer = offers.GetValueOrDefault(variant.Id);
             var inventory = inventories.GetValueOrDefault(variant.Id);
-            var attributes = PriceInventoryComposer.PttAvmVariantAttributes(variant.OptionSignature);
+            var attributes = PriceInventoryComposer.PttAvmVariantAttributes(ownNames.GetValueOrDefault(variant.Id) ?? variant.OptionSignature);
             return new FamilyVariantRow(variant.Id, titles[variant.ProductId], variant.Sku, variant.Barcode, variant.ModelCode,
                 attributes.FirstOrDefault(x => x.Definition == "Renk")?.Value, attributes.FirstOrDefault(x => x.Definition == "Beden")?.Value, variant.Desi,
                 offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, modelVatRates[variant.ProductId],

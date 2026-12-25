@@ -328,6 +328,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "8690000000210",
 +          "ExternalId": "HBV00000HPAGOLD",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "HP-A",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -346,27 +347,30 @@
 +          "VariantId": "variant-HP-A",
 +          "Version": 1
 +        },
-@ 643-664 "8690000000210"→"8690000000230"  Tables[MarketplaceVariantLink].Rows[1]
+@ 643-665 "8690000000210"→"8690000000230"  Tables[MarketplaceVariantLink].Rows[1]
 =3
 ~          "ExternalId": "HBV00000HPCGOLD",
+=1
 ~          "ExternalSku": null,
 =4
 ~          "Id": "link-HP-C",
 =9
 ~          "VariantId": "variant-HP-C",
 =2
-@ 665-686 "8690000000230"→"8690000000240"  Tables[MarketplaceVariantLink].Rows[2]
+@ 666-688 "8690000000230"→"8690000000240"  Tables[MarketplaceVariantLink].Rows[2]
 =3
 ~          "ExternalId": "HP-D",
+=1
 ~          "ExternalSku": "HP-D",
 =4
 ~          "Id": "link-HP-D",
 =9
 ~          "VariantId": "variant-HP-D",
 =2
-@ 687-708 "8690000000240"→"8690000000250"  Tables[MarketplaceVariantLink].Rows[3]
+@ 689-711 "8690000000240"→"8690000000250"  Tables[MarketplaceVariantLink].Rows[3]
 =3
 ~          "ExternalId": "HBV00000HPEGOLD",
+=1
 ~          "ExternalSku": "HP-E",
 ~          "FulfilledByMarketplace": true,
 =3
@@ -374,9 +378,10 @@
 =9
 ~          "VariantId": "variant-HP-E",
 =2
-@ 709-730 "8690000000250"→"8690000000260"  Tables[MarketplaceVariantLink].Rows[4]
+@ 712-734 "8690000000250"→"8690000000260"  Tables[MarketplaceVariantLink].Rows[4]
 =3
 ~          "ExternalId": "HBV00000HPFGOLD",
+=1
 ~          "ExternalSku": "HP-F",
 =4
 ~          "Id": "link-HP-F",
@@ -440,7 +445,7 @@
 +        }
 +      ]
 +    },
-@ 780-808 "Product"→"ProductModel"  Tables[ProductModel]
+@ 785-813 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -482,7 +487,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 838-860 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
+@ 843-865 "8690000000210"→"8690000000220"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-HP-B",
 =2
@@ -492,7 +497,7 @@
 ~          "SkuNormalized": "HP-B",
 ~          "SortOrder": 2,
 =7
-@ 861-883 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
+@ 866-888 "8690000000220"→"8690000000230"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-HP-C",
 =2
@@ -502,7 +507,7 @@
 ~          "SkuNormalized": "HP-C",
 ~          "SortOrder": 3,
 =7
-@ 884-906 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
+@ 889-911 "8690000000230"→"8690000000240"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-HP-D",
 =2
@@ -512,7 +517,7 @@
 ~          "SkuNormalized": "HP-D",
 ~          "SortOrder": 4,
 =7
-@ 907-929 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
+@ 912-934 "8690000000240"→"8690000000250"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-HP-E",
 =2
@@ -522,7 +527,7 @@
 ~          "SkuNormalized": "HP-E",
 ~          "SortOrder": 5,
 =7
-@ 930-952 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
+@ 935-957 "8690000000250"→"8690000000260"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-HP-F",
 =2

@@ -171,6 +171,9 @@ public sealed record PlatformProfile
     /// <summary>The screen where the owner looks an unsettled product up ("…'den"); null: the marketplace's seller panel.</summary>
     public string? ApprovalLookupScreen { get; init; }
 
+    /// <summary>Whether Ürün Eşleme can be run as a summary that writes nothing (PTT AVM: PttAvmProductMapping).</summary>
+    public bool PreviewsMapping { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -232,7 +235,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.PttAvm, DisplayName = "PttAVM", ReconcileBatchSize = 200, ReconcileMinGapSeconds = 120,
             ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = false
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = false, PreviewsMapping = true
         },
         new()
         {

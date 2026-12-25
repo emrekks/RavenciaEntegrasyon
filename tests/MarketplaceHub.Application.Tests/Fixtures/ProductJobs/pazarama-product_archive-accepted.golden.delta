@@ -281,12 +281,12 @@
 -      ]
 -    },
 -    {
-=265  Tables[MarketplaceVariantLink].Rows[11]
+=277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2483-2504 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2489-2511 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "869000000011",
-=5
+=6
 ~          "Id": "id41",
 =2
 ~          "LastSeenAt": "T+00:02:16",
@@ -299,6 +299,7 @@
 +          "ConnectionId": "connection-PAZARAMA",
 +          "ExternalBarcode": "869000000111",
 +          "ExternalId": "869000000111",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "MZ300-0L",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,

@@ -555,7 +555,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   bir ürünün ürün kodu panelde yoksa değişikliği sessizce geçilmez: ürün başına bir sorun kaydı açılır ve değişiklik bekler
   (`PriceStockOfferIssueCodes.PttAvmProductCodeMissing`); ürünü taşıyan ilk gönderim kaydı kapatır.
   Ürün kodunu onay kontrolü açma isteğinden yazar; kodsuz kalan bağa, PttAVM listesi ile panelin başarılı açma isteği
-  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
+  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Bir PttAVM
+  ürününün iki seçeneği aynı renk ve beden adıyla gidecekse yalnız o ürün istekten çıkar ve sorun kaydı açılır
+  (`PTTAVM_VARIANT_NAME_REPEATED`); ad düzelip ürün gönderilince ya da kaydın bağı kesilir, bulunamaz veya reddedilirse kapanır. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.

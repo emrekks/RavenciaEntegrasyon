@@ -191,6 +191,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "PM1M",
 +          "ExternalId": "PM1M",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "PM-1M",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -209,16 +210,16 @@
 +          "VariantId": "variant-PM-1M",
 +          "Version": 1
 +        },
-@ 328-349 "PM1M"→"PM1S"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 328-350 "PM1M"→"PM1S"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "PM-1S",
 =4
 ~          "Id": "link-PM-1S",
 =9
 ~          "VariantId": "variant-PM-1S",
 =2
-@ 350-371 "PM1S"→"PM2S"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 351-373 "PM1S"→"PM2S"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "PM-2S",
 =4
 ~          "Id": "link-PM-2S",
@@ -280,7 +281,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 424-447  Tables[Product].Rows[1]
+@ 427-450  Tables[Product].Rows[1]
 =7
 ~          "DeliveryDays": null,
 =2
@@ -295,7 +296,7 @@
 +    },
 +    {
 +      "Table": "ProductModel",
-@ 423-472 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
+@ 426-475 "ArchivedAt"→"AttributesSavedAt"  Tables[ProductModel].Rows
 =6
 -          "DefaultListPrice": null,
 -          "DefaultSalePrice": null,
@@ -350,7 +351,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 524-546 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
+@ 527-549 "PM1M"→"PM1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PM-1S",
 =2
@@ -360,7 +361,7 @@
 ~          "SkuNormalized": "PM-1S",
 ~          "SortOrder": 1,
 =7
-@ 547-569 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
+@ 550-572 "PM1S"→"PM2S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-PM-2S",
 =1
