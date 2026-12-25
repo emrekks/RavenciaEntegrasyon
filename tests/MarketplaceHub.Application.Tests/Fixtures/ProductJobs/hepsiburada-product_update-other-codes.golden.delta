@@ -373,7 +373,7 @@
 =1  Tables[MarketplaceListingState].Rows[5].Id
 ~          "Id": "id47",
 ~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
-=277  Tables[PlatformCapability].Table
+=289  Tables[PlatformCapability].Table
 +      "Table": "PlatformCapability",
 +      "Rows": [
 +        {
@@ -394,7 +394,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2698-2715 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2710-2727 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

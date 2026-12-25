@@ -173,7 +173,7 @@
 ~          "LastRejectionCode": null,
 =2  Tables[MarketplaceListingState].Rows[5].VariantId
 ~          "VariantId": "variant-MZ300-0L",
-=281  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=293  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id50",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id51",

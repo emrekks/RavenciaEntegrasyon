@@ -96,11 +96,16 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 - **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat** ve Authenticator’ı kurmak, değiştirmek ya da kapatmak, kapattıkları oturumların telefonlarının kaydını siler
   (`PushDeviceStore.cs` › `RemoveForSessionsAsync`): o telefona bildirim gitmez, telefonda yeniden giriş yapılınca geri gelir. Bu
   cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
-  İki onay penceresi de bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
+  Onay pencereleri bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
+- **Yönetici başkasının oturumunu kapatınca** da aynı kural işler; oturumlar ve telefonları tek adımda gider, biri yapılamazsa öteki de
+  kalır (`SessionEnd.cs` › `WithPhonesAsync`). Kullanıcılar'daki **Oturumları Kapat** ve bir Sahip ya da Yönetici'nin rolünü değiştirmek, kişinin
+  yalnız bu çalışma alanındaki oturumlarını kapatır: öteki çalışma alanlarındaki oturumları ve telefonları kalır. **İki Adımlı
+  Doğrulamayı Sıfırla** (sunucudaki acil sıfırlaması da) bütün oturumlarını kapatır. **Paneli Tamamen Sıfırla** bu çalışma alanının bu
+  oturum dışındaki bütün oturumlarını kapatır (`PanelFactoryResetService.cs` › `EndOtherSessionsAsync`). Kullanıcılar'daki işlemlerin denetim
+  kaydı kapanan oturum ve silinen telefon sayısını yazar.
 - Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması ve yöneticinin Kullanıcılar'daki **Oturumları Kapat** ve iki adımlı doğrulamayı sıfırlama
-  işlemleri.
+- Silmeyenler: oturumun süresinin dolması, kurtarma kodlarını yenilemek ve oturum kapatmayan rol değişiklikleri.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
@@ -120,7 +125,8 @@ alarmları bir Gmail hesabından e-postayla gönderilir.
   her deploy'da eşitlenir (`deploy/scripts/alert-settings-sync.sh`). Alarmı üretenler: sağlık izleme, başarısız yedek ya da
   tatbikat, başarısız/geri alınmış deploy (`deploy/scripts/send-alert.sh`). (canlı: ayar kayıtlı, 3 Kas.)
 - E-posta logolu ve düzenlidir: başlık (iletinin ilk cümlesi), ileti, **Paneli Aç** düğmesi, altta kaynağı (Panel ya da Sunucu) ve
-  İstanbul saatiyle tarihi. Logo iletinin içindedir, panel kapalıyken de görünür; HTML göstermeyen okuyucu düz metni gösterir
+  İstanbul saatiyle tarihi. Logo iletinin içindedir, panel kapalıyken de görünür; HTML göstermeyen okuyucu düz metni gösterir. Sunucunun
+  uyarıları ve aylık raporları da Türkçedir: ne olduğu ve ne yapılacağı (`deploy/scripts/alert-texts.sh`)
   (`AlertEmailContent.cs`, `deploy/scripts/alert-email/`).
 - Gmail'in kabul etmediği bir alıcı ötekileri engellemez: panelin gönderdiği e-posta geçerli adreslere gider, test hangi adrese
   gitmediğini yazar (`AlertEmail.cs` › `SmtpDialogue`).
@@ -176,7 +182,7 @@ Kutular, kayıt sayıları okunana kadar seçilemez.
   Yeniden Dene ile çalıştırılamaz** (IND-004, 409 `JOB_RETRY_NEEDS_CONFIRMATION`): yenisi onay ve parolayla buradan
   başlatılır. Bağlantı Tam Sıfırlaması (`CONNECTION_FULL_RESET`) için de aynı kural geçerli. İlerleme sayfanın altındaki
   "Sıfırlama İlerlemesi" alanında.
-- **Bütün veri türleri seçilirse** bu Paneli Tamamen Sıfırla'dır: bu oturum dışındaki **bütün oturumlar kapanır**, dosyaların
+- **Bütün veri türleri seçilirse** bu Paneli Tamamen Sıfırla'dır: bu oturum dışındaki **bütün oturumlar kapanır** (telefonlarına bildirim de gitmez), dosyaların
   tamamı silinir. Sayfa bunu onay kutusundan önce kalın uyarıyla söyler ("Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla
   demektir…") ve **PANELİ SIFIRLA** ister; sunucu bu durumda "Verileri sil" kelimesini reddeder
   (`PanelFactoryResetService.cs` › `RequestAsync`; `panel-factory-reset.ts` › `dataResetConfirmWord`).
@@ -204,7 +210,7 @@ bölümünü ya da Entegrasyonlar sayfasında bağlantının Verileri Sıfırla 
 - **Kalanlar** listesi: "Hesap, kullanıcılar ve bu oturum", "Entegrasyon bağlantıları ve giriş bilgileri", "Sistem ayarları",
   "Ürün etiketlerinin adları (ürünlerdeki atamaları silinir)", "Denetim kaydı (kim, ne zaman, ne yaptı)"
   (`PanelFactoryResetInventory.cs` › `KeptForPanel`).
-- Uyarılar: **Geri alınamaz** notu sade metindir (yalnız uyarı simgesi, sarı bant yok; `DataResetSection.tsx` › `SettingsDataReset`; `PanelFactoryResetSection.tsx` › `PanelFactoryResetSection`; `settings-sade.css` › `ss-dr-note`); bu oturum açık kalır, diğer cihazlardaki oturumlar kapanır. **Açık bağlantılar sıfırlamadan sonra
+- Uyarılar: **Geri alınamaz** notu sade metindir (yalnız uyarı simgesi, sarı bant yok; `DataResetSection.tsx` › `SettingsDataReset`; `PanelFactoryResetSection.tsx` › `PanelFactoryResetSection`; `settings-sade.css` › `ss-dr-note`); bu oturum açık kalır, diğer cihazlardaki oturumlar kapanır, bu oturumlardan kayıtlı telefonlara bildirim de gitmez. **Açık bağlantılar sıfırlamadan sonra
   pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker**; hiç veri gelmesin isteniyorsa önce bağlantılar
   kapatılmalı.
 
@@ -318,7 +324,7 @@ _Son doğrulama: 9 Aralık 2026._
      ona geçer (`native-push-device.ts` › `pushTurnedOn`). Parola değişince yeniden kayıt sürerken durum yazılmaz
      (`native-push.ts` › `settledPushTurnedOn`).
    - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Oturumlar'dan
-     elle kapatılan oturumun telefonuna da bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
+     elle ya da yönetici tarafından kapatılan oturumun telefonuna da bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
    - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
      Aç** sunulmaz.
 
@@ -332,7 +338,8 @@ _Son doğrulama: 9 Aralık 2026._
   `SystemSettingsPage.tsx`, `UserManagementSection.tsx`; `RoleAuthorizationMiddleware.cs` › `ReadRoles`). Listede ad, e-posta, rol, iki adımlı doğrulama, son giriş
   ve durum görünür. İşlemler: **ekleme** (yeni hesap tek seferlik parola alır, ilk girişte değiştirilir; var olan hesap
   **davet edilir**, aşağıda; e-posta gönderilmez), rol değiştirme, parola sıfırlama (yeni tek kullanımlık parola, oturumlar kapanır, telefon bildirim kayıtları silinir),
-  iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Her değişiklik çağıranın parolasını (ve
+  iki adımlı doğrulamayı sıfırlama, Pasife Al / Etkinleştir ve oturumları kapatma. Oturum kapatan her işlemin onay penceresi, o
+  oturumlardan kayıtlı telefonlara bildirim de gitmeyeceğini söyler (7.1). Her değişiklik çağıranın parolasını (ve
   doğrulama açıksa kodunu) yeniden ister ve denetim loguna yazılır. Korumalar: kimse kendi hesabını burada değiştirmez, Yönetici
   Sahip'e dokunamaz ya da Sahip yapamaz, son etkin Sahip'in rolü düşürülemez ya da pasife alınamaz
   (`UserManagementEndpoints.cs`). Sahip hesabı ilk kurulumda zorunlu parola değişikliğiyle oluşturulur

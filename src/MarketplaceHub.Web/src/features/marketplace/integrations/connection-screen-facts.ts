@@ -30,6 +30,11 @@ export interface ConnectionScreenFacts {
   instantNotifications: boolean
   /** The connection has a Tools tab of its own (n11, Pazarama, PTT AVM). */
   connectionTools: boolean
+  /**
+   * The nightly stock and price check sends a product whole, with every variant (PTT AVM), so a variant missing from the marketplace's
+   * list is only reported; elsewhere it is left out of the send. Shopify too leaves it out: its check sends variant by variant.
+   */
+  stockCheckSendsWholeProduct: boolean
   /** What the finance flow of the marketplace reads. */
   financeFlowDescription: string
   /** Flow descriptions that differ from the shared ones, by resource type. */
@@ -39,7 +44,7 @@ export interface ConnectionScreenFacts {
 const otherScreenFacts: ConnectionScreenFacts = {
   cardStoreLabel: 'Mağaza Kimliği (Seller ID)', storeFactLabel: 'Mağaza Kimliği', namedByStore: false, createStoreLabel: 'Yerel Bağlantı Kapsamı',
   createStorePlaceholder: 'Ravencia - Ravencia', createStoreNumeric: false, productionOnly: false, settingsStoreLabel: 'Mağaza Kimliği (Seller ID)',
-  credentialTitle: 'API Bilgileri', apiKeyLabel: 'API Key', apiSecretLabel: 'API Secret', instantNotifications: false, connectionTools: false,
+  credentialTitle: 'API Bilgileri', apiKeyLabel: 'API Key', apiSecretLabel: 'API Secret', instantNotifications: false, connectionTools: false, stockCheckSendsWholeProduct: false,
   financeFlowDescription: 'Trendyol’dan komisyon, kargo, hizmet bedeli ve stopaj kayıtları günde birkaç kez okunur; Trendyol’a hiçbir şey yazılmaz.',
   flowDescriptions: {}
 }
@@ -77,7 +82,7 @@ const connectionScreenTable: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_C
   PTTAVM: {
     ...otherScreenFacts, cardStoreLabel: 'Mağaza ID', createStoreLabel: 'Mağaza ID', createStorePlaceholder: 'Örn. 123456', createStoreNumeric: true,
     createStoreHelp: 'PttAVM satıcı paneli › Hesap Yönetimi › Entegrasyon Bilgileri ekranındaki Mağaza ID. Yalnız rakam; PttAVM’nin test ortamı yok, bağlantı canlı mağazaya kurulur.',
-    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true
+    productionOnly: true, settingsStoreLabel: 'PttAVM Mağaza ID', apiKeyLabel: 'PttAVM API Kullanıcı Adı', apiSecretLabel: 'PttAVM API Şifresi', connectionTools: true, stockCheckSendsWholeProduct: true
   },
   SHOPIFY: {
     ...otherScreenFacts, cardStoreLabel: 'Shopify Mağazası', createStoreLabel: 'Shopify Mağaza Adresi', createStorePlaceholder: 'magazaniz.myshopify.com',

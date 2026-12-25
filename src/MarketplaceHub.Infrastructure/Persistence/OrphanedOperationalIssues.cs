@@ -128,7 +128,7 @@ public static class OrphanedOperationalIssues
         .. PriceStockOfferIssueCodes.All.Select(code => VariantGoneRule("variant-gone", code, $"{KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone}")),
         // product-sync-model-code-conflict:{connection}:{variant:N} (CatalogImportService): the variant whose model code change clashed.
         VariantGoneRule("variant-gone", ModelCodeUniquenessPolicy.ChangeConflictCode, $"{KeyStarts("product-sync-model-code-conflict:")} AND {Hex32AtThreeAlone}"),
-        // PttAVM keys its variant warnings by the panel variant (MapPttAvmProduct: no code, colour/size not listed, code taken):
+        // PttAVM keys its variant warnings by the panel variant (PttAvmProductMapping: no code, colour/size not listed, code taken):
         // product-mapping-unmatched:{connection}:{variant:N} on a PttAVM connection, summary written by that mapping.
         VariantGoneRule("variant-gone", MappingUnmatchedCode, $"""
             {KeyStarts(Unmatched)} AND {Hex32AtThreeAlone} AND i."Summary" LIKE 'PttAVM%'
@@ -239,7 +239,14 @@ public static class OrphanedOperationalIssues
         .. PriceStockOfferIssueCodes.All.Select(code => new Rule("offer-gone", code, SubjectGone, "kaydın bu bağlantıdaki teklifi artık yok.", $"""
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
-            """))
+            """)),
+        // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
+        // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
+        new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""
+            {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree}
+              AND (l."HealthStatus" IS NULL OR l."HealthStatus" NOT IN ('{MarketplaceVariantLinkHealth.Unlinked}', '{MarketplaceVariantLinkHealth.NotFound}', '{MarketplaceVariantLinkHealth.Rejected}')))
+            """)
     ];
 
     // An offer issue whose offer the send would take now (24 Nov 2026). The checks are the send's own C# functions

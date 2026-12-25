@@ -8,7 +8,10 @@ export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
 export type Problem = ProblemsPage['items'][number]
 export type ProblemTab = 'open' | 'seen' | 'history'
 
-export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED', 'RECONCILE_STALLED', 'RECONCILE_CAPPED', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
+export const PROBLEM_KINDS = [
+  'JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED',
+  'RECONCILE_STALLED', 'RECONCILE_CAPPED', 'INVOICE_READ_FAILING', 'INVOICE_RESEND_FAILED', 'RECONCILE_OPEN_DIFF'
+] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
 const KIND_NAMES: Record<string, string> = {
@@ -25,6 +28,8 @@ const KIND_NAMES: Record<string, string> = {
   RECONCILE_CAPPED: 'Fark Sınırında Duran Kontrol',
   // The order invoice check's orders it keeps failing to read: one record per store (the orders' own records are "Diğer").
   INVOICE_READ_FAILING: 'Okunamayan Fatura Durumu',
+  // A Hepsiburada exchange whose delivered invoice could not be sent again: one record per claim, its subject the order number.
+  INVOICE_RESEND_FAILED: 'Yeniden Gönderilemeyen Fatura',
   // The nightly stock and price check's lines that did not close or were not proven: one record per store.
   RECONCILE_OPEN_DIFF: 'Gece Kontrolünde Kapanmayan Fark',
   OTHER: 'Diğer'
@@ -50,7 +55,7 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
   if (problem.kind === 'READ_STALLED') return 'Sipariş Çekimi'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
-  if (['RECONCILE_OPEN_DIFF', 'RECONCILE_STALLED', 'RECONCILE_CAPPED'].includes(problem.kind)) return 'Stok ve Fiyat Kontrolü'
+  if (problem.kind.startsWith('RECONCILE_')) return 'Stok ve Fiyat Kontrolü'
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 

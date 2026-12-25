@@ -33,7 +33,7 @@ const listPage = (after: string | null) => ({
     ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
-      { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
+      { platform: fixture.unlinked ? 'Trendyol Mağaza' : 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: fixture.missing ?? 0, unlinkedVariantCount: fixture.unlinked, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
     ],
     categoryPath: 'Giyim > Kazak', hasCustomMediaOrder: false
   }],
@@ -41,7 +41,7 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean; connections: unknown[] } = {
+const fixture: { totalCount: number; missing?: number; unlinked?: number; lostGate?: Promise<void>; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean; connections: unknown[] } = {
   totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false, connections: []
 }
 
@@ -52,6 +52,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/products/summary')) return { totalCount: 2, activeCount: 2, outOfStockCount: 0, lowStockCount: 0, platforms: ['Trendyol'] }
     if (path.startsWith('/products?')) return listPage(new URLSearchParams(path.split('?')[1]).get('after'))
     if (path.startsWith('/jobs')) return []
+    if (path.includes('/lost-links?')) { await fixture.lostGate; return { items: [], page: 1, pageSize: 200, totalCount: 0, unseenCount: 0 } }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer), loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') ? fixture.connections : [], nextCursor: null, hasMore: false })) }
@@ -461,5 +462,59 @@ describe('ProductsPage search on a touch keyboard', () => {
     expect(document.activeElement).toBe(field)
     await settleWhileBusy(busyClient, 1, 320)
     expect(searches()).toHaveLength(1)
+  })
+})
+
+describe('ProductsPage link actions on a marketplace mark', () => {
+  it('offers the two link actions on the mark whose variants are lost, and on no other', async () => {
+    fixture.missing = 2
+    try {
+      await render('OWNER')
+      const items = (name: string) => {
+        act(() => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm')).find(mark => mark.getAttribute('aria-label')?.startsWith(name))!.click())
+        return Array.from(container.querySelectorAll('tbody .rr-sale-menu [role="menuitem"]'), item => item.textContent)
+      }
+      expect(items('Trendyol')).toEqual(['Eşleştirmeyi Dene', 'Bağlantıyı Kopar', 'Satış Durumunu Güncelle'])
+      act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      expect(items('Hepsiburada')).toEqual(['Satış Durumunu Güncelle'])
+    } finally {
+      fixture.missing = undefined
+    }
+  })
+
+  it('offers Bağlantıyı Geri Al on the marketplace whose link the owner cut', async () => {
+    fixture.unlinked = 2
+    try {
+      await render('OWNER')
+      act(() => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm')).find(mark => mark.getAttribute('aria-label')?.startsWith('Trendyol'))!.click())
+      expect(Array.from(container.querySelectorAll('tbody .rr-sale-menu [role="menuitem"]'), item => item.textContent)).toEqual(['Bağlantıyı Geri Al', 'Satış Durumunu Güncelle'])
+      // The store is called "Trendyol Mağaza": its name does not stand beside the marketplace's.
+      expect(container.querySelector('.rr-sale-menu .rr-sale-head')!.textContent).not.toContain('Mağaza')
+    } finally { fixture.unlinked = undefined }
+  })
+
+  // A press while an earlier one still works is a run of its own; the earlier one's end does not close it.
+  it('keeps the window of a second press open when the first press ends', async () => {
+    let end = () => {}
+    fixture.missing = 2
+    fixture.connections = [{ id: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }]
+    fixture.lostGate = new Promise(resolve => { end = resolve })
+    const lateWork = async () => { for (let round = 0; round < 20; round++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+    try {
+      await render('OWNER')
+      act(() => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm')).find(mark => mark.getAttribute('aria-label')?.startsWith('Trendyol'))!.click())
+      act(() => Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-sale-menu [role="menuitem"]')).find(item => item.textContent === 'Eşleştirmeyi Dene')!.click())
+      await lateWork()
+      expect(requested.some(path => path.includes('/lost-links?'))).toBe(true)
+      act(() => container.querySelector<HTMLButtonElement>('tbody .rr-actcell .rr-trigger')!.click())
+      act(() => Array.from(container.querySelectorAll<HTMLButtonElement>('tbody .rr-menu [role="menuitem"]')).find(item => item.textContent === 'Satış Durumunu Güncelle')!.click())
+      await lateWork()
+      expect(document.querySelector('.rr-sale-modal')).not.toBeNull()
+      end()
+      await lateWork()
+      expect(document.querySelector('.rr-sale-modal')).not.toBeNull()
+    } finally {
+      fixture.missing = undefined; fixture.connections = []; fixture.lostGate = undefined
+    }
   })
 })

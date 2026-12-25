@@ -535,6 +535,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "869700000001",
 +          "ExternalId": "869700000001",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "FSR001-AS",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -553,40 +554,40 @@
 +          "VariantId": "variant-FSR001-AS",
 +          "Version": 1
 +        },
-@ 874-895 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 874-896 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "FSR001-AM",
 =4
 ~          "Id": "link-FSR001-AM",
 =9
 ~          "VariantId": "variant-FSR001-AM",
 =2
-@ 896-917 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 897-919 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "FSR001-BS",
 =4
 ~          "Id": "link-FSR001-BS",
 =9
 ~          "VariantId": "variant-FSR001-BS",
 =2
-@ 918-939 "869700000003"→"869799916"  Tables[MarketplaceVariantLink].Rows[3]
-=4
+@ 920-942 "869700000003"→"869799916"  Tables[MarketplaceVariantLink].Rows[3]
+=5
 ~          "ExternalSku": "FSR001-BL",
 =4
 ~          "Id": "link-FSR001-BL",
 =9
 ~          "VariantId": "variant-FSR001-BL",
 =2
-@ 940-961 "869799916"→"869799917"  Tables[MarketplaceVariantLink].Rows[4]
-=4
+@ 943-965 "869799916"→"869799917"  Tables[MarketplaceVariantLink].Rows[4]
+=5
 ~          "ExternalSku": "FSR001-BM",
 =4
 ~          "Id": "link-FSR001-BM",
 =9
 ~          "VariantId": "variant-FSR001-BM",
 =2
-@ 962-983 "869799917"→"869799928"  Tables[MarketplaceVariantLink].Rows[5]
-=4
+@ 966-988 "869799917"→"869799928"  Tables[MarketplaceVariantLink].Rows[5]
+=5
 ~          "ExternalSku": "FSR001-BXL",
 =4
 ~          "Id": "link-FSR001-BXL",
@@ -624,35 +625,35 @@
 +          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869700000001.",
 +          "TenantId": "tenant"
 +        },
-@ 1011-1035 "869700000001"→"869700000002"  Tables[OperationalIssue].Rows[1]
+@ 1017-1041 "869700000001"→"869700000002"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:01:46",
 ~          "Id": "id6",
 =2
 ~          "LastSeenAt": "T+00:01:46",
 =11
-@ 1036-1060 "869700000002"→"869700000003"  Tables[OperationalIssue].Rows[2]
+@ 1042-1066 "869700000002"→"869700000003"  Tables[OperationalIssue].Rows[2]
 =9
 ~          "FirstSeenAt": "T+00:01:47",
 ~          "Id": "id7",
 =2
 ~          "LastSeenAt": "T+00:01:47",
 =11
-@ 1061-1085 "869700000003"→"869799916"  Tables[OperationalIssue].Rows[3]
+@ 1067-1091 "869700000003"→"869799916"  Tables[OperationalIssue].Rows[3]
 =9
 ~          "FirstSeenAt": "T+00:01:49",
 ~          "Id": "id8",
 =2
 ~          "LastSeenAt": "T+00:01:49",
 =11
-@ 1086-1110 "869799916"→"869799917"  Tables[OperationalIssue].Rows[4]
+@ 1092-1116 "869799916"→"869799917"  Tables[OperationalIssue].Rows[4]
 =9
 ~          "FirstSeenAt": "T+00:01:48",
 ~          "Id": "id9",
 =2
 ~          "LastSeenAt": "T+00:01:48",
 =11
-@ 1111-1135 "869799917"→"869799928"  Tables[OperationalIssue].Rows[5]
+@ 1117-1141 "869799917"→"869799928"  Tables[OperationalIssue].Rows[5]
 =9
 ~          "FirstSeenAt": "T+00:01:50",
 ~          "Id": "id10",
@@ -685,7 +686,7 @@
 +          "UpdatedAt": "T+01:02:57",
 +          "UserId": null
 +        },
-@ 1166-1185 "incomplete"→"paused:6"  Tables[PanelNotification].Rows[1]
+@ 1172-1191 "incomplete"→"paused:6"  Tables[PanelNotification].Rows[1]
 =5
 ~          "CreatedAt": "T+00:02:24",
 =2
@@ -752,7 +753,7 @@
 +          "Trigger": "FULL_RECONCILE",
 +          "VariantId": "variant-FSR001-AS"
 +        },
-@ 1236-1260 "869700000001"→"869700000002"  Tables[PriceStockSendLog].Rows[1]
+@ 1242-1266 "869700000001"→"869700000002"  Tables[PriceStockSendLog].Rows[1]
 =9
 ~          "Id": "id14",
 =2
@@ -764,7 +765,7 @@
 =2
 ~          "VariantId": "variant-FSR001-AM"
 =1
-@ 1261-1285 "869700000002"→"869700000003"  Tables[PriceStockSendLog].Rows[2]
+@ 1267-1291 "869700000002"→"869700000003"  Tables[PriceStockSendLog].Rows[2]
 =9
 ~          "Id": "id15",
 =2
@@ -776,7 +777,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BS"
 =1
-@ 1286-1310 "869700000003"→"869799916"  Tables[PriceStockSendLog].Rows[3]
+@ 1292-1316 "869700000003"→"869799916"  Tables[PriceStockSendLog].Rows[3]
 =9
 ~          "Id": "id16",
 =2
@@ -788,7 +789,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BL"
 =1
-@ 1311-1335 "869799916"→"869799917"  Tables[PriceStockSendLog].Rows[4]
+@ 1317-1341 "869799916"→"869799917"  Tables[PriceStockSendLog].Rows[4]
 =9
 ~          "Id": "id17",
 =4
@@ -798,7 +799,7 @@
 =2
 ~          "VariantId": "variant-FSR001-BM"
 =1
-@ 1336-1360 "869799917"→"869799928"  Tables[PriceStockSendLog].Rows[5]
+@ 1342-1366 "869799917"→"869799928"  Tables[PriceStockSendLog].Rows[5]
 =9
 ~          "Id": "id18",
 =4
@@ -837,7 +838,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1391-1414  Tables[Product].Rows[1]
+@ 1397-1420  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -894,7 +895,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1470-1492 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 1476-1498 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -903,7 +904,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 1493-1515 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 1499-1521 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2
@@ -912,7 +913,7 @@
 ~          "Sku": "FSR001-BS",
 ~          "SkuNormalized": "FSR001-BS",
 =8
-@ 1516-1538 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
+@ 1522-1544 "869700000003"→"869799916"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-FSR001-BL",
 =2
@@ -921,7 +922,7 @@
 ~          "Sku": "FSR001-BL",
 ~          "SkuNormalized": "FSR001-BL",
 =8
-@ 1539-1561 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
+@ 1545-1567 "869799916"→"869799917"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-FSR001-BM",
 =2
@@ -930,7 +931,7 @@
 ~          "Sku": "FSR001-BM",
 ~          "SkuNormalized": "FSR001-BM",
 =8
-@ 1562-1584 "869799917"→"869799928"  Tables[ProductVariant].Rows[5]
+@ 1568-1590 "869799917"→"869799928"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-FSR001-BXL",
 =2

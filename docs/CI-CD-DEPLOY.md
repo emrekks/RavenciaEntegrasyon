@@ -984,6 +984,9 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
   için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
 
+Sohbet iletisi en çok 900 karakterdir; uzunsa son tam cümleden sonra kesilir. Hata veren birimin alarmı (`ravencia-alert@.service`)
+birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık gelen metni yazar, metin okunamazsa ilk argümanı gönderir.
+
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
 kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
@@ -994,7 +997,7 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 `journalctl -u ravencia-alert@deneme.service`; ya da `sudo bash deploy/scripts/send-alert.sh "test"`.
 
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
-düzelince "Düzeldi" iletisi. Alarm metni Türkçedir (`alert-texts.sh`); günlük ve `last.txt` satırları İngilizce kalır, Türkçesi
+düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türkçedir ve `alert-texts.sh`'tadır (yayın alarmlarınınki `fast-deploy.sh` ve `ci-entrypoint.sh` içinde); günlük ve `last.txt` satırları İngilizce kalır, Türkçesi
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
 biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
 her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle

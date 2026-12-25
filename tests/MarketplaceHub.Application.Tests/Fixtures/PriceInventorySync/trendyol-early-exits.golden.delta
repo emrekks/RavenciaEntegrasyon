@@ -104,7 +104,7 @@
 ~          "CreatedAt": "T+00:00:14",
 =6  Tables[ExternalEffectRecord].Rows[0].SentAt
 ~          "SentAt": "T+00:00:16",
-=236  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=238  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": null,
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:17",

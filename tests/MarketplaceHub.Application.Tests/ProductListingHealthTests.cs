@@ -42,6 +42,16 @@ public sealed class ProductListingHealthTests
     public void TheProductStatusFollowsTheMissingVariants(string? profileStatus, int matched, int missing, int total, string expected) =>
         Assert.Equal(expected, ProductListingHealth.Status(profileStatus, matched, missing, total));
 
+    // A link the owner removed reads as not linked, never as published or as gone; a send on its way keeps its own status.
+    [Theory]
+    [InlineData("LIVE", 0, 0, 3, "UNLINKED")]
+    [InlineData(null, 0, 0, 3, "UNLINKED")]
+    [InlineData("LIVE", 2, 0, 1, "PARTIAL_LIVE")]
+    [InlineData("LIVE", 0, 1, 2, "NOT_FOUND")]
+    [InlineData("QUEUED", 0, 0, 3, "QUEUED")]
+    public void TheProductStatusFollowsTheRemovedLinks(string? profileStatus, int matched, int missing, int removed, string expected) =>
+        Assert.Equal(expected, ProductListingHealth.Status(profileStatus, matched, missing, 3, removed));
+
     [Theory]
     [InlineData("ACTIVE", 3, 3, 0, true)]
     [InlineData("ACTIVE", 3, 2, 1, false)]

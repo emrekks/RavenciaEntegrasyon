@@ -266,7 +266,9 @@ public static class PriceStockOfferIssueCodes
     public const string PazaramaBarcodeInvalid = "PAZARAMA_BARCODE_INVALID";
     // A PttAVM product with variants whose product code the panel does not hold: one issue per product, on its first variant.
     public const string PttAvmProductCodeMissing = "PTTAVM_PRODUCT_CODE_MISSING";
-    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing];
+    // Two variants of a PttAVM product would go under one colour and size, so the product stays out: one issue, on the first of the two.
+    public const string PttAvmVariantNameRepeated = "PTTAVM_VARIANT_NAME_REPEATED";
+    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing, PttAvmVariantNameRepeated];
     public static bool IsOfferProblem(string? code) => code is not null && All.Contains(code);
 }
 
@@ -326,6 +328,17 @@ public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchang
 // "Eşleştirmeyi Kaldır" / "Eşleştirmeyi Geri Al": Removed links changed (each with an audit record), NotBroken named variants
 // whose link was not in the state the action takes (healthy, gone, already removed), which are left alone. Nothing is sent.
 public sealed record PriceStockLostLinksUnlinkView(int Removed, int NotBroken);
+// "Eşleştirmeyi Dene": JobId the lookup that asks the marketplace about the Asked links (null when none is asked now);
+// AskedRecently links left out because they were asked about just before (ListingVerificationPolicy.ManualLookupDueAt); NextAt when the
+// press may be repeated; NotAskable named variants whose link is not broken, or whose publication is on its way.
+public sealed record PriceStockLostLinksLookupView(Guid? JobId, int Asked, int AskedRecently, int NotAskable, DateTimeOffset? NextAt);
+
+public interface ILostLinkLookupService
+{
+    // Asks the marketplace once more, by the nightly lookup's own rules, whether it holds the named broken links of the connection.
+    // A read: one LISTING_LOOKUP job, nothing is written to the marketplace. A repeat while it is open answers with that job.
+    Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string correlationId, CancellationToken cancellationToken);
+}
 
 public interface IPriceStockMonitorService
 {
@@ -337,7 +350,8 @@ public interface IPriceStockMonitorService
     // mark's fingerprint and one audit record each (who, when). Changes panel records only. Idempotent.
     Task<ServiceResult<PriceStockOfferNoProblemView>> MarkOffersNoProblemAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<PriceStockFailedPushesView>> FailedPushesAsync(Guid tenantId, Guid connectionId, string? kind, int page, int pageSize, CancellationToken cancellationToken);
-    Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken);
+    Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? productIds = null);
     // "Görüldü" (clear: its "Geri Al") on broken links of the connection: the link's LISTING_MISSING issue carries the mark;
     // one audit record each. Panel records only. Idempotent.
     Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken);

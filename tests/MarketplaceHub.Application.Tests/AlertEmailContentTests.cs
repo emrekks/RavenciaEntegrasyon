@@ -1,5 +1,6 @@
 using System.Text;
 using MarketplaceHub.Infrastructure.Alerts;
+using MarketplaceHub.Infrastructure.Backups;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -71,6 +72,32 @@ public sealed class AlertEmailContentTests
         Assert.DoesNotContain("image/png", message, StringComparison.Ordinal);
         Assert.DoesNotContain("multipart/related", message, StringComparison.Ordinal);
         Assert.EndsWith("--=_ravencia-alternative--\r\n", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<html>{{LOGO}}</html>")]
+    public void Message_WithoutAUsableTemplateIsTheTextAlone(string template)
+    {
+        Assert.True(AlertEmailContent.HasTemplate);
+        var body = AlertEmailContent.MimeBody("Disk dolu\n", "Disk dolu", "Panel", Now, AlertEmailContent.Logo, template);
+        Assert.Equal("Disk dolu\r\n", Text(body, "text/plain"));
+        Assert.DoesNotContain("text/html", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("image/png", body, StringComparison.Ordinal);
+        Assert.EndsWith("--=_ravencia-alternative--\r\n", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PanelMails_AddressTheOwnerInformally()
+    {
+        Assert.Contains("Bu değişikliği sen yapmadıysan", AlertRecipientNotice.Message("owner@example.com"), StringComparison.Ordinal);
+        Assert.Equal(
+            "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Sistem Ayarları › Google Drive Yedeği.",
+            OffsiteBackupFailureMail.Text("Google Drive alanı dolu: Drive'da yer açın ya da saklama süresini kısaltın."));
+        Assert.Contains("Klasör ve Saklama'dan yeniden seç: Uygulama", OffsiteBackupFailureMail.Text("Klasör ve Saklama'dan yeniden seçin: Uygulama Klasörü yeni bir klasör açar."), StringComparison.Ordinal);
+        Assert.Contains("Klasör adı seçeneğini kullan. Ayarı", OffsiteBackupFailureMail.Text("Klasör adı seçeneğini kullanın."), StringComparison.Ordinal);
+        Assert.Contains("biraz sonra yeniden dene. Ayarı", OffsiteBackupFailureMail.Text("Google'a ulaşılamadı; biraz sonra yeniden deneyin."), StringComparison.Ordinal);
+        Assert.Contains("kontrol et, sonra yeniden bağlan.", OffsiteBackupFailureMail.Text("gizli anahtarı kontrol edin, sonra yeniden bağlanın."), StringComparison.Ordinal);
     }
 
     [Fact]

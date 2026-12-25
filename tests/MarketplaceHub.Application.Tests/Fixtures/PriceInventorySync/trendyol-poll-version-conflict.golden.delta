@@ -23,7 +23,7 @@
 ~      "Step": "3. poll-again",
 =50  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 3
-=315  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=317  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:15",
 =24  Tables[PriceStockSendLog].Rows[1].CompletedAt
 ~          "CompletedAt": "T+00:01:15",

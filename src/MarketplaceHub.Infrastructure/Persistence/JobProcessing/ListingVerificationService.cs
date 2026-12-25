@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
@@ -53,9 +54,9 @@ internal sealed class ListingVerificationService(
     private Task CompleteImportedListingProfiles(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteCatalogProduct> snapshots, CancellationToken cancellationToken) =>
         catalogImport.CompleteImportedListingProfiles(tenantId, connectionId, snapshots, cancellationToken);
 
-    private static IReadOnlySet<string> PttAvmOptionValues(IEnumerable<RemoteCatalogVariant> remoteVariants) => CatalogImportService.PttAvmOptionValues(remoteVariants);
+    private static IReadOnlySet<string> PttAvmOptionValues(IEnumerable<RemoteCatalogVariant> remoteVariants) => PttAvmVariantMatch.OptionValues(remoteVariants);
 
-    private static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues) => CatalogImportService.PttAvmMissingOptionValues(localSignature, optionValues);
+    private static IReadOnlyList<string> PttAvmMissingOptionValues(string? localSignature, IReadOnlySet<string> optionValues) => PttAvmVariantMatch.MissingOptionValues(localSignature, optionValues);
 
     // The scan asks for the largest page any adapter takes; each brings it to its own maximum (n11 250, Trendyol and Pazarama
     // 100, Shopify 5, Hepsiburada 10 or the size its read probe proved). The lookups by a code keep 100.
@@ -66,6 +67,8 @@ internal sealed class ListingVerificationService(
     private const int ListingLookupsPerSlice = 20;
     internal const string ListingLookupScanSource = "SCAN";
     internal const string ListingLookupPushSource = "PUSH";
+    // "Eşleştirmeyi Dene" on a product (LostLinkLookupService): codes already broken, asked once by the owner.
+    internal const string ListingLookupPanelSource = "PANEL";
 
     internal sealed record ListingLookupJobPayload(
         Guid ConnectionId,
@@ -77,7 +80,20 @@ internal sealed class ListingVerificationService(
         int Found = 0,
         int NotFound = 0,
         int Unknown = 0,
-        string? RunSummary = null);
+        string? RunSummary = null,
+        // Written for the owner's press only: the automatic lookups' stored payload has no such field.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null);
+
+    // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
+    // closed job still holds there was never asked (a press that failed at once holds nobody back).
+    internal static IEnumerable<Guid> AskedByThePress(string payloadJson, bool closed)
+    {
+        ListingLookupJobPayload? payload;
+        try { payload = JsonSerializer.Deserialize<ListingLookupJobPayload>(payloadJson, JsonOptions); }
+        catch (JsonException) { return []; }
+        var asked = payload?.AskedVariantIds ?? [];
+        return closed ? asked.Except(payload?.VariantIds ?? []) : asked;
+    }
 
     // One slice of the scan: up to 25 pages or four minutes, then the job continues from the saved page. Every code on a
     // page counts as seen (archived, passive, draft and pending listings too: they exist). The last page finishes the run.
@@ -410,8 +426,10 @@ internal sealed class ListingVerificationService(
             {
                 var outcome = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, cancellationToken);
                 var (previousOutcome, previousLookupAt) = (link!.LastLookupOutcome, link.LastLookupAt);
-                link.LastLookupAt = now;
-                link.LastLookupOutcome = outcome;
+                // The owner's own question leaves the automatic lookups' stamp alone (their six hours, PTT AVM's two nights, the nightly
+                // re-ask); only "found" is kept, the proof that the listing was there.
+                if (payload.Source != ListingLookupPanelSource) (link.LastLookupAt, link.LastLookupOutcome) = (now, outcome);
+                else if (outcome == MarketplaceListingLookupOutcome.Found) link.LastLookupOutcome = outcome;
                 link.BumpVersion();
                 string? breakTo = null;
                 if (outcome == MarketplaceListingLookupOutcome.Found)
@@ -424,9 +442,10 @@ internal sealed class ListingVerificationService(
                     missing++;
                     // PTT AVM's "not held" must come on two separate nights: the first makes the code suspect only.
                     var secondNight = previousOutcome == MarketplaceListingLookupOutcome.NotFound && previousLookupAt is { } previous && now - previous >= ListingVerificationPolicy.NotFoundRelookupSpacing;
-                    // The nightly re-ask of a REJECTED code only heals: a "not held" answer leaves it as it was (it is already
+                    // The re-ask of a REJECTED code, nightly or by the owner, only heals: a "not held" answer leaves it as it was (it is already
                     // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
-                    var nightlyRejected = payload.Source == ListingLookupScanSource && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
+                    var askedAgain = payload.Source is ListingLookupScanSource or ListingLookupPanelSource;
+                    var nightlyRejected = askedAgain && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
                     if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && !nightlyRejected)
                         breakTo = platform != PlatformCodes.PttAvm || secondNight
                             ? MarketplaceVariantLinkHealth.NotFound
@@ -460,6 +479,9 @@ internal sealed class ListingVerificationService(
             return JobExecutionResult.Continue($"Tekil ürün sorgusu sürüyor: {TurkishNumber.Count(found + missing + unknown)} kod soruldu, {TurkishNumber.Count(remaining.Count)} kod kaldı.");
 
         var lookupSummary = $"Tekil sorgu: {TurkishNumber.Count(found)} kod bulundu, {TurkishNumber.Count(missing)} kod bulunamadı, {TurkishNumber.Count(unknown)} kod belirsiz kaldı.";
+        // The owner's own question is answered in the panel's words, without what he did not ask about.
+        if (payload.Source == ListingLookupPanelSource)
+            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown));
         if (payload.ObserveOnly)
         {
             await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE",
@@ -477,7 +499,7 @@ internal sealed class ListingVerificationService(
 
     // PTT AVM lists a product with variants under its model code and names its variants only by their colour and size
     // values (GetProductsWithVariants: VariantId, VariantName, no code), while the panel links each variant by its own
-    // stock code (MapPttAvmProduct). Matching codes alone therefore saw only products without variants: 20 of 3,017
+    // stock code (PttAvmProductMapping). Matching codes alone therefore saw only products without variants: 20 of 3,017
     // linked codes every night from 30 Oct to 6 Nov 2026. A linked panel variant of the listed model counts as seen by
     // the same rule the mapping links it by: PTT AVM lists every colour and size value it has. Its sale state is the
     // model's (a variant entry carries no Aktif of its own), only when every listed variant says the same, by the newest-read rule

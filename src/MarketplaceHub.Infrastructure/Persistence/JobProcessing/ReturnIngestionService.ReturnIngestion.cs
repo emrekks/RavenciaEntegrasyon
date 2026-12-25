@@ -392,7 +392,7 @@ internal sealed partial class ReturnIngestionService
                 configuration.GetValue<bool>("FeatureFlags:ExternalWrites"),
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
                 now, cancellationToken))
-            await db.SaveChangesAsync(cancellationToken);
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, cancellationToken);
     }
 
     // The notices of a return line the panel does not hold: not matched to an order line, or its quantity not read.

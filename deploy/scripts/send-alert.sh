@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 
 # Sends one operator alert to every configured channel.
-# Usage: send-alert.sh "<message>"
+# Usage: send-alert.sh "<message>" ["<failed systemd unit>"]
+# With a unit the text of alert-texts.sh for it is sent; the message is what goes when that text cannot be made.
 #
 # Channels (root-owned files in deploy/secrets/, never committed):
 #   alert_smtp.txt         e-mail through Gmail SMTP (security plan Y1); three lines:
@@ -20,11 +21,17 @@ set -Eeuo pipefail
 # command line (so they do not show in ps) nor in a temporary file (so a full disk does not stop the alert that reports it).
 # Test hooks: RAVENCIA_ALERT_URL_FILE, RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_SMTP_URL, RAVENCIA_ALERT_EMAIL_DIR.
 
-message="${1:?usage: send-alert.sh <message>}"
+message="${1:?usage: send-alert.sh <message> [<failed unit>]}"
 # systemd starts the units without a locale: lengths are counted in characters, so a cut never splits a Turkish letter.
 export LC_ALL=C.UTF-8
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ -n "${2:-}" ]]; then
+  # In a shell of its own: a problem in the texts must not keep the alert from going.
+  # shellcheck source=deploy/scripts/alert-texts.sh
+  unit_message="$(source "$script_dir/alert-texts.sh" && unit_failed_text "$2")" || unit_message=""
+  [[ -z "$unit_message" ]] || message="$unit_message"
+fi
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 url_file="${RAVENCIA_ALERT_URL_FILE:-$repository_root/deploy/secrets/alert_webhook_url.txt}"
 smtp_file="${RAVENCIA_ALERT_SMTP_FILE:-$repository_root/deploy/secrets/alert_smtp.txt}"
@@ -46,7 +53,17 @@ read_secret() {
 host_name="$(hostname -s 2>/dev/null || echo server)"
 clean_message="$(printf '%s' "$message" | tr '\r\n\t' '   ' | tr -d '\000-\037')"
 text="[Ravencia $host_name] $clean_message"
-text="${text:0:900}"
+# Bounded for the chat channel: cut after the last whole sentence, or between words when no sentence ends in its second half.
+if (( ${#text} > 900 )); then
+  cut="${text:0:900}"
+  text="${cut%[.!?] *}"
+  if (( ${#text} < ${#cut} && ${#text} >= 450 )); then
+    text="${cut:0:${#text}+1}"
+  else
+    cut="${cut:0:899}"
+    text="${cut% *}…"
+  fi
+fi
 
 channels=0
 failed=0
@@ -123,6 +140,7 @@ mime_body() {
   local alternative="=_ravencia-alternative" related="=_ravencia-related" logo html
   logo="$(base64 -- "$email_dir/logo.png" 2>/dev/null)" || logo=""
   html="$(render_html "$([[ -z "$logo" ]] || echo true)")" || html=""
+  [[ -n "$html" ]] || echo "E-mail alert: its design (alert-email/template.html) could not be read; sent as plain text." >&2
   printf 'Content-Type: multipart/alternative; boundary="%s"\n\n' "$alternative"
   printf '%s\n\n-- \n%s, %s\n' "$message" "$host_name" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')" | mime_part "$alternative" text/plain
   if [[ -n "$html" && -n "$logo" ]]; then

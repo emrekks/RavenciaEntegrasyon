@@ -195,7 +195,7 @@ public static class PanelFactoryResetInventory
         D("ops.panel_notification_user_states", Notifications, "ortak bildirimlerde kişi başına okundu / kapatıldı işaretleri"),
         D("ops.push_deliveries", Notifications, "telefonlara giden bildirimler; bildirimleriyle gider"),
         D("ops.push_claims", Notifications, "telefona gönderim için bakılmış bildirimlerin işaretleri; bildirimleriyle gider"),
-        K("ops.push_devices", "bildirim alan telefonlar (kullanıcının kaydı)"),
+        K("ops.push_devices", "bildirim alan telefonlar (kullanıcının kaydı); tam sıfırlamada kapanan oturumların telefonları silinir"),
         K("ops.push_kind_preferences", "kullanıcıların telefon bildirimi tercihleri (ayar)"),
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 

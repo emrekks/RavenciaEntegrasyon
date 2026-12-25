@@ -25,6 +25,11 @@ describe('dashboard operational metric destinations', () => {
     expect(dayCancellationsLink('2026-11-01')).toBe('/orders?status=CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01')
   })
 
+  it('opens the partial ones in the Kısmi İptal tab on the same date, one platform alone for a store row', () => {
+    expect(dayCancellationsLink('2026-11-01', true)).toBe('/orders?status=PARTIALLY_CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01')
+    expect(dayCancellationsLink('2026-11-01', false, 'TRENDYOL')).toBe('/orders?status=CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01&platforms=TRENDYOL')
+  })
+
   it('falls back safely for unsupported view parameters', () => {
     expect(resolveReturnStatus('UNKNOWN')).toBe('ALL')
     expect(resolveInvoiceTab('UNKNOWN')).toBe('UNINVOICED')

@@ -356,6 +356,8 @@ public static class ExchangeInvoiceResendPolicy
     public const string PackageUnknownCode = "HEPSIBURADA_EXCHANGE_INVOICE_PACKAGE_UNKNOWN";
     public const string DeliveryDisabledCode = "HEPSIBURADA_EXCHANGE_INVOICE_DELIVERY_DISABLED";
     public const string FailedCode = "HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED";
+    // The record closed because no re-send is due any more (the claim, the invoice or the order changed since).
+    public const string NoLongerDueCode = "HEPSIBURADA_EXCHANGE_INVOICE_NO_LONGER_DUE";
     public const string JobKeyPrefix = "hb-exchange-invoice-resend:";
 
     // resolvedWith: the claim's own finalizedWith (ReturnClaim.ResolvedWith); panelApprovedWith: the FinalizedWith of the

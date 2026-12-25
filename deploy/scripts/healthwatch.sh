@@ -39,9 +39,6 @@ mkdir -p -- "$state_dir"
 if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 # shellcheck source=/dev/null
 source "$script_dir/lib.sh"
-# health_alert_text: the owner's Turkish sentences for the problem lines.
-# shellcheck source=deploy/scripts/alert-texts.sh
-source "$script_dir/alert-texts.sh"
 # extra_wal_delta_switch: the worker's switch for the 15-minute WAL deltas.
 # shellcheck source=/dev/null
 source "$script_dir/../backup/offsite-extra-lib.sh"
@@ -386,7 +383,7 @@ if ((${#problems[@]})); then
   echo "Unhealthy (run $failing_runs): $summary"
   write_last PROBLEMS "$failing_runs" "${problems[@]}" || echo "Could not write $state_dir/last.txt." >&2
   if { (( failing_runs >= 2 && now - last_alert >= 3600 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; then
-    if alert "$(health_alert_text "$(( failing_runs * 5 ))" "${problems[@]}")"; then
+    if alert "$(alert_text "Sunucu denetimi sorun buldu: $summary" health_alert_text "$(( failing_runs * 5 ))" "${problems[@]}")"; then
       write_state last_alert "$now"
       write_state alerted true
     fi

@@ -70,7 +70,7 @@ run_alert() {
   output="$(PATH="${EXTRA_BIN:-$bin}:$bin:$PATH" TMPDIR="${ALERT_TMPDIR:-$work/tmp}" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
     RAVENCIA_ALERT_CACHE_FILE="$work/cache/alert_smtp.txt" RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" \
     RAVENCIA_ALERT_SYNC_URL="https://panel.example.invalid/internal/alert-settings" \
-    bash "$script" "$1" 2>&1)" || status=$?
+    bash "$script" "$@" 2>&1)" || status=$?
   exit_code="$status"
   call_count="$(find "$calls" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 }
@@ -154,11 +154,38 @@ assert_contains "$(mail_part text/plain)" "Disk dolu" "no logo: the text part is
 RAVENCIA_ALERT_EMAIL_DIR="$work/no-design" run_alert "Disk dolu"
 assert_eq 0 "$exit_code" "no template: exit 0 ($output)"
 assert_not_contains "$(cat "$calls/0/stdin")" "text/html" "no template: no HTML part"
+assert_contains "$output" "sent as plain text" "no template: the journal says so"
 assert_contains "$(mail_part text/plain)" "Disk dolu" "no template: the text still goes"
 run_alert "Ravencia alarm testi — e-posta kanalı çalışıyor"
 assert_not_contains "$output" "$password" "e-mail: password not printed"
 
+# The failed unit (ravencia-alert@.service): its own text; the message is what goes when the texts cannot be read.
+run_alert "Yedek metin" "ravencia-backup.service"
+assert_contains "$(mail_part text/html)" ">Panelin yedeği alınamadı</td>" "failed unit: its own text"
+mkdir -p "$work/bare/deploy/scripts"
+cp -- "$script" "$work/bare/deploy/scripts/"
+script="$work/bare/deploy/scripts/send-alert.sh" RAVENCIA_ALERT_SKIP_SYNC=true run_alert "Yedek metin" "ravencia-backup.service"
+assert_eq 0 "$exit_code" "failed unit, no texts: exit 0"
+assert_contains "$(mail_part text/plain)" "Yedek metin" "failed unit, no texts: the message goes"
+
 printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+# The chat text is bounded at 900 characters and ends with a whole sentence, or between words.
+rm -f -- "$smtp.off"; mv -- "$smtp" "$smtp.off"
+sentences="$(printf 'Şu iş durdu ve bekliyor. %.0s' {1..60})"
+run_alert "$sentences"
+chat="$(sed -n 's/^{"text":"\(.*\)"}$/\1/p' "$calls/0/argv")"
+length="$(printf '%s' "$chat" | LC_ALL=C.UTF-8 wc -m)"
+if (( length <= 900 && length > 800 )); then pass "chat: at most 900 characters"; else fail "chat: at most 900 characters ($length)"; fi
+assert_eq "bekliyor." "${chat##* }" "chat: cut after a whole sentence"
+run_alert "$(printf 'uzunkelime %.0s' {1..120})"
+chat="$(sed -n 's/^{"text":"\(.*\)"}$/\1/p' "$calls/0/argv")"
+assert_eq "uzunkelime…" "${chat##* }" "chat: without sentences, cut between words"
+run_alert "Kısa cümle. $(printf 'uzunkelime %.0s' {1..120})"
+length="$(sed -n 's/^{"text":"\(.*\)"}$/\1/p' "$calls/0/argv" | LC_ALL=C.UTF-8 wc -m)"
+if (( length > 800 )); then pass "chat: a short first sentence does not swallow the rest"; else fail "chat: a short first sentence does not swallow the rest ($length)"; fi
+run_alert "Kısa ileti."
+assert_contains "$(cat "$calls/0/argv")" "] Kısa ileti.\"}" "chat: a short message is whole"
+mv -- "$smtp.off" "$smtp"
 run_alert "Both"
 assert_eq 0 "$exit_code" "both: exit 0"
 assert_eq 2 "$call_count" "both: e-mail and webhook"
@@ -216,7 +243,11 @@ assert_contains "$(cat "$calls/1/stdin")" "To: <first@example.com>, <second@exam
 assert_contains "$(cat "$calls/0/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: both recipients in To"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$work/cache/alert_smtp.txt")" "panel settings: cache refreshed"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$smtp")" "panel settings: host file refreshed"
-assert_eq 600 "$(stat -c '%a' "$work/cache/alert_smtp.txt")" "panel settings: cache is 0600"
+# Git Bash on Windows mounts without permission bits (every file reads 644 whatever the umask), so there is nothing to measure.
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) echo "  skip panel settings: cache is 0600 (no permission bits in Git Bash on Windows)" ;;
+  *) assert_eq 600 "$(stat -c '%a' "$work/cache/alert_smtp.txt")" "panel settings: cache is 0600" ;;
+esac
 assert_not_contains "$output" "qrstuvwxyzabcdef" "panel settings: password not printed"
 unset FAKE_PANEL_FILE
 

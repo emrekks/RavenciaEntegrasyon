@@ -75,9 +75,9 @@
 ~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
 =68  Tables[MarketplaceVariantLink].Rows[0].ExternalId
 ~          "ExternalId": "gid://shopify/ProductVariant/70001",
-=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+=22  Tables[MarketplaceVariantLink].Rows[1].ExternalId
 ~          "ExternalId": "gid://shopify/ProductVariant/70002",
-=21  Tables[OperationalIssue].Table
+=22  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {
@@ -105,7 +105,7 @@
 +          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#2>",
 +          "TenantId": "tenant"
 +        },
-@ 342-366 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
+@ 344-368 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:00:42",
 ~          "Id": "id3",
@@ -151,7 +151,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 422-446 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 424-448 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "SHOPIFY_PRICE_ONLY_APPLIED",
 ~          "ErrorMessage": "<message:SHOPIFY_PRICE_ONLY_APPLIED>",

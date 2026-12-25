@@ -89,7 +89,7 @@
 -          "Version": 1
 =9  Tables[MarketplaceVariantLink].Rows[0].ExternalId
 ~          "ExternalId": "gid://shopify/ProductVariant/70001",
-=17  Tables[MarketplaceVariantLink].Rows[0]
+=18  Tables[MarketplaceVariantLink].Rows[0]
 ~        }
 +      ]
 +    },
@@ -117,7 +117,7 @@
 ~          "ResolutionKind": null,
 ~          "ResolvedAt": null,
 ~          "Status": "Open",
-+          "Subject": "offer-PS-1",
+~          "Subject": "offer-PS-1",
 +          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#4>",
 +          "TenantId": "tenant"
 =9  Tables[PlatformConnection].Rows[0].DisplayName

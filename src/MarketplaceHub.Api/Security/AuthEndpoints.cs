@@ -303,7 +303,7 @@ public static class AuthEndpoints
         await db.SaveChangesAsync(context.RequestAborted);
         var revoked = await UserSessionStore.EndOthersAsync(db, session.UserId, session.Id, now, context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == session.UserId && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
-        AuthAudit.Record(db, context, replacing ? AuthAudit.MfaReplaced : AuthAudit.MfaEnabled, session.UserId, session.TenantId, $"totp; previous-recovery-codes-invalidated; other-sessions-revoked={revoked}", now, session.Id);
+        AuthAudit.Record(db, context, replacing ? AuthAudit.MfaReplaced : AuthAudit.MfaEnabled, session.UserId, session.TenantId, $"totp; previous-recovery-codes-invalidated; other-sessions-revoked={revoked.Sessions}", now, session.Id);
         var codes = ReplaceRecoveryCodes(db, security, hasher, now); await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
         return Results.Ok(new { recoveryCodes = codes });
     }
@@ -414,7 +414,7 @@ public static class AuthEndpoints
         await db.SaveChangesAsync(context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
         var revoked = await UserSessionStore.EndOthersAsync(db, user.Id, session.Id, now, context.RequestAborted);
-        AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, $"recovery-codes-invalidated; other-sessions-revoked={revoked}", now, session.Id);
+        AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, $"recovery-codes-invalidated; other-sessions-revoked={revoked.Sessions}", now, session.Id);
         await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
         return Results.NoContent();
     }
@@ -459,7 +459,7 @@ public static class AuthEndpoints
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
         var revoked = await UserSessionStore.EndOthersAsync(db, current.UserId, current.Id, time.GetUtcNow(), context.RequestAborted);
-        AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked}", time.GetUtcNow(), current.Id);
+        AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked.Sessions}", time.GetUtcNow(), current.Id);
         await db.SaveChangesAsync(context.RequestAborted);
         await transaction.CommitAsync(context.RequestAborted);
         return Results.NoContent();

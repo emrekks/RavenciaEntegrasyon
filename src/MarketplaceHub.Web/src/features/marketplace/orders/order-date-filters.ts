@@ -2,7 +2,7 @@
 // was cancelled). İptal Tarihi is offered only in the İptal and Kısmi İptal tabs, where it is the date that matters,
 // and there it takes the place of Sipariş Tarihi, so the filter row stays on one line. A filter that is not offered in
 // the tab is not kept, so the list is never narrowed by a date the filter row does not show.
-export type TabDateFilters = { dateFrom: string; dateTo: string; cancelFrom: string; cancelTo: string }
+export type TabFilters = { dateFrom: string; dateTo: string; cancelFrom: string; cancelTo: string; cancelPart: string }
 
 export const isCancelTab = (status: string) => status === 'CANCELLED' || status === 'PARTIALLY_CANCELLED'
 
@@ -13,8 +13,10 @@ export function tabKind(status: string, kind: string) {
   return kind === 'RESENT_UNSHIPPED' && status !== 'RESENT' ? 'ALL' : orderKinds.includes(kind as (typeof orderKinds)[number]) ? kind : 'ALL'
 }
 
-export function tabDateFilters(status: string, current: TabDateFilters): TabDateFilters {
+// The Kısmi İptali Olanlar choice (cancelPart) is not kept in the İptal tab either: no order there is partly cancelled.
+export function tabFilters(status: string, current: TabFilters): TabFilters {
+  const cancelPart = status === 'CANCELLED' ? 'ALL' : current.cancelPart
   return isCancelTab(status)
-    ? { dateFrom: '', dateTo: '', cancelFrom: current.cancelFrom, cancelTo: current.cancelTo }
-    : { dateFrom: current.dateFrom, dateTo: current.dateTo, cancelFrom: '', cancelTo: '' }
+    ? { dateFrom: '', dateTo: '', cancelFrom: current.cancelFrom, cancelTo: current.cancelTo, cancelPart }
+    : { dateFrom: current.dateFrom, dateTo: current.dateTo, cancelFrom: '', cancelTo: '', cancelPart }
 }

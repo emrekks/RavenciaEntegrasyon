@@ -191,7 +191,7 @@
 ~          "ConnectionId": "connection-N11",
 =2  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
 ~          "LastRejectionCode": "N11_TASK_REJECTED",
-=311  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
+=323  Tables[PlatformConnection].Rows[1].SettingsJson.N11ShipmentTemplate
 ~            "N11ShipmentTemplate": "Standart",
 +            "ExternalWritesEnabled": true
 =72  Tables[PlatformConnection].Rows[5].SettingsJson

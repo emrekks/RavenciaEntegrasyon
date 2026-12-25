@@ -24,7 +24,8 @@ const REASONS: Record<string, string> = {
   CHANNEL_OFFER_INVALID: 'Fiyat, KDV ya da teklif bilgisi eksik',
   HEPSIBURADA_LISTING_LINK_REQUIRED: 'Hepsiburada ilan bağlantısı gerekli',
   PAZARAMA_BARCODE_INVALID: 'Pazarama barkodu geçersiz',
-  PTTAVM_PRODUCT_CODE_MISSING: 'PttAVM ürün kodu eksik'
+  PTTAVM_PRODUCT_CODE_MISSING: 'PttAVM ürün kodu eksik',
+  PTTAVM_VARIANT_NAME_REPEATED: 'PttAVM adı iki seçenekte aynı'
 }
 export const reasonText = (code: string) => REASONS[code] ?? code
 // One code covers several refusals (a missing price, KDV, code or size): the row says the one the send wrote for this offer. Only the

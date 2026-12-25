@@ -229,7 +229,7 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.False(MarketplaceComparisonPolicy.TotalMoved(3, 3435, null));
         Assert.True(MarketplaceComparisonNotes.ListShifted.Length <= 512);
 
-        // Unknown instead of "Pazaryerinde Yok": the deep run still sends it (as it sent the missing one), the hourly cycle
+        // Unknown instead of "Pazaryerinde Yok": the deep run still sends it (as it sends a first miss), the hourly cycle
         // still holds it, counted as unread and no longer as one without a listing.
         var variant = Guid.NewGuid();
         var missing = NightlyDiffPolicy.Choose(new NightlyReadRow(variant, MarketplaceComparisonOutcomes.Missing, [], MarketplaceComparisonNotes.NotListed));

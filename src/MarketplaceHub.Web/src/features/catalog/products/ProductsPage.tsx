@@ -24,7 +24,8 @@ import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOpti
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
 import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPath, settleTrackedProductSyncJobs, splitProductImportStarts, trackProductSyncJobs } from '../product-sync-tracking'
 import { productImportConnection, singleProductLookupHint, singleProductLookupLabel } from '../product-import-platforms'
-import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportWritesContent, updateExistingHint, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
+import { MappingPreviewChoice } from './MappingPreviewChoice'
+import { mappingStart, mappingStartWords, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportPreviewsMapping, productImportWritesContent, updateExistingHint, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
 import { ProductPlatformFilterPop } from './ProductPlatformFilterPop'
 import { QUICK_EDIT_SYNC_KEYS } from '../quick-price-edit'
 import { bulkStatusPlan, bulkStatusResultMessage, runInChunks } from '../bulk-status-run'
@@ -44,6 +45,8 @@ import { loadQuickEditProducts } from './quick-edit-products'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
+import { linkWaitMinutes } from './link-wait'
+import { useSaleIntent } from './use-sale-intent'
 import { useStableHandlers } from '../../../shared/use-stable-handlers'
 import { bulkSelectionContext } from './bulk-selection'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
@@ -64,6 +67,7 @@ const BulkFieldDialog = lazyPage(() => import('./BulkFieldDialog').then(module =
 const FilterPriceStockWindow = lazyPage(() => import('./FilterPriceStockWindow').then(module => ({ default: module.FilterPriceStockWindow })))
 const StockResendDialog = lazyPage(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
 const ProductSaleFlow = lazyPage(() => import('./ProductSaleFlow').then(module => ({ default: module.ProductSaleFlow })))
+const LowStockDetailsModal = lazyPage(() => import('./LowStockDetailsModal').then(module => ({ default: module.LowStockDetailsModal })))
 // Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
 const ProductComparison = lazyPage(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
@@ -78,7 +82,6 @@ import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
 import { groupByFamily, productFamilyKey } from './product-family-key'
-import { LowStockDetailsModal } from './LowStockDetailsModal'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
 const productSortValues = productCatalogSortOptions.map(option => option[0])
@@ -141,7 +144,7 @@ type ProductRowActions = {
   resendStock: (group: ProductGroup) => void
   update: (group: ProductGroup) => void
   /** One marketplace from a mark's menu, or (no platform) the window that lists every marketplace for the row's model. */
-  sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
+  sale: (group: ProductGroup, platformCode?: string, close?: boolean, link?: SaleIntent['link']) => void
   /** A stock saved in the row's variant table: the lists are read again, and the result is told as a quick edit's is. */
   stockSaved: () => Promise<unknown>
   toast: (title: string, message: string, kind: 'success', context?: NotificationContext) => void
@@ -152,7 +155,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const navigate = useNavigate()
   const product = group.primary
   const platformStatuses = group.products.flatMap(item => item.platformStatuses ?? [])
-  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number }>()
+  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number; unlinked: number }>()
   for (const item of platformStatuses) {
     const platform = item.platform?.trim() || 'Platform'
     const upperName = platform.toUpperCase()
@@ -176,8 +179,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
       current.updating += item.updatingVariantCount ?? 0
       current.review += item.reviewVariantCount ?? 0
       current.listedActive += item.listedActiveVariantCount ?? 0
+      current.unlinked += item.unlinkedVariantCount ?? 0
     } else {
-      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0 })
+      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0, unlinked: item.unlinkedVariantCount ?? 0 })
     }
   }
   const platformCards = [...platformStatusAggregates.entries()].map(([, item]) => {
@@ -186,11 +190,14 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const publicationState = withProductPlatformWork(productPlatformDisplayState(item.statuses, item.isChecking, item.matchedVariantCount, item.variantCount), item)
     const publicationLabel = productPlatformDisplayLabel(item.platform, item.statuses, item.matchedVariantCount, item.variantCount, publicationState, item.rejectionReason, item.pending)
     // The sale state goes over the publication state (a stock of 0 is never a closure; see withProductPlatformSaleState).
-    const { state, label } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
+    // Cut by the owner and nothing else there: said as such, not as a product that was never matched.
+    const { state, label: saleLabel } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
+    const label = item.unlinked > 0 && state === 'inactive' && item.matchedVariantCount === 0 ? `${item.platform}: Bağlantısı Koparıldı` : saleLabel
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
-    const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive }
+    const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive, unlinked: item.unlinked }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero } }
+    return { platform: item.platform, platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
+      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -205,11 +212,12 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
-    const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
+    // The store's own name opens the label; the mark already carries the marketplace's.
+    const label = !card ? `${name}: Ürün Eşleşmesi Bulunamadı` : card.label.startsWith(card.platform) ? `${name}${card.label.slice(card.platform.length)}` : card.label
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale }
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -229,7 +237,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productId={product.id} variants={group.variants.map(item => item.variant)} modelCode={modelCode} onSaved={actions.stockSaved} onResult={actions.toast} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
-    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} />)}</div></td>
+    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark =>
+      <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)}
+        retryWait={code => linkWaitMinutes(group.products.map(product => product.id), code)} />)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[5] ?? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.')) : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>
@@ -298,7 +308,7 @@ export function ProductsPage() {
   const [initialList] = useState(() => productListFromUrl(searchParams))
   const [trackedProductImportJobIds, setTrackedProductImportJobIds] = useState<string[]>([])
   const [confirmImport, confirmImportDialog] = useConfirmDialog()
-  const client = useQueryClient(); const navigate = useNavigate(); const [search, setSearch] = useState(initialList.filters.search); const [searchFilter, setSearchFilter] = useState(initialList.filters.search); const [status, setStatus] = useState(initialList.filters.status); const [platform, setPlatform] = useState(initialList.filters.platform); const [stock, setStock] = useState(initialList.filters.stock); const [selectedProductCache, setSelectedProductCache] = useState<Record<string, Product>>({}); const [allProductsSelected, setAllProductsSelected] = useState(false); const [selectingAllProducts, setSelectingAllProducts] = useState(false); const [quickEdit, setQuickEdit] = useState<{ productIds: string[]; mode: QuickEditMode } | null>(null); const toastStack = useToastStack(); const [statusRequest, setStatusRequest] = useState<BulkStatusRequest | null>(null); const [deleteRequest, setDeleteRequest] = useState<ProductDeleteRequest | null>(null); const [deletingProducts, setDeletingProducts] = useState(false); const [productImportOpen, setProductImportOpen] = useState(false); const [productImportMethod, setProductImportMethod] = useState<ProductImportMethod>('BULK'); const [productImportConnectionIds, setProductImportConnectionIds] = useState<string[]>([]); const [productImportMode, setProductImportMode] = useState<ProductImportMode>('FULL'); const [productImportLookup, setProductImportLookup] = useState(''); const [productImportIncludeArchived, setProductImportIncludeArchived] = useState(true); const [productImportUpdateExistingProducts, setProductImportUpdateExistingProducts] = useState(false); const [productImportUpdatePrices, setProductImportUpdatePrices] = useState(false); const [productImportUpdateStock, setProductImportUpdateStock] = useState(false); const [productImporting, setProductImporting] = useState(false); const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null); const [lowStockOpen, setLowStockOpen] = useState(() => searchParams.get('details') === 'low-stock'); const [transferOpen, setTransferOpen] = useState(false); const [bulkPublishTarget, setBulkPublishTarget] = useState<BulkTarget | null>(null); const [bulkUpdateTarget, setBulkUpdateTarget] = useState<BulkTarget | null>(null); const [rowUpdateIds, setRowUpdateIds] = useState<string[] | null>(null); const [bulkFieldTarget, setBulkFieldTarget] = useState<BulkTarget | null>(null); const [stockResendIds, setStockResendIds] = useState<string[] | null>(null); const [compareIds, setCompareIds] = useState<string[] | null>(null);const [publishProductId, setPublishProductId] = useState<string | null>(null); const [pageSize, setPageSize] = useState(initialList.pageSize)
+  const client = useQueryClient(); const navigate = useNavigate(); const [search, setSearch] = useState(initialList.filters.search); const [searchFilter, setSearchFilter] = useState(initialList.filters.search); const [status, setStatus] = useState(initialList.filters.status); const [platform, setPlatform] = useState(initialList.filters.platform); const [stock, setStock] = useState(initialList.filters.stock); const [selectedProductCache, setSelectedProductCache] = useState<Record<string, Product>>({}); const [allProductsSelected, setAllProductsSelected] = useState(false); const [selectingAllProducts, setSelectingAllProducts] = useState(false); const [quickEdit, setQuickEdit] = useState<{ productIds: string[]; mode: QuickEditMode } | null>(null); const toastStack = useToastStack(); const [statusRequest, setStatusRequest] = useState<BulkStatusRequest | null>(null); const [deleteRequest, setDeleteRequest] = useState<ProductDeleteRequest | null>(null); const [deletingProducts, setDeletingProducts] = useState(false); const [productImportOpen, setProductImportOpen] = useState(false); const [productImportMethod, setProductImportMethod] = useState<ProductImportMethod>('BULK'); const [productImportConnectionIds, setProductImportConnectionIds] = useState<string[]>([]); const [productImportMode, setProductImportMode] = useState<ProductImportMode>('FULL'); const [productImportLookup, setProductImportLookup] = useState(''); const [productImportIncludeArchived, setProductImportIncludeArchived] = useState(true); const [productImportSummaryOnly, setProductImportSummaryOnly] = useState(true); const [productImportUpdateExistingProducts, setProductImportUpdateExistingProducts] = useState(false); const [productImportUpdatePrices, setProductImportUpdatePrices] = useState(false); const [productImportUpdateStock, setProductImportUpdateStock] = useState(false); const [productImporting, setProductImporting] = useState(false); const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null); const [lowStockOpen, setLowStockOpen] = useState(() => searchParams.get('details') === 'low-stock'); const [transferOpen, setTransferOpen] = useState(false); const [bulkPublishTarget, setBulkPublishTarget] = useState<BulkTarget | null>(null); const [bulkUpdateTarget, setBulkUpdateTarget] = useState<BulkTarget | null>(null); const [rowUpdateIds, setRowUpdateIds] = useState<string[] | null>(null); const [bulkFieldTarget, setBulkFieldTarget] = useState<BulkTarget | null>(null); const [stockResendIds, setStockResendIds] = useState<string[] | null>(null); const [compareIds, setCompareIds] = useState<string[] | null>(null);const [publishProductId, setPublishProductId] = useState<string | null>(null); const [pageSize, setPageSize] = useState(initialList.pageSize)
   // The list head's Toplu İşlemler panel is open: the head carries the selection bar's panel rules (filter-bulk.css).
   const [bulkHeadOpen, setBulkHeadOpen] = useState(false); const [filterEdit, setFilterEdit] = useState<{ target: BulkTarget; mode: QuickEditMode } | null>(null)
   const [pageJumping, setPageJumping] = useState(false); const [tags, setTags] = useState(initialList.filters.tags ?? '')
@@ -337,6 +347,7 @@ export function ProductsPage() {
   const selectedImportHasTrendyol = selectedImportPlatforms.some(code => code.trim().toUpperCase() === 'TRENDYOL')
   const productImportSupportsPendingApproval = productImportMethod === 'BULK' && selectedImportHasTrendyol && (productImportMode === 'FULL' || productImportMode === 'NEW_ONLY' || productImportMode === 'MAPPING_ONLY')
   const productImportOptions = getProductImportOptionVisibility({ method: productImportMethod, mode: productImportMode, platformCodes: selectedImportPlatforms, supportsPendingApproval: productImportSupportsPendingApproval })
+  const productImportMappingStart = mappingStart(productImportOptions.showMappingPreview, productImportSummaryOnly, selectedImportPlatforms)
   // A choice the selected platforms do not honour is hidden and counts as unticked (it is neither sent nor announced).
   const productImportChoices = { updateExisting: productImportOptions.showUpdateExisting && productImportUpdateExistingProducts, updatePrices: productImportOptions.showPriceStock && productImportUpdatePrices, updateStock: productImportOptions.showPriceStock && productImportUpdateStock }
   const productImportChoiceMissing = productImportNeedsChoice({ method: productImportMethod, mode: productImportMode, hasTrendyol: selectedImportPlatforms.some(code => code.trim().toUpperCase() === 'TRENDYOL'), showUpdateExisting: productImportOptions.showUpdateExisting, ...productImportChoices })
@@ -409,7 +420,7 @@ export function ProductsPage() {
   const allVisibleSelected = pageProductGroups.length > 0 && pageProductGroups.every(group => group.products.every(product => selectedProductIds.includes(product.id)))
   const hasMoreProductsToSelect = totalCount > pageProductGroups.length
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.products() })
-  const [saleIntent, setSaleIntent] = useState<SaleIntent | null>(null)
+  const { saleIntent, openSale, closeSale } = useSaleIntent()
   // A row's window keeps its cards in the cache as it opens (the effect above does the same one render later, which would
   // draw the whole page and the window's matrix a second time before the first answer).
   function openQuickEdit(cards: Product[], mode: QuickEditMode) {
@@ -427,7 +438,7 @@ export function ProductsPage() {
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
     update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
-    sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close, mark: code === undefined ? undefined :
+    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
@@ -442,11 +453,9 @@ export function ProductsPage() {
   function openProductImport() {
     setProductImportMethod('BULK')
     setProductImportConnectionIds(connections.length === 1 ? [connections[0].id] : [])
-    setProductImportMode('FULL')
-    setProductImportLookup('')
-    setProductImportIncludeArchived(true)
-    setProductImportUpdateExistingProducts(false)
-    setProductImportUpdatePrices(false); setProductImportUpdateStock(false)
+    setProductImportMode('FULL'); setProductImportLookup('')
+    setProductImportIncludeArchived(true); setProductImportSummaryOnly(true)
+    setProductImportUpdateExistingProducts(false); setProductImportUpdatePrices(false); setProductImportUpdateStock(false)
     setProductImportOpen(true)
   }
   async function importProductsFromPlatforms() {
@@ -466,7 +475,7 @@ export function ProductsPage() {
       const accepted = await confirmImport({ ...overwriteConfirmation, confirmLabel: 'Pazaryeri Değerlerini Al', destructive: true })
       if (!accepted) return
     }
-    setProductImporting(true)
+    setProductImporting(true); const runName = productImportMappingStart ? mappingStartWords[productImportMappingStart].name : 'Ürün Çekimi'
     try {
       const full = productImportMode === 'FULL'
       const newOnly = productImportMode === 'NEW_ONLY'
@@ -484,7 +493,7 @@ export function ProductsPage() {
         const updatePrices = priceStockAllowed && productImportChoices.updatePrices
         const updateStock = priceStockAllowed && productImportChoices.updateStock
         const query = new URLSearchParams({ full: String(productImportMethod === 'BULK' && full), newOnly: String(productImportMethod === 'BULK' && newOnly), existingOnly: String(productImportMethod === 'BULK' && existingOnly), mappingOnly: String(productImportMethod === 'BULK' && mappingOnly), optionsOnly: String(productImportMethod === 'BULK' && optionsOnly), includeArchived: String(productImportIncludeArchived), includeDrafts: String(productImportMethod === 'BULK' && productImportIncludeArchived && platformCode === 'SHOPIFY'), includePendingApproval: String(includePendingApproval && platformCode === 'TRENDYOL'), updateExistingProducts: String(updateExistingProducts), updatePrices: String(updatePrices), updateStock: String(updateStock) })
-        if (productImportMethod === 'SINGLE') query.set('lookup', productImportLookup.trim())
+        if (productImportMethod === 'SINGLE') query.set('lookup', productImportLookup.trim()); else if (productImportMappingStart && productImportSummaryOnly && productImportPreviewsMapping(platformCode ?? '')) query.set('mappingPreview', 'true')
         return hubApi<ApiAnswer<'postConnectionsByConnectionIdProductSyncJobs'>>(`/connections/${connectionId}/product-sync-jobs?${query.toString()}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' })
       }))
       const { jobIds, startedConnectionIds, failed } = splitProductImportStarts(requestedConnectionIds, results, connectionId => connections.find(item => item.id === connectionId)?.displayName ?? connectionId)
@@ -493,14 +502,14 @@ export function ProductsPage() {
       if (failed.length) {
         // Only the refused connections stay selected, so Çekimi Başlat again does not send a second import to the others.
         setProductImportConnectionIds(failed.map(item => item.connectionId))
-        const title = startedConnectionIds.length ? `Ürün Çekimi ${startedConnectionIds.length} Bağlantıda Başladı, ${failed.length} Bağlantıda Başlatılamadı` : 'Ürün Çekimi Başlatılamadı'
+        const title = startedConnectionIds.length ? `${runName} ${startedConnectionIds.length} Bağlantıda Başladı, ${failed.length} Bağlantıda Başlatılamadı` : `${runName} Başlatılamadı`
         showProductToast(title, startedConnectionIds.length ? 'Başlayan çekimler izleniyor; yeniden denemede yalnızca başlatılamayan bağlantılar seçili.' : 'Platform ürünleri panele alınamadı.', 'error', undefined, { lines: failed.map(item => `${item.name}: ${item.message}`) })
         return
       }
       const scope = productImportMethod === 'SINGLE' ? 'single' as const : full ? 'full' as const : productImportMode === 'NEW_ONLY' ? 'new' as const : productImportMode === 'MAPPING_ONLY' ? 'mapping' as const : 'existing' as const
-      showProductToast('Ürün Çekimi Kuyruğa Alındı', productImportStartedMessage({
+      showProductToast(`${runName} Kuyruğa Alındı`, productImportStartedMessage({
         connectionCount: productImportConnectionIds.length,
-        scope,
+        scope: productImportMappingStart === 'summary' ? 'mappingPreview' : productImportMappingStart === 'mixed' ? 'mappingMixed' : scope,
         includeArchived: productImportIncludeArchived,
         includeDrafts: productImportIncludeArchived && selectedImportHasShopify,
         includePendingApproval,
@@ -508,7 +517,7 @@ export function ProductsPage() {
         priceStock: (productImportMethod === 'SINGLE' || existingOnly) && productImportOptions.showPriceStock ? { updatePrices: productImportChoices.updatePrices, updateStock: productImportChoices.updateStock } : null
       }), 'info')
     } catch (err) {
-      showProductToast('Ürün Çekimi Başlatılamadı', err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
+      showProductToast(`${runName} Başlatılamadı`, err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
     } finally {
       setProductImporting(false)
     }
@@ -722,12 +731,12 @@ export function ProductsPage() {
     editPrice: () => target.scope === 'filter' ? setFilterEdit({ target, mode: 'price' }) : setQuickEdit({ productIds: target.ids, mode: 'price' }),
     editStock: () => target.scope === 'filter' ? setFilterEdit({ target, mode: 'stock' }) : setQuickEdit({ productIds: target.ids, mode: 'stock' }), assignField: () => setBulkFieldTarget(target),
     activate: () => requestBulkStatus(target, 'ACTIVE'), archive: () => requestBulkStatus(target, 'ARCHIVED'), remove: () => { if (target.scope === 'selection') bulkDeleteProducts() },
-    updateSale: () => setSaleIntent({ productIds: target.ids, scope: target.scope }) })
+    updateSale: () => openSale({ productIds: target.ids, scope: target.scope }) })
   const selectionTarget: BulkTarget = { scope: 'selection', ids: selectedProductIds, cardCount: selectedProductCardCount, records: Object.values(selectedProductCache) }
   // The selection bar's actions (bulk-actions.ts, ProductSelectionBar.tsx) read the selection and call the old Toplu İşlemler menu's handlers.
   const bulkContext = bulkSelectionContext({ ids: selectedProductIds, cardCount: selectedProductCardCount, elevatedDenied: lacksElevatedRole, deleteDenied: bulkDeleteDenied,
     records: selectionTarget.records, connections: connectionsQuery.data?.items ?? [], activate: bulkActivatePlan, archive: bulkArchivePlan }, openFor(selectionTarget))
-  return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow intent={saleIntent} refresh={refresh} onDone={() => setSaleIntent(null)} /></Suspense>}
+  return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow key={saleIntent.press} intent={saleIntent} refresh={refresh} onDone={() => closeSale(saleIntent)} /></Suspense>}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
     <div className="rr-metrics rr-metrics-6"><article title="Katalogdaki renk kartı sayısı"><CardBackgroundIcon name="products" /><small>Toplam Ürün</small><strong><CountUp value={metric(summaryQuery.data?.totalCount)} /></strong></article><article title="Tüm varyantların stok toplamı"><CardBackgroundIcon name="layers" /><small>Stok Adeti</small><strong><CountUp value={metric(summaryQuery.data?.totalUnits)} /></strong></article><article title="Satışa açık renk kartı sayısı"><CardBackgroundIcon name="circleCheck" /><small>Aktif Ürün</small><strong><CountUp value={metric(summaryQuery.data?.activeCount)} /></strong></article><article title="Taslak kartı olan model sayısı"><CardBackgroundIcon name="packagePen" /><small>Taslak Ürün</small><strong><CountUp value={metric(draftCountQuery.data?.totalCount ?? undefined, draftCountQuery)} /></strong></article><article className={outOfStock > 0 ? 'rr-bad' : undefined} title="Tüm varyantları tükenen renk kartı sayısı"><CardBackgroundIcon name="shirtX" tone={toneAbove(outOfStock, 'bad')} /><small>Stoksuz Ürün</small><strong><CountUp value={metric(summaryQuery.data?.outOfStockCount)} /></strong></article><button type="button" className={lowStock > 0 ? 'rr-metric-btn rr-warn' : 'rr-metric-btn'} onClick={() => setLowStockOpen(true)} aria-haspopup="dialog" title="Stoğu azalan renk kartı sayısı"><CardBackgroundIcon name="alertTriangle" tone={toneAbove(lowStock, 'warn')} /><small>Düşük Stok</small><strong><CountUp value={metric(summaryQuery.data?.lowStockCount)} /></strong></button></div>
     <div className="rr-fshell">
@@ -771,7 +780,7 @@ export function ProductsPage() {
       onDone={notice => { showProductToast(notice.title, notice.message, notice.kind, { operation: filterEdit.mode === 'price' ? 'Toplu Fiyat Değişikliği' : 'Toplu Stok Değişikliği', details: notice.details, record: true }); void refreshQuickEdit() }} /></Suspense>}
     {quickEdit && <ProductQuickEditModal products={quickEditProducts} connections={publicationConnections} mode={quickEdit.mode} onChanged={refreshQuickEdit} onResult={showProductToast} onClose={() => setQuickEdit(null)} />}
     {deleteRequest && <ProductDeleteConfirmModal request={deleteRequest} deleting={deletingProducts} onClose={() => setDeleteRequest(null)} onConfirm={() => void confirmProductDelete()} />}
-    {productImportOpen && <RrModal crumb="Katalog Çekimi" label="Platformdan Ürün Çekme" modalClass="rr-pimport-modal" title={<>Platformdan Ürün Çekme<TitleHint label="Platformdan Ürün Çekme">Bağlı pazaryerlerindeki ürünleri panel kataloğunuza çekin. İşlem salt okunurdur; pazaryerlerine hiçbir veri gönderilmez.</TitleHint></>} size="lg" locked={productImporting} onClose={() => setProductImportOpen(false)} foot={<><span className="rr-note">{productImportConnectionIds.length ? <><b>{productImportConnectionIds.length} bağlantı</b> seçili, {productImportMethod === 'SINGLE' ? 'Tek Ürün Çekimi' : titleTr(productImportModeLabels[productImportMode] ?? '')}</> : 'Bağlantı seçilmedi'}</span><button type="button" className="rr-btn" onClick={() => setProductImportOpen(false)} disabled={productImporting}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void importProductsFromPlatforms()} disabled={productImporting || !productImportConnectionIds.length || productImportChoiceMissing} title={productImportChoiceMissing ? 'En az bir seçenek işaretleyin' : undefined}><RrIcon name="import" />{productImporting ? 'Kuyruğa Alınıyor…' : 'Çekimi Başlat'}</button></>}>
+    {productImportOpen && <RrModal crumb="Katalog Çekimi" label="Platformdan Ürün Çekme" modalClass="rr-pimport-modal" title={<>Platformdan Ürün Çekme<TitleHint label="Platformdan Ürün Çekme">Bağlı pazaryerlerindeki ürünleri panel kataloğunuza çekin. İşlem salt okunurdur; pazaryerlerine hiçbir veri gönderilmez.</TitleHint></>} size="lg" locked={productImporting} onClose={() => setProductImportOpen(false)} foot={<><span className="rr-note">{productImportConnectionIds.length ? <><b>{productImportConnectionIds.length} bağlantı</b> seçili, {productImportMappingStart ? mappingStartWords[productImportMappingStart].run : productImportMethod === 'SINGLE' ? 'Tek Ürün Çekimi' : titleTr(productImportModeLabels[productImportMode] ?? '')}</> : 'Bağlantı seçilmedi'}</span><button type="button" className="rr-btn" onClick={() => setProductImportOpen(false)} disabled={productImporting}>Vazgeç</button><button type="button" className="rr-btn rr-primary" onClick={() => void importProductsFromPlatforms()} disabled={productImporting || !productImportConnectionIds.length || productImportChoiceMissing} title={productImportChoiceMissing ? 'En az bir seçenek işaretleyin' : undefined}><RrIcon name="import" />{productImporting ? 'Kuyruğa Alınıyor…' : productImportMappingStart ? mappingStartWords[productImportMappingStart].button : 'Çekimi Başlat'}</button></>}>
       <div className="rr-conns-head"><div className="rr-h3">Pazaryeri Bağlantıları</div>{productImportMethod === 'BULK' && connections.length > 1 && <button type="button" className="rr-btn rr-link" onClick={() => setProductImportConnectionIds(ids => connections.every(connection => ids.includes(connection.id)) ? [] : connections.map(connection => connection.id))}>{connections.every(connection => productImportConnectionIds.includes(connection.id)) ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>}</div>
       {connections.length ? <div className="rr-srcs rr-conns">{connections.map(connection => { const selected = productImportConnectionIds.includes(connection.id); return <label key={connection.id} className={`rr-src${selected ? ' rr-on' : ''}`} title={`${connection.platformCode}, ${connection.externalStoreId}`}><input type="checkbox" className="rr-cb" checked={selected} onChange={() => setProductImportConnectionIds(ids => selected ? ids.filter(id => id !== connection.id) : productImportMethod === 'SINGLE' ? [connection.id] : [...ids, connection.id])} /><RrLogo code={connection.platformCode} /><span><b><span>{connection.displayName}</span><span className="rr-src-ok" title="Aktif bağlantı" aria-label="Aktif bağlantı"><RrIcon name="check" size={13} /></span></b><small>Mağaza {shortStoreId(connection.externalStoreId)}</small></span></label> })}</div> : <div className="rr-callout rr-warn"><RrIcon name="alert" /><span>Çekime uygun, aktif veya doğrulanmış bir pazaryeri bağlantısı bulunamadı.</span></div>}
       <div className="rr-seg" role="tablist" aria-label="Ürün çekim türü"><button type="button" role="tab" aria-selected={productImportMethod === 'BULK'} className={productImportMethod === 'BULK' ? 'rr-on' : undefined} onClick={() => setProductImportMethod('BULK')}>Toplu Çekim</button><button type="button" role="tab" aria-selected={productImportMethod === 'SINGLE'} className={productImportMethod === 'SINGLE' ? 'rr-on' : undefined} onClick={() => { setProductImportMethod('SINGLE'); setProductImportConnectionIds(ids => ids.slice(0, 1)) }}>Tek Ürün Çekimi</button></div>
@@ -782,6 +791,7 @@ export function ProductsPage() {
         {productImportOptions.showPriceStock && <label className={`rr-src${productImportUpdateStock ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportUpdateStock} onChange={event => setProductImportUpdateStock(event.target.checked)} /><span><b>Stokları Güncelle</b><small>{productImportUpdateStock ? 'Açık: panel stoğu pazaryerindeki stokla değiştirilir; değişim stok hareketlerine yazılır.' : 'Kapalı: panelde var olan stok korunur.'}{productImportOptions.priceStockScopeNote ? ` ${productImportOptions.priceStockScopeNote}` : ''}</small></span></label>}
         {productImportOptions.readOnlyNotes.map(note => <div key={note} className="rr-src"><span><b>İçerik Koruması</b><small>{note}</small></span></div>)}
         {productImportOptions.showArchived && <label className={`rr-src${productImportIncludeArchived ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportIncludeArchived} onChange={event => setProductImportIncludeArchived(event.target.checked)} /><span><b>{selectedImportHasShopify ? 'Arşiv ve Taslak Ürünlerini Dahil Et' : 'Arşiv Ürünlerini Dahil Et'}</b><small>{productImportIncludeArchived ? 'Açık: aktif ve arşivlenmiş ürünler birlikte çekilir.' : 'Kapalı: yalnızca aktif ürünler çekilir.'}</small></span></label>}
+        {productImportMappingStart && <MappingPreviewChoice start={productImportMappingStart} onChange={setProductImportSummaryOnly} />}
         {productImportOptions.showPendingApproval && <label className={`rr-src${productImportIncludePendingApproval ? ' rr-on' : ''}`}><input type="checkbox" className="rr-cb" checked={productImportIncludePendingApproval} onChange={event => setProductImportIncludePendingApproval(event.target.checked)} /><span><b>Onay Bekleyen Ürünleri Dahil Et</b><small>{productImportIncludePendingApproval ? 'Açık: onay sürecindeki Trendyol ürünleri de işlenir.' : 'Kapalı: yalnızca onaylı Trendyol ürünleri işlenir.'}</small></span></label>}
       </div></>}
       {(productImportOptions.showUpdateExisting || productImportOptions.showPriceStock) && <div className={`rr-callout${productImportChoiceMissing ? ' rr-warn' : ''}`} role="status" data-testid="product-import-choice-summary"><RrIcon name={productImportChoiceMissing ? 'alert' : 'info'} /><span>{productImportChoiceSummary(productImportMethod, productImportChoices)}</span></div>}
@@ -796,7 +806,7 @@ export function ProductsPage() {
     {bulkPublishTarget && bulkPublishTarget.cardCount === 1 && bulkPublishTarget.ids[0] && <Suspense fallback={null}><ProductPublishPopup productId={bulkPublishTarget.ids[0]} onClose={() => { setBulkPublishTarget(null); void client.invalidateQueries({ queryKey: queryKeys.products() }) }} /></Suspense>}
     {(bulkUpdateTarget || rowUpdateIds) && <Suspense fallback={null}><BulkPlatformUpdateDialog productIds={rowUpdateIds ?? bulkUpdateTarget?.ids ?? []} cardCount={rowUpdateIds ? 1 : bulkUpdateTarget?.cardCount ?? 0} scope={rowUpdateIds ? 'selection' : bulkUpdateTarget?.scope} connections={connectionsQuery.data?.items ?? []} products={[...(bulkUpdateTarget?.records ?? Object.values(selectedProductCache)), ...products]} onClose={() => { setBulkUpdateTarget(null); setRowUpdateIds(null) }} onDone={notice => showProductToast(notice.title, notice.message, notice.kind, { operation: 'Toplu Güncelleme', settledJobIds: notice.settledJobIds, ...notice.details ? { details: notice.details, record: true } : { record: notice.record } }, { lines: notice.lines, persistent: notice.persistent })} /></Suspense>}
     {bulkPublishTarget && bulkPublishTarget.cardCount !== 1 && <Suspense fallback={null}><BulkPublishDialog productIds={bulkPublishTarget.ids} cardCount={bulkPublishTarget.cardCount} scope={bulkPublishTarget.scope} connections={publicationConnections} products={[...bulkPublishTarget.records, ...products]} onClose={() => setBulkPublishTarget(null)} onDone={notice => showProductToast(notice.title, notice.message, notice.kind, { operation: 'Toplu Yayın', settledJobIds: notice.settledJobIds, ...notice.details ? { details: notice.details, record: true } : { record: notice.record } }, { lines: notice.lines, persistent: notice.persistent })} /></Suspense>}
-    {lowStockOpen && <LowStockDetailsModal products={lowStockQuery.data?.items ?? []} loading={lowStockQuery.isLoading} error={lowStockQuery.error} onClose={() => setLowStockOpen(false)} onImageClick={(url, title, modelCode, color) => setLightboxImage({ url, title, modelCode, color })} />}
+    {lowStockOpen && <Suspense fallback={null}><LowStockDetailsModal products={lowStockQuery.data?.items ?? []} loading={lowStockQuery.isLoading} error={lowStockQuery.error} onClose={() => setLowStockOpen(false)} onImageClick={(url, title, modelCode, color) => setLightboxImage({ url, title, modelCode, color })} /></Suspense>}
     {lightboxImage && <ImageLightboxModal image={lightboxImage} onClose={() => setLightboxImage(null)} />}
   </section>
 }

@@ -26,6 +26,10 @@ public static class ListingVerificationPolicy
     // Single-variant lookups: at most this many per connection and run, one per variant within LookupSpacing.
     public const int MaxLookupsPerRun = 300;
     public static readonly TimeSpan LookupSpacing = TimeSpan.FromHours(6);
+    // "Eşleştirmeyi Dene" (owner, 25 Dec 2026) has a spacing of its own, per variant and connection, and neither reads nor moves the
+    // automatic lookups' six hours. PTT AVM refuses the same request within five minutes, so no press repeats a question any lookup asked so recently.
+    public static readonly TimeSpan ManualLookupSpacing = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan SameQuestionSpacing = TimeSpan.FromMinutes(5);
     // A NOT_FOUND code is asked again once a night (it gets no sends, so a lookup is the only way it heals); PTT AVM's
     // "not held" answer must come on two separate nights at least this far apart before a code breaks.
     public static readonly TimeSpan NotFoundRelookupSpacing = TimeSpan.FromHours(20);
@@ -72,6 +76,14 @@ public static class ListingVerificationPolicy
     // PTT AVM's product list names product rows, not the variants of a model (GetProductsWithVariants carries no codes),
     // so a scan that misses a variant code proves nothing there: its unseen codes go to the single-code check only.
     public static bool ScanListsVariantCodes(string? platformCode) => platformCode != PlatformCodes.PttAvm;
+
+    // When the owner may ask about a variant again: requestedAt and answeredAt of the last press that named it, lastLookupAt the
+    // automatic lookups' own stamp on the link. Null: never asked. A past moment: now.
+    public static DateTimeOffset? ManualLookupDueAt(DateTimeOffset? requestedAt, DateTimeOffset? answeredAt, DateTimeOffset? lastLookupAt)
+    {
+        DateTimeOffset?[] moments = [requestedAt + ManualLookupSpacing, answeredAt + SameQuestionSpacing, lastLookupAt + SameQuestionSpacing];
+        return moments.Max();
+    }
 
     public static bool LookupDue(DateTimeOffset? lastLookupAt, DateTimeOffset now) => lastLookupAt is not { } last || now - last >= LookupSpacing;
 
