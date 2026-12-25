@@ -19,6 +19,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
     private const string BreakGlassMfa = "break-glass-mfa-reset";
+    private const string BreakGlassPassword = "break-glass-password-reset";
 
     // everyWorkspace: the account-wide resets end the sessions of every workspace; the others only this workspace's.
     // unknownToo: a phone registered before sessions were recorded goes too (a disabled membership, a new password).
@@ -29,6 +30,7 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
     [InlineData("mfa-reset", true, false)]
     [InlineData("password-reset", true, true)]
     [InlineData(BreakGlassMfa, true, false)]
+    [InlineData(BreakGlassPassword, true, true)]
     public async Task EndingAUsersSessionsRemovesThePhonesTheyRegistered(string path, bool everyWorkspace, bool unknownToo)
     {
         await using var world = await WorldAsync();
@@ -36,6 +38,8 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         // Past its time but not ended by anyone: still the administrator's to end.
         var expired = await AddSessionAsync(world.Victim.Id, fixture.TenantId, expired: true);
         await RegisterAsync(fixture.TenantId, world.Victim.Id, expiredPhone, expired);
+        // Signed in but no workspace chosen yet: no workspace's own, so every path ends it. (No phone can be registered from it.)
+        var (unchosen, colleaguesUnchosen) = (await AddSessionAsync(world.Victim.Id, null), await AddSessionAsync(world.ColleagueId, null));
 
         await EndAsync(world, path, HttpStatusCode.OK);
 
@@ -45,13 +49,14 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         Assert.Equal(!unknownToo, await RegisteredAsync(world.Unknown));
         Assert.Equal(!everyWorkspace, await RegisteredAsync(world.Elsewhere));
         Assert.Equal(everyWorkspace ? SessionState.Revoked : SessionState.Active, await StateAsync(world.ElsewhereSession));
+        Assert.Equal((SessionState.Revoked, SessionState.Active), (await StateAsync(unchosen), await StateAsync(colleaguesUnchosen)));
         // Another user of the same workspace keeps the session and the phone.
         Assert.Equal(HttpStatusCode.OK, await MeAsync(world.Colleague));
         Assert.True(await RegisteredAsync(world.ColleaguePhone));
 
-        if (path == BreakGlassMfa) return;
+        if (IsBreakGlass(path)) return;
         var reason = Assert.Single(await AuditAsync(world.Victim.Id));
-        var (sessions, phones) = (everyWorkspace ? 3 : 2, 2 + (everyWorkspace ? 1 : 0) + (unknownToo ? 1 : 0));
+        var (sessions, phones) = (everyWorkspace ? 4 : 3, 2 + (everyWorkspace ? 1 : 0) + (unknownToo ? 1 : 0));
         Assert.Contains($"sessions-revoked={sessions}; phones-removed={phones}", reason, StringComparison.Ordinal);
         foreach (var token in new[] { world.Here, world.Unknown, world.Elsewhere, expiredPhone }) Assert.DoesNotContain(token, reason, StringComparison.OrdinalIgnoreCase);
     }
@@ -64,17 +69,21 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
     [InlineData("mfa-reset")]
     [InlineData("password-reset")]
     [InlineData(BreakGlassMfa)]
+    [InlineData(BreakGlassPassword)]
     public async Task WhenThePhoneCannotBeRemovedTheSessionsStayToo(string path)
     {
         await using var world = await WorldAsync();
         await WithRefusedPhoneRemovalAsync(async () =>
         {
-            if (path == BreakGlassMfa) await Assert.ThrowsAnyAsync<Exception>(() => BreakGlassMfaResetAsync(world.Victim.Email));
+            if (IsBreakGlass(path)) await Assert.ThrowsAnyAsync<Exception>(() => BreakGlassAsync(path, world.Victim.Email));
             else await EndAsync(world, path, HttpStatusCode.InternalServerError);
         });
         Assert.Equal(HttpStatusCode.OK, await MeAsync(world.Phone));
         foreach (var token in new[] { world.Here, world.Unknown, world.Elsewhere }) Assert.True(await RegisteredAsync(token));
         Assert.Empty(await AuditAsync(world.Victim.Id));
+        // Nor did the password change: the one before still signs in.
+        var (again, _) = await SignInAsync(world.Victim);
+        again.Dispose();
     }
 
     // A role change below the elevated ones ends no session, so it takes no phone; nor does Etkinleştir.
@@ -150,7 +159,7 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
     // The victim: signed in here with a registered phone (Here), a phone of unknown session (Unknown), and a session with its phone in
     // another workspace (Elsewhere). Beside them a colleague with a phone, and the owner who acts.
     private sealed record World((Guid Id, string Email) Victim, HttpClient Phone, Guid HereSession, string Here, string Unknown, Guid ElsewhereSession, string Elsewhere,
-        HttpClient Colleague, string ColleaguePhone, HttpClient Owner, string OwnerCsrf) : IAsyncDisposable
+        Guid ColleagueId, HttpClient Colleague, string ColleaguePhone, HttpClient Owner, string OwnerCsrf) : IAsyncDisposable
     {
         public ValueTask DisposeAsync()
         {
@@ -179,13 +188,13 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         });
         var elsewhereSession = await AddSessionAsync(victim.Id, other.Id);
         await RegisterAsync(other.Id, victim.Id, elsewhere, elsewhereSession);
-        return new World(victim, phone, hereSession, here, unknown, elsewhereSession, elsewhere, colleaguePhone, colleagues, acting, actingCsrf);
+        return new World(victim, phone, hereSession, here, unknown, elsewhereSession, elsewhere, colleague.Id, colleaguePhone, colleagues, acting, actingCsrf);
     }
 
     // expected OK: any success (some answer 204).
     private async Task EndAsync(World world, string path, HttpStatusCode expected)
     {
-        if (path == BreakGlassMfa) { await BreakGlassMfaResetAsync(world.Victim.Email); return; }
+        if (IsBreakGlass(path)) { await BreakGlassAsync(path, world.Victim.Email); return; }
         const string password = ApiEndToEndFixture.Password;
         var (method, tail, body) = path switch
         {
@@ -199,7 +208,9 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         if (path == "sessions" && answer.IsSuccessStatusCode) Assert.Equal(["revoked"], (await answer.Content.ReadFromJsonAsync<JsonElement>()).EnumerateObject().Select(x => x.Name));
     }
 
-    private async Task BreakGlassMfaResetAsync(string email)
+    private static bool IsBreakGlass(string path) => path is BreakGlassMfa or BreakGlassPassword;
+
+    private async Task BreakGlassAsync(string path, string email)
     {
         const string authorization = "MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED";
         var before = Environment.GetEnvironmentVariable(authorization);
@@ -207,7 +218,9 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         try
         {
             await using var scope = fixture.Host!.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<BreakGlassService>().ResetMfaAsync(email, "session end test", CancellationToken.None);
+            var service = scope.ServiceProvider.GetRequiredService<BreakGlassService>();
+            if (path == BreakGlassMfa) await service.ResetMfaAsync(email, "session end test", CancellationToken.None);
+            else await service.ResetPasswordAsync(email, "session end test", CancellationToken.None);
         }
         finally { Environment.SetEnvironmentVariable(authorization, before); }
     }
@@ -270,7 +283,7 @@ public sealed class AdministratorSessionEndPostgreSqlTests(ApiEndToEndFixture fi
         return (user.Id, user.Email!);
     }
 
-    private async Task<Guid> AddSessionAsync(Guid user, Guid tenant, bool expired = false)
+    private async Task<Guid> AddSessionAsync(Guid user, Guid? tenant, bool expired = false)
     {
         var (id, now) = (Guid.CreateVersion7(), DateTimeOffset.UtcNow);
         var end = now.AddDays(expired ? -1 : 1);
