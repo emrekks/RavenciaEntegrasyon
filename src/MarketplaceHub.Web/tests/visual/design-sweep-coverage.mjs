@@ -3,6 +3,18 @@
 // a reload) is no defect of the page, but a sweep that says nothing about it looks more complete than it is.
 
 /**
+ * The names of a page's openers nobody pressed. One that threw both times is a finding already (a layer entry with its error),
+ * whether it threw before the press or after it, so it is not named here as well.
+ * @param {{ kind: string, text: string }[]} openers  one per kind
+ * @param {Set<object>} pressed
+ * @param {{ kind?: string, error?: string }[]} layers
+ */
+export function unpressedOpeners(openers, pressed, layers) {
+  const failed = new Set(layers.filter(layer => layer.error).map(layer => layer.kind))
+  return openers.filter(opener => !pressed.has(opener) && !failed.has(opener.kind)).map(opener => opener.text || opener.kind)
+}
+
+/**
  * @param {{ route: string, width: number, height: number, openers: number, unpressed?: string[], layers: { error?: string }[] }[]} captures
  * @returns {{ layers: number, unmeasured: number, openers: number, unpressed: number, lines: string[] }} layers: the measured ones
  */

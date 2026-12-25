@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { launchChromium } from './browser.mjs'
-import { sweepCoverage } from './design-sweep-coverage.mjs'
+import { sweepCoverage, unpressedOpeners } from './design-sweep-coverage.mjs'
 import { missingFixtureReporter } from './fixture-coverage.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
@@ -394,12 +394,12 @@ async function job({ route: [name, path], size: [width, height] }) {
         // A busy machine can throw once (a page that moved on under the measurement): tried once more on a fresh page, then it counts.
         if (!again.has(opener)) { again.add(opener); pending.unshift(opener); opened = before; continue }
         const message = String(error.message).split(/\r?\n/)[0]
-        capture.layers.push({ opener: opener.text || opener.kind, error: message })
+        capture.layers.push({ opener: opener.text || opener.kind, kind: opener.kind, error: message })
         findings.push({ rule: 'D0', route: name, width, height, where: `layer:${opener.kind}`, opener: opener.text || opener.kind, sig: null, msg: `ölçülemedi: ${message}`, sev: 'high', count: 1 })
       }
       if (measured) { capture.layers.push(measured.entry); findings.push(...measured.list) }
     }
-    capture.unpressed = openers.filter(opener => !pressed.has(opener)).map(opener => opener.text || opener.kind)
+    capture.unpressed = unpressedOpeners(openers, pressed, capture.layers)
   } catch (error) {
     unreachable.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`)
     findings.push({ rule: 'K13', route: name, width, height, where: 'page', sig: null, msg: `ölçülemedi: ${String(error.message).split(/\r?\n/)[0]}`, sev: 'high', count: 1 })
