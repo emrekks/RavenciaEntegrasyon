@@ -1,14 +1,16 @@
-/* The sign-in steps share the Giriş card's top: the stage keeps the space above it that centring Giriş gives (the numbers
-   are Giriş's own height plus the header and the notification strip, per screen-height step of the auth styles), so the
-   password and code cards only grow downward. Narrower screens already start from the top. */
+/* The code step shares the Giriş card's top: the stage keeps the space above it that centring Giriş gives (the numbers are
+   Giriş's own height plus the header and the notification strip, per screen-height step of the auth styles), so the code
+   card does not move. The first password change keeps its own centring (its card is much taller and would leave the
+   screen), and so does a card with a message or the workspace choice, which would otherwise push the page into scrolling.
+   Narrower screens already start from the top. */
 @layer features {
   @media (min-width: 701px) {
-    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 725px - clamp(28px, 4dvh, 46px)) / 2) auto; }
+    .rv-auth-single .rv-auth-stage:not([data-step='password'], :has(.rv-auth-error, #login-tenant)) { margin-block: max(0px, (100dvh - 725px - clamp(28px, 4dvh, 46px)) / 2) auto; }
   }
   @media (min-width: 701px) and (max-height: 950px) {
-    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 719px - clamp(28px, 4dvh, 46px)) / 2) auto; }
+    .rv-auth-single .rv-auth-stage:not([data-step='password'], :has(.rv-auth-error, #login-tenant)) { margin-block: max(0px, (100dvh - 719px - clamp(28px, 4dvh, 46px)) / 2) auto; }
   }
   @media (min-width: 701px) and (max-height: 760px) {
-    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 689px) / 2) auto; }
+    .rv-auth-single .rv-auth-stage:not([data-step='password'], :has(.rv-auth-error, #login-tenant)) { margin-block: max(0px, (100dvh - 689px) / 2) auto; }
   }
 }

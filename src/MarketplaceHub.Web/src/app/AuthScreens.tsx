@@ -56,7 +56,7 @@ const authFrames = {
 // One frame for every sign-in step: App.tsx draws this in one place of its tree, so going from the password to the code
 // changes the card's content only; the background, the orbit animations and the notification strip run on.
 export function AuthFlow({ step, notice }: { step: AuthStep; notice?: string }) {
-  return <AuthPageFrame {...authFrames[step]}>{step === 'mfa' ? <MfaChallenge /> : step === 'password' ? <ChangePassword /> : <Login notice={notice} />}</AuthPageFrame>
+  return <AuthPageFrame step={step} {...authFrames[step]}>{step === 'mfa' ? <MfaChallenge /> : step === 'password' ? <ChangePassword /> : <Login notice={notice} />}</AuthPageFrame>
 }
 
 function CardHead({ cardTitle, cardDescription, progressStep = 1 }: { cardTitle: string; cardDescription: string; progressStep?: 1 | 2 | 3 }) {
@@ -66,7 +66,7 @@ function CardHead({ cardTitle, cardDescription, progressStep = 1 }: { cardTitle:
   </>
 }
 
-function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, children, footerMeta }: { ariaLabel: string; accessLabel: string; accessMeta: string; children: ReactNode; footerMeta: string }) {
+function AuthPageFrame({ step, ariaLabel, accessLabel, accessMeta, children, footerMeta }: { step: AuthStep; ariaLabel: string; accessLabel: string; accessMeta: string; children: ReactNode; footerMeta: string }) {
   // Phones where the sign-in screen fits one screen: it holds the page still through the one counted page lock, which
   // is released for sure when the screen goes (iOS Safari kept an html:has(.rv-auth-page) lock after signing in).
   useScrollLock(useMediaQuery(authFitsOneScreen), false, { root: true })
@@ -116,7 +116,7 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, children, footerMet
       <button type="button" className="rv-auth-theme" aria-pressed={theme === 'dark'} aria-label={theme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} onClick={switchTheme}><UiIcon name={theme === 'light' ? 'moon' : 'sun'}
         size={16} /><span>{theme === 'light' ? 'Koyu Tema' : 'Açık Tema'}</span></button>
     </header>
-    <section className="rv-auth-stage" aria-label={ariaLabel}>
+    <section className="rv-auth-stage" data-step={step} aria-label={ariaLabel}>
       <div className="auth-focus-column">
         <div className="rv-auth-hero-brand">
           <BrandSymbol large className="rv-auth-hero-symbol" />
