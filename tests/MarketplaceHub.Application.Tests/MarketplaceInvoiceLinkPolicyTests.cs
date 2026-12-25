@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 // the one seen on live (efaturam.md); each adapter is fed the delivery payload the invoicing job builds.
 public sealed class MarketplaceInvoiceLinkPolicyTests
 {
-    private const string ProviderUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/5072747";
+    private const string ProviderUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/1000001";
     private const string PanelLink = "https://panel.ravencia.com/api/v1/public/invoice-documents/tok-EN_1/content";
     private const string InvoiceNumber = "DAP2026000000777";
     private static readonly long IssuedAt = new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();

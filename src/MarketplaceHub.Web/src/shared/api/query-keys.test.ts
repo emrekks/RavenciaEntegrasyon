@@ -20,7 +20,8 @@ describe('query key factory', () => {
 })
 
 describe('query key lint guard', () => {
-  const eslint = new ESLint()
+  // The linted files do not exist, so they are in no TypeScript project: the one rule that reads types is off here.
+  const eslint = new ESLint({ overrideConfig: { languageOptions: { parserOptions: { project: null } }, rules: { '@typescript-eslint/no-floating-promises': 'off' } } })
   const problems = async (code: string, filePath = 'src/features/example/Example.tsx') => {
     const [result] = await eslint.lintText(code, { filePath })
     return result.messages.filter(message => message.ruleId === 'no-restricted-syntax').length

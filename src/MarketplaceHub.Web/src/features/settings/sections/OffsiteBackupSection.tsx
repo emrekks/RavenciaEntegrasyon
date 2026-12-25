@@ -12,7 +12,7 @@ import { backupKeyFileName, decryptBackup, decryptedFileName, downloadText, gene
 import { reauthBody } from '../user-management'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useServerDraft } from '../../../shared/hooks/useServerDraft'
-import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsLeaveGuard, SettingsSwitch, mfaErrorMessage, ReauthFields } from '../settings-ui'
+import { formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar, SettingsLeaveGuard, SettingsSwitch, mfaErrorMessage, ReauthFields, SettingsError, SettingsCallout } from '../settings-ui'
 import { notPersonalField } from '../../../shared/not-personal-field'
 import { isNativeApp } from '../../../shared/native-app'
 
@@ -252,14 +252,14 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="offsite" description="Sunucudaki doğrulanmış yedek, şifreleme anahtarınızla şifrelenip her gece 00:00’da bir kez Google Drive’ınıza gönderilir. Özel anahtar sunucuya hiç girmez; yedeği yalnız siz açabilirsiniz." />
     <div className="ss-body">
-      {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</span></div> : query.isError || !saved || !draft || !state ? <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Yedek ayarları alınamadı.</span></div> : <>
+      {query.isPending ? <LoadingState>Yedek ayarları yükleniyor…</LoadingState> : forbidden ? <SettingsCallout icon="lock" role="alert">Google Drive yedeğini yalnız hesap sahibi ve yöneticiler görür ve değiştirir.</SettingsCallout> : query.isError || !saved || !draft || !state ? <SettingsCallout tone="danger" role="alert">Yedek ayarları alınamadı.</SettingsCallout> : <>
         {setupDone ? <>
           <section className="ss-ob-status" aria-label="Yedek Durumu">
             <div className="ss-ob-state"><span className="ss-tile"><SettingsIcon name="cloud" /></span><span className={`ss-tag is-lg${state.tone === 'done' ? ' is-ink' : ''}`}><SettingsGlyph state={state.tone} />{state.label}</span><span className="ss-ob-account"><span className="ss-ob-mail" title={saved.account ?? undefined}>{saved.account ?? 'Google hesabı'}</span>{saved.connectedAt ? <span className="ss-ob-since"><span className="ss-ob-dot">, </span>bağlandı {formatSettingsDate(saved.connectedAt)}</span> : null}</span></div>
-            {saved.authorizationInvalid && <div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span><b>Google yetkisi geçersiz; yedek gönderilmiyor.</b> {saved.authorizationError ?? ''} {isNativeApp() ? `Yeniden Bağlan: ${consentInAppNote}` : '“Google ile Yeniden Bağlan”a basın.'}</span></div>}
+            {saved.authorizationInvalid && <SettingsCallout tone="danger" role="alert"><b>Google yetkisi geçersiz; yedek gönderilmiyor.</b> {saved.authorizationError ?? ''} {isNativeApp() ? `Yeniden Bağlan: ${consentInAppNote}` : '“Google ile Yeniden Bağlan”a basın.'}</SettingsCallout>}
             {factsList}
-            {saved.lastError && saved.consecutiveFailures > 0 && <div className="ss-callout is-danger"><SettingsIcon name="alert" /><span><b>Son hata{saved.lastErrorAt ? ` (${formatSettingsDate(saved.lastErrorAt)})` : ''}:</b> {saved.lastError}{saved.consecutiveFailures > 1 ? `, ${saved.consecutiveFailures} deneme` : ''}</span></div>}
-            {saved.mediaLastError && <div className="ss-callout is-danger"><SettingsIcon name="alert" /><span><b>Ürün görselleri Drive’a gönderilemedi:</b> {saved.mediaLastError} Yedeğin kendisi Drive’da.</span></div>}
+            {saved.lastError && saved.consecutiveFailures > 0 && <SettingsCallout tone="danger"><b>Son hata{saved.lastErrorAt ? ` (${formatSettingsDate(saved.lastErrorAt)})` : ''}:</b> {saved.lastError}{saved.consecutiveFailures > 1 ? `, ${saved.consecutiveFailures} deneme` : ''}</SettingsCallout>}
+            {saved.mediaLastError && <SettingsCallout tone="danger"><b>Ürün görselleri Drive’a gönderilemedi:</b> {saved.mediaLastError} Yedeğin kendisi Drive’da.</SettingsCallout>}
             <div className="ss-alert-row">
               <button type="button" className={`ss-btn${saved.authorizationInvalid ? '' : ' is-primary'}`} disabled={busy !== null || dirty || !ready || !saved.enabled} title={!saved.enabled ? 'Önce otomatik gönderimi açıp kaydedin.' : undefined} onClick={() => void sendNow()}><SettingsIcon name="cloud" />{busy === 'run' ? 'İsteniyor…' : 'Şimdi Gönder'}</button>
               <button type="button" className="ss-btn" disabled={busy !== null} onClick={() => void testConnection()}><SettingsIcon name="info" />{busy === 'test' ? 'Deneniyor…' : 'Bağlantıyı Test Et'}</button>
@@ -276,7 +276,7 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
             {summaryRow('key', 'Şifreleme Anahtarı', <><span className="ss-tag is-ink"><SettingsGlyph state="done" />Kayıtlı</span><code>{shortAgeKey(saved.ageRecipient)}</code></>, keyFields)}
             {summaryRow('client', 'Google İstemcisi', <span className="ss-tag is-ink"><SettingsGlyph state="done" />Kayıtlı</span>, clientFields)}
             {summaryRow('folder', 'Klasör ve Saklama', `${draft.folderMode === 'NAME' ? (draft.folderValue.trim() || offsiteBackupDefaultFolder) : 'Klasör ID’si'}, ${draft.keepDays} gün / ${draft.keepMonths} ay`, folderFields)}
-            {draftError && dirty && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{draftError}</span>}
+            <SettingsError>{dirty && draftError}</SettingsError>
           </section>
         </> : <>
           <div className="ss-ob-wizard">
@@ -288,10 +288,10 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
                   <div className="ss-alert-row"><button type="button" className="ss-btn is-primary" disabled={busy !== null} onClick={() => void startSetup()}><SettingsIcon name="cloud" />Google Drive’a Bağlan</button></div>
                   <span className="ss-help">{keyDone || draft.ageRecipient.trim() ? 'Parolanızı onaylayınca ayarlar kaydedilir ve Google’ın izin sayfası açılır.' : 'Şifreleme anahtarı bu tarayıcıda üretilir ve özel anahtar dosyası inerken parolanız bir kez sorulur; ardından Google izin sayfası açılır.'}</span>
                 </>}
-                {setupError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{setupError}</span>}
+                <SettingsError>{setupError}</SettingsError>
               </div>
             </section>
-            {draftError && dirty && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{draftError}</span>}
+            <SettingsError>{dirty && draftError}</SettingsError>
             <details className="ss-ob-adv"><summary>Gelişmiş Ayarlar</summary>
               <div className="ss-ob-adv-body">
                 <div className="ss-fld"><small>Kendi Açık Anahtarınız (İsteğe Bağlı)</small>
@@ -310,21 +310,21 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
     <Modal open={confirm !== null} title={copy?.title ?? ''} hint={copy?.hint} className="ss-modal is-sm" onClose={() => { if (busy === null) { setConfirm(null); setSetupKey(null) } }} footer={<><button type="button" className="ss-btn" disabled={busy !== null} onClick={() => { setConfirm(null); setSetupKey(null) }}>Vazgeç</button><button type="submit" form="ss-offsite-confirm" className={`ss-btn ${copy?.danger ? 'is-danger is-solid' : 'is-primary'}`} disabled={busy !== null || !password || (confirm === 'setup' && !!setupKey && !keyStored)}>{busy === confirm ? copy?.busy : copy?.action}</button></>}>
       <form id="ss-offsite-confirm" className="ss-stack" onSubmit={submitConfirm}>
         {confirm === 'setup' && setupKey && <>
-          <div className="ss-callout is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Özel anahtar dosyası indirildi ({backupKeyFileName}).</b> Güvenli bir yerde saklayın; kaybolursa Drive’daki yedekler açılamaz, panel ve sunucu bir kopyasını tutmaz.</span></div>
+          <SettingsCallout tone="warn" role="alert"><b>Özel anahtar dosyası indirildi ({backupKeyFileName}).</b> Güvenli bir yerde saklayın; kaybolursa Drive’daki yedekler açılamaz, panel ve sunucu bir kopyasını tutmaz.</SettingsCallout>
           <div className="ss-alert-row"><button type="button" className="ss-btn" onClick={() => void saveKeyFile(setupKey, setConfirmError)}><SettingsIcon name="save" />Dosyayı Yeniden İndir</button></div>
           <label className="ss-ob-check"><input type="checkbox" checked={keyStored} onChange={event => setKeyStored(event.target.checked)} /><span>Dosyayı indirdim ve sakladım.</span></label>
         </>}
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
-        {confirmError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{confirmError}</span>}
+        <SettingsError>{confirmError}</SettingsError>
       </form>
     </Modal>
     <Modal open={keyOpen} title="Şifreleme Anahtarı Oluştur" hint="Anahtar çifti bu tarayıcıda üretildi. Sunucuya yalnız açık anahtar gider." className="ss-modal is-lg" onClose={closeKeyMaker} footer={<><button type="button" className="ss-btn" onClick={closeKeyMaker}>Vazgeç</button><button type="button" className="ss-btn is-primary" disabled={!keyPair || !keyDownloaded || !keyStored} onClick={() => { if (keyPair) update(setupDone ? { ageRecipient: keyPair.recipient } : { ageRecipient: keyPair.recipient, enabled: true }); closeKeyMaker(); setNotice({ kind: 'success', message: 'Yeni açık anahtar forma yazıldı. Kullanmak için Ayarları Kaydet’e basın.' }) }}>Açık Anahtarı Kullan</button></>}>
       <div className="ss-stack">
-        {keyError ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{keyError}</span> : !keyPair ? <LoadingState>Anahtar üretiliyor…</LoadingState> : <>
-          <div className="ss-callout is-warn" role="alert"><SettingsIcon name="alert" /><span><b>Özel anahtar dosyasını indirip güvenli bir yerde saklayın.</b> Kaybolursa Drive’daki yedekler hiçbir şekilde açılamaz; panel ve sunucu bu dosyanın kopyasını tutmaz. Parola yöneticinize ve ayrıca çevrimdışı bir yere (USB) koyun, kimseyle paylaşmayın.</span></div>
+        {keyError ? <SettingsError>{keyError}</SettingsError> : !keyPair ? <LoadingState>Anahtar üretiliyor…</LoadingState> : <>
+          <SettingsCallout tone="warn" role="alert"><b>Özel anahtar dosyasını indirip güvenli bir yerde saklayın.</b> Kaybolursa Drive’daki yedekler hiçbir şekilde açılamaz; panel ve sunucu bu dosyanın kopyasını tutmaz. Parola yöneticinize ve ayrıca çevrimdışı bir yere (USB) koyun, kimseyle paylaşmayın.</SettingsCallout>
           <label className="ss-fld"><small>Açık Anahtar</small><input className="ss-in" readOnly value={keyPair.recipient} onFocus={event => event.currentTarget.select()} /></label>
           <div className="ss-alert-row"><button type="button" className={`ss-btn${keyDownloaded ? '' : ' is-primary'}`} onClick={() => void saveKeyFile(keyPair, setKeySaveError).then(saved => { if (saved) setKeyDownloaded(true) })}><SettingsIcon name="save" />{keyDownloaded ? 'Yeniden İndir' : 'Özel Anahtarı İndir'}</button><span className="ss-help">{keyDownloaded ? <><SettingsGlyph state="done" />{backupKeyFileName} indirildi.</> : backupKeyFileName}</span></div>
-          {keySaveError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{keySaveError}</span>}
+          <SettingsError>{keySaveError}</SettingsError>
           <label className="ss-ob-check"><input type="checkbox" checked={keyStored} disabled={!keyDownloaded} onChange={event => setKeyStored(event.target.checked)} /><span>Özel anahtar dosyasını indirdim ve güvenli bir yere kaydettim.</span></label>
         </>}
       </div>

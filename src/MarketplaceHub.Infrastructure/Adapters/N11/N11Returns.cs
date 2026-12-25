@@ -205,9 +205,9 @@ public static class N11ReturnMapper
 
     // n11 claim states (iade-talepleri-servisi's full list), named as the shared return status canonicalizer understands them.
     // REQUESTED is "İade Talebi Geldi". With the buyer's return shipment it waits for the seller's Onayla/Ret/Erteleme in
-    // n11's "Onay Bekleyenler", like PENDING/PENDED (owner, 9 Dec 2026, order 291859426420, which carried a trackingNumber).
+    // n11's "Onay Bekleyenler", like PENDING/PENDED (owner, 9 Dec 2026, order 291000000001, which carried a trackingNumber).
     // Without one (no return trackingNumber yet) it is only a request: n11's panel shows it as "Talep Oluşturuldu" (owner,
-    // 18 Dec 2026, claim 28671165 of order 225433966425, no shipment), so it reads as Created and moves to "Aksiyon
+    // 18 Dec 2026, claim 28000001 of order 225000000001, no shipment), so it reads as Created and moves to "Aksiyon
     // Bekleyen" once n11 reports the shipment. The docs name no field for this; the tracking number is the only difference
     // the claims carried. APPROVAL_WAITING is a filter n11 never answers with; it is mapped all the same.
     // Any other word stays unknown; one the shared canonicalizer would read as a known word is marked as n11's, so an

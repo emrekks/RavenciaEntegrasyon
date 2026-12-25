@@ -60,7 +60,7 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<ConnectionIdentity>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_CONNECTION_CONTRACT_INVALID", "Hepsiburada bağlantı yanıtı beklenen sipariş sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            return Failure<ConnectionIdentity>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_CONNECTION_CONTRACT_INVALID", "Hepsiburada bağlantı yanıtı beklenen biçimde değil.", HttpStatusCode.BadGateway);
         }
     }
 

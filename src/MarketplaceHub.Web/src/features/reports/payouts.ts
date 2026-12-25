@@ -1,6 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cursorPageParams } from '../../shared/api/paging'
 import { formatMoney } from '../../shared/format-money'
+import { reportsNoPayoutAmount } from '../../shared/platform-names'
 import { parseTrNumber } from '../../shared/tr-number'
 // Hakediş (PayoutContracts.cs): what the marketplaces will pay and have paid, from their accounting records.
 // Expected is the balance (every record not paid yet); unknown, its overdue part, is never "unpaid".
@@ -129,6 +130,10 @@ export function payoutGap(group: PayoutGroup) {
   const gap = Math.round((group.amount - group.linesAmount) * 100) / 100
   return gap === 0 ? null : gap
 }
+
+// A paid day of a marketplace that reports no payout amount: its amount is the records' sum, an estimate, and says so.
+export const summedPayoutNote = 'Pazarama ödeme tutarını bildirmiyor; bu, o günün ödendi denen kayıtlarının toplamı. Tahsil edilen iadenin hangi ödemeden alındığı bilinmiyor.'
+export const isSummedPayout = (group: Pick<PayoutGroup, 'kind' | 'platformCode'>) => group.kind === 'PAID_DAY' && reportsNoPayoutAmount(group.platformCode)
 
 export type PayoutDay = { day: string; total: number; groups: PayoutGroup[] }
 
