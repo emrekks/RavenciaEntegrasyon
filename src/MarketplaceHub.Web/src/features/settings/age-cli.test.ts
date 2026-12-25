@@ -9,6 +9,7 @@ import { decryptBackup, identityFromKeyFile } from './offsite-backup-crypto'
 type Bytes = Uint8Array<ArrayBuffer>
 type Node = {
   env: Record<string, string | undefined>
+  stderr: { write(text: string): void }
   getBuiltinModule(name: 'node:child_process'): { execFileSync(file: string, args: string[], options?: { input?: Bytes; maxBuffer?: number; stdio?: 'pipe' }): Bytes }
   getBuiltinModule(name: 'node:fs'): { mkdtempSync(prefix: string): string; writeFileSync(path: string, data: string): void; readFileSync(path: string, encoding: 'utf8'): string; rmSync(path: string, options: { recursive: true; force: true }): void }
   getBuiltinModule(name: 'node:os'): { tmpdir(): string }
@@ -21,7 +22,7 @@ function hasAge() {
   try { execFileSync('age', ['--version'], { stdio: 'pipe' }); execFileSync('age-keygen', ['--version'], { stdio: 'pipe' }); return true } catch { return false }
 }
 const available = hasAge()
-if (!available && !node.env.AGE_REQUIRED) console.log('SKIPPED: age yok (age ve age-keygen kurulu değil)')
+if (!available && !node.env.AGE_REQUIRED) node.stderr.write('SKIPPED: age yok (age ve age-keygen kurulu değil)\n')
 
 const work = fs.mkdtempSync(`${node.getBuiltinModule('node:os').tmpdir()}/rv-age-`)
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }))
