@@ -999,11 +999,12 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
 düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türkçedir ve `alert-texts.sh`'tadır (yayın alarmlarınınki `fast-deploy.sh` ve `ci-entrypoint.sh` içinde); günlük ve `last.txt` satırları İngilizce kalır, Türkçesi
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
-biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
-her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaçları bellekte
+(`/run/ravencia-healthwatch`) tutar, alarm kuralları aynı kalır (iki tur, saatte bir, ulaşmayanı yeniden deneme) ve API'yi yeniden başlatmaz; disk
+yeniden yazılınca değerler durum klasörüne döner. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
-**Her çalışma `last.txt` yazar** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
+**Her çalışma `last.txt` yazar; dolu diskte yazılabilen son kayıt kalır, zamanına bakın** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
 tur sayısı, alarm kanalı var mı, sorun satırları). Kanal tanımsızken alarm kimseye ulaşmaz; bu dosya ve `systemctl --failed` o zaman tek
 kayıttır. Yönetici `ravencia-ro host` (`/prod-logs status` ailesi) çıktısında "== healthwatch (last run)" bölümünü her gün görür.
 Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offsite-extra/wal/.verified` yaşını

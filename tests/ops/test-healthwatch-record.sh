@@ -108,7 +108,7 @@ STUB
 chmod +x "$work/bin/fail2ban-client"
 
 watch() {
-  RAVENCIA_FAIL2BAN_CHECK_SCRIPT="$work/f2b-check.sh" PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" RAVENCIA_HEALTHWATCH_UPTIME_FILE="${UPTIME_FILE:-$work/uptime}" \
+  RAVENCIA_FAIL2BAN_CHECK_SCRIPT="$work/f2b-check.sh" PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" RAVENCIA_HEALTHWATCH_VOLATILE="${VOLATILE:-$work/volatile}" RAVENCIA_HEALTHWATCH_UPTIME_FILE="${UPTIME_FILE:-$work/uptime}" \
     bash "$repository_root/deploy/scripts/healthwatch.sh" 2>&1
 }
 last() { cat "$work/state/last.txt"; }
@@ -353,15 +353,47 @@ assert_eq "1" "$(sent '^Arka plan işleri birikti')" "the next run that can read
 mail_watch >/dev/null || true
 assert_eq "1" "$(sent '^Arka plan işleri birikti')" "once"
 
-# 8. The state cannot be written (every write answers ENOSPC, as on a full disk): the alert still goes, once an hour.
-rm -rf "$work/state" "$work/alerts"; mkdir -p "$work/state"
-for name in .state.new failing_runs; do ln -s /dev/full "$work/state/$name"; done
+# 8. The state cannot be written (every write answers ENOSPC, as on a full disk): the counters are kept in memory, so the
+# alerts follow the usual rules at any minute of the hour, and a failed one is tried again by the next run.
+full_disk() { rm -rf "$work/state" "$work/volatile" "$work/alerts"; mkdir -p "$work/state"; ln -s /dev/full "$work/state/.state.new"; }
 hour="$(( $(date +%s) / 3600 * 3600 ))"
+at() { RAVENCIA_HEALTHWATCH_NOW="$((hour + $1 * 60 + 30))" alert_watch; } # <minutes after the hour>
+full_disk
+printf 'the last record\n' > "$work/state/last.txt"; ln -s /dev/full "$work/state/.last.txt.new"
+QUEUES=503 at 20 >/dev/null || true
+assert_eq "0" "$(sent 'Arka plan işleri birikti')" "a full disk: the first failing run does not alert yet"
+assert_eq "the last record" "$(head -c 200 "$work/state/last.txt" | tr -d '\0')" "and the last written record is kept, not emptied"
+rm -f "$work/state/.last.txt.new"
+touch "$work/alert-down"; QUEUES=503 at 25 >/dev/null || true; rm -f "$work/alert-down"
+output="$(QUEUES=503 at 30)" || true
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "the alert that could not go is sent by the next run, inside the hour ($output)"
+assert_eq "1" "$(sent 'kendi kaydını yazamıyor')" "and names the full disk"
+for minute in 35 55 65 85; do QUEUES=503 at "$minute" >/dev/null || true; done
+assert_eq "1" "$(sent 'Arka plan işleri birikti')" "then at most hourly"
+QUEUES=503 at 95 >/dev/null || true
+assert_eq "2" "$(sent 'Arka plan işleri birikti')" "and again after an hour"
+rm -f "$work/state/.state.new"
+at 100 >/dev/null || true
+assert_eq "1" "$(sent 'Düzeldi: sunucu denetiminde')" "with space again the recovery is told"
+assert_eq "" "$(find "$work/volatile" -type f)" "and the values in memory gave way to the ones on the disk"
+at 105 >/dev/null || true
+assert_eq "1" "$(sent 'Düzeldi: sunucu denetiminde')" "once"
+full_disk
+for minute in 20 25 30; do ORDER_READS=503 at "$minute" >/dev/null || true; done
+assert_eq "1" "$(sent 'Yeni siparişler okunamıyor')" "a full disk: the order-read alert goes once, after two runs"
+full_disk
+for minute in 20 25 30 35; do output="$(CONTAINERS="a=2026-12-19T10:00:00Z=unhealthy" at "$minute")" || true; done
+assert_not_contains "$output" "Restarting the unhealthy API" "a full disk: the API is not restarted"
+
+# 8b. Memory cannot be written either: the alert still goes, once an hour.
+full_disk
+export VOLATILE=/dev/full/volatile
 output="$(RAVENCIA_HEALTHWATCH_NOW="$((hour + 30))" QUEUES=503 alert_watch)" || true
 assert_eq "1" "$(sent 'Arka plan işleri birikti')" "a full disk does not stop the health alert ($output)"
 assert_eq "1" "$(sent 'kendi kaydını yazamıyor')" "and the alert names the full disk"
 for minute in 5 30 55; do RAVENCIA_HEALTHWATCH_NOW="$((hour + minute * 60 + 30))" QUEUES=503 alert_watch >/dev/null || true; done
 assert_eq "1" "$(sent 'Arka plan işleri birikti')" "the later runs of the hour do not repeat it"
+unset VOLATILE
 rm -rf "$work/state"; mkdir -p "$work/state"
 printf 'x' > "$work/state/last.txt"
 
