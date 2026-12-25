@@ -407,10 +407,12 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
                 other.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Base}/{ownerId}/role", otherCsrf, new { role = "ADMINISTRATOR", password = ApiEndToEndFixture.Password })));
             try
             {
-                // One change goes through; the other is refused as the last owner (or, when it starts after the first
-                // committed, because its sender is no longer an owner).
+                // One change goes through; the other is refused as the last owner. When it starts after the first committed, its sender
+                // is signed out (the demotion ended their sessions, 401) or no longer an owner (403).
                 Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
-                Assert.Single(responses, response => response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Forbidden);
+                var refused = Assert.Single(responses, response => response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized);
+                if (refused.StatusCode == HttpStatusCode.Unauthorized)
+                    Assert.Equal("AUTHENTICATION_REQUIRED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
             }
             finally
             {

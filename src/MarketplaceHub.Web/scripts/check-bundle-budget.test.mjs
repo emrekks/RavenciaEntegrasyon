@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  initialLoadBudgetBytes, initialLoadReferences, judgeChunks, judgeInitialLoad, judgeMainChunks, measureChunks, readInitialLoad,
+  initialLoadBudgetBytes, initialLoadReferences, judgeChunks, judgeInitialLoad, judgeMainChunks, measureChunks, readInitialLoad, recordBaseline,
   totalJsCeilingBytes
 } from './check-bundle-budget.mjs'
 
@@ -119,6 +119,14 @@ describe('chunk budgets kept beside it', () => {
     const oversized = 351 * kibBytes
     expect(judge([{ name: 'vendor-new-AbCdEfGh.js', bytes: oversized }])).toEqual(['vendor-new.js bütçeyi aşıyor: 351.0 KiB > 350.0 KiB (yeni parça).'])
     expect(judge([{ name: 'index-AbCdEfGh.js', bytes: oversized }, { name: 'index-IjKlMnOp.js', bytes: oversized }])).toHaveLength(2)
+  })
+
+  it('re-records only what is over its limit, new or lower: a chunk that drifted keeps its recorded size', () => {
+    const recorded = { totalJs: 100000, chunks: { 'a.js': [20000, 1000], 'b.js': [20000], 'gone.js': [500] } }
+    const measured = { totalJs: 104000, chunks: { 'c.js': [700], 'b.js': [24097], 'a.js': [21000, 900] } }
+    expect(recordBaseline(measured, recorded)).toEqual({ totalJs: 100000, chunks: { 'a.js': [20000, 900], 'b.js': [24097], 'c.js': [700] } })
+    expect(recordBaseline({ totalJs: 110001, chunks: {} }, recorded).totalJs).toBe(110001)
+    expect(recordBaseline({ totalJs: 90000, chunks: {} }, recorded).totalJs).toBe(90000)
   })
 
   it('still fails all JavaScript over the ceiling by 0.3 KiB (3560.3 KiB > 3560.0 KiB), lazy chunks included', () => {

@@ -105,6 +105,7 @@ public static class TenantQueryFilter
         ["TenantMembership@UserManagementEndpoints.SharedAccountAsync"] = "Whether the account also belongs to another workspace: the other workspaces' memberships, on purpose.",
         ["TenantMembership@WorkspaceInvitationEndpoints.AcceptAsync"] = "Accepting adds a membership of the inviting workspace, not of the one signed into; the check reads that workspace.",
         ["TenantSetting@AlertEmailSettingsService.HostSettingQuery"] = "The installation's alert e-mail settings are the bootstrapped tenant's, read whichever tenant or loop asks.",
+        ["TenantSetting@TenantSecurityPolicy.RequiresMfaOfUserAsync"] = "The two-factor switch of each workspace a person is an owner or administrator of (the workspaces read just before, filtered by the person).",
         ["UserSession@OperationsSessionCheck.ValidSessions"] = "The realtime watcher checks the sessions behind every open connection, whatever their workspace.",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 

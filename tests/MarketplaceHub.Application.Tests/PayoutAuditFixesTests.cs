@@ -18,12 +18,12 @@ public sealed class PayoutAuditFixesTests
     // Monday 7 Dec 2026.
     private static readonly DateOnly Today = new(2026, 12, 7);
 
-    // Pazarama's answer for a returned order (live 674544454): the sale and its refund under one trxCode.
+    // Pazarama's answer for a returned order (live 674000002): the sale and its refund under one trxCode.
     internal const string ReturnedOrderAnswer = """
         {"data":{"transactionList":[
-          {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış",
+          {"orderId":674000002,"trxCode":"26304AAAA00000001","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış",
            "transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00","integrationAmount":-8.28,"merchantCargoDebt":112.33,"stoppageAmount":-6.59},
-          {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":-725,"commissionAmount":104.40,"allowanceAmount":-614.01,"status":"İade",
+          {"orderId":674000002,"trxCode":"26304AAAA00000001","amount":-725,"commissionAmount":104.40,"allowanceAmount":-614.01,"status":"İade",
            "transactionDate":"2026-11-06T00:00:00","transferredDate":"2026-12-14T00:00:00","integrationAmount":0,"merchantCargoDebt":224.66,"stoppageAmount":6.59}]},
          "success":true}
         """;
@@ -34,14 +34,14 @@ public sealed class PayoutAuditFixesTests
     public void A_pazarama_sale_and_its_refund_under_one_code_are_two_records()
     {
         using var document = JsonDocument.Parse(ReturnedOrderAnswer);
-        var movements = PazaramaFinanceMapper.Finance(document.RootElement, 674544454).Transactions;
-        Assert.Equal(["26304OYNJ07139258", "26304OYNJ07139258:RETURN"], movements.Select(PazaramaFinanceSyncJobHandler.Key));
+        var movements = PazaramaFinanceMapper.Finance(document.RootElement, 674000002).Transactions;
+        Assert.Equal(["26304AAAA00000001", "26304AAAA00000001:RETURN"], movements.Select(PazaramaFinanceSyncJobHandler.Key));
 
         var now = new DateTimeOffset(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
         var rows = movements.Select(movement =>
         {
             var row = new MarketplaceFinanceTransaction { PlatformCode = "PAZARAMA", Source = PazaramaFinanceSyncJobHandler.Source, ExternalId = PazaramaFinanceSyncJobHandler.Key(movement), RequestedType = "x", Category = "", RawJson = "{}" };
-            PazaramaFinanceSyncJobHandler.Fill(row, movement, "674544454", now);
+            PazaramaFinanceSyncJobHandler.Fill(row, movement, "674000002", now);
             return row;
         }).ToList();
         // What Pazarama pays for the order: the sale's allowance less the refund's (the cargo debt apart, below).
@@ -67,7 +67,7 @@ public sealed class PayoutAuditFixesTests
             PazaramaRawJson = row.RawJson
         }).ToList();
         var debt = Assert.Single(PayoutBuilder.WithPazaramaCargoDebts(payoutRows, Today), row => row.PazaramaCargoDebt);
-        Assert.Equal(("26304OYNJ07139258:RETURN:KARGO", 224.66m), (debt.ExternalId, debt.Debt));
+        Assert.Equal(("26304AAAA00000001:RETURN:KARGO", 224.66m), (debt.ExternalId, debt.Debt));
     }
 
     private static RemoteSettlementDay ListedDay(DateOnly day, DateOnly? remitted, string? status) => new(day, remitted, status, 10, 1, 9);
@@ -125,7 +125,7 @@ public sealed class PayoutAuditFixesTests
         Affiliate = "TRENDYOLTR"
     };
 
-    // B14A-10: Avrupa paid on Monday 23 Nov 2026 at 06:05 Istanbul (79153977); 18 records due later that day were not in
+    // B14A-10: Avrupa paid on Monday 23 Nov 2026 at 06:05 Istanbul (79000002); 18 records due later that day were not in
     // it and read overdue on 7 Dec. A record due on the payout day that payout (read since) left out waits for the next
     // Avrupa payout, 28 Dec; one due before it and left out stays overdue.
     [Fact]

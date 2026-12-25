@@ -11,7 +11,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Owner, 9 Dec 2026 (order 291859426420): n11 lists REQUESTED claims as "Talep Geldi" under "Onay Bekleyenler" with the
+// Owner, 9 Dec 2026 (order 291000000001): n11 lists REQUESTED claims as "Talep Geldi" under "Onay Bekleyenler" with the
 // seller's Onayla / Ret buttons, while the panel kept them under "Talep Oluşturuldu" (REQUESTED read as Created). A claim
 // stored that way and read again by the 30-minute wide read (its request date long outside the 2-day narrow window) moves
 // to "Aksiyon Bekleyen" with its line. A claim the buyer then withdraws (n11 CANCELLED) leaves that tab as a cancelled
@@ -48,7 +48,7 @@ public sealed class N11ReturnRequestedPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Empty(await IssueCodesAsync(check, seed.TenantId));
     }
 
-    // Owner, 18 Dec 2026 (claim 28671165): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11.
+    // Owner, 18 Dec 2026 (claim 28000001): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11.
     // One stored as waiting before 19 Dec goes back there on its next read (no refused-transition issue), and moves to
     // "Aksiyon Bekleyen" once n11 reports the buyer's return shipment.
     [PostgreSqlFact]
