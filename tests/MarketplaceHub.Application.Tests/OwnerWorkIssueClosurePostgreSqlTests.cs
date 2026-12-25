@@ -190,4 +190,56 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     private readonly Dictionary<(Guid ConnectionId, string Category), Guid> snapshots = [];
+
+    // L26-3: a warning only its age closed until now closes once the stored rows show its cause is gone, and not before.
+    [PostgreSqlFact]
+    public async Task AWarningWhoseCauseIsGoneInTheStoredRowsCloses()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = new World(db);
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = world.Tenant.Id;
+        db.Tenants.Add(world.Tenant);
+        var leaf = Category(tenantId, "YAPRAK");
+        var split = Category(tenantId, "BOLUNMUS");
+        split.IsLeaf = false;
+        db.Categories.AddRange(leaf, split);
+        var trendyol = world.Connection(PlatformCodes.Trendyol);
+        var n11 = world.Connection(PlatformCodes.N11);
+        var fabric = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "KUMAS", Name = "Kumaş", DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now };
+        db.AttributeDefinitions.Add(fabric);
+        foreach (var name in new[] { "PAMUK", "90" }) db.AttributeValues.Add(new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = fabric.Id, Value = name, NormalizedValue = name });
+        var (card, variant) = world.Card(leaf);
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = n11.Id, VariantId = variant.Id, ExternalId = "R-1", HealthStatus = MarketplaceVariantLinkHealth.Rejected, Version = 1 });
+        var snapshot = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, ResourceType = "CATEGORIES", ScopeExternalId = "", SourceVersion = "1", ContentHash = Guid.NewGuid().ToString("N"), FetchedAt = now, IsCurrent = true };
+        db.ReferenceSnapshots.Add(snapshot);
+        foreach (var category in new[] { leaf, split }) db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, SnapshotId = snapshot.Id, LocalId = category.Id, ExternalId = $"R{category.Name}", Status = "VERIFIED", Version = 1 });
+        var readAt = DateTimeOffset.FromUnixTimeMilliseconds(1_797_000_000_000);
+        Order Stored(string number, string customer) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = readAt, LastRemoteModifiedAt = readAt, CustomerSnapshotJson = customer, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        Order[] orders = [Stored("S:1", "{}"), Stored("S-2", """{"_ravenciaReadModelSource":"RETURN_CLAIM"}""")];
+        foreach (var order in orders) OrderSnapshots.Derive(order);
+        db.Orders.AddRange(orders);
+        string Attribute(string value) => world.Issue($"product-attribute-value:{card.Id}:{variant.Id}:{fabric.Id}:{value}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED");
+        string Unusable(Category category) => world.Issue($"category-mapping-unusable:{trendyol.Id:D}:{category.Id:D}", "CATEGORY_MAPPING_UNUSABLE");
+        string Refused(string kind, string code, string number, long at) => world.Issue($"{kind}:{trendyol.Id}:{number}:{at}", code);
+        string[] closes =
+        [
+            Attribute("PAMUK"), Unusable(leaf), world.Issue($"variant-link-rejected:{trendyol.Id}", "VARIANT_LINK_REJECTED"),
+            Refused("order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S:1", 1_796_999_999_999), Refused("order-coverage", "ORDER_LINE_COVERAGE_INVALID", "S:1", 1_796_000_000_000)
+        ];
+        string[] stays =
+        [
+            Attribute("KETEN"), Attribute("90"), Unusable(split), world.Issue($"variant-link-rejected:{n11.Id}", "VARIANT_LINK_REJECTED"),
+            // The refused read is the newest one; another order's; one rebuilt from a return claim.
+            Refused("order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S:1", 1_797_000_000_000), Refused("order-contract", "ORDER_CONTRACT_INVALID", "S", 1_796_000_000_000), Refused("order-contract", "ORDER_CONTRACT_INVALID", "S-2", 1_796_000_000_000)
+        ];
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await OrphanedOperationalIssues.ResolveAsync(db, tenantId, now, 500, 5, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);
+        var statuses = await StatusesAsync(db, tenantId);
+        Assert.All(closes, key => Assert.True(statuses[key] == IssueStatus.Resolved, key));
+        Assert.All(stays, key => Assert.True(statuses[key] == IssueStatus.Open, key));
+        await transaction.RollbackAsync();
+    }
 }

@@ -309,7 +309,10 @@ _Son doğrulama: 9 Aralık 2026._
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
    pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
-   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Pazaryerinin bütün ürün listesini
+   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
+   artık bulunan değer, düzeltilen ya da değiştirilen kategori eşleştirmesi, kodu reddedilen varyantı kalmayan mağaza, bütünüyle reddedilen
+   sipariş okumasından sonra aynı siparişin daha yeni bir okumasının alınması. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
+   teklif uyarısını 15 dakikalık stok taraması kapatır (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
    `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:

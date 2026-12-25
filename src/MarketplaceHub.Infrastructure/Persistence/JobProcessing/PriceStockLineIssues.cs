@@ -55,14 +55,25 @@ internal static class PriceStockLineIssues
     // owe its price. A price that cannot be sent leaves the record open; a record that says the price was written waits for its
     // stock alone. What the marketplace confirmed is read where the send's own decision reads it: the offer's model row, its
     // LastSent* only without one (OfferConfirmed). A record without its offer's id is matched by the code the offer was
-    // confirmed at; one whose offer is gone has nothing left to send. Saves what it closes.
-    public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    // confirmed at; one whose offer is gone has nothing left to send. The same read closes the store's two notes the pass has
+    // just answered (L26-3): the stock held for the closed price switch (the pass builds only past that gate) and, when the
+    // build found every offer's stock (stockComplete), the offers without a panel stock. Saves what it closes.
+    public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, bool stockComplete, CancellationToken cancellationToken)
     {
         var prefix = ConnectionPrefix(connectionId);
+        var pricePolicyKey = $"stock-projection-price-policy:{connectionId:N}";
+        var stockKey = stockComplete ? $"price-inventory-inventory-required:{connectionId:N}" : pricePolicyKey;
         var open = await db.OperationalIssues
-            .Where(x => x.TenantId == tenantId && x.Code == PriceStockService.NotSentRowCode && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(prefix))
+            .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved
+                && (x.Code == PriceStockService.NotSentRowCode && x.DedupeKey.StartsWith(prefix) || x.DedupeKey == pricePolicyKey || x.DedupeKey == stockKey))
             .ToListAsync(cancellationToken);
-        if (open.Count == 0) return;
+        var answered = open.Where(issue => issue.DedupeKey == pricePolicyKey || issue.DedupeKey == stockKey).ToList();
+        open = open.Except(answered).ToList();
+        if (open.Count == 0)
+        {
+            if (Close(answered, clock)) await db.SaveChangesAsync(cancellationToken);
+            return;
+        }
         var offerIds = open.Select(issue => Guid.TryParse(issue.Subject, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToArray();
         var codes = open.Where(issue => issue.Subject is null).Select(issue => issue.DedupeKey[prefix.Length..issue.DedupeKey.LastIndexOf(':')]).ToArray();
         var offers = await db.ChannelOffers.AsNoTracking()
@@ -89,7 +100,7 @@ internal static class PriceStockLineIssues
             var (list, sale, known) = PriceInventoryComposer.OutboundInForce(platformCode, offer, variant, cards, PriceInventoryComposer.OutboundListPrice(offer), PriceInventoryComposer.OutboundSalePrice(offer));
             return known && confirmed.SaleAt(code) == sale && confirmed.ListAt(code) == list;
         }
-        if (Close(open.Where(Settled).ToList(), clock)) await db.SaveChangesAsync(cancellationToken);
+        if (Close([.. answered, .. open.Where(Settled)], clock)) await db.SaveChangesAsync(cancellationToken);
     }
 
     // The clock is read only when a record closes (a golden run's clock moves on every read).

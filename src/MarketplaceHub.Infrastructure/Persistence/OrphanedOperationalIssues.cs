@@ -272,6 +272,35 @@ public static class OrphanedOperationalIssues
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
             """)),
+        // L26-3: warnings whose condition the stored rows answer, which only their age closed until now.
+        // product-attribute-value:{product}:{variant}:{attribute}:{value}: the panel attribute has a value of that name now. A name
+        // with a digit is left out: two sizes may share a key (SizeMarks), so the value alone does not prove the match.
+        new("attribute-value-known", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", ConditionCleared, "bu değer artık panel özelliğinde var.", $"""
+            {KeyStarts("product-attribute-value:")} AND {Part(5)} <> '' AND {Part(5)} !~ '[0-9]'
+            AND EXISTS (SELECT 1 FROM catalog.attribute_values v WHERE v."TenantId" = i."TenantId" AND v."IsActive" AND v."AttributeId" = {Uuid(Part(4))} AND v."NormalizedValue" = {Part(5)})
+            """),
+        // category-mapping-unusable:{connection}:{category}: the store's category is no longer matched to this panel category, or the
+        // category is an active leaf again.
+        new("category-usable", "CATEGORY_MAPPING_UNUSABLE", ConditionCleared, "kategori eşleştirmesi artık kullanılabilir ya da değiştirildi.", $"""
+            {KeyStarts("category-mapping-unusable:")} AND {Connection} IS NOT NULL AND {VariantAtThree} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM catalog.category_mappings m JOIN catalog.categories c ON c."TenantId" = m."TenantId" AND c."Id" = m."LocalId"
+              WHERE m."TenantId" = i."TenantId" AND m."ConnectionId" = {Connection} AND m."LocalId" = {VariantAtThree} AND m."Status" = 'VERIFIED' AND NOT (c."IsActive" AND c."IsLeaf"))
+            """),
+        // variant-link-rejected:{connection}: the store has no variant link the marketplace refused any more (each one has its own
+        // LISTING_MISSING record while it does).
+        new("no-rejected-link", "VARIANT_LINK_REJECTED", ConditionCleared, "mağazada kodu reddedilen varyant kalmadı.", $"""
+            {KeyStarts("variant-link-rejected:")} AND {Connection} IS NOT NULL AND {Part(3)} = ''
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."HealthStatus" = '{MarketplaceVariantLinkHealth.Rejected}')
+            """),
+        // order-contract / order-lines / order-coverage:{connection}:{order}:{event ms}: one read of a stored order was refused whole; the
+        // panel took a later read of the order since (a new order's refusals close when it lands, OrderRefusalNotes). An order rebuilt
+        // from a return claim is no read of the order.
+        .. new[] { "ORDER_CONTRACT_INVALID", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "ORDER_LINE_COVERAGE_INVALID" }.Select(code => new Rule("later-order-read", code, ConditionCleared, "siparişin daha yeni bir okuması panele alındı.", $"""
+            {KeyStarts([.. OrderRefusalNotes.OrderKinds.Select(kind => $"{kind}:")])} AND {Connection} IS NOT NULL AND i."DedupeKey" ~ ':[0-9]{"{13}"}$'
+            AND EXISTS (SELECT 1 FROM sales.orders o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection}
+              AND split_part(i."DedupeKey", ':', 1) || ':' || {Part(2)} || ':' || o."ExternalOrderId" || ':' || right(i."DedupeKey", 13) = i."DedupeKey"
+              AND o."LastRemoteModifiedAt" > to_timestamp(CAST(right(i."DedupeKey", 13) AS bigint) / 1000.0) AND position('_ravenciaReadModelSource' in CAST(o."CustomerSnapshotJson" AS text)) = 0)
+            """)),
         // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
         // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
         new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""

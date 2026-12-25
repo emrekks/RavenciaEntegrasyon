@@ -1382,6 +1382,25 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // L26-3: the store's two notes the 15-minute pass answers close with it: the stock held for the closed price switch, and the
+    // offers without a panel stock once the pass finds every offer's stock.
+    [PostgreSqlFact]
+    public async Task ThePassClosesTheStoresHeldStockAndMissingStockNotes()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("SHOPIFY");
+        var connectionId = seed.Run.Connection.Id;
+        string[] keys = [$"stock-projection-price-policy:{connectionId:N}", $"price-inventory-inventory-required:{connectionId:N}"];
+        await using (var db = fixture.CreateContext())
+        {
+            db.OperationalIssues.AddRange(keys.Select(key => new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, DedupeKey = key, Code = "X", Summary = "x", Status = IssueStatus.Open, FirstSeenAt = Start, LastSeenAt = Start, OccurrenceCount = 1 }));
+            await db.SaveChangesAsync();
+        }
+        Assert.NotNull(await CatchUpAsync(seed, new Marketplace("SHOPIFY"), "notes"));
+        await using var check = fixture.CreateContext();
+        Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && keys.Contains(x.DedupeKey)).ToListAsync(), issue => Assert.Equal(IssueStatus.Resolved, issue.Status));
+    }
+
     // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the
     // offer out), or the build itself failed and says nothing of the offers: the "not sent" record stays.
     [PostgreSqlTheory]
