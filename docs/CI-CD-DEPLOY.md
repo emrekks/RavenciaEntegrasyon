@@ -388,7 +388,7 @@ kullandığı panel alarm e-postasından (`send-alert.sh`, Ayarlar → Alarm Bil
 PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açılır):
 1. `gh pr list --author app/dependabot --state open` — her PR'ın Validate sonucu ve yaşı. 4 haftadan eski PR kalmaz:
    ya birleşir ya gerekçesiyle kapatılır (`gh pr close <n> --comment "<neden>"`).
-2. **Minor/patch grupları** (actions, `web-minor-patch`, `nuget-minor-patch`, dotnet/edge imajları): Validate yeşilse
+2. **Minor/patch grupları** (actions, `web-minor-patch`, `nuget-minor-patch`, dotnet/edge imajları; `mobile-minor-patch`'te ayrıca `iOS`): Validate yeşilse
    ve değişiklik notunda kırıcı bir şey yoksa birleştirilir. Birleştirme normal ship yoludur: `main`'e giden her sha
    önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
 3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
@@ -1376,11 +1376,13 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 
 `.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
-- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
+- `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
   açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
   olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
   yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+  Dependabot yalnız `package.json` ile `package-lock.json`'u değiştirir; Capacitor sürümü değişince yalnız son adım
+  (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
 - `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
