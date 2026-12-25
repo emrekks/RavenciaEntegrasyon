@@ -9,7 +9,10 @@ public static class OffsiteBackupFailureMail
         ("yeniden bağlanın", "yeniden bağlan"),
         ("kontrol edin", "kontrol et"),
         ("yer açın", "yer aç"),
-        ("süresini kısaltın", "süresini kısalt")
+        ("süresini kısaltın", "süresini kısalt"),
+        ("yeniden seçin", "yeniden seç"),
+        ("seçeneğini kullanın", "seçeneğini kullan"),
+        ("yeniden deneyin", "yeniden dene")
     ];
 
     public static string Text(string reason) =>

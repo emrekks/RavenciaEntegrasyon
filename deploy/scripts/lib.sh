@@ -205,7 +205,9 @@ run_verified_backup() {
   media_warnings="$(printf '%s\n' "$backup_output" | grep '^MEDIA_ARCHIVE_WARNING:' || true)"
   if [[ -n "$media_warnings" ]]; then
     media_count="$(printf '%s\n' "$media_warnings" | wc -l | tr -d ' ')"
-    media_first="$(printf '%s\n' "$media_warnings" | head -n 1 | sed 's/^MEDIA_ARCHIVE_WARNING: //')"
+    # No pipe into head: with many warnings it closes early, and pipefail would end the caller although the backup was taken.
+    media_first="${media_warnings%%$'\n'*}"
+    media_first="${media_first#MEDIA_ARCHIVE_WARNING: }"
     "$repository_root/deploy/scripts/send-alert.sh" "$(alert_text "$media_first" media_alert_text "$media_count" "$media_first")" \
       || echo "Media archive alert could not be sent." >&2
   fi

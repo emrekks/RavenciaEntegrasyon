@@ -94,6 +94,9 @@ public sealed class AlertEmailContentTests
         Assert.Equal(
             "Ravencia: Google Drive yedeği durdu — Google Drive alanı dolu: Drive'da yer aç ya da saklama süresini kısalt. Ayarı: Sistem Ayarları › Google Drive Yedeği.",
             OffsiteBackupFailureMail.Text("Google Drive alanı dolu: Drive'da yer açın ya da saklama süresini kısaltın."));
+        Assert.Contains("Klasör ve Saklama'dan yeniden seç: Uygulama", OffsiteBackupFailureMail.Text("Klasör ve Saklama'dan yeniden seçin: Uygulama Klasörü yeni bir klasör açar."), StringComparison.Ordinal);
+        Assert.Contains("Klasör adı seçeneğini kullan. Ayarı", OffsiteBackupFailureMail.Text("Klasör adı seçeneğini kullanın."), StringComparison.Ordinal);
+        Assert.Contains("biraz sonra yeniden dene. Ayarı", OffsiteBackupFailureMail.Text("Google'a ulaşılamadı; biraz sonra yeniden deneyin."), StringComparison.Ordinal);
         Assert.Contains("kontrol et, sonra yeniden bağlan.", OffsiteBackupFailureMail.Text("gizli anahtarı kontrol edin, sonra yeniden bağlanın."), StringComparison.Ordinal);
     }
 

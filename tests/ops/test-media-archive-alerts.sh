@@ -60,6 +60,24 @@ printf '%s\n' "Backup set created at /backup/20261206T085900Z; verified successf
 run_with_backup_output >/dev/null
 if [[ ! -e "$work/alerts" ]]; then pass "no alert without a warning"; else fail "no alert without a warning"; fi
 
+# Thousands of warnings, more than a pipe holds (64 KB): reading the first one must not end the backup's caller, which runs with
+# errexit and pipefail. So the shell here has errexit too, and its status is not taken with "||", which would switch errexit off.
+rm -f -- "$work/alerts"
+{
+  for (( i = 1; i <= 2000; i++ )); do
+    echo "MEDIA_ARCHIVE_WARNING: 0123/media-archive/$(printf '%032d' "$i").jpg could not be stored (its bytes do not match its hash on the files volume, or the copy failed)."
+  done
+  echo "Backup set created at /backup/20261206T085900Z; verified successfully."
+} > "$backup_output_file"
+if (( $(wc -c < "$backup_output_file") > 131072 )); then pass "the warnings are more than a pipe holds"; else fail "the warnings are more than a pipe holds"; fi
+set +e
+( set -Eeuo pipefail; run_with_backup_output ) >/dev/null
+status=$?
+set -e
+assert_eq "0" "$status" "thousands of warnings do not fail the backup"
+assert_eq "1" "$(grep -c 'Ürün görsellerinin yedeğinde sorun var' "$work/alerts")" "thousands of warnings: one alert"
+assert_contains "$(cat "$work/alerts")" "Toplam 2000 uyarı çıktı, ilki: 0123/media-archive/00000000000000000000000000000001.jpg görseli yedeklenemedi" "thousands of warnings: counted, the first one named"
+
 # The disk guard's warning goes the same way.
 printf '%s\n' "DISK_GUARD_WARNING: backup disk would reach 91% (limit 85%) with a ~480 MiB set after removing every weekly and monthly set; free space or lower retention." \
   "Backup set created at /backup/20261206T085900Z; verified successfully." > "$backup_output_file"
