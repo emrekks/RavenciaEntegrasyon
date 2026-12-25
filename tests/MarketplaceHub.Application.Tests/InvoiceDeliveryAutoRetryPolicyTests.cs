@@ -74,7 +74,7 @@ public sealed class InvoiceDeliveryAutoRetryPolicyTests
     [Fact]
     public void AMissingDocumentIsFetchedAgainEvenAfterAReadMarkedTheInvoiceNotPresent()
     {
-        // DAP2026000000452: MarketplaceFailed, no document, a read-only REVOKED state.
+        // DAP2026000000006: MarketplaceFailed, no document, a read-only REVOKED state.
         Assert.Equal(InvoiceDeliveryRetryNeed.FetchDocument,
             InvoiceDeliveryAutoRetryPolicy.Need(InvoiceStatus.MarketplaceFailed, true, false, ["REVOKED"], false, InvoiceDeliveryRecoveryPolicy.DocumentMissingNotDeliveredErrorCode));
         Assert.Equal(InvoiceDeliveryRetryNeed.FetchDocument,

@@ -25,6 +25,10 @@ production_compose="$repository_root/deploy/compose/compose.production.yaml"
 sudo_cmd=(sudo -n)
 # shellcheck source=/dev/null
 source "$script_dir/lib.sh"
+# A deploy from CI holds the lock already (ci-entrypoint.sh); a manual run takes it here.
+lock_wait_seconds="${RAVENCIA_MANUAL_DEPLOY_LOCK_WAIT_SECONDS:-3600}"
+[[ "$lock_wait_seconds" =~ ^[0-9]+$ ]] || { echo "RAVENCIA_MANUAL_DEPLOY_LOCK_WAIT_SECONDS must be a whole number." >&2; exit 2; }
+take_deploy_lock "$lock_wait_seconds" "nothing was deployed."
 require_secret_files
 
 external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"

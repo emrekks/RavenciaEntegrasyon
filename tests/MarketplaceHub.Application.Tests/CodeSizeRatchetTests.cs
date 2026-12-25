@@ -10,7 +10,8 @@ namespace MarketplaceHub.Application.Tests;
 // failed two of them, each with its own baseline to touch. What it holds, in code lines (CodeSizeScan.CodeLines: comments and blank
 // lines are free):
 //   long-lines|file            code lines longer than 250 characters
-//   method|file|method         methods, constructors and local functions of 200 code lines or more
+//   method|file|method         methods, constructors and local functions of 200 code lines or more (a second one of the same
+//                              name in the file is "name (2)", so it does not hide behind the longer one)
 //   class|project|type         a class, record, struct or interface over 800 code lines, summed over all its partial files
 //   class-files|project|type   how many files hold a part of such a type: a class is split into real classes, not into more
 //                              partial files that each stay small (ProductJobService reached 3,376 lines that way)
@@ -390,12 +391,16 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
     }
 
     [Fact]
-    public void Scanner_keeps_the_longer_of_two_overloads_and_applies_the_minimum()
+    public void Scanner_measures_every_overload_and_applies_the_minimum()
     {
         var body = string.Concat(Enumerable.Repeat("        x++;\n", 8));
         var source = "class C\n{\n    void M()\n    {\n    }\n    void M(int x)\n    {\n" + body + "    }\n}\n";
         Assert.Equal(11, CodeSizeScan.Methods(source, minimumLines: 5)["M"]);
         Assert.Empty(CodeSizeScan.Methods(source, minimumLines: 12));
+        // Both over the minimum: the longest keeps the name, the next one is measured as "M (2)".
+        var both = CodeSizeScan.Methods(source, minimumLines: 3);
+        Assert.Equal(["M", "M (2)"], both.Keys);
+        Assert.Equal([11, 3], both.Values);
     }
 
     [Theory]

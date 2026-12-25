@@ -18,7 +18,7 @@ export function GoogleDriveCallbackPage() {
     if (sent.current) return
     sent.current = true
     const { code, state, error } = readGoogleCallback(location.search)
-    const done = (kind: 'success' | 'error', message: string) => navigate('/settings?tab=offsite', { replace: true, state: { offsiteNotice: { kind, message } } })
+    const done = (kind: 'success' | 'error', message: string) => { navigate('/settings?tab=offsite', { replace: true, state: { offsiteNotice: { kind, message } } }) }
     hubApi<OffsiteBackupView>('/settings/offsite-backup/google/complete', { method: 'POST', body: JSON.stringify({ code, state, error }) })
       .then(view => {
         client.setQueryData(queryKeys.offsiteBackup(), view)

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { comparePlatformCodes, connectionTitle, isMarketplaceCode, knownPlatformName, platformDisplayName, platformDisplayNames, platformDisplayOrder, readsQuestions, saleStatusPlatformNames, takesSaleStatus } from './platform-names'
+import { comparePlatformCodes, connectionTitle, financeRecordOwner, isMarketplaceCode, knownPlatformName, platformDisplayName, platformDisplayNames, platformDisplayOrder, readsQuestions, saleStatusPlatformNames, takesSaleStatus } from './platform-names'
+
+describe('the marketplaces whose finance records the reports read', () => {
+  it('are the ones with an OrderCommissionSource in the API (PlatformProfile)', () => {
+    expect(platformDisplayOrder.map(financeRecordOwner)).toEqual([null, 'Hepsiburada\'nın', 'N11\'in', 'Pazarama\'nın', null, null])
+  })
+})
 
 describe('the marketplaces that open and close a product for sale from the panel', () => {
   it('are the ones the API takes (SaleStatusPlatforms)', () => {

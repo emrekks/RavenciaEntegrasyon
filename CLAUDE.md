@@ -64,6 +64,19 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Several sessions commit in this checkout and on `main` at once. Work in a worktree under `.claude/worktrees/` and
   never commit, revert or stash another session's uncommitted files.
 
+## Cloud sessions (`CLAUDE_CODE_REMOTE=true`)
+- Before the first build or test run `bash .claude/scripts/cloud-session-start.sh` from the repository root (a project thread does not run
+  the SessionStart hook; a second run takes seconds). Then `source ~/.cache/ravencia-cloud/session-env.sh` in every command
+  that builds or tests: without it Node is 22 and every PostgreSQL test is skipped. Its output says what is ready and what failed.
+- Work in the session's own clone, on `codex/<topic>` (Validate runs only there): no worktree, no `link-web-deps.sh`. With
+  `MARKETPLACEHUB_TEST_CONNECTION` set always pass `--filter` to `dotnet test`; `test-pg.sh` is for local machines (it would pick PostgreSQL 16).
+- Hooks do not format there: run `dotnet format` on the changed C# files and `npx eslint` on the changed web files before the commit.
+- The owner's request in the chat is the go-ahead: ship the finished change yourself with the computer off. Push
+  `codex/<topic>`, dispatch `ship.yml` for its sha and follow the run to `live:` (commands: `docs/CI-CD-DEPLOY.md` "Bulut oturumları"), then check live and report. Never push `main`, never run `ship.sh`.
+- Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money.
+- No ssh, `/prod-sql` or `/prod-logs`: live is read through `live-check.yml`. The repository and its run logs are public, so no
+  customer data, server address or secret goes into code, commits, branch names or logs.
+
 ## Live server
 - Read-only, always: SQL inside `BEGIN READ ONLY … ROLLBACK` (`/prod-sql`), `docker inspect` and `docker logs`.
   Never restart, edit or write anything on the server.

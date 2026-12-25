@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { EmptyState, UiIcon, SearchInput } from '../../../shared/components'
+import { financeRecordOwner } from '../../../shared/platform-names'
 import {
   change,
   variantColourAndSize,
@@ -632,8 +633,8 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
   ]
 }
 
-// A marketplace's account statement line by line, the marketplace picked above the table. Only Trendyol's statement is
-// read so far; another marketplace shows that in words instead of an empty table.
+// A marketplace's account statement line by line, the marketplace picked above the table. Only Trendyol's is a table;
+// another marketplace says in words whether its records are read.
 function StatementLines({ data }: { data: ReportSales }) {
   const costHidden = useIsReadOnlyRole()
   const finance = financeCosts(data)
@@ -641,13 +642,16 @@ function StatementLines({ data }: { data: ReportSales }) {
   const platforms = data.platforms.filter(group => group.known && group.orders > 0).map(group => group.key)
   const [picked, setPicked] = useState(() => read && platforms.includes('TRENDYOL') ? 'TRENDYOL' : platforms[0] ?? 'TRENDYOL')
   const selected = platforms.includes(picked) ? picked : platforms[0] ?? picked
+  const statement = selected === 'TRENDYOL'
+  const owner = financeRecordOwner(selected)
   // The costs A to Z, then what is not a cost (sales, returns, discounts) A to Z under them.
-  const rows = selected === 'TRENDYOL' && read && finance ? statementRows(finance).sort((a, b) => Number(!a.isCost) - Number(!b.isCost) || a.label.localeCompare(b.label, 'tr')) : []
+  const rows = statement && read && finance ? statementRows(finance).sort((a, b) => Number(!a.isCost) - Number(!b.isCost) || a.label.localeCompare(b.label, 'tr')) : []
   const toolbar = platforms.length > 1 && <div className="reports-segmented" role="group" aria-label="Pazaryeri">
     {platforms.map(code => <button key={code} type="button" aria-pressed={selected === code} onClick={() => setPicked(code)}>{platformName(code)}</button>)}
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
-    empty={`${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
+    empty={owner ? `Bu tablo yalnız Trendyol için hazırlanıyor. ${owner} kesintileri kâr hesabına kendi kayıtlarından, kaydı yoksa tahminle girer.`
+      : statement ? 'Trendyol cari hesabı bu seçimde okunmadı.' : `${platformName(selected)} cari hesabı henüz okunmuyor; kesintileri tahminle girer.`}
     description={`Dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda${costHidden ? '' : '; ikisi de kâra dahil'}. Eksi tutar satıcıya ödenendir.`}
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },
