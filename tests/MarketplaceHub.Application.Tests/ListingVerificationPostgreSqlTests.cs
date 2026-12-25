@@ -521,6 +521,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var link = await LinkOf(seed, seed.Missed.Id);
         Assert.Equal(byLookup ? (null, null) : (MarketplaceVariantLinkHealth.Unlinked, reason), (link.HealthStatus, link.HealthReason));
         Assert.NotNull(link.LastSeenAt);
+        // The date of the owner's own cut stays too.
+        Assert.Equal(byLookup, link.HealthChangedAt > fixture.Now.AddDays(-1));
     }
 
     // Not on the night's list: the scan's own lookup asks about the press's cut only, and a "not held" leaves it cut, with no new notice.
