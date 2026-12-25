@@ -9,6 +9,7 @@ Panel sahibinin okuduğu metinler. Üst çubuktaki "Sürüm Notları" penceresin
 Kategori: Faturalar
 Tür: Düzeltme
 Başlık: Yurt Dışı Adresli Siparişte Fatura
+Saat: 14:35
 
 Yurt dışı adresli siparişin faturasına Türkiye yazılmaz; fatura durur, nedenini yazar.
 
@@ -21,10 +22,11 @@ Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılm
 - `Kategori`, şunlardan biri: Siparişler, İadeler, Faturalar, Ürünler ve Katalog, Stok ve Fiyat, Entegrasyonlar ve Eşleştirmeler, Raporlar ve Hakediş, Sorunlar ve İşlem Takibi, Ayarlar ve Güvenlik, Mobil Uygulama, Genel.
 - `Tür`: Yeni, İyileştirme ya da Düzeltme.
 - `Başlık`: en çok 70 karakter, Her Kelime Büyük Harfle (ve, ile, ya, da, de gibi bağlaçlar küçük kalır).
+- `Saat`: notu yazdığın an, İstanbul saatiyle `SS:DD` (ör. `20:56`). Tahmin etme, saate bak. Pencerede notun yanında görünür; yazılmamışsa bir şey gösterilmez.
 - Kısa satırlar: bir ile üç satır, cümle düzeninde, satır başına en çok 90 karakter.
 - `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Metin "Ayrıntı:" ile aynı satırda da başlayabilir. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
 
-Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık` ve `Ayrıntı` zorunludur. Daha eski tarihli not yalnız kısa satırlardan oluşabilir; pencere onu Genel kategorisinde, İyileştirme olarak, ilk satırı başlık yaparak gösterir. Yazılmış bir üst bilgi her tarihte kurala uymalıdır.
+Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık`, `Saat` ve `Ayrıntı` zorunludur. Daha eski tarihli not yalnız kısa satırlardan oluşabilir; pencere onu Genel kategorisinde, İyileştirme olarak, ilk satırı başlık yaparak gösterir. Yazılmış bir üst bilgi her tarihte kurala uymalıdır.
 
 Derleme (`scripts/release-notes.mjs`) dosyaları yalnız okur, kurala uymayanda uyarı yazar ve `dist/release-notes-all.json` dosyasını üretir (bütün notlar, her şeyiyle). Kuralları Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
 

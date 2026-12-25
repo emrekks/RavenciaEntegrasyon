@@ -1213,7 +1213,7 @@ jobs:
         run: npm run check:size
 
       # Every release-notes/*.md follows its rules (name, one to three lines, at most 90 characters, no middle dot; from 26 Dec 2026
-      # on also Kategori, Tür, Başlık and Ayrıntı; the build only reads the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
+      # on also Kategori, Tür, Başlık, Saat and Ayrıntı; the build only reads the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
       # "Release note: none" in one of its commit messages (internal refactors only); off a codex/* branch that part passes.
       - name: Check the branch has a release note
         working-directory: src/MarketplaceHub.Web

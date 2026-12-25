@@ -1,3 +1,4 @@
+Saat: 12:29
 Kategori: Sorunlar ve İşlem Takibi
 Tür: Düzeltme
 Başlık: Eski Onay İletilerinde Stok Kodu

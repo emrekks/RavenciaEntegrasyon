@@ -28,6 +28,8 @@
   .rn-note > h4 > button:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
   .rn-note > h4 > button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
   .rn-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 16px; align-items: center; gap: 10px; min-height: 34px; }
+  .rn-row.has-time { grid-template-columns: 84px minmax(0, 1fr) auto 16px; }
+  .rn-time { color: var(--rv-color-muted); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 400; white-space: nowrap; }
   .rn-row > .ui-icon { color: var(--rv-color-muted); transition: transform .15s; }
   [aria-expanded="true"] > .rn-row > .ui-icon { transform: rotate(180deg); }
   /* One line: the short text drops to a hidden second line when less than 140 px is left beside the title. */

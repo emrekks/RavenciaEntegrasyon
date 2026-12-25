@@ -1,3 +1,4 @@
+Saat: 20:04
 Kategori: Stok ve Fiyat
 Tür: Düzeltme
 Başlık: Geçici Gönderim Hatası Ret Sayılmaz

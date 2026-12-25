@@ -1,3 +1,4 @@
+Saat: 15:44
 Kategori: Sorunlar ve İşlem Takibi
 Tür: İyileştirme
 Başlık: Kapanmayan Farkın Hangi Modelde Olduğu Yazıyor

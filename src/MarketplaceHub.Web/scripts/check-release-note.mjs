@@ -6,7 +6,7 @@
 //   - On main (and any branch not named codex/*), or when no merge base can be found, this part passes.
 // Only the web's source is looked at; the server's owner-facing texts (notices, job texts) are not (they have no single place to read).
 // First, on every branch and on main, every note file must follow the rules of release-notes/README.md (name, one to three lines,
-// at most 90 characters a line, no middle dot; from 26 Dec 2026 on also Kategori, Tür, Başlık and Ayrıntı: release-notes.mjs
+// at most 90 characters a line, no middle dot; from 26 Dec 2026 on also Kategori, Tür, Başlık, Saat and Ayrıntı: release-notes.mjs
 // `releaseNoteProblems`). The build only reads the notes, so this
 // step is the one that fails on a broken note.
 import { execFileSync } from 'node:child_process'
