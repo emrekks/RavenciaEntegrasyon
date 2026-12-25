@@ -17,7 +17,7 @@ import type { EditorContext } from './editor-context'
 import { channelFieldKey, readMoneyField } from './seeded-fields'
 import { customChannelFieldIssues, customChannelIssue } from './validate-editor'
 import { channelFollowMix } from '../quick-price-edit'
-import { keptPricesNote, rowsWithoutStagedPrice } from '../own-price-amount'
+import { keptPricesNote, rowsWithoutStagedPrice } from './kept-prices-note'
 import { formatMoney } from '../../../shared/format-money'
 
 export function ChannelPricingDialog({ editor }: { editor: EditorContext }) {

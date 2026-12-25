@@ -146,7 +146,7 @@
 ~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
 =2
 ~          "attributes": [
-~            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
+~            "Seçilen özelliklerin tümü etkin ve bu çalışma alanında tanımlı olmalıdır."
 =5
 @ 264-278 "30. create attribute"→"31. create variant-attribute"  Runs[31. create variant-attribute-unknown]
 =15

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { testVariantPlatformStatus } from '../../test/product'
-import { keptPricesNote, openedOwnPrices, rowsWithoutStagedPrice, waitingOwnPrice, waitingOwnPriceTexts } from './own-price-amount'
+import { keptPricesNote, rowsWithoutStagedPrice } from './product-editor/kept-prices-note'
+import { openedOwnPrices, waitingOwnPrice, waitingOwnPriceTexts } from './own-price-amount'
 import { editorDataStamp } from './product-editor-state'
 
 const row = (key: string, own: { ownListPrice?: number | null; ownSalePrice?: number | null }, follows: boolean | null = true) =>

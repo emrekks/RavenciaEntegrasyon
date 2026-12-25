@@ -508,7 +508,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   beklemez (yalnız okunamayan tutar durdurur): ne anahtarı ne tutarı saklar, bunu söyler. Mağazada fiyat kaydı olan bütün varyantlara
   Toplu Düzenle'de tutar yazıldıysa kart tutarı istenmez. Ürün dosyasından saklanan fiyat (3.12) anahtar açılınca kendiliğinden gelir: bütün
   varyantlarda aynıysa kart tutarı, değilse her varyantın kendi tutarı olarak (`own-price-amount.ts` › `openedOwnPrices`); bu durumda
-  pencere hangi varyantta hangi fiyatın gideceğini kutuların altında yazar (`keptPricesNote`), yazılan kart tutarı o varyantlara uygulanmaz. Kapatmak tutar istemez. Sunucu da
+  pencere hangi varyantta hangi fiyatın gideceğini kutuların altında yazar (`kept-prices-note.ts` › `keptPricesNote`), yazılan kart tutarı o varyantlara uygulanmaz. Kapatmak tutar istemez. Sunucu da
   tutarsız açmayı reddeder (`validate-editor.ts` › `customChannelFieldIssues`; `InventoryService.cs` › `SetOfferPanelFollowAsync`).
   Fiyat göndermeyen bir Hızlı Güncelle yazılan özel fiyatı da, yeni açılan Özel Fiyat seçimini de kaydetmez: bunu söyler, tutar
   kaydedilmemiş değişiklik olarak formda kalır. Kayıtlı taslakta da seçim yazılmaz. Taslakta pazaryeri fiyatı tutulmaz ve taslak kaydı bunu söyler: kayıtlı
