@@ -13,12 +13,13 @@ public sealed record EInvoiceTaxpayerAlias(string Alias, string? PostBoxType);
 
 /// <summary>
 /// The provider's answer to a taxpayer lookup. NotRegistered comes only from the provider's documented "tax payer not
-/// found" answer, or from an answered list without a live row for the identity; everything else is Unknown, never a guess.
+/// found" answer, or from an answered list without a live row for the identity (NotListed); everything else is Unknown, never a guess.
 /// </summary>
-public sealed record EInvoiceTaxpayerLookup(EInvoiceTaxpayerState State, string? Title, IReadOnlyList<EInvoiceTaxpayerAlias> InvoiceAliases, string? ErrorCode = null)
+public sealed record EInvoiceTaxpayerLookup(EInvoiceTaxpayerState State, string? Title, IReadOnlyList<EInvoiceTaxpayerAlias> InvoiceAliases, string? ErrorCode = null, bool NotListed = false)
 {
     public static EInvoiceTaxpayerLookup Unknown(string errorCode) => new(EInvoiceTaxpayerState.Unknown, null, [], errorCode);
     public static EInvoiceTaxpayerLookup NotRegistered() => new(EInvoiceTaxpayerState.NotRegistered, null, []);
+    public static EInvoiceTaxpayerLookup NotOnTheList() => new(EInvoiceTaxpayerState.NotRegistered, null, [], NotListed: true);
 }
 
 /// <summary>

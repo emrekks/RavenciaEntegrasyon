@@ -208,7 +208,7 @@ public sealed class TrendyolEFaturamHttpClient(
         {
             try
             {
-                lookup = TrendyolEFaturamJsonMapper.TaxPayers(response.Value!.Body, taxId, out var counts);
+                lookup = TrendyolEFaturamJsonMapper.TaxPayers(response.Value!.Body, taxId, timeProvider.GetUtcNow(), out var counts);
                 rows = counts;
             }
             catch (JsonException) { lookup = EInvoiceTaxpayerLookup.Unknown(TrendyolEFaturamErrorMapper.Contract().Code); }

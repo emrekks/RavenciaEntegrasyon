@@ -262,6 +262,11 @@ public sealed class TrendyolEFaturamSessionTests
     [InlineData("""[{"taxId":"1234567890","alias":"urn:mail:defaultpk@baska.com","title":"B","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"2025-01-01T00:00:00Z"}]""")]
     [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultgb@ornek.com","title":"A","postBoxType":"GB","aliasType":"INVOICE"}]""")]
     [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"belirsiz"}]""")]
+    // A placeholder date, or one still to come (the test clock stands at 20 Oct 2026), does not say the row is gone.
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"0001-01-01T00:00:00Z"}]""")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"0001-01-01T00:00:00+03:00"}]""")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"1999-12-31T00:00:00Z"}]""")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"2026-10-21T00:00:00Z"}]""")]
     [InlineData("""[{"taxId":"1234567890","alias":"urn:mail:defaultpk@baska.com","title":"B","postBoxType":"PK","aliasType":"INVOICE"}]""")]
     [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:irsaliyepk@ornek.com","title":"A","postBoxType":"PK","aliasType":"DESPATCH_ADVICE"}]""")]
     [InlineData("{}")]

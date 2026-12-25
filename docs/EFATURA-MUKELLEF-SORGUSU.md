@@ -67,11 +67,14 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
     `EINVOICE_TARGET_ALIAS_UNRESOLVED` ile durur.
   - Mükellef değil: 404 `tax-payer-not-found`, ya da yanıt veren sorguda (200) bu kimlik için yaşayan (`deletedAt` boş)
     hiçbir satır olmaması: boş liste ya da yalnız silinmiş satırlar (sahip kararı, 25 Aralık 2026;
-    `TrendyolEFaturamJsonMapper.TaxPayers`). `EARSIVFATURA`; kurumsal alıcının kimliği siparişteki VKN/TCKN'dir,
-    `11111111111` değil; ad, adres ve vergi dairesi siparişten gelir. Pazaryeri e-Fatura dediyse
-    `EINVOICE_TAXPAYER_CONFLICT` ile durur. Dokümanda bilinmeyen kimlik için yalnız 404 yazar; boş 200 listesi yazmaz.
+    `TrendyolEFaturamJsonMapper.TaxPayers`). `EARSIVFATURA`; fatura kuralının kurumsal saydığı alıcının kimliği siparişteki
+    VKN/TCKN'dir; ad, adres ve vergi dairesi siparişten gelir. Pazaryeri türü bildirmemiş, şirket adı 11 haneli kimlikle
+    gelmişse alıcı sorgulanır ama fatura kuralı onu bireysel sayar ve `11111111111` yazar: 404'te e-Arşiv böyle kesilir, listede
+    yaşayan satır yoksa `EINVOICE_RECIPIENT_REVIEW_REQUIRED` ile durur (`EInvoiceRecipientResolver.Decide`). Pazaryeri e-Fatura
+    dediyse `EINVOICE_TAXPAYER_CONFLICT` ile durur. 11 haneli kurumsal alıcının adı son boşluktan ad ve soyada bölünür
+    (`RecipientPersonName.Split`); pazaryeri ad alanına ticari unvan yazdıysa soyad yanlış olabilir. Dokümanda bilinmeyen kimlik için yalnız 404 yazar; boş 200 listesi yazmaz.
   - Bilinmiyor (404 `tax-payer-not-found` dışındaki her hata, çıplak 404, başka kimliğin satırı, yaşayan satır var ama
-    fatura alıcı etiketi yok: yalnız irsaliye ya da yalnız GB, tarihi okunamayan `deletedAt`):
+    fatura alıcı etiketi yok: yalnız irsaliye ya da yalnız GB, tarihi okunamayan, 2000 öncesi ya da ileri tarihli `deletedAt`):
     `EINVOICE_RECIPIENT_REVIEW_REQUIRED`, fatura kesilmez.
 - **Gönderim** (`TrendyolEFaturamHttpClient.SubmitAsync`): `EARSIVFATURA` `documents/earchive` ucuna, `TEMELFATURA`
   `documents/outgoing-einvoice` ucuna gider; e-Fatura isteği `targetAlias` taşır (boşsa istek kurulmaz,

@@ -41,15 +41,15 @@ public static partial class TrendyolEFaturamJsonMapper
     /// identity: not a taxpayer, as the documented 404 (owner, 25 Dec 2026). A row of another VKN/TCKN, or a live row without a
     /// usable INVOICE alias (only despatch, only GB), says nothing certain and is Unknown.
     /// </summary>
-    public static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId) => TaxPayers(json, taxId, out _);
+    public static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId) => TaxPayers(json, taxId, DateTimeOffset.UtcNow, out _);
 
     // counts: what the answer held, for the log; numbers only, never an identity, a title or an alias.
-    internal static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId, out TaxpayerRowCounts counts)
+    internal static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId, DateTimeOffset now, out TaxpayerRowCounts counts)
     {
         counts = default;
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("taxpayer list missing");
-        counts = CountRows(document.RootElement);
+        counts = CountRows(document.RootElement, now);
         string? title = null;
         var aliases = new List<EInvoiceTaxpayerAlias>();
         foreach (var row in document.RootElement.EnumerateArray())
@@ -57,7 +57,7 @@ public static partial class TrendyolEFaturamJsonMapper
             if (row.ValueKind != JsonValueKind.Object) throw new JsonException("taxpayer row invalid");
             if (!string.Equals(Text(row, "taxId"), taxId, StringComparison.Ordinal))
                 return EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_IDENTITY_MISMATCH");
-            if (IsDeleted(row)) continue;
+            if (IsDeleted(row, now)) continue;
             title ??= Text(row, "title");
             if (!string.Equals(Text(row, "aliasType"), "INVOICE", StringComparison.OrdinalIgnoreCase)) continue;
             var postBoxType = Text(row, "postBoxType");
@@ -65,25 +65,29 @@ public static partial class TrendyolEFaturamJsonMapper
             aliases.Add(new(alias, postBoxType));
         }
         if (aliases.Count > 0) return new(EInvoiceTaxpayerState.Registered, title, aliases);
-        return counts.Total == counts.Deleted ? EInvoiceTaxpayerLookup.NotRegistered() : EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_NO_INVOICE_ALIAS");
+        return counts.Total == counts.Deleted ? EInvoiceTaxpayerLookup.NotOnTheList() : EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_NO_INVOICE_ALIAS");
     }
 
     /// <summary>The rows of a taxpayer answer: all of them, the deleted ones, and the live ones by kind (a GB row of invoices counts in both).</summary>
     internal readonly record struct TaxpayerRowCounts(int Total, int Deleted, int Invoice, int DespatchAdvice, int Sender);
 
-    private static TaxpayerRowCounts CountRows(JsonElement rows)
+    private static TaxpayerRowCounts CountRows(JsonElement rows, DateTimeOffset now)
     {
         var objects = rows.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Object).ToList();
-        var live = objects.Where(row => !IsDeleted(row)).ToList();
+        var live = objects.Where(row => !IsDeleted(row, now)).ToList();
         int OfType(string type) => live.Count(row => string.Equals(Text(row, "aliasType"), type, StringComparison.OrdinalIgnoreCase));
         return new(rows.GetArrayLength(), objects.Count - live.Count, OfType("INVOICE"), OfType("DESPATCH_ADVICE"), live.Count(IsSender));
     }
 
-    // A blank deletedAt is a live row; a value that is no date is an answer the panel cannot read, never proof that the row is gone.
-    private static bool IsDeleted(JsonElement row)
+    // A blank deletedAt is a live row. A value that is no date, a placeholder date (before 2000, such as 0001-01-01) or a date still
+    // to come is an answer the panel cannot read, never proof that the row is gone.
+    private static bool IsDeleted(JsonElement row, DateTimeOffset now)
     {
         if (string.IsNullOrEmpty(Text(row, "deletedAt"))) return false;
-        return DateTimeOffset.TryParse(Text(row, "deletedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _) ? true : throw new JsonException("taxpayer deletedAt invalid");
+        return DateTimeOffset.TryParse(Text(row, "deletedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var deletedAt)
+            && deletedAt.Year >= 2000 && deletedAt <= now
+                ? true
+                : throw new JsonException("taxpayer deletedAt invalid");
     }
 
     // The sender unit (gönderici birim, GB) of a taxpayer; an e-Invoice is never sent to it.
