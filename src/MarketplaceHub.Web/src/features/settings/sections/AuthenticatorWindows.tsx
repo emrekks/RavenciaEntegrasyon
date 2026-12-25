@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
@@ -88,10 +88,12 @@ export function AuthenticatorWindow({ purpose, onNotice, onClose }: { purpose: P
   const shownSteps = purpose === 'renew' ? steps.filter(item => item.key !== 'verify') : steps
   const index = shownSteps.findIndex(item => item.key === step)
 
-  async function showCodes(codes: string[]) {
-    setRecoveryCodes(codes); setStep('recovery')
-    await refresh()
-  }
+  // The account is read again only when the window goes: a read that fails, or draws the page anew, must not take the codes off the screen.
+  const changed = useRef(false)
+  const refreshNow = useRef(refresh)
+  useEffect(() => { refreshNow.current = refresh })
+  useEffect(() => () => { if (changed.current) void refreshNow.current() }, [])
+  function showCodes(codes: string[]) { changed.current = true; setRecoveryCodes(codes); setStep('recovery') }
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget

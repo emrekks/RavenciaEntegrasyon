@@ -271,7 +271,7 @@ export function SystemSettingsPage() {
       <div ref={paneRef} className="ss-pane">
         {section === 'auth' && <>
           <SettingsPaneHead section="auth" description="İki adımlı doğrulama ile girişte telefonunuzdaki kod da istenir." />
-          <div className="ss-body">{status.isLoading ? <LoadingState>Güvenlik durumu yükleniyor…</LoadingState> : status.isError || !status.data ? <div role="alert" className="ss-callout is-danger"><SettingsIcon name="alert" /><span>Güvenlik durumu alınamadı.</span></div> : <>
+          <div className="ss-body">{status.isLoading ? <LoadingState>Güvenlik durumu yükleniyor…</LoadingState> : !status.data ? <div role="alert" className="ss-callout is-danger"><SettingsIcon name="alert" /><span>Güvenlik durumu alınamadı.</span></div> : <>
             <AuthenticatorSection status={status.data} />
             {(actorRole === 'OWNER' || actorRole === 'ADMINISTRATOR') && <SecurityPolicyCard role={actorRole} totpEnabled={totpEnabled} />}
           </>}<AppLockSection /></div>
