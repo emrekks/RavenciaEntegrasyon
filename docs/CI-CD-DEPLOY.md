@@ -964,7 +964,7 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
-    API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur.
+    API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur. Yenileme: RUNBOOK-OLAY.md bölüm 2.8.
 
   Host dosyası `deploy/secrets/alert_smtp.txt` (root:root 600), üç satır: gönderen Gmail adresi, alıcı adresleri
   (virgülle), 16 karakterlik Gmail uygulama şifresi (boşluksuz). Gönderen bir **@gmail.com** adresi
