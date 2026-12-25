@@ -125,7 +125,7 @@ public sealed class PayoutAuditFixesTests
         Affiliate = "TRENDYOLTR"
     };
 
-    // B14A-10: Avrupa paid on Monday 23 Nov 2026 at 06:05 Istanbul (79153977); 18 records due later that day were not in
+    // B14A-10: Avrupa paid on Monday 23 Nov 2026 at 06:05 Istanbul (79000002); 18 records due later that day were not in
     // it and read overdue on 7 Dec. A record due on the payout day that payout (read since) left out waits for the next
     // Avrupa payout, 28 Dec; one due before it and left out stays overdue.
     [Fact]
