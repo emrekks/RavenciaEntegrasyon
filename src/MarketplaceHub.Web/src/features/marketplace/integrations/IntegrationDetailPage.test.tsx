@@ -51,7 +51,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const monitor: ApiAnswer<'getPriceStockMonitor'> = { generatedAt: at, connections: [] }
   const fullStock: ApiAnswer<'getConnectionsFullStockReconcile'> = []
   const fullReset: ApiAnswer<'getConnectionsByIdFullReset'> = { items: [{ scope: 'ORDERS', count: 3 }], keptProducts: 0, job: null }
-  const security: ApiAnswer<'getAuthSecurityStatus'> = { totpState: 'DISABLED', recoveryCodesRemaining: 0 }
+  const security: ApiAnswer<'getAuthSecurityStatus'> = { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false }
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })

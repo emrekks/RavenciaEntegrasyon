@@ -24,7 +24,7 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null;
         security.RecoveryBatchId = null; security.BumpVersion();
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), cancellationToken);
-        user.SessionVersion++;
+        user.BumpSessionVersion();
         var open = db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetMfaAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked);
         var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
         var ended = await open.Where(x => ids.Contains(x.Id))
@@ -52,7 +52,7 @@ public sealed class BreakGlassService(AppDbContext db, TimeProvider timeProvider
         // ResetPasswordAsync saved the user through the user store; read the row again before changing it.
         await db.Entry(user).ReloadAsync(cancellationToken);
         user.ForcePasswordChange = true;
-        user.SessionVersion++;
+        user.BumpSessionVersion();
         user.UpdatedAt = now;
         await db.UserSessions.AcrossTenants("UserSession@BreakGlassService.ResetPasswordAsync").Where(x => x.UserId == user.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);

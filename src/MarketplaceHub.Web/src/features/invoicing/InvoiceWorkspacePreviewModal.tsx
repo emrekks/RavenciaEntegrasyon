@@ -82,33 +82,9 @@ const issuedText = (label: string) => `${label} nolu siparişin faturası kesild
 const undeliveredText = (label: string, reason?: string) => `${label} nolu siparişin faturası kesildi ama pazaryerine iletilemedi: ${reason ?? noReason}`
 const notCreatedText = (label: string, reason?: string) => `${label} nolu siparişin faturası oluşturulamadı: ${reason ?? noReason}`
 
-const identifier = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*/gi
 // "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): its own chunk, loaded only when a preview names such an order.
 const NoInvoiceDueWarningModal = lazy(() => import('./InvoiceNoInvoiceDueWarning').then(module => ({ default: module.NoInvoiceDueWarningModal })))
 
-// Mirrors the fiscal payload: one street text (by the same field priority), then district, city, country and postal code.
-export function addressLines(json: string) {
-  try {
-    const root = JSON.parse(json) as unknown
-    const find = (names: string[]): string | null => {
-      const queue: unknown[] = [root]
-      while (queue.length) {
-        const node = queue.shift()
-        if (Array.isArray(node)) { queue.push(...node); continue }
-        if (typeof node !== 'object' || node === null) continue
-        const record = node as Record<string, unknown>
-        for (const name of names) {
-          const value = Object.entries(record).find(([key, child]) => key.toLowerCase() === name.toLowerCase() && typeof child === 'string' && child.trim())?.[1]
-          if (typeof value === 'string') { const text = value.replace(identifier, '').trim(); if (text) return text }
-        }
-        queue.push(...Object.values(record).filter(child => typeof child === 'object' && child !== null))
-      }
-      return null
-    }
-    const lines = [find(['fullAddress', 'address1', 'addressText', 'address']), find(['district']), find(['city']), find(['countryCode', 'country']), find(['postalCode'])]
-    return [...new Set(lines.filter((value): value is string => Boolean(value)))]
-  } catch { return [] }
-}
 function actionLabel(action: string | null) {
   return action === 'DELIVERY_ONLY' ? 'Yalnız Platforma İletim'
     : action === 'SUBMIT_RETRY' ? 'Reddedilen Mali İsteği Tekrar Sıraya Al'

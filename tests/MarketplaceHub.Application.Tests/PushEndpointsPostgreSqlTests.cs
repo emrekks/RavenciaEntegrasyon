@@ -377,21 +377,23 @@ public sealed class PushEndpointsPostgreSqlTests(ApiEndToEndFixture fixture) : I
         Assert.False(await Registered(token));
     }
 
+    // Setting the authenticator up ends the other session with its phone; the phones no known session registered stay.
     [PostgreSqlFact]
-    public async Task AuthenticatorChangesKeepThePhonesOfTheSessionsTheyEnd()
+    public async Task AnAuthenticatorChangeRemovesThePhonesOfTheSessionsItEnds()
     {
         var (user, here, there) = await UserWithTwoPhones();
         var (client, csrf) = await SignIn(user);
         var (other, otherCsrf) = await SignIn(user);
         using var _ = client;
         using var __ = other;
-        var bound = PushDevicePostgreSqlTests.NewToken();
+        var (own, bound) = (PushDevicePostgreSqlTests.NewToken(), PushDevicePostgreSqlTests.NewToken());
+        await NoContent(await Send(client, HttpMethod.Put, "/device", csrf, Device(own)));
         await NoContent(await Send(other, HttpMethod.Put, "/device", otherCsrf, Device(bound)));
         var secret = await ApiSecurityEndToEndTests.StartSetupAsync(client, csrf, new { password = ApiEndToEndFixture.Password });
-        var codes = await ApiSecurityEndToEndTests.ConfirmAsync(client, csrf, secret);
-        await NoContent(await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/mfa/disable", csrf, new { password = ApiEndToEndFixture.Password, recoveryCode = codes[0] })));
+        await ApiSecurityEndToEndTests.ConfirmAsync(client, csrf, secret);
         await AssertRefused(other, otherCsrf, bound);
-        Assert.True(await Registered(bound));
+        Assert.False(await Registered(bound));
+        Assert.True(await Registered(own));
         Assert.True(await Registered(here));
         Assert.True(await Registered(there));
     }

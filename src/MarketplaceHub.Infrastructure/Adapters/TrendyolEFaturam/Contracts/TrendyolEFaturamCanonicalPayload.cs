@@ -531,7 +531,7 @@ public static class TrendyolEFaturamCanonicalPayload
     // turkishIdentityNumber "Müşterinin TCKN bilgisi"). Its invoice object carries the identity field always, so one
     // object holding it is judged on its own fields:
     // - the placeholder 11111111111 with neither tax number nor tax office: an individual (most live orders, documented);
-    // - a valid 10-digit VKN (2 live orders) or 11-digit TCKN (a sole proprietor's tax number; 4404029900, 18 Dec 2026,
+    // - a valid 10-digit VKN (2 live orders) or 11-digit TCKN (a sole proprietor's tax number; 4400000001, 18 Dec 2026,
     //   seller panel "Kurumsal Müşteri") with a tax office: a company, the invoice goes to that number;
     // - any other tax number or tax office beside the identity field (no tax office, a number whose check digits fail, a
     //   tax office alone, or a real personal identity number next to a tax number): ambiguous, the owner decides;
