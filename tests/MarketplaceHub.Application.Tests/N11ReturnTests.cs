@@ -50,7 +50,7 @@ public sealed class N11ReturnTests
         Assert.Equal(expected, MarketplaceReturnStatus.Canonicalize(N11ReturnMapper.CanonicalStatus(n11Status)));
     }
 
-    // Owner, 18 Dec 2026 (claim 28671165): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11,
+    // Owner, 18 Dec 2026 (claim 28000001): a REQUESTED claim the buyer has not shipped back is "Talep Oluşturuldu" on n11,
     // not waiting for the seller; with the buyer's return tracking number it waits (owner, 9 Dec 2026). The other states
     // do not depend on the shipment.
     [Theory]
@@ -69,7 +69,7 @@ public sealed class N11ReturnTests
     public void A_requested_claim_without_shipment_reads_as_created_on_the_claim_and_its_line()
     {
         var claim = N11ReturnMapper.Claim(XElement.Parse("""
-            <claimReturn><claimReturnId>28671165</claimReturnId><status>REQUESTED</status><orderNumber>225433966425</orderNumber>
+            <claimReturn><claimReturnId>28000001</claimReturnId><status>REQUESTED</status><orderNumber>225000000001</orderNumber>
               <requestDate>18/12/2026</requestDate><productId>1</productId><quantity>1</quantity></claimReturn>
             """))!;
 

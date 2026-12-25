@@ -19,7 +19,7 @@ public sealed class TrendyolPlatformFeeTests
     public void A_marked_package_pays_the_lower_fee_only_when_handed_over_on_its_order_day()
     {
         static TrendyolSameDay State(string? snapshot, DateTimeOffset ordered, string? storeFront = "TR") => TrendyolPlatformFee.Of(snapshot, storeFront, ordered).State;
-        // Live orders 11809380666, 11729626839 and 11820840571.
+        // Live orders 11800000001, 11700000001 and 11800000002.
         Assert.Equal(TrendyolSameDay.SameDay, State(Snapshot(Istanbul(11, 10, 14, 28)), Istanbul(11, 10, 7, 28)));
         Assert.Equal(TrendyolSameDay.Late, State(Snapshot(Istanbul(10, 21, 14, 21)), Istanbul(10, 20, 12, 15)));
         Assert.Equal(TrendyolSameDay.Late, State(Snapshot(Istanbul(11, 13, 13, 57)), Istanbul(11, 12, 11, 52)));

@@ -14,7 +14,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             // undiscounted price) as its sale and net, with discount 0, on the order and on its one package. The order read
             // that completed it replaced the lines but not the package amounts (its Delivered status was already
             // recorded), and the order totals are rebuilt from the package amounts, so the claim's figures stayed.
-            // Live read-only check (30 Oct 2026): 141 Trendyol orders (and their 141 packages), e.g. 11738971444 with
+            // Live read-only check (30 Oct 2026): 141 Trendyol orders (and their 141 packages), e.g. 11700000002 with
             // 1.598 / 0 / 1.598 where Trendyol shows 1.598 / 80,98 / 1.517,02.
             //
             // Each such order and its package take the totals of the order read's own lines (Trendyol's per-unit

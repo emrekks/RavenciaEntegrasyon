@@ -14,7 +14,7 @@ public sealed class CorrectTrendyolOrderTimes : Migration
 
     // Trendyol's orderDate is a "GMT+3" epoch: the Turkey wall-clock time written as if it were UTC. Until this release it
     // was read as a real UTC epoch, so every Trendyol order time stood three hours ahead of the real instant (live 2 Nov
-    // 2026: order 11776722829 arrived 19:01:53Z, stored as placed 22:01:41Z; 1,761 Trendyol orders, 118 of them stored as
+    // 2026: order 11700000003 arrived 19:01:53Z, stored as placed 22:01:41Z; 1,761 Trendyol orders, 118 of them stored as
     // placed after they arrived). The reading is fixed in TrendyolJsonMapper; the stored order times move back three hours
     // here. Only OrderedAt carried the shift: lastModifiedDate (LastRemoteModifiedAt, package and history times) and
     // agreedDeliveryDate (ShipmentDueAt, 23:59 Istanbul stored as 20:59Z) are real UTC epochs and stay.
