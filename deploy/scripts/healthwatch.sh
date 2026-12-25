@@ -39,6 +39,9 @@ mkdir -p -- "$state_dir"
 if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 # shellcheck source=/dev/null
 source "$script_dir/lib.sh"
+# health_alert_text: the owner's Turkish sentences for the problem lines.
+# shellcheck source=deploy/scripts/alert-texts.sh
+source "$script_dir/alert-texts.sh"
 # extra_wal_delta_switch: the worker's switch for the 15-minute WAL deltas.
 # shellcheck source=/dev/null
 source "$script_dir/../backup/offsite-extra-lib.sh"
@@ -143,14 +146,14 @@ if [[ "$order_reads_status" == "503" ]]; then
   write_state order_reads_failing_runs "$order_reads_runs"
   if { { (( order_reads_runs >= 2 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; } \
     && [[ "$(read_state order_reads_alerted false)" != true ]]; then
-    if alert "New-order reads have stopped completing on at least one active store (/health/order-reads 503 for ~$(( order_reads_runs * 5 )) min); the store is listed in İşlem Takibi > Sorunlar (Duran Sipariş Okuması)."; then
+    if alert "Yeni siparişler okunamıyor. En az bir mağazada yaklaşık $(( order_reads_runs * 5 )) dakikadır yeni sipariş okuması tamamlanmıyor. Hangi mağaza olduğunu panelde İşlem Takibi › Sorunlar bölümündeki Duran Sipariş Okuması kaydında görürsün; mağazanın bağlantısını oradan denetle."; then
       write_state order_reads_alerted true
     fi
   fi
 elif [[ "$order_reads_status" == "200" ]]; then
   # Unwritable state could not remember the recovery either: it is told once the state can be written again.
   if [[ "$(read_state order_reads_alerted false)" == true && "$state_ok" == true ]] \
-    && alert "Recovered: new-order reads are completing again on every active store."; then
+    && alert "Düzeldi: yeni siparişler yeniden okunuyor. Etkin mağazaların hepsinde sipariş okuması tamamlanıyor; bir şey yapman gerekmiyor."; then
     write_state order_reads_alerted false
   fi
   write_state order_reads_failing_runs 0
@@ -364,7 +367,7 @@ if [[ "$api_health" == "unhealthy" ]]; then
       "${sudo_cmd[@]}" docker restart --time 30 "$(service_container api)" >/dev/null
       write_state api_last_restart "$now"
       write_state api_unhealthy_runs 0
-      alert "API was unhealthy for two checks and has been restarted automatically; check: journalctl CONTAINER_NAME=marketplacehub-api-1 + COM_DOCKER_COMPOSE_SERVICE=api --since -30min" || true
+      alert "Panel kendiliğinden yeniden başlatıldı. Üst üste iki denetimde sağlıklı çalışmadığı için sunucu paneli yeniden başlattı. Birkaç dakika sonra paneli açıp çalıştığına bak; bu uyarı yinelenirse docs/RUNBOOK-GERI-ALMA.md belgesindeki adımları izle." || true
     else
       echo "API is unhealthy but PostgreSQL is $postgres_health; not restarting the API."
     fi
@@ -383,7 +386,7 @@ if ((${#problems[@]})); then
   echo "Unhealthy (run $failing_runs): $summary"
   write_last PROBLEMS "$failing_runs" "${problems[@]}" || echo "Could not write $state_dir/last.txt." >&2
   if { (( failing_runs >= 2 && now - last_alert >= 3600 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; then
-    if alert "Health check failing for ~$(( failing_runs * 5 )) min: $summary"; then
+    if alert "$(health_alert_text "$(( failing_runs * 5 ))" "${problems[@]}")"; then
       write_state last_alert "$now"
       write_state alerted true
     fi
@@ -392,7 +395,7 @@ if ((${#problems[@]})); then
 fi
 
 if [[ "$(read_state alerted false)" == true ]] \
-  && alert "Recovered: /health/ready, /health/queues, API, Worker, TLS certificate, disk, connections and backup age are fine again."; then
+  && alert "Düzeldi: sunucu denetiminde artık sorun yok. Panel, arka plan işleri, güvenlik sertifikası, disk, veritabanı ve yedekler yeniden normal; bir şey yapman gerekmiyor."; then
   write_state alerted false
 fi
 write_state failing_runs 0

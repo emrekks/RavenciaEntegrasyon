@@ -99,7 +99,7 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
     }
 
     private static bool SameAnswer(EInvoiceTaxpayerLookup first, EInvoiceTaxpayerLookup second) =>
-        first.State == second.State && first.Title == second.Title
+        first.State == second.State && first.NotListed == second.NotListed && first.Title == second.Title
         && first.InvoiceAliases.Select(alias => alias.Alias).Order(StringComparer.Ordinal).SequenceEqual(second.InvoiceAliases.Select(alias => alias.Alias).Order(StringComparer.Ordinal));
 
     // The page's reads, in the order they have always run: the orders' lines and snapshots, the packages, the earlier

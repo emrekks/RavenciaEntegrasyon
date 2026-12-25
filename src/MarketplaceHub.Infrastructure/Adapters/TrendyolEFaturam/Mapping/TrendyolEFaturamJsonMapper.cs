@@ -37,13 +37,19 @@ public static partial class TrendyolEFaturamJsonMapper
 
     /// <summary>
     /// The 200 answer of the taxpayer lookup: rows of aliases (INVOICE or DESPATCH_ADVICE). Only undeleted INVOICE
-    /// receiver (PK) aliases count. A row of another VKN/TCKN, or no usable INVOICE alias, says nothing certain and
-    /// is Unknown: the documented "not a taxpayer" answer is a 404, never an empty list.
+    /// receiver (PK) aliases count. No live row at all (an empty list, or only deleted rows) means the list does not hold this
+    /// identity: not a taxpayer, as the documented 404 (owner, 25 Dec 2026). A row of another VKN/TCKN, or a live row without a
+    /// usable INVOICE alias (only despatch, only GB), says nothing certain and is Unknown.
     /// </summary>
-    public static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId)
+    public static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId) => TaxPayers(json, taxId, DateTimeOffset.UtcNow, out _);
+
+    // counts: what the answer held, for the log; numbers only, never an identity, a title or an alias.
+    internal static EInvoiceTaxpayerLookup TaxPayers(string json, string taxId, DateTimeOffset now, out TaxpayerRowCounts counts)
     {
+        counts = default;
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("taxpayer list missing");
+        counts = CountRows(document.RootElement, now);
         string? title = null;
         var aliases = new List<EInvoiceTaxpayerAlias>();
         foreach (var row in document.RootElement.EnumerateArray())
@@ -51,19 +57,42 @@ public static partial class TrendyolEFaturamJsonMapper
             if (row.ValueKind != JsonValueKind.Object) throw new JsonException("taxpayer row invalid");
             if (!string.Equals(Text(row, "taxId"), taxId, StringComparison.Ordinal))
                 return EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_IDENTITY_MISMATCH");
-            if (Text(row, "deletedAt") is not null) continue;
+            if (IsDeleted(row, now)) continue;
             title ??= Text(row, "title");
             if (!string.Equals(Text(row, "aliasType"), "INVOICE", StringComparison.OrdinalIgnoreCase)) continue;
             var postBoxType = Text(row, "postBoxType");
-            if (Text(row, "alias") is not { Length: > 0 } alias
-                || string.Equals(postBoxType, "GB", StringComparison.OrdinalIgnoreCase)
-                || alias.StartsWith("urn:mail:defaultgb", StringComparison.OrdinalIgnoreCase)) continue;
+            if (Text(row, "alias") is not { Length: > 0 } alias || IsSender(row)) continue;
             aliases.Add(new(alias, postBoxType));
         }
-        return aliases.Count == 0
-            ? EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_NO_INVOICE_ALIAS")
-            : new(EInvoiceTaxpayerState.Registered, title, aliases);
+        if (aliases.Count > 0) return new(EInvoiceTaxpayerState.Registered, title, aliases);
+        return counts.Total == counts.Deleted ? EInvoiceTaxpayerLookup.NotOnTheList() : EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_NO_INVOICE_ALIAS");
     }
+
+    /// <summary>The rows of a taxpayer answer: all of them, the deleted ones, and the live ones by kind (a GB row of invoices counts in both).</summary>
+    internal readonly record struct TaxpayerRowCounts(int Total, int Deleted, int Invoice, int DespatchAdvice, int Sender);
+
+    private static TaxpayerRowCounts CountRows(JsonElement rows, DateTimeOffset now)
+    {
+        var objects = rows.EnumerateArray().Where(row => row.ValueKind == JsonValueKind.Object).ToList();
+        var live = objects.Where(row => !IsDeleted(row, now)).ToList();
+        int OfType(string type) => live.Count(row => string.Equals(Text(row, "aliasType"), type, StringComparison.OrdinalIgnoreCase));
+        return new(rows.GetArrayLength(), objects.Count - live.Count, OfType("INVOICE"), OfType("DESPATCH_ADVICE"), live.Count(IsSender));
+    }
+
+    // A blank deletedAt is a live row. A value that is no date, a placeholder date (before 2000, such as 0001-01-01) or a date still
+    // to come is an answer the panel cannot read, never proof that the row is gone.
+    private static bool IsDeleted(JsonElement row, DateTimeOffset now)
+    {
+        if (string.IsNullOrEmpty(Text(row, "deletedAt"))) return false;
+        return DateTimeOffset.TryParse(Text(row, "deletedAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var deletedAt)
+            && deletedAt.Year >= 2000 && deletedAt <= now
+                ? true
+                : throw new JsonException("taxpayer deletedAt invalid");
+    }
+
+    // The sender unit (gönderici birim, GB) of a taxpayer; an e-Invoice is never sent to it.
+    private static bool IsSender(JsonElement row) => string.Equals(Text(row, "postBoxType"), "GB", StringComparison.OrdinalIgnoreCase)
+        || Text(row, "alias")?.StartsWith("urn:mail:defaultgb", StringComparison.OrdinalIgnoreCase) == true;
 
     [System.Text.RegularExpressions.GeneratedRegex("\"invoiceUuid\"\\s*:\\s*\"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\"")]
     private static partial System.Text.RegularExpressions.Regex RawInvoiceUuid();

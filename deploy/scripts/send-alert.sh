@@ -7,7 +7,8 @@ set -Eeuo pipefail
 # Channels (root-owned files in deploy/secrets/, never committed):
 #   alert_smtp.txt         e-mail through Gmail SMTP (security plan Y1); three lines:
 #                            1. sender Gmail address  2. recipient address  3. 16-character app password
-#                          Sent with curl to smtps://smtp.gmail.com:465 as an RFC 5322 message (UTF-8).
+#                          Sent with curl to smtps://smtp.gmail.com:465 as an RFC 5322 message: the text and its HTML form
+#                          with the logo inside (alert-email/, the files the panel's own e-mails use too).
 #   alert_webhook_url.txt  one chat webhook URL:
 #                            Telegram: https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>
 #                            Slack (or Slack-compatible, e.g. Discord .../slack): https://hooks.slack.com/services/...
@@ -17,9 +18,11 @@ set -Eeuo pipefail
 # be read (a full disk, an unreadable file) is not "none": it counts as a failed channel, so the caller tries again.
 # Never prints the URL or the password: the SMTP credentials reach curl through a pipe (--config <(...)), neither on its
 # command line (so they do not show in ps) nor in a temporary file (so a full disk does not stop the alert that reports it).
-# Test hooks: RAVENCIA_ALERT_URL_FILE, RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_SMTP_URL.
+# Test hooks: RAVENCIA_ALERT_URL_FILE, RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_SMTP_URL, RAVENCIA_ALERT_EMAIL_DIR.
 
 message="${1:?usage: send-alert.sh <message>}"
+# systemd starts the units without a locale: lengths are counted in characters, so a cut never splits a Turkish letter.
+export LC_ALL=C.UTF-8
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
@@ -70,6 +73,69 @@ masked_address() {
   printf '%s***@%s' "${1:0:1}" "${1#*@}"
 }
 
+# The HTML form, by the rules of the panel's AlertEmailContent.cs: the title is the first sentence (or the first line, or the part
+# before " — ") without "Ravencia: ", the body the rest; every variable text is escaped ("{" too, so none stands for a placeholder).
+email_dir="${RAVENCIA_ALERT_EMAIL_DIR:-$script_dir/alert-email}"
+logo_content_id="ravencia-logo@ravencia.com"
+trim() { local value="$1"; value="${value#"${value%%[![:space:]]*}"}"; printf '%s' "${value%"${value##*[![:space:]]}"}"; }
+html_escape() {
+  printf '%s' "$1" | LC_ALL=C tr '\t' ' ' | LC_ALL=C tr -d '\000-\011\013-\037\177' \
+    | LC_ALL=C sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e 's/{/\&#123;/g'
+}
+# render_html <true when the logo goes with the message>; status 1 when there is no template.
+render_html() {
+  local html text line after="" title body dash logo
+  html="$(cat -- "$email_dir/template.html" 2>/dev/null)" || return 1
+  [[ "$html" == *'{{TITLE}}'*'{{BODY}}'* ]] || return 1
+  text="$(trim "${message//$'\r'/}")"
+  [[ "$text" != 'Ravencia: '* ]] || text="$(trim "${text#Ravencia: }")"
+  line="${text%%$'\n'*}"
+  after="${text#"$line"}"
+  title="${line%%. *}"
+  dash="${line%% — *}"
+  if (( ${#dash} < ${#title} )); then title="$dash"; body="${line#"$title" — }$after"; else body="${line#"$title"}"; body="${body#. }$after"; fi
+  title="${title%.}"
+  if (( ${#title} == 0 || ${#title} > 120 )); then title="Ravencia Uyarısı"; body="$text"; fi
+  title="$(html_escape "$title")"
+  body="$(html_escape "$(trim "$body")" | LC_ALL=C sed -e 's/^- /\&bull; /' -e '$!s/$/<br>/')"
+  if [[ "$1" == true ]]; then
+    logo="<img src=\"cid:$logo_content_id\" width=\"220\" height=\"40\" alt=\"Ravencia\" style=\"display:block;border:0;width:220px;height:40px;font-family:Arial,Helvetica,sans-serif;font-size:20px;color:#ffffff;\">"
+  else
+    logo='<span style="font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:40px;font-weight:bold;color:#ffffff;">Ravencia</span>'
+  fi
+  # The replacements are quoted: bash 5.2 would read an unquoted "&" in them as the matched text.
+  html=${html/'{{LOGO}}'/"$logo"}
+  html=${html/'{{SOURCE}}'/"Sunucu"}
+  # Istanbul is UTC+3 all year; written out, so it does not depend on the host's time zone files.
+  html=${html/'{{TIME}}'/"$(TZ='<+03>-3' date '+%d.%m.%Y %H:%M')"}
+  html=${html/'{{TITLE}}'/"$title"}
+  html=${html/'{{BODY}}'/"$body"}
+  printf '%s\n' "$html"
+}
+# mime_part <boundary> <content type>: stdin as one text part in base64 (76 columns, CRLF inside).
+mime_part() {
+  printf -- '--%s\nContent-Type: %s; charset=UTF-8\nContent-Transfer-Encoding: base64\n\n' "$1" "$2"
+  LC_ALL=C sed 's/$/\r/' | base64
+}
+# The MIME headers and parts. The logo is read first: without it the message goes with the name in text, without the template
+# as text alone. A design file never keeps an alert from going.
+mime_body() {
+  local alternative="=_ravencia-alternative" related="=_ravencia-related" logo html
+  logo="$(base64 -- "$email_dir/logo.png" 2>/dev/null)" || logo=""
+  html="$(render_html "$([[ -z "$logo" ]] || echo true)")" || html=""
+  printf 'Content-Type: multipart/alternative; boundary="%s"\n\n' "$alternative"
+  printf '%s\n\n-- \n%s, %s\n' "$message" "$host_name" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')" | mime_part "$alternative" text/plain
+  if [[ -n "$html" && -n "$logo" ]]; then
+    printf -- '--%s\nContent-Type: multipart/related; type="text/html"; boundary="%s"\n\n' "$alternative" "$related"
+    printf '%s\n' "$html" | mime_part "$related" text/html
+    printf -- '--%s\nContent-Type: image/png; name="ravencia.png"\nContent-Transfer-Encoding: base64\n' "$related"
+    printf 'Content-ID: <%s>\nContent-Disposition: inline; filename="ravencia.png"\n\n%s\n--%s--\n' "$logo_content_id" "$logo" "$related"
+  elif [[ -n "$html" ]]; then
+    printf '%s\n' "$html" | mime_part "$alternative" text/html
+  fi
+  printf -- '--%s--\n' "$alternative"
+}
+
 # One message per recipient, each naming all of them in To: an address the server refuses must not keep the alert from the
 # others, and curl stops the whole message at the first refused RCPT. Delivered to at least one: the alert is out (status 0)
 # and the addresses it did not reach are named, masked; delivered to none: the channel failed. All of it takes at most
@@ -100,11 +166,7 @@ send_email() {
     printf 'Date: %s\n' "$(LC_ALL=C date -R)"
     printf 'Message-ID: <%s.%s.ravencia@%s>\n' "$(date -u +%s)" "$$" "$host_name"
     printf 'MIME-Version: 1.0\n'
-    printf 'Content-Type: text/plain; charset=UTF-8\n'
-    printf 'Content-Transfer-Encoding: 8bit\n'
-    printf '\n'
-    printf '%s\n' "$message"
-    printf '\n-- \n%s, %s\n' "$host_name" "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+    mime_body
   )"
   local started="$SECONDS" remaining
   for recipient in "${recipients[@]}"; do
