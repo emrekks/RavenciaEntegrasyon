@@ -35,14 +35,18 @@ internal static class PushPlan
             .GroupBy(notice => (notice.Kind, notice.PlatformCode, notice.StoreName)))
         {
             var rows = group.OrderByDescending(notice => notice.CreatedAt).ThenByDescending(notice => notice.Id).ToList();
-            if (rows.Count > SameKindLimit) planned.Add((One(rows[0], PushCount.Sum([.. rows.Select(row => row.Count)]), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown)), rows[0].CreatedAt, rows.Count));
-            else planned.AddRange(rows.Select(row => (One(row, row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown), row.CreatedAt, 1)));
+            if (rows.Count > SameKindLimit) planned.Add((One(rows[0], Total(group.Key.Kind, rows), ListHref(group.Key.Kind), rows.All(row => row.ResultUnknown)), rows[0].CreatedAt, rows.Count));
+            else planned.AddRange(rows.Select(row => (One(row, row.Kind == PushKinds.InvoiceErrors ? PushCount.Unknown : row.Count, PanelNotificationPolicy.InternalHref(row.Href) ?? ListHref(row.Kind), row.ResultUnknown), row.CreatedAt, 1)));
         }
         var ordered = planned.OrderByDescending(entry => entry.At).ThenByDescending(entry => entry.Push.NotificationId).ToList();
         if (ordered.Count <= DeviceLimit) return [.. ordered.Select(entry => entry.Push)];
         var rest = ordered.Skip(DeviceLimit).ToList();
         return [.. ordered.Take(DeviceLimit).Select(entry => entry.Push), rest[0].Push with { Body = PushText.ManyBody(rest.Sum(entry => entry.Notices)), Href = ManyHref }];
     }
+
+    // Invoice errors are counted by notice, without the unknown results among them; the other kinds by the records their cards list.
+    private static PushCount Total(string kind, List<PushNotice> rows) =>
+        kind == PushKinds.InvoiceErrors ? new(rows.Count(row => !row.ResultUnknown)) : PushCount.Sum([.. rows.Select(row => row.Count)]);
 
     // resultUnknown: every notice told here is a "Fatura Sonucu Belirsiz", which is not known to be an error.
     private static PlannedPush One(PushNotice notice, PushCount count, string href, bool resultUnknown) =>
