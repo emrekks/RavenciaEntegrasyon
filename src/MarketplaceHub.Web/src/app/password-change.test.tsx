@@ -37,7 +37,7 @@ beforeEach(() => {
       // Until the second factor is given the server names no workspace and no role.
       '/auth/me': { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe', role: state === 'ACTIVE' ? 'READONLY' : null, state, tenantId: state === 'ACTIVE' ? 't1' : null },
       '/auth/change-password': { state }, '/auth/mfa/challenge': { state },
-      '/auth/security-status': { totpState: 'ENABLED', recoveryCodesRemaining: 8 }, '/auth/sessions': []
+      '/auth/security-status': { totpState: 'ENABLED', recoveryCodesRemaining: 8, mfaRequired: false }, '/auth/sessions': []
     }
     return new Response(JSON.stringify(answers[path] ?? { metrics: {}, items: [], totalCount: 0, dueSoonCount: 0, count: 0 }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }))

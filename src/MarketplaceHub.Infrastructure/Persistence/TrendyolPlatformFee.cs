@@ -30,14 +30,14 @@ internal sealed record TrendyolFeeMark(TrendyolSameDay State, string? Package)
 //   AND it was handed to the carrier on the day it was ordered; 13.19 TL (10.99 + VAT) otherwise; 10.99 TL without VAT on
 //   the Azerbaijan storefront.
 // - The day is the Istanbul calendar day of both times. Live, the 28 Türkiye-Körfez payouts of 17 Sep - 21 Dec 2026: with it
-//   all 9 payouts that hold marked packages (58 of them) come out to the kuruş. By the mark alone 78687485 and 79889871
-//   are 7.20 short (one package each, handed over the next day); by UTC days 79538065, 79689616, 79840150 and 79889871 are
+//   all 9 payouts that hold marked packages (58 of them) come out to the kuruş. By the mark alone 78000004 and 79000011
+//   are 7.20 short (one package each, handed over the next day); by UTC days 79000008, 79000009, 79000010 and 79000011 are
 //   7.20 to 64.80 over (orders of 00:00-03:00 Istanbul fall on the day before).
 // - Nothing is inferred from a missing field: without fastDelivery=true, a storefront or a hand-over the package stands at
 //   the regular fee. The order list's "Bugün Kargoda" badge (OrderSnapshotReader.RowMarks) is only a label and is laxer.
 // - No cross-border package has the lower fee: the 22 on live that Trendyol writes SameDayShipping on carry
-//   fastDelivery=false, and the seven billed so far paid the regular one (six on Avrupa payout 79153977, 72 x 13.19, a Gulf
-//   one on 79889871).
+//   fastDelivery=false, and the seven billed so far paid the regular one (six on Avrupa payout 79000002, 72 x 13.19, a Gulf
+//   one on 79000011).
 internal static class TrendyolPlatformFee
 {
     private const string SameDayType = "SameDayShipping";

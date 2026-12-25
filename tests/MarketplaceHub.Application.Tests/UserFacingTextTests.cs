@@ -60,7 +60,7 @@ public sealed class UserFacingTextTests
         RegexOptions.CultureInvariant);
 
     // Turkish sentences that happen to carry no Turkish letter ("Kaydedilecek fiyat yok.").
-    private static readonly Regex PlainTurkishWord = new(@"\b(?:yok|var|zaten|olamaz|olabilir|kaydedilebilir|zorunludur|desteklemiyor)\b", RegexOptions.CultureInvariant);
+    private static readonly Regex PlainTurkishWord = new(@"\b(?:yok|var|zaten|olamaz|olabilir|kaydedilebilir|zorunludur|desteklemiyor|etmedi|indirilemedi|silindi|olmayan|zekâ|sayfa|izinler|izinlerini)\b", RegexOptions.CultureInvariant);
 
     [Fact]
     public void Refusals_written_in_parts_or_by_another_helper_are_plain_turkish()
@@ -115,6 +115,60 @@ public sealed class UserFacingTextTests
         }
         Assert.True(scanned >= 150, $"Only {scanned} sentences found; the scan no longer reads the source.");
         Assert.True(offending.Count == 0, "Rewrite these API refusals in plain Turkish:\n" + string.Join("\n", offending));
+    }
+
+    // Every other call that carries a code and its message: the refusals of the publication composers (Fail, Refuse, Stop), a job's
+    // outcome (JobExecutionResult.Blocked, ManualReview, Retry), an adapter's error (AdapterError, Failure), a service's own refusal. A
+    // code JobErrorMessages knows is read in that table's words; the message of any other code reaches the screen as written. After a
+    // state name ("MANUAL_REVIEW", "CODE", "…") the second one is the code.
+    private static readonly Regex CodedCall = new(@"\(\s*(?:(?:[\w.]+|""[A-Z_]+"")\s*,\s*){0,4}""(?<code>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)""\s*,(?!\s*""[A-Z][A-Z0-9_]+""\s*,)", RegexOptions.CultureInvariant);
+
+    // The marketplace adapters' own codes whose message still names a field or a list of the marketplace's API. This list only shrinks:
+    // a code whose messages are plain is taken out, a new code is never added.
+    private static readonly HashSet<string> AdapterCodesWithTechnicalText = new(StringComparer.Ordinal)
+    {
+        // Not a message: the name the read probe gives its connection ("PttAVM REST").
+        "PTTAVM_REST",
+        // Hepsiburada's and E-Faturam's test hosts and payload checks that run before a send.
+        "HEPSIBURADA_TEST_ORDER_STAGE_ONLY", "HEPSIBURADA_TEST_ORDER_INPUT_INVALID", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+        "HEPSIBURADA_PRICE_INVENTORY_PAYLOAD_INVALID", "HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID", "HEPSIBURADA_REFERENCE_SCOPE_INVALID",
+        "HEPSIBURADA_PRODUCT_IMPORT_PAYLOAD_INVALID", "HEPSIBURADA_PRODUCT_UPDATE_PAYLOAD_INVALID", "HEPSIBURADA_SHIPPING_INFO_PAYLOAD_INVALID",
+        "EFATURAM_APPLICATION_NOT_ACTIVE",
+    };
+
+    [Fact]
+    public void The_message_of_a_code_without_its_own_text_is_plain_turkish()
+    {
+        var offending = new List<string>();
+        var technical = new HashSet<string>(StringComparer.Ordinal);
+        var scanned = 0;
+        var adapters = $"{Path.DirectorySeparatorChar}Adapters{Path.DirectorySeparatorChar}";
+        foreach (var file in SourceFiles())
+        {
+            var source = File.ReadAllText(file);
+            foreach (Match call in CodedCall.Matches(source))
+            {
+                var code = call.Groups["code"].Value;
+                if (JobErrorMessages.Messages.ContainsKey(code)) continue;
+                foreach (var literal in LiteralsOfCall(source, call.Index + call.Length))
+                {
+                    if (KnownJargonMessages.Contains(literal)) continue;
+                    // A key built from ids ("company:{…};user:{…}") has no space of its own; a hole may hold another one.
+                    var words = literal;
+                    while (Hole.IsMatch(words)) words = Hole.Replace(words, "");
+                    words = words.Trim();
+                    if (!words.Any(char.IsWhiteSpace)) continue;
+                    scanned++;
+                    if (!Jargon.IsMatch(words) && (!words.Any(char.IsLetter) || Turkish.IsMatch(words) || PlainTurkishWord.IsMatch(words))) continue;
+                    if (file.Contains(adapters, StringComparison.Ordinal) && AdapterCodesWithTechnicalText.Contains(code)) technical.Add(code);
+                    else offending.Add($"{Path.GetFileName(file)}: {code}: {literal}");
+                }
+            }
+        }
+        Assert.True(scanned >= 1000, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(offending.Count == 0, "Rewrite these messages in plain Turkish:\n" + string.Join("\n", offending));
+        var done = AdapterCodesWithTechnicalText.Except(technical).Order(StringComparer.Ordinal).ToList();
+        Assert.True(done.Count == 0, "These codes no longer have a technical text; take them out of the list:\n" + string.Join("\n", done));
     }
 
     [Fact]

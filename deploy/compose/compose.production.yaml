@@ -78,6 +78,9 @@ services:
       MarketplaceSync__WriteGates__InvoiceLink__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_INVOICE_LINK:-}"
       MarketplaceSync__WriteGates__OrderAction__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_ORDER_ACTION:-}"
       MarketplaceSync__WriteGates__FullReconcileSlot__UseWritePermission: "${MARKETPLACEHUB_WRITE_GATE_FULL_RECONCILE_SLOT:-}"
+      # Pazarama's waiting price edits and stock increases in one request (PriceSendGathering); off by default, only "true" switches it on.
+      # MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS=true in production.env and the containers re-created; back the same way. docs/CI-CD-DEPLOY.md.
+      MarketplaceSync__StockPush__GatherPazaramaPriceSends: "${MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS:-false}"
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"

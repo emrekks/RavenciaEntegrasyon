@@ -1,4 +1,5 @@
-import { Suspense } from 'react'
+import { startTransition, Suspense, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, waitFor } from '../test/render'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -104,6 +105,109 @@ describe('lazy pages', () => {
     await Page.preload()
     const { host } = render(<Suspense fallback={<p className="fallback">Yükleniyor</p>}><Page /></Suspense>)
     expect(host.querySelector('.loaded')).not.toBeNull()
+  })
+
+  // The first filter pick on Ürünler writes the address, the route renders again, and the page was mounted anew (25 Dec 2026).
+  describe('a mounted screen stays mounted', () => {
+    // Draws for real, outside act(): act() renders a transition at once, and the lazy element is only mounted when React waits for
+    // the code in a transition and goes on from there.
+    const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    const until = async (seen: () => unknown) => {
+      for (let tries = 0; tries < 200 && !seen(); tries++) await pause(5)
+      expect(seen()).toBeTruthy()
+    }
+    const acting = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    let actBefore: boolean | undefined
+    let root: ReturnType<typeof createRoot> | null = null
+    beforeEach(() => { actBefore = acting.IS_REACT_ACT_ENVIRONMENT; acting.IS_REACT_ACT_ENVIRONMENT = false })
+    afterEach(async () => { root?.unmount(); root = null; await pause(0); acting.IS_REACT_ACT_ENVIRONMENT = actBefore })
+
+    function Counter({ name, address }: { name: string; address: string }) {
+      const [picks, setPicks] = useState(0)
+      return <button type="button" className={name} data-address={address} onClick={() => setPicks(count => count + 1)}>{picks}</button>
+    }
+    const List = ({ address }: { address: string }) => <Counter name="list" address={address} />
+    const Detail = ({ address }: { address: string }) => <Counter name="detail" address={address} />
+
+    // A shell with two routes; go() changes the address the way the router does, in a transition.
+    async function shell(First: ReturnType<typeof lazyPage<typeof List>>, Second: ReturnType<typeof lazyPage<typeof Detail>>) {
+      const host = document.body.appendChild(document.createElement('div'))
+      let go: (address: string) => void = () => undefined
+      function Shell() {
+        const [address, setAddress] = useState('/start')
+        go = next => startTransition(() => setAddress(next))
+        const [path, key] = address.split('?')[0].split('#')
+        return <Suspense fallback={<p>Yükleniyor</p>}>
+          {path === '/list' ? <First key={key} address={address} /> : path === '/detail' ? <Second address={address} /> : <p className="start" />}
+        </Suspense>
+      }
+      root = createRoot(host)
+      root.render(<Shell />)
+      await until(() => host.querySelector('.start'))
+      const at = (address: string) => host.querySelector<HTMLButtonElement>(`[data-address="${address}"]`)
+      return { host, open: async (address: string) => { go(address); await until(() => at(address)); return at(address)! } }
+    }
+    const pick = async (button: HTMLButtonElement) => { button.click(); await until(() => button.textContent === '1') }
+    const pages = () => [lazyPage(() => Promise.resolve({ default: List }), []), lazyPage(() => Promise.resolve({ default: Detail }), [])] as const
+
+    it('keeps its DOM node and its state when the address changes after its code came in at once, without a preload', async () => {
+      const { open } = await shell(...pages())
+      const before = await open('/list')
+      await pick(before)
+      const after = await open('/list?status=ACTIVE')
+      expect(after).toBe(before)
+      expect(after.textContent).toBe('1')
+    })
+
+    it('keeps them when it was preloaded, and when it opened while the preload was under way', async () => {
+      const [Ready, Other] = pages()
+      await Ready.preload()
+      const ready = await shell(Ready, Other)
+      const before = await ready.open('/list')
+      await pick(before)
+      expect(await ready.open('/list?status=ACTIVE')).toBe(before)
+      expect(before.textContent).toBe('1')
+      root?.unmount()
+
+      let finish: (module: { default: typeof List }) => void = () => undefined
+      const Slow = lazyPage(() => new Promise<{ default: typeof List }>(resolve => { finish = resolve }), [])
+      void Slow.preload()
+      const slow = await shell(Slow, Other)
+      setTimeout(() => finish({ default: List }), 20)
+      const opened = await slow.open('/list')
+      await pick(opened)
+      expect(await slow.open('/list?status=ACTIVE')).toBe(opened)
+      expect(opened.textContent).toBe('1')
+    })
+
+    it('keeps them after its preload failed and React.lazy downloaded the code', async () => {
+      let fail: (error: Error) => void = () => undefined
+      let calls = 0
+      const Page = lazyPage(() => ++calls === 1 ? new Promise<{ default: typeof List }>((_, reject) => { fail = reject }) : Promise.resolve({ default: List }), [])
+      void Page.preload()
+      const { open } = await shell(Page, pages()[1])
+      setTimeout(() => fail(new TypeError('Failed to fetch dynamically imported module')), 20)
+      const before = await open('/list')
+      await pick(before)
+      expect(await open('/list?status=ACTIVE')).toBe(before)
+      expect(before.textContent).toBe('1')
+      expect(calls).toBe(2)
+    })
+
+    it('mounts the other screen on another route, and a new one for another key', async () => {
+      const { host, open } = await shell(...pages())
+      const list = await open('/list')
+      await pick(list)
+      expect((await open('/detail')).className).toBe('detail')
+      expect(host.querySelector('.list')).toBeNull()
+      const back = await open('/list')
+      expect(back).not.toBe(list)
+      expect(back.textContent).toBe('0')
+      await pick(back)
+      const keyed = await open('/list#2')
+      expect(keyed).not.toBe(back)
+      expect(keyed.textContent).toBe('0')
+    })
   })
 
   it('tells a chunk load failure from other errors', () => {

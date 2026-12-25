@@ -11,7 +11,8 @@
 #   queue.sh leave          give the ticket and the lock back (the workflow does it in an always() step, right after the push),
 #                           with the ship's train marks (ship-train/<ticket>/*, .github/ship/train.sh)
 # A script that sources this file may define queue_wait_hook: wait_turn calls it on every pass before it looks at the queue;
-# a status other than 0 ends the wait with that status (train.sh: this ship's Validate turned red, or a train took it along).
+# a status other than 0 ends the wait with that status (train.sh: this ship's Validate turned red, or a train took it along). It is
+# called with "now" for a last look when the wait is over, so a ship that is already on main is not told to ship again.
 # Every ref points at main's commit (default origin/main), never at the commit being shipped: the refs are made with the
 # workflow's GITHUB_TOKEN, which may not create a ref that brings in a change to .github/workflows, and they add no commit
 # main does not have. No workflow listens to their names, and they are gone when the ship leaves.
@@ -31,8 +32,10 @@
 # removed. Its ticket and lock ref are stale once its newest heartbeat is older than SHIP_QUEUE_BEAT_STALE_SECONDS (600) or
 # it has none; when its heartbeats cannot be listed it counts as alive.
 # How often a waiting ship looks: every SHIP_QUEUE_POLL_SECONDS (120), so it learns that its turn came at most that much later.
-# Each look costs up to four API calls, and every run of the repository shares one hourly limit of the workflow's token:
-# test-ship-actions-queue.sh pins the calls of an hour for three ships that wait together.
+# Each look costs up to four API calls, and every run of the repository shares one hourly limit of the workflow's token (1,000),
+# so a ship far back looks less often: with 2, 4 or 6 older tickets ahead every 2nd, 3rd or 4th interval (at most the 4th). At the
+# intervals between it reads the refs once (far_pause), so it still learns within one interval that a train took it or the queue moved.
+# test-ship-actions-queue.sh pins the calls of an hour for three and for ten ships that wait together.
 # JSON is read with `gh api --jq` (gh's own jq), so the script needs no jq binary: the owner's computer has none.
 # Needs GH_TOKEN (or gh's own login) with contents: write (the refs) and, in a workflow, GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT.
 set -u
@@ -59,8 +62,10 @@ now_ms() { date -u +%s%3N; }
 names() {
   local body
   body="$(ship_api "repos/$(ship_repo)/git/matching-refs/$1/" --jq '.[].ref')" || return 1
-  sed -n "s#^refs/$1/##p" <<<"$body" | { grep -E "$ticket_pattern" || true; } | sort -t- -k1,1n -k2,2n -k3,3n
+  names_in "$1" "$body"
 }
+# names_in <prefix> <refs, one per line>: the same from a list already read.
+names_in() { sed -n "s#^refs/$1/##p" <<<"$2" | { grep -E "$ticket_pattern" || true; } | sort -t- -k1,1n -k2,2n -k3,3n; }
 
 # older <a> <b>: ticket a comes before ticket b.
 older() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -t- -k1,1n -k2,2n -k3,3n | head -1)" == "$1" && "$1" != "$2" ]]; }
@@ -249,8 +254,35 @@ blocker() {
   [[ -z "$locks" ]] || echo "lock $(head -1 <<<"$locks")"
 }
 
+# spread <count>: how many intervals pass between two looks when that many ships are ahead (queue) or on board (train.sh).
+spread() { echo $(($1 < 6 ? 1 + $1 / 2 : 4)); }
+
+# place <own ticket> <the tickets, as names lists them>: how many come before it; nothing when it is not among them.
+place() { awk -v own="$1" '$0 == own { print NR - 1; exit }' <<<"$2"; }
+
+# far_pause <own ticket> <the tickets, as names lists them>: the pause of a ship behind others, never past its deadline (the
+# caller's) by more than one interval. After each interval one call reads every ship ref (ship-lock, -queue, -train); the pause ends
+# early when a train took this ship to main, fewer tickets are ahead or its own is gone. It changes only when the ship looks again:
+# the look itself decides, so neither the order nor the lock depends on this read, and a read without an answer changes nothing.
+far_pause() {
+  local n turns ahead now refs
+  ahead="$(place "$1" "$2")"
+  turns="$(spread "$ahead")"
+  for ((n = 0; n < turns; n++)); do
+    if ((n > 0)); then
+      (($(date +%s) >= deadline)) && return 0
+      if refs="$(ship_api "repos/$(ship_repo)/git/matching-refs/heads/ship-" --jq '.[].ref')"; then
+        grep -q "^refs/$train_prefix/$1/pushed/" <<<"$refs" && return 0
+        now="$(place "$1" "$(names_in "$queue_prefix" "$refs")")"
+        [[ -n "$now" ]] && ((now >= ahead)) || return 0
+      fi
+    fi
+    sleep "$poll"
+  done
+}
+
 wait_turn() {
-  local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced="" passes=0
+  local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced="" passes=0 hook title="" titled=""
   read -r ticket sha < "$ticket_file" || { say "not pushed: no ship ticket"; return 1; }
   start="$(date +%s)"
   deadline=$((start + max_wait_seconds))
@@ -259,12 +291,16 @@ wait_turn() {
     waited=$(($(date +%s) - start))
     # The first pass always looks at the queue (and says whom it waits for) before the deadline can end the wait.
     if ((passes++ > 0)) && (($(date +%s) >= deadline)); then
+      # A train may have taken this ship to main since the last look.
+      hook=0
+      if declare -F queue_wait_hook >/dev/null; then queue_wait_hook now || hook=$?; fi
+      if ((hook != 0)); then drop_ref "$lock_prefix/$ticket"; return "$hook"; fi
       drop_ref "$lock_prefix/$ticket"
       say "not pushed: waited $((waited / 60)) min for the ship lock; ship again"
       return 1
     fi
     if declare -F queue_wait_hook >/dev/null; then
-      local hook=0
+      hook=0
       queue_wait_hook || hook=$?
       if ((hook != 0)); then drop_ref "$lock_prefix/$ticket"; return "$hook"; fi
     fi
@@ -286,10 +322,12 @@ wait_turn() {
       ahead="${ahead#* }"
       # Said when the run waited for changes, and again every five minutes.
       if [[ "$ahead" != "$said" ]] || (($(date +%s) - said_at >= 300)); then
-        say "waiting for ship lock: $(label "$ahead")"
+        # The title is asked for once for each ship waited for.
+        [[ "$ahead" == "$titled" ]] || { title="$(label "$ahead")"; titled="$ahead"; }
+        say "waiting for ship lock: $title"
         said="$ahead"; said_at="$(date +%s)"
       fi
-      sleep "$poll"; continue
+      far_pause "$ticket" "$tickets"; continue
     fi
     # Nobody ahead: once more after a pause, so a ticket or lock ref that was still on its way is seen.
     if [[ -z "$clear_since" ]]; then clear_since="$(date +%s)"; sleep "$confirm"; continue; fi

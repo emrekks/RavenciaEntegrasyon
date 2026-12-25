@@ -83,7 +83,9 @@ public sealed record PayoutLineView(string ExternalId, Guid ConnectionId, string
     DateOnly? DueDay, string? OrderNumber, string? InvoiceNumber, string? Country, string Region, decimal Gross, decimal? Commission, decimal Net, string Status, string? PaymentOrderId, string? Barcode = null, string Currency = "TRY");
 
 // Net: the lira records' sum; a record in another currency is listed with its currency but never added to it.
-public sealed record PayoutLinesPage(IReadOnlyList<PayoutLineView> Items, int TotalCount, int Page, int PageSize, decimal Net)
+// Collected: on a paid day, the refunds Pazarama says it has collected (negative), listed among the items and counted in
+// TotalCount but left out of Net, as which payout they came off is not known; null when the day has none.
+public sealed record PayoutLinesPage(IReadOnlyList<PayoutLineView> Items, int TotalCount, int Page, int PageSize, decimal Net, decimal? Collected = null)
 {
     /// <summary>Unified paging (API-GUVENLIK-8): the cursor of the next page, null on the last page.</summary>
     public string? NextCursor { get; init; }

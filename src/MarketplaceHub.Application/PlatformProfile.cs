@@ -177,6 +177,10 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme can be run as a summary that writes nothing (PTT AVM: PttAvmProductMapping).</summary>
     public bool PreviewsMapping { get; init; }
 
+    // One price and stock request every few seconds, with room for thousands of lines: the store's waiting price edits and increases may
+    // go together in one request (PriceSendGathering, behind its setting). The marketplace's build has to read BuildOptions.VariantIds.
+    public bool GathersPriceSends { get; init; }
+
     /// <summary>
     /// Whether Ürün Eşleme takes the listings as a flat list: a stock code may be the other side's barcode, a listing without a panel
     /// variant is reported, and a new link opens its offer.
@@ -240,7 +244,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, FlatCatalog = true,
+            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, GathersPriceSends = true, FlatCatalog = true,
             ModelLookup = new() { StockCode = ProductLookupSlot.Barcode, IncludesPending = true },
             Questions = new()
             {
