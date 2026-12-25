@@ -135,7 +135,7 @@ public sealed class ReportMarketplaceCommissionsTests
         var (rate, paid, commission, before) = (Money(rateText), Money(paidText), Money(commissionText), Money(beforeText));
         var order = Guid.NewGuid();
         var record = N11("61", "20261022", "N-6", rate, paid, discount: discount);
-        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = paid, CommissionRate = rate, CommissionAmount = before, N11RawJson = record.N11RawJson };
+        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = paid, CommissionRate = rate, CommissionAmount = before, N11RawJson = record.RawJson };
 
         // The report and the payout line read the stored line itself, whatever amount was stored before.
         Assert.Equal(commission, ReportMarketplaceCommissions.ByOrder([new(order, Store, "N11", "N-6", 1, [])], [record with { CommissionAmount = before }])[order]);
@@ -173,7 +173,7 @@ public sealed class ReportMarketplaceCommissionsTests
         Assert.Null(record.CommissionAmount);
         var order = Guid.NewGuid();
         Assert.False(ReportMarketplaceCommissions.ByOrder([new(order, Store, "N11", "N-8", 1, [])], [record]).ContainsKey(order));
-        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = 899m, CommissionRate = 20.34m, N11RawJson = record.N11RawJson };
+        var row = new PayoutRow { Source = N11SettlementSyncJobHandler.Source, PlatformCode = "N11", Category = MarketplaceFinanceCategories.Sale, Credit = 899m, CommissionRate = 20.34m, N11RawJson = record.RawJson };
         Assert.Null(PayoutBuilder.Line(row, new DateOnly(2026, 12, 9)).Commission);
 
         Assert.Null(N11SettlementSyncJobHandler.SellerDiscount(null));

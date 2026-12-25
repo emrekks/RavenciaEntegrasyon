@@ -250,13 +250,21 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   sale (`HepsiburadaJsonMapper.PlatformDiscount`); October's Hepsiburada sales then equal Payment + CampaignDiscount
   (at the product's VAT) − Return for all 20 orders.
 - Other accounting record types seen live: `ShipmentCostSharingExpense` (cargo, 98.39 = 81.99 + VAT a hepsiJET
-  parcel, twice on a return), `Stoppage` (1 % of the VAT-free payment) / `StoppageRefund`,
+  parcel; live read-only, 25 Dec 2026, 239 records of 152 orders, each with a `packageNumber`: a parcel has one record per
+  order line, adding up to its price, and a return's way back comes under a `packageNumber` of its own, about 196.78 in
+  all (15 orders), so count the distinct `packageNumber`s, not the records; the documented
+  `ReturnShipmentCostSharingExpense` was never seen), `Stoppage` (1 % of the VAT-free payment) / `StoppageRefund`,
   `PaymentServiceCostReflection` (~0.87 % of the payment) / its Refund, `ProcessingFeeExpense` (13.19, rare),
   `CustomerSatisfaction` (150.00), `TotalPayment` (the week's payout, equal to its records to the kuruş).
 - Service charges per order (live read-only SQL, 6 Nov 2026, the 27 billed clothing orders of 8 Sep-6 Nov): 206.08 TL
   of `PaymentServiceCostReflection` (net of refunds) and `ProcessingFeeExpense` = 7.63 TL an order (0.86 % of the
-  sale); `ProcessingFeeExpense` (13.19) was on 2 of them only. The reports still cost 10.99 + VAT on every order
-  (`ReportPlatformCosts`); Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
+  sale); `ProcessingFeeExpense` (13.19) was on 2 of them only. The reports take the order's own cargo, service
+  and `Stoppage` records (`ReportMarketplaceCharges`) and cost 10.99 + VAT (`ReportPlatformCosts`) only without them; Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
+- What the cargo is billed by (live, Oct-Dec 2026): not the order's `totalDeci` (all 18 hepsiJET orders above
+  2 desi were billed the 0-2 desi price, 98.39), and the barem by the price paid, without Hepsiburada's own discount (one
+  order: 298.86 paid, 226.14 discount, billed 91.19 = 75.99 + VAT; the other 88 of the 89 recorded hepsiJET orders were billed 98.39, 25 Dec 2026).
+- Accounting amounts include VAT: `amount = netAmount + taxAmount` on all 1,403 records read, 0 tax on `Stoppage` (live
+  read-only, 25 Dec 2026).
 - Money objects carry `"currency": "TRY"` (e.g. `hepsiburada-api-son.md:8371`, `:12479`). Since 5 Nov 2026 an order
   with another, unknown currency value is refused with an issue and read again; a read without any currency is lira.
   The paid-order list (one item per line) no longer fails the page on one unreadable line: that order is read by

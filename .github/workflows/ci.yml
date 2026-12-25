@@ -1219,8 +1219,37 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:release-note
 
+      # age for src/features/settings/age-cli.test.ts: the panel opens a copy the age program made, as the server makes it
+      # (deploy/backup/offsite-copy.sh). The same step as in backup-chain.
+      - name: Install age
+        run: |
+          set -Eeuo pipefail
+          # The Ubuntu mirrors fail now and then (apt-get exit code 100): update + install are tried up to 5 times with
+          # growing waits (10, 20, 40, 60 s). The last attempt's output and exit code are shown as they are.
+          # age comes from the Ubuntu archive, so the runner's other package sources are switched off first: one of them
+          # being down fails apt-get update on every attempt (packages.microsoft.com, 15 Dec 2026). A warning, not a stop.
+          export DEBIAN_FRONTEND=noninteractive
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
+          waits=(10 20 40 60)
+          for attempt in 1 2 3 4 5; do
+            status=0
+            sudo -E apt-get -o Acquire::Retries=3 update && \
+              sudo -E apt-get -o Acquire::Retries=3 install -y --no-install-recommends age || status=$?
+            [[ "$status" -ne 0 ]] || break
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Installing age failed on attempt 5 (exit code $status)." >&2
+              exit "$status"
+            fi
+            echo "Installing age failed on attempt $attempt (exit code $status); trying again in ${waits[attempt-1]} s." >&2
+            sleep "${waits[attempt-1]}"
+          done
+          age --version
+
       - name: Test frontend
         working-directory: src/MarketplaceHub.Web
+        env:
+          AGE_REQUIRED: '1'
         run: npm test
 
       - name: Build frontend

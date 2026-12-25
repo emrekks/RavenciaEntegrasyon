@@ -83,6 +83,9 @@ public sealed record PlatformProfile
     /// </summary>
     public required string? OrderCommissionSource { get; init; }
 
+    /// <summary>Whether its order address carries the country as a name (Shopify's "Germany"), not only as a code.</summary>
+    public bool AddressNamesCountry { get; init; }
+
     /// <summary>Whether the marketplace's adapter looks a product photo up by barcode live (IProductVisualLookupPort).</summary>
     public required bool LooksUpProductImageByBarcode { get; init; }
 
@@ -255,7 +258,7 @@ public sealed record PlatformProfile
         },
         new()
         {
-            Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
+            Code = PlatformCodes.Shopify, DisplayName = "Shopify", AddressNamesCountry = true, ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
             LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true,
