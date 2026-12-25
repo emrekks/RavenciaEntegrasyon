@@ -6,7 +6,7 @@
 #     the old Caddy of a release exits 2 s after SIGTERM (OPS-006, deploy/scripts/api-rollover.sh);
 #   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8);
 #   - the access log leaves out public document links, webhooks and secret request headers, and logs the public product pictures;
-#   - the default logger, which writes the error log of a 502, drops the host token too. Validate asks the built image as well
+#   - the default logger, which writes the error log of a 502, drops the same request secrets. Validate asks the built image as well
 #     (tests/ops/edge-log-secrets.sh).
 set -Eeuo pipefail
 
@@ -65,7 +65,8 @@ for name in Caddyfile Caddyfile.production; do
   done
   # The site's log block does not cover http.log.error.*: those lines go through the default logger of the global options.
   default_log="$(awk '/^[[:space:]]+log \{$/ { inside = 1; match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH); next } inside && $0 == indent "}" { exit } inside { gsub(/^[[:space:]]+/, ""); print }' <<<"$global_options")"
-  assert_eq "format filter {|wrap json|fields {|request>headers>X-Ravencia-Host-Token delete|}|}" "$(paste -sd'|' <<<"$default_log")" "$name: the error log drops X-Ravencia-Host-Token and changes nothing else"
+  assert_eq "format filter {|wrap json|fields {|request>headers>X-Csrf-Token delete|request>headers>Idempotency-Key delete|request>headers>X-Idempotency-Key delete|request>headers>X-Ravencia-Host-Token delete|request>uri regexp \\?.*\$ ?redacted|}|}" \
+    "$(paste -sd'|' <<<"$default_log")" "$name: the error log drops what the access log drops and changes nothing else"
 done
 
 production_images="$(img_sources "$repository_root/deploy/caddy/Caddyfile.production")"

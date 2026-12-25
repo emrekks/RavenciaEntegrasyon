@@ -8,12 +8,16 @@
   # Kept in step with Caddyfile.production: the old Caddy of a release exits 2 s after SIGTERM instead of waiting for
   # every open connection until Docker kills it.
   grace_period 2s
-  # Kept in step with Caddyfile.production: the error log of a 502 carries the request headers, without the host token.
+  # Kept in step with Caddyfile.production: the error log of a 502 drops the request secrets the access log drops.
   log {
     format filter {
       wrap json
       fields {
+        request>headers>X-Csrf-Token delete
+        request>headers>Idempotency-Key delete
+        request>headers>X-Idempotency-Key delete
         request>headers>X-Ravencia-Host-Token delete
+        request>uri regexp \?.*$ ?redacted
       }
     }
   }
