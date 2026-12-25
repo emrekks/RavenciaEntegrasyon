@@ -210,7 +210,14 @@ const products = [
     description: '<p>Fitilli, esnek kumaş.</p>', primaryImageUrl: img.trendyol, mediaUrls: [img.trendyol], listPrice: 399, salePrice: 299,
     variants: [['S', 5], ['M', 7]].map(([size, onHand], index) => variant('p10', index, { sku: `RVN-ATL-0921-SYH-${size}`, barcode: `86900109210${index + 1}`, modelCode: 'RVN-ATL-0921', options: { Renk: 'Siyah', Beden: size }, onHand, listPrice: 399, salePrice: 299, costPrice: 120, mediaUrls: [img.trendyol], platforms: [['HEPSIBURADA', 'LIVE']], weight: 0.2, desi: 1 })),
     attributes: [attribute(attrMateryal, 'Pamuk', 0)],
-    platformStatuses: [{ ...platformRow('TRENDYOL', 'UNLINKED', 0, 2), unlinkedVariantCount: 2 }, platformRow('HEPSIBURADA', 'LIVE', 2, 2)]
+    platformStatuses: [{ ...platformRow('TRENDYOL', 'UNLINKED', 0, 2), platform: 'Ravencia Moda Trendyol', unlinkedVariantCount: 2 }, platformRow('HEPSIBURADA', 'LIVE', 2, 2)]
+  }),
+  product({
+    id: 'p10b', version: 4, title: 'Kadın Fitilli Askılı Atlet - Ekru', modelCode: 'RVN-ATL-0922', brandId: 'br-ravencia', categoryId: 'cat-tisort', updatedAt: '2026-10-14T13:10:00+03:00',
+    description: '<p>Fitilli, esnek kumaş.</p>', primaryImageUrl: img.trendyol, mediaUrls: [img.trendyol], listPrice: 399, salePrice: 299,
+    variants: [['S', 5], ['M', 7]].map(([size, onHand], index) => variant('p10b', index, { sku: `RVN-ATL-0922-EKR-${size}`, barcode: `86900109211${index + 1}`, modelCode: 'RVN-ATL-0922', options: { Renk: 'Ekru', Beden: size }, onHand, listPrice: 399, salePrice: 299, costPrice: 120, mediaUrls: [img.trendyol], platforms: [['HEPSIBURADA', 'LIVE']], weight: 0.2, desi: 1 })),
+    attributes: [attribute(attrMateryal, 'Pamuk', 0)],
+    platformStatuses: [{ ...platformRow('TRENDYOL', 'UNLINKED', 0, 2), platform: 'Ravencia Moda Trendyol', unlinkedVariantCount: 2 }, platformRow('HEPSIBURADA', 'LIVE', 2, 2)]
   })
 ]
 

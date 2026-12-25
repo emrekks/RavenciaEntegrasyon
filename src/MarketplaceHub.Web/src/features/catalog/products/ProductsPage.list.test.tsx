@@ -33,7 +33,7 @@ const listPage = (after: string | null) => ({
     ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
-      { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: fixture.missing ?? 0, unlinkedVariantCount: fixture.unlinked, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
+      { platform: fixture.unlinked ? 'Trendyol Mağaza' : 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: fixture.missing ?? 0, unlinkedVariantCount: fixture.unlinked, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
     ],
     categoryPath: 'Giyim > Kazak', hasCustomMediaOrder: false
   }],
@@ -488,6 +488,8 @@ describe('ProductsPage link actions on a marketplace mark', () => {
       await render('OWNER')
       act(() => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm')).find(mark => mark.getAttribute('aria-label')?.startsWith('Trendyol'))!.click())
       expect(Array.from(container.querySelectorAll('tbody .rr-sale-menu [role="menuitem"]'), item => item.textContent)).toEqual(['Bağlantıyı Geri Al', 'Satış Durumunu Güncelle'])
+      // The store is called "Trendyol Mağaza": its name does not stand beside the marketplace's.
+      expect(container.querySelector('.rr-sale-menu .rr-sale-head')!.textContent).not.toContain('Mağaza')
     } finally { fixture.unlinked = undefined }
   })
 

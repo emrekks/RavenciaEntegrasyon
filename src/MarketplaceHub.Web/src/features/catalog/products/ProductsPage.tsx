@@ -195,7 +195,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive, unlinked: item.unlinked }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
+    return { platform: item.platform, platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
       counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
@@ -211,7 +211,8 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
-    const label = card?.label ?? `${name}: Ürün Eşleşmesi Bulunamadı`
+    // The store's own name opens the label; the mark already carries the marketplace's.
+    const label = !card ? `${name}: Ürün Eşleşmesi Bulunamadı` : card.label.startsWith(card.platform) ? `${name}${card.label.slice(card.platform.length)}` : card.label
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
