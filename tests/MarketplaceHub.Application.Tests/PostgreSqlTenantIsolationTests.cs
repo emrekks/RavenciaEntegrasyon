@@ -10928,6 +10928,7 @@ public static class PostgreSqlLane
 public sealed class PostgreSqlFactAttribute : FactAttribute, Xunit.Sdk.ITraitAttribute
 {
     public string? Lane { get; set; }
+    public bool Unprivileged { get; set { field = value; if (value && UnprivilegedFactAttribute.IsRoot) Skip ??= UnprivilegedFactAttribute.RootReason; } }
 
     public PostgreSqlFactAttribute()
     {

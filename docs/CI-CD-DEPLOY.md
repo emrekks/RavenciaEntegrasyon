@@ -1202,7 +1202,38 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 
 ## Bulut oturumları
 
-Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.json` içindeki SessionStart kancası `.claude/scripts/cloud-session-start.sh` betiğini çalıştırır; yerelde ilk satırda çıkar. Betik klonu derlemeye ve teste hazırlar: web için `npm ci` (kilit dosyaları değişmediyse atlanır), `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır), `dotnet restore --locked-mode` ve `dotnet tool restore` koşar; klona `main`'e itmeyi reddeden bir pre-push kancası koyar. Her adım en iyi çabayla yürür: hata oturum başında yazılır, oturumu durdurmaz. Çalışan bulut oturumu yalnız kendi `codex/<konu>` dalını iter (Validate o dalda koşar) ve canlı sunucuya erişmez; dalı inceletip `ship.yml` ile yayınlayan ve `live-check.yml` ile doğrulayan yönetici oturumudur (ortak bulut yönetici oturumu ya da yereldeki). GitHub'daki `Ship` ve `Live check` iş akışları (aşağıdaki bölüm) bilgisayar kapalıyken de yayın ve salt okunur canlı denetim yapar; bir bulut oturumunun bunları kendisinin isteyip isteyemeyeceğini `CLAUDE.md` "Cloud sessions" belirler. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm). Kurallar: `CLAUDE.md` "Cloud sessions".
+Sahibin isteği sohbetten canlıya bilgisayarı kapalıyken gider: bulut oturumu kodlar, sınar, `codex/<konu>` dalını iter, `ship.yml` ile
+yayınlar, `live-check.yml` ile canlıyı okur. Kurallar: `CLAUDE.md` "Cloud sessions".
+
+**Hazırlık.** `.claude/scripts/cloud-session-start.sh` klonu derlemeye ve teste hazırlar; yerelde (`CLAUDE_CODE_REMOTE` `true` değilken)
+ilk satırda çıkar. Tek başına açılan bulut oturumunda `.claude/settings.json` içindeki SessionStart kancası onu kendisi çalıştırır; proje
+iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle çalıştırır ve değişkenleri
+`source ~/.cache/ravencia-cloud/session-env.sh` ile alır. Betik:
+
+- web için `npm ci` koşar (kilit dosyaları değişmediyse atlanır);
+- `deploy/compose/compose.yaml`'ın sabitlediği imajla PostgreSQL 18'i `127.0.0.1:55432`'de başlatır ve cevap verince
+  `MARKETPLACEHUB_TEST_CONNECTION` değişkenini verir (yoksa PostgreSQL testleri atlanır). İmaj önce Docker Hub'dan istenir: Amazon'un
+  kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
+- `dotnet restore --locked-mode` ve `dotnet tool restore` koşar;
+- sığ klonun git geçmişini tamamlar (`main` ile karşılaştıran testler ortak atayı ister);
+- klona `main`'e itmeyi reddeden bir pre-push kancası koyar.
+
+Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz. Bulut oturumu root olarak çalışır; klasör izni deneyen testler
+root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
+`SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
+
+**Yayın.** Bulutta `gh workflow run` ve `gh run watch` yerine REST kullanılır:
+
+```bash
+R=repos/emrekks/RavenciaEntegrasyon
+git push -u origin codex/<konu>
+gh api -X POST $R/actions/workflows/ship.yml/dispatches -f ref=main -f 'inputs[topic]=<konu>' -f "inputs[sha]=$(git rev-parse HEAD)"
+gh api "$R/actions/workflows/ship.yml/runs?per_page=5" --jq '.workflow_runs[]|"\(.id) \(.status) \(.conclusion) \(.display_title)"'
+gh api $R/actions/runs/<id>/jobs --jq '.jobs[]|.id,(.steps[]|"\(.name): \(.status) \(.conclusion)")'
+gh api $R/actions/jobs/<iş id> --jq .conclusion && gh api $R/actions/jobs/<iş id>/logs | grep -E 'live|not pushed|not shipped|pushed'
+```
+
+Yayın ancak çalışmanın `live:` satırıyla biter. Oturum canlı sunucuya ssh ile bağlanmaz; canlıyı `Live check` iş akışıyla okur.
 
 ## Buluttan yayın ve canlı denetim
 
@@ -1215,7 +1246,7 @@ Claude Code bulut oturumlarında (`CLAUDE_CODE_REMOTE=true`) `.claude/settings.j
 3. İlk çalışmayı yap (önce kuru çalıştırma: aşağıdaki "İstemek").
 
 `.github/workflows/ship.yml` (`Ship`) yayını bir GitHub çalıştırıcısında yapar, böylece sahibin bilgisayarı kapalıyken de yayın olur.
-`ship.sh` de onu başlatıp izler; bulut yöneticisi doğrudan başlatır. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu
+`ship.sh` de onu başlatıp izler; bulut oturumu doğrudan başlatır. `.github/workflows/live-check.yml` (`Live check`) canlı sunucuyu
 salt okunur `ravencia-ro` girişiyle okur. Kuyruk tektir: `ship.sh`'ın yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`)
 `main`'e dokunmadan önce aynı `ship-queue/*` / `ship-lock/*` dallarını alır (yukarıda "Tek yayın kuyruğu, yerel yedek yol ve tren"),
 bu yüzden iki yol hiçbir zaman aynı anda `main`'e çıkmaz.
