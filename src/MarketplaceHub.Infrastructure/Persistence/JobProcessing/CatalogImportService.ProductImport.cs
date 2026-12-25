@@ -223,7 +223,7 @@ internal sealed partial class CatalogImportService
             : mappingOnly && !isPttAvm ? ImportSummaryMode.Mapping
             : newOnly && !isShopify && !isHepsiburada && !flatCatalog ? ImportSummaryMode.NewOnly
             : ImportSummaryMode.Standard;
-        run.PttAvmMapping.Preview = ReadBoolean(payloadJson, ProductImportScanPolicy.MappingPreviewFlag);
+        (run.PttAvmMapping.Preview, run.PttAvmMapping.ReadsPttAvm) = (ReadBoolean(payloadJson, ProductImportScanPolicy.MappingPreviewFlag), isPttAvm);
         if (run.PttAvmMapping.Preview && !(isPttAvm && mappingOnly)) throw new JobProcessingException(JobExecutionResult.Blocked("PRODUCT_MAPPING_PREVIEW_UNSUPPORTED", ProductImportScanPolicy.MappingPreviewUnsupported));
         var completesListingProfiles = !newOnly && !mappingOnly && !optionsOnly && !focusedPriceStock && ImportedListingProfiles.Supported(connection.PlatformCode);
         (sync.FullScan, sync.NewOnly, sync.ExistingOnly, sync.MappingOnly, sync.OptionsOnly, sync.IncludeArchived) = (fullScan, newOnly, existingOnly, mappingOnly, optionsOnly, includeArchived);
@@ -266,7 +266,7 @@ internal sealed partial class CatalogImportService
             await db.ProductImportStagingRecords
                 .Where(x => x.TenantId == tenantId && x.JobId == importJobId)
                 .ExecuteDeleteAsync(cancellationToken);
-            if (jobId is { } finishedJob)
+            if (jobId is { } finishedJob && !run.PttAvmMapping.Preview)
                 await UpdateProductSyncProgressAsync(tenantId, finishedJob, importSession.ReceivedProducts, importSession.TotalProducts, 100, "Çekim tamamlandı", cancellationToken, keepExistingTotal: true);
             return true;
         }
@@ -578,6 +578,11 @@ internal sealed partial class CatalogImportService
 
         await db.ProductImportSessions.Where(x => x.TenantId == tenantId && x.JobId == importJobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Phase, "FINALIZING").SetProperty(x => x.UpdatedAt, timeProvider.GetUtcNow()), cancellationToken);
         db.ChangeTracker.Clear();
+        if (run.PttAvmMapping.Preview)
+        {
+            await PttAvmProductMapping.RestageAsync(db, tenantId, importJobId, cancellationToken);
+            (run.ImportProcessedCount, run.ImportSkippedCount, run.ImportFailedCount) = (0, 0, 0);
+        }
         var modelKeys = await db.ProductImportStagingRecords.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.State == "STAGED")
             .GroupBy(x => x.ModelKey)

@@ -123,6 +123,13 @@ internal static class PttAvmVariantMatch
         return Checked([panel[0] with { Value = parts[swapped ? 1 : 0] }, panel[1] with { Value = parts[swapped ? 0 : 1] }]);
     }
 
+    // PTT AVM's own colour and size of a row where they differ from the panel variant's; null where they do not or cannot be read.
+    internal static string? OwnSignature(IReadOnlyDictionary<string, string> options, string? panelSignature)
+    {
+        var panel = Names(panelSignature);
+        return panel.Count > 0 && OwnNames(options, panel) is { } names && !SameNames(names, panel) ? Signature(names) : null;
+    }
+
     private static string[] Parts(string? name)
     {
         var spaced = (name ?? "").Split(" / ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

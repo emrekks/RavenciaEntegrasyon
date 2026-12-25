@@ -275,7 +275,7 @@ internal sealed partial class CatalogImportService
         new PttAvmProductMapping(db, timeProvider, run,
             (key, code, summary, token) => RecordIssue(tenantId, key, code, summary, token),
             (key, token) => ResolveOpenListingIssue(tenantId, connectionId, key, token),
-            (variantId, row, token) => seedOffers ? SeedChannelOfferAsync(tenantId, connectionId, variantId, row, inventoryPolicy, timeProvider.GetUtcNow(), token, PlatformCodes.PttAvm) : Task.CompletedTask,
+            (variantId, row, newLink, token) => seedOffers ? SeedChannelOfferAsync(tenantId, connectionId, variantId, row, inventoryPolicy, timeProvider.GetUtcNow(), token, PlatformCodes.PttAvm, newLink) : Task.CompletedTask,
             (outcome, reason) => RecordProductRead(snapshot, outcome, reason))
             .MapAsync(tenantId, connectionId, snapshot, reportUnmatched, cancellationToken);
 
@@ -357,14 +357,25 @@ internal sealed partial class CatalogImportService
         return (ofModel.Where(variant => seen.Contains(variant.VariantId)).Select(variant => variant.ProductId).Distinct().ToList(), false);
     }
 
+    // newLink: PTT AVM's mapping made the variant's link in this run. Its offer takes the model's status and is not marked as sent,
+    // however equal the values are: PTT AVM never confirmed a price for the code, and one such variant would keep its whole
+    // product out of the nightly run (FullStockReconcileRuns.FirstEverPrice). The usual pass sends the product whole instead.
+    // Price version 2 keeps it so: the mark is only for version 1, the untouched copy of the marketplace's price.
     private async Task SeedChannelOfferAsync(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken,
-        string source = PlatformCodes.N11)
+        string source = PlatformCodes.N11, PttAvmProductMapping.NewLink? newLink = null)
     {
         if (remote.SalePrice is null && remote.ListPrice is null) return;
         var salePrice = decimal.Round(Math.Max(0m, remote.SalePrice ?? remote.ListPrice ?? 0m), 2, MidpointRounding.AwayFromZero);
         var listPrice = decimal.Round(Math.Max(salePrice, Math.Max(0m, remote.ListPrice ?? salePrice)), 2, MidpointRounding.AwayFromZero);
         var existing = db.ChannelOffers.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
             ?? await db.ChannelOffers.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId, cancellationToken);
+        if (existing is not null && newLink is not null)
+        {
+            existing.Status = newLink.FamilyStatus ?? existing.Status;
+            if (existing.LastPriceHash is null) existing.PriceVersion = Math.Max(2, existing.PriceVersion);
+            existing.BumpVersion();
+            return;
+        }
         if (existing is not null)
         {
             // Pazarama refuses an update that repeats the values it already holds. An offer that is still the
@@ -395,13 +406,13 @@ internal sealed partial class CatalogImportService
             VatInclusion = "INCLUDED",
             RoundingMode = "HALF_EVEN",
             SafetyStock = decimal.Round(Math.Max(0m, inventoryPolicy?.DefaultSafetyStock ?? 0m), 4, MidpointRounding.ToEven),
-            Status = remote.Archived ? "INACTIVE" : "ACTIVE",
-            PriceVersion = 1,
+            Status = newLink?.FamilyStatus ?? (remote.Archived ? "INACTIVE" : "ACTIVE"),
+            PriceVersion = newLink is null ? 1 : 2,
             Version = 1
         };
         db.ChannelOffers.Add(offer);
         if (source == PlatformCodes.Pazarama) await MarkPazaramaOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
-        if (source == PlatformCodes.PttAvm) await MarkPttAvmOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
+        if (source == PlatformCodes.PttAvm && newLink is null) await MarkPttAvmOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
         db.ChannelPriceHistory.Add(new ChannelPriceHistory
         {
             Id = Guid.CreateVersion7(),

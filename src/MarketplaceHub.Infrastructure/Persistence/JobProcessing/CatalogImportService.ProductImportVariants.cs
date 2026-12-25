@@ -175,6 +175,7 @@ internal sealed partial class CatalogImportService
             if (existingVariantLink is null)
             {
                 var importedLink = new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = externalVariantId, Version = 1 };
+                importedLink.ExternalOptionSignature = run.PttAvmMapping.OwnNames(remote, variant);
                 ListingSaleStateReads.ApplyToNewLink(importedLink, remote.SaleState, remote.SaleStateReason, now);
                 db.MarketplaceVariantLinks.Add(importedLink);
                 run.InsertedCount++;
@@ -635,6 +636,7 @@ internal sealed partial class CatalogImportService
                     ConnectionId = connectionId,
                     VariantId = candidates[0],
                     ExternalId = externalId,
+                    ExternalOptionSignature = run.PttAvmMapping.OwnNames(remote, localVariants.First(variant => variant.Id == candidates[0])),
                     Version = 1
                 };
                 ListingSaleStateReads.ApplyToNewLink(link, remote.SaleState, remote.SaleStateReason, timeProvider.GetUtcNow());

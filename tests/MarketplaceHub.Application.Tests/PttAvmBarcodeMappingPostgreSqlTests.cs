@@ -148,12 +148,7 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
     public async Task ThePreview_SaysWhatWouldBeLinked_AndWritesNothing()
     {
         var store = await SeedAsync("preview");
-        var jobId = Guid.CreateVersion7();
-        await using (var seed = fixture.CreateContext())
-        {
-            seed.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobType = MarketplaceJobTypes.ProductSync, PayloadJson = Preview, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ptt-preview:{jobId:N}", EffectIdempotencyKey = $"ptt-preview:{jobId:N}", Status = JobStatus.Leased, AvailableAt = fixture.Now, CorrelationId = "ptt-preview", CreatedAt = fixture.Now, StartedAt = fixture.Now, AttemptCount = 1, Version = 1 }.Stamped());
-            await seed.SaveChangesAsync();
-        }
+        var jobId = await JobAsync(store, Preview);
         await RunAsync(store, Preview, jobId, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"), Row("MZ015U77", "Mor / XL")));
 
         var link = Assert.Single(await LinksAsync(store)).Value;
@@ -162,11 +157,153 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         Assert.Equal(1, await db.ChannelOffers.CountAsync(x => x.TenantId == store.Tenant.Id));
         Assert.False(await db.SyncCursors.AnyAsync(x => x.TenantId == store.Tenant.Id && x.ResourceType == "PRODUCTS" && x.LastModifiedWatermark != null));
-        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 1, Belirsiz: 0, Panelde yok: 1",
-            await db.IntegrationJobs.Where(x => x.Id == jobId).Select(x => x.ProgressLabel).SingleAsync());
+        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 1, Belirsiz: 0, Taslak: 0, Panelde yok: 1", await LabelAsync(jobId));
+        Assert.Contains("Bağlanacak (1): MZ015U29 (PttAVM'de Renk: Lacivert, Beden: XL)", await ReadRecordAsync(jobId));
+    }
+
+    private async Task<Guid> JobAsync(Store store, string payload)
+    {
+        var jobId = Guid.CreateVersion7();
+        await using var db = fixture.CreateContext();
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobType = MarketplaceJobTypes.ProductSync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ptt-preview:{jobId:N}", EffectIdempotencyKey = $"ptt-preview:{jobId:N}", Status = JobStatus.Leased, AvailableAt = fixture.Now, CorrelationId = "ptt-preview", CreatedAt = fixture.Now, StartedAt = fixture.Now, AttemptCount = 1, Version = 1 }.Stamped());
+        await db.SaveChangesAsync();
+        return jobId;
+    }
+
+    private async Task<string?> LabelAsync(Guid jobId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.IntegrationJobs.Where(x => x.Id == jobId).Select(x => x.ProgressLabel).SingleAsync();
+    }
+
+    // The texts of the run's only read record (Çekilen Kayıtlar).
+    private async Task<string> ReadRecordAsync(Guid jobId)
+    {
+        await using var db = fixture.CreateContext();
         var records = await db.JobReadSummaries.Where(x => x.JobId == jobId).Select(x => x.RecordsJson).SingleAsync();
         var record = Assert.Single(System.Text.Json.JsonDocument.Parse(records).RootElement.EnumerateArray());
-        Assert.Contains("Bağlanacak (1): MZ015U29 (PttAVM'de Renk: Lacivert, Beden: XL)", string.Join("\n", record.EnumerateObject().Where(field => field.Value.ValueKind == System.Text.Json.JsonValueKind.String).Select(field => field.Value.GetString())));
+        return string.Join("\n", record.EnumerateObject().Where(field => field.Value.ValueKind == System.Text.Json.JsonValueKind.String).Select(field => field.Value.GetString()));
+    }
+
+    // The worker stopped after one model: the summary is counted in memory, so the next start looks at every read model again.
+    [PostgreSqlFact]
+    public async Task APreviewThatStartsAgain_StillCountsTheModelsItHadLookedAt()
+    {
+        var store = await SeedAsync("restart");
+        var jobId = await JobAsync(store, Preview);
+        await using (var db = fixture.CreateContext())
+        {
+            db.ProductImportSessions.Add(new ProductImportSession { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, JobId = jobId, Phase = "FINALIZING", ReceivedProducts = 1, TotalProducts = 1, PageNumber = 1, CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+            db.ProductImportStagingRecords.Add(new ProductImportStagingRecord
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = store.Tenant.Id,
+                ConnectionId = store.Connection.Id,
+                JobId = jobId,
+                ModelKey = "MZ015U",
+                ExternalProductId = "900015",
+                SnapshotHash = "h",
+                SnapshotJson = System.Text.Json.JsonSerializer.Serialize(Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"))),
+                State = "COMPLETED",
+                CreatedAt = fixture.Now,
+                FinalizedAt = fixture.Now
+            });
+            await db.SaveChangesAsync();
+        }
+        await RunAsync(store, Preview, jobId);
+        Assert.StartsWith("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1,", await LabelAsync(jobId));
+    }
+
+    // PTT AVM takes the price and stock of a product closed for sale, so its new variant goes as the rest of its model does.
+    [PostgreSqlTheory]
+    [InlineData("ACTIVE", "ACTIVE")]
+    [InlineData("INACTIVE", "INACTIVE")]
+    [InlineData(null, "INACTIVE")]
+    public async Task ANewLinkOfAClosedProduct_TakesTheStatusOfItsModelsOffers(string? family, string expected)
+    {
+        var store = await SeedAsync("closed");
+        await using (var seed = fixture.CreateContext())
+        {
+            var offers = seed.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id);
+            if (family is null) await offers.ExecuteDeleteAsync();
+            else await offers.ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, family));
+        }
+        static RemoteCatalogVariant Closed(RemoteCatalogVariant row) => row with { Archived = true, SaleState = ListingSaleState.OffSale };
+        await RunAsync(store, Mapping, null, Listing(Closed(Row("MZ015U02", "Siyah / XL")), Closed(Row("MZ015U29", "Lacivert / XL"))));
+
+        Assert.Equal(ListingSaleState.OffSale, (await LinksAsync(store))[store.Indigo.Id].SaleState);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(expected, await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id && x.VariantId == store.Indigo.Id).Select(x => x.Status).SingleAsync());
+        var draft = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        if (expected == "ACTIVE") Assert.Contains(store.Indigo.Id, draft.Value!.Lines.Select(line => line.VariantId));
+        else Assert.False(draft.Succeeded);
+    }
+
+    // PTT AVM already shows the panel's price and stock: the new variant goes once all the same, or its never confirmed price would
+    // keep the whole product out of every nightly run.
+    [PostgreSqlFact]
+    public async Task ANewLinkEqualToThePanel_StillGoesOnce_AndTheNightlyRunHoldsNothing()
+    {
+        var store = await SeedAsync("equal", indigoStock: 3m);
+        await using (var seed = fixture.CreateContext())
+        {
+            var black = await seed.ChannelOffers.SingleAsync(x => x.TenantId == store.Tenant.Id);
+            (black.LastPriceHash, black.LastStockProjectionVersion) = (PriceInventoryComposer.PttAvmPriceHash(black), await seed.InventoryItems.Where(x => x.VariantId == store.Black.Id).Select(x => x.ProjectionVersion).SingleAsync());
+            (black.LastSentCode, black.LastSentQuantity, black.LastSentSalePrice, black.LastSentListPrice) = ("MZ015U02", 4m, 500m, 500m);
+            await seed.SaveChangesAsync();
+        }
+        var listing = Listing(Row("MZ015U02", "Siyah / XL", 4m), Row("MZ015U29", "Lacivert / XL"));
+        await RunAsync(store, Mapping, null, listing);
+        // Mapped again before the pass came: still not taken as sent.
+        await RunAsync(store, Mapping, null, listing);
+
+        await using var db = fixture.CreateContext();
+        // "Bekleyen Stok ve Fiyat Gönderimi" (ReconcileStock): the product whole.
+        var build = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, PttAvmPartialAllowed = [], HoldFirstPrices = true }, CancellationToken.None);
+        Assert.True(build.Succeeded, build.Error?.Message);
+        Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, build.Value!.Lines.Select(line => line.VariantId).ToHashSet());
+        async Task<IReadOnlyCollection<Guid>> HeldAtNightAsync() => FullStockReconcileRuns.ScheduledPriceHolds(
+            await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None), PlatformCodes.PttAvm, new ConfigurationBuilder().Build()).Held;
+        Assert.Equal(2, (await HeldAtNightAsync()).Count);
+
+        foreach (var offer in await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id).ToListAsync())
+            PriceInventorySendPolicy.RecordSent(offer, build.Value.Lines.Single(line => line.OfferId == offer.Id), fixture.Now);
+        await db.SaveChangesAsync();
+        Assert.Empty(await HeldAtNightAsync());
+    }
+
+    // The owner keeps a draft card off the marketplaces on purpose: its variant is counted and named, not linked and not warned of.
+    [PostgreSqlFact]
+    public async Task AVariantOfADraftCard_IsNotLinked_AndNotWarnedOf()
+    {
+        var store = await SeedAsync("draft");
+        await using (var seed = fixture.CreateContext())
+        {
+            var draft = new Product { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, Title = "Mini Etek Hardal", Description = "ptt", Status = ProductStatus.Draft, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+            seed.Products.Add(draft);
+            await seed.SaveChangesAsync();
+            await seed.ProductVariants.Where(x => x.Id == store.Mustard.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ProductId, draft.Id));
+        }
+        var listing = Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"), Row("MZ015U19", "Hardal / XL"));
+        var jobId = await JobAsync(store, Preview);
+        await RunAsync(store, Preview, jobId, listing);
+        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 0, Belirsiz: 0, Taslak: 1, Panelde yok: 0", await LabelAsync(jobId));
+        Assert.Contains("Taslak ürün, bağlanmaz (1): MZ015U19", await ReadRecordAsync(jobId));
+
+        await RunAsync(store, Mapping, null, listing);
+        Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, (await LinksAsync(store)).Keys.ToHashSet());
+        Assert.Empty(await WarningsAsync(store));
+    }
+
+    // Tam Katalog Taraması links the variant it recognises by its code: under PTT AVM's own names, as the mapping does.
+    [PostgreSqlFact]
+    public async Task ACatalogImport_KeepsPttAvmsOwnNamesOnTheLinkItMakes()
+    {
+        var store = await SeedAsync("import");
+        await RunAsync(store, """{"full":true,"includeArchived":true}""", null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+        var links = await LinksAsync(store);
+        Assert.Equal("Renk: Lacivert | Beden: XL", links[store.Indigo.Id].ExternalOptionSignature);
+        Assert.Null(links[store.Black.Id].ExternalOptionSignature);
     }
 
     [PostgreSqlFact]

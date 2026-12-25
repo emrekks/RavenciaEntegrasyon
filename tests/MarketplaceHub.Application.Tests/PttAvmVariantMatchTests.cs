@@ -124,4 +124,12 @@ public sealed class PttAvmVariantMatchTests
         Assert.Equal(Outcome.Listed, Match([Value("1", "Siyah"), Value("2", "Haki"), Value("3", "S"), Value("4", "M")], model).Verdicts[0].Outcome);
         Assert.All(Match([Value("1", "Siyah"), Value("2", "S")], [Panel("A1", "Siyah", "S"), Panel("A2", "Siyah", "S")]).Verdicts, verdict => Assert.Equal(Outcome.Listed, verdict.Outcome));
     }
+
+    // İşlem Takibi names the job by this (job-presentation.ts, "Eşleme Özeti").
+    [Theory]
+    [InlineData("""{"mappingOnly":true,"mappingPreview":true}""", "MAPPING_PREVIEW")]
+    [InlineData("""{"mappingOnly":true,"mappingPreview":false}""", null)]
+    [InlineData("""{"resourceType":"BRANDS"}""", "BRANDS")]
+    public void TheSummaryJob_IsToldApartFromAProductPull(string payload, string? resource) =>
+        Assert.Equal(resource, JobOperationsService.PayloadResource(payload));
 }
