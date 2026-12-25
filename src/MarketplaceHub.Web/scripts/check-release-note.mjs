@@ -2,12 +2,15 @@
 // panel (a non-test .ts, .tsx or .css file under src/MarketplaceHub.Web/src/) adds a release-notes/*.md file, which the
 // "Sürüm Notları" window shows (see release-notes/README.md).
 //   - The branch is compared with its merge base with origin/main, so what main brought into it does not count.
-//   - Escape for internal refactors and changes nobody sees: a line "Release note: none" in a commit message. It frees the files that
-//     commit changes and no others: a visible file another commit of the branch changes too still needs the note. A commit that was
-//     pushed without the line is freed by a later one that names it: "Release note: none <sha> [<sha> ...]".
-//   - A ship train (codex/train-*) is one merge of several branches: its commits are read the same way, so one branch's escape does
-//     not free another's change. Merge commits only repeat what their parents changed; a visible file that differs from the base and
-//     that no ordinary commit touched was changed by a merge itself and needs the note unless that merge carries the line.
+//   - Escape for internal refactors and changes nobody sees: a line "Release note: none" in a commit message. It frees that commit's
+//     changes and no others. A commit that was pushed without the line is freed by a later one that names it:
+//     "Release note: none <sha> [<sha> ...]".
+//   - What counts is what is left of a commit (`openCommits`): a change its own branch took back (the file is again as main has it, or as
+//     it was before the change) needs nothing. A change is followed through a rename, also one that main made, and through merges.
+//     A merge counts only when it changed a file itself that no side had changed.
+//   - A ship train (codex/train-*) is one merge of several branches and is read the same way, so one branch's escape does not free
+//     another's change. A note is not matched to a branch: in the train's own check one branch's note also passes another's change
+//     without one. That gap is caught by each branch's own Validate, which a train does not wait for (.github/ship/train.sh).
 //   - On main (and any branch not named codex/*), or when no merge base can be found, this part passes.
 // Only the web's source is looked at; the server's owner-facing texts (notices, job texts) are not (they have no single place to read).
 // First, on every branch and on main, every note file must follow the rules of release-notes/README.md (name, one to three lines,
@@ -47,36 +50,97 @@ export function freedCommits(commits) {
 }
 
 /**
- * @param {{ changed: { status: string, path: string }[], commits: { sha: string, merge?: boolean, message: string, files: string[] }[] }} branch
- *   the changes since the merge base, and the commits since then; `files` of a merge: those that differ from every parent
- * @returns {{ ok: boolean, reason: string, files: string[] }} files: the visible ones that need the note
+ * The commits whose change to a file is still in it at a commit and that no line frees (header: "what is left of a commit").
+ * A state is the file's name and content, so a rename is a change too; only a chain of ordinary commits is searched for an
+ * earlier equal state: across a merge the same old content can undo what main changed.
+ * @param {{ base: string, commits: Commit[], blob: (sha: string, path: string) => string | null,
+ *   mainOf: (sha: string) => string, oldName: (parent: string, commit: Commit, path: string) => string | null }} history
+ *   commits: base..HEAD; mainOf: where main and a commit meet; oldName: a file's name in a parent that does not have it
+ * @typedef {{ sha: string, parents: string[], message: string }} Commit
+ * @returns {(sha: string, path: string) => Set<string>}
  */
-export function judgeBranch({ changed, commits }) {
-  const visible = changed.filter(entry => changesWhatOwnerSees(entry.path)).map(entry => entry.path)
-  if (!visible.length) return { ok: true, reason: 'no change the owner sees in the web source', files: [] }
-  if (changed.some(entry => entry.status.startsWith('A') && isNoteFile(entry.path))) return { ok: true, reason: 'the branch adds a release note', files: visible }
+export function openCommits({ commits, blob, mainOf, oldName }) {
+  const own = new Map(commits.map(commit => [commit.sha, commit]))
   const freed = freedCommits(commits)
-  const files = visible.filter(path => {
-    const touching = commits.filter(commit => commit.files.includes(path))
-    const ordinary = touching.filter(commit => !commit.merge)
-    const judged = ordinary.length ? ordinary : touching
-    return !judged.length || judged.some(commit => !freed.has(commit.sha))
-  })
-  if (!files.length) return { ok: true, reason: 'every commit that changes what the owner sees says "Release note: none"', files }
-  return { ok: false, reason: 'no release note', files }
+  const known = new Map()
+  const clean = (sha, path) => !own.has(sha) || blob(sha, path) === blob(mainOf(sha), path)
+  const nameIn = (parent, commit, path) => (blob(parent, path) === null && blob(commit.sha, path) !== null ? oldName(parent, commit, path) ?? path : path)
+  const itself = commit => (freed.has(commit.sha) ? [] : [commit.sha])
+
+  function ofMerge(commit, path) {
+    const sides = commit.parents.map(sha => ({ sha, path: nameIn(sha, commit, path) }))
+    if (sides.every(side => clean(side.sha, side.path))) return itself(commit)
+    const same = sides.filter(side => side.path === path && blob(side.sha, path) === blob(commit.sha, path))
+    return (same.length ? same : sides).flatMap(side => [...open(side.sha, side.path)])
+  }
+  function ofOrdinary(commit, path) {
+    let equal = null
+    for (let at = commit, name = path; at?.parents.length === 1;) {
+      const parent = at.parents[0]
+      name = nameIn(parent, at, name)
+      if (name === path && blob(parent, name) === blob(commit.sha, path)) equal = parent
+      at = own.get(parent)
+    }
+    if (equal) return open(equal, path)
+    return [...(commit.parents.length ? open(commit.parents[0], nameIn(commit.parents[0], commit, path)) : []), ...itself(commit)]
+  }
+  function open(sha, path) {
+    const key = `${sha} ${path}`
+    if (!known.has(key)) known.set(key, new Set(clean(sha, path) ? [] : own.get(sha).parents.length > 1 ? ofMerge(own.get(sha), path) : ofOrdinary(own.get(sha), path)))
+    return known.get(key)
+  }
+  return open
 }
 
-/** `git log --format=%x01%H%x02%P%x02%B%x03 --name-only` as commits. */
-export function parseLog(text) {
-  return text.split('\x01').slice(1).map(entry => {
-    const [head, names = ''] = entry.split('\x03')
-    const [sha, parents, message] = head.split('\x02')
-    return { sha, merge: parents.trim().includes(' '), message, files: names.split('\n').filter(Boolean) }
-  })
+/**
+ * @param {{ head: string, changed: { status: string, path: string }[] } & Parameters<typeof openCommits>[0]} branch
+ *   changed: the net changes between the merge base and head
+ * @returns {{ ok: boolean, reason: string, files: string[], commits: string[] }} files: the visible ones that need the note; commits: why
+ */
+export function judgeBranch(branch) {
+  const visible = branch.changed.filter(entry => changesWhatOwnerSees(entry.path)).map(entry => entry.path)
+  const verdict = (ok, reason, files = [], commits = []) => ({ ok, reason, files, commits })
+  if (!visible.length) return verdict(true, 'no change the owner sees in the web source')
+  if (branch.changed.some(entry => entry.status.startsWith('A') && isNoteFile(entry.path))) return verdict(true, 'the branch adds a release note', visible)
+  const open = openCommits(branch)
+  const files = visible.filter(path => open(branch.head, path).size)
+  if (!files.length) return verdict(true, 'every change the owner sees comes from a commit that says "Release note: none"')
+  return verdict(false, 'no release note', files, [...new Set(files.flatMap(path => [...open(branch.head, path)]))])
 }
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-const tryGit = (...args) => { try { return git(...args) } catch { return null } }
+const gitIn = cwd => (...args) => execFileSync('git', ['-c', 'core.quotepath=off', ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+const git = gitIn(process.cwd())
+const orNull = read => (...args) => { try { return read(...args) } catch { return null } }
+const tryGit = orNull(git)
+const rows = text => text.split('\n').filter(Boolean)
+const remember = (key, read) => { const known = new Map(); return (...args) => { const at = key(...args); if (!known.has(at)) known.set(at, read(...args)); return known.get(at) } }
+
+/** What judgeBranch reads, from the repository of a folder. */
+export function readBranch(base, head = 'HEAD', cwd = process.cwd()) {
+  const git = gitIn(cwd)
+  const pair = (a, b) => `${a} ${b}`
+  const tree = remember(sha => sha, sha => new Map(rows(git('ls-tree', '-r', '--full-tree', sha, '--', webSource)).map(row => { const [entry, path] = row.split('\t'); return [path, entry.split(' ')[2]] })))
+  const meet = remember(pair, orNull((a, b) => git('merge-base', a, b)))
+  // new name -> old name
+  const renames = remember(pair, (from, to) => new Map(rows(git('diff', '--name-status', '--find-renames', '--diff-filter=R', from, to)).map(row => row.split('\t').slice(1).reverse())))
+  return {
+    head: git('rev-parse', head),
+    changed: rows(git('diff', '--name-status', '--no-renames', base, head)).map(row => { const [status, path] = row.split('\t'); return { status, path } }),
+    commits: git('log', '--format=%H%x02%P%x02%B%x03', `${base}..${head}`).split('\x03').map(entry => entry.trim()).filter(Boolean)
+      .map(entry => { const [sha, parents, message = ''] = entry.split('\x02'); return { sha, parents: parents.split(' ').filter(Boolean), message } }),
+    blob: (sha, path) => tree(sha).get(path) ?? null,
+    mainOf: sha => meet(base, sha) ?? base,
+    // As the merge saw it: another parent renamed the file since the two met. Else what the commit itself renamed (or a moved folder).
+    oldName: (parent, commit, path) => {
+      for (const other of commit.parents) {
+        const met = other === parent ? null : meet(parent, other)
+        const old = met && renames(met, other).get(path)
+        if (old) return old
+      }
+      return renames(parent, commit.sha).get(path) ?? null
+    },
+  }
+}
 
 function mergeBase() {
   const find = () => tryGit('merge-base', 'origin/main', 'HEAD')
@@ -99,16 +163,12 @@ function main() {
   if (!branch.startsWith('codex/')) { console.log(`check-release-note: "${branch}" is not a codex/* branch, nothing to check.`); return }
   const base = mergeBase()
   if (!base) { console.log('check-release-note: no merge base with origin/main, nothing to check.'); return }
-  const changed = git('-c', 'core.quotepath=off', 'diff', '--name-status', '--no-renames', base, 'HEAD')
-    .split('\n').filter(Boolean).map(line => { const [status, ...rest] = line.split('\t'); return { status, path: rest.join('\t') } })
-  // --cc: a merge lists only the files that differ from every parent, which it changed itself.
-  const commits = parseLog(git('-c', 'core.quotepath=off', 'log', '--cc', '--name-only', '--no-renames', '--format=%x01%H%x02%P%x02%B%x03', `${base}..HEAD`))
-  const verdict = judgeBranch({ changed, commits })
+  const verdict = judgeBranch(readBranch(base))
   if (verdict.ok) { console.log(`check-release-note: ok (${verdict.reason}).`); return }
   console.error(`check-release-note: ${branch} changes what the owner sees but adds no release note for:\n` +
     `${verdict.files.slice(0, 10).map(file => `  ${file}`).join('\n')}${verdict.files.length > 10 ? `\n  ... and ${verdict.files.length - 10} more` : ''}\n`
     + `Add ${noteFolder}yyyy-mm-dd-konu.md (Kategori, Tür, Başlık, one to three short Turkish lines, Ayrıntı; see ${noteFolder}README.md), or, for an internal refactor or a change nobody sees,\n`
-    + 'put the line "Release note: none" in the message of every commit that changes these files. For a commit already pushed, a later\n'
+    + 'put the line "Release note: none" in the message of each of these commits. For a commit already pushed, a later\n'
     + 'commit names it: "Release note: none <sha>".')
   process.exit(1)
 }

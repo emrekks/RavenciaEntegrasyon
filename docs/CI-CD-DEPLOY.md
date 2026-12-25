@@ -1595,8 +1595,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
-  ekler. İç yeniden düzenleme için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değiştirdiği dosyaları
-  muaf tutar, dalın (ya da yayın treninin) başka bir commit'i görünen bir dosyayı değiştiriyorsa not yine gerekir. Satırsız gönderilmiş bir commit'i
+  ekler. İç yeniden düzenleme için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değişikliklerini
+  muaf tutar, dalın (ya da yayın treninin) başka bir commit'inin görünen değişikliği dosyada duruyorsa not yine gerekir; dalın geri aldığı değişiklik not istemez. Satırsız gönderilmiş bir commit'i
   sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy onu `no-store` ile sunar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
