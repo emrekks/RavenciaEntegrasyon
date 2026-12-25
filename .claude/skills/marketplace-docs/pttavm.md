@@ -180,6 +180,15 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   "still waiting" and a missing flag meant live.
 - A price/stock tracking answer that leaves a product out settles that line UNKNOWN (not sent; it goes again with the
   next change), the job asks for a look (PRICE_INVENTORY_LINES_UNCONFIRMED) (report item 14).
+- A tracking answer "Ürün bilgilerinde herhangi bir değişiklik tespit edilemedi." (status CANCELLED in the published example, which
+  does not say what it proves) counts as success, whatever its status (`PttAvmPriceInventoryRules.Tracking`,
+  `SaysNoChange`): the price/stock line is APPLIED and its values become the last confirmed ones (`LastSent*`).
+  - Measured, one Information line per job that got it, in the worker log:
+    `PTTAVM_NO_CHANGE_MEASURE ConnectionId: …, JobId: …, Lines: …, PriceChanged: …, StockChanged: …, NeverConfirmed: …`.
+    `Lines`: price/stock lines (variants) answered so. `PriceChanged`/`StockChanged`: of those, the value sent differed
+    from the one confirmed before this send (a line can be in both). `NeverConfirmed`: a value sent had no confirmed one
+    of the same code to compare with; such a line is in neither of the two. No barcode, code or name
+    (`src/MarketplaceHub.Infrastructure/Persistence/PttAvmNoChangeMeasure.cs`).
 
 ## Job types
 PTTAVM_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORDER_STATUS_SYNC.
