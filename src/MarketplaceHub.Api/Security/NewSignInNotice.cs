@@ -102,8 +102,8 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
     public static string Message(SignInDevice device, DateTimeOffset at, string? who = null)
     {
         var local = TimeZoneInfo.ConvertTime(at, Istanbul).ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"));
-        var subject = who is null ? "Hesabınıza" : $"{who} hesabına";
-        return $"{subject} daha önce görülmeyen bir cihaz veya ağdan giriş yapıldı: {device.Label}, {local} (TSİ). Bu giriş size ait değilse parolayı değiştirin ve Oturumlar bölümünden diğer oturumları kapatın.";
+        var subject = who is null ? "Hesabına" : $"{who} hesabına";
+        return $"{subject} daha önce görülmeyen bir cihaz veya ağdan giriş yapıldı: {device.Label}, {local} (TSİ). Bu giriş senin değilse parolanı değiştir ve Oturumlar bölümünden diğer oturumları kapat.";
     }
 
     // Called after a completed sign-in was saved.

@@ -44,8 +44,10 @@ export type BulkReadinessIssue = { attribute: string; detail: string }
 export type BulkProductReadiness = {
   productId: string
   title: string
-  // Already on the marketplace (live, matched or in progress): the server skips it, so it is not checked.
+  // Already on the marketplace (live, matched or in progress), as the list or the send's own answer says: the server skips it.
   skipped: boolean
+  // Skipped because the owner cut its link there: left out of the send, and said as such.
+  cut?: boolean
   // The list had no status for it here and the publication status says it is not out there (the editor's "Henüz
   // yayınlanmadı"): the card counts it as not published instead of unknown.
   notPublished?: boolean
@@ -95,8 +97,9 @@ export type Connection = Pick<MarketplaceConnection, 'id' | 'platformCode' | 'di
 
 // Whether a record needs the check on a connection: what the list knows first, else the publication status the editor's
 // card reads. Live or in progress is skipped (the editor's card says "Zaten yayında" and checks nothing).
-async function marketplaceStanding(client: QueryClient, listRecord: Product | null, productId: string, connection: Connection): Promise<'skip' | 'check' | 'notPublished'> {
+async function marketplaceStanding(client: QueryClient, listRecord: Product | null, productId: string, connection: Connection): Promise<'skip' | 'cut' | 'check' | 'notPublished'> {
   const bucket = bulkPublishStatusBucket(listRecord ? productConnectionStatus(listRecord, connection) : null)
+  if (bucket === 'cut') return 'cut'
   if (bucket === 'live' || bucket === 'processing' || bucket === 'linked') return 'skip'
   if (bucket !== 'unknown') return 'check'
   const status = await client.query({
@@ -213,6 +216,9 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   try {
     const answer = (await run.server(product.id)).find(item => item.connectionId === connection.id)
     if (!isAnswered(answer)) sendError = new Error(unreadTitle)
+    // Yayınla would pass over it: there already, or on its way.
+    else if (answer.state === 'ALREADY_THERE' || answer.state === 'IN_PROGRESS')
+      return { productId: product.id, title: product.title, skipped: true, issues: [], fixes: [], categoryId, categoryName, model: record.model }
     else if (answer.state === 'BLOCKED') sendGaps = answer.gaps
   } catch (reason) { sendError = reason ?? new Error(unreadTitle) }
   const fresh = run.fresh?.(connection.id, categoryId) ?? false
@@ -278,8 +284,8 @@ export async function checkProductReadiness(
   onRecord?.(record)
   for (const connection of connections) {
     const standing = await marketplaceStanding(client, listRecord, productId, connection)
-    results.set(connection.id, standing === 'skip'
-      ? { productId, title: product.title, skipped: true, issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
+    results.set(connection.id, standing === 'skip' || standing === 'cut'
+      ? { productId, title: product.title, skipped: true, cut: standing === 'cut', issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
       : await checkRecordOnConnection(client, record, connection, run, standing === 'notPublished', (listRecord ? productConnectionStatus(listRecord, connection)?.matchedVariantCount ?? 0 : 0) > 0))
   }
   return results
@@ -296,6 +302,11 @@ export function allRecordsBlocked(readiness: BulkConnectionReadiness | null | un
   return Boolean(readiness && readiness.blocked.length > 0 && readiness.readyCount === 0)
 }
 
+// No record would go there: all are held back, there already or cut. The store cannot be selected.
+export function nothingToSend(readiness: BulkConnectionReadiness | null | undefined) {
+  return Boolean(readiness && readiness.entries.length > 0 && readiness.readyCount === 0)
+}
+
 // Runs `task` over `items`, at most `limit` at once.
 export async function runLimited<T>(items: T[], limit: number, task: (item: T) => Promise<void>, cancelled: () => boolean) {
   let next = 0
@@ -306,11 +317,11 @@ export async function runLimited<T>(items: T[], limit: number, task: (item: T) =
 }
 
 // The run's slices: a store whose records all passed gets every selected record (the server skips what is already
-// out there); a store with gaps gets only the records without them. Stores that get the same records share slices.
+// out there); a store with gaps gets only the records without them, and none a record whose link the owner cut there. Stores that get the same records share slices.
 export function bulkPublishPlan(productIds: string[], records: Parameters<typeof bulkPublishChunks>[1], connectionIds: string[], readiness: Map<string, BulkConnectionReadiness>, size = 50) {
   const groups = new Map<string, { productIds: string[]; connectionIds: string[] }>()
   for (const connectionId of connectionIds) {
-    const blocked = new Set((readiness.get(connectionId)?.blocked ?? []).map(entry => entry.productId))
+    const blocked = new Set((readiness.get(connectionId)?.entries ?? []).filter(entry => entry.cut || (!entry.skipped && entry.issues.length > 0)).map(entry => entry.productId))
     const ids = productIds.filter(id => !blocked.has(id))
     if (!ids.length) continue
     const key = ids.join(',')

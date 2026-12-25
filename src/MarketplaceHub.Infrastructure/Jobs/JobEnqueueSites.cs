@@ -84,6 +84,8 @@ public static class JobEnqueueSites
         new("InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch", "INVOICE_RECONCILE", 3, false, true, null, CallerChecked,
             "KeyTakenAsync on a key carrying the invoice and the Istanbul day: one status read per replaced refused invoice and day."),
         new("ListingVerificationService.AddListingLookupJobAsync", "LISTING_LOOKUP", 6, false, true, null, ReuseAnyWithKey),
+        // "Eşleştirmeyi Dene" on a product's broken links (owner, 25 Dec 2026).
+        new("LostLinkLookupService.RequestAsync", "LISTING_LOOKUP", 6, true, true, null, ReuseOpenElseRetire),
         new("MarketplaceComparisonService.StartAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
             "An open run of the connection refuses the start (409); the key carries the new run id, so it is unique by construction."),
         new("ProductJobService.EnsureApprovalReconciliationJob", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseOpenElseRetire),
@@ -166,6 +168,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceFollowUpJobs.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/InvoiceRejectedReplacementWatch.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ListingVerificationService.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/LostLinkLookupService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ApprovalCheckQueue.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.HepsiburadaLateRead.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportRetry.cs"] = 1,

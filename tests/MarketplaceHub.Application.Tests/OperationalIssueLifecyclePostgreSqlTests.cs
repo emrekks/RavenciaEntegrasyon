@@ -283,13 +283,17 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         MarketplaceVariantLinkHealth.MarkSeen(probe, DateTimeOffset.UtcNow, revive: true);
         Assert.Null(probe.HealthStatus);
 
-        // "Eşleştirmeyi Geri Al": the link takes back the state it had and counts again; its issue reopens unseen.
+        // "Eşleştirmeyi Geri Al": the link takes back the state it had and counts again; its issue reopens unseen. No time limit: days
+        // after the cut, long past the toast, it gives back the same (Ürünler › Bağlantıyı Geri Al).
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.Id == missingLink.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddDays(-9)));
         await using (var db = fixture.CreateContext())
         {
             var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
             Assert.Equal(new PriceStockLostLinksUnlinkView(1, 0), (await service.RelinkLostLinksAsync(tenant.Id, hepsiburada.Id, [missing.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value);
             Assert.Equal(new PriceStockLostLinksUnlinkView(0, 1), (await service.RelinkLostLinksAsync(tenant.Id, hepsiburada.Id, [missing.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value);
             Assert.Equal(1, (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id).NotFoundLinks);
+            Assert.Equal(MarketplaceVariantLinkHealth.NotFound, (await db.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.Id == missingLink.Id)).HealthStatus);
             Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == tenant.Id && x.Action == PriceStockMonitorService.LostLinkRestoredAction));
         }
         await Sync();

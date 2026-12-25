@@ -207,6 +207,8 @@ export const monitoring = [
   ['GET /product-activity', { items: activityRows, nextCursor: null, hasMore: false, totalCount: activityRows.length, supportedFilters: null }],
   ['GET /api-health-signals', apiHealth],
   ['GET /price-stock-monitor', priceStockMonitor],
+  // Ürünler › a mark's Eşleştirmeyi Dene / Bağlantıyı Kopar: the product's lost links (none here).
+  ['^/price-stock-monitor/([^/]+)/lost-links$', { items: [], page: 1, pageSize: 200, totalCount: 0, unseenCount: 0 }],
   ['GET /operational-issues/counts', problemCounts],
   ['GET /operational-issues', problemsPage],
   ['GET /order-quarantine/count', { openCount: 2, unseenCount: 1 }],

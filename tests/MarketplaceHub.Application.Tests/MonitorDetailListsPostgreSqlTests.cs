@@ -139,6 +139,10 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(row.NotFoundLinks + row.RejectedLinks, (await service.LostLinksAsync(tenant.Id, shopify.Id, null, 1, 50, CancellationToken.None)).Value!.TotalCount);
 
         Assert.Equal(404, (await service.FailedPushesAsync(tenant.Id, foreign.Id, null, 1, 50, CancellationToken.None)).Error!.Status);
+        // Narrowed to one card (Ürünler › a mark's menu): its broken links only.
+        var ofProduct = (await service.LostLinksAsync(tenant.Id, shopify.Id, null, 1, 50, CancellationToken.None, [product.Id])).Value!;
+        Assert.Equal((1, lost.Id), (ofProduct.TotalCount, Assert.Single(ofProduct.Items).VariantId));
+        Assert.Equal(0, (await service.LostLinksAsync(tenant.Id, shopify.Id, null, 1, 50, CancellationToken.None, [Guid.CreateVersion7()])).Value!.TotalCount);
         Assert.Equal(404, (await service.LostLinksAsync(tenant.Id, foreign.Id, null, 1, 50, CancellationToken.None)).Error!.Status);
     }
 
