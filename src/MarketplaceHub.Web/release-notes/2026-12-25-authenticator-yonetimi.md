@@ -12,4 +12,6 @@ Ayarlar, Güvenlik ve Oturumlar, Authenticator bölümüne üç düğme geldi. H
 - Kapat: girişte yalnız parolan sorulur. İki adımlı doğrulama hesabın için zorunluysa bu düğme görünmez.
 - Kurtarma Kodlarını Yenile: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Kodlar yalnız bir kez gösterilir.
 
+Yanlış kodlar hatalı giriş gibi sayılır, ilk kurulumda da: 5 yanlış kod oturumunu kapatır ve o ağdan girişi 15 dakika engeller.
+
 Authenticator'ı kurunca, değiştirince ya da kapatınca diğer cihazlardaki oturumların kapanır; o oturumlardan kayıtlı telefonlara da bildirim gitmez.

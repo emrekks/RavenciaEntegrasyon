@@ -51,7 +51,7 @@ uygulama kodu burada yeniden geçmez, yenisi beklenir.
 
 Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre
 engellenir. Yanlış kod, kurulumun son adımındaki yeni uygulamanın kodu da, ayrıca oturum içinde sayılır; 5. yanlışta oturum kapanır
-(`MfaAttemptPolicy.cs` › `RegisterFailure`). Her işlem ve her
+(`MfaAttemptPolicy.cs` › `RegisterFailure`). İlk kurulumda da böyledir: 5 yanlış kod oturumu kapatır ve o ağdan girişi 15 dakika engeller. Her işlem ve her
 yanlış deneme denetim kaydına yazılır; parola, kod ve gizli anahtar yazılmaz. Sunucu kurtarma kodlarının yalnız özetini saklar. Bu işlemler
 için bildirim ya da e-posta gitmez.
 

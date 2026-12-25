@@ -175,7 +175,7 @@ public static class AuthEndpoints
         // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The new password is accepted, so
         // from here on nothing stops when the client disconnects. This session's row is locked before the phones, as a registration does.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        user.ForcePasswordChange = false; user.SessionVersion++;
+        user.ForcePasswordChange = false; user.BumpSessionVersion();
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session.Id} FOR UPDATE""", CancellationToken.None);
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
@@ -299,7 +299,7 @@ public static class AuthEndpoints
         security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null;
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step;
         security.BumpVersion();
-        NextSessionVersion(user, session);
+        user.BumpSessionVersion(); session.SessionVersion = user.SessionVersion;
         await db.SaveChangesAsync(context.RequestAborted);
         var revoked = await UserSessionStore.EndOthersAsync(db, session.UserId, session.Id, now, context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == session.UserId && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
@@ -410,7 +410,7 @@ public static class AuthEndpoints
         security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null;
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null;
         security.RecoveryBatchId = null; security.BumpVersion();
-        NextSessionVersion(user, session);
+        user.BumpSessionVersion(); session.SessionVersion = user.SessionVersion;
         await db.SaveChangesAsync(context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
         var revoked = await UserSessionStore.EndOthersAsync(db, user.Id, session.Id, now, context.RequestAborted);
@@ -492,7 +492,7 @@ public static class AuthEndpoints
         var now = time.GetUtcNow();
         var challenge = session.State == SessionState.MfaChallenge;
         // Counting writes the whole user row. A change confirmed while the code was being checked has moved its session version: written back
-        // from before, it would sign out the person who made the change. (NextSessionVersion refuses what still slips in between.)
+        // from before, it would sign out the person who made the change. (ApplicationUser.BumpSessionVersion refuses what still slips in between.)
         await db.Entry(user).ReloadAsync(CancellationToken.None);
         var failure = await PasswordCheck.RegisterFailureAsync(context, users, user);
         var ended = MfaAttemptPolicy.RegisterFailure(session, now);
@@ -570,16 +570,10 @@ public static class AuthEndpoints
         if (!await SpendStepAsync(db.UserSecurities, security, step, context.RequestAborted)) return false;
         // The step went past the change tracker and moved the row's version: without reading it again the caller's own change to
         // the row (a new, replaced or removed authenticator, new recovery codes) is refused as another session's (409).
+        // A replacement confirmed just before this read is seen here; one confirmed after it is refused by the version.
+        var checkedAgainst = security.ProtectedTotpSecret;
         await db.Entry(security).ReloadAsync(context.RequestAborted);
-        return true;
-    }
-
-    // Every other session of the person stops counting. The stamp moves with it: Identity writes the whole user row, and a request that read it
-    // before is refused instead of writing the earlier version back.
-    private static void NextSessionVersion(ApplicationUser user, UserSession session)
-    {
-        user.SessionVersion++; user.ConcurrencyStamp = Guid.NewGuid().ToString();
-        session.SessionVersion = user.SessionVersion;
+        return security.TotpState == TotpState.Enabled && security.ProtectedTotpSecret == checkedAgainst;
     }
 
     // Spends the step of a code, once, and only while the authenticator the code was checked against is still the account's: one replaced or

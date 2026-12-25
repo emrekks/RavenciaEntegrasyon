@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using MarketplaceHub.Api.Operations;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
@@ -13,6 +15,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -249,6 +252,68 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         Assert.Equal(("ENABLED", 10), (status.GetProperty("totpState").GetString(), status.GetProperty("recoveryCodesRemaining").GetInt32()));
         Assert.Null((await State(user.Account)).Item3);
         await SignIn(user.Account, codes[0]);
+    }
+
+    // The same between the spending of the code and the reading of the row that follows it: the confirmation runs whole in that gap.
+    [PostgreSqlTheory]
+    [InlineData(Setup)]
+    [InlineData(Disable)]
+    [InlineData(Renew)]
+    public async Task ACodeOfTheOldApp_IsRefused_WhenTheReplacementIsConfirmedRightAfterItIsSpent(string path)
+    {
+        var gap = new AfterACodeIsSpent();
+        using var host = fixture.Host!.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(gap))));
+        var user = await WithAuthenticator(host);
+        var other = await SignIn(user.Account, user.Codes[0], host);
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, recoveryCode = user.Codes[1] });
+        string[] codes = [];
+        gap.Once = async () => codes = await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
+        await Refused("SECOND_FACTOR_FAILED", 401, await Post(other, path, new { password = Password, code = Code(user.Secret) }));
+        Assert.Equal(10, codes.Length);
+        var status = await SecurityStatus(user.Here);
+        Assert.Equal(("ENABLED", 10), (status.GetProperty("totpState").GetString(), status.GetProperty("recoveryCodesRemaining").GetInt32()));
+        Assert.Null((await State(user.Account)).Item3);
+    }
+
+    // A wrong password whose request read the user before every session was ended is counted after it (held here by a row lock): counting writes
+    // the whole user row, and must not bring the earlier session version back.
+    [PostgreSqlTheory]
+    [InlineData("confirm")]
+    [InlineData("disable")]
+    [InlineData("administrator")]
+    [InlineData("break-glass")]
+    public async Task AWrongPasswordCountedLate_DoesNotBringTheEarlierSessionVersionBack(string change)
+    {
+        var user = await WithAuthenticator();
+        var next = change == "confirm" ? await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, recoveryCode = user.Codes[0] }) : [];
+        var (admin, adminCsrf, signIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
+        signIn.Dispose();
+        var guest = fixture.Host!.ClientFromOwnNetwork();
+        var late = new Client(guest, await fixture.Host.CsrfAsync(guest));
+        var before = await SessionVersion(user.Account);
+        await using var row = await Hold($"""SELECT 1 FROM iam.users WHERE "Id" = {user.Account.Id} FOR UPDATE""");
+        var changing = change switch
+        {
+            "confirm" => Accepted(Post(user.Here, Confirm, new { code = Code(next) })),
+            "disable" => Accepted(Post(user.Here, Disable, new { password = Password, recoveryCode = user.Codes[1] })),
+            "administrator" => Accepted(Post(new Client(admin, adminCsrf), $"/api/v1/settings/users/{user.Account.Id}/mfa-reset", new { password = Password })),
+            _ => BreakGlassReset(user.Account)
+        };
+        await row.Behind(1);
+        var counting = Post(late, "/api/v1/auth/login", new { email = user.Account.Email, password = "Yanlis-Parola#2026" });
+        await row.Behind(2);
+        await row.Release();
+        await changing;
+        using (var refused = await counting) Assert.False(refused.IsSuccessStatusCode);
+        Assert.Equal(before + 1, await SessionVersion(user.Account));
+        await Status(change is "confirm" or "disable" ? HttpStatusCode.OK : HttpStatusCode.Unauthorized, await user.Here.Http.GetAsync("/api/v1/auth/me"));
+
+        static async Task Accepted(Task<HttpResponseMessage> answer)
+        {
+            using var response = await answer;
+            Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+        }
     }
 
     [PostgreSqlFact]
@@ -511,6 +576,42 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         await work(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    private async Task<long> SessionVersion(Account account)
+    {
+        long version = 0;
+        await InScope(async db => version = await db.Users.Where(x => x.Id == account.Id).Select(x => x.SessionVersion).SingleAsync());
+        return version;
+    }
+
+    private async Task BreakGlassReset(Account account)
+    {
+        const string authorization = "MARKETPLACEHUB_BREAK_GLASS_AUTHORIZED";
+        var before = Environment.GetEnvironmentVariable(authorization);
+        Environment.SetEnvironmentVariable(authorization, "true");
+        try
+        {
+            await using var scope = fixture.Host!.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<BreakGlassService>().ResetMfaAsync(account.Email, "session version test", CancellationToken.None);
+        }
+        finally { Environment.SetEnvironmentVariable(authorization, before); }
+    }
+
+    // Runs once, inside the request that has just spent a code of the app and before it goes on.
+    private sealed class AfterACodeIsSpent : DbCommandInterceptor
+    {
+        public Func<Task>? Once { get; set; }
+
+        public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (Once is { } work && command.CommandText.Contains("UPDATE iam.user_security", StringComparison.Ordinal) && command.CommandText.Contains("LastAcceptedTimeStep", StringComparison.Ordinal))
+            {
+                Once = null;
+                await work();
+            }
+            return result;
+        }
     }
 
     private Task<HeldRows> HoldSecurity(Protected user) => Hold($"""SELECT 1 FROM iam.user_security WHERE "UserId" = {user.Account.Id} FOR UPDATE""");
