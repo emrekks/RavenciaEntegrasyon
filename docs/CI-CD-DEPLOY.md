@@ -146,7 +146,8 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
 
 - `fast-deploy.sh` (CI yolu, sunucuda yerel imaj derler) ve `deploy.sh` (ilk kurulum / registry digest)
   ortak fonksiyonları `deploy/scripts/lib.sh`'tan alır: gizli dosya kontrolü, `production.env` okuma,
-  doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı.
+  doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı, yayın kilidi (`take_deploy_lock`: CI yayını kilidi
+  `ci-entrypoint.sh`'tan devralır; elle çalıştırılan deploy ve geri alma `~/deploy-logs/.lock`'u kendisi alır, en çok 1 saat bekler).
 - Pazaryeri yazma anahtarları (denetim OPS-012, 6 Aralık 2026): `compose.production.yaml`'da
   `MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED` ve `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED` verilmezse
   **kapalı** (`false`); yeni bir sunucunun `production.env`'i (`initialize-deployment.sh`) ikisini `false` yazar. Deploy
@@ -963,7 +964,7 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
-    API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur.
+    API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur. Yenileme: RUNBOOK-OLAY.md bölüm 2.8.
 
   Host dosyası `deploy/secrets/alert_smtp.txt` (root:root 600), üç satır: gönderen Gmail adresi, alıcı adresleri
   (virgülle), 16 karakterlik Gmail uygulama şifresi (boşluksuz). Gönderen bir **@gmail.com** adresi
@@ -999,11 +1000,12 @@ Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start raven
 **Healthwatch**: bir sorun iki ardışık kontrolde (≈10 dk) sürerse alarm, sürdükçe saatte bir tekrar,
 düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türkçedir ve `alert-texts.sh`'tadır (yayın alarmlarınınki `fast-deploy.sh` ve `ci-entrypoint.sh` içinde); günlük ve `last.txt` satırları İngilizce kalır, Türkçesi
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
-biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaç tutamadığı için ikinci turu beklemeden,
-her saatin ilk 5 dakikasındaki turda alarm gönderir ve API'yi yeniden başlatmaz. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaçları bellekte
+(`/run/ravencia-healthwatch`) tutar, alarm kuralları aynı kalır (iki tur, saatte bir, ulaşmayanı yeniden deneme) ve API'yi yeniden başlatmaz; disk
+yeniden yazılınca değerler durum klasörüne döner. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
-**Her çalışma `last.txt` yazar** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
+**Her çalışma `last.txt` yazar; dolu diskte yazılabilen son kayıt kalır, zamanına bakın** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
 tur sayısı, alarm kanalı var mı, sorun satırları). Kanal tanımsızken alarm kimseye ulaşmaz; bu dosya ve `systemctl --failed` o zaman tek
 kayıttır. Yönetici `ravencia-ro host` (`/prod-logs status` ailesi) çıktısında "== healthwatch (last run)" bölümünü her gün görür.
 Healthwatch ayrıca `ravencia-*` başarısız systemd birimlerini, host'ta `offsite-extra/wal/.verified` yaşını
@@ -1566,7 +1568,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   denetler. `gate`'in `needs` listesindedir: açılmayan bir postgres ayarı canlıya gitmez. (`.github/workflows/ci.yml` › `postgres-boot`)
 - **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında tek kilit `CodeSizeRatchetTests` (`backend` işinde,
   PostgreSQL'siz) src/ altını tarar ve tek tabanı `CodeSizeBaseline.txt`'tir. Tuttukları: 250 karakterden uzun satırlar
-  (`long-lines`), 200 satır ve üstü yöntemler (`method`), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
+  (`long-lines`), 200 satır ve üstü yöntemler (`method`; aynı dosyada aynı adlı ikincisi `ad (2)` diye ayrıca), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
   (`class`) ve onların partial dosya sayısı (`class-files`), 800 satırı aşan dosyalar (`file`). Kayıtlı bir sayı artamaz, yeni bir
   kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
   Ret iletisi yeri (uzun satırın numarası ve uzunluğu, yöntemin ilk satırı, sınıfın dosyaları ve her birindeki satır sayısı), kaç satır
@@ -1579,8 +1581,16 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
-  yani incelemede görünen bir değişiklikle olur.
+  gerekçesiyle birlikte olur (aşağıdaki kapı).
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`; `check-size.mjs`)
+- **Taban yükselişi gerekçe ister** (`ops` işi, `.claude/scripts/baseline-raise-gate.sh`): bir kilidin taban dosyasında yükselen ya da yeni
+  açılan her sayı için aynı gönderimde gerekçeli bir kayıt eklenir: dosya, ölçü, yeni sayı ve neden. Kayıt yoksa Validate kırmızıdır ve
+  yazılacak satırı gösterir; düşüş kayıt istemez. Kapsadığı tabanlar: CSS büyümesi, ön yüz ve C# boyutu, golden boyutu, paket bütçesi, iki
+  pazaryeri dalı tabanı, yerleşim, tasarım ve kaskad istisnaları (`baseline-raise-rules.mjs` › `baselines`). Her gönderim gerekçesini
+  `.claude/scripts/baseline-raises/` altında kendi dosyasına yazar (biçimi oradaki `README.md`'de), böylece iki dal çakışmaz. Gerekçe en az 15
+  karakter ve üç ayrı sözcüktür; taşınan ya da adı değişen dosya için bu yazılır. Paket tabanında yeni bir parçanın ilk
+  kaydı yükseliş sayılmaz. Dal, `main` ile birleşme tabanına karşı ölçülür. Yeni bir taban dosyası listeye eklenir;
+  `tests/ops/test-baseline-raise-gate.sh` eksik olanı kırmızı yapar.
 - **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
   src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
   (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
@@ -1590,7 +1600,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - `frontend` işi typecheck ve lint'in yanında üretilmiş API tiplerinin güncelliğini (`npm run check:api-types`), CSS özgüllük
   büyümesini (`npm run check:css`) ve paketin test kodu taşımadığını (`npm run check:no-test-code`) denetler; ayrıca `npm run check:release-note`: `src/MarketplaceHub.Web/release-notes/*.md` dosyaları kurala uymalı
   (ad, bir ile üç satır, satır başına en çok 90 karakter, orta nokta yok; 26 Aralık 2026 ve sonrası tarihli notta ayrıca Kategori, Tür, Başlık ve Ayrıntı) ve panelde görünen kaynağı değiştiren her `codex/*` dalı yeni bir not dosyası
-  ekler (iç yeniden düzenleme için bir commit mesajına `Release note: none`). Notlar derlemede `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy onu `no-store` ile sunar.
+  ekler. İç yeniden düzenleme için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değişikliklerini
+  muaf tutar, dalın (ya da yayın treninin) başka bir commit'inin görünen değişikliği dosyada duruyorsa not yine gerekir; dalın geri aldığı değişiklik not istemez. Satırsız gönderilmiş bir commit'i
+  sonraki bir commit adıyla muaf tutar: `Release note: none <sha>`. (`check-release-note.mjs` › `judgeBranch`) Notlar derlemede `dist/release-notes-all.json` ("Sürüm Notları" penceresi, bütün notlar) olur; Caddy onu `no-store` ile sunar.
 - `ui-layout` (yerleşim duman testi, yerleşim kuralları `--baseline` kipinde, ölçülü CSS sözleşmeleri) **zorunludur** (11 Aralık 2026):
   `gate`'in `needs` listesindedir ve ön yüz işaretinin yazılması da onun başarısına bağlıdır; yeni bir yerleşim bulgusu
   (`layout-baseline.json` ve `layout-allow.mjs` dışında), kırık öz-test, duman hatası ya da bozulmuş CSS sözleşmesi Validate'i ve Deploy'u durdurur.
@@ -1613,7 +1625,12 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
   (`gate` planın istemediği işi başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
   anahtarlıdır, bu yüzden dilimleme istisna listesini etkilemez.
-- Ön yüz `npm run lint` adımı her zaman çalışır.
+  Pencere sözü veren ama iki denemede de açılmayan ve ölçümü hata veren açıcı bulgudur (`D0`, koşu kırmızı). Üstü örtülü olduğu için ya da
+  ekran başına 14 pencere sınırı yüzünden basılmadığı için yargılanmayan açıcılar bulgu değildir: günlükte adlarıyla listelenir, son satır ölçülen katman ile
+  basılmayan açıcı sayısını yazar. (`design-sweep.mjs`; `design-sweep-coverage.mjs` › `sweepCoverage`)
+- Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
+  (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
+  `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
   `fast-deploy.sh` testleri yine koşar.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını
@@ -1622,5 +1639,6 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3560 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3560 sınırları
+  durumda 3560 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
+  korur ya da düşürür; 240, 450, 460, 350 ve 3560 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.
