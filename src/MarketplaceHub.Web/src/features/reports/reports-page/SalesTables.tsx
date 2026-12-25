@@ -632,8 +632,11 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
   ]
 }
 
-// A marketplace's account statement line by line, the marketplace picked above the table. Only Trendyol's statement is
-// read so far; another marketplace shows that in words instead of an empty table.
+// The marketplaces whose finance records the costs read, though not as a statement table (ReportMarketplaceCharges).
+const recordedOwners: Record<string, string> = { HEPSIBURADA: 'Hepsiburada\'nın', N11: 'N11\'in', PAZARAMA: 'Pazarama\'nın' }
+
+// A marketplace's account statement line by line, the marketplace picked above the table. Only Trendyol's is a table;
+// another marketplace says in words whether its records are read.
 function StatementLines({ data }: { data: ReportSales }) {
   const costHidden = useIsReadOnlyRole()
   const finance = financeCosts(data)
@@ -647,7 +650,8 @@ function StatementLines({ data }: { data: ReportSales }) {
     {platforms.map(code => <button key={code} type="button" aria-pressed={selected === code} onClick={() => setPicked(code)}>{platformName(code)}</button>)}
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
-    empty={`${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
+    empty={recordedOwners[selected] ? `Bu tablo yalnız Trendyol için hazırlanıyor. ${recordedOwners[selected]} kesintileri kâr hesabına kendi kayıtlarından girer.`
+      : `${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
     description={`Dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda${costHidden ? '' : '; ikisi de kâra dahil'}. Eksi tutar satıcıya ödenendir.`}
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },

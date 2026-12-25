@@ -90,6 +90,38 @@ describe('Raporlar when something could not be read or is missing', () => {
     expect(openRow(again, 'Net KDV')).toContain('Komisyon, kargo, hizmet bedeli ve reklam.')
   })
 
+  // November 2026's cargo and commission lines: the estimate beside the records in the table, nowhere in the profit.
+  it('shows the unbilled cargo and unsettled commission as estimates in the statement, the account unchanged', async () => {
+    const read = async () => {
+      const page = await open('?view=profit')
+      await waitFor(() => page.querySelector('.reports-panel tbody'))
+      const panels = [...page.querySelectorAll('.reports-panel')]
+      const account = panels.find(item => item.textContent?.startsWith('Kâr Hesabı'))!.querySelector('dl')!.textContent
+      const rows = [...panels.find(item => item.textContent?.includes('Trendyol Cari Hesap Kalemleri'))!.querySelectorAll('tbody tr')].map(row => [...row.querySelectorAll('td')].map(cell => cell.textContent))
+      cleanup()
+      return { account, rows }
+    }
+    const line = (category: string, label: string, orderLinked: number, estimated: number) => ({ category, label, isCost: true, amount: orderLinked + estimated, records: 5, orderLinked, estimated })
+    const withLines = (cargo: number, commission: number) => answer<ReportSales>('/reports/sales', report => {
+      report.costs = { ...report.costs!, lines: [...report.costs!.lines.filter(item => !['CARGO', 'COMMISSION'].includes(item.category)), line('CARGO', 'Kargo', 71691.22, cargo), line('COMMISSION', 'Komisyon', 200, commission)] }
+    })
+    withLines(0, 0)
+    const before = await read()
+    withLines(27928.56, 170.07)
+    const after = await read()
+    expect(after.rows.find(row => row[0] === 'Kargo')?.slice(1, 4)).toEqual(['₺99.619,78', '₺71.691,22', '₺27.928,56'])
+    expect(after.rows.find(row => row[0] === 'Komisyon')?.[3]).toBe('₺170,07')
+    for (const label of ['Komisyon', 'Kargo', 'Kesintiler']) expect(after.account).toContain(label)
+    expect(after.account).toBe(before.account)
+  })
+
+  it('says how a marketplace without a statement table is counted', async () => {
+    const page = await open('?view=profit')
+    const pick = (name: string) => { click([...page.querySelectorAll<HTMLButtonElement>('.reports-segmented button')].find(button => button.textContent === name)!); return page.textContent }
+    expect(pick('Hepsiburada')).toContain('Bu tablo yalnız Trendyol için hazırlanıyor. Hepsiburada\'nın kesintileri kâr hesabına kendi kayıtlarından girer.')
+    expect(pick('Shopify')).toContain('Shopify cari hesabı henüz okunmuyor')
+  })
+
   it('keeps the other marketplaces\' charges out of Trendyol\'s statement table', async () => {
     const statement = async () => {
       const page = await open('?view=profit')

@@ -193,7 +193,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
   toplamını tutmalı; ihracat bedeli (`exportSalesFee`) ya da iade varsa hizmet bedeli ve stopaj tahmindir. Pazarama'da tutarlar ödeneği
   tutmalı; iadesi olan siparişin kargosu tahmindir.
 - **Trendyol Cari Hesap Kalemleri** yalnız Trendyol'un payını gösterir; öteki pazaryerlerinin kargo, hizmet bedeli ve stopajı tabloya girmez
-  (`ReportCosts.cs` › `TrendyolPart`).
+  (`ReportCosts.cs` › `TrendyolPart`). Faturası gelmemiş kargo ve kesinleşmemiş komisyon "Tahmini" sütunundadır; kâra ayrıca eklenmez. Hepsiburada, N11 ve
+  Pazarama için tablo yoktur; kart, kesintilerinin kâr hesabına kendi kayıtlarından girdiğini söyler (`SalesTables.tsx` › `StatementLines`).
 - **Shopify siparişinin ülkesi** adresteki ülke adından ya da kodundan okunur; adreste ülke yoksa Türkiye sayılır, tanınmayan ad "Bilinmiyor"
   olur (`ReportBuilder.cs` › `NamedCountry`). Ülkesi bilinmeyen siparişin satış KDV'si Türkiye'deki gibi sayılır, hiçbir zaman %0 değil; kâr
   "Tahmini" olur ve notlarda "N siparişin ülkesi okunamadı" yazar.
