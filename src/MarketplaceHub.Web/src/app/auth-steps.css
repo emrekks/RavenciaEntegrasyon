@@ -1,8 +1,14 @@
-/* The sign-in steps start at one height, so the logo and the card do not move from one step to the next: the stage sits
-   where the tallest card (the password change) would be centred, and grows downward only. Narrower screens already start
-   from the top. */
+/* The sign-in steps share the Giriş card's top: the stage keeps the space above it that centring Giriş gives (the numbers
+   are Giriş's own height plus the header and the notification strip, per screen-height step of the auth styles), so the
+   password and code cards only grow downward. Narrower screens already start from the top. */
 @layer features {
   @media (min-width: 701px) {
-    .rv-auth-single .rv-auth-stage { flex-shrink: 0; margin-block: max(0px, 50dvh - 440px) auto; }
+    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 725px - clamp(28px, 4dvh, 46px)) / 2) auto; }
+  }
+  @media (min-width: 701px) and (max-height: 950px) {
+    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 719px - clamp(28px, 4dvh, 46px)) / 2) auto; }
+  }
+  @media (min-width: 701px) and (max-height: 760px) {
+    .rv-auth-single .rv-auth-stage { margin-block: max(0px, (100dvh - 689px) / 2) auto; }
   }
 }
