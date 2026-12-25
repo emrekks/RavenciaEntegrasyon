@@ -1564,7 +1564,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   denetler. `gate`'in `needs` listesindedir: açılmayan bir postgres ayarı canlıya gitmez. (`.github/workflows/ci.yml` › `postgres-boot`)
 - **Boyut kontrolleri** (9 Aralık 2026; yalnız azalır, büyüyemez): C# tarafında tek kilit `CodeSizeRatchetTests` (`backend` işinde,
   PostgreSQL'siz) src/ altını tarar ve tek tabanı `CodeSizeBaseline.txt`'tir. Tuttukları: 250 karakterden uzun satırlar
-  (`long-lines`), 200 satır ve üstü yöntemler (`method`), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
+  (`long-lines`), 200 satır ve üstü yöntemler (`method`; aynı dosyada aynı adlı ikincisi `ad (2)` diye ayrıca), bütün partial dosyalarının toplamında 800 satırı aşan sınıflar
   (`class`) ve onların partial dosya sayısı (`class-files`), 800 satırı aşan dosyalar (`file`). Kayıtlı bir sayı artamaz, yeni bir
   kayıt başlayamaz; yani yeni bir yöntem, sınıf ya da dosya sınırı aşamaz ve büyük bir sınıf yeni bir partial dosyayla da büyüyemez.
   Ret iletisi yeri (uzun satırın numarası ve uzunluğu, yöntemin ilk satırı, sınıfın dosyaları ve her birindeki satır sayısı), kaç satır
