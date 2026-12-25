@@ -11,6 +11,54 @@ namespace MarketplaceHub.Application.Tests;
 // name on the same panel brand, never revive a switched-off one and open the same new one.
 public sealed partial class PostgreSqlTenantIsolationTests
 {
+    // VD3-2 (owner, 24 Dec 2026): a brand switched off in the panel comes back, by its mapping or by its name, only with a pull that
+    // has "Mevcut Ürün Bilgilerini Güncelle" ticked.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportBrand_ASwitchedOffBrand_ComesBackOnlyWithATickedPull(bool ticked)
+    {
+        var (mapped, named) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var seed = await SeedImportBrandTenantAsync("import-brand-closed", (db, tenant, connection, brandSnapshotId) =>
+        {
+            db.Brands.AddRange(
+                new Brand { Id = mapped, TenantId = tenant.Id, Name = "Eşli Marka", NormalizedName = CatalogKeyNormalizer.Key("Eşli Marka"), IsActive = false, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 },
+                new Brand { Id = named, TenantId = tenant.Id, Name = "Adıyla Marka", NormalizedName = CatalogKeyNormalizer.Key("Adıyla Marka"), IsActive = false, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 });
+            db.BrandMappings.Add(new BrandMapping { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, SnapshotId = brandSnapshotId, LocalId = mapped, ScopeExternalId = "", ExternalId = "300", Status = "VERIFIED", VerifiedAt = fixture.Now, Version = 1 });
+        });
+        try
+        {
+            await RunImportBrandSyncAsync(seed, $"{{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":{(ticked ? "true" : "false")}}}",
+                ImportBrandListing("closed-1", "300", "Eşli Marka", "CLS-1"), ImportBrandListing("closed-2", "301", "Adıyla Marka", "CLS-2"));
+
+            await using var db = fixture.CreateContext();
+            var brands = await db.Brands.AsNoTracking().Where(row => row.TenantId == seed.Tenant.Id).ToListAsync();
+            Assert.Equal(2, brands.Count);
+            Assert.All(brands, brand => Assert.Equal(ticked, brand.IsActive));
+            var given = await db.Products.AsNoTracking().Where(row => row.TenantId == seed.Tenant.Id).OrderBy(row => row.Title).Select(row => row.BrandId).ToListAsync();
+            Assert.Equal(ticked ? [mapped, named] : new Guid?[] { null, null }, given);
+            Assert.Equal(ticked ? 2 : 1, await db.BrandMappings.CountAsync(row => row.TenantId == seed.Tenant.Id));
+            Assert.Equal(ticked ? 0 : 2, await db.OperationalIssues.CountAsync(row => row.TenantId == seed.Tenant.Id && row.Code == ImportedBrandRule.IssueCode && row.Status != IssueStatus.Resolved));
+        }
+        finally { await CleanImportBrandTenantAsync(seed.Tenant.Id); }
+    }
+
+    // The next product of that name before the save finds the brand open, not the stored closed copy.
+    [PostgreSqlFact]
+    public async Task BrandByName_AReopenedBrand_IsOpenForTheNextProductBeforeTheSave()
+    {
+        var closed = Guid.CreateVersion7();
+        var seed = await SeedImportBrandTenantAsync("import-brand-reopen", (db, tenant, _, _) =>
+            db.Brands.Add(new Brand { Id = closed, TenantId = tenant.Id, Name = "Kapalı Marka", NormalizedName = CatalogKeyNormalizer.Key("Kapalı Marka"), IsActive = false, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 }));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            for (var product = 0; product < 2; product++)
+                Assert.Equal(closed, (await new PanelBrandByName(db, seed.Tenant.Id).FindOrCreateAsync("Kapalı Marka", fixture.Now, CancellationToken.None, reopenClosed: true)).Brand?.Id);
+        }
+        finally { await CleanImportBrandTenantAsync(seed.Tenant.Id); }
+    }
+
     [PostgreSqlFact]
     public async Task BrandByName_TheMarketplaceImportAndTheFileImports_LandEveryNameOnTheSameBrand()
     {

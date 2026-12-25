@@ -7,7 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The shrink guard of every reference list (Kuyruk Faz 1B for the brand list, 27 Nov 2026; 28-2, 24 Dec 2026: the category, field
 // and value lists too). A complete read may lack at most
 //   max(50 rows, lists up to 100,000: min(20 %, 2,000 rows); larger lists: 2 %)
-// of the list it would replace. A short page that ends a read early must never delete a large part of a big list (Trendyol ~820k
+// of the list it would replace. The category, field and value lists have a floor of 5 rows instead of 50: they are short, and with 50 a
+// value list of 40 could lose 39 without a word. A short page that ends a read early must never delete a large part of a big list (Trendyol ~820k
 // brands: at most ~16k), nor send the mappings of a category tree to the archive; a short list may still lose a few entries for real.
 // More is an unreliable read: nothing is written, an issue is raised, and only the owner's "Küçülmeyi Onayla" lets the next read apply
 // it (once, 48 h). Shopify's categories are the store's own product types and stay outside (ReferenceSyncService.SyncReferences).
@@ -16,6 +17,7 @@ internal sealed class ReferenceListShrink(AppDbContext db, IssueRecorder? issues
     internal const string Code = "REFERENCE_LIST_SHRANK";
     internal const string Brands = "BRANDS";
     internal const int MinimumRows = 50;
+    internal const int ShortListMinimumRows = 5;
     internal const int LargeSize = 100_000;
     internal const int SmallDropCap = 2_000;
     internal static readonly TimeSpan ApprovalLifetime = TimeSpan.FromHours(48);
@@ -32,13 +34,13 @@ internal sealed class ReferenceListShrink(AppDbContext db, IssueRecorder? issues
     private const string CategoryPage = "Eşleştirmeler › Kategori Eşleme'de";
 
     // How many entries a complete read may lack against a current list of currentCount (the shrink rule above).
-    internal static int AllowedDrop(int currentCount) =>
-        Math.Max(MinimumRows, currentCount <= LargeSize ? Math.Min(currentCount / 5, SmallDropCap) : currentCount / 50);
+    internal static int AllowedDrop(int currentCount, string resourceType) =>
+        Math.Max(resourceType == Brands ? MinimumRows : ShortListMinimumRows, currentCount <= LargeSize ? Math.Min(currentCount / 5, SmallDropCap) : currentCount / 50);
 
     // Whether a complete read of readCount entries may replace a list of currentCount: not when it is empty or lacks more
     // than AllowedDrop (a marketplace answering a part of its list must never remove the rest).
-    internal static bool IsTrustedSize(int readCount, int currentCount) =>
-        readCount > 0 && currentCount - readCount <= AllowedDrop(currentCount);
+    internal static bool IsTrustedSize(int readCount, int currentCount, string resourceType) =>
+        readCount > 0 && currentCount - readCount <= AllowedDrop(currentCount, resourceType);
 
     // The owner's approval of a refused shrink: the shrink issue acknowledged (its LastSeenAt is the approval time) and
     // not older than ApprovalLifetime. The next successful apply resolves the issue, which uses it up.
@@ -62,7 +64,7 @@ internal sealed class ReferenceListShrink(AppDbContext db, IssueRecorder? issues
     // last raises the shrink issue (operational_issues) and ends blocked. Every write path asks here.
     public async Task RefuseUntrustedAsync(Guid tenantId, Guid connectionId, string resourceType, string scope, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (IsTrustedSize(readCount, currentCount)) return;
+        if (IsTrustedSize(readCount, currentCount, resourceType)) return;
         if (IsLiveApproval(await IssueAsync(tenantId, connectionId, resourceType, scope, cancellationToken), now)) return;
         var label = await LabelAsync(tenantId, connectionId, resourceType, scope, cancellationToken);
         if (await ReferenceListShrinkRetry.RetryAsync(db, tenantId, jobId, label, currentCount, readCount, cancellationToken) is { } retry) throw new JobProcessingException(retry);
@@ -83,7 +85,7 @@ internal sealed class ReferenceListShrink(AppDbContext db, IssueRecorder? issues
     {
         if (sharedStore is null) return false;
         var stored = await SharedReferenceHolders.ReplaceableCountAsync(db, tenantId, connectionId, resourceType, scope, now, cancellationToken);
-        return stored == 0 || IsTrustedSize(readCount, stored)
+        return stored == 0 || IsTrustedSize(readCount, stored, resourceType)
             || IsLiveApproval(await IssueAsync(tenantId, connectionId, resourceType, scope, cancellationToken), now);
     }
 

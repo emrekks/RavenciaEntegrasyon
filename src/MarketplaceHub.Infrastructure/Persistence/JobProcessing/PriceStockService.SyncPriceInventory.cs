@@ -43,6 +43,7 @@ internal sealed partial class PriceStockService
         public Dictionary<string, RemoteOperationLine> LineByBarcode { get; set; } = null!;
         public IReadOnlyDictionary<string, PttAvmProductStockResult>? PttAvmAfter { get; set; }
         public PendingSendLog SendLog { get; set; } = null!;
+        public PttAvmNoChangeMeasure? NoChange { get; set; }
         public Func<PriceInventoryPushLine, bool> StockCurrent { get; set; } = null!;
         public Func<PriceInventoryPushLine, bool> PriceCurrent { get; set; } = null!;
         public Func<PriceInventoryPushLine, bool> LowersStock { get; set; } = null!;
@@ -534,6 +535,8 @@ internal sealed partial class PriceStockService
         var stockThrough = new List<string>();
         // The connection's open refused-price marks (TrendyolPriceRefusal), read once for the whole answer.
         var refusedPrices = isTrendyol ? await TrendyolPriceRefusal.OpenIssuesAsync(db, tenantId, connectionId, cancellationToken) : [];
+        // Counted before the loop below records the sent values as the confirmed ones.
+        sync.NoChange = isPttAvm ? PttAvmNoChangeMeasure.TryOf(payload.Lines, offers, lineByBarcode, logger) : null;
         foreach (var line in payload.Lines)
         {
             var found = isHepsiburada
@@ -697,6 +700,7 @@ internal sealed partial class PriceStockService
         await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => succeededVariants.Contains(line.VariantId)), payload.SubmittedAt, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, job.Id, null, cancellationToken);
+        sync.NoChange?.Log(logger, connectionId, job.Id);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {

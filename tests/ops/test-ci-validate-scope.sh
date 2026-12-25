@@ -44,6 +44,7 @@ expect true true "a C# test of the contract folder is a frontend input: both" te
 expect true true "a C# file the web tests read runs both" src/MarketplaceHub.Application/ProductRequiredFields.cs
 expect true true "a web file a C# test reads runs both" src/MarketplaceHub.Web/src/features/catalog/publication-value-rule.cases.json
 expect true true "a document a C# test reads runs both" docs/SAKLAMA-SURELERI.md
+expect true true "a cargo price list a C# test reads runs both" docs/kargo-tarifeleri/n11-2026-10-24.tsv
 expect true true "web and C# together run both" "$web" "$cs"
 expect true true "a project file is not C#: both" src/MarketplaceHub.Api/MarketplaceHub.Api.csproj
 expect true true "an appsettings file: both" src/MarketplaceHub.Api/appsettings.json
@@ -62,7 +63,7 @@ done
 # in doc-tests; every other reader's file is in shared_files. A new reader fails here: list its file in
 # .github/scripts/validate-scope.sh shared_files (or, reading the whole tree, add the class to doc-tests), then add it below.
 cs_readers="$(cd "$repository_root" && grep -rlE '"[^"]*MarketplaceHub\.Web[/"]|"docs[/"]|"\.claude[/"]' tests/MarketplaceHub.Application.Tests --include='*.cs' | sed 's#.*/##' | sort | tr '\n' ' ')"
-assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs GuideBehaviourTests.cs GuideDocument.cs GuideStructureTests.cs HistoryRetentionPostgreSqlTests.cs InvoiceProblemNoticeTests.cs PublicationValueRuleAgreementPostgreSqlTests.cs RunbookReferenceTests.cs ShadowCodeRegistryArchitectureTests.cs " \
+assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs GuideBehaviourTests.cs GuideDocument.cs GuideStructureTests.cs HistoryRetentionPostgreSqlTests.cs InvoiceProblemNoticeTests.cs PublicationValueRuleAgreementPostgreSqlTests.cs ReportHeavyParcelTariffTests.cs RunbookReferenceTests.cs ShadowCodeRegistryArchitectureTests.cs " \
   "$cs_readers" "the C# tests that read web, docs or .claude files are the known ones"
 web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'MarketplaceHub\.(Api|Application|Domain|Infrastructure|Worker)/|\.\./\.\./src/MarketplaceHub\.' src scripts tests --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' | sed 's#.*/##' | sort | tr '\n' ' ')"
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other four read one.

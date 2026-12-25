@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   - the name is trimmed and cut to 160 characters and compared by the shared catalog key (CatalogKeyNormalizer:
 //     "Gümüş Moda", "GUMUS-MODA" and " gümüş moda " are one brand), stored keys in their legacy forms included;
 //   - of the brands with that key an active one wins, then one stored with the current key form, then the oldest id;
-//   - a brand the user switched off is not revived and no second brand is opened beside it: the name is reported as
+//   - a brand the user switched off is not revived (only a product pull with "Mevcut Ürün Bilgilerini Güncelle" ticked opens it again,
+//     reopenClosed) and no second brand is opened beside it: the name is reported as
 //     switched off and the product gets no brand from it;
 //   - otherwise a new active panel brand is opened under the name (FindOrCreateAsync only; it is saved with the caller's
 //     save). Brands opened through this lookup are remembered, so a later row of the same run takes the same one.
@@ -61,17 +62,31 @@ public sealed class PanelBrandByName(AppDbContext db, Guid tenantId)
         var key = Key(name);
         if (key.Length == 0) return default;
         if (!loaded.ContainsKey(key)) await PreloadAsync([name], cancellationToken);
-        // A brand opened earlier in this unit of work and not saved yet is in the change tracker only.
-        var candidates = loaded[key]
-            .Concat(db.Brands.Local.Where(x => x.TenantId == tenantId && db.Entry(x).State != EntityState.Deleted))
+        // A brand opened, or opened again, earlier in this unit of work and not saved yet is in the change tracker only: that copy counts first.
+        var candidates = db.Brands.Local.Where(x => x.TenantId == tenantId && db.Entry(x).State != EntityState.Deleted)
+            .Concat(loaded[key])
             .DistinctBy(x => x.Id);
         var brand = Pick(candidates, key, x => x.NormalizedName, x => x.IsActive, x => x.Id);
         return brand is null ? default : brand.IsActive ? new Match(brand, null) : new Match(null, brand);
     }
 
-    public async Task<Match> FindOrCreateAsync(string? name, DateTimeOffset now, CancellationToken cancellationToken)
+    // Opens a brand the user switched off again; false when it was open (or is not there).
+    public static async Task<bool> ReopenAsync(AppDbContext db, Guid tenantId, Guid brandId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (await db.Brands.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == brandId, cancellationToken) is not { IsActive: false } brand) return false;
+        (brand.IsActive, brand.UpdatedAt) = (true, now);
+        brand.BumpVersion();
+        return true;
+    }
+
+    public async Task<Match> FindOrCreateAsync(string? name, DateTimeOffset now, CancellationToken cancellationToken, bool reopenClosed = false)
     {
         var found = await FindAsync(name, cancellationToken);
+        if (reopenClosed && found.SwitchedOff is { } closed && await ReopenAsync(db, tenantId, closed.Id, now, cancellationToken))
+        {
+            closed.IsActive = true;
+            return new Match(closed, null);
+        }
         var key = Key(name);
         if (key.Length == 0 || found.Brand is not null || found.SwitchedOff is not null) return found;
         var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenantId, Name = PanelName(name), NormalizedName = key, IsActive = true, CreatedAt = now, UpdatedAt = now, Version = 1 };

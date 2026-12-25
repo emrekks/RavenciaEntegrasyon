@@ -40,6 +40,18 @@ public sealed class ReportParcelDesiTests
         Assert.Null(ReportParcelDesi.Learned.None.For(Sweater, Knitwear));
     }
 
+    // Hepsiburada billed every order it had put above 2 desi at the 0 to 2 desi price: once every product of the order has
+    // been measured the measured desi wins over the declared one (L22-2).
+    [Fact]
+    public void AMeasuredDesiWinsOverTheOneHepsiburadaDeclared_OnlyWhenEveryLineIsMeasured()
+    {
+        var learned = ReportParcelDesi.Learn(Enumerable.Repeat(Parcel(1m, (Sweater, null, 1m)), 3));
+        Assert.Equal((1m, ReportParcelDesi.Measured), ReportParcelDesi.ForOrder(3m, [(3m, Sweater, null, 1m)], learned));
+        Assert.Equal((2m, ReportParcelDesi.Measured), ReportParcelDesi.ForOrder(6m, [(3m, Sweater, null, 2m)], learned));
+        Assert.Equal((6m, ReportParcelDesi.Marketplace), ReportParcelDesi.ForOrder(6m, [(3m, Sweater, null, 1m), (3m, Coat, null, 1m)], learned));
+        Assert.Equal((3m, ReportParcelDesi.Marketplace), ReportParcelDesi.ForOrder(3m, [(3m, Sweater, null, 1m)], ReportParcelDesi.Learned.None));
+    }
+
     // B09: five parcels of 4 desi hold one sweater; the coat on the same orders was cancelled in full and never shipped.
     [Fact]
     public void ALineCancelledInFullLearnsNothingFromTheParcel_ForItsProductOrItsCategory()
@@ -56,7 +68,7 @@ public sealed class ReportParcelDesiTests
         Assert.Equal((2m, 1m), (part.ByProduct[Sweater], part.ByProduct[Coat]));
     }
 
-    // B09's twin: the desi Hepsiburada declared is the first source of an order's parcel, so a line cancelled in full counts there no more
+    // B09's twin: the desi Hepsiburada declared is the parcel's of an order whose products are not all measured, so a line cancelled in full counts there no more
     // than in Learn, whether it carries a desi or not.
     [Fact]
     public void TheDeclaredDesiLeavesOutALineCancelledInFull()
@@ -70,11 +82,11 @@ public sealed class ReportParcelDesiTests
     }
 
     [Fact]
-    public void TheOrdersDesiComesFromTheMarketplaceFirst_ThenTheEnteredDesi_ThenTheMeasuredOne()
+    public void TheOrdersDesiComesFromTheMarketplaceForAnUnmeasuredProduct_ThenTheEnteredDesi_ThenTheMeasuredOne()
     {
         var learned = ReportParcelDesi.Learn(Enumerable.Repeat(Parcel(1m, (Sweater, Knitwear, 2m)), 10));
 
-        Assert.Equal((2.2m, ReportParcelDesi.Marketplace), ReportParcelDesi.ForOrder(2.2m, [(1.5m, Sweater, Knitwear, 2m)], learned));
+        Assert.Equal((2.2m, ReportParcelDesi.Marketplace), ReportParcelDesi.ForOrder(2.2m, [(1.5m, Coat, null, 2m)], learned));
         Assert.Equal((3m, ReportParcelDesi.Manual), ReportParcelDesi.ForOrder(null, [(1.5m, Sweater, Knitwear, 2m)], learned));
         // Two sweaters measured at 0.5 a unit make one parcel of 1 desi, not 1 + 1.
         Assert.Equal((1m, ReportParcelDesi.Measured), ReportParcelDesi.ForOrder(null, [(null, Sweater, Knitwear, 2m)], learned));
@@ -102,7 +114,7 @@ public sealed class ReportParcelDesiTests
         Assert.Equal(1m, ReportParcelDesi.ForOrder(null, [(null, Sweater, null, 4m)], learned).Desi);
         Assert.Equal(2m, ReportParcelDesi.ForOrder(null, [(null, Sweater, null, 5m)], learned).Desi);
         // Hepsiburada's 1.1 and an entered 1.2 stay as they are; the tariff takes the next whole desi of them.
-        Assert.Equal(1.1m, ReportParcelDesi.ForOrder(1.1m, [(null, Sweater, null, 5m)], learned).Desi);
+        Assert.Equal(1.1m, ReportParcelDesi.ForOrder(1.1m, [(null, Coat, null, 5m)], learned).Desi);
         Assert.Equal(2.4m, ReportParcelDesi.ForOrder(null, [(1.2m, Sweater, null, 2m)], learned).Desi);
     }
 

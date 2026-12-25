@@ -9,8 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // is opened as a real record that follows the panel price (FollowsPanelPrice true), so the send, the send marks, the send
 // log, the price history and the editor's price matrix all take their usual path.
 // An offer is opened only when the owner acts: when the automatic price/stock writes of a connection are switched on
-// (AutomaticPriceStockWrites.SaveWithBaselineAsync) and when the owner opens them for a connection from Entegrasyonlar.
-// A deploy, the worker, a scan or a migration never opens one. Every opened offer counts as sent at its values (decision
+// (AutomaticPriceStockWrites.SaveWithBaselineAsync), when the owner opens them for a connection from Entegrasyonlar, and for the
+// variants a pressed "Eşleştirmeyi Dene" links on Trendyol, Hepsiburada and Shopify (ModelMatchJob, in the worker).
+// A deploy, a scheduled job, a scan or a migration never opens one. Every opened offer counts as sent at its values (decision
 // B), so opening it sends nothing; only a later change of its stock or panel price goes.
 // Unknown stays unknown: a variant without a panel sale price above zero, with a list price below it, or without a VAT
 // rate gets no offer and is counted for the owner.
@@ -53,6 +54,15 @@ internal static class PanelPriceOffers
         }
         return new(candidates.Count, openable, missingPrice, missingVat);
     }
+
+    // Why a linked variant has no offer, in the owner's words (null candidate: the variant or its card is not on sale; linkedElsewhere:
+    // the link was there when the job ran, so the job opened nothing for it).
+    public static string WhyNotOpened(string platformCode, Candidate? candidate, bool linkedElsewhere) =>
+        candidate is null ? "varyant panelde satışta değil"
+        : PanelPriceOfferPolicy.PanelPrices(platformCode, candidate.VariantSalePrice, candidate.ProductSalePrice, candidate.VariantListPrice, candidate.ProductListPrice) is null
+            ? CatalogPricePolicy.EffectiveSalePrice(null, candidate.VariantSalePrice, candidate.ProductSalePrice) is null ? "panelde satış fiyatı yok" : "liste fiyatı satış fiyatından küçük"
+        : candidate.VatRate is null ? "KDV oranı boş"
+        : linkedElsewhere ? "bu sırada başka bir işlemle bağlandı" : "pazaryeri fiyatını bildirmedi";
 
     // Adds the missing offers of a connection to the caller's unit of work, each counting as sent at its values (B): its
     // price mark is the one the platform's build computes and its stock mark the variant's current stock version. Nothing

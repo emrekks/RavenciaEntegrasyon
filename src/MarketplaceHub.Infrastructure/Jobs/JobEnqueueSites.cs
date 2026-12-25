@@ -84,8 +84,8 @@ public static class JobEnqueueSites
         new("InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch", "INVOICE_RECONCILE", 3, false, true, null, CallerChecked,
             "KeyTakenAsync on a key carrying the invoice and the Istanbul day: one status read per replaced refused invoice and day."),
         new("ListingVerificationService.AddListingLookupJobAsync", "LISTING_LOOKUP", 6, false, true, null, ReuseAnyWithKey),
-        // "Eşleştirmeyi Dene" on a product's broken links (owner, 25 Dec 2026).
-        new("LostLinkLookupService.RequestAsync", "LISTING_LOOKUP", 6, true, true, null, ReuseOpenElseRetire),
+        // "Eşleştirmeyi Dene" on a product: its broken links (:panel:) or its variants without one (:match:) (owner, 25 Dec 2026).
+        new("LostLinkLookupService.QueueAsync", "LISTING_LOOKUP", 6, true, true, null, ReuseOpenElseRetire),
         new("MarketplaceComparisonService.StartAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
             "An open run of the connection refuses the start (409); the key carries the new run id, so it is unique by construction."),
         new("ProductJobService.EnsureApprovalReconciliationJob", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseOpenElseRetire),

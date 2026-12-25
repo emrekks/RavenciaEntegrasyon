@@ -30,7 +30,7 @@ export type FollowedJob = { jobId: string; platformName: string; what: string; /
   /** An update (not a first publish) of the card: the grouped lines then say güncellendi / güncellenemedi. */
   update?: boolean }
 
-export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'unknown'
+export type JobOutcomeState = 'running' | 'scheduled' | 'succeeded' | 'partial' | 'failed' | 'review' | 'cancelled' | 'replaced' | 'none' | 'unknown'
 /** The refused variants of one job grouped by the marketplace's own reason (read from the job's per-variant answers, not from its sentence). */
 export type JobRefusal = { reason: string; codes: string[] }
 export type JobOutcome = { state: JobOutcomeState; line: string; /** Why it did not go through, for a summary of many jobs. */ reason?: string; refusals?: JobRefusal[]
@@ -64,9 +64,14 @@ const failedVariantStatuses = new Set(['REJECTED', 'NOT_SENT'])
 const sentVariantStatuses = new Set(['SENT', 'APPROVED', 'PENDING'])
 
 // A variant left out because it is already live (JobVariantResultPolicy.AlreadyLiveReason / AlreadyOnMarketplaceReason)
-// was not refused: only its missing siblings were sent (RYP006, 11 Nov 2026: 3 sent, 18 already live).
+// was not refused: only its missing siblings were sent (RYP006, 11 Nov 2026: 3 sent, 18 already live). Nor was one the
+// marketplace still reviews (AwaitingApprovalReason) or one whose last send got no answer (ResultUnknownReason): the
+// first waits, the second is not known, so a job that left one of those out does not read as fully done (L37-04).
 const alreadyLiveReasons = ['Daha önceki bir yayınla zaten yayında', 'Pazaryerinde zaten var (eşleşmiş)']
-const isAlreadyLive = (item: { status: string; reason: string | null }) => item.status === 'NOT_SENT' && alreadyLiveReasons.some(reason => item.reason?.trim().startsWith(reason))
+const awaitingReasons = ['Pazaryerinde onay bekliyor']
+const unansweredReasons = ['Önceki gönderiminin sonucu bilinmiyor']
+const leftOutFor = (reasons: readonly string[]) => (item: { status: string; reason: string | null }) => item.status === 'NOT_SENT' && reasons.some(reason => item.reason?.trim().startsWith(reason))
+const isLeftOut = leftOutFor([...alreadyLiveReasons, ...awaitingReasons, ...unansweredReasons])
 
 function variantName(item: { barcode: string | null; stockCode: string | null }) {
   return item.stockCode?.trim() || item.barcode?.trim() || 'bir varyant'
@@ -108,17 +113,23 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   const job = detail.job
   const status = job.status.trim().toUpperCase()
   const items = detail.variantResults?.items ?? []
-  const live = items.filter(isAlreadyLive)
-  const refused = items.filter(item => failedVariantStatuses.has(item.status) && !isAlreadyLive(item))
-  const liveNote = live.length ? `; ${live.length} varyant zaten yayında` : ''
+  const refused = items.filter(item => failedVariantStatuses.has(item.status) && !isLeftOut(item))
+  const live = items.filter(leftOutFor(alreadyLiveReasons)).length
+  const waiting = items.filter(leftOutFor(awaitingReasons)).length
+  const unanswered = items.filter(leftOutFor(unansweredReasons)).length
+  const leftOut = [live && `${live} varyant zaten yayında`, waiting && `${waiting} varyant onay bekliyor`, unanswered && `${unanswered} varyantın önceki gönderim sonucu bilinmiyor`].filter(Boolean).join(', ')
+  const leftOutNote = leftOut && `; ${leftOut}`
   const sent = items.filter(item => sentVariantStatuses.has(item.status))
   if (status === 'SUCCEEDED') {
     if (refused.length && sent.length) {
-      const line = `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
+      const line = `${name}: ${sent.length} varyant aktarıldı${leftOutNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
       return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     }
     if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
-    if (live.length && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}.` }
+    // Every variant was left out: nothing went, so nothing is said to have been transferred.
+    if (leftOut && !unanswered && items.every(isLeftOut)) return { state: 'none', line: `${name}: ${leftOut}; yeni gönderim yapılmadı.` }
+    if (unanswered) return { state: 'review', line: `${name}: ${sent.length ? `${sent.length} varyant aktarıldı; ` : ''}${leftOut}.` }
+    if (leftOut && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${leftOutNote}.` }
     return { state: 'succeeded', line: `${name}: ${followed.what} aktarıldı.` }
   }
   if (replacedErrorCodes.has(job.lastErrorCode?.trim().toUpperCase() ?? '') && (status === 'BLOCKED' || status === 'DEAD' || status === 'CANCELLED')) return { state: 'replaced', line: `${name}: ${replacedUpdateLine}` }
@@ -140,7 +151,7 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   return { state: 'running', line: `${name}: ${followed.what} ${followed.update ? 'güncellemesi' : 'aktarımı'} sürüyor; sonuç gelince bildirilecek.` }
 }
 
-const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced'])
+const settledStates: ReadonlySet<JobOutcomeState> = new Set(['succeeded', 'partial', 'failed', 'review', 'cancelled', 'replaced', 'none'])
 export const isSettledOutcome = (outcome: JobOutcome) => settledStates.has(outcome.state)
 
 export type JobOutcomeFeedback = {
@@ -217,6 +228,7 @@ export function jobOutcomeFeedback(outcomes: readonly JobOutcome[], target: stri
   }
   // Every job was replaced by a newer update: a quiet note, never an error (the newer job's result follows).
   if (outcomes.every(outcome => outcome.state === 'replaced')) return { title: 'Güncelleme Yenisiyle Değişti', kind: 'info', lines, settled }
+  if (has('none') && !has('succeeded')) return { title: 'Yeni Gönderim Yapılmadı', kind: 'info', lines, settled }
   if (has('cancelled')) return { title: 'Aktarım Durduruldu', kind: 'info', lines, settled }
   return { title: updating ? 'Güncellendi' : `${target} Aktarıldı`, kind: 'success', lines, settled }
 }
@@ -331,8 +343,9 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
 }
 
 const outcomeWords: Record<JobOutcomeState,
-string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
-const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced']
+string> = { succeeded: 'aktarıldı', partial: 'kısmen aktarıldı', failed: 'aktarılamadı', review: 'inceleme bekliyor', cancelled: 'durduruldu', replaced: 'yenisiyle değişti',
+  none: 'için yeni gönderim yapılmadı', scheduled: 'sırada', running: 'sürüyor', unknown: 'sonucu bilinmiyor' }
+const outcomeOrder: JobOutcomeState[] = ['succeeded', 'partial', 'failed', 'review', 'scheduled', 'running', 'unknown', 'cancelled', 'replaced', 'none']
 
 /**
  * The toast for many jobs (Toplu Yayın, a store-wide push): one line per marketplace with how many ended which way,
