@@ -111,7 +111,7 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   variant?: 'strip' | 'foot'
   // A short phrase before the status on a phone ("5 Seçili"); it is not drawn on a wide screen.
   lead?: string
-  // One sentence after the status on a wide screen (why something is not offered yet).
+  // One sentence about what is not offered yet: after the status on a wide screen; with no change, on a phone too, alone.
   hint?: string
   count: number
   busy?: boolean
@@ -135,7 +135,7 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   const foot = variant === 'foot'
   if (!count && !foot) return null
   const state: DraftResult | undefined = busy ? { text: 'Kaydediliyor…' } : count && invalid ? { text: invalid, tone: 'error' } : result
-  const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead}, </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</> : 'Değişiklik yok'}{hint && <span className="rv-draftbar-hint">. {hint}</span>}</>
+  const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead}, </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</> : hint ? <><span className="rv-draftbar-none">Değişiklik yok. </span><span className="rv-draftbar-alone">{hint}</span></> : 'Değişiklik yok'}{count && hint ? <span className="rv-draftbar-hint">. {hint}</span> : null}</>
   const actions = <>
     <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
     <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined}

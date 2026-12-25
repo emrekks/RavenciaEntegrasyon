@@ -292,6 +292,19 @@ describe('saving from the variant stock window', () => {
     expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w, \.rr-vt-edit \{ width: 52px;/)
   })
 
+  it('keeps the finger sizes on a touch screen as wide as a tablet', async () => {
+    const media = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      await press(cell())
+      await press(number('Bordo L'))
+      expect(input()!.style.height).toBe('36px')
+      expect([tip().querySelector<HTMLElement>('.rr-vt-save')!.style.height, button('Kapat').style.width]).toEqual(['', ''])
+    } finally {
+      window.matchMedia = media
+    }
+  })
+
   it('while a save runs nothing is edited and nothing closes the window, and no question is put', async () => {
     let finish = () => {}
     api.wait = new Promise<void>(resolve => { finish = resolve })

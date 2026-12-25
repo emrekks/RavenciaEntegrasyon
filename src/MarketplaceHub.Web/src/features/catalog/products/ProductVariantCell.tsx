@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { UiIcon } from '../../../shared/components/UiIcon'
-import { onPhoneScreen } from '../../../shared/focus'
+import { onPhoneScreen, onTouchScreen } from '../../../shared/focus'
 import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import type { NotificationContext } from '../../../shared/notifications'
 import { autoSendNote } from '../../../shared/draft-edits'
@@ -60,9 +60,9 @@ type Props = {
 }
 
 // Inline, over the shared .rr-btn and .rr-in (36 px, unlayered; a layered rule cannot shrink them). The count box: 52 x 28, one frame and no halo, four digits fit.
-// Kaydet and the close mark are small beside the table (owner, 25 Dec 2026); a phone keeps its finger size.
-const BOX = { height: 28, padding: '0 2px', boxShadow: 'none', outline: 0 }
-const BAD_BOX = { ...BOX, borderColor: 'var(--rr-bad)' }
+// Kaydet and the close mark are small beside the table (owner, 25 Dec 2026); a phone and a touch screen keep their finger size, the box too.
+const roomy = () => onPhoneScreen() || onTouchScreen()
+const boxStyle = (bad: boolean) => ({ height: roomy() ? 36 : 28, padding: '0 2px', boxShadow: 'none', outline: 0, borderColor: bad ? 'var(--rr-bad)' : undefined })
 const SMALL = { height: 28, padding: '0 8px' }
 const SMALL_MARK = { height: 28, width: 28, padding: 0 }
 
@@ -196,9 +196,9 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
       <div className="rr-vt-head">
         <div className="rr-vt-bar">
           {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
-          <button type="button" className="rr-btn rr-primary rr-vt-save" style={onPhoneScreen() ? undefined : SMALL}
+          <button type="button" className="rr-btn rr-primary rr-vt-save" style={roomy() ? undefined : SMALL}
             disabled={saving || invalid || !stock.count} onClick={() => setAsk('save')}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
-          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" style={onPhoneScreen() ? undefined : SMALL_MARK}
+          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" style={roomy() ? undefined : SMALL_MARK}
             disabled={saving} onClick={event => { if (stock.count) setAsk('leave'); else close(event.detail === 0) }}><UiIcon name="close" size={16} /></button>
         </div>
         {asked === 'save' ? <div className="rr-vt-ask" role="alert"><span>{stock.count} stok kaydedilsin mi? {autoSendNote}</span>
@@ -234,7 +234,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
                 {/* The box lies over its number, which stays in place unseen: opening and closing it moves no column. */}
                 {editing === id ? <span className="rr-vt-edit"><span className="rr-vt-x rr-vt-w" aria-hidden="true">{draft ?? quantity}</span>
                   <QuickStockInput className="rr-in rr-num rr-vt-in" ref={focusBox}
-                  style={error ? BAD_BOX : BOX} readOnly={saving} size={3} aria-label={`${name} stok`} aria-invalid={error ? true : undefined} title={error || undefined} value={draft ?? String(quantity)}
+                  style={boxStyle(Boolean(error))} readOnly={saving} size={3} aria-label={`${name} stok`} aria-invalid={error ? true : undefined} title={error || undefined} value={draft ?? String(quantity)}
                   onValue={text => { setMessage(null); setErrors(current => ({ ...current, [id]: '' })); stock.set(id, text, quantity) }}
                   onBlur={() => { if (draft?.trim() === '') revert(); setEditing(null) }}
                   onKeyDown={event => {

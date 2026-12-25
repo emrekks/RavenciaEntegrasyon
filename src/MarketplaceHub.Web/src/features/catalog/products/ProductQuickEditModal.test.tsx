@@ -312,13 +312,13 @@ describe('ProductQuickEditModal variant selection', () => {
     const ticks = () => document.body.querySelectorAll<HTMLInputElement>('.rr-pc-row input.rr-pc-tick')
     const foot = () => document.body.querySelector('.rr-m-foot')!
     expect(foot().querySelector('.rr-qe-bar')).toBeNull()
-    expect(foot().textContent).not.toContain('bir varyant daha')
+    expect(foot().textContent).toContain('Toplu uygulamak için en az iki varyant seçin.')
     await click(ticks()[0])
     expect(foot().querySelector('.rr-qe-bar')).toBeNull()
     expect(foot().textContent).toContain('Toplu uygulamak için bir varyant daha seçin.')
     await click(ticks()[1])
     await until(() => foot().querySelector('.rr-qe-bar'), 'the apply row')
-    expect(foot().textContent).not.toContain('bir varyant daha')
+    expect(foot().textContent).not.toContain('Toplu uygulamak için')
   })
 
   it('the apply row appears in the window footer from two selected variants on, and one selected shows none', async () => {
