@@ -324,6 +324,28 @@ verify_stack() {
 deploy_state_dir="${RAVENCIA_DEPLOY_STATE_DIR:-$HOME/deploy-logs}"
 release_log="$deploy_state_dir/releases.tsv"
 
+# take_deploy_lock <seconds to wait> <what did not happen>: one release change at a time. The lock ci-entrypoint.sh holds for a
+# whole deploy (and monthly maintenance for its run), kept on descriptor 9 until this script and what it started have ended.
+# Call it before HEAD is read: the deploy waited for moves it. What runs inside a deploy has inherited the lock on
+# descriptor 9; opening the file again would make it wait for its own parent. Exit 75: the lock was not free in time.
+take_deploy_lock() {
+  local wait_seconds="$1" undone="$2" deploy_lock="${RAVENCIA_DEPLOY_LOCK:-$deploy_state_dir/.lock}" owner
+  if [[ ! /proc/self/fd/9 -ef "$deploy_lock" ]]; then
+    # With sudo HOME is root's: another lock file, and a .hold and a release record no deploy reads.
+    owner="$(stat -c %U -- "$repository_root")"
+    if (( EUID == 0 )) && [[ "$owner" != root && -z "${RAVENCIA_DEPLOY_STATE_DIR:-}" ]]; then
+      echo "Run this as $owner, without sudo: the deploy lock and the release records are in that user's ~/deploy-logs. $undone" >&2
+      exit 2
+    fi
+    mkdir -p -- "$(dirname -- "$deploy_lock")"
+    exec 9>>"$deploy_lock"
+  fi
+  if ! flock --nonblock 9; then
+    echo "A deploy, a rollback or the monthly maintenance is running; waiting up to ${wait_seconds}s for it to finish (Ctrl+C to give up)."
+    flock --wait "$wait_seconds" 9 || { echo "It is still running after ${wait_seconds}s; $undone" >&2; exit 75; }
+  fi
+}
+
 record_release() {
   local kind="$1" revision="$2" app_image="$3" edge_image="$4"
   mkdir -p -- "$deploy_state_dir"

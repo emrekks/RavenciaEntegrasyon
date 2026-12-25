@@ -121,7 +121,7 @@ internal static partial class CodeSizeScan
     [GeneratedRegex(@"([A-Za-z_][A-Za-z0-9_]*)\s*(<[^<>()=]*>)?\s*$")]
     private static partial Regex TrailingName();
 
-    /// <summary>The methods, constructors and local functions with a block body of at least <paramref name="minimumLines"/> code lines, name -> code lines (the longer of equal names).</summary>
+    /// <summary>The methods, constructors and local functions with a block body of at least <paramref name="minimumLines"/> code lines, name -> code lines. The same name again (an overload, a type beside it) is <c>name (2)</c>, <c>name (3)</c>, the longest first, so a long one never hides behind a longer one.</summary>
     public static SortedDictionary<string, int> Methods(string text, int minimumLines) =>
         new(MethodSpans(text, minimumLines).ToDictionary(method => method.Key, method => method.Value.Size, StringComparer.Ordinal), StringComparer.Ordinal);
 
@@ -130,7 +130,7 @@ internal static partial class CodeSizeScan
     {
         var code = Mask(text);
         var codeLines = CodeLines(text);
-        var result = new SortedDictionary<string, (int Size, int Line)>(StringComparer.Ordinal);
+        var found = new Dictionary<string, List<(int Size, int Line)>>(StringComparer.Ordinal);
         var lineOf = new int[code.Length + 1];
         for (int i = 0, line = 1; i < code.Length; i++) { lineOf[i] = line; if (code[i] == '\n') line++; lineOf[i + 1] = line; }
         var frames = new Stack<(string? Name, int StartLine, int ParenDepth)>();
@@ -161,12 +161,22 @@ internal static partial class CodeSizeScan
                         if (name is not null)
                         {
                             var size = CodeLinesBetween(codeLines, startLine, lineOf[i]);
-                            if (size >= minimumLines && (!result.TryGetValue(name, out var was) || size > was.Size)) result[name] = (size, startLine);
+                            if (size >= minimumLines)
+                            {
+                                if (!found.TryGetValue(name, out var sizes)) found[name] = sizes = [];
+                                sizes.Add((size, startLine));
+                            }
                         }
                         headerStart = i + 1;
                         break;
                     }
             }
+        }
+        var result = new SortedDictionary<string, (int Size, int Line)>(StringComparer.Ordinal);
+        foreach (var (name, sizes) in found)
+        {
+            var rank = 0;
+            foreach (var span in sizes.OrderByDescending(span => span.Size).ThenBy(span => span.Line)) result[++rank == 1 ? name : $"{name} ({rank})"] = span;
         }
         return result;
     }
