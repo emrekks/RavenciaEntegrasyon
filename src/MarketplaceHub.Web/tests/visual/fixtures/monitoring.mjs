@@ -214,6 +214,7 @@ export const monitoring = [
   ['GET /settings/platform-update', { settings: null, version: 0 }],
   // İşlem Takibi › Pazaryeri Karşılaştırması: a finished Trendyol stock comparison, one still reading, and its rows.
   ['GET /marketplace-comparisons', () => comparisonRuns],
+  ['GET /marketplace-comparisons/history', () => ({ items: comparisonHistory, page: 1, pageSize: 25, totalCount: 171 })],
   ['GET /marketplace-comparisons/options', () => comparisonOptions],
   ['^/marketplace-comparisons/[^/]+/rows$', () => comparisonRows],
   ['^/marketplace-comparisons/[^/]+/groups$', () => comparisonGroups],
@@ -225,7 +226,7 @@ const comparisonRun = (id, platformCode, status, counts, extra = {}) => ({
   statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada', FAILED: 'Okunamadı', CANCELLED: 'Durduruldu' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
   listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0, notApproved: counts.notApproved ?? 0,
   error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null,
-  rowsPurged: false, previous: null, retentionRunsKept: 5, retentionRowsKept: 2, ...extra
+  rowsPurged: false, previous: null, retentionRunsKept: 5, retentionRowsKept: 2, historyCount: id === 'cmp-ty' ? 171 : 0, ...extra
 })
 const previousOf = (id, createdAt, counts) => ({ id, createdAt, same: counts.same ?? 0, different: counts.different ?? 0, skipped: counts.skipped ?? 0, unmatched: counts.unmatched ?? 0, missing: counts.missing ?? 0, unreadable: counts.unreadable ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0, notApproved: counts.notApproved ?? 0 })
 const trendyolBefore = { pages: 11, read: 3104, same: 3626, different: 52, skipped: 1, unmatched: 204, missing: 2, passive: 49, second: 198 }
@@ -233,9 +234,13 @@ const comparisonRuns = [
   comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 3672, different: 6, skipped: 1, unmatched: 202, missing: 2, unreadable: 0, passive: 49, second: 198 }, { previous: previousOf('cmp-ty-1', '2026-10-19T06:05:00Z', trendyolBefore) }),
   comparisonRun('cmp-hb', 'HEPSIBURADA', 'COMPLETED', { pages: 255, read: 3432, same: 2869, different: 254, skipped: 46, unmatched: 254, missing: 3, unreadable: 0 }, { createdAt: '2026-10-20T06:04:00Z' }),
   comparisonRun('cmp-ptt', 'PTTAVM', 'COMPLETED', { pages: 16, read: 1598, same: 19, different: 1, unmatched: 1, missing: 3000, unreadable: 1577 }, { createdAt: '2026-10-20T06:03:00Z', error: 'Sonuç güvenilir değil: bağlı 3.020 varyantın yalnız 20 tanesi okumada bulundu (%1). Eşleştirme ya da okuma hatası olabilir; "Pazaryerinde Yok" satırlarını bu yüzden düzeltmeyin.' }),
-  comparisonRun('cmp-n11', 'N11', 'RUNNING', { pages: 80, read: 800 }, { createdAt: '2026-10-20T06:06:00Z' }),
+  comparisonRun('cmp-n11', 'N11', 'RUNNING', { pages: 80, read: 800 }, { createdAt: '2026-10-20T06:06:00Z' })
+]
+// A page of the older results: hourly checks, and one whose detail rows are gone.
+const comparisonHistory = [
   comparisonRun('cmp-ty-1', 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: '2026-10-19T06:05:00Z' }),
-  comparisonRun('cmp-ty-2', 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: '2026-10-18T06:05:00Z', rowsPurged: true })
+  comparisonRun('cmp-ty-2', 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: '2026-10-18T06:05:00Z', rowsPurged: true }),
+  ...Array.from({ length: 23 }, (_, index) => comparisonRun(`cmp-ty-${index + 3}`, 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: new Date(Date.UTC(2026, 9, 18, 5 - index, 5)).toISOString(), rowsPurged: true }))
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
   fields: [{ field: 'STOCK', label: 'Stok', available: true, unavailableText: null }, { field: 'SALE_PRICE', label: 'Satış Fiyatı', available: true, unavailableText: null },

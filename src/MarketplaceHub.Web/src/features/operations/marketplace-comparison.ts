@@ -4,6 +4,7 @@ import type { ApiAnswer } from '../../shared/api/api-answer'
 
 export type ComparisonOption = ApiAnswer<'getMarketplaceComparisonsOptions'>[number]
 export type ComparisonRun = ApiAnswer<'getMarketplaceComparisons'>[number]
+export type ComparisonRunPage = ApiAnswer<'getMarketplaceComparisonsHistory'>
 export type ComparisonRowPage = ApiAnswer<'getMarketplaceComparisonsByRunIdRows'>
 export type ComparisonRow = ComparisonRowPage['items'][number]
 export type ComparisonStarted = ApiAnswer<'postMarketplaceComparisons'>
@@ -233,17 +234,6 @@ export function countParts(counts: ComparisonCounts): Array<{ label: string; cou
   return parts.filter(part => part.count > 0)
 }
 
-/** The list's cards: one per marketplace connection, its newest run, the older ones as its history (newest first). */
-export function latestPerConnection(runs: ReadonlyArray<ComparisonRun>): Array<{ run: ComparisonRun; history: ComparisonRun[] }> {
-  const byConnection = new Map<string, ComparisonRun[]>()
-  for (const run of [...runs].sort((left, right) => right.createdAt.localeCompare(left.createdAt))) {
-    const list = byConnection.get(run.connectionId) ?? []
-    list.push(run)
-    byConnection.set(run.connectionId, list)
-  }
-  return [...byConnection.values()].map(([run, ...history]) => ({ run, history }))
-}
-
 export type FigureSlot = { key: string; label: string; value: number | null; delta: number | null; tone: 'danger' | 'success' | 'muted' | 'plain'; deltaTone: 'success' | 'danger' | null }
 
 type Figures = Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'notApproved' | 'passiveOffer' | 'secondListing'>
@@ -283,10 +273,13 @@ export function shareBar(run: Figures): { same: number; different: number; other
   return { same: (100 * run.same) / total, different: (100 * different) / total, other: (100 * other) / total }
 }
 
-/** The muted line under the list: what the history keeps. */
+/** What Önceki Sonuçlar lists (MarketplaceComparisonService.CheckHistory). */
+export const historyText = 'Başlattığınız karşılaştırmaların saklananları ile Stok ve Fiyat Kontrolü’nün son 7 gündeki okumaları.'
+
+/** The muted line under the list: what is kept of the comparisons the owner starts. */
 export function retentionText(run: Pick<ComparisonRun, 'retentionRunsKept' | 'retentionRowsKept'> | undefined): string {
   if (!run?.retentionRunsKept) return ''
-  return `Her pazaryeri için son ${run.retentionRunsKept} sonuç saklanır, ayrıntılar son ${run.retentionRowsKept} sonuçta tutulur.`
+  return `Başlattığınız karşılaştırmaların her pazaryeri için son ${run.retentionRunsKept} sonucu saklanır, ayrıntılar son ${run.retentionRowsKept} sonuçta tutulur.`
 }
 
 /** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
