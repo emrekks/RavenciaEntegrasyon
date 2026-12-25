@@ -188,16 +188,26 @@ cancel_shipped() {
 }
 
 # The train branch goes when the train ends; a Validate still running on it is cancelled (SHIP_CANCEL_TOKEN, the owner's
-# token: the workflow's own may only read Actions), so it holds no runner. A run not found yet is looked for once more.
+# token: the workflow's own may only read Actions), so it holds no runner. A train dropped right after its push has no
+# run yet (GitHub makes it a few seconds later, and deleting the branch does not stop it): it is looked for four times,
+# SHIP_TRAIN_FIND_AGAIN_SECONDS (5) apart. A branch that could not be deleted stays recorded for `drop`, which tries once more.
 # Reads train_sha and train_branch of its caller.
 drop_train_branch() {
+  local n
   [[ -n "$train_branch" ]] || return 0
-  if [[ -z "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]]; then train_vid="$(validate_run_id "$train_sha" "$train_branch")" || train_vid=""; fi
+  if [[ -z "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]]; then
+    for ((n = 0; n < 4; n++)); do
+      ((n == 0)) || sleep "${SHIP_TRAIN_FIND_AGAIN_SECONDS:-5}"
+      train_vid="$(validate_run_id "$train_sha" "$train_branch")" && break
+      train_vid=""
+    done
+  fi
   if [[ -n "$train_vid" && -n "${SHIP_CANCEL_TOKEN:-}" ]] && [[ -z "$(run_conclusion "$train_vid" 2>/dev/null)" ]]; then
     cancel_run "$train_vid" && echo "train: validate run $train_vid cancelled"
   fi
-  git push -q origin --delete "$train_branch" 2>/dev/null
-  rm -f "$train_file"
+  if git push -q origin --delete "$train_branch" 2>/dev/null; then
+    rm -f "$train_file"
+  fi
   train_branch="" train_vid=""
 }
 

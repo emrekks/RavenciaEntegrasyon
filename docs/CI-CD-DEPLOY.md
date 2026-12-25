@@ -1278,7 +1278,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kilidi yeniden bekler ve sonraki trene binebilir. Dağılan trenden düşen yayın `train disbanded (…): shipping alone` yazar ve bir daha
    trene alınmaz. İşaretler biletler gibi `main`'in commit'ine işaret eder ve `queue.sh leave` ile kalkar; artık işe yaramayan tren
    Validate'i sahibin anahtarıyla iptal edilir, tren dalı silinir (yarıda kesilen bir çalışmanınki de: "Leave the queue" adımı,
-   `train.sh drop`). Yeşil tren `main`'e itilince taşıdığı yayınların hâlâ bekleyen ya da süren dal Validate'leri de iptal edilir
+   `train.sh drop`). Treni itildikten hemen sonra düşen yayın, GitHub'ın birkaç saniye sonra açtığı Validate'i 5 sn arayla dört kez arar.
+   Silinemeyen son tren dalını aynı adım bir kez daha siler. Yeşil tren `main`'e itilince taşıdığı yayınların hâlâ bekleyen ya da süren dal Validate'leri de iptal edilir
    (`train: codex/x is on main; its own validate run … cancelled`): o commit'leri tren doğrulamıştır, koşu yalnız çalıştırıcı tutar; dala
    sonradan itilen commit'in koşusuna dokunulmaz. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
