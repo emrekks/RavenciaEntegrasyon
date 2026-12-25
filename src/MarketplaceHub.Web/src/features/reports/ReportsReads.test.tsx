@@ -118,8 +118,15 @@ describe('Raporlar when something could not be read or is missing', () => {
   it('says how a marketplace without a statement table is counted', async () => {
     const page = await open('?view=profit')
     const pick = (name: string) => { click([...page.querySelectorAll<HTMLButtonElement>('.reports-segmented button')].find(button => button.textContent === name)!); return page.textContent }
-    expect(pick('Hepsiburada')).toContain('Bu tablo yalnız Trendyol için hazırlanıyor. Hepsiburada\'nın kesintileri kâr hesabına kendi kayıtlarından girer.')
-    expect(pick('Shopify')).toContain('Shopify cari hesabı henüz okunmuyor')
+    expect(pick('Hepsiburada')).toContain('Bu tablo yalnız Trendyol için hazırlanıyor. Hepsiburada\'nın kesintileri kâr hesabına kendi kayıtlarından, kaydı yoksa tahminle girer.')
+    expect(pick('Shopify')).toContain('Shopify cari hesabı henüz okunmuyor; kesintileri tahminle girer.')
+    // Trendyol's statement is read in general, only not in this selection.
+    cleanup()
+    answer<ReportSales>('/reports/sales', report => { report.costs = { ...report.costs!, source: 'estimate' } })
+    const unread = await open('?view=profit')
+    click([...unread.querySelectorAll<HTMLButtonElement>('.reports-segmented button')].find(button => button.textContent === 'Trendyol')!)
+    const card = [...unread.querySelectorAll('.reports-panel')].find(panel => panel.textContent?.includes('Trendyol Cari Hesap Kalemleri'))!
+    expect(card.textContent).toContain('Trendyol cari hesabı bu seçimde okunmadı.')
   })
 
   it('keeps the other marketplaces\' charges out of Trendyol\'s statement table', async () => {

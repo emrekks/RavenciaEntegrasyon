@@ -650,8 +650,8 @@ function StatementLines({ data }: { data: ReportSales }) {
     {platforms.map(code => <button key={code} type="button" aria-pressed={selected === code} onClick={() => setPicked(code)}>{platformName(code)}</button>)}
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
-    empty={recordedOwners[selected] ? `Bu tablo yalnız Trendyol için hazırlanıyor. ${recordedOwners[selected]} kesintileri kâr hesabına kendi kayıtlarından girer.`
-      : `${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
+    empty={recordedOwners[selected] ? `Bu tablo yalnız Trendyol için hazırlanıyor. ${recordedOwners[selected]} kesintileri kâr hesabına kendi kayıtlarından, kaydı yoksa tahminle girer.`
+      : selected === 'TRENDYOL' ? 'Trendyol cari hesabı bu seçimde okunmadı.' : `${platformName(selected)} cari hesabı henüz okunmuyor; kesintileri tahminle girer.`}
     description={`Dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda${costHidden ? '' : '; ikisi de kâra dahil'}. Eksi tutar satıcıya ödenendir.`}
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },
