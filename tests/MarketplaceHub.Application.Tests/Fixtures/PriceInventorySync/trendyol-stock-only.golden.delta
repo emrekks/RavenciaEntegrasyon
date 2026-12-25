@@ -40,7 +40,7 @@
 -                "StockHeld": false
 =8  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
 ~            "Trigger": "STOCK_CHANGE",
-=156  Tables[PriceStockSendLog].Rows[0].Trigger
+=158  Tables[PriceStockSendLog].Rows[0].Trigger
 ~          "Trigger": "STOCK_CHANGE",
 =1  Tables[PriceStockSendLog].Rows[0]
 -        },

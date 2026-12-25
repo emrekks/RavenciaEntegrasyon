@@ -101,7 +101,7 @@
 =8  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": "s:id-1:1:0",
 ~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
-=112  Tables[OperationalIssue].Table
+=114  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {
@@ -129,7 +129,7 @@
 +          "Summary": "<message:PRICE_INVENTORY_LINE_REJECTED#1>",
 +          "TenantId": "tenant"
 +        },
-@ 366-390 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
+@ 368-392 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:01:16",
 ~          "Id": "id3",
@@ -174,7 +174,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 446-470 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 448-472 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =7
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_REJECTED#2>",
 =1

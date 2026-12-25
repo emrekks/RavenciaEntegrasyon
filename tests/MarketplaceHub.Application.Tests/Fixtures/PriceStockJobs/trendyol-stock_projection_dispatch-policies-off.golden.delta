@@ -157,7 +157,7 @@
 -      ]
 -    },
 -    {
-=217  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
+=219  Tables[SyncCursor].Rows[0].ConsecutiveFailureCount
 ~          "ConsecutiveFailureCount": 0,
 =3  Tables[SyncCursor].Rows[0].LastAttemptAt
 ~          "LastAttemptAt": "T+00:01:03",

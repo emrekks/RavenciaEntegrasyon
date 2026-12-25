@@ -573,7 +573,7 @@
 ~          "Id": "id43",
 =4  Tables[MarketplaceListingState].Rows[1].Version
 ~          "Version": 2
-=273  Tables[PlatformCapability].Table
+=285  Tables[PlatformCapability].Table
 +      "Table": "PlatformCapability",
 +      "Rows": [
 +        {
@@ -594,11 +594,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2839-2856 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2851-2868 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2857-2874 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2869-2886 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2875-2892 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 2887-2904 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

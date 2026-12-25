@@ -359,7 +359,7 @@ public sealed class ReaddressedOfferMarksCharacterizationPostgreSqlTests(Postgre
         Assert.False(rightOffer.LastPriceHash == "F5-SENT" && rightOffer.LastStockProjectionVersion == 98, "the right variant's offer kept the stale address's marks");
     }
 
-    // F5b prep: PTT AVM's model mapping (CatalogImportService.ProductImportMapping, MapPttAvmProduct) re-keys an old option-id link to the
+    // F5b prep: PTT AVM's model mapping (PttAvmProductMapping) re-keys an old option-id link to the
     // variant's stock code and removes the link of a size PTT AVM does not list (StockPricePostgreSqlTests.PttAvmModelMapping_… pins the
     // links); through the import job the model's save settles both, never the fallback.
     [PostgreSqlFact]
@@ -450,7 +450,7 @@ public sealed class ReaddressedOfferMarksCharacterizationPostgreSqlTests(Postgre
     };
 
     // One page holding every product of the fixture; nothing is written (as ProductImportGoldenPostgreSqlTests reads it).
-    private sealed class CatalogPage(IReadOnlyList<RemoteCatalogProduct> products) : IProductPort
+    internal sealed class CatalogPage(IReadOnlyList<RemoteCatalogProduct> products) : IProductPort
     {
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(products, null, false, products.Count)));

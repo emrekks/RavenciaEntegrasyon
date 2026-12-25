@@ -424,12 +424,13 @@
 ~          "Id": "id43",
 =4  Tables[MarketplaceListingState].Rows[1].Version
 ~          "Version": 2
-=137  Tables[MarketplaceVariantLink].Rows[5]
+=143  Tables[MarketplaceVariantLink].Rows[5]
 -        },
 -        {
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000000011",
 -          "ExternalId": "MZ300-0M",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-0M",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -452,6 +453,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000000111",
 -          "ExternalId": "MZ300-0L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-0L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -474,6 +476,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000001011",
 -          "ExternalId": "MZ300-1M",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-1M",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -496,6 +499,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000001111",
 -          "ExternalId": "MZ300-1L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-1L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -518,6 +522,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000002011",
 -          "ExternalId": "MZ300-2M",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2M",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -540,6 +545,7 @@
 -          "ConnectionId": "connection-N11",
 -          "ExternalBarcode": "869000002111",
 -          "ExternalId": "MZ300-2L",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,

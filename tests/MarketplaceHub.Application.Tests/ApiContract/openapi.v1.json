@@ -6073,6 +6073,13 @@
             }
           },
           {
+            "name": "mappingPreview",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "X-CSRF-TOKEN",
             "in": "header",
             "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",

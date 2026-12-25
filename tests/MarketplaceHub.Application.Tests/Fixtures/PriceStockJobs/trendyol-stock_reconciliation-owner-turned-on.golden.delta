@@ -84,7 +84,7 @@
 ~          "Priority": 2,
 =11  Tables[IntegrationJob].Rows[0].Status
 ~          "Status": "Pending",
-=90  Tables[PanelNotification].Table
+=92  Tables[PanelNotification].Table
 +      "Table": "PanelNotification",
 +      "Rows": [
 +        {

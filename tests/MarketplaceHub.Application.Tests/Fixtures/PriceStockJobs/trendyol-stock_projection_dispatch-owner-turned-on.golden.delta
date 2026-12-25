@@ -91,7 +91,7 @@
 ~          "Priority": 2,
 =11  Tables[IntegrationJob].Rows[0].Status
 ~          "Status": "Pending",
-=127  Tables[Product].Rows[0].FamilyId
+=129  Tables[Product].Rows[0].FamilyId
 ~          "FamilyId": "id2",
 =27  Tables[ProductModel].Rows[0].Id
 ~          "Id": "id2",

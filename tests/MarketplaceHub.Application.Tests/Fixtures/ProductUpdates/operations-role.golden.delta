@@ -404,6 +404,7 @@
 +          "ConnectionId": "connection-link",
 +          "ExternalBarcode": null,
 +          "ExternalId": "EXT-LINK",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": null,
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -474,7 +475,7 @@
 +          "Version": 3,
 +          "WarrantyMonths": 12
 +        },
-@ 613-636 "120.0000"→"null"  Tables[Product].Rows[1]
+@ 614-637 "120.0000"→"null"  Tables[Product].Rows[1]
 =6
 ~          "DefaultSalePrice": null,
 =1
@@ -489,7 +490,7 @@
 =5
 ~          "Version": 1,
 =2
-@ 637-660 "IMP"→"TS2"  Tables[Product].Rows[2]
+@ 638-661 "IMP"→"TS2"  Tables[Product].Rows[2]
 =11
 ~          "Id": "card:J",
 =1
@@ -499,7 +500,7 @@
 =5
 ~          "Version": 2,
 =2
-@ 661-684 "TS2"→"TSL"  Tables[Product].Rows[3]
+@ 662-685 "TS2"→"TSL"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card:D",
 =1
@@ -561,15 +562,15 @@
 +          "Version": 2,
 +          "WarrantyMonths": 12
 +        },
-@ 741-761 "IMP"→"TS2"  Tables[ProductModel].Rows[1]
+@ 742-762 "IMP"→"TS2"  Tables[ProductModel].Rows[1]
 =13
 ~          "Title": "Taslak Iki",
 =7
-@ 762-782 "TS2"→"TSL"  Tables[ProductModel].Rows[2]
+@ 763-783 "TS2"→"TSL"  Tables[ProductModel].Rows[2]
 =13
 ~          "Title": "Taslak Bluz",
 =7
-@ 783-803 "Açıklama"→"Operasyon açıklaması"  Tables[ProductModel].Rows[3]
+@ 784-804 "Açıklama"→"Operasyon açıklaması"  Tables[ProductModel].Rows[3]
 =9
 ~          "Id": "model:BLZ",
 ~          "ModelCode": "BLZ",
@@ -602,17 +603,17 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 830-837 "A"→"D"  Tables[ProductOption].Rows[2]
+@ 831-838 "A"→"D"  Tables[ProductOption].Rows[2]
 =8
-@ 838-845 "A"→"D"  Tables[ProductOption].Rows[3]
+@ 839-846 "A"→"D"  Tables[ProductOption].Rows[3]
 =8
-@ 830-837 "A"→"I"  Tables[ProductOption].Rows[4]
+@ 831-838 "A"→"I"  Tables[ProductOption].Rows[4]
 =8
-@ 854-861 "D"→"I"  Tables[ProductOption].Rows[5]
+@ 855-862 "D"→"I"  Tables[ProductOption].Rows[5]
 =8
-@ 830-837 "A"→"J"  Tables[ProductOption].Rows[6]
+@ 831-838 "A"→"J"  Tables[ProductOption].Rows[6]
 =8
-@ 854-861 "D"→"J"  Tables[ProductOption].Rows[7]
+@ 855-862 "D"→"J"  Tables[ProductOption].Rows[7]
 =7
 ~        }
 +      ]
@@ -644,9 +645,9 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 899-906 "A"→"D"  Tables[ProductOptionValue].Rows[3]
+@ 900-907 "A"→"D"  Tables[ProductOptionValue].Rows[3]
 =8
-@ 907-914 "A"→"D"  Tables[ProductOptionValue].Rows[4]
+@ 908-915 "A"→"D"  Tables[ProductOptionValue].Rows[4]
 =8
 +        {
 +          "Id": "option-value:option:card:D/RENK/GRI",
@@ -656,9 +657,9 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 899-906 "A"→"I"  Tables[ProductOptionValue].Rows[6]
+@ 900-907 "A"→"I"  Tables[ProductOptionValue].Rows[6]
 =8
-@ 907-914 "A"→"I"  Tables[ProductOptionValue].Rows[7]
+@ 908-915 "A"→"I"  Tables[ProductOptionValue].Rows[7]
 =8
 +        {
 +          "Id": "option-value:option:card:I/RENK/MAVI",
@@ -668,9 +669,9 @@
 +          "SortOrder": 0,
 +          "TenantId": "tenant"
 +        },
-@ 899-906 "A"→"J"  Tables[ProductOptionValue].Rows[9]
+@ 900-907 "A"→"J"  Tables[ProductOptionValue].Rows[9]
 =8
-@ 907-914 "A"→"J"  Tables[ProductOptionValue].Rows[10]
+@ 908-915 "A"→"J"  Tables[ProductOptionValue].Rows[10]
 =8
 +        {
 +          "Id": "option-value:option:card:J/RENK/KIRMIZI",
@@ -708,7 +709,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1000-1022 "BLZ-SY-M"→"IMP-MV-L"  Tables[ProductVariant].Rows[1]
+@ 1001-1023 "BLZ-SY-M"→"IMP-MV-L"  Tables[ProductVariant].Rows[1]
 =5
 ~          "DefaultListPrice": null,
 ~          "DefaultSalePrice": null,
@@ -722,7 +723,7 @@
 =2
 ~          "Version": 1,
 =3
-@ 1023-1045 "L"→"M"  Tables[ProductVariant].Rows[2]
+@ 1024-1046 "L"→"M"  Tables[ProductVariant].Rows[2]
 =5
 ~          "DefaultListPrice": null,
 =3
@@ -730,19 +731,19 @@
 =5
 ~          "SortOrder": 0,
 =7
-@ 1023-1045 "IMP-MV"→"TS2-KR"  Tables[ProductVariant].Rows[3]
+@ 1024-1046 "IMP-MV"→"TS2-KR"  Tables[ProductVariant].Rows[3]
 =10
 ~          "ModelCode": "TS2",
 ~          "OptionSignature": "Renk: Kırmızı | Beden: L",
 ~          "ProductId": "card:J",
 =10
-@ 1046-1068 "IMP-MV"→"TS2-KR"  Tables[ProductVariant].Rows[4]
+@ 1047-1069 "IMP-MV"→"TS2-KR"  Tables[ProductVariant].Rows[4]
 =10
 ~          "ModelCode": "TS2",
 ~          "OptionSignature": "Renk: Kırmızı | Beden: M",
 ~          "ProductId": "card:J",
 =10
-@ 1092-1114 "TS2-KR-M"→"TSL-GR-L"  Tables[ProductVariant].Rows[5]
+@ 1093-1115 "TS2-KR-M"→"TSL-GR-L"  Tables[ProductVariant].Rows[5]
 =10
 ~          "ModelCode": "TSL",
 ~          "OptionSignature": "Renk: Gri | Beden: L",
@@ -804,9 +805,9 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:IMP-MV-L"
 +        },
-@ 1177-1183 "L"→"M"  Tables[VariantOptionValue].Rows[4]
+@ 1178-1184 "L"→"M"  Tables[VariantOptionValue].Rows[4]
 =7
-@ 1184-1190 "L"→"M"  Tables[VariantOptionValue].Rows[5]
+@ 1185-1191 "L"→"M"  Tables[VariantOptionValue].Rows[5]
 =7
 +        {
 +          "Id": "variant-option:variant:TS2-KR-L/option:card:J/BEDEN",
@@ -822,9 +823,9 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:TS2-KR-L"
 +        },
-@ 1205-1211 "L"→"M"  Tables[VariantOptionValue].Rows[8]
+@ 1206-1212 "L"→"M"  Tables[VariantOptionValue].Rows[8]
 =7
-@ 1212-1218 "L"→"M"  Tables[VariantOptionValue].Rows[9]
+@ 1213-1219 "L"→"M"  Tables[VariantOptionValue].Rows[9]
 =7
 +        {
 +          "Id": "variant-option:variant:TSL-GR-L/option:card:D/BEDEN",

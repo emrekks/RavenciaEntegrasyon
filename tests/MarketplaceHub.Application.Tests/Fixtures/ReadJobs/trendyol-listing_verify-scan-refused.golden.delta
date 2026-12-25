@@ -25,11 +25,11 @@
 ~          "AvailableAt": "T+00:02:18",
 =4  Tables[IntegrationJob].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:02:18",
-=95  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+=97  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": "T+00:03:21",
 =3  Tables[MarketplaceVariantLink].Rows[1].LastLookupAt
 ~          "LastLookupAt": "T+00:03:21",
-=17  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
+=18  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
 ~          "HealthChangedAt": "T+00:03:23",
 =3  Tables[MarketplaceVariantLink].Rows[2].LastLookupAt
 ~          "LastLookupAt": "T+00:03:23",

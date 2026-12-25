@@ -308,7 +308,7 @@
 ~          "ProjectionVersion": 2,
 =3  Tables[InventoryItem].Rows[1].VariantId
 ~          "VariantId": "variant-PS-1",
-=54  Tables[OperationalIssue].Table
+=56  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {

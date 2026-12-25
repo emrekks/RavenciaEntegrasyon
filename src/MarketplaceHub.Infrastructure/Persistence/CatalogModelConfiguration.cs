@@ -283,7 +283,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.Property(x => x.HealthStatus).HasMaxLength(32); entity.Property(x => x.HealthReason).HasMaxLength(200); entity.Property(x => x.LastLookupOutcome).HasMaxLength(16);
             entity.Property(x => x.SaleState).HasMaxLength(16); entity.Property(x => x.SaleStateReason).HasMaxLength(32);
-            entity.Property(x => x.PanelSaleRequest).HasMaxLength(16);
+            entity.Property(x => x.PanelSaleRequest).HasMaxLength(16); entity.Property(x => x.ExternalOptionSignature).HasMaxLength(512);
             entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<MarketplaceListingState>(entity =>

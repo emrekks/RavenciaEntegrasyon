@@ -530,12 +530,13 @@
 +      ]
 +    },
 +    {
-=265  Tables[MarketplaceVariantLink].Rows[11]
+=277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2690-2711 "N11"→"PTTAVM"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2696-2718 "N11"→"PTTAVM"  Tables[MarketplaceVariantLink].Rows[12]
 =2
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-869000000011",
+=1
 ~          "ExternalSku": null,
 =4
 ~          "Id": "id49",
@@ -546,6 +547,7 @@
 +          "ConnectionId": "connection-PTTAVM",
 +          "ExternalBarcode": null,
 +          "ExternalId": "remote-869000000111",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": null,
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,

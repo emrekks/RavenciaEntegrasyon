@@ -258,6 +258,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "RS1M",
 +          "ExternalId": "RS1M",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "RS-1M",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -276,64 +277,64 @@
 +          "VariantId": "variant-RS-1M",
 +          "Version": 1
 +        },
-@ 741-762 "RS1M"→"RS1S"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 741-763 "RS1M"→"RS1S"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "RS-1S",
 =4
 ~          "Id": "link-RS-1S",
 =9
 ~          "VariantId": "variant-RS-1S",
 =2
-@ 763-784 "RS1S"→"RS2S"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 764-786 "RS1S"→"RS2S"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "RS-2S",
 =4
 ~          "Id": "link-RS-2S",
 =9
 ~          "VariantId": "variant-RS-2S",
 =2
-@ 785-806 "RS2S"→"RS3S"  Tables[MarketplaceVariantLink].Rows[3]
-=4
+@ 787-809 "RS2S"→"RS3S"  Tables[MarketplaceVariantLink].Rows[3]
+=5
 ~          "ExternalSku": "RS-3S",
 =4
 ~          "Id": "link-RS-3S",
 =9
 ~          "VariantId": "variant-RS-3S",
 =2
-@ 807-828 "RS3S"→"SS1M"  Tables[MarketplaceVariantLink].Rows[4]
-=4
+@ 810-832 "RS3S"→"SS1M"  Tables[MarketplaceVariantLink].Rows[4]
+=5
 ~          "ExternalSku": "SS-1M",
 =4
 ~          "Id": "link-SS-1M",
 =9
 ~          "VariantId": "variant-SS-1M",
 =2
-@ 829-850 "SS1M"→"SS1S"  Tables[MarketplaceVariantLink].Rows[5]
-=4
+@ 833-855 "SS1M"→"SS1S"  Tables[MarketplaceVariantLink].Rows[5]
+=5
 ~          "ExternalSku": "SS-1S",
 =4
 ~          "Id": "link-SS-1S",
 =9
 ~          "VariantId": "variant-SS-1S",
 =2
-@ 851-872 "SS1S"→"SS2S"  Tables[MarketplaceVariantLink].Rows[6]
-=4
+@ 856-878 "SS1S"→"SS2S"  Tables[MarketplaceVariantLink].Rows[6]
+=5
 ~          "ExternalSku": "SS-2S",
 =4
 ~          "Id": "link-SS-2S",
 =9
 ~          "VariantId": "variant-SS-2S",
 =2
-@ 873-894 "SS2S"→"SS3M"  Tables[MarketplaceVariantLink].Rows[7]
-=4
+@ 879-901 "SS2S"→"SS3M"  Tables[MarketplaceVariantLink].Rows[7]
+=5
 ~          "ExternalSku": "SS-3M",
 =4
 ~          "Id": "link-SS-3M",
 =9
 ~          "VariantId": "variant-SS-3M",
 =2
-@ 895-916 "SS3M"→"SS3S"  Tables[MarketplaceVariantLink].Rows[8]
-=4
+@ 902-924 "SS3M"→"SS3S"  Tables[MarketplaceVariantLink].Rows[8]
+=5
 ~          "ExternalSku": "SS-3S",
 =4
 ~          "Id": "link-SS-3S",
@@ -395,23 +396,23 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 969-992 "R1"→"R2"  Tables[Product].Rows[1]
+@ 978-1001 "R1"→"R2"  Tables[Product].Rows[1]
 =24
-@ 969-992 "R1"→"R3"  Tables[Product].Rows[2]
+@ 978-1001 "R1"→"R3"  Tables[Product].Rows[2]
 =13
 ~          "Status": "Draft",
 =10
-@ 993-1016 "id1"→"id2"  Tables[Product].Rows[3]
+@ 1002-1025 "id1"→"id2"  Tables[Product].Rows[3]
 =11
 ~          "Id": "card-S1",
 =3
 ~          "Title": "Kart S1",
 =8
-@ 1041-1064  Tables[Product].Rows[4]
+@ 1050-1073  Tables[Product].Rows[4]
 =11
 ~          "Id": "card-S2",
 =12
-@ 1065-1088 "S2"→"S3"  Tables[Product].Rows[5]
+@ 1074-1097 "S2"→"S3"  Tables[Product].Rows[5]
 =23
 ~        }
 +      ]
@@ -440,7 +441,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1118-1138 "id1"→"id2"  Tables[ProductModel].Rows[1]
+@ 1127-1147 "id1"→"id2"  Tables[ProductModel].Rows[1]
 =10
 ~          "ModelCode": "PS-ONE",
 ~          "ModelCodeKey": "PS-ONE",
@@ -476,7 +477,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1165-1187 "RS1M"→"RS1S"  Tables[ProductVariant].Rows[1]
+@ 1174-1196 "RS1M"→"RS1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-RS-1S",
 =2
@@ -486,7 +487,7 @@
 ~          "SkuNormalized": "RS-1S",
 ~          "SortOrder": 1,
 =7
-@ 1188-1210 "RS1S"→"RS2S"  Tables[ProductVariant].Rows[2]
+@ 1197-1219 "RS1S"→"RS2S"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-RS-2S",
 =2
@@ -496,7 +497,7 @@
 ~          "SkuNormalized": "RS-2S",
 ~          "SortOrder": 3,
 =7
-@ 1211-1233 "RS2S"→"RS3S"  Tables[ProductVariant].Rows[3]
+@ 1220-1242 "RS2S"→"RS3S"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-RS-3S",
 =2
@@ -506,7 +507,7 @@
 ~          "SkuNormalized": "RS-3S",
 ~          "SortOrder": 4,
 =7
-@ 1234-1256 "RS3S"→"SS1M"  Tables[ProductVariant].Rows[4]
+@ 1243-1265 "RS3S"→"SS1M"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-SS-1M",
 =1
@@ -517,7 +518,7 @@
 ~          "SkuNormalized": "SS-1M",
 ~          "SortOrder": 6,
 =7
-@ 1257-1279 "SS1M"→"SS1S"  Tables[ProductVariant].Rows[5]
+@ 1266-1288 "SS1M"→"SS1S"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-SS-1S",
 =2
@@ -527,7 +528,7 @@
 ~          "SkuNormalized": "SS-1S",
 ~          "SortOrder": 5,
 =7
-@ 1280-1302 "SS1S"→"SS2S"  Tables[ProductVariant].Rows[6]
+@ 1289-1311 "SS1S"→"SS2S"  Tables[ProductVariant].Rows[6]
 =8
 ~          "Id": "variant-SS-2S",
 =2
@@ -537,7 +538,7 @@
 ~          "SkuNormalized": "SS-2S",
 ~          "SortOrder": 7,
 =7
-@ 1303-1325 "SS2S"→"SS3M"  Tables[ProductVariant].Rows[7]
+@ 1312-1334 "SS2S"→"SS3M"  Tables[ProductVariant].Rows[7]
 =8
 ~          "Id": "variant-SS-3M",
 =2
@@ -547,7 +548,7 @@
 ~          "SkuNormalized": "SS-3M",
 ~          "SortOrder": 9,
 =7
-@ 1326-1348 "SS3M"→"SS3S"  Tables[ProductVariant].Rows[8]
+@ 1335-1357 "SS3M"→"SS3S"  Tables[ProductVariant].Rows[8]
 =8
 ~          "Id": "variant-SS-3S",
 =2

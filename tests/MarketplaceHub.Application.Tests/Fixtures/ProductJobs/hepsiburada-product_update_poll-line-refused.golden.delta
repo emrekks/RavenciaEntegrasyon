@@ -502,7 +502,7 @@
 =1  Tables[MarketplaceListingState].Rows[5].Id
 ~          "Id": "id50",
 ~          "LastRejectionCode": null,
-=277  Tables[PlatformCapability].Table
+=289  Tables[PlatformCapability].Table
 +      "Table": "PlatformCapability",
 +      "Rows": [
 +        {
@@ -523,7 +523,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2827-2844 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2839-2856 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

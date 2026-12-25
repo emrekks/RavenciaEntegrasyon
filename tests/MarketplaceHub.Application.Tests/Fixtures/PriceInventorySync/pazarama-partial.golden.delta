@@ -74,7 +74,7 @@
 ~                "HepsiburadaSku": null,
 =8  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": "p:id-p:2|s:id-s:2",
-=113  Tables[OperationalIssue].Table
+=115  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {

@@ -56,7 +56,7 @@
 ~          "AttemptCount": 3,
 =16  Tables[IntegrationJob].Rows[0].MaxAttempts
 ~          "MaxAttempts": 3,
-=207  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=209  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:28",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:19",

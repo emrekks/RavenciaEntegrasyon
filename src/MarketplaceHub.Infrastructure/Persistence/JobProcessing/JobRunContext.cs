@@ -69,6 +69,8 @@ internal sealed class JobRunContext
     public int AlreadyMappedCount;
     public int NoCounterpartCount;
     public int MappingConflictCount;
+    // PTT AVM's Ürün Eşleme: what it linked, or in a preview would link (PttAvmProductMapping).
+    public readonly PttAvmMappingTally PttAvmMapping = new();
     // When the marketplace stock of the model group being finalized was read (K-2); null outside a catalog import.
     public DateTimeOffset? CatalogStockReadAt;
     // Trendyol orders an integrity check refused during this run (T2-O8), and orders of any marketplace stored with a
