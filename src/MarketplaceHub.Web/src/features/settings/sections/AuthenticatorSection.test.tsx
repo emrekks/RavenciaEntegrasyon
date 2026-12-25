@@ -93,7 +93,7 @@ describe('turning it off', () => {
     expect(server.calls).toEqual([{ path: '/auth/mfa/disable', body: { password: 'gizli-parola', code: '123456' } }])
     expect(document.querySelector('.ss-modal')).toBeNull()
     expect(document.body.textContent).toContain('İki Adımlı Doğrulama Kapatıldı')
-    expect(refreshed()).toEqual([queryKeys.security(), queryKeys.me(), queryKeys.sessions()])
+    expect(refreshed()).toEqual([queryKeys.security(), queryKeys.sessions(), queryKeys.me()])
   })
   it('a refused code says so, keeps the window and empties the code alone', async () => {
     open()
@@ -111,7 +111,8 @@ describe('turning it off', () => {
     server.refuse = new TypeError('Failed to fetch')
     await prove('ss-mfa-form', '123456')
     expect(alert()).toContain('doğrulama kapanmış olabilir')
-    expect(refreshed()).toContainEqual(queryKeys.security())
+    // Not /me: while the server restarts that read can fail too, and its error takes the place of the whole panel and of this message.
+    expect(refreshed()).toEqual([queryKeys.security(), queryKeys.sessions()])
   })
   it('sends once however often it is submitted', async () => {
     open()

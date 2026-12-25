@@ -71,11 +71,16 @@ export function AuthenticatorWindow({ purpose, onNotice, onClose }: { purpose: P
   const shownSteps = purpose === 'renew' ? steps.filter(item => item.key !== 'verify') : steps
   const index = shownSteps.findIndex(item => item.key === step)
 
-  // The account's state on this page, in the reminder strip (me) and in the list of sessions the server has just ended. After a change it is
-  // read only when the window goes: a read that fails, or draws the page anew, must not take the codes off the screen.
+  // The account's state on this page and the list of sessions the server has just ended, and in the reminder strip (me). After a change it is
+  // read only when the window goes: a read that fails, or draws the page anew, must not take the codes off the screen. After a lost answer this
+  // page's part is read at once, me only as the window goes too: its failure takes the place of the whole panel, and of what is said here.
   const changed = useRef(false)
-  const refresh = useCallback(() => [queryKeys.security(), queryKeys.me(), queryKeys.sessions()].forEach(queryKey => void client.invalidateQueries({ queryKey })), [client])
-  useEffect(() => () => { if (changed.current) refresh() }, [refresh])
+  const refresh = useCallback(() => [queryKeys.security(), queryKeys.sessions()].forEach(queryKey => void client.invalidateQueries({ queryKey })), [client])
+  useEffect(() => () => {
+    if (!changed.current) return
+    refresh()
+    void client.invalidateQueries({ queryKey: queryKeys.me() })
+  }, [client, refresh])
 
   function showCodes(answer: { recoveryCodes: string[] }) { changed.current = true; setRecoveryCodes(answer.recoveryCodes); setStep('recovery') }
   function finish() {
@@ -98,7 +103,7 @@ export function AuthenticatorWindow({ purpose, onNotice, onClose }: { purpose: P
       else { setSetup(await post<MfaSetup>('mfa/setup', body)); setOtp(Array<string>(6).fill('')); setStep('verify') }
     } catch (reason) {
       const lost = verifying ? confirmLost : text.lost
-      if (outcomeUnknown(reason)) { setError(lost); refresh() } else setError(mfaErrorMessage(reason, lost))
+      if (outcomeUnknown(reason)) { setError(lost); changed.current = true; refresh() } else setError(mfaErrorMessage(reason, lost))
     } finally { sending.current = false; setBusy(false) }
   }
   // The recovery codes are shown once: Escape or a click outside does not close this step, only "Kodları Sakladım".
