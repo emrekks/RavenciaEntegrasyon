@@ -17,6 +17,36 @@
     "ErrorCode": "EINVOICE_TAXPAYER_IDENTITY_MISMATCH"
   },
   "deletedOnly": {
+    "State": "NotRegistered",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": null
+  },
+  "empty": {
+    "State": "NotRegistered",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": null
+  },
+  "despatchOnly": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"
+  },
+  "senderOnly": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"
+  },
+  "deletedBesideDespatch": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"
+  },
+  "blankDeletedAt": {
     "State": "Unknown",
     "Title": null,
     "InvoiceAliases": [],

@@ -258,8 +258,10 @@ public sealed class TrendyolEFaturamSessionTests
     }
 
     [Theory]
-    // A 200 with no rows, rows of another identity, or only despatch aliases says nothing certain.
-    [InlineData("[]")]
+    // Rows of another identity (a deleted one too), or a live row that is only a despatch or a sender alias, say nothing certain.
+    [InlineData("""[{"taxId":"1234567890","alias":"urn:mail:defaultpk@baska.com","title":"B","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"2025-01-01T00:00:00Z"}]""")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultgb@ornek.com","title":"A","postBoxType":"GB","aliasType":"INVOICE"}]""")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:defaultpk@ornek.com","title":"A","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"belirsiz"}]""")]
     [InlineData("""[{"taxId":"1234567890","alias":"urn:mail:defaultpk@baska.com","title":"B","postBoxType":"PK","aliasType":"INVOICE"}]""")]
     [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:irsaliyepk@ornek.com","title":"A","postBoxType":"PK","aliasType":"DESPATCH_ADVICE"}]""")]
     [InlineData("{}")]
@@ -269,6 +271,41 @@ public sealed class TrendyolEFaturamSessionTests
         var (client, _) = Client(TaxpayerHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) }));
 
         Assert.Equal(EInvoiceTaxpayerState.Unknown, (await client.LookupTaxpayer(Context(), "7330638410", CancellationToken.None)).State);
+    }
+
+    // Owner, 25 Dec 2026: an answered list without a live row for the identity is "not a taxpayer", as the 404. The log tells which
+    // it was in numbers only; the answer is certain, so the preview keeps it, and the worker's fresh question reads the same.
+    [Theory]
+    [InlineData("[]", "Rows=0 DeletedRows=0 InvoiceRows=0 DespatchRows=0 SenderRows=0")]
+    [InlineData("""[{"taxId":"7330638410","alias":"urn:mail:eskipk@ornek.com","title":"ESKİ","postBoxType":"PK","aliasType":"INVOICE","deletedAt":"2025-01-01T00:00:00Z"}]""",
+        "Rows=1 DeletedRows=1 InvoiceRows=0 DespatchRows=0 SenderRows=0")]
+    public async Task An_answered_list_without_a_live_row_means_not_registered(string body, string counts)
+    {
+        var log = new LineLogger();
+        var (client, clock) = Client(TaxpayerHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) }), log);
+
+        foreach (var _ in new[] { "preview", "worker" })
+            Assert.Equal(EInvoiceTaxpayerLookup.NotRegistered().State, (await client.LookupTaxpayer(Context(), "7330638410", CancellationToken.None)).State);
+
+        Assert.All(log.Lines, line => Assert.Contains(counts, line, StringComparison.Ordinal));
+        Assert.Equal(2, log.Lines.Count);
+        Assert.DoesNotContain(log.Lines, line => line.Contains("7330638410", StringComparison.Ordinal) || line.Contains("ESKİ", StringComparison.Ordinal) || line.Contains("urn:mail", StringComparison.Ordinal));
+        var cache = new TrendyolEFaturamTaxpayerCache(clock);
+        var connection = Guid.NewGuid();
+        cache.Set(connection, "7330638410", TrendyolEFaturamJsonMapper.TaxPayers(body, "7330638410"));
+        Assert.True(cache.TryGet(connection, "7330638410", out _));
+    }
+
+    private sealed class LineLogger : Microsoft.Extensions.Logging.ILogger<TrendyolEFaturamHttpClient>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception) is var line && line.StartsWith("E-Faturam taxpayer lookup.", StringComparison.Ordinal)) Lines.Add(line);
+        }
     }
 
     [Fact]
@@ -296,7 +333,7 @@ public sealed class TrendyolEFaturamSessionTests
         return respond(request);
     });
 
-    private static (TrendyolEFaturamHttpClient Client, MutableClock Clock) Client(HttpMessageHandler handler)
+    private static (TrendyolEFaturamHttpClient Client, MutableClock Clock) Client(HttpMessageHandler handler, Microsoft.Extensions.Logging.ILogger<TrendyolEFaturamHttpClient>? logger = null)
     {
         var clock = new MutableClock { Now = Start };
         var client = new TrendyolEFaturamHttpClient(
@@ -306,7 +343,7 @@ public sealed class TrendyolEFaturamSessionTests
             Options.Create(new TrendyolEFaturamOptions()),
             null!,
             clock,
-            NullLogger<TrendyolEFaturamHttpClient>.Instance,
+            logger ?? NullLogger<TrendyolEFaturamHttpClient>.Instance,
             new TrendyolEFaturamTokenCache(clock),
             new TrendyolEFaturamTaxpayerCache(clock));
         return (client, clock);

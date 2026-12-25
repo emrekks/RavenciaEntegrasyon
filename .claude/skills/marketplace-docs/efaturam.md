@@ -28,7 +28,11 @@ Code: `Adapters/TrendyolEFaturam/` — `TrendyolEFaturamHttpClient.cs`, `Trendyo
 ## e-Fatura taxpayer lookup (live since 31 Oct 2026)
 - `GET api/invoice/taxpayers/{taxId}?showDeleted=false` ("Mükellef Sorgulama / getTaxPayersByTaxId").
 - 200: rows `{taxId, alias, title, gibUserType, postBoxType, aliasType: INVOICE | DESPATCH_ADVICE, deletedAt…}`.
-- 404 with problem type `…/gateway/tax-payer-not-found`: not an e-Invoice taxpayer. Any other answer is unknown.
+- 404 with problem type `…/gateway/tax-payer-not-found`: not an e-Invoice taxpayer. The docs name no empty 200 list; the panel
+  reads a 200 without a live row (empty, or every row has `deletedAt`) the same way (owner, 25 Dec 2026). Live, 25 Dec 2026: an
+  11-digit TCKN got a 200 without a usable INVOICE alias (which kind of 200 was not logged then; the log now has row counts).
+  A live row that is only DESPATCH_ADVICE or only GB, a row of another identity, and any other failure stay unknown.
+- `createEArchive` documents a 409 `…/invoice/earchive-receiver-is-tax-payer`; not seen live, treated as an unknown result.
 - Outgoing e-Invoice takes an optional `targetAlias`; several aliases without it give 422 `multiple-aliases-exist`.
 - Rules and decisions: `docs/EFATURA-MUKELLEF-SORGUSU.md`.
 

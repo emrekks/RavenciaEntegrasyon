@@ -438,8 +438,11 @@ _Son doğrulama: 9 Aralık 2026._
   sorgusu** yapılır.
 - Mükellef → **e-Fatura** (posta kutusu etiketi seçilir; seçilemezse `EINVOICE_TARGET_ALIAS_UNRESOLVED`). Mükellef değil →
   e-Arşiv (pazaryeri mükellef demişse çelişki: `EINVOICE_TAXPAYER_CONFLICT`). **Bilinmiyor ya da sorgu başarısız → fatura
-  durur** ("Türü bilinmeyen fatura kesilmedi…", `EINVOICE_RECIPIENT_REVIEW_REQUIRED`). "Mükellef değil" yalnız sağlayıcının
-  belgelenmiş "bulunamadı" yanıtından çıkar.
+  durur** ("Türü bilinmeyen fatura kesilmedi…", `EINVOICE_RECIPIENT_REVIEW_REQUIRED`). "Mükellef değil" iki yanıttan çıkar:
+  sağlayıcının belgelenmiş "bulunamadı" yanıtı, ya da sorgunun yanıt verip bu kimlik için yaşayan hiçbir satır göstermemesi (boş liste ya da
+  yalnız silinmiş satırlar; sahip kararı, 25 Ara 2026). O zaman e-Arşiv siparişteki VKN/T.C. kimlik numarasına kesilir (`11111111111`'e değil), önizleme
+  "e-Fatura Mükellefi Değil" yazar. Yaşayan satır var ama fatura alıcı etiketi yoksa (yalnız irsaliye, yalnız gönderici) ya da başka kimliğin
+  satırı geldiyse fatura yine durur (`TrendyolEFaturamJsonMapper.cs` › `TaxPayers`).
 - Sorgu sonucu 24 saat saklanır ("bilinmiyor" saklanmaz); fatura kesen istek her zaman taze sorgu yapar; kayıtlı tür
   uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`.
 - Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi

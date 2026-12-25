@@ -314,7 +314,18 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             return Task.FromResult(AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, NextInvoiceNumber(), uuid, "ACCEPTED", "remote-submit")));
         }
 
-        public Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken) => throw new NotSupportedException();
+        // The worker's fresh taxpayer question; no script: none is expected.
+        public Func<string, EInvoiceTaxpayerLookup>? Lookup { get; init; }
+        public int FreshLookups { get; private set; }
+
+        public Task<EInvoiceTaxpayerLookup> LookupTaxpayerAsync(AdapterContext context, string taxId, bool fresh, CancellationToken cancellationToken)
+        {
+            if (Lookup is null) throw new NotSupportedException();
+            Assert.True(fresh);
+            FreshLookups++;
+            return Task.FromResult(Lookup(taxId));
+        }
+
         public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
         {
             if (!Delivers) throw new NotSupportedException();

@@ -12,8 +12,8 @@ public enum EInvoiceTaxpayerState
 public sealed record EInvoiceTaxpayerAlias(string Alias, string? PostBoxType);
 
 /// <summary>
-/// The provider's answer to a taxpayer lookup. NotRegistered comes only from the provider's documented
-/// "tax payer not found" answer; every other failure is Unknown, never a guess.
+/// The provider's answer to a taxpayer lookup. NotRegistered comes only from the provider's documented "tax payer not
+/// found" answer, or from an answered list without a live row for the identity; everything else is Unknown, never a guess.
 /// </summary>
 public sealed record EInvoiceTaxpayerLookup(EInvoiceTaxpayerState State, string? Title, IReadOnlyList<EInvoiceTaxpayerAlias> InvoiceAliases, string? ErrorCode = null)
 {
