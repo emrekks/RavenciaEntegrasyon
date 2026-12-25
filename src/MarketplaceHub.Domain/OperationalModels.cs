@@ -303,8 +303,15 @@ public static class OperationalIssueKinds
     // queued to be or no longer due, never for its age.
     public const string InvoiceResendFailed = "INVOICE_RESEND_FAILED";
 
+    // A model whose stock could not give an order (owner, 25 Dec 2026): one record per model over the order lines' own notices
+    // (STOCK_ORDER_CONSUMPTION_BLOCKED), of no connection, its subject the model code. Counts and rings; closes once none of the
+    // model's notices is open: the owner set a stock of the model, or the order was cancelled or is gone.
+    public const string StockShortfall = "STOCK_SHORTFALL";
+    // A line's own notice a STOCK_SHORTFALL record stands for: neither listed nor counted beside it.
+    public const string StockShortfallLine = "STOCK_SHORTFALL_LINE";
+
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
-    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled, ReconcileCapped];
+    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled, ReconcileStalled, ReconcileCapped, StockShortfall];
 
     public const string ResolvedAuto = "AUTO";
     public const string ResolvedUser = "USER";

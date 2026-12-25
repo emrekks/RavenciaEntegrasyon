@@ -21,6 +21,8 @@ public static class OperationalIssueKeys
     public static string ReconcileCapped(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReconcileCapped}:{connectionId:N}";
     public static string ReconcileStalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReconcileStalled}:{connectionId:N}";
 
+    public static string StockShortfall(Guid modelId) => $"{Prefix}{OperationalIssueKinds.StockShortfall}:{modelId:N}";
+
     // A job with no connection (a tenant-wide job) is the tenant's.
     private static string Connection(Guid? connectionId) => connectionId is { } id ? id.ToString("N") : "tenant";
 
@@ -66,6 +68,8 @@ public static class OperationalIssueResolveRules
 //   cycle under it.
 // - RECONCILE_STALLED: a connection's stock and price check that stands still (ReconcileStallPolicy). Closes AUTO on the next
 //   completed check, STALE when nothing expects a check any more (its schedule or its writes were turned off).
+// - STOCK_SHORTFALL: a model with an open "could not be taken from the stock" notice of an order line (StockShortfallNotices).
+//   Closes AUTO with the last of them; a notice written after the "Görüldü" undoes it.
 // No other issue is touched; nothing outside ops.operational_issues is written. Each tenant is saved on its own; the
 // records carry PostgreSQL's xmin as a concurrency token, so an owner's "Görüldü" or close saved meanwhile is never
 // overwritten: the tenant's pass is read again and retried (MaxAttempts), else left to the next pass.
@@ -95,6 +99,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncStalledReadsAsync(now, counts, cancellationToken);
                     await SyncReconcileStallsAsync(now, counts, cancellationToken);
                     await SyncReconcileCapsAsync(now, counts, cancellationToken);
+                    await SyncStockShortfallsAsync(now, counts, cancellationToken);
                     await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
@@ -502,6 +507,43 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             (issue.Summary, issue.OccurrenceCount, issue.LastSeenAt) = (check.Problem!, check.Offers, now);
         }
         counts.Resolved += CloseGone(issues, live, now, judged.Select(x => (tenant, OperationalIssueKeys.ReconcileCapped(x.ConnectionId))).ToHashSet());
+    }
+
+    // STOCK_SHORTFALL: one record per model (StockShortfallNotices.OpenByModelAsync), its count the open notices of its order lines.
+    private async Task SyncStockShortfallsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
+    {
+        var issues = await IssuesAsync([OperationalIssueKinds.StockShortfall], cancellationToken);
+        var live = new HashSet<(Guid, string)>();
+        foreach (var model in await StockShortfallNotices.OpenByModelAsync(db, tenant, cancellationToken))
+        {
+            var key = (tenant, OperationalIssueKeys.StockShortfall(model.ModelId));
+            live.Add(key);
+            var summary = StockShortfallNotices.ModelSummary(model.ModelCode);
+            if (!issues.TryGetValue(key, out var issue))
+            {
+                issue = new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant,
+                    DedupeKey = key.Item2,
+                    Kind = OperationalIssueKinds.StockShortfall,
+                    Code = OperationalIssueKinds.StockShortfall,
+                    Summary = summary,
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = model.FirstSeenAt
+                };
+                db.OperationalIssues.Add(issue);
+                counts.Opened++;
+            }
+            else if (issue.Status == IssueStatus.Resolved)
+            {
+                IssueRecorder.Reopen(issue, now);
+                counts.Reopened++;
+            }
+            else if (model.LastSeenAt > issue.AcknowledgedAt) SeenMarks.UndoneByNewFailure(issue);
+            (issue.Subject, issue.Summary, issue.OccurrenceCount, issue.LastSeenAt) = (model.ModelCode, summary, model.Notices, model.LastSeenAt);
+        }
+        counts.Resolved += CloseGone(issues, live, now);
     }
 
     // The open records of these kinds whose condition no longer holds close AUTO (STALE where autoOnly is given and does not hold the

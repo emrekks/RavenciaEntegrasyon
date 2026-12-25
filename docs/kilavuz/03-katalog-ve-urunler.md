@@ -344,7 +344,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
   istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner. Pazaryerinin
   "yok" dediği varyantın bağı Bağlantıyı Kopar'ın yaptığıyla koparılır (sahip isteği, 25 Ara 2026; `LostLinkRemoval.cs` › `ChangeAsync`; bağ kaydı
-  `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur. Hata, kota, okunamayan satır ve net olmayan yanıt koparmaz; gece ve
+  `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur.
+  O ilanın Sorunlar'daki açık "panelde eşleşmedi" uyarısı da kapanır; kendin kopardığında açık kalır. Hata, kota, okunamayan satır ve net olmayan yanıt koparmaz; gece ve
   saatlik turlar hiçbir bağı koparmaz. Hepsiburada'da koparmadan önce ilan stok koduyla da sorulur: yeni bir hbSku altında açıldıysa bağ o koda taşınır,
   tek bir ilan seçilemiyorsa yanıt net sayılmaz (`ListingVerificationPolicy.cs` › `StockCodeLookup`). Denemenin kopardığı bağ kendi nedeniyle saklanır
   (`CatalogModels.cs` › `UnlinkedByLookupReasonPrefix`): Eşleştirmeyi Dene onu yeniden sorar, gece taraması kodu görürse kendiliğinden yeniden bağlar ve

@@ -2,7 +2,7 @@
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 136 sha D1935E53847AF955
+statements 137 sha 3677FD8350F5F161
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -28,7 +28,7 @@ statements 136 sha D1935E53847AF955
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 118 sha A25DA9DBDBB7C00D
+statements 119 sha E0CD3E29D8558090
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -54,7 +54,7 @@ statements 118 sha A25DA9DBDBB7C00D
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 67 sha A4A88012306307AB
+statements 69 sha 607122FACFD21737
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -74,13 +74,13 @@ statements 67 sha A4A88012306307AB
 "integration"."sync_cursors" rows 1 sha 41BF784E2C160F61
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 5 sha BEA8150D77228B1F
+"ops"."operational_issues" rows 5 sha D5D09C1376A1BC93
 
 ## 04 a second listing naming a linked variant
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 61 sha 47CE6FB576039310
+statements 63 sha 37C7C1D8CDDBF6AA
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -100,5 +100,5 @@ statements 61 sha 47CE6FB576039310
 "integration"."sync_cursors" rows 1 sha 0D02BCAD0CBE3035
 "inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
 "inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
-"ops"."operational_issues" rows 6 sha 92A2EEC88AF0DE28
+"ops"."operational_issues" rows 6 sha 8ECA5C0987AB8B28
 

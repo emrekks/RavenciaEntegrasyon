@@ -460,25 +460,24 @@ internal sealed partial class CatalogImportService
             db.ProductImportStagingRecords.AddRange(stagedRows);
         }
         // Every code on the page counts as seen, archived and draft ones too: they still exist at the marketplace.
+        run.ListingsSeen.AddPage(sync.PageNumber, result.Value.Items);
         if (!run.PttAvmMapping.Preview) await MarkVariantLinksSeen(tenantId, connectionId, result.Value.Items, cancellationToken, fetchedAt: pageReadAt);
         return pageSnapshots;
     }
 
     private async Task SaveProductPagePosition(ProductSync sync, ProductPageRead page, CancellationToken cancellationToken)
     {
-        var (tenantId, importJobId) = (sync.TenantId, sync.ImportJobId);
-        var result = page.Result;
-        var hasMore = result.Value!.HasMore;
-        if (hasMore && string.IsNullOrWhiteSpace(result.Value.NextCursor))
+        var (tenantId, importJobId, result, hasMore) = (sync.TenantId, sync.ImportJobId, page.Result.Value!, page.Result.Value!.HasMore);
+        if (hasMore && string.IsNullOrWhiteSpace(result.NextCursor))
             throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.");
         // ISLEYICI-11: a catalog that names the page just read as the next one, or never ends, stops with its own code
         // before this page's position is saved: the scan stays at the page saved before, so a retry reads on from there.
         // The page number is the session's (it survives a resumed scan).
-        if (hasMore && sync.NextCursor is not null && string.Equals(result.Value.NextCursor, sync.NextCursor, StringComparison.Ordinal))
+        if (hasMore && sync.NextCursor is not null && string.Equals(result.NextCursor, sync.NextCursor, StringComparison.Ordinal))
             throw PagedReadLoop.GuardFailure("PRODUCT_IMPORT_PAGE_REPEATED", "Pazaryeri ürün listesi okunan sayfayı yeniden sonraki sayfa olarak verdi; ürün aktarımı durduruldu.");
         if (hasMore && sync.PageNumber >= ProductImportPageCap)
             throw PagedReadLoop.GuardFailure("PRODUCT_IMPORT_PAGE_CAP", $"Pazaryeri ürün listesi {ProductImportPageCap} sayfayı aştı; ürün çekimi kaldığı sayfada durduruldu.");
-        sync.NextCursor = hasMore ? result.Value.NextCursor : null;
+        sync.NextCursor = hasMore ? result.NextCursor : null;
         var pageSession = await db.ProductImportSessions.SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);
         pageSession.NextCursor = sync.NextCursor;
         pageSession.ReceivedProducts = sync.ReceivedProducts;
@@ -518,15 +517,16 @@ internal sealed partial class CatalogImportService
 
     private async Task FinishProductScan(ProductSync sync, CancellationToken cancellationToken)
     {
-        var (tenantId, connectionId, jobId, connection, isShopify, isHepsiburada) = (sync.TenantId, sync.ConnectionId, sync.JobId, sync.Connection, sync.IsShopify, sync.IsHepsiburada);
+        var (tenantId, connectionId, jobId, connection) = (sync.TenantId, sync.ConnectionId, sync.JobId, sync.Connection);
         var (mappingOnly, includePendingApproval, effectiveFullScan, singleLookup) = (sync.MappingOnly, sync.IncludePendingApproval, sync.EffectiveFullScan, sync.SingleLookup);
         var (importJobId, importSession, scanRequired, modifiedAfter) = (sync.ImportJobId, sync.ImportSession, sync.ScanRequired, sync.ModifiedAfter);
         cancellationToken.ThrowIfCancellationRequested();
         // A whole, unfiltered catalog read to its last page is the only scan that can tell a code is gone. Trendyol
         // leaves listings awaiting approval out unless asked; flat catalogs link by the panel's codes, which their
         // listings need not carry, so they are left to the push signal.
-        if (scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null
-            && (isHepsiburada || isShopify || connection.PlatformCode == PlatformCodes.Trendyol && includePendingApproval))
+        var wholeCatalog = scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null && (connection.PlatformCode != PlatformCodes.Trendyol || includePendingApproval);
+        if (wholeCatalog && !run.PttAvmMapping.Preview) await UnmatchedListingIssues.ResolveGoneAsync(db, tenantId, connectionId, run.ListingsSeen, timeProvider.GetUtcNow(), cancellationToken);
+        if (wholeCatalog && !sync.FlatCatalog)
             await MarkMissingVariantLinks(tenantId, connectionId, connection.PlatformCode, importSession.CreatedAt, cancellationToken);
 
         var stagedSession = await db.ProductImportSessions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);

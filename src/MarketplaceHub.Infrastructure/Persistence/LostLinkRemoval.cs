@@ -18,6 +18,16 @@ internal static class LostLinkRemoval
         return issues.Where(x => Guid.TryParse(x.Subject, out _)).GroupBy(x => Guid.Parse(x.Subject!)).ToDictionary(group => group.Key, group => group.First());
     }
 
+    // The open "no panel product for this listing" warnings of the links' own listings (PRODUCT_MAPPING_UNMATCHED, keyed by the marketplace
+    // id, or on PttAVM by the variant). They do not close by age, and the daily pass takes a cut link for no link; the marketplace has just
+    // answered that it does not hold the listing, so there is nothing left to match.
+    private static async Task<List<OperationalIssue>> UnmatchedIssuesAsync(AppDbContext db, Guid tenantId, Guid connectionId, IEnumerable<MarketplaceVariantLink> links, CancellationToken cancellationToken)
+    {
+        var keys = links.SelectMany(link => new[] { $"{OrphanedOperationalIssues.Unmatched}{connectionId}:{link.ExternalId}", PttAvmProductMapping.UnmatchedKey(connectionId, link.VariantId) }).ToArray();
+        return await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == OrphanedOperationalIssues.MappingUnmatchedCode && x.Status != IssueStatus.Resolved && keys.Contains(x.DedupeKey))
+            .ToListAsync(cancellationToken);
+    }
+
     // The caller's own tracked changes are saved in the same transaction when a link changes. byLookup: "Eşleştirmeyi Dene" cuts what the
     // marketplace does not hold; the reason says so, which keeps the link askable and healable (UnlinkedByLookupReasonPrefix).
     internal static async Task<ServiceResult<PriceStockLostLinksUnlinkView>> ChangeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] ids, bool undo, Guid actorUserId,
@@ -43,6 +53,12 @@ internal static class LostLinkRemoval
         if (links.Count == 0) return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(0, ids.Length));
         var issues = undo ? [] : await ListingIssuesAsync(db, tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         var closed = new List<Guid>();
+        if (byLookup)
+            foreach (var unmatched in await UnmatchedIssuesAsync(db, tenantId, connectionId, links, cancellationToken))
+            {
+                IssueRecorder.Close(unmatched, now, OperationalIssueKinds.ResolvedAuto);
+                closed.Add(unmatched.Id);
+            }
         foreach (var link in links)
         {
             var before = link.HealthStatus!;

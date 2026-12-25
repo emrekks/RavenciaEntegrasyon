@@ -89,6 +89,7 @@ internal sealed class PttAvmProductMapping(
             recordRead(JobReadOutcomes.Skipped, reason);
             return false;
         }
+        if (report) await resolveIssue($"product-mapping-unmatched:{connectionId}:ptt:{externalProductId}", cancellationToken);
         if (!model.Compliant && report)
             await recordIssue($"pttavm-product-code:{connectionId}:{externalProductId}", "PTTAVM_PRODUCT_CODE_NOT_MODEL",
                 CatalogImportService.Short($"PttAVM'de varyantlı ürünün barkodu/satıcı stok kodu {productCode}, panel model kodu {model.Variants[0].ModelCode}. "

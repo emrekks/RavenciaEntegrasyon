@@ -655,6 +655,29 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
             ((string?, long?, string?, decimal?, decimal?, decimal?))(offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentQuantity)));
     }
 
+    // The "no panel product for this listing" warning of a listing the marketplace does not hold ends with the cut: it no longer closes by
+    // age (OwnerWorkCodes). The owner's own cut says nothing of the listing, so it and every other listing's warning stay.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_lookups_cut_closes_the_listings_own_unmatched_warning_and_the_owners_does_not(bool byLookup)
+    {
+        var seed = await Seed("PTTAVM");
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.NotFound);
+        string Key(string listing) => $"{OrphanedOperationalIssues.Unmatched}{seed.Connection.Id}:{listing}";
+        string[] own = [Key("869100000002"), PttAvmProductMapping.UnmatchedKey(seed.Connection.Id, seed.Missed.Id)];
+        string[] others = [Key("869100000001"), PttAvmProductMapping.UnmatchedKey(seed.Connection.Id, seed.Seen.Id), $"{OrphanedOperationalIssues.Unmatched}{Guid.CreateVersion7()}:869100000002"];
+        await using var db = fixture.CreateContext();
+        db.OperationalIssues.AddRange(own.Concat(others).Select(key => new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, Code = OrphanedOperationalIssues.MappingUnmatchedCode, DedupeKey = key, Summary = "Pazar yeri varyantı eşleşmedi: test.", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 }));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(1, (await LostLinkRemoval.ChangeAsync(db, seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], undo: false, Owner, "test", fixture.Now, CancellationToken.None, byLookup)).Value!.Removed);
+
+        var open = await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.Status == IssueStatus.Open).Select(x => x.DedupeKey).ToListAsync();
+        Assert.Equal((byLookup ? others : [.. own, .. others]).Order(), open.Order());
+        Assert.All(await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.Status == IssueStatus.Resolved).ToListAsync(), issue => Assert.Equal(OperationalIssueKinds.ResolvedAuto, issue.ResolutionKind));
+    }
+
     // "Bağlantıyı Geri Al" gives back the state before the cut, whichever way the link was cut.
     [PostgreSqlTheory]
     [InlineData(true, MarketplaceVariantLinkHealth.Rejected)]

@@ -136,7 +136,7 @@ statements 181 sha 2CA7FABD6B417D22
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 87 sha DB60697E108AD295
+statements 88 sha BBD74A7F0E81F728
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
