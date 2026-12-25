@@ -55,9 +55,10 @@ async function work(done: () => unknown, codeAfter = 0) {
   while (!done() && Date.now() - lastSlice < 5000) {
     await pause()
     const slice = react.slices.shift()
-    if (slice) { slice(); ran++; lastSlice = Date.now() }
-    if (slice && ran === codeAfter) { clock.now += fallbackThrottleMs; await letCodeIn() }
-    else if (!slice && Date.now() - lastSlice > 50) await letCodeIn()
+    if (slice) { slice(); ran++; slicesRun++; lastSlice = Date.now() }
+    // The wait for the code is not idle time: a slow runner may take seconds to load a module.
+    if (slice && ran === codeAfter) { clock.now += fallbackThrottleMs; await letCodeIn(); lastSlice = Date.now() }
+    else if (!slice && Date.now() - lastSlice > 50) { await letCodeIn(); lastSlice = Date.now() }
   }
   expect(done()).toBeTruthy()
 }
@@ -69,6 +70,8 @@ function closeGate() {
 }
 
 let stop = () => {}
+// Had React's work not gone through the slices run by hand, a test would pass without trying anything.
+let slicesRun = 0
 async function start(path: string) {
   vi.resetModules()
   closeGate()
@@ -99,7 +102,12 @@ beforeEach(() => {
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
   }))
 })
-afterEach(() => { stop(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear() })
+afterEach(() => {
+  stop(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear()
+  const ran = slicesRun
+  slicesRun = 0
+  expect(ran).toBeGreaterThan(0)
+})
 
 /** Picks a card, then the first filter (the address changes, the route renders again): the same node, the pick kept. */
 async function pickThenFilter(host: HTMLElement) {
@@ -127,7 +135,7 @@ describe('a screen opened without a preload is not mounted again, whenever its c
       stop()
     }
     expect(lost).toEqual([])
-  }, 30_000)
+  }, 60_000)
 
   it('a page opened from the menu, at its first filter pick', async () => {
     const lost: number[] = []
@@ -141,7 +149,7 @@ describe('a screen opened without a preload is not mounted again, whenever its c
       stop()
     }
     expect(lost).toEqual([])
-  }, 30_000)
+  }, 60_000)
 
   it('a signed-in page opened with no session hint, at its first filter pick', async () => {
     const lost: number[] = []
@@ -153,5 +161,5 @@ describe('a screen opened without a preload is not mounted again, whenever its c
       stop()
     }
     expect(lost).toEqual([])
-  }, 30_000)
+  }, 60_000)
 })

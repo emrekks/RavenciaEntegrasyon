@@ -1,6 +1,6 @@
 Kategori: Genel
 Tür: Düzeltme
-Başlık: Filtre Seçince Kapanan Menü
+Başlık: Ekranın Kendiliğinden Baştan Çizilmesi
 
 Bir filtre seçince açık menünün kapanması ve seçimlerin silinmesi düzeltildi.
 Girişte kod adımına geçerken kartın baştan çizilmesi de düzeltildi.
