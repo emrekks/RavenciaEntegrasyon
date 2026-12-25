@@ -488,6 +488,33 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(1, (await RunRowAsync(cycle.Id)).WouldSendCount);
     }
 
+    // L48-01: a schedule being closed keeps its frequency and hourly method; saving it closed again changes neither, switching it on drops them.
+    [PostgreSqlFact]
+    public async Task AClosedSchedule_KeepsWhatItWasClosedWith_UntilItIsOnAgain()
+    {
+        var seed = await SeedAsync();
+        async Task<FullStockReconcileScheduleView> SaveAsync(string frequency, int hour, string? cycleMode = null)
+        {
+            await using var db = fixture.CreateContext();
+            var saved = await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(frequency, hour, 1, 5, FullStockReconcileModes.Diff, cycleMode), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+            var read = Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Schedule;
+            Assert.Equal((saved.Value!.ClosedFrequency, saved.Value.ClosedCycleMode), (read.ClosedFrequency, read.ClosedCycleMode));
+            return saved.Value;
+        }
+
+        Assert.Null((await SaveAsync(FullStockReconcilePolicy.Every2Hours, 1, FullStockReconcileModes.Diff)).ClosedFrequency);
+        foreach (var hour in new[] { 1, 3 })
+        {
+            var closed = await SaveAsync(FullStockReconcilePolicy.Off, hour);
+            Assert.Equal((FullStockReconcilePolicy.Off, (string?)null, FullStockReconcilePolicy.Every2Hours, FullStockReconcileModes.Diff), (closed.Frequency, closed.CycleMode, closed.ClosedFrequency, closed.ClosedCycleMode));
+        }
+        var daily = await SaveAsync(FullStockReconcilePolicy.Daily, 1);
+        Assert.Equal(((string?)null, (string?)null), (daily.ClosedFrequency, daily.ClosedCycleMode));
+        var closedDaily = await SaveAsync(FullStockReconcilePolicy.Off, 1);
+        Assert.Equal((FullStockReconcilePolicy.Daily, (string?)null), (closedDaily.ClosedFrequency, closedDaily.ClosedCycleMode));
+    }
+
     // PTT AVM cannot be read: the server refuses a sub-daily schedule there (and FULL hourly anywhere) in plain Turkish; a row
     // stored by hand still runs its deep slot and starts no hourly cycle, saying why.
     [PostgreSqlFact]

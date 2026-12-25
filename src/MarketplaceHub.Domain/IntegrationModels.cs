@@ -306,6 +306,10 @@ public sealed class FullStockReconcileSchedule : IConcurrencyVersioned
     // The hourly cycles' own method of a sub-daily schedule (SHADOW or DIFF, plan of 5 Dec 2026, S1); the deep run keeps Mode.
     // Null while the frequency is not sub-daily. Configuration, kept by a reset.
     public string? CycleMode { get; set; }
+    // The frequency and hourly method of a closed (OFF) schedule before it was closed (L48-01): switching the control on again
+    // brings them back, in any browser. Null while it is on, and on one closed before 25 Dec 2026.
+    public string? ClosedFrequency { get; set; }
+    public string? ClosedCycleMode { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }

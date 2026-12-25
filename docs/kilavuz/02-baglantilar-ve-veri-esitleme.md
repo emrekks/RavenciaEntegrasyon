@@ -625,9 +625,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
   hattından gönderir, ayrı kanıt okuması yapmaz. Aynı değer üst üste üç kez gönderilip yansımazsa ya da pazaryeri reddederse saatlik tur o teklifi
   bırakır (**Pazaryeri Farklı Gösteriyor**); günün derin kontrolü günde bir dener, paneldeki stok ya da fiyat değişince saatlik tur
-  yeniden gönderir (`HourlyReconcilePolicy.cs` › `NotReflectedStreak`). Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
-  yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
-  `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
+  yeniden gönderir (`HourlyReconcilePolicy.cs` › `NotReflectedStreak`). Kontrol kapatılıp yeniden açılınca kapatmadan önceki zamanlama ve saatlik
+  yöntem geri gelir; ikisi sunucuda saklandığı için hangi cihazdan açıldığı fark etmez (`FullStockReconcileService.cs` › `SetScheduleAsync`;
+  `full-stock-reconcile.ts` › `reopenedSchedule`). Saklanmış zamanlaması olmayan kapalı kontrol Günde Bir açılır. Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
   bu mağazada bağlı ilanı yok) okunamayanlardan (**Okunamadı**: ilan var ya da olabilir, değeri okunamadı) ayrı sayılır; ikisi de saatlik turda
   gönderilmez. Okunan ilan sayısı son güvenilir okumaya göre çok düştüğü için duran turda görülmeyen bağlı ilan İlanı Yok değil
   Okunamadı sayılır; liste okuma sırasında kaydıysa ya da pazaryerinin bir sayfası eksik geldiyse de öyle (`MarketplaceComparisonJob.cs`).
