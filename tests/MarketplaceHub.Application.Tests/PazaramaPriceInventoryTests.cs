@@ -348,7 +348,7 @@ public sealed class PazaramaPriceInventoryTests
 
     private static async Task<string> Push(string payload, List<(string Path, List<string> Codes)> calls, params string[] held)
     {
-        var result = await PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Pazarama(calls, held), () => DateTimeOffset.UnixEpoch, CancellationToken.None);
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Pazarama(calls, held), () => DateTimeOffset.UnixEpoch, CancellationToken.None);
         Assert.True(result.IsSuccess);
         return result.Value!.ExternalOperationId;
     }
@@ -380,7 +380,7 @@ public sealed class PazaramaPriceInventoryTests
             _ => AdapterResult<JsonDocument>.Success(JsonDocument.Parse("""{"success":true,"data":null}"""))
         });
 
-        var result = await PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None);
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("s:abc:1:0|s!:PAZARAMA_BATCH_ID_MISSING:1:1", result.Value!.ExternalOperationId);
@@ -395,7 +395,7 @@ public sealed class PazaramaPriceInventoryTests
         Task<AdapterResult<JsonDocument>> Send(string path, string body, CancellationToken token) =>
             Task.FromResult(AdapterResult<JsonDocument>.Success(JsonDocument.Parse("""{"success":true,"data":null}""")));
 
-        var result = await PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None);
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None);
 
         Assert.Equal("PAZARAMA_BATCH_ID_MISSING", result.Error!.Code);
     }
@@ -458,18 +458,43 @@ public sealed class PazaramaPriceInventoryTests
                 : AdapterResult<JsonDocument>.Success(JsonDocument.Parse($$"""{"data":"id-{{requests}}","success":true}""")));
         }
 
-        var result = await PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolate);
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolate);
 
         if (!isolate)
         {
             Assert.Equal((false, 2), (result.IsSuccess, requests));
             return;
         }
-        Assert.InRange(requests, 3, PazaramaHttpClient.MaxSplitRequests + 2);
+        Assert.InRange(requests, 3, PazaramaPriceStockPush.MaxSplitRequests + 2);
         var outcome = Outcomes(result.Value!.ExternalOperationId, payload);
         var taken = new PazaramaBatchMapper.LineOutcome(true, true, null, false);
         Assert.Equal(["B321"], lines.Select(line => line.Item1.Barcode).Where(code => outcome(code, null) != taken));
         Assert.Equal("PAZARAMA_REQUEST_REJECTED", outcome("B321", null).NotSentCode);
+    }
+
+    // A gathered send whose split budget runs out: only the lines that stood alone are refused, a part it did not reach is not sent and carries no
+    // refusal, and every line is covered once.
+    [Fact]
+    public async Task When_a_gathered_sends_split_budget_is_spent_the_rest_is_not_sent_and_not_refused()
+    {
+        var lines = Enumerable.Range(0, 64).Select(i => (Line($"B{i:00}"), true, false)).ToList();
+        var payload = PazaramaPriceInventoryRules.Payload(lines);
+        var requests = 0;
+        Task<AdapterResult<JsonDocument>> Refuse(string path, string body, CancellationToken _)
+        {
+            requests++;
+            return Task.FromResult(AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null)));
+        }
+
+        var result = await PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Refuse, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolateRefusals: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1 + PazaramaPriceStockPush.MaxSplitRequests, requests);
+        var parts = PazaramaBatchMapper.ParseOperation(result.Value!.ExternalOperationId);
+        Assert.Equal(64, parts.Sum(part => part.ExpectedCount));
+        Assert.All(parts, part => Assert.Equal(part.ExpectedCount == 1 ? "PAZARAMA_REQUEST_REJECTED" : PazaramaBatchMapper.NotSentCode, part.DataId));
+        Assert.Contains(parts, part => part.ExpectedCount == 1);
+        Assert.Contains(parts, part => part.ExpectedCount > 1);
     }
 
     [Fact]
@@ -481,7 +506,7 @@ public sealed class PazaramaPriceInventoryTests
         // Every barcode is held: each request is refused.
         var operationId = await Push(payload, calls, lines.Select(line => line.Item1.Barcode).ToArray());
 
-        Assert.Equal(1 + PazaramaHttpClient.MaxSplitRequests, calls.Count);
+        Assert.Equal(1 + PazaramaPriceStockPush.MaxSplitRequests, calls.Count);
         var parts = PazaramaBatchMapper.ParseOperation(operationId);
         // Every barcode is covered exactly once, by a held part or a not-sent one.
         Assert.Equal(64, parts.Sum(part => part.ExpectedCount));

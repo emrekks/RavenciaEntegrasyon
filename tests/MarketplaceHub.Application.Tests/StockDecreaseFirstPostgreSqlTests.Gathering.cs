@@ -274,21 +274,53 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
     {
         var store = await SeedStoreAsync("PAZARAMA");
         await EditPriceAsync(store, store.Offer.Id, 130m);
-        var added = Enumerable.Range(0, PriceSendGathering.MaximumJobs).Select(number => NewVariant(store.Tenant, store.Product, $"SD-M{number}", $"8694{number:000000000}", $"Beden={number}")).ToList();
-        var offers = added.Select(variant => NewOffer(store.Tenant, store.Connection, variant)).ToList();
-        await using (var db = database.CreateContext())
-        {
-            db.ProductVariants.AddRange(added);
-            db.InventoryItems.AddRange(added.Select(variant => NewStock(store.Tenant, variant)));
-            db.ChannelOffers.AddRange(offers);
-            db.MarketplaceVariantLinks.AddRange(added.Select(variant => NewLink(store.Tenant, store.Connection, variant)));
-            await StockProjectionOutbox.EnqueuePriceChangesAsync(db, store.Tenant.Id, offers, DateTimeOffset.UtcNow, CancellationToken.None);
-            await db.SaveChangesAsync();
-        }
+        await AddWaitingEditsAsync(store, PriceSendGathering.MaximumJobs);
 
         await RunDispatchesAsync(store, gather: true);
 
         Assert.Equal([1, PriceSendGathering.MaximumJobs], (await SendsAsync(store)).Select(send => Payload(send.PayloadJson).Lines.Count).Order());
+    }
+
+    // The split budget runs out while Pazarama refuses every price: a line that stood alone is refused with its problem record, one the split
+    // did not reach has neither, and goes by itself although the batch ended refused.
+    [PostgreSqlFact]
+    public async Task LinesTheSplitDidNotReach_AreNotRefused_AndGoByThemselves()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPriceAsync(store, store.Offer.Id, 130m);
+        await AddWaitingEditsAsync(store, 39);
+        await RunDispatchesAsync(store, gather: true);
+
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesPrices = true }, "PRICE_INVENTORY_REJECTED");
+
+        int refused;
+        await using (var db = database.CreateContext())
+        {
+            var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync();
+            Assert.Equal(40, rows.Count);
+            refused = rows.Count(x => x.Result == PriceStockSendResults.Rejected);
+            Assert.InRange(refused, 1, 39);
+            Assert.Equal(40 - refused, rows.Count(x => (x.Result, x.ErrorCode) == (PriceStockSendResults.Failed, PazaramaBatchMapper.NotSentCode)));
+            Assert.Equal(refused, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
+        }
+        var own = await DispatchesAsync(store, "superseded");
+        Assert.Equal(40 - refused, own.Count);
+        await RunDispatchAsync(own[0], gather: true);
+        Assert.Single(await SendsAsync(store), x => Payload(x.PayloadJson).GatheredVariantIds is null);
+    }
+
+    // More sizes of the store's product, each with its price change waiting.
+    private async Task AddWaitingEditsAsync(Store store, int count)
+    {
+        var added = Enumerable.Range(0, count).Select(number => NewVariant(store.Tenant, store.Product, $"SD-M{number}", $"8694{number:000000000}", $"Beden={number}")).ToList();
+        var offers = added.Select(variant => NewOffer(store.Tenant, store.Connection, variant)).ToList();
+        await using var db = database.CreateContext();
+        db.ProductVariants.AddRange(added);
+        db.InventoryItems.AddRange(added.Select(variant => NewStock(store.Tenant, variant)));
+        db.ChannelOffers.AddRange(offers);
+        db.MarketplaceVariantLinks.AddRange(added.Select(variant => NewLink(store.Tenant, store.Connection, variant)));
+        await StockProjectionOutbox.EnqueuePriceChangesAsync(db, store.Tenant.Id, offers, DateTimeOffset.UtcNow, CancellationToken.None);
+        await db.SaveChangesAsync();
     }
 
     // Two workers with a dispatch each of the same variant at the same moment: one of them waits (the store's one operation of a kind at a
@@ -347,6 +379,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         public string? BadPrice { get; init; }
         public string? RefusedInAnswer { get; init; }
         public bool RefusesAll { get; init; }
+        public bool RefusesPrices { get; init; }
         public bool PricesUnavailable { get; init; }
 
         public GoldenMarketplace Port()
@@ -356,7 +389,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
             port.Answers["inventory.Push"] = args =>
             {
                 payload = (string)args[0]!;
-                return PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, AnswerAsync, () => DateTimeOffset.UtcNow, CancellationToken.None, port.Calls[^1].Contains(" isolatesRefused ", StringComparison.Ordinal)).GetAwaiter().GetResult();
+                return PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, AnswerAsync, () => DateTimeOffset.UtcNow, CancellationToken.None, port.Calls[^1].Contains(" isolatesRefused ", StringComparison.Ordinal)).GetAwaiter().GetResult();
             };
             port.Answers["products.GetOperation"] = args =>
             {
@@ -373,7 +406,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         {
             var bad = path == PazaramaHttpClient.StockUpdate ? BadStock : BadPrice;
             if (PricesUnavailable && path == PazaramaHttpClient.PriceUpdate) return Task.FromResult(AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Remote5xx, "PAZARAMA_REMOTE_ERROR", "Pazarama yanıt vermiyor.", 503, null, null)));
-            return Task.FromResult(RefusesAll || bad is not null && body.Contains(bad, StringComparison.Ordinal)
+            return Task.FromResult(RefusesAll || RefusesPrices && path == PazaramaHttpClient.PriceUpdate || bad is not null && body.Contains(bad, StringComparison.Ordinal)
                 ? AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", 400, null, null))
                 : AdapterResult<JsonDocument>.Success(JsonDocument.Parse($$"""{"data":"{{Guid.NewGuid():N}}","success":true}""")));
         }
