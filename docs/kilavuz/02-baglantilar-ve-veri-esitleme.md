@@ -608,7 +608,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.
 - **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
-  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da açık fark
+  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Özeti gecenin açık bıraktığı ilk üç model kodunu yazar,
+  fazlasını sayar (`FullStockReconcileIssues.cs` › `OpenModelsAsync`). Farkı okuyup kapandığını gören gece ya da açık fark
   bulmayan saatlik tur kaydı kapatır. Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
   saydığı farklardansa açık tutar; kapanan kaydın özeti ilanı olmayanları okunamayanlardan ayrı yazar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
   kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
