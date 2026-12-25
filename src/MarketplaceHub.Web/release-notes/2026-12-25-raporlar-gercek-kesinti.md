@@ -2,8 +2,8 @@ Kategori: Raporlar ve Hakediş
 Tür: Düzeltme
 Başlık: Raporlarda Pazaryerinin Gerçek Kesintisi
 
-Hepsiburada, N11 ve Pazarama kesintileri artık pazaryeri kaydından; kaydı yoksa tahmin.
-Reklamın içindeki KDV artık Net KDV'den düşülür.
+Hepsiburada, N11, Pazarama kesintisi pazaryeri kaydından; reklamın KDV'si de düşülür.
+Trendyol Cari Hesap Kalemleri artık yalnız Trendyol'un tutarlarını gösterir; kâr değişmez.
 N11 onaylamadan ödeme Ödendi görünmez; günü geçince Vadesi Geçti yazar.
 
 Ayrıntı:

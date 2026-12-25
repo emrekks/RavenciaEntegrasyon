@@ -187,7 +187,8 @@ Kesintiler, platform tablosu. **Brüt Kâr kartı yoktur**; döküm yalnız Net 
   içindeki 1.666,67 TL KDV Net KDV'den düşülür (`ReportCosts.cs` › `View`). Stopaj, ceza ve diğer kesintilerden KDV düşülmez.
 - **Pazaryeri kaydı** (`ReportMarketplaceCharges.cs` › `ByOrder`): her kalem ayrı bakılır, kaydı eksik olan kalem tahmin kalır. Hepsiburada'da siparişin
   bütün paketleri faturalanmış olmalı. İadesi olan siparişte (kısmi iade de) dönüş kargosu kesilmemişse kargo, hizmet bedeli ya da stopaj geri
-  verilmemişse o kalem tahmin kalır; Hepsiburada kargoyu ürün satırı başına yazdığından kayıt değil paket sayılır. N11'de siparişin bütün
+  verilmemişse o kalem tahmin kalır; Hepsiburada kargoyu ürün satırı başına, dönüşü ayrı paket numarasıyla
+  yazdığından kayıt değil farklı paket numarası sayılır. N11'de siparişin bütün
   kalemleri hakedişte olmalı; N11 kargoyu tek satıra yazar, hepsi 0 ise kargo tahmindir. N11'in stopajı satırın KDV'sinden bulunur ve kesinti
   toplamını tutmalı; ihracat bedeli (`exportSalesFee`) ya da iade varsa hizmet bedeli ve stopaj tahmindir. Pazarama'da tutarlar ödeneği
   tutmalı; iadesi olan siparişin kargosu tahmindir.
