@@ -53,8 +53,10 @@ internal static class PublicationUnsentVariants
         $"Kartın bütün varyantları {NoticeTurkish.Locative(marketplaceName)} zaten var; gönderilecek yeni varyant yok.";
 
     // The variants of a card the owner cut from the store ("Bağlantıyı Kopar", UNLINKED) count as there: the same codes sent again could
-    // open them a second time. Yayınla never opens them (owner decision, 25 Dec 2026); its refusal says so instead of "zaten var".
-    // Whole card cut: refused before anything is composed, on every marketplace. sendRefused: the rest of the card is there.
+    // open them a second time. Whole card cut: Yayınla refuses it before anything is composed, on every marketplace (owner decision,
+    // 25 Dec 2026), and says who cut it instead of "zaten var". Partly cut: Trendyol, Hepsiburada, n11 and Pazarama leave the cut
+    // variants out; PttAVM and Shopify take the model as one product, so a send of its other variants, or of a sibling card, may carry
+    // the cut ones again. sendRefused: the rest of the card is there.
     internal static async Task<ServiceError?> CutRefusalAsync(AppDbContext db, Guid tenantId, Guid productId, Guid connectionId, bool sendRefused, CancellationToken cancellationToken)
     {
         var variants = db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived);

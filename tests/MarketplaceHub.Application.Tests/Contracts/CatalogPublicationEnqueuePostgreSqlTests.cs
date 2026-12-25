@@ -176,6 +176,41 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         Assert.Empty(await JobsAsync(seeded.Tenant.Id));
     }
 
+    // Some variants cut, the others there: nothing is left to send, and the refusal counts the cut ones.
+    [PostgreSqlFact]
+    public async Task APublicationOfAPartlyCutCardWhoseRestIsThere_SaysHowManyWereCut()
+    {
+        var (seeded, connection) = await SeedAsync("TRENDYOL");
+        var card = seeded.Cards[0];
+        await MakeLiveAsync(seeded.Tenant.Id, connection.Id);
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ProductVariants.Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+            Assert.True(variantIds.Count > 1);
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seeded.Tenant.Id && x.ConnectionId == connection.Id && variantIds.Contains(x.VariantId)).ExecuteDeleteAsync();
+            db.MarketplaceVariantLinks.AddRange(variantIds.Select((id, index) => new MarketplaceVariantLink
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seeded.Tenant.Id,
+                ConnectionId = connection.Id,
+                VariantId = id,
+                ExternalId = $"partly-cut-{id:N}",
+                HealthStatus = index == 0 ? MarketplaceVariantLinkHealth.Unlinked : null,
+                HealthReason = index == 0 ? MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound : null
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var refused = await Catalog(db).EnqueuePublicationAsync(seeded.Tenant.Id, card.Id, connection.Id, IdempotencyKey, "golden", CancellationToken.None);
+            Assert.Equal(("PRODUCT_ALREADY_LIVE", 409,
+                "Bu ürünün 1 varyantının Trendyol bağlantısını sen kopardın; öteki varyantlar zaten orada. Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan."),
+                (refused.Error!.Code, refused.Error.Status, refused.Error.Message));
+        }
+        Assert.Empty(await JobsAsync(seeded.Tenant.Id));
+    }
+
     // The cut variant holds no LIVE state, so only its link says it is there.
     [PostgreSqlFact]
     public async Task AnN11Send_LeavesOutTheVariantTheOwnerCut_AndGoesWithTheOthers()

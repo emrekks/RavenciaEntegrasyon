@@ -11,7 +11,8 @@ const server = { lost: [] as Row[], lookup: { jobId: 'j1' as string | null, aske
 vi.mock('../../../shared/api', async importOriginal => ({
   ...await importOriginal<typeof import('../../../shared/api')>(),
   loadAllPages: vi.fn(async () => ({ items: [
-    { id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'c-old', platformCode: 'TRENDYOL', displayName: 'Eski', status: 'PASSIVE' }, { id: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }
+    { id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'c-old', platformCode: 'TRENDYOL', displayName: 'Eski', status: 'PASSIVE' }, { id: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' },
+    { id: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', status: 'ACTIVE' }, { id: 'c-shop', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE' }
   ], nextCursor: null, hasMore: false })),
   hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
@@ -33,16 +34,16 @@ import { ProductSaleFlow, type SaleIntent } from './ProductSaleFlow'
 
 const shown: ToastInput[] = []
 const refresh = vi.fn()
-function Harness({ link }: { link: LinkAction }) {
+function Harness({ link, code }: { link: LinkAction; code: string }) {
   const [intent, setIntent] = useState<SaleIntent | null>(null)
-  return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: 'TRENDYOL' } })}>bas</button>
+  return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: code } })}>bas</button>
     {intent && <Suspense fallback={null}><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></Suspense>}</>
 }
 let client = new QueryClient()
-const press = (link: LinkAction) => {
+const press = (link: LinkAction, code = 'TRENDYOL') => {
   client = new QueryClient()
   const { host } = render(<QueryClientProvider client={client}>
-    <ToastStackContext.Provider value={{ show: (toast: ToastInput) => { shown.push(toast) }, dismiss: () => undefined } as never}><Harness link={link} /></ToastStackContext.Provider>
+    <ToastStackContext.Provider value={{ show: (toast: ToastInput) => { shown.push(toast) }, dismiss: () => undefined } as never}><Harness link={link} code={code} /></ToastStackContext.Provider>
   </QueryClientProvider>)
   click(byText(host, 'button', 'bas'))
 }
@@ -137,6 +138,20 @@ describe('Bağlantıyı Kopar on one marketplace', () => {
     await waitFor(() => toast('Bağlantı Geri Alındı'))
     expect(writes()[1]).toEqual({ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } })
     expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing about the whole model where a cut variant is left out of a send', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    expect(dialog()!.textContent).not.toContain('tek ürün olarak alır')
+    click(byText(dialog()!, 'button', 'Vazgeç'))
+  })
+
+  it.each([['PTTAVM', 'PttAVM'], ['SHOPIFY', 'Shopify']])('warns that a cut variant may go again with its model (%s)', async (code, name) => {
+    press('unlink', code)
+    await waitFor(dialog)
+    expect(dialog()!.textContent).toContain(`${name} modeli tek ürün olarak alır: modelin başka bir varyantını yayınlarsan kopardığın varyant da yeniden gidebilir.`)
+    click(byText(dialog()!, 'button', 'Vazgeç'))
   })
 
   it('offers Geri Al again when the taking back itself failed', async () => {

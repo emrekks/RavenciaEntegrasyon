@@ -397,6 +397,31 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // The press's job died before its first question: the next press asks at once, without the quarter of an hour.
+    [PostgreSqlFact]
+    public async Task A_press_that_asked_nothing_does_not_hold_the_next_one_back()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+        async Task<PriceStockLostLinksLookupView> Ask()
+        {
+            await using var db = fixture.CreateContext();
+            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], "test", CancellationToken.None)).Value!;
+        }
+
+        var died = await Ask();
+        Assert.Equal(1, died.Asked);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == died.JobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.CompletedAt, fixture.Now));
+
+        var again = await Ask();
+        Assert.Equal((1, 0), (again.Asked, again.AskedRecently));
+        Assert.NotNull(again.JobId);
+        Assert.NotEqual(died.JobId, again.JobId);
+    }
+
     [PostgreSqlFact]
     public async Task A_suspect_code_missed_again_after_an_undecided_lookup_breaks_on_the_second_scan()
     {

@@ -81,7 +81,8 @@ export function bulkPublishStatusBucket(entry: ProductPlatformStatus | null): Bu
   const matched = entry.matchedVariantCount ?? 0
   if (entry.unlinkedVariantCount && entry.unlinkedVariantCount >= (entry.variantCount ?? 0)) return 'cut'
   if (!status || status === 'UNKNOWN') return matched > 0 ? 'linked' : 'unknown'
-  // UNLINKED: no variant is matched there. Never published, or some variants cut by the owner while the rest never went: the rest can go.
+  // UNLINKED: no variant is matched there. Never published, or some variants cut by the owner while the rest never went.
+  // The server's bulk send passes over such a partly cut card; its other variants go from the product's own Yayınla.
   if (status === 'UNLINKED') return 'notPublished'
   if (status === 'ARCHIVED') return 'archived'
   const state = productPlatformDisplayState([status], false, matched)

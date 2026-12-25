@@ -18,6 +18,9 @@ import { appendNotification, notificationError } from '../../../shared/notificat
 import { platformDisplayName } from '../../../shared/platform-names'
 import { dropLinkWait, keepLinkWait } from './link-wait'
 
+// A publication there carries the whole model, a cut variant with it (owner's warning before cutting).
+const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
+
 export type LinkAction = 'retry' | 'unlink' | 'relink'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
 
@@ -156,6 +159,7 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
         message: <>
           <p>{`${model}: ${locative(name)} bulunamayan ${count(lost)} varyantın bağlantısı koparılır.`}</p>
           <p>Bu varyantlara {locative(name)} artık stok ve fiyat gönderilmez; gece kontrolü de onları kendiliğinden yeniden bağlamaz.</p>
+          {sendsWholeModel.includes(platformCode) && <p>{name} modeli tek ürün olarak alır: modelin başka bir varyantını yayınlarsan kopardığın varyant da yeniden gidebilir.</p>}
           <p>Pazaryerindeki ilana dokunulmaz; ürün, varyantlar, stok ve fiyatlar panelde aynen kalır.</p>
           <p>Bildirimdeki Geri Al ile hemen, sonra da aynı menüdeki Bağlantıyı Geri Al ile geri bağlayabilirsin.</p>
         </>

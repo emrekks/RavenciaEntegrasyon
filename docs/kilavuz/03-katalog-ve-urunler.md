@@ -349,9 +349,10 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
   (`RelinkLostLinksAsync`; süre sınırı yok): bağ koparılmadan önceki durumuna döner (Bulunamadı ya da reddedilmiş), pazaryerine bir şey gönderilmez.
-  **Yayınla geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" diye reddedilir
+  **Yayınla bütünü koparılmış kartı geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" diye reddedilir
   (`PublicationUnsentVariants.cs` › `CutRefusalAsync`); toplu yayın penceresinde kart **Bağlantısı Koparıldı** görünür, mağaza yalnız böyle kartlar
   için seçilemez. Trendyol, Hepsiburada, n11 ve Pazarama'da kartın bir bölümü koparılmışsa yalnız öteki yeni varyantlar gider.
+  PttAVM ve Shopify modeli tek ürün olarak alır: modelin başka bir varyantı yayınlanırsa koparılmış varyant da yeniden gidebilir; koparma onayı bunu yazar.
 - **Kaldırılan bağ** listede, süzgeçte ve ürün düzenlemede bağlı değil okunur: arkasında yayında kaydı olsa da eşleşmiş ya da bulunamadı sayılmaz
   (`ProductListingHealth.cs` › `NotRemoved`, `Status`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü

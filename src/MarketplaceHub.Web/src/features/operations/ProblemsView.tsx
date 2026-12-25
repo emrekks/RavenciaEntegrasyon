@@ -130,7 +130,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   const confirmUnlink = async (problem: Problem) => {
     const accepted = await confirm({
       title: 'Eşleştirme Kaldırılsın mı?',
-      message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde hiçbir gönderim yapılmaz. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Geri Al ile hemen, sonra da Ürünler'de ürünün platform menüsündeki Bağlantıyı Geri Al ile geri bağlayabilirsin.`,
+      message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde stok ve fiyat gönderilmez. PttAVM ve Shopify modeli tek ürün olarak alır: modelin başka bir varyantını yayınlarsan bu varyant da yeniden gidebilir. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Geri Al ile hemen, sonra da Ürünler'de ürünün platform menüsündeki Bağlantıyı Geri Al ile geri bağlayabilirsin.`,
       confirmLabel: 'Eşleştirmeyi Kaldır',
       destructive: true
     })
