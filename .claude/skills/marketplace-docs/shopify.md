@@ -90,6 +90,8 @@ UTC, ISO with Z.
   result (`ShopifySaleStatus`, `SaleStatusAnswers`); a status other than the one asked is unclear, userErrors a refusal.
 - One Shopify product is the whole model (every colour card), so the unit is the product number from the card's product
   link or the model link (`SaleStatusPlatform.ProductNumber`; a stored gid is read as its number, 64-bit).
+- `products(query:)` filters by a variant's `barcode:` and `sku:` (Admin GraphQL reference, products query filters); the answer is
+  the whole product (`ProductReadFilter.Barcode`, `.Sku`).
 - Read-back by `products(query:"id:{n}")`: DRAFT → OFF_SALE/DRAFT is the switch's closing; ACTIVE carries no state, so
   only the job's read takes a product whose own status reads ACTIVE as open (`OpenWhenUnmarked`, `RemoteCatalogVariant.ListedActive`,
   review of 18 Dec 2026); UNLISTED or any other status stays unknown, and stored states stay unknown. DRAFT takes the product

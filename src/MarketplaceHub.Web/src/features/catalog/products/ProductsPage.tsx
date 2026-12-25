@@ -17,7 +17,7 @@ import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
 import { appendNotification, noticeRecord, notificationError, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
 import { productPlatformMarkTone, productPlatformWaits } from '../product-platform-status'
-import { platformMarkText } from '../platform-mark-text'
+import { platformMarkText, unmatchedOnSale, unmatchedVariants } from '../platform-mark-text'
 import { productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
@@ -196,7 +196,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive, unlinked: item.unlinked }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platform: item.platform, platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
+    return { platform: item.platform, platformCode: item.platformCode, label, breakdown, unmatched: unmatchedOnSale(group.products, item.platform) ?? unmatchedVariants(breakdown), reason: item.rejectionReason, tone,
       counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
@@ -209,6 +209,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // there, yellow when incomplete with nothing on its way (partly live, partly closed to sale, some variants unmatched),
   // pulsing blue only while something waits for the marketplace's approval or answer, orange when archived or closed to
   // sale (Satışa Kapalı), red when refused, failed, gone there, blacklisted or locked (productPlatformMarkTone).
+  const onSale = group.products.some(item => item.status === 'ACTIVE')
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
@@ -216,8 +217,10 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const label = !card ? `${name}: Ürün Eşleşmesi Bulunamadı` : card.label.startsWith(card.platform) ? `${name}${card.label.slice(card.platform.length)}` : card.label
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
-    const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked }
+    const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, onSale) : undefined
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked, unmatched: card ? card.unmatched : group.variants.length,
+      // Only an open, verified connection has a card.
+      matchBlocked: !card ? `${name} bağlantısı kapalı ya da doğrulanmamış.` : onSale ? undefined : 'Önce ürünü panelde satışa aç.' }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -438,7 +441,7 @@ export function ProductsPage() {
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
     update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
-    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
+    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), variantIds: group.variants.map(item => item.variant.id), close, link, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.

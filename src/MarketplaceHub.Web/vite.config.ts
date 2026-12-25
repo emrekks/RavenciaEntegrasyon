@@ -56,11 +56,27 @@ const linkScreenStylesheets: Plugin = {
   },
 }
 
+// typage (age-encryption) carries post-quantum keys the backup restore cannot meet (its recipients are X25519 only); their
+// library (about 50 KiB) is replaced by a module that throws. The tests use this plugin too (vitest.config.ts). Should an
+// update of typage import that library another way, the build stops instead of shipping it again.
+export const leaveOutUnusedAgeRecipients: Plugin = {
+  name: 'leave-out-unused-age-recipients',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    if (source !== '@noble/post-quantum/hybrid.js' || !importer?.replaceAll('\\', '/').includes('/node_modules/age-encryption/')) return null
+    return this.resolve('/src/features/settings/age-unused-post-quantum.ts')
+  },
+  generateBundle(_options, bundle) {
+    const carried = Object.values(bundle).some(file => file.type === 'chunk' && file.moduleIds.some(id => id.replaceAll('\\', '/').includes('/@noble/post-quantum/')))
+    if (carried) this.error('The post-quantum library is in the build again: check leaveOutUnusedAgeRecipients against age-encryption.')
+  },
+}
+
 export default defineConfig(({ mode }) => {
   const apiProxy = loadEnv(mode, '.', '').VITE_API_PROXY ?? 'http://localhost:5192'
 
   return {
-    plugins: [react(), linkScreenStylesheets, releaseNotesPlugin()],
+    plugins: [react(), linkScreenStylesheets, releaseNotesPlugin(), leaveOutUnusedAgeRecipients],
     css: { postcss: { plugins: [hoverOnlyOnPointers] } },
     build: {
       // No source maps in the shipped bundle (Vite's default, kept explicit): the live server serves only the built code.
