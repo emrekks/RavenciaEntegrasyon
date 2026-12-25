@@ -440,6 +440,38 @@ public sealed class PazaramaPriceInventoryTests
         Assert.False(judge("B5", null).MissingResult);
     }
 
+    // A gathered send: one refused line of 500 is found by halves, the price list starts with it alone, the others all go, and the
+    // requests stay within the limit. Without the isolation the first refusal ends the whole list, as before.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_line_is_isolated_only_for_a_gathered_send(bool isolate)
+    {
+        var lines = Enumerable.Range(0, 500).Select(i => (Line($"B{i:000}"), true, true)).ToList();
+        var payload = PazaramaPriceInventoryRules.Payload(lines);
+        var requests = 0;
+        Task<AdapterResult<JsonDocument>> Send(string path, string body, CancellationToken _)
+        {
+            requests++;
+            return Task.FromResult(Codes(body).Contains("B321")
+                ? AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", null, null, null))
+                : AdapterResult<JsonDocument>.Success(JsonDocument.Parse($$"""{"data":"id-{{requests}}","success":true}""")));
+        }
+
+        var result = await PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, Send, () => DateTimeOffset.UnixEpoch, CancellationToken.None, isolate);
+
+        if (!isolate)
+        {
+            Assert.Equal((false, 2), (result.IsSuccess, requests));
+            return;
+        }
+        Assert.InRange(requests, 3, PazaramaHttpClient.MaxSplitRequests + 2);
+        var outcome = Outcomes(result.Value!.ExternalOperationId, payload);
+        var taken = new PazaramaBatchMapper.LineOutcome(true, true, null, false);
+        Assert.Equal(["B321"], lines.Select(line => line.Item1.Barcode).Where(code => outcome(code, null) != taken));
+        Assert.Equal("PAZARAMA_REQUEST_REJECTED", outcome("B321", null).NotSentCode);
+    }
+
     [Fact]
     public async Task When_the_split_budget_is_spent_the_rest_stays_not_sent_by_position()
     {

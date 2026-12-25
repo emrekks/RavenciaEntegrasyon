@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Pazarama;
 using MarketplaceHub.Infrastructure.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -22,7 +23,9 @@ internal sealed class PriceSendGathering(
     public const string Setting = "MarketplaceSync:StockPush:GatherPazaramaPriceSends";
     public const string GatheredCode = "PRICE_SEND_GATHERED";
     public const string GatheredSummary = "Toplu gönderime katıldı; fiyatı ve stoğu aynı mağazanın bekleyen değişiklikleriyle tek istekte gidiyor.";
+    public const string LeftToOwnSendCode = "PRICE_SEND_LEFT_TO_OWN_SEND";
     internal const int MaximumJobs = 500;
+    private const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
 
     // The dispatch whose turn it is.
     public sealed record Turn(Guid TenantId, Guid ConnectionId, Guid VariantId, Guid? JobId, string? SourceEventId, string Trigger, string CorrelationId, StockDispatchOrigin? Origin);
@@ -78,7 +81,7 @@ internal sealed class PriceSendGathering(
         await PriceInventoryOfferIssues.ResolveAsync(db, tenantId, connectionId, carried, now, cancellationToken);
         var id = Guid.CreateVersion7();
         var payload = new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, Automatic: true, Trigger: turn.Trigger,
-            ModelChoices: draft.ModelChoices, ModelFirstPriceHolds: draft.ModelFirstPriceHolds, GatheredVariantIds: carried);
+            ModelChoices: draft.ModelChoices, ModelFirstPriceHolds: draft.ModelFirstPriceHolds, GatheredVariantIds: carried, GatheredChangedAt: changedAt);
         var delay = await writeSwitches.ExternalWriteDelaySecondsAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken);
         JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, JsonSerializer.Serialize(payload), $"{KeyPrefix(connectionId)}{id:N}", turn.CorrelationId, now.AddSeconds(delay))
         {
@@ -111,7 +114,7 @@ internal sealed class PriceSendGathering(
         var now = current.Lines.ToLookup(line => line.VariantId);
         var then = queued.Lines.ToLookup(line => line.VariantId);
         var moved = variantIds.Where(variantId => !then[variantId].SequenceEqual(now[variantId])).ToArray();
-        var waiting = moved.Length == 0 ? [] : await WaitingAsync(tenantId, connectionId, queued.Trigger ?? "", job.CreatedAt, moved, cancellationToken);
+        var waiting = moved.Length == 0 ? [] : await WaitingAsync(tenantId, connectionId, queued.Trigger ?? "", queued.GatheredChangedAt ?? DateTimeOffset.MinValue, moved, cancellationToken);
         var joining = waiting.Select(x => x.VariantId).Distinct().ToArray();
         var fresh = joining.Length == 0 ? null : (await BuildAsync(tenantId, connectionId, joining, cancellationToken)).Value;
         var joined = (fresh?.Lines ?? []).Select(line => line.VariantId).ToHashSet();
@@ -135,6 +138,26 @@ internal sealed class PriceSendGathering(
         await db.SaveChangesAsync(cancellationToken);
         return (payload, draft);
     }
+
+    // Lines of a gathered send that did not go although Pazarama did not refuse them (the split ended before them, or their part met a
+    // passing error): each goes by itself. Queued like a late answer's correction (StockProjectionOutbox.EnqueueSupersededAsync), in
+    // the caller's save: never gathered again, under the connection's switches and the order read wait, with what the marks say is due.
+    public Task LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
+        StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
+
+    public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line) => sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote);
+
+    // How a send whose refused lines were told apart ended, with its counts: the trace of the split on the job.
+    public static JobExecutionResult IsolatedResult(int taken, int refused, int left, string? operationId)
+    {
+        var summary = $"Pazarama toplu istek bölündü: {taken} satır gitti, {refused} satır reddedildi, {left} satır tek tek gönderilecek.";
+        return refused == 0 ? JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, summary)
+            : taken == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", summary, operationId)
+            : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", summary, operationId);
+    }
+
+    // Whether the request itself was split (a part names its position in the list).
+    public static bool WasSplit(string? operationId) => PazaramaBatchMapper.ParseOperation(operationId ?? "").Any(part => part.Offset is not null);
 
     private Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
         composer().BuildAsync(tenantId, connectionId, new() { VariantIds = variantIds, Automatic = true }, cancellationToken);

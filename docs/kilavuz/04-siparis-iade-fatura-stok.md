@@ -750,6 +750,11 @@ Hareketleri (3.14).
   gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
   İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
   satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
+  Pazarama toplu isteği bütünüyle reddederse istek ikiye bölünerek yeniden gönderilir, sağlam satırlar gider, yalnız tek başına da
+  reddedilen satır ret ve sorun kaydı alır. Bölme sınırına takılan satır reddedilmiş yazılmaz, kendi gönderimiyle yeniden gider (`PriceSendGathering.cs` › `LeaveToOwnSendsAsync`).
+  Bölme bir gönderimde en çok 24 ek istektir ("değer zaten aynı" bölmesi de bu sınırdadır; `PazaramaPriceInventory.cs` › `MaxSplitRequests`). Bölme sürerken mağazanın öteki
+  gönderimleri, satış düşüşü de, bekler. Hesapla (istek arası 12,5 sn): 500 satırda bir bozuk satır yaklaşık 22 istek, 4,6 dakika; en çok 26 istek, 5,4 dakika. Bölmenin her adımı
+  sunucu günlüğüne "Pazarama toplu istek bölünüyor", sonu süresiyle "bölmesi bitti" diye yazılır; İşlem Takibi'nde iş "Pazarama toplu istek bölündü" özetiyle biter. Toplu gönderim bitmeden içindeki ürün silinemez; Pazarama'nın yanıtı 8 saate kadar beklenebilir (`PriceInventorySendPolicy.cs` › `PollDeadline`).
 
 **Otomatik fiyat/stok yazması** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

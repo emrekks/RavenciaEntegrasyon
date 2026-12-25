@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MarketplaceHub.Application;
+using Microsoft.Extensions.Logging;
 using static MarketplaceHub.Infrastructure.Adapters.RemoteFields;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Pazarama;
@@ -35,14 +36,26 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
         if (account is null) return CredentialMissing<RemoteOperationRef>();
         if (WriteBlocked<RemoteOperationRef>(account, "fiyat-stok") is { } blocked) return blocked;
 
-        return await PushAsync(
+        // Every request waits its turn, so a split send holds the store's other price and stock sends back: its start, each step and its
+        // end are logged with their times.
+        var (started, splits) = (timeProvider.GetUtcNow(), 0);
+        var result = await PushAsync(
             bodies,
             (path, body, token) => SendAsync(account, HttpMethod.Post, path, token, new StringContent(body, System.Text.Encoding.UTF8, "application/json"), SpacedRequestTimeout),
             timeProvider.GetUtcNow,
-            cancellationToken);
+            cancellationToken,
+            context.IsolatesRefusedLines,
+            (list, count, left) =>
+            {
+                splits++;
+                logger.LogInformation("Pazarama toplu istek bölünüyor. ConnectionId: {ConnectionId}, Liste: {List}, Satır: {Count}, Kalan ek istek: {Left}", context.ConnectionId, list, count, left);
+            });
+        if (splits > 0)
+            logger.LogInformation("Pazarama toplu istek bölmesi bitti. ConnectionId: {ConnectionId}, Bölme: {Splits}, Süre: {Seconds} sn", context.ConnectionId, splits, (int)(timeProvider.GetUtcNow() - started).TotalSeconds);
+        return result;
     }
 
-    // At most this many extra requests split refused "already held" requests in one send. Every request waits for the
+    // At most this many extra requests split refused requests in one send ("already held"; with isolateRefusals every refusal). Every request waits for the
     // shared 10 s price/stock slot, so the budget keeps a send within a few minutes; what it does not reach stays not sent
     // and comes back in the next send, without the lines this send recorded.
     internal const int MaxSplitRequests = 24;
@@ -57,8 +70,14 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
         PazaramaPriceInventoryRules.SplitBodies bodies,
         Func<string, string, CancellationToken, Task<AdapterResult<JsonDocument>>> send,
         Func<DateTimeOffset> now,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isolateRefusals = false,
+        Action<string, int, int>? onSplit = null)
     {
+        // isolateRefusals (a gathered send): a request refused for any of its values is split like an "already held" one, until the refused
+        // barcode stands alone: only that one is refused, any other part that did not go is named not sent (NotSentCode). The barcodes that
+        // ended alone and refused in the stock list start alone in the price list, so its other lines need no second search for them.
+        var refusedAlone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var parts = new List<string>(2);
         RateLimitMetadata? rate = null;
         AdapterError? lastError = null;
@@ -74,9 +93,9 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
             // olamaz") and does not say which one. Such a request is split in halves and each half is sent again, in list
             // order, until the held barcodes stand alone. A part of a split list carries its position in the list
             // ("{kind}:{id}:{count}:{offset}") so the job finds its barcodes.
-            var split = false;
-            var ranges = new Stack<(int Offset, int Count)>();
-            ranges.Push((0, items.Count));
+            var ranges = new Stack<(int Offset, int Count)>(PazaramaPriceInventoryRules.StartRanges(items, refusedAlone, splitsLeft).Reverse());
+            var split = ranges.Count > 1;
+            splitsLeft -= ranges.Count - 1;
             while (ranges.TryPop(out var range))
             {
                 var position = split ? ":" + range.Offset.ToString(CultureInfo.InvariantCulture) : "";
@@ -86,7 +105,9 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
                 rate = result.RateLimit ?? rate;
                 if (!result.IsSuccess)
                 {
-                    if (PazaramaPriceInventoryRules.AlreadyHeld(result.Error!.SafeMessage))
+                    var alreadyHeld = PazaramaPriceInventoryRules.AlreadyHeld(result.Error!.SafeMessage);
+                    if (isolateRefusals && !alreadyHeld && range.Count == 1 && result.Error!.Class == AdapterErrorClass.Validation) refusedAlone.Add(PazaramaPriceInventoryRules.Code(items[range.Offset]));
+                    else if (alreadyHeld || isolateRefusals && result.Error!.Class == AdapterErrorClass.Validation)
                     {
                         // One barcode whose value Pazarama already holds: that part is up to date, not failed.
                         if (range.Count == 1)
@@ -99,6 +120,7 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
                         {
                             splitsLeft -= 2;
                             split = true;
+                            onSplit?.Invoke(kind == "s" ? "stok" : "fiyat", range.Count, splitsLeft);
                             var first = range.Count / 2;
                             ranges.Push((range.Offset + first, range.Count - first));
                             ranges.Push((range.Offset, first));
@@ -109,7 +131,8 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
                     lastError = result.Error!;
                     // Nothing accepted and the failure may be passing: the whole send is retried.
                     if (accepted == 0 && result.Error!.Class is not AdapterErrorClass.Validation) return AdapterResult<RemoteOperationRef>.Failure(result.Error!, result.RateLimit);
-                    parts.Add($"{kind}!:{PazaramaBatchMapper.MarkerCode(result.Error!.Code)}:{count}{position}");
+                    var refused = !isolateRefusals || range.Count == 1 && result.Error!.Class == AdapterErrorClass.Validation;
+                    parts.Add($"{kind}!:{(refused ? PazaramaBatchMapper.MarkerCode(result.Error!.Code) : PazaramaBatchMapper.NotSentCode)}:{count}{position}");
                     continue;
                 }
                 using var document = result.Value!;
@@ -121,14 +144,15 @@ public sealed partial class PazaramaHttpClient : IInventoryPricePort
                     // ADAPTOR-DIGER-3: parts already accepted or held keep their tracking ids; this part, whose result
                     // cannot be read without one, is kept as not sent and comes back in the next send.
                     lastError = missing.Error;
-                    parts.Add($"{kind}!:{BatchIdMissingCode}:{count}{position}");
+                    parts.Add($"{kind}!:{(isolateRefusals ? PazaramaBatchMapper.NotSentCode : BatchIdMissingCode)}:{count}{position}");
                     continue;
                 }
                 parts.Add($"{kind}:{dataId}:{count}{position}");
                 accepted++;
             }
         }
-        if (accepted == 0 && held == 0 && lastError is not null) return AdapterResult<RemoteOperationRef>.Failure(lastError, rate);
+        // Nothing taken: the request's own refusal, unless its lines were judged apart.
+        if (accepted == 0 && held == 0 && lastError is not null && !(isolateRefusals && Math.Max(bodies.StockItems.Count, bodies.PriceItems.Count) > 1)) return AdapterResult<RemoteOperationRef>.Failure(lastError, rate);
         return AdapterResult<RemoteOperationRef>.Success(new(string.Join('|', parts), "PRICE_STOCK_UPDATE", now()), rate);
     }
 
@@ -211,6 +235,25 @@ public static class PazaramaPriceInventoryRules
     public static bool AlreadyHeld(string? message) =>
         message is not null && message.Contains("önceki değerleriyle aynı olamaz", StringComparison.OrdinalIgnoreCase);
 
+    internal static string Code(JsonNode? item) => ((string?)item?["code"] ?? "").Trim();
+
+    // The parts a list is first sent in: whole, or with each barcode of alone by itself and what lies between them, in list order. Whole
+    // when those parts would cost more than the extra requests left.
+    internal static IReadOnlyList<(int Offset, int Count)> StartRanges(IReadOnlyList<JsonNode?> items, IReadOnlySet<string> alone, int extraRequestsLeft)
+    {
+        var ranges = new List<(int Offset, int Count)>();
+        var start = 0;
+        for (var index = 0; index < items.Count && alone.Count > 0; index++)
+        {
+            if (!alone.Contains(Code(items[index]))) continue;
+            if (index > start) ranges.Add((start, index - start));
+            ranges.Add((index, 1));
+            start = index + 1;
+        }
+        if (start < items.Count) ranges.Add((start, items.Count - start));
+        return ranges.Count - 1 <= extraRequestsLeft ? ranges : [(0, items.Count)];
+    }
+
     // The hash that marks a price as sent; the composer and the catalog mapping must agree on it.
     // Invariant culture: the mark must not depend on the machine's decimal separator (the live server runs invariant).
     public static string PriceHash(decimal listPrice, decimal salePrice, long priceVersion) =>
@@ -261,6 +304,9 @@ public static class PazaramaBatchMapper
     public const string AlreadyHeldMarker = "PAZARAMA_VALUE_ALREADY_HELD";
 
     // An error code kept inside an operation id: letters, digits and underscores only.
+    // The marker of a part that did not go for another reason than its own barcode, in a send that isolates refusals.
+    public const string NotSentCode = "PRICE_INVENTORY_NOT_SENT";
+
     public static string MarkerCode(string? code)
     {
         var safe = new string((code ?? "").Where(character => char.IsAsciiLetterOrDigit(character) || character == '_').Take(64).ToArray());
@@ -432,7 +478,9 @@ public static class PazaramaBatchMapper
             var code = remote?.ErrorCode;
             var priceOk = pricePart is null || pricePart.Held || pricePart.Sent && code is not (PriceRejected or PriceAndStockRejected);
             var stockOk = stockPart is null || stockPart.Held || stockPart.Sent && code is not (StockRejected or PriceAndStockRejected);
-            var notSent = !priceOk && pricePart is { Sent: false, Held: false } ? pricePart.DataId : !stockOk && stockPart is { Sent: false, Held: false } ? stockPart.DataId : null;
+            // A part that merely did not go comes first: the line still owes it, whatever became of the other one.
+            var notSent = pricePart is { Sent: false, Held: false, DataId: NotSentCode } || stockPart is { Sent: false, Held: false, DataId: NotSentCode } ? NotSentCode
+                : !priceOk && pricePart is { Sent: false, Held: false } ? pricePart.DataId : !stockOk && stockPart is { Sent: false, Held: false } ? stockPart.DataId : null;
             return new(priceOk, stockOk, notSent, remote is null && (pricePart?.Sent == true || stockPart?.Sent == true));
         };
     }

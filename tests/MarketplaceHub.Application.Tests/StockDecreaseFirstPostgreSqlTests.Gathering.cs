@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
@@ -34,18 +35,31 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.All(closed, dispatch => Assert.Equal((PriceSendGathering.GatheredCode, PriceSendGathering.GatheredSummary), (dispatch.LastErrorCode, dispatch.LastErrorSummary)));
     }
 
-    // What a gathered send carries is what the single sends would, a first price among them.
+    // What a gathered send carries is what the single sends would: first prices, an offer with its own price (Özel Fiyat) and one at the panel price.
     [PostgreSqlFact]
     public async Task AGatheredLine_IsTheLineItsOwnSendWouldCarry()
     {
         var single = await SeedStoreAsync("PAZARAMA");
         await EditPricesOfThreeAsync(single);
+        await PanelPriceAsync(single);
         await RunDispatchesAsync(single, gather: false);
         var gathered = await SeedStoreAsync("PAZARAMA");
         await EditPricesOfThreeAsync(gathered);
+        await PanelPriceAsync(gathered);
         await RunDispatchesAsync(gathered, gather: true);
 
         Assert.Equal(await LinesAsync(single), await LinesAsync(gathered));
+        var batch = Payload(Assert.Single(await SendsAsync(gathered)).PayloadJson);
+        Assert.Equal([130m, 200m, 200m], batch.Lines.Select(line => line.SalePrice).Order());
+        Assert.Equal(130m, batch.Lines.Single(line => line.OfferId == gathered.Offer.Id).SalePrice);
+
+        // The panel price is 200; the first offer keeps its own.
+        async Task PanelPriceAsync(Store store)
+        {
+            await using var db = database.CreateContext();
+            await db.ProductVariants.Where(x => x.TenantId == store.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DefaultSalePrice, 200m).SetProperty(x => x.DefaultListPrice, 210m));
+            await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FollowsPanelPrice, x => x.Id != store.Offer.Id));
+        }
 
         async Task<List<object>> LinesAsync(Store store) => [.. (await SendsAsync(store)).SelectMany(send => Payload(send.PayloadJson).Lines).OrderBy(line => line.Barcode)
             .Select(line => (object)(line.Barcode, line.Quantity, line.SalePrice, line.ListPrice, line.PriceOmitted, line.QuantityOmitted, line.PriceHeld, line.StockHeld))];
@@ -99,11 +113,9 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         await EditPricesOfThreeAsync(store);
         var read = DateTimeOffset.UtcNow.AddMinutes(-1);
         var newest = (await DispatchesAsync(store, "price"))[2];
+        await AddOrderReadAsync(store, read);
         await using (var db = database.CreateContext())
         {
-            db.ConnectionSyncPolicies.Add(new() { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ResourceType = "ORDERS", IntervalSeconds = 60, Enabled = true, Version = 1 });
-            db.SyncCursors.Add(new() { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ResourceType = OrderFreshnessGatePolicy.OrderReadCursor, LastAttemptAt = read, LastSuccessAt = read.AddSeconds(5) });
-            await db.SaveChangesAsync();
             await db.IntegrationJobs.Where(x => x.ConnectionId == store.Connection.Id && x.Id != newest.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CreatedAt, read.AddMinutes(-1)));
         }
         await RunDispatchAsync((await DispatchesAsync(store, "price"))[0], gather: true);
@@ -164,6 +176,241 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
         var send = Assert.Single(await SendsAsync(store));
         Assert.Equal(12m, Assert.Single(Payload(send.PayloadJson).Lines, line => line.VariantId == store.Variant.Id).Quantity);
+    }
+
+    // Pazarama refuses any request that carries one bad barcode: the good lines go and only the bad one is refused.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARequestRefusedOverOneLine_SendsTheOthers_AndOnlyThatLineIsRefused(bool stockToo)
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+        var pazarama = new FakePazarama { BadStock = stockToo ? store.Variant.Barcode : null, BadPrice = store.Variant.Barcode };
+
+        await FinishAsync(Assert.Single(await SendsAsync(store)), pazarama, "PRICE_INVENTORY_PARTIAL_FAILURE");
+
+        await using (var db = database.CreateContext())
+        {
+            var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync();
+            Assert.Equal(2, rows.Count(x => x.Result == PriceStockSendResults.Applied && x.OfferId != store.Offer.Id));
+            Assert.Equal(PriceStockSendResults.Rejected, Assert.Single(rows, x => x.OfferId == store.Offer.Id).Result);
+            Assert.Equal(1, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
+            // What Pazarama took of the bad line stays taken.
+            Assert.Equal(stockToo, (await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == store.Offer.Id)).LastStockProjectionVersion is null);
+        }
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+    }
+
+    // Lines whose part met a passing error did not go and were not refused: nothing calls them so, what Pazarama took of them stays taken,
+    // and each goes by itself with what it still owes.
+    [PostgreSqlFact]
+    public async Task LinesThatOnlyDidNotGo_AreNotRefused_AndGoByThemselves()
+    {
+        using var model = PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true });
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { PricesUnavailable = true }, PriceSendGathering.LeftToOwnSendCode);
+
+        await using (var db = database.CreateContext())
+        {
+            Assert.All(await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync(), row => Assert.Equal((PriceStockSendResults.Failed, PazaramaBatchMapper.NotSentCode), (row.Result, row.ErrorCode)));
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == store.Tenant.Id));
+        }
+        await using (var db = database.CreateContext())
+        {
+            var states = await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == store.Tenant.Id).ToListAsync();
+            Assert.Equal(3, states.Count);
+            Assert.All(states, state => Assert.Equal((OfferConfirmedStates.Confirmed, state.StockDesired), (state.StockConfirmedState, state.StockConfirmed)));
+        }
+        var own = await DispatchesAsync(store, "superseded");
+        Assert.Equal(3, own.Count);
+        foreach (var dispatch in own) await RunDispatchAsync(dispatch, gather: true);
+        var sends = (await SendsAsync(store)).Where(x => Payload(x.PayloadJson).GatheredVariantIds is null).ToList();
+        Assert.Equal(3, sends.Count);
+        Assert.All(sends, send => Assert.True(Assert.Single(Payload(send.PayloadJson).Lines) is { QuantityOmitted: true, PriceOmitted: false }));
+    }
+
+    // Pazarama takes the request and refuses one line in its answer: only that line is refused, the others are confirmed.
+    [PostgreSqlFact]
+    public async Task ALineRefusedInTheAnswer_IsTheOnlyRefusedOne()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusedInAnswer = store.Variant.Barcode }, "PRICE_INVENTORY_PARTIAL_FAILURE");
+
+        await using var db = database.CreateContext();
+        var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync();
+        Assert.Equal([store.Offer.Id], rows.Where(x => x.Result == PriceStockSendResults.Rejected).Select(x => x.OfferId));
+        Assert.Equal(2, rows.Count(x => x.Result == PriceStockSendResults.Applied));
+        Assert.Equal(1, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+    }
+
+    // Every line refused by itself: each has its own refusal, and none is sent again.
+    [PostgreSqlFact]
+    public async Task EveryLineRefusedByItself_IsRefused()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesAll = true }, "PRICE_INVENTORY_REJECTED");
+
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+        await using var db = database.CreateContext();
+        Assert.All(await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync(), row => Assert.Equal(PriceStockSendResults.Rejected, row.Result));
+        Assert.Equal(3, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
+    }
+
+    // At most 500 changes go together: of 501 the last one goes alone.
+    [PostgreSqlFact]
+    public async Task FiveHundredAndOneWaitingEdits_GoAsFiveHundredAndOne()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPriceAsync(store, store.Offer.Id, 130m);
+        var added = Enumerable.Range(0, PriceSendGathering.MaximumJobs).Select(number => NewVariant(store.Tenant, store.Product, $"SD-M{number}", $"8694{number:000000000}", $"Beden={number}")).ToList();
+        var offers = added.Select(variant => NewOffer(store.Tenant, store.Connection, variant)).ToList();
+        await using (var db = database.CreateContext())
+        {
+            db.ProductVariants.AddRange(added);
+            db.InventoryItems.AddRange(added.Select(variant => NewStock(store.Tenant, variant)));
+            db.ChannelOffers.AddRange(offers);
+            db.MarketplaceVariantLinks.AddRange(added.Select(variant => NewLink(store.Tenant, store.Connection, variant)));
+            await StockProjectionOutbox.EnqueuePriceChangesAsync(db, store.Tenant.Id, offers, DateTimeOffset.UtcNow, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+
+        await RunDispatchesAsync(store, gather: true);
+
+        Assert.Equal([1, PriceSendGathering.MaximumJobs], (await SendsAsync(store)).Select(send => Payload(send.PayloadJson).Lines.Count).Order());
+    }
+
+    // Two workers with a dispatch each of the same variant at the same moment: one of them waits (the store's one operation of a kind at a
+    // time) and then finds the values in the first one's send.
+    [PostgreSqlFact]
+    public async Task TwoWorkersGatheringAtOnce_SendEachVariantOnce()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await EditPriceAsync(store, store.Offer.Id, 145m);
+        var same = (await DispatchesAsync(store, "price")).Where(x => x.CorrelationId == $"stock:{store.Variant.Id:N}").ToList();
+        Assert.Equal(2, same.Count);
+        await using (var db = database.CreateContext())
+            await db.IntegrationJobs.Where(x => x.ConnectionId == store.Connection.Id && x.CorrelationId == same[0].CorrelationId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Leased));
+
+        var results = await Task.WhenAll(same.Select(dispatch => ProcessAsync(dispatch)));
+        Assert.All(results, result => Assert.True(result.Succeeded || result.ErrorCode == "CONNECTION_OPERATION_BUSY", result.ErrorCode));
+        foreach (var (dispatch, result) in same.Zip(results)) if (!result.Succeeded) await RunDispatchAsync(dispatch, gather: true);
+
+        var lines = (await SendsAsync(store)).SelectMany(send => Payload(send.PayloadJson).Lines).ToList();
+        Assert.Equal(3, lines.Count);
+        Assert.Equal(145m, Assert.Single(lines, line => line.OfferId == store.Offer.Id).SalePrice);
+    }
+
+    // C-2: a change made after the gathered one's own order read wait still waits for the next read when the request goes; it does not
+    // join it with a value no order read has covered. The others go.
+    [PostgreSqlFact]
+    public async Task AChangeMadeBeforeTheBatchButStillWaitingForItsOrderRead_DoesNotJoinIt()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+        await EditPriceAsync(store, store.Offer.Id, 145m);
+        var batch = Assert.Single(await SendsAsync(store));
+        var changed = Assert.Single(await DispatchesAsync(store, "price"), x => x.Status == JobStatus.Pending);
+        await AddOrderReadAsync(store, batch.CreatedAt.AddSeconds(-20));
+        await using (var db = database.CreateContext())
+        {
+            // The gathered changes are a minute old, the order read twenty seconds, the new change ten; the batch was made after all of them.
+            var payload = Payload(batch.PayloadJson) with { GatheredChangedAt = batch.CreatedAt.AddMinutes(-1) };
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadJson, JsonSerializer.Serialize(payload)));
+            await db.IntegrationJobs.Where(x => x.Id == changed.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CreatedAt, batch.CreatedAt.AddSeconds(-10)));
+        }
+
+        await SubmitAsync(Assert.Single(await SendsAsync(store)));
+
+        Assert.DoesNotContain(Payload(Assert.Single(await SendsAsync(store)).PayloadJson).Lines, line => line.OfferId == store.Offer.Id);
+        Assert.Equal(JobStatus.Pending, Assert.Single(await DispatchesAsync(store, "price"), x => x.Id == changed.Id).Status);
+    }
+
+    // Pazarama as its documents say: a request with a barcode it does not take is refused whole, what it took is answered per barcode. Driven
+    // through the panel's own request splitting, as the send asked for it.
+    private sealed class FakePazarama
+    {
+        public string? BadStock { get; init; }
+        public string? BadPrice { get; init; }
+        public string? RefusedInAnswer { get; init; }
+        public bool RefusesAll { get; init; }
+        public bool PricesUnavailable { get; init; }
+
+        public GoldenMarketplace Port()
+        {
+            var port = new GoldenMarketplace();
+            var payload = "";
+            port.Answers["inventory.Push"] = args =>
+            {
+                payload = (string)args[0]!;
+                return PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, AnswerAsync, () => DateTimeOffset.UtcNow, CancellationToken.None, port.Calls[^1].Contains(" isolatesRefused ", StringComparison.Ordinal)).GetAwaiter().GetResult();
+            };
+            port.Answers["products.GetOperation"] = args =>
+            {
+                var id = (string)args[0]!;
+                var (price, stock) = PazaramaBatchMapper.PayloadCodeLists(payload);
+                return AdapterResult<RemoteOperationStatus>.Success(PazaramaBatchMapper.Merge(id, [.. PazaramaBatchMapper.ParseOperation(id).Select(part => (part, (IReadOnlyList<PazaramaBatchMapper.BatchItem>)(part.Sent
+                    ? [.. (part.Family == "p" ? price : stock).Skip(part.Offset ?? 0).Take(part.ExpectedCount).Select(code => new PazaramaBatchMapper.BatchItem(code, code == RefusedInAnswer ? PazaramaBatchMapper.BatchState.Failed : PazaramaBatchMapper.BatchState.Succeeded, null))]
+                    : [])))]));
+            };
+            return port;
+        }
+
+        private Task<AdapterResult<JsonDocument>> AnswerAsync(string path, string body, CancellationToken cancellationToken)
+        {
+            var bad = path == PazaramaHttpClient.StockUpdate ? BadStock : BadPrice;
+            if (PricesUnavailable && path == PazaramaHttpClient.PriceUpdate) return Task.FromResult(AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Remote5xx, "PAZARAMA_REMOTE_ERROR", "Pazarama yanıt vermiyor.", 503, null, null)));
+            return Task.FromResult(RefusesAll || bad is not null && body.Contains(bad, StringComparison.Ordinal)
+                ? AdapterResult<JsonDocument>.Failure(new(AdapterErrorClass.Validation, "PAZARAMA_REQUEST_REJECTED", "Pazarama isteği reddetti: Ürün bulunamadı", 400, null, null))
+                : AdapterResult<JsonDocument>.Success(JsonDocument.Parse($$"""{"data":"{{Guid.NewGuid():N}}","success":true}""")));
+        }
+    }
+
+    // One run of a send (its SUBMIT or its POLL) against the marketplace.
+    private async Task<(JobExecutionResult Result, GoldenMarketplace Port)> RunSendAsync(IntegrationJob send, FakePazarama pazarama, GoldenMarketplace? port = null)
+    {
+        port ??= pazarama.Port();
+        await using var db = database.CreateContext();
+        var payload = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == send.Id).Select(x => x.PayloadJson).SingleAsync();
+        return (await GatheringProcessor(db, true, port).ProcessAsync(send.TenantId, send.ConnectionId!.Value, send.JobType, payload, send.CorrelationId, CancellationToken.None, send.Id), port);
+    }
+
+    // A send run to its end: the request, then its answer.
+    private async Task FinishAsync(IntegrationJob send, FakePazarama pazarama, string code)
+    {
+        var (submitted, port) = await RunSendAsync(send, pazarama);
+        Assert.Equal("PRICE_INVENTORY_BATCH_PENDING", submitted.ErrorCode);
+        var (result, _) = await RunSendAsync(send, pazarama, port);
+        Assert.Equal(code, result.ErrorCode);
+        await using var db = database.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == send.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded).SetProperty(x => x.CompletedAt, DateTimeOffset.UtcNow));
+    }
+
+    private async Task<JobExecutionResult> ProcessAsync(IntegrationJob job)
+    {
+        await using var db = database.CreateContext();
+        return await GatheringProcessor(db, true, new()).ProcessAsync(job.TenantId, job.ConnectionId!.Value, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id);
+    }
+
+    private async Task AddOrderReadAsync(Store store, DateTimeOffset read)
+    {
+        await using var db = database.CreateContext();
+        db.ConnectionSyncPolicies.Add(new() { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ResourceType = "ORDERS", IntervalSeconds = 60, Enabled = true, Version = 1 });
+        db.SyncCursors.Add(new() { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ResourceType = OrderFreshnessGatePolicy.OrderReadCursor, LastAttemptAt = read, LastSuccessAt = read.AddSeconds(5) });
+        await db.SaveChangesAsync();
     }
 
     // The store's product with two more sizes, the price of each (or of the two alone) edited; the sale price by offer.

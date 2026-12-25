@@ -321,7 +321,11 @@ internal sealed partial class PriceStockService
         var send = await effectGuard.SendAsync(effect, () =>
         {
             TrackRequest();
-            return inventoryPrice.PushPriceAndInventoryAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey) with { Operation = hepsiburadaStageManual ? IntegrationOperation.Manual : IntegrationOperation.Automatic },
+            return inventoryPrice.PushPriceAndInventoryAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey) with
+            {
+                Operation = hepsiburadaStageManual ? IntegrationOperation.Manual : IntegrationOperation.Automatic,
+                IsolatesRefusedLines = payload.GatheredVariantIds is not null
+            },
                 payload.PayloadJson, cancellationToken);
         }, cancellationToken);
         sync.Effect = effect;

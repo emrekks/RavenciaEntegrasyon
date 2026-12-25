@@ -206,6 +206,8 @@ internal sealed partial class PriceStockService(
         var confirmedCodes = new List<Guid>();
         // The lines whose one result row says refused although Pazarama took one of the two requests (the model's mirror).
         var verdicts = new Dictionary<Guid, OfferLaneVerdict>();
+        // Of a gathered send, the variants that did not go without being refused: each goes by itself (PriceSendGathering).
+        var left = new List<Guid>();
         foreach (var line in payload.Lines)
         {
             lineByBarcode.TryGetValue(line.Barcode, out var remote);
@@ -257,8 +259,14 @@ internal sealed partial class PriceStockService(
                 sendLog.Settle(line, PriceStockSendResults.Applied, null, awaitsApproval ? "Pazarama fiyatı onaya gönderdi; onaylanana kadar mağazada önceki fiyat görünür." : null);
                 continue;
             }
-            failed++;
             if (priceOk != stockOk) verdicts[line.OfferId] = new(StockTaken: stockOk, PriceTaken: priceOk);
+            if (notSentCode == NotSentRowCode)
+            {
+                left.Add(line.VariantId);
+                PriceSendGathering.SettleLeft(sendLog, line);
+                continue;
+            }
+            failed++;
             var issueCode = SafeCode(code ?? notSentCode) ?? "PRICE_INVENTORY_LINE_REJECTED";
             var what = !priceOk && !stockOk ? "fiyat ve stok" : !priceOk ? "fiyat" : "stok";
             var refusal = $"Pazarama {what} güncellemesini almadı: {line.Barcode}{(remote?.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.";
@@ -266,6 +274,7 @@ internal sealed partial class PriceStockService(
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, PlatformCodes.Pazarama, movedMarks, cancellationToken);
+        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, left, cancellationToken);
         await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => confirmedOffers.Contains(line.OfferId) && !verdicts.ContainsKey(line.OfferId)), payload.SubmittedAt, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
@@ -276,6 +285,8 @@ internal sealed partial class PriceStockService(
         }
         await QueueListingLookupsForRefusedCodes(tenantId, connectionId, unknownCodes.Keys.ToArray(), cancellationToken);
         if (uncertain > 0) return UncertainLinesResult(uncertain, failed, payload.ExternalOperationId);
+        if (left.Count > 0 || failed > 0 && payload.GatheredVariantIds is not null && PriceSendGathering.WasSplit(payload.ExternalOperationId))
+            return PriceSendGathering.IsolatedResult(success, failed, left.Count, payload.ExternalOperationId);
         if (failed == 0) return SupersededNote(superseded) ?? JobExecutionResult.Success();
         return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
     }
