@@ -44,8 +44,9 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
 - Etiket verilmezse sağlayıcı tek etiketi kendisi seçer; birden fazla etiket varsa
   `422 .../gateway/multiple-aliases-exist` döner. Yanlış etiket `404 .../gateway/target-alias-not-found`,
   mükellef olmayan alıcı `404 .../gateway/tax-payer-not-found`, senaryo uyumsuzluğu `409 .../gateway/scenario-not-valid`.
-- Yani sağlayıcı e-Fatura'yı mükellef olmayan alıcıya göndermez; ama e-Arşiv'i mükellef alıcıya kesmeyi engellemez.
-  Bu yüzden ön sorgu bizim taraftadır.
+- Yani sağlayıcı e-Fatura'yı mükellef olmayan alıcıya göndermez. Mükellef alıcıya e-Arşiv için `createEArchive`
+  `409 .../invoice/earchive-receiver-is-tax-payer` yanıtını belgeler; ne zaman döndüğü yazmaz ve canlıda görülmemiştir.
+  Panel bu 409'u kesin ret saymaz (sonuç belirsiz, fatura kendi kimliğiyle okunur). Bu yüzden ön sorgu bizim taraftadır.
 
 ## Bugünkü davranış (kod)
 
@@ -64,9 +65,16 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
 - **Sonuç** (`EInvoiceRecipientPolicy.Decide`):
   - Mükellef: `TEMELFATURA`, `targetAlias` = tek INVOICE etiketi, yoksa tek `urn:mail:defaultpk` etiketi. Seçilemezse
     `EINVOICE_TARGET_ALIAS_UNRESOLVED` ile durur.
-  - Mükellef değil (yalnız 404 `tax-payer-not-found`): `EARSIVFATURA`. Pazaryeri e-Fatura dediyse
-    `EINVOICE_TAXPAYER_CONFLICT` ile durur.
-  - Bilinmiyor (her hata, çıplak 404, boş veya başka VKN içeren 200, yalnız irsaliye etiketi):
+  - Mükellef değil: 404 `tax-payer-not-found`, ya da yanıt veren sorguda (200) bu kimlik için yaşayan (`deletedAt` boş)
+    hiçbir satır olmaması: boş liste ya da yalnız silinmiş satırlar (sahip kararı, 25 Aralık 2026;
+    `TrendyolEFaturamJsonMapper.TaxPayers`). `EARSIVFATURA`; fatura kuralının kurumsal saydığı alıcının kimliği siparişteki
+    VKN/TCKN'dir; ad, adres ve vergi dairesi siparişten gelir. Pazaryeri türü bildirmemiş, şirket adı 11 haneli kimlikle
+    gelmişse alıcı sorgulanır ama fatura kuralı onu bireysel sayar ve `11111111111` yazar: 404'te e-Arşiv böyle kesilir, listede
+    yaşayan satır yoksa `EINVOICE_RECIPIENT_REVIEW_REQUIRED` ile durur (`EInvoiceRecipientResolver.Decide`). Pazaryeri e-Fatura
+    dediyse `EINVOICE_TAXPAYER_CONFLICT` ile durur. 11 haneli kurumsal alıcının adı son boşluktan ad ve soyada bölünür
+    (`RecipientPersonName.Split`); pazaryeri ad alanına ticari unvan yazdıysa soyad yanlış olabilir. Dokümanda bilinmeyen kimlik için yalnız 404 yazar; boş 200 listesi yazmaz.
+  - Bilinmiyor (404 `tax-payer-not-found` dışındaki her hata, çıplak 404, başka kimliğin satırı, yaşayan satır var ama
+    fatura alıcı etiketi yok: yalnız irsaliye ya da yalnız GB, tarihi okunamayan, 2000 öncesi ya da ileri tarihli `deletedAt`):
     `EINVOICE_RECIPIENT_REVIEW_REQUIRED`, fatura kesilmez.
 - **Gönderim** (`TrendyolEFaturamHttpClient.SubmitAsync`): `EARSIVFATURA` `documents/earchive` ucuna, `TEMELFATURA`
   `documents/outgoing-einvoice` ucuna gider; e-Fatura isteği `targetAlias` taşır (boşsa istek kurulmaz,
@@ -74,5 +82,6 @@ sorgulamak; mükellefse e-Fatura, değilse e-Arşiv kesmek.
 - **Ne zaman:** önizlemede ve taslakta (24 saatlik bellek önbelleği, yalnız kesin sonuçlar); worker'da E-Faturam isteğinden hemen önce
   önbelleksiz. Worker'daki sonuç kayıtlı türle uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`. Bu kodlar sağlayıcıya bir
   şey gitmeden durdurur, önizlemeden yeniden denenebilir; tür değiştiyse gönderilmemiş taslak güncel türle yeniden kurulur.
-- GB (gönderici) ve silinmiş etiketler atılır. Her sorgu `E-Faturam taxpayer lookup` log satırı bırakır (durum, etiket
-  sayısı, `postBoxType`).
+- GB (gönderici) ve silinmiş etiketler atılır. Her sorgu `E-Faturam taxpayer lookup` log satırı bırakır: durum, etiket
+  sayısı, `postBoxType` ve yanıttaki satır sayıları (`Rows` toplam, `DeletedRows` silinmiş; yaşayanlardan `InvoiceRows`
+  fatura, `DespatchRows` irsaliye, `SenderRows` GB). Kimlik, unvan ve etiket yazılmaz.

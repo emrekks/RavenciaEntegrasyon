@@ -691,7 +691,7 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   gönderir ve bildirim kalkar. Kota okunamazsa o tur hiçbir şey yüklemez. Tam set kopyası kotaya bakmadan her gece gider ve
   bittikten sonra kotayı okuyup kaydeder (`driveQuotaLimit`, `driveQuotaUsage`, `driveQuotaUsageInDrive`, `driveQuotaUsageInTrash`,
   `driveQuotaCheckedAt`); boş alan bir sonraki kopyanın payından azsa aynı bildirim ("gece tam yedeği yaklaşık … istiyor") ve
-  healthwatch alarmı ("Google Drive has … MiB free, less than the next full backup copy needs") çıkar: anahtar kapalıyken de.
+  healthwatch alarmı ("Google Drive'da … MB boş yer kaldı, sonraki yedek için yaklaşık … MB gerekiyor") çıkar: anahtar kapalıyken de.
   Okumak: `/prod-sql "select \"ValueJson\"::jsonb->>'driveQuotaLimit' sinir, \"ValueJson\"::jsonb->>'driveQuotaUsage' kullanim, \"ValueJson\"::jsonb->>'driveQuotaUsageInTrash' cop, \"ValueJson\"::jsonb->>'lastSize' son_kopya, \"ValueJson\"::jsonb->>'driveQuotaCheckedAt' okundu from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`
   (sınır boşsa ve `okundu` doluysa alan sınırsızdır). Panelin Google Drive Yedeği kartı bugün kotayı göstermez (Son Gönderim, Set ve
   Boyut, Sonraki Gönderim, Drive'daki Kopya). **Açılış anındaki rakamlar (20 Aralık 2026 21:02 UTC okuması, salt okunur):** sınır
@@ -710,10 +710,10 @@ Validate'in `postgres-boot` işi o sha için yeşil olmalıdır (kırmızıysa g
   `/prod-sql "select \"ValueJson\"::jsonb->'lastParts' parcalar, \"ValueJson\"::jsonb->'recentSets' son_setler, \"ValueJson\"::jsonb->>'driveNightsLeft' gece from iam.tenant_settings where \"Key\" = 'offsite-backup-state'"`.
   **Alarm:** ayar açıkken 90 dakika boyunca tam başarılı bir tur olmazsa (Drive sunucuyla eşit değil) worker logunda
   tek bir Error satırı ("WAL deltas on Google Drive are stale", sonra saatte bir) ve panelin zilinde "WAL Artıkları Drive'a Gitmiyor"
-  bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("the 15-minute WAL deltas have not
-  reached Google Drive since …"); healthwatch ayrıca sunucu yarısını izler: `.last-shipped`'ten sonra arşivlenmiş bir parça 60
-  dakikadır (`RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES`) bir artığa girmediyse ("archived WAL has waited … for the 15-minute off-site
-  delta": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
+  bildirimi çıkar; ilk tam turda kalkar. Aynı işaret healthwatch ile alarm kanalına da gider ("15 dakikalık yedekler Google Drive'a
+  gitmiyor …"); healthwatch ayrıca sunucu yarısını izler: `.last-shipped`'ten sonra arşivlenmiş bir parça 60
+  dakikadır (`RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES`) bir artığa girmediyse ("Veritabanının 15 dakikalık yedeği … dakikadır
+  bekliyor": age anahtarı kayboldu, kilit saatlerce dolu gibi birimi düşürmeyen durumlar). Google yetkisi geçersizse tur, tam set
   kopyasının koyduğu aynı "yeniden bağlanın" işaretini koyar ve Google ile yeniden bağlanılana kadar hiçbir tur Google'ı çağırmaz.
   Ayar kapalıyken bunların hiçbiri çalışmaz.
   **Durum: AÇIK (21 Aralık 2026, OPS-004; sahip Drive alanını çözdüğünü bildirdi).** Bir sürümle açıldı:

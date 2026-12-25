@@ -286,6 +286,38 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Null(InvoiceDeliveryPolicies.RecipientIdentityRefusal("EARSIVFATURA", customer, person));
     }
 
+    // A company name next to an 11-digit number, no kind stated: looked up, yet the invoice counts the buyer as individual. A list
+    // that does not hold them stops the invoice instead of sending it to 11111111111; the documented 404 answers as before.
+    [Fact]
+    public async Task A_buyer_the_list_does_not_hold_never_goes_out_as_11111111111()
+    {
+        const string customer = """{"name":"Deneme Alıcı"}""";
+        const string address = $$"""{"address":"Örnek Cadde No:1","name":"Deneme Alıcı","company":"Örnek Ticaret","city":"Konya","district":"Selçuklu","identityNumber":"{{SoleProprietorTaxNumber}}"}""";
+        Assert.Equal(Placeholder, TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(customer, address, "EARSIVFATURA").TaxId);
+
+        var provider = new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotOnTheList());
+        var stopped = await Resolve(provider, "SHOPIFY", customer, address);
+        Assert.Equal([SoleProprietorTaxNumber], provider.TaxIds);
+        Assert.Equal((InvoiceIssuePolicy.EInvoiceRecipientReview, EInvoiceTaxpayerState.Unknown), (stopped.Refusal, stopped.TaxpayerState));
+        Assert.Equal(stopped, EInvoiceRecipientResolver.ResolveWithoutAsking("SHOPIFY", customer, address, _ => EInvoiceTaxpayerLookup.NotOnTheList()));
+
+        var notFound = await Resolve(new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered()), "SHOPIFY", customer, address);
+        Assert.Equal((null, "EARSIVFATURA", EInvoiceTaxpayerState.NotRegistered), (notFound.Refusal, notFound.InvoiceType, notFound.TaxpayerState));
+    }
+
+    // The buyer of 25 Dec 2026: the placeholder, a valid 11-digit tax number and a tax office are a corporate buyer, invoiced to the number.
+    [Fact]
+    public async Task A_corporate_buyer_the_list_does_not_hold_is_an_e_archive_to_their_own_number()
+    {
+        const string address = $$"""
+            {"name":"Ahmet Esnaf","address":"Örnek Mah. No:1","city":"İstanbul","district":"Kadıköy","countryCode":"TR",
+             "turkishIdentityNumber":"{{Placeholder}}","taxNumber":"{{SoleProprietorTaxNumber}}","taxOffice":"ÖRNEKVD"}
+            """;
+        var decision = await Resolve(new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotOnTheList()), "HEPSIBURADA", CorporateCustomer, address);
+        Assert.Equal((null, "EARSIVFATURA", EInvoiceTaxpayerState.NotRegistered), (decision.Refusal, decision.InvoiceType, decision.TaxpayerState));
+        Assert.Equal((SoleProprietorTaxNumber, true), TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(CorporateCustomer, address, decision.InvoiceType));
+    }
+
     private static Task<EInvoiceRecipientDecision> Resolve(IInvoiceProviderPort? provider, string platform, string customer, string address) =>
         EInvoiceRecipientResolver.ResolveAsync(provider, new AdapterContext(Guid.NewGuid(), Guid.NewGuid(), "test", "test", DateTimeOffset.UtcNow.AddMinutes(1)),
             platform, customer, address, fresh: true, CancellationToken.None);
