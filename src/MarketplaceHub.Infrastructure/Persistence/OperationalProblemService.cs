@@ -160,6 +160,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial when code is not null && JobErrorMessages.Messages.ContainsKey(code.Trim().ToUpperInvariant())
             => OperationalProblemText.JobReason(issue.Kind, code, null),
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial => OperationalProblemText.JobReason(issue.Kind, null, issue.Summary),
+        // The row names the model above the sentence.
+        OperationalIssueKinds.StockShortfall => StockShortfallNotices.ModelSentence,
         null => OperationalProblemText.Turkish(VariantIssueText.Compact(OperationalIssueShownText.Of(issue.Summary))) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
         _ => OperationalProblemText.Turkish(OperationalIssueShownText.Of(issue.Summary)) ?? OperationalIssueShownText.Of(issue.Summary)
     };
