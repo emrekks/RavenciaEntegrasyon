@@ -338,6 +338,11 @@ public interface ILostLinkLookupService
     // Asks the marketplace once more, by the nightly lookup's own rules, whether it holds the named broken links of the connection.
     // A read: one LISTING_LOOKUP job, nothing is written to the marketplace. A repeat while it is open answers with that job.
     Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string correlationId, CancellationToken cancellationToken);
+
+    // The same press on variants that have no link there: the marketplace is asked for the panel's codes and what Ürün Eşleme's rules link
+    // is linked. Nothing is sent, no product, price or stock of the panel is written. NotAskable: variants with a link, cut ones too, of a
+    // draft card, or whose publication is on its way.
+    Task<ServiceResult<PriceStockLostLinksLookupView>> RequestMatchAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds, string correlationId, CancellationToken cancellationToken);
 }
 
 public interface IPriceStockMonitorService

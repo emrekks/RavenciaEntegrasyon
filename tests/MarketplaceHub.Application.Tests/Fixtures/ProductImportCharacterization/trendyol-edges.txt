@@ -2,7 +2,7 @@
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 371 sha F287CEA5AE17C295
+statements 374 sha 2F1EABFE5DA3BADE
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -37,7 +37,7 @@ statements 371 sha F287CEA5AE17C295
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0,1,2,3,4
-statements 212 sha EDB1AE076F23ED23
+statements 215 sha E7DCC23D10810EFD
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -179,7 +179,7 @@ statements 24 sha B569EDF96A4D466A
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 174 sha DAD6F67BFA02EDBB
+statements 177 sha 944C1E2C112C138B
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -215,7 +215,7 @@ statements 174 sha DAD6F67BFA02EDBB
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 278 sha 0C7D2CC2B4E42D16
+statements 282 sha D5D87CF0EEA32616
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -251,7 +251,7 @@ statements 278 sha 0C7D2CC2B4E42D16
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 277 sha 9D222ACAD66EF46B
+statements 281 sha DC7AA053358B88EB
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 783644CAEC187258
@@ -288,7 +288,7 @@ statements 277 sha 9D222ACAD66EF46B
 payload {"full":true,"updateExistingProducts":true}
 result exception OperationCanceledException The operation was canceled.
 reads 0
-statements 118 sha DB5C698464042DFD
+statements 120 sha 526DE70D5945FF82
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -325,7 +325,7 @@ statements 118 sha DB5C698464042DFD
 payload {}
 result Succeeded - -
 reads 0
-statements 173 sha 41420C8458F65F42
+statements 176 sha 5A6173A3085D7736
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77

@@ -39,6 +39,8 @@ internal static class TrendyolFinanceCategorizer
     {
         ["Sale"] = 1,
         ["PayByLink"] = 1,
+        ["DeliveryFee"] = 1,
+        ["DeliveryFeeCancel"] = -1,
         ["Return"] = -1,
         ["Discount"] = -1,
         ["DiscountCancel"] = 1,

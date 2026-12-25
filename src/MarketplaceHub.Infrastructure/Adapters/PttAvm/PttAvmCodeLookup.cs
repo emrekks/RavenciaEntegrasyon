@@ -22,7 +22,16 @@ public sealed partial class PttAvmHttpClient : IProductVisualLookupPort, IListin
         var result = await SendSoapAsync(load.Account, CodeCheck, [new("Barkod", value)], cancellationToken);
         if (!result.IsSuccess) return AdapterResult<bool?>.Failure(result.Error!, result.RateLimit);
         if (IsNil(result.Value!)) return AdapterResult<bool?>.Success(false, result.RateLimit);
-        return AdapterResult<bool?>.Success(CodeCheckProduct(value, result.Value!) is not null ? true : null, result.RateLimit);
+        return AdapterResult<bool?>.Success(PttAvmProductMapper.CodeCheckProduct(value, result.Value!) is not null ? true : null, result.RateLimit);
+    }
+
+    public async Task<AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken)
+    {
+        var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (load.Account is null) return CredentialFailure<IReadOnlyDictionary<string, IReadOnlyList<string>>>(load);
+        var list = await VariantListAsync(load.Account, refresh: false, cancellationToken);
+        return list.IsSuccess ? AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Success(PttAvmProductMapper.ProductsHolding(list.Value!, barcodes), list.RateLimit)
+            : AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Failure(list.Error!, list.RateLimit);
     }
 
     internal const string CodeCheck = "BarkodKontrol";
@@ -42,16 +51,6 @@ public sealed partial class PttAvmHttpClient : IProductVisualLookupPort, IListin
         // The element names of the first answer show the live shape (never its values).
         if (Interlocked.Exchange(ref codeCheckShapeLogged, 1) == 0)
             logger.LogInformation("PTT AVM code check answered. ConnectionId: {ConnectionId}, Shape: {Shape}", load.Account.Connection.Id, ElementShape(result.Value));
-        return AdapterResult<RemoteProduct?>.Success(CodeCheckProduct(code, result.Value!), result.RateLimit);
-    }
-
-    // The product a BarkodKontrol answer names: its fields under the result element, or under a StokKontrolDetay in it.
-    internal static RemoteProduct? CodeCheckProduct(string code, XElement result)
-    {
-        if (IsNil(result)) return null;
-        var row = result.Elements().Any(x => x.Name.LocalName == "UrunId") ? result : result.Descendants().FirstOrDefault(x => x.Name.LocalName == "StokKontrolDetay");
-        var productId = ContractValue(row, "UrunId");
-        if (row is null || productId is null || productId == "0") return null;
-        return new(productId, code, ContractValue(row, "Barkod"), ContractValue(row, "UrunKodu"), PttAvmProductMapper.Snapshot(row).ToJsonString());
+        return AdapterResult<RemoteProduct?>.Success(PttAvmProductMapper.CodeCheckProduct(code, result.Value!), result.RateLimit);
     }
 }
