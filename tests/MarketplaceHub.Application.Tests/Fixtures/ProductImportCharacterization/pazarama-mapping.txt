@@ -2,7 +2,7 @@
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 100 sha 93772175936A1DCD
+statements 101 sha E9D22BE03357288F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -28,7 +28,7 @@ statements 100 sha 93772175936A1DCD
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 88 sha 6B6E6C1B741E57F9
+statements 89 sha 8875DDEA976A0A83
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

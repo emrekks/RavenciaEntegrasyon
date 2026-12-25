@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { leftLinkSearch } from './link-wait'
 import type { SaleIntent } from './ProductSaleFlow'
 
 /**
@@ -9,5 +10,10 @@ export function useSaleIntent() {
   const [saleIntent, setSaleIntent] = useState<(SaleIntent & { press: number }) | null>(null)
   const openSale = (intent: SaleIntent) => setSaleIntent(now => ({ ...intent, press: (now?.press ?? 0) + 1 }))
   const closeSale = (ended: typeof saleIntent) => setSaleIntent(now => now === ended ? null : now)
+  // The searches a reload cut off are followed again, one after the other: their result and its Geri Al still come.
+  useEffect(() => {
+    const left = saleIntent ? undefined : leftLinkSearch()
+    if (left) openSale({ productIds: left.productIds, link: 'follow', mark: left })
+  }, [saleIntent])
   return { saleIntent, openSale, closeSale }
 }

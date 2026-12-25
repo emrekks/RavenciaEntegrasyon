@@ -342,8 +342,17 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   varyant varken ve altı pazaryerinde; yalnız Sahip ve Yönetici; `PlatformLinkFlow.tsx` › `PlatformLinkFlow`): ikisi de modelin o an kopuk (Bulunamadı ya
   da reddedilmiş) bağlarına uygulanır, sağlıklı bağa dokunmaz, pazaryerine bir şey yazmaz.
   **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
-  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner, bulunamayan ya da net yanıt gelmeyen olduğu gibi
-  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
+  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner. Pazaryerinin
+  "yok" dediği varyantın bağı Bağlantıyı Kopar'ın yaptığıyla koparılır (sahip isteği, 25 Ara 2026; `LostLinkRemoval.cs` › `ChangeAsync`; bağ kaydı
+  `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur.
+  O ilanın Sorunlar'daki açık "panelde eşleşmedi" uyarısı da kapanır; kendin kopardığında açık kalır. Hata, kota, okunamayan satır ve net olmayan yanıt koparmaz; gece ve
+  saatlik turlar hiçbir bağı koparmaz. Hepsiburada'da koparmadan önce ilan stok koduyla da sorulur: yeni bir hbSku altında açıldıysa bağ o koda taşınır,
+  tek bir ilan seçilemiyorsa yanıt net sayılmaz (`ListingVerificationPolicy.cs` › `StockCodeLookup`). Denemenin kopardığı bağ kendi nedeniyle saklanır
+  (`CatalogModels.cs` › `UnlinkedByLookupReasonPrefix`): Eşleştirmeyi Dene onu yeniden sorar, gece taraması kodu görürse kendiliğinden yeniden bağlar ve
+  menü "Pazaryerinde bulunamadı, bağlantı koparıldı" yazar. Bağlantıyı Kopar ile kendin kopardığın bağa ikisi de dokunmaz. Sonuç kaçının bulunduğunu, kaçının koparıldığını yazar, bildirimde Geri Al durur;
+  arama yarıda kalırsa bildirim o ana kadar koparılmış olabileceğini yazar ve Geri Al'ı yine verir.
+  Arama sürerken simgenin üstünde halka döner ve ipucu "eşleştirme aranıyor" yazar; iz bu sekmede tutulur, sayfa yenilenince sürer (`link-wait.ts` ›
+  `startLinkSearch`). Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
   **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; modelin satıştaki kartlarında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o
@@ -366,7 +375,8 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
   (`RelinkLostLinksAsync`; süre sınırı yok): bağ koparılmadan önceki durumuna döner (Bulunamadı ya da reddedilmiş), pazaryerine bir şey gönderilmez.
-  **Yayınla bütünü koparılmış kartı geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" diye reddedilir
+  **Yayınla bütünü koparılmış kartı geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" (denemenin
+  kopardığında "bulunamadı, bağlantısı koparıldı") diye reddedilir
   (`PublicationUnsentVariants.cs` › `CutRefusalAsync`); toplu yayın penceresinde kart **Bağlantısı Koparıldı** görünür, mağaza yalnız böyle kartlar
   için seçilemez. Trendyol, Hepsiburada, n11 ve Pazarama'da kartın bir bölümü koparılmışsa yalnız öteki yeni varyantlar gider.
   PttAVM ve Shopify modeli tek ürün olarak alır: modelin başka bir varyantı yayınlanırsa koparılmış varyant da yeniden gidebilir; koparma onayı bunu yazar.

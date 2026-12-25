@@ -4,6 +4,11 @@
 @layer features {
   .rr-sale-anchor { display: inline-grid; }
   .rr-sale-anchor > .rr-pm { cursor: pointer; }
+  /* "Eşleştirmeyi Dene" is looking: a ring turns over the pale logo; the dot of the old answer gives way. Without motion the ring is dotted. */
+  .rr-pm.rr-seek > .rr-logo { opacity: .35; }
+  .rr-pm.rr-seek > i { display: none; }
+  .rr-pm.rr-seek::after { content: ''; position: absolute; inset: 0; width: 18px; height: 18px; margin: auto; border: 2.5px solid var(--rv-color-accent); border-right-color: transparent; border-radius: 50%; animation: rv-spin .9s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .rr-pm.rr-seek::after { border: 2.5px dotted var(--rv-color-accent); animation: none; } }
   /* The mark's card: the marketplace and its state in one line, the facts as label and value rows, one action. */
   .rr-sale-menu { max-width: 320px; text-align: left; }
   .rr-sale-head, .rr-sale-row { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 4px 10px; white-space: nowrap; }

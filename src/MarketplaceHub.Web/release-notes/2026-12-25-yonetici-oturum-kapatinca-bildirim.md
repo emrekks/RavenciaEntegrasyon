@@ -1,3 +1,4 @@
+Saat: 13:51
 Kategori: Ayarlar ve Güvenlik
 Tür: İyileştirme
 Başlık: Yönetici Oturum Kapatınca Telefona Bildirim Gitmez

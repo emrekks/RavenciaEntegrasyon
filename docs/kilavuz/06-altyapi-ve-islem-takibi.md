@@ -361,7 +361,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından; kontrolsüz kalmış onay bekleyen kart için bakım geçişi) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
-| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
+| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; pazaryerinde bulunamayanın bağını panelde koparır; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
 | `PRODUCT_MEDIA_ARCHIVE` / `PRODUCT_MEDIA_ARCHIVE_VERIFY` | Görsel Asıllarını Kopyalama / Görsel Arşivi Denetimi | Okuma | Zamanlayıcı (görsel arşivi) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
@@ -607,6 +607,8 @@ _Son doğrulama: 9 Aralık 2026._
   bittiyse hata, paket bilinmediği için gönderilmediyse uyarı. Yazılamayan bildirim sonraki okumada ya da denemede çalar. Bildirim açıkken aynı
   duruş için ayrıca iş uyarısı gelmez
   (`ExchangeInvoiceResendNoticeTexts.cs` › `ExchangeInvoiceResendNoticeTexts`; `JobFailureAlerts.cs` › `RaiseAsync`).
+- **Stok** (Sorunlar türü): stok yetmediği için siparişi stoktan düşülemeyen model; model başına bir kayıt, sayılır, zilde bir kez çalar (4.5).
+  Satırda model kodu ve ne yapılacağı yazar, düğmesi yalnız Görüldü'dür (`StockShortfallNotices.cs` › `OpenByModelAsync`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:

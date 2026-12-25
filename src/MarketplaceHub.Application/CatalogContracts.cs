@@ -134,6 +134,9 @@ public sealed record ProductPlatformStatusView(
     // "Bağlantıyı Geri Al". Null (left out of the answer) when there are none.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? UnlinkedVariantCount { get; init; }
+    // Of those the ones "Eşleştirmeyi Dene" cut because the marketplace did not hold them: it may ask about them again.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? UnlinkedByLookupVariantCount { get; init; }
     // The owner's last "Satışa Aç / Kapat" here while the marketplace's list does not show it (PanelSaleRequests); null when he
     // asked for nothing or the list shows what he asked.
     public PlatformSaleRequestView? SaleRequest { get; init; }

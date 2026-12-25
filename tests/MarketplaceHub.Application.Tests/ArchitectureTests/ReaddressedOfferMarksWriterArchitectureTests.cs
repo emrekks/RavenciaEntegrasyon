@@ -28,7 +28,8 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
         // product link's id (ReplacePlaceholderProductLink) and EnsureLiveListingLink's "listing:" placeholder are no variant re-address.
         [Persistence + "JobProcessing/ProductJobService.ProductLinks.cs"] = [Persistence + "JobProcessing/ProductApprovalReconciler.cs"],
         // RekeyHepsiburadaVariantLinks settles before its own save; RecordVariantLinkCodes' barcodes and stock codes go with the model's save.
-        [Persistence + "JobProcessing/VariantLinkBookkeeping.cs"] = [Persistence + "JobProcessing/VariantLinkBookkeeping.cs", ModelSave],
+        // MoveToListedIdAsync (a Hepsiburada listing opened again under a new hbSku) is settled by the lookup that found it (RunListingLookups).
+        [Persistence + "JobProcessing/VariantLinkBookkeeping.cs"] = [Persistence + "JobProcessing/VariantLinkBookkeeping.cs", ModelSave, Persistence + "JobProcessing/ListingVerificationService.cs"],
         // The product editor's codes: the links it removes are settled before the save that removes them.
         [Persistence + "ProductMarketplaceCodesService.cs"] = [Persistence + "ProductMarketplaceCodesService.cs"],
     };

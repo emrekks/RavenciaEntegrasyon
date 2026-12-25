@@ -1,3 +1,4 @@
+Saat: 04:13
 Kategori: Faturalar
 Tür: Düzeltme
 Başlık: E-Fatura Listesinde Olmayan Alıcıya E-Arşiv

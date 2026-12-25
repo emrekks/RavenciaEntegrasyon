@@ -241,6 +241,101 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((0m, 4m), (onHand[shortItem.Id], onHand[adoptedItem.Id]));
     }
 
+    // L52-3 (owner, 25 Dec 2026): an order the panel's stock could not give is one counted problem and one bell entry per MODEL, in
+    // the owner's sentence; a stock set on any size of the model closes it. A line whose model has no code stays under Diğer.
+    [PostgreSqlFact]
+    public async Task AModelWhoseStockCouldNotGiveItsOrders_IsOneProblemAndRingsOnce_UntilItsStockIsSet()
+    {
+        var tenant = NewTenant("shortfall-model");
+        var trendyol = NewConnection(tenant, "TRENDYOL");
+        var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Ravencia", NormalizedName = "RAVENCIA", IsActive = true, CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
+        var (black, blackM) = NewVariant(tenant, "MZ035-1");
+        var blackL = NewVariant(tenant, "MZ035-2", black.Id).Variant;
+        var (red, redM) = NewVariant(tenant, "MZ035-3");
+        var (codeless, codelessM) = NewVariant(tenant, "NOCODE");
+        (black.BrandId, red.BrandId) = (brand.Id, brand.Id);
+        blackM.ModelCode = blackL.ModelCode = redM.ModelCode = "mz035YNC";
+        ProductVariant[] variants = [blackM, blackL, redM, codelessM];
+        var items = variants.Select(variant => NewInventory(tenant, variant, 0m)).ToArray();
+        var order = NewOrder(tenant, trendyol, "NEW");
+        var lines = variants.Select(variant => NewLine(tenant, order, variant, shipped: false)).ToArray();
+        OperationalIssue Notice(OrderLine line, DateTimeOffset at) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = StockShortfallNotices.DedupeKey(line.Id), Code = StockShortfallNotices.IssueCode, Summary = "Sipariş stoğu kısmen düşürüldü.", Status = IssueStatus.Open, FirstSeenAt = at, LastSeenAt = at, OccurrenceCount = 1 };
+        StockLedgerEntry Short(int index)
+        {
+            var row = Baseline(tenant, items[index], lines[index], 1m);
+            (row.MovementType, row.IdempotencyKey) = (OrderInventoryStockPolicy.ShortfallMovementType, $"order-stock-shortfall:{items[index].Id:N}:{lines[index].Id:N}");
+            return row;
+        }
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(trendyol);
+            seed.Brands.Add(brand);
+            seed.Products.AddRange(black, red, codeless);
+            seed.ProductVariants.AddRange(variants);
+            seed.InventoryItems.AddRange(items);
+            seed.Orders.Add(order);
+            seed.OrderLines.AddRange(lines);
+            seed.StockLedgerEntries.AddRange(Enumerable.Range(0, 4).Select(Short));
+            seed.OperationalIssues.AddRange(Notice(lines[0], fixture.Now.AddDays(-2)), Notice(lines[1], fixture.Now.AddDays(-1)), Notice(lines[3], fixture.Now));
+            await seed.SaveChangesAsync();
+        }
+        async Task<int> SyncAndRingAsync()
+        {
+            await using (var db = fixture.CreateContext()) await new OperationalIssueSync(db, TimeProvider.System).RunAsync(CancellationToken.None);
+            await using (var db = fixture.CreateContext()) await OperationalIssueAlerts.RaiseAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+            await using var read = fixture.CreateContext();
+            return await read.PanelNotifications.CountAsync(x => x.TenantId == tenant.Id);
+        }
+        async Task<OperationalProblemsView> ListAsync(string? kind = null)
+        {
+            await using var db = fixture.CreateContext();
+            return await new OperationalProblemService(db).ListAsync(tenant.Id, new OperationalProblemQuery("open", null, kind, null, 1, 50), CancellationToken.None);
+        }
+
+        Assert.Equal(1, await SyncAndRingAsync());
+        Assert.Equal(1, await SyncAndRingAsync());
+        var listed = await ListAsync();
+        var problem = Assert.Single(listed.Items);
+        Assert.Equal(1, listed.Counts.Open);
+        Assert.Equal((OperationalIssueKinds.StockShortfall, "mz035YNC", 2, "Stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et.", (string?)null, false), (problem.Kind, problem.Subject, problem.OccurrenceCount, problem.Headline, problem.NextStep, problem.CanResolve));
+        await using (var db = fixture.CreateContext())
+        {
+            var bell = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Assert.Equal(("Stoktan Düşülemedi", "mz035YNC: stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et."), (bell.Title, bell.Message));
+        }
+        // The model's own notices are not listed beside it; the line of a model without a code is, as before.
+        Assert.Equal("Sipariş stoğu kısmen düşürüldü.", Assert.Single((await ListAsync(OperationalProblems.OtherKind)).Items).Headline);
+
+        // Seen, it leaves the count; it stays seen until another order of the model finds no stock.
+        await using (var db = fixture.CreateContext())
+            Assert.True((await new OperationalIssueService(db, TimeProvider.System).AcknowledgeAsync(tenant.Id, problem.Id, false, Guid.CreateVersion7(), "test", CancellationToken.None)).Succeeded);
+        await SyncAndRingAsync();
+        Assert.Equal((0, 1), ((await ListAsync()).Counts.Open, (await ListAsync()).Counts.Seen));
+        await using (var db = fixture.CreateContext())
+        {
+            db.OperationalIssues.Add(Notice(lines[2], DateTimeOffset.UtcNow.AddMinutes(1)));
+            await db.SaveChangesAsync();
+        }
+        await SyncAndRingAsync();
+        Assert.Equal(3, Assert.Single((await ListAsync()).Items).OccurrenceCount);
+
+        // The owner sets one size's stock: the whole model counts as checked, at once and after the next pass.
+        await using (var db = fixture.CreateContext())
+        {
+            var service = new InventoryService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), fixture.TimeProvider, new ConfigurationBuilder().Build());
+            var set = await service.SetOnHandAsync(tenant.Id, Guid.CreateVersion7(), blackM.Id, new StockSetCommand(7m, 0m, "Sayım", "shortfall-model"), $"shortfall-model-{Guid.NewGuid():N}", "shortfall", CancellationToken.None);
+            Assert.True(set.Succeeded, set.Error?.Message);
+        }
+        for (var pass = 0; pass < 2; pass++)
+        {
+            Assert.Empty((await ListAsync()).Items);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal([StockShortfallNotices.DedupeKey(lines[3].Id)], await db.OperationalIssues.Where(x => x.TenantId == tenant.Id && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).ToListAsync());
+            await SyncAndRingAsync();
+        }
+    }
+
     private static StockLedgerEntry Baseline(Tenant tenant, InventoryItem item, OrderLine line, decimal quantity) => new()
     {
         Id = Guid.CreateVersion7(),

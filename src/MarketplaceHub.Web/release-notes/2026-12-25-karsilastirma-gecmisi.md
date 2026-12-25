@@ -1,3 +1,4 @@
+Saat: 11:21
 Kategori: Sorunlar ve İşlem Takibi
 Tür: İyileştirme
 Başlık: Karşılaştırma Geçmişi Son 7 Günü Gösterir

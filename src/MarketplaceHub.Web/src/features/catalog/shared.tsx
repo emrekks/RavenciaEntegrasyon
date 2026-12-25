@@ -49,6 +49,8 @@ export type ProductPlatformStatus = {
   reviewVariantCount?: number;
   // Variants whose link the owner cut there (Bağlantıyı Kopar); left out when there are none.
   unlinkedVariantCount?: number | null
+  // Of those the ones Eşleştirmeyi Dene cut because the marketplace did not hold them; it may ask about them again.
+  unlinkedByLookupVariantCount?: number | null
   // The owner's last "Satışa Aç / Kapat" there while the marketplace's list does not show it (sale-request.ts).
   saleRequest?: { request: string; requestedAt: string; outcome: string } | null
 }

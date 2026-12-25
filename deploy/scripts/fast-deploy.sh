@@ -144,6 +144,8 @@ if [[ "$web_only" == true ]]; then
 else
   build_image -t "$app_image" -f Dockerfile .
 fi
+# The time beside each note in "Sürüm Notları": recorded here, because the image build has no git. Never stops a deploy.
+timeout -k 5 20 bash "$repository_root/deploy/scripts/release-note-times.sh" || echo "Release note times: not recorded."
 build_image -t "$edge_image" -f deploy/caddy/Dockerfile.production .
 
 if [[ -n "${DEPLOY_REVISION:-}" ]]; then

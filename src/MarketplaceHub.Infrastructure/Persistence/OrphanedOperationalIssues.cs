@@ -50,7 +50,8 @@ public static class OrphanedOperationalIssues
     private static readonly string VariantAtThree = Uuid(Part(3));
     // A key whose third part is a variant id in the N form and nothing after it ({prefix}{connection}:{variant:N}).
     private const string Hex32AtThreeAlone = """split_part(i."DedupeKey", ':', 3) ~ '^[0-9a-f]{32}$' AND split_part(i."DedupeKey", ':', 4) = ''""";
-    private const string Unmatched = "product-mapping-unmatched:";
+    internal const string Unmatched = "product-mapping-unmatched:";
+    private const string PttAvmProductLink = "pttavm-product-link:";
     private static readonly string UnmatchedListing = AfterConnection(Unmatched);
     private static readonly string VariantGone = $"""
         {VariantAtThree} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM catalog.product_variants v WHERE v."TenantId" = i."TenantId" AND v."Id" = {VariantAtThree})
@@ -120,8 +121,8 @@ public static class OrphanedOperationalIssues
     [
         // product-web-color-mapping / product-web-color-value / product-attribute-value:{product}:{variant}:… (CatalogAttributeService):
         // the panel variant the colour or attribute value was to be set on.
-        VariantGoneRule("variant-gone", "PRODUCT_WEBCOLOR_MAPPING_REQUIRED", KeyStarts("product-web-color-mapping:")),
-        VariantGoneRule("variant-gone", "PRODUCT_WEBCOLOR_VALUE_UNMAPPED", KeyStarts("product-web-color-value:")),
+        VariantGoneRule("variant-gone", WebColorIssues.MappingRequiredCode, KeyStarts("product-web-color-mapping:")),
+        VariantGoneRule("variant-gone", WebColorIssues.ValueUnmappedCode, KeyStarts("product-web-color-value:")),
         VariantGoneRule("variant-gone", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", KeyStarts("product-attribute-value:")),
         // stock-projection-offer-invalid:{connection:N}:{variant:N} (PriceInventoryOfferIssues.Key): the variant whose offer
         // the automatic send left out.
@@ -140,6 +141,37 @@ public static class OrphanedOperationalIssues
         new("model-product-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri ürününün panel ürün bağlantısı artık var.", $"""
             {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND ({UnmatchedListing} LIKE 'main:_%' OR {UnmatchedListing} LIKE 'group:_%')
             AND EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing})
+            """),
+        // The other listing warnings of the mapping and the imports, by the text each writer gives (25 Dec 2026: they no longer close by
+        // age). "Pazar yeri varyantı eşleşmedi": the listing's variant has a link that is not cut now. "Hepsiburada ürünü panelde
+        // eşleşmedi" / "Pazar yeri ürününün varyantları … ayrı ürüne": the listing has its product link. A variant "linked to another
+        // panel variant" keeps its own text and stays open: its link is what it warns of.
+        new("variant-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri varyantının panel bağlantısı artık var.", $"""
+            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND i."Summary" LIKE 'Pazar yeri varyantı eşleşmedi:%'
+            AND EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing}
+              AND l."HealthStatus" IS DISTINCT FROM '{MarketplaceVariantLinkHealth.Unlinked}')
+            """),
+        new("listing-linked", MappingUnmatchedCode, ConditionCleared, "pazaryeri ürününün panel ürün bağlantısı artık var.", $"""
+            {KeyStarts(Unmatched)} AND {Connection} IS NOT NULL AND (i."Summary" LIKE 'Hepsiburada ürünü panelde eşleşmedi:%' OR i."Summary" LIKE 'Pazar yeri ürününün varyantları panelde %')
+            AND EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."ExternalId" = {UnmatchedListing})
+            """),
+        // product-mapping-unmatched:{connection}:ptt:{product} and pttavm-product-link:{connection}:{product} (PttAvmProductMapping):
+        // the PttAVM product has its product link now.
+        new("pttavm-linked", MappingUnmatchedCode, ConditionCleared, "PttAVM ürününün panel ürün bağlantısı artık var.", $"""
+            {KeyStarts(Unmatched, PttAvmProductLink)} AND {Connection} IS NOT NULL
+            AND EXISTS (SELECT 1 FROM catalog.marketplace_product_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection}
+              AND i."DedupeKey" IN ('{Unmatched}' || {Part(2)} || ':ptt:' || l."ExternalId", '{PttAvmProductLink}' || {Part(2)} || ':' || l."ExternalId"))
+            """),
+        // product-web-color-…:{product}:{variant}:…: the owner chose the card's Web Color himself, which every send takes first.
+        .. WebColorIssues.Codes.Select(code => new Rule("web-color-chosen", code, ConditionCleared, "ürün kartında Web Color seçildi.", $"""
+            {KeyStarts(WebColorIssues.MappingPrefix, WebColorIssues.ValuePrefix)}
+            AND EXISTS (SELECT 1 FROM catalog.products p WHERE p."TenantId" = i."TenantId" AND p."Id" = {Uuid(Part(2))} AND p."TrendyolWebColorValueId" IS NOT NULL)
+            """)),
+        // product-web-color-value:{product}:{variant}:{colour}: the panel has a colour value of that name now.
+        new("panel-colour-known", WebColorIssues.ValueUnmappedCode, ConditionCleared, "bu renk artık panelde var.", $"""
+            {KeyStarts(WebColorIssues.ValuePrefix)} AND {Part(4)} <> ''
+            AND EXISTS (SELECT 1 FROM catalog.attribute_values v JOIN catalog.attribute_definitions d ON d."TenantId" = v."TenantId" AND d."Id" = v."AttributeId"
+              WHERE v."TenantId" = i."TenantId" AND v."IsActive" AND v."NormalizedValue" = {Part(4)} AND upper(d."Name") IN ('RENK', 'COLOR', 'COLOUR'))
             """),
         // listing-verify-observe:{connection}: ListingVerificationPolicy.ObservesOnly(platform, completedRuns) is false for
         // every run after the observe-only ones, and at least one such run has completed (completedRuns above the limit).
@@ -161,7 +193,7 @@ public static class OrphanedOperationalIssues
               WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VatRate" IS NULL AND m."VatRate" IS NULL)
             """),
         // An issue about one connection's listings whose connection is gone (Bağlantıyı Sil keeps the row as DELETED).
-        ConnectionGoneRule(MappingUnmatchedCode, Unmatched, "pttavm-product-link:"),
+        ConnectionGoneRule(MappingUnmatchedCode, Unmatched, PttAvmProductLink),
         ConnectionGoneRule(ImportFailedCode, "product-sync-import:"),
         ConnectionGoneRule(BarcodeConflictCode, "product-sync-barcode-conflict:"),
         ConnectionGoneRule(OfferVatUnknownCode, "offer-vat-unknown:"),
@@ -398,8 +430,12 @@ public static class OrphanedOperationalIssues
             }
         }
         if (!subjectGoneOnly)
+        {
             foreach (var (code, cleared) in await ResolveClearedOffersAsync(db, tenantId, resolvedAt, batchSize, maxBatches, actor, cancellationToken))
                 counts[(code, ConditionCleared)] = counts.GetValueOrDefault((code, ConditionCleared)) + cleared;
+            var mapped = await WebColorIssues.ResolveMappedAsync(db, tenantId, resolvedAt, batchSize, maxBatches, SuffixOf(ConditionCleared, WebColorIssues.MappedDetail, actor), cancellationToken);
+            if (mapped > 0) counts[(WebColorIssues.MappingRequiredCode, ConditionCleared)] = counts.GetValueOrDefault((WebColorIssues.MappingRequiredCode, ConditionCleared)) + mapped;
+        }
         return counts;
     }
 
@@ -416,6 +452,7 @@ public static class OrphanedOperationalIssues
             + $"""
 
                   WHEN i."Code" IN ('{PriceStockOfferIssueCodes.ChannelOfferInvalid}', '{PriceStockOfferIssueCodes.PazaramaBarcodeInvalid}') AND position('— {OfferPassesDetail}' in i."Summary") > 0 THEN '{Rules.Count:D2} {OfferPassesName}|{ConditionCleared}'
+                  WHEN i."Code" = '{WebColorIssues.MappingRequiredCode}' AND position('— {WebColorIssues.MappedDetail}' in i."Summary") > 0 THEN '{Rules.Count + 1:D2} web-color-mapped|{ConditionCleared}'
             """;
         var tenant = tenantCondition is null ? "" : $" AND {tenantCondition}";
         return $"""

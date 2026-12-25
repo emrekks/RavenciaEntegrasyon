@@ -32,7 +32,7 @@ public static class OperationalIssueAlerts
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
     public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ReconcileStalled, OperationalIssueKinds.ReconcileCapped,
         OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing,
-        OperationalIssueKinds.ReconcileOpenDiff];
+        OperationalIssueKinds.ReconcileOpenDiff, OperationalIssueKinds.StockShortfall];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -137,6 +137,13 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title("Gece Kontrolünde Kapanmayan Fark", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Warning, platformCode, store));
+                continue;
+            }
+            // A model whose stock could not give an order (owner, 25 Dec 2026): one entry per model, its own sentence and nothing else.
+            if (group.Key.Kind == OperationalIssueKinds.StockShortfall)
+            {
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Stoktan Düşülemedi", [issue]), issue.Summary, PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;

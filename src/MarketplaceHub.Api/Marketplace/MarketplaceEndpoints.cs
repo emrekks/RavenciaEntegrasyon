@@ -173,11 +173,11 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.AcknowledgeLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, true, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksAcknowledgeView>().Idempotent("clears the named links' marks; a repeat finds none and changes nothing");
-        // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): one lookup of the named broken links; a read, nothing is written to the marketplace.
-        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/lookup", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, ILostLinkLookupService service) =>
+        // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): one lookup of the named broken links, which cuts those the marketplace does not hold when CutNotFound says so; nothing is written there.
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/lookup", async (Guid connectionId, PriceStockLostLinksLookupCommand command, HttpContext http, ILostLinkLookupService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            return Result(await service.RequestAsync(tenant.TenantId, connectionId, command.VariantIds, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+            return Result(await service.RequestAsync(tenant.TenantId, tenant.UserId, connectionId, command.VariantIds, command.CutNotFound, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksLookupView>()
             .Idempotent("asks about the named broken links once; a repeat answers with the open lookup, or asks nothing within the lookup spacing");
         // The same press on a product's variants without a link there: Ürün Eşleme for these variants alone.

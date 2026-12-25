@@ -1,3 +1,4 @@
+Saat: 17:29
 Kategori: Ürünler ve Katalog
 Tür: Düzeltme
 Başlık: Onay Bekleyen Varyant Artık "Aktarılamadı" Sayılmıyor

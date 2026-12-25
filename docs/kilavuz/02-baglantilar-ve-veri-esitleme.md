@@ -470,7 +470,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Otomatik Dış Yazmalar altındaki **Eksik Teklifleri Aç** yapar (yalnız sahip/yönetici; denetim kaydı
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
   KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Trendyol, Hepsiburada ve Shopify'da
-  Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Deploy, tarama ve
+  Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Bağını kopardığın bedene teklif açılmaz. Deploy, tarama ve
   migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,

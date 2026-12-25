@@ -30,6 +30,10 @@ Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `f
 
 ### Yalnız-web sürüm (15 Kasım 2026)
 
+Edge imajı derlenmeden önce `fast-deploy.sh`, `release-note-times.sh`’ı çalıştırır: sunucunun ilk kez derlediği sürüm notuna o deploy’un
+saatini yazar (sunucu kopyasındaki, git’e girmeyen `release-notes/.times.json`; "Sürüm Notları" penceresi her notun yanında gösterir).
+Kayıt yoksa (ilk çalışma, yeni sunucu) eldeki notlar saatsiz kaydedilir. Betik deploy’u hiçbir koşulda durdurmaz.
+
 Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`,
 `.github/workflows/ios.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
 yeniden oluşturur (`--no-deps caddy`). api ve worker yeniden başlamaz; taze yedek, `install-backup-timer.sh`, migration
@@ -521,6 +525,12 @@ MaxRetentionSec=30day
   Caddyfile.production yorumunda.
 - HTTP/3 0-RTT kapalı (`servers { 0rtt off }`): `remote_ip` eşleyicisi TLS el sıkışması bitmemiş (early data)
   isteğe `425 Too Early` döndürüyordu (günde ~300, tarayıcı yeniden gönderiyordu).
+- İstek sırları Caddy'nin hiçbir günlük satırına yazılmaz: sunucunun iç anahtarı (`X-Ravencia-Host-Token`,
+  `alert-settings-sync.sh` gönderir), CSRF belirteci ve yineleme anahtarları düşürülür, sorgu dizgisi kesilir, webhook ve
+  herkese açık fatura bağlantısı yolundaki jeton `***` olur (API günlüğündeki `SecretPathEnricher` kuralı). Erişim
+  günlüğünde sitenin `log` bloğu, hata günlüğünde (`http.log.error`, API kapalıyken dönen 502'ler) genel ayarlardaki
+  `log` bloğu aynı alanları süzer. `tests/ops/test-caddy-proxy.sh` metni, Validate'in `image-edge` işi
+  (`tests/ops/edge-log-secrets.sh`) derlenmiş imajın günlüğünü sınar.
 - Caddyfile her imaj derlemesinde `caddy adapt` ile doğrulanır (CI `image-edge` işi dahil).
 - **IPv6 ziyaretçiler (G3):** `edge` ağı yalnız IPv4 olduğundan, sunucuya IPv6 ile gelen bağlantıyı
   Docker'ın `docker-proxy` süreci (userland-proxy) karşılar ve Caddy'ye köprü ağ geçidinin özel IPv4
