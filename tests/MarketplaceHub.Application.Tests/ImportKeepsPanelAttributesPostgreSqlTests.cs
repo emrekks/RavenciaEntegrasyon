@@ -198,7 +198,7 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
     [Theory]
     [InlineData("36", "36", "36\"", 1)]
     [InlineData("36\"", "36\"", "36", 1)]
-    [InlineData("36 inç", "36", "36\"", 1)]
+    [InlineData("36 inç", "36", "36\"", 2)]
     [InlineData("Lacivert", "Lacivert", "Navy", 2)]
     [InlineData("90", "XL", "90+", 2)]
     public void TwoMappingsOfOnePanelValue_SendItsOwnSize_ElseTheNewest(string panel, string older, string newer, long sent)
@@ -325,9 +325,51 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal("M", (await check.ProductOptionValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Label);
     }
 
-    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null, string payload = "{\"full\":true}")
+    // Reading one product again (Durumu Yenile: no tick) after the owner removed values and Beden: what the card holds for them stays, as
+    // the shared assignment, as the size's own, as the size's name, and a removed value is no problem record.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadingACardAgain_KeepsWhatItHoldsForARemovedValue(bool shared)
     {
-        var listing = new RemoteCatalogProduct("L-1", "GRP-1", "Pazaryeri adı", "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
+        var seed = await SeedAsync("TRENDYOL");
+        var size = Attribute(seed, "PANEL_SIZE", "Beden");
+        await using (var db = fixture.CreateContext())
+        {
+            var doubleLarge = Value(seed, size.Id, "2XL");
+            db.AttributeDefinitions.Add(size);
+            db.AttributeValues.Add(doubleLarge);
+            AddField(db, seed, "2", "Kalıp", required: true, ("21", "Regular"));
+            var sizes = AddField(db, seed, "5", "Beden", required: true, ("51", "XXL"));
+            db.AttributeValueMappings.Add(Mapping(seed, sizes[0], doubleLarge.Id, fixture.Now));
+            await db.SaveChangesAsync();
+        }
+        var options = new Dictionary<string, string> { ["Beden"] = "XXL", ["Kalıp"] = "Regular" };
+        await PullAsync(seed, options, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":true}");
+        ProductAttributeAssignment held;
+        await using (var db = fixture.CreateContext())
+        {
+            held = await db.ProductAttributeAssignments.SingleAsync(x => x.TenantId == seed.TenantId);
+            Assert.Null(held.VariantId);
+            if (!shared) held.VariantId = await db.ProductVariants.Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).SingleAsync();
+            await db.SaveChangesAsync();
+            await db.AttributeValues.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
+            await db.AttributeDefinitions.Where(x => x.Id == size.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false));
+        }
+
+        await PullAsync(seed, options, "{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":false}", "Yeni ad");
+
+        await using var check = fixture.CreateContext();
+        var kept = await check.ProductAttributeAssignments.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId);
+        Assert.Equal((held.Id, held.VariantId, held.ValueId, held.Version), (kept.Id, kept.VariantId, kept.ValueId, kept.Version));
+        Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == seed.TenantId && x.Code == "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED"));
+        Assert.Equal("2XL", (await check.ProductOptionValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Label);
+        Assert.False(await check.AttributeValues.AnyAsync(x => x.TenantId == seed.TenantId && x.IsActive));
+    }
+
+    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null, string payload = "{\"full\":true}", string title = "Pazaryeri adı")
+    {
+        var listing = new RemoteCatalogProduct("L-1", "GRP-1", title, "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
             [new("L-1-M", "KEEP-M", "KEEPB1", null, options ?? new() { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
 
         await using (var db = fixture.CreateContext())

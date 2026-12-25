@@ -87,24 +87,26 @@ internal static class ImportedAttributeDefinition
 
     // VD3-2 (owner, 24 Dec 2026: "Ürün bilgilerini güncelle diye çektiysem marka da gelmeli"): the marketplace fields whose panel attribute
     // the owner removed (Eşleştirmeler), by external id. A pull without "Mevcut Ürün Bilgilerini Güncelle" ticked leaves them out; one with it
-    // opens them again. The attribute of a field is looked up in EnsureAsync's order.
-    public static async Task<IReadOnlySet<string>> LeftClosedAsync(AppDbContext db, Guid tenantId, ReferenceItem remoteCategory, IReadOnlyCollection<ReferenceItem> fields, CancellationToken cancellationToken, string codePrefix = "TRD")
+    // opens them again. Each comes with that closed attribute (what a removed Renk or Beden still names, CatalogAttributeService). The
+    // attribute of a field is looked up in EnsureAsync's order.
+    public static async Task<IReadOnlyDictionary<string, AttributeDefinition>> LeftClosedAsync(AppDbContext db, Guid tenantId, ReferenceItem remoteCategory, IReadOnlyCollection<ReferenceItem> fields,
+        CancellationToken cancellationToken, string codePrefix = "TRD")
     {
-        var stored = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => new { x.Name, x.Code, x.IsActive }).ToListAsync(cancellationToken);
-        if (stored.All(x => x.IsActive)) return new HashSet<string>();
+        var stored = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(cancellationToken);
+        if (stored.All(x => x.IsActive)) return new Dictionary<string, AttributeDefinition>();
         var activeNames = stored.Where(x => x.IsActive).Select(x => x.Name).Concat(db.AttributeDefinitions.Local.Where(x => x.TenantId == tenantId && x.IsActive).Select(x => x.Name)).ToList();
         var activeKeys = activeNames.Select(name => NormalizeCatalogKey(name, 160)).ToHashSet(StringComparer.Ordinal);
         var activeAxes = activeNames.Select(VariantOptionAxis).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var closedKeys = stored.Where(x => !x.IsActive).Select(x => NormalizeCatalogKey(x.Name, 160)).ToHashSet(StringComparer.Ordinal);
-        return fields.Where(LeftClosed).Select(field => field.ExternalId).ToHashSet(StringComparer.Ordinal);
+        var closed = stored.Where(x => !x.IsActive).OrderByDescending(x => x.UpdatedAt).ThenBy(x => x.Id).ToList();
+        return fields.Select(field => (field.ExternalId, Closed: LeftClosed(field))).Where(x => x.Closed is not null).ToDictionary(x => x.ExternalId, x => x.Closed!, StringComparer.Ordinal);
 
-        bool LeftClosed(ReferenceItem field)
+        AttributeDefinition? LeftClosed(ReferenceItem field)
         {
             var key = NormalizeCatalogKey(CanonicalName(field.Name), 160);
-            if (activeKeys.Contains(key)) return false;
+            if (activeKeys.Contains(key)) return null;
             var code = FieldCode(codePrefix, remoteCategory, field);
-            if (stored.FirstOrDefault(x => x.Code == code) is { } own) return !own.IsActive;
-            return !(VariantOptionAxis(field.Name) is { } axis && activeAxes.Contains(axis)) && closedKeys.Contains(key);
+            if (stored.FirstOrDefault(x => x.Code == code) is { } own) return own.IsActive ? null : own;
+            return VariantOptionAxis(field.Name) is { } axis && activeAxes.Contains(axis) ? null : closed.FirstOrDefault(x => NormalizeCatalogKey(x.Name, 160) == key);
         }
     }
 

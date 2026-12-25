@@ -833,7 +833,9 @@ eşler; Shopify dışındaki her pazaryerinde):
   `RootCategoryNamesUnique`, 13 Kas 2026).
 - **Kaldırılan özellik, değer ve marka** (sahip kararı 24 Ara 2026): panelde kaldırılmış özellik, değer ya da kapatılmış marka yalnız **Mevcut
   Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır (listede ya da ilanda geçiyorsa); işaretsiz çekimde kapalı kalır, aynı adla
-  ikincisi açılmaz. Kapalı kalan Renk ya da Beden varyantın seçeneğini değiştirmez (`ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
+  ikincisi açılmaz. Kapalı kalan Renk ya da Beden varyantın seçeneğini değiştirmez; ilan kaldırılmış bir değeri taşıyorsa kartın o özellikteki
+  ataması (ortak ve varyanta özel) olduğu gibi kalır ve sorun kaydı açılmaz (`CatalogAttributeService.Attributes.cs` › `LeftToTheCardAsync`;
+  `ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
   `CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`; `PanelBrandByName.cs` › `ReopenAsync`).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
@@ -845,7 +847,7 @@ eşler; Shopify dışındaki her pazaryerinde):
     ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
     değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
     beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir. Trendyol'a gönderimde panel değeri
-    hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; öteki durumlarda en son yapılan eşleme gider
+    (36) hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; başka adlı bir panel değerinde ("36 inç") en son yapılan eşleme gider
     (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız

@@ -106,8 +106,8 @@ internal sealed partial class CatalogImportService(
     private Task PromoteCommonImportedAttributes(Guid tenantId, Product product, IReadOnlyList<ProductVariant> importedVariants, CategoryAttributeContext categoryContext, CancellationToken cancellationToken) =>
         catalogAttributes.PromoteCommonImportedAttributes(tenantId, product, importedVariants, categoryContext, cancellationToken);
 
-    private Task<AttributeValue?> ResolveMappedAttributeValue(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute mapped, ReferenceItem? remoteValue, string remoteValueText, CancellationToken cancellationToken) =>
-        catalogAttributes.ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, remoteValueText, cancellationToken);
+    private Task<AttributeValue?> ResolveMappedAttributeValue(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute mapped, ReferenceItem? remoteValue, string remoteValueText, CancellationToken cancellationToken, bool removed = false) =>
+        catalogAttributes.ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, remoteValueText, cancellationToken, removed);
 
     private Task<bool> ExternalIdTaken(Guid tenantId, Guid connectionId, string externalId, Guid? exceptLinkId, CancellationToken cancellationToken) =>
         variantLinks.ExternalIdTaken(tenantId, connectionId, externalId, exceptLinkId, cancellationToken);
