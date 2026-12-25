@@ -118,6 +118,11 @@ public static class ListingVerificationPolicy
         };
     }
 
+    // The seller's stock code to ask by before a link is cut, where it is another code than the one just asked; null: there is none to ask.
+    public static string? StockCodeLookup(string? platformCode, MarketplaceVariantLink link, string asked) =>
+        PlatformProfile.TryOfIgnoreCase(platformCode)?.RelistsUnderNewId == true && link.ExternalSku?.Trim() is { Length: > 0 } sku
+            && !string.Equals(sku, asked, StringComparison.OrdinalIgnoreCase) ? sku : null;
+
     public static string PlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode) ?? platformCode ?? "Pazaryeri";
 
     // "Trendyol: 3 ürün pazaryerinde bulunamadı." — the one summary a run leaves when codes newly broke.

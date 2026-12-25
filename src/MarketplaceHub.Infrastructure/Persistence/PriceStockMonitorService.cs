@@ -278,6 +278,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             page, pageSize, total, unseen));
     }
 
+    private const string UnlinkedByLookupFilter = "UNLINKED_BY_LOOKUP";
+
     public async Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken,
         IReadOnlyCollection<Guid>? productIds = null)
     {
@@ -287,12 +289,16 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             MarketplaceVariantLinkHealth.NotFound => MarketplaceVariantLinkHealth.NotFound,
             MarketplaceVariantLinkHealth.Rejected => MarketplaceVariantLinkHealth.Rejected,
             MarketplaceVariantLinkHealth.Unlinked => MarketplaceVariantLinkHealth.Unlinked,
-            _ => throw new RequestArgumentException("health NOT_FOUND, REJECTED ya da UNLINKED olmalıdır.")
+            UnlinkedByLookupFilter => UnlinkedByLookupFilter,
+            _ => throw new RequestArgumentException("health NOT_FOUND, REJECTED, UNLINKED ya da UNLINKED_BY_LOOKUP olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksView>();
         // UNLINKED: the links the owner removed, listed only when asked (for "Eşleştirmeyi Geri Al"); never a problem.
         var query = wanted == MarketplaceVariantLinkHealth.Unlinked
             ? db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked)
+            // Of those the ones "Eşleştirmeyi Dene" cut, which it asks about again.
+            : wanted == UnlinkedByLookupFilter
+            ? db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId).Where(MarketplaceVariantLinkHealth.CutByLookupRule)
             : BrokenLinks(db, tenantId, [connectionId]).Where(x => wanted == null || x.HealthStatus == wanted);
         // One product's links (Ürünler › a mark's menu): the named cards' variants only.
         if (productIds is { Count: > 0 })

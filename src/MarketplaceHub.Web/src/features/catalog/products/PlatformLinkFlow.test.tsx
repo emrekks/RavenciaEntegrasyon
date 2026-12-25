@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, act, useEffect, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -6,7 +6,7 @@ type Row = { variantId: string }
 const calls: Array<{ path: string; body: unknown }> = []
 // Answers (or refusals) taken one by one before the server's standing answer, by the end of the path.
 const next: Array<{ end: string; answer: unknown }> = []
-const server = { lost: [] as Row[], lookup: { jobId: 'j1' as string | null, asked: 2, askedRecently: 0, notAskable: 0, nextAt: null as string | null }, removed: 2, job: { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı.' as string | null }, gate: undefined as Promise<void> | undefined }
+const server = { lost: [] as Row[], notHeld: [] as Row[], lookup: { jobId: 'j1' as string | null, asked: 2, askedRecently: 0, notAskable: 0, nextAt: null as string | null }, removed: 2, job: { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı.' as string | null }, gate: undefined as Promise<void> | undefined }
 
 vi.mock('../../../shared/api', async importOriginal => ({
   ...await importOriginal<typeof import('../../../shared/api')>(),
@@ -16,7 +16,10 @@ vi.mock('../../../shared/api', async importOriginal => ({
   ], nextCursor: null, hasMore: false })),
   hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
-    if (path.includes('/lost-links?')) return { items: server.lost, page: 1, pageSize: 200, totalCount: server.lost.length, unseenCount: 0 }
+    if (path.includes('/lost-links?')) {
+      const items = path.includes('UNLINKED_BY_LOOKUP') ? server.notHeld : server.lost
+      return { items, page: 1, pageSize: 200, totalCount: items.length, unseenCount: 0 }
+    }
     const at = next.findIndex(item => path.endsWith(item.end))
     if (at >= 0) { const { answer } = next.splice(at, 1)[0]; if (answer instanceof Error) throw answer; return answer }
     if (path.endsWith('/lookup')) return server.lookup
@@ -32,6 +35,9 @@ import { endLinkSearch, isLinkSearched, leftLinkSearch, linkWaitMinutes, startLi
 import { PlatformSaleMark } from './PlatformSaleMark'
 import type { LinkAction } from './PlatformLinkFlow'
 import { ProductSaleFlow, type SaleIntent } from './ProductSaleFlow'
+import { useSaleIntent } from './use-sale-intent'
+
+const mayBeCut = 'O ana kadar bulunamayan varyantların bağlantısı koparılmış olabilir; simgenin menüsündeki Bağlantıyı Geri Al ile döner.'
 
 const shown: ToastInput[] = []
 const refresh = vi.fn()
@@ -58,6 +64,7 @@ beforeEach(() => {
   Object.assign(server, { lost: [{ variantId: 'v1' }, { variantId: 'v2' }], lookup: { jobId: 'j1', asked: 2, askedRecently: 0, notAskable: 0, nextAt: null }, removed: 2 })
   server.job = { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı.' }
   server.gate = undefined
+  server.notHeld = []
   sessionStorage.clear()
 })
 afterEach(cleanup)
@@ -67,8 +74,8 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     press('retry')
     await waitFor(() => toast('Eşleştirme Denendi'))
     expect(calls[0].path).toBe('/price-stock-monitor/c-ty/lost-links?productIds=p1%2Cp2&page=1&pageSize=200')
-    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/lookup', body: { variantIds: ['v1', 'v2'] } }])
-    expect(toast('Eşleştirme Denendi')!.message).toBe('MZ036YNC: Trendyol’da 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı.')
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/lookup', body: { variantIds: ['v1', 'v2'], cutNotFound: true } }])
+    expect(toast('Eşleştirme Denendi')!.message).toBe('MZ036YNC: Trendyol’da 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı. Sonra simgenin menüsünden geri alabilirsin.')
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(dialog()).toBeNull()
     expect(toast('Eşleştirme Aranıyor')!.message).toContain('Bulunamayanların bağlantısı koparılır.')
@@ -166,7 +173,55 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
     press('retry')
     await waitFor(() => toast('Eşleştirme Denenemedi'))
-    expect(toast('Eşleştirme Denenemedi')).toMatchObject({ kind: 'error', message: 'Trendyol, MZ036YNC: Trendyol yanıt vermedi.' })
+    expect(toast('Eşleştirme Denenemedi')).toMatchObject({ kind: 'error', message: `Trendyol, MZ036YNC: Trendyol yanıt vermedi. ${mayBeCut}` })
+    // The variants answered before it stopped are cut already.
+    shownAction('Eşleştirme Denenemedi').run()
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+    expect(writes().at(-1)).toEqual({ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } })
+  })
+
+  it('asks again about what an earlier search cut, without a Geri Al for it', async () => {
+    server.lost = []
+    server.notHeld = [{ variantId: 'v8' }]
+    server.job = { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant yine bulunamadı, bağlantısı kopuk kaldı.' }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/lookup', body: { variantIds: ['v8'], cutNotFound: true } }])
+    expect(toast('Eşleştirme Aranıyor')!.message).not.toContain('koparılır')
+    expect(toast('Eşleştirme Denendi')).toMatchObject({ message: 'MZ036YNC: Trendyol’da 1 varyant yine bulunamadı, bağlantısı kopuk kaldı.' })
+    expect(toast('Eşleştirme Denendi')!.action).toBeUndefined()
+  })
+
+  it('gives back only what this search cut when it asked about both, and nothing when a failed search had none to cut', async () => {
+    server.notHeld = [{ variantId: 'v8' }]
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(writes()[0].body).toEqual({ variantIds: ['v1', 'v2', 'v8'], cutNotFound: true })
+    shownAction('Eşleştirme Denendi').run()
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+    expect(writes().at(-1)!.body).toEqual({ variantIds: ['v1', 'v2'] })
+    cleanup()
+    shown.length = 0
+    server.lost = []
+    server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(toast('Eşleştirme Denenemedi')).toMatchObject({ message: 'Trendyol, MZ036YNC: Trendyol yanıt vermedi.' })
+    expect(toast('Eşleştirme Denenemedi')!.action).toBeUndefined()
+  })
+
+  it('opens the search a reload left behind, once', async () => {
+    const search: LinkSearch = { productIds: ['p1'], platformCode: 'TRENDYOL', model: 'MZ036YNC', jobs: [{ jobId: 'j-reload', platformName: 'Trendyol', what: 'eşleştirme araması' }], lost: [], lostJobs: ['j-reload'] }
+    sessionStorage.setItem('rv-link-searches@anonymous', JSON.stringify([search]))
+    const seen: Array<ReturnType<typeof useSaleIntent>> = []
+    function Page() { const sale = useSaleIntent(); useEffect(() => { seen.push(sale) }); return null }
+    render(<Page />)
+    await waitFor(() => seen.at(-1)?.saleIntent)
+    expect(seen.at(-1)!.saleIntent).toMatchObject({ productIds: ['p1'], link: 'follow', mark: { model: 'MZ036YNC', platformCode: 'TRENDYOL' } })
+    // Taken up: closing it opens nothing more.
+    act(() => { startLinkSearch(search); seen.at(-1)!.closeSale(seen.at(-1)!.saleIntent) })
+    expect(seen.at(-1)!.saleIntent).toBeNull()
+    endLinkSearch(search)
   })
 })
 

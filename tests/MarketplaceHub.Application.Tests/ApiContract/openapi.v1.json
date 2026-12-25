@@ -19117,7 +19117,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PriceStockLostLinksCommand"
+                "$ref": "#/components/schemas/PriceStockLostLinksLookupCommand"
               }
             }
           },
@@ -46808,6 +46808,25 @@
           }
         }
       },
+      "PriceStockLostLinksLookupCommand": {
+        "required": [
+          "variantIds"
+        ],
+        "type": "object",
+        "properties": {
+          "variantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "cutNotFound": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "PriceStockLostLinksLookupView": {
         "required": [
           "asked",
@@ -48230,6 +48249,13 @@
             "format": "int32"
           },
           "unlinkedVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unlinkedByLookupVariantCount": {
             "type": [
               "null",
               "integer"

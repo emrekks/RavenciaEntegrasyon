@@ -340,7 +340,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         async Task<ServiceResult<PriceStockLostLinksLookupView>> Ask(Guid tenantId)
         {
             await using var db = fixture.CreateContext();
-            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, Owner, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], "test", CancellationToken.None);
+            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, Owner, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], true, "test", CancellationToken.None);
         }
 
         Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
@@ -417,7 +417,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
             db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, Code = "LISTING_MISSING", DedupeKey = OperationalIssueKeys.Listing(seed.Connection.Id, seed.Missed.Id), Subject = seed.Missed.Id.ToString("D"), Summary = "yok", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
             await db.SaveChangesAsync();
-            Assert.Equal(2, (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Seen.Id, seed.Missed.Id], "test", CancellationToken.None)).Value!.Asked);
+            Assert.Equal(2, (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Seen.Id, seed.Missed.Id], true, "test", CancellationToken.None)).Value!.Asked);
         }
         var port = answer switch
         {
@@ -452,6 +452,216 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.DoesNotContain(await PanelPriceOffers.CandidatesAsync(check, seed.Tenant.Id, seed.Connection.Id, CancellationToken.None), candidate => candidate.VariantId == seed.Missed.Id);
     }
 
+    private static AdapterResult<AdapterPageResult<RemoteCatalogProduct>> Page(IReadOnlyList<RemoteCatalogProduct> items, params AdapterPageIssue[] issues) =>
+        AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(items, null, false, items.Count, issues));
+
+    private async Task SetHealth(Seeded seed, Guid variantId, string? status, string? reason = null)
+    {
+        await using var db = fixture.CreateContext();
+        await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == variantId)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, status).SetProperty(x => x.HealthReason, reason).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+    }
+
+    private async Task<PriceStockLostLinksLookupView> Press(Seeded seed, params Guid[] variantIds)
+    {
+        await using var db = fixture.CreateContext();
+        return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, variantIds, true, "test", CancellationToken.None)).Value!;
+    }
+
+    private async Task<MarketplaceVariantLink> LinkOf(Seeded seed, Guid variantId)
+    {
+        await using var db = fixture.CreateContext();
+        return await Link(db, seed.Connection.Id, variantId);
+    }
+
+    // What a press cut stays a lost link: the next press asks about it again (no second cut, its own sentence) and heals it once the
+    // marketplace holds it. What the owner cut himself is never asked about.
+    [PostgreSqlFact]
+    public async Task A_link_the_lookup_cut_is_asked_again_and_one_the_owner_cut_is_not()
+    {
+        var seed = await Seed("TRENDYOL");
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.Unlinked, MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix + MarketplaceVariantLinkHealth.NotFound);
+        await SetHealth(seed, seed.Seen.Id, MarketplaceVariantLinkHealth.Unlinked, MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound);
+
+        var asked = await Press(seed, seed.Seen.Id, seed.Missed.Id);
+        Assert.Equal((1, 1), (asked.Asked, asked.NotAskable));
+        var again = new ScriptedProductPort();
+        Assert.Equal("Eşleştirme denendi: 1 varyant yine bulunamadı, bağlantısı kopuk kaldı.", (await RunLookupJob(seed, again)).ErrorSummary);
+        Assert.All(again.LookupFilters, filter => Assert.Equal("869100000002", filter.Barcode));
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.True(MarketplaceVariantLinkHealth.IsCutByLookup((await LinkOf(seed, seed.Missed.Id)).HealthStatus, (await LinkOf(seed, seed.Missed.Id)).HealthReason));
+            Assert.False(await db.AuditLogs.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Action == PriceStockMonitorService.LostLinkRemovedAction));
+            // The two lists the panel reads: every cut link, and the ones the lookup cut.
+            var monitor = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            Assert.Equal(2, (await monitor.LostLinksAsync(seed.Tenant.Id, seed.Connection.Id, "UNLINKED", 1, 50, CancellationToken.None)).Value!.TotalCount);
+            Assert.Equal([seed.Missed.Id], (await monitor.LostLinksAsync(seed.Tenant.Id, seed.Connection.Id, "UNLINKED_BY_LOOKUP", 1, 50, CancellationToken.None)).Value!.Items.Select(x => x.VariantId));
+            await db.IntegrationJobs.Where(x => x.Id == asked.JobId)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, fixture.Now.AddMinutes(-16)).SetProperty(x => x.CompletedAt, fixture.Now.AddMinutes(-15)));
+        }
+
+        Assert.Equal(1, (await Press(seed, seed.Seen.Id, seed.Missed.Id)).Asked);
+        Assert.Equal("Eşleştirme denendi: 1 varyant bulundu, bağlı.", (await RunLookupJob(seed, new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000002")] })).ErrorSummary);
+        Assert.Null((await LinkOf(seed, seed.Missed.Id)).HealthStatus);
+        Assert.Equal(MarketplaceVariantLinkHealth.Unlinked, (await LinkOf(seed, seed.Seen.Id)).HealthStatus);
+    }
+
+    // The night's scan heals what a press cut once it sees the code, as it heals NOT_FOUND; the owner's own cut stays cut.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_nightly_scan_heals_a_link_the_lookup_cut_never_one_the_owner_cut(bool byLookup)
+    {
+        var seed = await Seed("TRENDYOL");
+        var reason = (byLookup ? MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix : MarketplaceVariantLinkHealth.UnlinkedReasonPrefix) + MarketplaceVariantLinkHealth.Rejected;
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.Unlinked, reason);
+
+        Assert.True((await Verify(seed, new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001"), Remote("Ürün", "869100000002")] })).Succeeded);
+
+        var link = await LinkOf(seed, seed.Missed.Id);
+        Assert.Equal(byLookup ? (null, null) : (MarketplaceVariantLinkHealth.Unlinked, reason), (link.HealthStatus, link.HealthReason));
+        Assert.NotNull(link.LastSeenAt);
+    }
+
+    // Not on the night's list: the scan's own lookup asks about the press's cut only, and a "not held" leaves it cut, with no new notice.
+    [PostgreSqlFact]
+    public async Task The_nightly_lookup_asks_about_a_link_the_lookup_cut_and_leaves_it_cut()
+    {
+        var seed = await Seed("TRENDYOL");
+        var reason = MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix + MarketplaceVariantLinkHealth.NotFound;
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.Unlinked, reason);
+        var port = new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")] };
+        Assert.True((await Verify(seed, port)).Succeeded);
+        Assert.True((await RunLookupJob(seed, port)).Succeeded);
+
+        Assert.All(port.LookupFilters, filter => Assert.Equal("869100000002", filter.Barcode));
+        Assert.NotEmpty(port.LookupFilters);
+        var link = await LinkOf(seed, seed.Missed.Id);
+        Assert.Equal((MarketplaceVariantLinkHealth.Unlinked, reason), (link.HealthStatus, link.HealthReason));
+        await using var db = fixture.CreateContext();
+        Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
+    }
+
+    // Only a press that asked for it cuts: a job queued before that existed (no user, no CutNotFound) or without the wish cuts nothing.
+    [PostgreSqlTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_lookup_without_the_wish_to_cut_cuts_nothing(bool named, bool cutNotFound)
+    {
+        var seed = await Seed("TRENDYOL");
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.NotFound);
+        var asked = await Press(seed, seed.Missed.Id);
+        await using (var db = fixture.CreateContext())
+        {
+            var job = await db.IntegrationJobs.SingleAsync(x => x.Id == asked.JobId);
+            job.PayloadJson = JsonSerializer.Serialize(new ListingVerificationService.ListingLookupJobPayload(seed.Connection.Id, [seed.Missed.Id], "PANEL", AskedVariantIds: [seed.Missed.Id], UserId: named ? Owner : null, CutNotFound: cutNotFound));
+            if (!named && !cutNotFound) Assert.DoesNotContain("CutNotFound", job.PayloadJson);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("Eşleştirme denendi: 1 varyant bulunamadı.", (await RunLookupJob(seed, new ScriptedProductPort())).ErrorSummary);
+        Assert.Equal(MarketplaceVariantLinkHealth.NotFound, (await LinkOf(seed, seed.Missed.Id)).HealthStatus);
+    }
+
+    // The quota ends in the middle: what was answered stays cut and saved, the rest is as it was and waits for the retry.
+    [PostgreSqlFact]
+    public async Task A_quota_refusal_in_the_middle_keeps_the_rest_linked_until_the_retry()
+    {
+        var seed = await Seed("PAZARAMA");
+        await SetHealth(seed, seed.Seen.Id, MarketplaceVariantLinkHealth.NotFound);
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.NotFound);
+        var asked = await Press(seed, seed.Seen.Id, seed.Missed.Id);
+        var refused = AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new AdapterError(AdapterErrorClass.RateLimit, "RATE", "kota", null, null, null));
+
+        var stopped = await RunLookupJob(seed, new ScriptedProductPort { Script = (_, turn) => turn == 1 ? null : refused });
+        Assert.False(stopped.Succeeded);
+        var states = new[] { (await LinkOf(seed, seed.Seen.Id)).HealthStatus, (await LinkOf(seed, seed.Missed.Id)).HealthStatus };
+        Assert.Equal([MarketplaceVariantLinkHealth.NotFound, MarketplaceVariantLinkHealth.Unlinked], states.Order(StringComparer.Ordinal));
+        await using (var db = fixture.CreateContext())
+        {
+            var payload = JsonSerializer.Deserialize<ListingVerificationService.ListingLookupJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == asked.JobId)).PayloadJson)!;
+            Assert.Equal((1, 1), (payload.VariantIds.Count, payload.NotFound));
+            await db.IntegrationJobs.Where(x => x.Id == asked.JobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Pending));
+        }
+
+        Assert.Equal("Eşleştirme denendi: 2 varyant bulunamadı, bağlantıları koparıldı.", (await RunLookupJob(seed, new ScriptedProductPort())).ErrorSummary);
+    }
+
+    // A row the adapter could not read may be the one asked about: nothing is cut, and what the answer names is still found.
+    [PostgreSqlFact]
+    public async Task An_answer_with_an_unreadable_row_never_says_not_held()
+    {
+        var seed = await Seed("N11");
+        await SetHealth(seed, seed.Seen.Id, MarketplaceVariantLinkHealth.NotFound);
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.NotFound);
+        await Press(seed, seed.Seen.Id, seed.Missed.Id);
+        var port = new ScriptedProductPort { Script = (filter, _) => Page(filter.Barcode == "869100000001" ? [Remote("Ürün", "869100000001")] : [], new AdapterPageIssue("PRODUCT_INVALID", "1", "okunamadı")) };
+
+        Assert.Equal("Eşleştirme denendi: 1 varyant bulundu, bağlı. 1 varyant için net yanıt gelmedi, bağlantısı olduğu gibi kaldı.", (await RunLookupJob(seed, port)).ErrorSummary);
+        Assert.Equal(MarketplaceVariantLinkHealth.NotFound, (await LinkOf(seed, seed.Missed.Id)).HealthStatus);
+    }
+
+    // Hepsiburada: a listing opened again carries a new hbSku under the same stock code. The stock code is asked before the cut.
+    [PostgreSqlTheory]
+    [InlineData("relisted", null, "HBV0000NEW1")]
+    [InlineData("gone", MarketplaceVariantLinkHealth.Unlinked, "HBV0000OLD1")]
+    [InlineData("error", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("twice", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    [InlineData("taken", MarketplaceVariantLinkHealth.NotFound, "HBV0000OLD1")]
+    public async Task A_hepsiburada_link_is_cut_only_when_neither_of_its_codes_is_held(string answer, string? health, string externalId)
+    {
+        var seed = await Seed("HEPSIBURADA");
+        await SetHealth(seed, seed.Missed.Id, MarketplaceVariantLinkHealth.NotFound);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000OLD1").SetProperty(x => x.ExternalSku, "LV-MISSED"));
+            if (answer == "taken")
+                await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Seen.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000NEW1"));
+        }
+        RemoteCatalogProduct Listed(string hbSku)
+        {
+            var product = Remote("Ürün", "869100000002");
+            return product with { Variants = [product.Variants[0] with { ExternalVariantId = hbSku, Sku = "LV-MISSED" }] };
+        }
+        await Press(seed, seed.Missed.Id);
+        var port = new ScriptedProductPort
+        {
+            Script = (filter, _) => filter.ProductMainId != "LV-MISSED" ? Page([]) : answer switch
+            {
+                "gone" => Page([]),
+                "error" => AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new AdapterError(AdapterErrorClass.TransientNetwork, "TIMEOUT", "timeout", null, null, null)),
+                "twice" => Page([Listed("HBV0000NEW1"), Listed("HBV0000NEW2")]),
+                _ => Page([Listed("HBV0000NEW1")])
+            }
+        };
+
+        var result = await RunLookupJob(seed, port);
+        Assert.Equal(["HBV0000OLD1", "LV-MISSED"], port.LookupFilters.Select(filter => filter.ProductMainId));
+        Assert.Contains(answer switch { "relisted" => "1 varyant bulundu, bağlı.", "gone" => "bağlantısı koparıldı.", _ => "net yanıt gelmedi" }, result.ErrorSummary);
+        var link = await LinkOf(seed, seed.Missed.Id);
+        Assert.Equal((health, externalId, "LV-MISSED"), (link.HealthStatus, link.ExternalId, link.ExternalSku));
+    }
+
+    // "Bağlantıyı Geri Al" gives back the state before the cut, whichever way the link was cut.
+    [PostgreSqlTheory]
+    [InlineData(true, MarketplaceVariantLinkHealth.Rejected)]
+    [InlineData(true, MarketplaceVariantLinkHealth.NotFound)]
+    [InlineData(false, MarketplaceVariantLinkHealth.Rejected)]
+    [InlineData(false, MarketplaceVariantLinkHealth.NotFound)]
+    public async Task Giving_a_cut_link_back_restores_its_state_whichever_way_it_was_cut(bool byLookup, string before)
+    {
+        var seed = await Seed("TRENDYOL");
+        await SetHealth(seed, seed.Missed.Id, before);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(1, (await LostLinkRemoval.ChangeAsync(db, seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], undo: false, Owner, "test", fixture.Now, CancellationToken.None, byLookup)).Value!.Removed);
+        var cut = await LinkOf(seed, seed.Missed.Id);
+        Assert.Equal((MarketplaceVariantLinkHealth.Unlinked, byLookup), (cut.HealthStatus, MarketplaceVariantLinkHealth.IsCutByLookup(cut.HealthStatus, cut.HealthReason)));
+        Assert.Equal(1, (await LostLinkRemoval.ChangeAsync(db, seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], undo: true, Owner, "test", fixture.Now, CancellationToken.None)).Value!.Removed);
+        Assert.Equal(before, (await LinkOf(seed, seed.Missed.Id)).HealthStatus);
+    }
+
     // The press's job died before its first question: the next press asks at once, without the quarter of an hour.
     [PostgreSqlFact]
     public async Task A_press_that_asked_nothing_does_not_hold_the_next_one_back()
@@ -463,7 +673,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         async Task<PriceStockLostLinksLookupView> Ask()
         {
             await using var db = fixture.CreateContext();
-            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Missed.Id], "test", CancellationToken.None)).Value!;
+            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Missed.Id], true, "test", CancellationToken.None)).Value!;
         }
 
         var died = await Ask();
@@ -1125,6 +1335,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         public RemoteOperationStatus? Operation { get; init; }
         // The approval check's answer per barcode (GetPublicationStatusAsync).
         public IReadOnlyDictionary<string, string> Publication { get; init; } = new Dictionary<string, string>();
+        // The answer to one filtered lookup (the n-th, from 1); null: the standing answer.
+        public Func<ProductReadFilter, int, AdapterResult<AdapterPageResult<RemoteCatalogProduct>>?>? Script { get; init; }
         public List<ProductReadFilter> LookupFilters { get; } = [];
         public List<int> ScanLimits { get; } = [];
 
@@ -1136,6 +1348,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
                 return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(Catalog, null, false, Catalog.Count)));
             }
             lock (LookupFilters) LookupFilters.Add(filter);
+            if (Script?.Invoke(filter, LookupFilters.Count) is { } scripted) return Task.FromResult(scripted);
             return Task.FromResult(LookupError is { } error
                 ? AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error)
                 : AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(filter.ArchivedOnly ? ArchivedAnswer : LookupAnswer, null, false, (filter.ArchivedOnly ? ArchivedAnswer : LookupAnswer).Count)));

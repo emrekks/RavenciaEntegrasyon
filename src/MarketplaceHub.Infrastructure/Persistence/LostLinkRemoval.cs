@@ -18,9 +18,10 @@ internal static class LostLinkRemoval
         return issues.Where(x => Guid.TryParse(x.Subject, out _)).GroupBy(x => Guid.Parse(x.Subject!)).ToDictionary(group => group.Key, group => group.First());
     }
 
-    // The caller's own tracked changes are saved in the same transaction when a link changes.
+    // The caller's own tracked changes are saved in the same transaction when a link changes. byLookup: "Eşleştirmeyi Dene" cuts what the
+    // marketplace does not hold; the reason says so, which keeps the link askable and healable (UnlinkedByLookupReasonPrefix).
     internal static async Task<ServiceResult<PriceStockLostLinksUnlinkView>> ChangeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] ids, bool undo, Guid actorUserId,
-        string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+        string correlationId, DateTimeOffset now, CancellationToken cancellationToken, bool byLookup = false)
     {
         // The links are locked while they are judged and changed: a scan or lookup healing one meanwhile (an update that
         // does not raise the row version) waits, and a link healed just before is no longer broken and stays.
@@ -54,7 +55,7 @@ internal static class LostLinkRemoval
             else
             {
                 link.HealthStatus = unlinked;
-                link.HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + before;
+                link.HealthReason = (byLookup ? MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix : MarketplaceVariantLinkHealth.UnlinkedReasonPrefix) + before;
                 if (issues.TryGetValue(link.VariantId, out var issue) && issue.Status != IssueStatus.Resolved)
                 {
                     IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
@@ -73,7 +74,7 @@ internal static class LostLinkRemoval
                 TargetId = link.Id.ToString("D"),
                 Reason = CatalogAttributeService.Short(undo
                     ? $"Kaldırılan eşleştirme geri alındı ({link.HealthStatus}, {codes}); bulunamayan ilan olarak yeniden sayılır, pazaryerine bir şey gönderilmedi."
-                    : $"Bulunamayan ilanın eşleştirmesi kaldırıldı ({before}, {codes}); bu varyanta otomatik gönderim yapılmaz, pazaryerine bir şey gönderilmedi.", 512),
+                    : $"{(byLookup ? "Eşleştirme denemesinde bulunamayan" : "Bulunamayan")} ilanın eşleştirmesi kaldırıldı ({before}, {codes}); bu varyanta otomatik gönderim yapılmaz, pazaryerine bir şey gönderilmedi.", 512),
                 CorrelationId = correlationId,
                 CreatedAt = now
             });

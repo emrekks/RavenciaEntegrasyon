@@ -30,6 +30,8 @@ const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fi
 const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
 const countedAsSent = ` ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo} Fiyat, sonraki stok ya da fiyat değişikliğinde gider.`
 
+// The lost-links list of what an earlier Eşleştirmeyi Dene cut (PriceStockMonitorService.UnlinkedByLookupFilter).
+const cutByLookup = 'UNLINKED_BY_LOOKUP'
 const cutNotice = 'Bulunamayan varyantların bağlantısı koparılır; Bağlantıyı Geri Al ile geri gelir.'
 
 /** follow: a search a reload cut off, taken up again. */
@@ -43,11 +45,16 @@ const perRequest = 300
 const parts = <T,>(items: readonly T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size))
 const path = (connectionId: string, action: string) => `/price-stock-monitor/${connectionId}/lost-links/${action}`
 
-async function readLost(connectionId: string, productIds: readonly string[], cut: boolean) {
+const joined = (left: readonly Store[], right: readonly Store[]) => [...left, ...right].reduce<Store[]>((stores, store) => {
+  const same = stores.find(item => item.connectionId === store.connectionId)
+  return same ? stores.map(item => item === same ? { ...same, variantIds: [...same.variantIds, ...store.variantIds] } : item) : [...stores, store]
+}, [])
+
+async function readLost(connectionId: string, productIds: readonly string[], health?: string) {
   const found: string[] = []
   for (const cards of parts(productIds, 40)) {
     for (let page = 1; ; page += 1) {
-      const query = new URLSearchParams({ productIds: cards.join(','), page: String(page), pageSize: String(pageSize), ...(cut ? { health: 'UNLINKED' } : {}) })
+      const query = new URLSearchParams({ productIds: cards.join(','), page: String(page), pageSize: String(pageSize), ...(health ? { health } : {}) })
       const answer = await hubApi<ApiAnswer<'getPriceStockMonitorByConnectionIdLostLinks'>>(`/price-stock-monitor/${connectionId}/lost-links?${query}`)
       found.push(...answer.items.map(item => item.variantId))
       if (page * pageSize >= answer.totalCount) break
@@ -56,20 +63,27 @@ async function readLost(connectionId: string, productIds: readonly string[], cut
   return [...new Set(found)]
 }
 
-const post = <T,>(url: string, variantIds: readonly string[], scope: string) =>
-  hubApi<T>(url, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(scope) }, body: JSON.stringify({ variantIds }) })
+const post = <T,>(url: string, variantIds: readonly string[], scope: string, wish?: object) =>
+  hubApi<T>(url, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(scope) }, body: JSON.stringify({ variantIds, ...wish }) })
+
+const cutTold = (line: string) => line.includes('koparıldı') || line.includes(mayBeCut)
+const mayBeCut = 'O ana kadar bulunamayan varyantların bağlantısı koparılmış olabilir; simgenin menüsündeki Bağlantıyı Geri Al ile döner.'
 
 type Outcomes = Parameters<NonNullable<FollowOptions['summarize']>>[0]
 
 /** What the owner reads once the lookups ended: the job's own count, or why the marketplace could not be asked. */
-function lookupFeedback({ jobs, lostJobs, platformCode }: LinkSearch, details: ReadonlyMap<string, FollowedJobDetail>, outcomes: Outcomes): JobOutcomeFeedback {
+function lookupFeedback({ jobs, lost: asked, lostJobs, platformCode }: LinkSearch, details: ReadonlyMap<string, FollowedJobDetail>, outcomes: Outcomes): JobOutcomeFeedback {
   const settled = outcomes.every(isSettledOutcome)
   const lines = outcomes.map((outcome, index) => {
+    const lost = lostJobs.includes(jobs[index].jobId)
+    const left = lost && asked.length ? ` ${mayBeCut}` : ''
     const who = `${jobs[index].platformName}, ${jobs[index].label}`
     const said = details.get(jobs[index].jobId)?.job.lastErrorSummary?.trim().replace(/^Eşleştirme denendi: /u, '')
-    if (outcome.state === 'unknown') return `${who}: sonuç okunamadı; İşlem Takibi’nden kontrol et.`
-    if (outcome.state === 'succeeded' && said && lostJobs.includes(jobs[index].jobId)) return `${jobs[index].label}: ${locative(lostJobs.length > 1 ? jobs[index].platformName : platformDisplayName(platformCode))} ${said}`
-    return isSettledOutcome(outcome) ? `${who}: ${said || 'sonuç yazılmadı; İşlem Takibi’nden kontrol et.'}` : `${who}: arama sürüyor; sonuç gelince bildirilecek.`
+    if (outcome.state === 'unknown') return `${who}: sonuç okunamadı; İşlem Takibi’nden kontrol et.${left}`
+    const later = said && cutTold(said) ? ' Sonra simgenin menüsünden geri alabilirsin.' : ''
+    const there = locative(lostJobs.length > 1 ? jobs[index].platformName : platformDisplayName(platformCode))
+    if (outcome.state === 'succeeded' && said && lost) return `${jobs[index].label}: ${there} ${said}${later}`
+    return isSettledOutcome(outcome) ? `${who}: ${said || 'sonuç yazılmadı; İşlem Takibi’nden kontrol et.'}${left}` : `${who}: arama sürüyor; sonuç gelince bildirilecek.`
   })
   if (!settled) return { title: 'Eşleştirme Aranıyor', kind: 'info', lines, settled }
   return outcomes.every(outcome => outcome.state === 'succeeded') ? { title: 'Eşleştirme Denendi', kind: 'info', lines, settled } : { title: 'Eşleştirme Denenemedi', kind: 'error', lines, settled }
@@ -99,23 +113,25 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
   const openConnections = async () => (await client.fetchQuery(connectionQueries.list())).items
     .filter(item => item.platformCode === platformCode && (item.status === 'ACTIVE' || item.status === 'VERIFIED'))
 
-  async function lostStores(): Promise<Store[]> {
+  // notHeld: the links an earlier press cut, which it asks about again. Geri Al is offered for what this press cuts, never for those.
+  async function lostStores(health = action === 'relink' ? 'UNLINKED' : undefined): Promise<Store[]> {
     const connections = await openConnections()
-    const stores = await Promise.all(connections.map(async item => ({ connectionId: item.id, displayName: item.displayName, variantIds: await readLost(item.id, productIds, action === 'relink') })))
+    const stores = await Promise.all(connections.map(async item => ({ connectionId: item.id, displayName: item.displayName, variantIds: await readLost(item.id, productIds, health) })))
     return stores.filter(store => store.variantIds.length > 0)
   }
 
   // unmatched: the stores whose variants without a link are looked for (the server leaves out the linked, cut and draft ones).
-  async function retry(stores: readonly Store[], unmatched: readonly Store[] = []) {
+  async function retry(stores: readonly Store[], notHeld: readonly Store[], unmatched: readonly Store[] = []) {
     const jobs: FollowedJob[] = []
     const lostJobs: string[] = []
     let recent = 0
     let nextAt: string | null = null
     // One refused part does not leave the parts already queued unfollowed.
     let refused: unknown = null
-    const asks = [...stores.map(store => ({ ...store, lost: true, url: path(store.connectionId, 'lookup') })), ...unmatched.map(store => ({ ...store, lost: false, url: `/price-stock-monitor/${store.connectionId}/unmatched-variants/lookup` }))]
+    const asks = [...joined(stores, notHeld).map(store => ({ ...store, lost: true, url: path(store.connectionId, 'lookup') })),
+      ...unmatched.map(store => ({ ...store, lost: false, url: `/price-stock-monitor/${store.connectionId}/unmatched-variants/lookup` }))]
     for (const store of asks) for (const variantIds of parts(store.variantIds, perRequest)) {
-      const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(store.url, variantIds, 'lost-link-lookup')
+      const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(store.url, variantIds, 'lost-link-lookup', store.lost ? { cutNotFound: true } : undefined)
         .catch((error: unknown) => { refused = error; return null })
       if (!answer) continue
       if (answer.jobId) {
@@ -132,7 +148,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
     }
     if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`)
-    const cuts = lostJobs.length ? ' Bulunamayanların bağlantısı koparılır.' : ''
+    const cuts = lostJobs.length && stores.length ? ' Bulunamayanların bağlantısı koparılır.' : ''
     stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor.${cuts} Sonuç gelince bildirilecek.`, durationMs: 6000 })
     follow({ productIds, platformCode, model, jobs, lost: [...stores], lostJobs })
   }
@@ -145,7 +161,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       if (interim) return
       if (feedback.kind === 'error') dropLinkWait(productIds, platformCode)
       appendNotification({ ...jobOutcomeNotification(feedback, interim, jobs, { operation: 'Pazaryeri Bağlantısı', platformCode }), record: true })
-      const cut = feedback.lines.some(line => line.includes('koparıldı'))
+      const cut = search.lost.length > 0 && feedback.lines.some(cutTold)
       stack.show({ ...jobOutcomeToast(feedback, interim), ...cut && { durationMs: 15_000, action: { label: 'Geri Al', run: () => { void change(search.lost, true) } } } })
       // The mark leaves its ring with the new answer, not a moment before it.
       void Promise.resolve(refresh()).finally(() => endLinkSearch(search))
@@ -176,16 +192,17 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
   }
 
   async function match() {
-    const [lost, connections] = await Promise.all([lostStores(), openConnections()])
+    const [lost, notHeld, connections] = await Promise.all([lostStores(), lostStores(cutByLookup), openConnections()])
     if (!connections.length) throw new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`)
+    const again = `${lost.length || notHeld.length ? 'Daha önce bulunamayanlar da yeniden sorulur. ' : ''}${lost.length ? `${cutNotice} ` : ''}`
     if (!await confirm({
       title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
       message: <>
-        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? `Daha önce bulunamayanlar da yeniden sorulur. ${cutNotice} ` : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
+        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${again}Bağlı olanlara ve bağlantısını kendin kopardıklarına dokunulmaz.`}</p>
         <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? countedAsSent}</p>
       </>
     })) return
-    await retry(lost, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))
+    await retry(lost, notHeld, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))
   }
 
   async function run() {
@@ -197,11 +214,12 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
         return onDone()
       }
       const stores = await lostStores()
+      const notHeld = action === 'retry' ? await lostStores(cutByLookup) : []
       const lost = stores.reduce((sum, store) => sum + store.variantIds.length, 0)
-      if (!lost) {
+      if (!lost && !notHeld.length) {
         tell('info', 'Değişen Bir Şey Yok', action === 'relink' ? `${model}: ${name} bağlantısı koparılmış varyant kalmamış.` : `${model}: ${locative(name)} bulunamayan varyant kalmamış.`)
         void refresh()
-      } else if (action === 'retry') await retry(stores)
+      } else if (action === 'retry') await retry(stores, notHeld)
       else if (action === 'relink') await change(stores, true)
       else if (await confirm({
         title: `${name} Bağlantısı Koparılsın mı?`, confirmLabel: 'Bağlantıyı Kopar', destructive: true,
