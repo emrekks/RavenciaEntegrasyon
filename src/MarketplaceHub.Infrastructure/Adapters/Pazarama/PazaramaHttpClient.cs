@@ -552,6 +552,6 @@ public sealed partial class PazaramaHttpClient(
     private static AdapterResult<T> CredentialMissing<T>() =>
         Failure<T>(AdapterErrorClass.Authentication, "PAZARAMA_CREDENTIAL_INVALID", "Pazarama bağlantısı veya şifreli API bilgileri eksik ya da geçersiz.", HttpStatusCode.Unauthorized);
 
-    internal static AdapterResult<T> Failure<T>(AdapterErrorClass @class, string code, string message, HttpStatusCode? status = null) =>
+    private static AdapterResult<T> Failure<T>(AdapterErrorClass @class, string code, string message, HttpStatusCode? status = null) =>
         AdapterResult<T>.Failure(new(@class, code, message, status is null ? null : (int)status, null, null));
 }

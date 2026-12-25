@@ -234,53 +234,6 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.All(sends, send => Assert.True(Assert.Single(Payload(send.PayloadJson).Lines) is { QuantityOmitted: true, PriceOmitted: false }));
     }
 
-    // The 15-minute pass's batch, with the setting off: the same split. A line that merely did not go gets no send of its own; the next
-    // pass takes what it still owes.
-    [PostgreSqlTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task TheWaitingPass_TellsTheRefusedLineApart_AndLeavesTheRestToTheNextPass(bool oneBadLine)
-    {
-        var store = await SeedStoreAsync("PAZARAMA");
-        await EditPricesOfThreeAsync(store);
-        await using (var db = database.CreateContext())
-        {
-            // The marketplace holds other prices, so none is a first one; the edits' own dispatches are gone.
-            await db.IntegrationJobs.Where(x => x.ConnectionId == store.Connection.Id).ExecuteDeleteAsync();
-            foreach (var offer in await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id).ToListAsync())
-                (offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice) = (await db.ProductVariants.Where(x => x.Id == offer.VariantId).Select(x => x.Barcode).SingleAsync(), 90m, 95m);
-            await db.SaveChangesAsync();
-        }
-        await RunPassAsync(store);
-        var batch = Assert.Single(await SendsAsync(store));
-        Assert.Equal((3, true), (Payload(batch.PayloadJson).Lines.Count, Payload(batch.PayloadJson).GatheredVariantIds is null));
-
-        await FinishAsync(batch, oneBadLine ? new() { BadStock = store.Variant.Barcode, BadPrice = store.Variant.Barcode } : new() { PricesUnavailable = true },
-            oneBadLine ? "PRICE_INVENTORY_PARTIAL_FAILURE" : PriceSendGathering.LeftToOwnSendCode);
-
-        await using (var db = database.CreateContext())
-        {
-            var results = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).Select(x => x.Result).ToListAsync();
-            Assert.Equal(oneBadLine ? [PriceStockSendResults.Applied, PriceStockSendResults.Applied, PriceStockSendResults.Rejected] : [.. Enumerable.Repeat(PriceStockSendResults.Failed, 3)], results.Order());
-            Assert.Equal(oneBadLine ? 1 : 0, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
-        }
-        Assert.Empty(await DispatchesAsync(store, "superseded"));
-        // The very same values go again an hour after the send ended (PriceInventoryOutboxPolicy.AutomaticResendAfter), as after any cut send.
-        await using (var db = database.CreateContext())
-            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CompletedAt, DateTimeOffset.UtcNow.AddHours(-2)));
-        await RunPassAsync(store);
-        var next = Payload(Assert.Single(await SendsAsync(store), x => x.Id != batch.Id).PayloadJson).Lines;
-        if (oneBadLine) Assert.Equal(store.Offer.Id, Assert.Single(next).OfferId);
-        else Assert.Equal((3, true), (next.Count, next.All(line => line is { QuantityOmitted: true, PriceOmitted: false })));
-    }
-
-    private async Task RunPassAsync(Store store)
-    {
-        await using var db = database.CreateContext();
-        var result = await GatheringProcessor(db, false, new()).ProcessAsync(store.Tenant.Id, store.Connection.Id, MarketplaceJobTypes.StockReconciliation, "{}", "pass", CancellationToken.None);
-        Assert.True(result.Succeeded, $"{result.ErrorCode} {result.ErrorSummary}");
-    }
-
     // Pazarama takes the request and refuses one line in its answer: only that line is refused, the others are confirmed.
     [PostgreSqlFact]
     public async Task ALineRefusedInTheAnswer_IsTheOnlyRefusedOne()
@@ -403,7 +356,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
             port.Answers["inventory.Push"] = args =>
             {
                 payload = (string)args[0]!;
-                return PazaramaPriceStockPush.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, AnswerAsync, () => DateTimeOffset.UtcNow, CancellationToken.None, port.Calls[^1].Contains(" isolatesRefused ", StringComparison.Ordinal)).GetAwaiter().GetResult();
+                return PazaramaHttpClient.PushAsync(PazaramaPriceInventoryRules.Split(payload)!, AnswerAsync, () => DateTimeOffset.UtcNow, CancellationToken.None, port.Calls[^1].Contains(" isolatesRefused ", StringComparison.Ordinal)).GetAwaiter().GetResult();
             };
             port.Answers["products.GetOperation"] = args =>
             {

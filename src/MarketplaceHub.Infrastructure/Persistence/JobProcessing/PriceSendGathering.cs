@@ -25,7 +25,6 @@ internal sealed class PriceSendGathering(
     public const string GatheredSummary = "Toplu gönderime katıldı; fiyatı ve stoğu aynı mağazanın bekleyen değişiklikleriyle tek istekte gidiyor.";
     public const string LeftToOwnSendCode = "PRICE_SEND_LEFT_TO_OWN_SEND";
     internal const int MaximumJobs = 500;
-    private const string LeftToNextPassNote = "Toplu istekte gitmedi; fiyatı ve stoğu sonraki bekleyen gönderimde yeniden gidecek.";
     private const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
 
     // The dispatch whose turn it is.
@@ -146,24 +145,14 @@ internal sealed class PriceSendGathering(
     public Task LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
         StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
 
-    // The sends whose refused lines are told apart: a gathered one, and the 15-minute pass's batch ("Bekleyen Stok ve Fiyat Gönderimi"),
-    // whatever the setting says. The pass's lines that did not go get no send of their own: their marks stay due, so a later pass takes
-    // them, under its own rules (a first price stays held; the very same values again after an hour).
-    // Only where a store's price sends can be gathered (Pazarama).
-    public static bool Isolates(PriceInventoryJobPayload payload, string platformCode) => PlatformProfile.TryOfIgnoreCase(platformCode)?.GathersPriceSends == true
-        && (payload.GatheredVariantIds is not null || payload is { Automatic: true, Trigger: PriceStockSendTriggers.Reconcile, Lines.Count: > 1 });
-
-    public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line, bool gathered) =>
-        sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, gathered ? LeftToOwnSendNote : LeftToNextPassNote);
+    public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line) => sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote);
 
     // How a send whose refused lines were told apart ended, with its counts: the trace of the split on the job.
-    // A pass's batch of which nothing was taken ends blocked: it keeps its key, so the same lines are not split again every pass.
-    public static JobExecutionResult IsolatedResult(int taken, int refused, int left, bool anythingTaken, PriceInventoryJobPayload payload)
+    public static JobExecutionResult IsolatedResult(int taken, int refused, int left, string? operationId)
     {
-        var (gathered, operationId) = (payload.GatheredVariantIds is not null, payload.ExternalOperationId);
-        var summary = $"Pazarama toplu istek bölündü: {taken} satır gitti, {refused} satır reddedildi, {left} satır {(gathered ? "tek tek" : "sonraki bekleyen gönderimle")} yeniden gidecek.";
-        return refused == 0 && (gathered || anythingTaken) ? JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, summary)
-            : !anythingTaken ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", summary, operationId)
+        var summary = $"Pazarama toplu istek bölündü: {taken} satır gitti, {refused} satır reddedildi, {left} satır tek tek gönderilecek.";
+        return refused == 0 ? JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, summary)
+            : taken == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", summary, operationId)
             : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", summary, operationId);
     }
 
