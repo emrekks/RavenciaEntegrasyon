@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { changesWhatOwnerSees, isNoteFile, judgeBranch } from './check-release-note.mjs'
+import { changesWhatOwnerSees, isNoteFile, judgeBranch, parseLog } from './check-release-note.mjs'
 
 const web = 'src/MarketplaceHub.Web/'
 const change = (path, status = 'M') => ({ status, path })
+const commit = (sha, message, files, merge = false) => ({ sha: sha.padEnd(40, '0'), message, files, merge })
 
 describe('release note check', () => {
   it('counts source files of the web the owner can see, not tests, declarations, generated code or other folders', () => {
@@ -20,29 +21,68 @@ describe('release note check', () => {
   })
 
   it('passes a branch with no owner-visible change', () => {
-    expect(judgeBranch({ changed: [change(`${web}src/app/A.test.tsx`), change(`${web}scripts/x.mjs`), change('docs/a.md')], messages: ['Tests only'] }).ok).toBe(true)
-    expect(judgeBranch({ changed: [], messages: [] }).ok).toBe(true)
+    expect(judgeBranch({ changed: [change(`${web}src/app/A.test.tsx`), change(`${web}scripts/x.mjs`), change('docs/a.md')], commits: [commit('a1', 'Tests only', [`${web}src/app/A.test.tsx`])] }).ok).toBe(true)
+    expect(judgeBranch({ changed: [], commits: [] }).ok).toBe(true)
   })
 
   it('fails a branch that changes visible source without a new note', () => {
-    const verdict = judgeBranch({ changed: [change(`${web}src/app/A.tsx`), change(`${web}src/app/a.css`)], messages: ['Change A'] })
+    const verdict = judgeBranch({ changed: [change(`${web}src/app/A.tsx`), change(`${web}src/app/a.css`)], commits: [commit('a1', 'Change A', [`${web}src/app/A.tsx`, `${web}src/app/a.css`])] })
     expect(verdict.ok).toBe(false)
     expect(verdict.files).toEqual([`${web}src/app/A.tsx`, `${web}src/app/a.css`])
   })
 
   it('passes when the branch adds a note, but not when it only edits or deletes one, or adds the README', () => {
     const source = change(`${web}src/app/A.tsx`)
-    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'A')], messages: [] }).ok).toBe(true)
-    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'M')], messages: [] }).ok).toBe(false)
-    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'D')], messages: [] }).ok).toBe(false)
-    expect(judgeBranch({ changed: [source, change(`${web}release-notes/README.md`, 'A')], messages: [] }).ok).toBe(false)
+    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'A')], commits: [] }).ok).toBe(true)
+    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'M')], commits: [] }).ok).toBe(false)
+    expect(judgeBranch({ changed: [source, change(`${web}release-notes/2026-12-18-a.md`, 'D')], commits: [] }).ok).toBe(false)
+    expect(judgeBranch({ changed: [source, change(`${web}release-notes/README.md`, 'A')], commits: [] }).ok).toBe(false)
   })
 
-  it('passes on a "Release note: none" line in any commit message, only as a whole line', () => {
-    const changed = [change(`${web}src/app/A.tsx`)]
-    expect(judgeBranch({ changed, messages: ['Refactor A\n\nRelease note: none'] }).ok).toBe(true)
-    expect(judgeBranch({ changed, messages: ['First', 'Second\n\n  release note: None  \n'] }).ok).toBe(true)
-    expect(judgeBranch({ changed, messages: ['Say Release note: none in prose'] }).ok).toBe(false)
-    expect(judgeBranch({ changed, messages: ['Release note: none of these'] }).ok).toBe(false)
+  describe('the "Release note: none" line', () => {
+    const a = `${web}src/app/A.tsx`
+    const b = `${web}src/app/B.tsx`
+
+    it('counts only as a whole line', () => {
+      const judge = message => judgeBranch({ changed: [change(a)], commits: [commit('a1', message, [a])] }).ok
+      expect(judge('Refactor A\n\nRelease note: none')).toBe(true)
+      expect(judge('Second\n\n  release note: None  \n')).toBe(true)
+      expect(judge('Say Release note: none in prose')).toBe(false)
+      expect(judge('Release note: none of these')).toBe(false)
+    })
+
+    it('frees the files of its own commit and no others', () => {
+      const quiet = commit('a1', 'Refactor A\n\nRelease note: none', [a])
+      expect(judgeBranch({ changed: [change(a), change(b)], commits: [quiet, commit('b1', 'Change B', [b])] })).toMatchObject({ ok: false, files: [b] })
+      expect(judgeBranch({ changed: [change(a)], commits: [quiet, commit('b1', 'Change A', [a])] })).toMatchObject({ ok: false, files: [a] })
+      expect(judgeBranch({ changed: [change(a), change(b)], commits: [quiet, commit('b1', 'Move B\n\nRelease note: none', [b])] }).ok).toBe(true)
+    })
+
+    it('does not ask for a file the branch changed and put back', () => {
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('a1', 'x\n\nRelease note: none', [a]), commit('b1', 'Try B', [b]), commit('b2', 'Undo B', [b])] }).ok).toBe(true)
+    })
+
+    it('frees an earlier commit named by its sha', () => {
+      const first = commit('abc1234', 'Refactor A', [a])
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('ffff', 'Empty\n\nRelease note: none abc1234', []), first] }).ok).toBe(true)
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('ffff', 'Empty\n\nRelease note: none abc9999', []), first] }).ok).toBe(false)
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('ffff', 'Empty\n\nRelease note: none', []), first] }).ok).toBe(false)
+    })
+
+    it('reads a train and a merge of main: merges repeat their parents, a merge\'s own change counts', () => {
+      const quiet = commit('a1', 'Refactor A\n\nRelease note: none', [a])
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('e1', 'Ship train: codex/a codex/x', [], true), quiet] }).ok).toBe(true)
+      expect(judgeBranch({ changed: [change(a)], commits: [commit('e1', "Merge branch 'main' into codex/a", [a], true), quiet] }).ok).toBe(true)
+      expect(judgeBranch({ changed: [change(a), change(b)], commits: [commit('e1', 'Merge', [b], true), quiet] })).toMatchObject({ ok: false, files: [b] })
+      expect(judgeBranch({ changed: [change(a), change(b)], commits: [commit('e1', 'Ship train: codex/a codex/b', [], true), quiet, commit('b1', 'Change B', [b])] })).toMatchObject({ ok: false, files: [b] })
+    })
+  })
+
+  it('reads the commits out of git log', () => {
+    const log = '\x01aa\x02p1\x02First\n\nRelease note: none\n\x03\n\nsrc/x.ts\nsrc/y.ts\n\x01bb\x02p1 p2\x02Merge\n\x03\n'
+    expect(parseLog(log)).toEqual([
+      { sha: 'aa', merge: false, message: 'First\n\nRelease note: none\n', files: ['src/x.ts', 'src/y.ts'] },
+      { sha: 'bb', merge: true, message: 'Merge\n', files: [] },
+    ])
   })
 })
