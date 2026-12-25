@@ -13,13 +13,27 @@ namespace MarketplaceHub.Application.Tests;
 // secret or credential) fails here until the script's list names it, or the allow-list below says why it is not one.
 public sealed class ReadOnlyRoleSecretColumnsTests
 {
-    private static readonly Regex SecretLooking = new("(Password(Hash)?$|PasswordHash|Secret|TokenHash|Digest|SecurityStamp|ProtectedPayload|ApiKey|RefreshToken|PrivateKey|DeviceToken)", RegexOptions.CultureInvariant);
+    // Token counts (InputTokens) end in "Tokens" and are not one.
+    private static readonly Regex SecretLooking = new(
+        "Password|Passcode|Secret|Token(?!s$)|Digest|SecurityStamp|Protected|Encrypted|Cipher|Credential|(Api|Private|Access|Signing|Encryption)Key|Signature|Salt$|Nonce|Otp|Totp(?!State)|Verifier|Certificate|Cookie|Bearer",
+        RegexOptions.CultureInvariant);
 
     // Columns that match the pattern but give nothing away.
     private static readonly HashSet<string> NotSecret = new(StringComparer.Ordinal)
     {
         // integration.jobs: a hash of the worker's in-memory lease token; it only lets the leasing worker finish its job.
         "integration.jobs.LeaseTokenHash",
+        // Buyer and company data encrypted with the application's keys, which the role cannot read; the order rows it reads on purpose
+        // hold the same buyer data.
+        "billing.invoice_party_snapshots.ProtectedContent",
+        "billing.legal_entity_profiles.ProtectedTaxId",
+        // What kind of credential a row holds, not the credential.
+        "integration.platform_credentials.CredentialType",
+        // A yes/no: the user must choose a new password.
+        "iam.users.ForcePasswordChange",
+        // The option values of a variant (colour, size) in one comparable text.
+        "catalog.product_variants.OptionSignature",
+        "catalog.marketplace_variant_links.ExternalOptionSignature",
     };
 
     private static string[] ScriptList(string name)
@@ -56,6 +70,24 @@ public sealed class ReadOnlyRoleSecretColumnsTests
             .ToList();
         Assert.Empty(uncovered);
     }
+
+    // The names a new secret would likely get, and ordinary names that must not be taken for one.
+    [Theory]
+    [InlineData("AccessToken", true)]
+    [InlineData("SessionToken", true)]
+    [InlineData("PasswordResetCode", true)]
+    [InlineData("EncryptedValue", true)]
+    [InlineData("ProtectedRefresh", true)]
+    [InlineData("WebhookSignature", true)]
+    [InlineData("SigningKey", true)]
+    [InlineData("TotpSeed", true)]
+    [InlineData("TotpState", false)]
+    [InlineData("OtpSeed", true)]
+    [InlineData("InputTokens", false)]
+    [InlineData("IdempotencyKey", false)]
+    [InlineData("ConcurrencyStamp", false)]
+    [InlineData("PayloadHash", false)]
+    public void TheNamesOfSecretsAreCaught(string column, bool caught) => Assert.Equal(caught, SecretLooking.IsMatch(column));
 
     [Fact]
     public void TheScriptsListsNameRealColumns()
