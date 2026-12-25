@@ -10,7 +10,7 @@ const mount = (mark: PlatformMark) => {
   const onSale = vi.fn()
   const onRow = vi.fn()
   const onLink = vi.fn()
-  const { host } = render(<PlatformSaleMark mark={mark} onSale={onSale} onLink={onLink} />)
+  const { host } = render(<PlatformSaleMark productIds={['p1']} mark={mark} onSale={onSale} onLink={onLink} />)
   host.parentElement!.addEventListener('click', onRow, { once: true })
   return { host, onSale, onLink, onRow, logo: host.querySelector<HTMLElement>('.rr-pm')!, menu: () => host.querySelector<HTMLElement>('[role="menu"]'), tip: () => document.body.querySelector<HTMLElement>(':scope > [role="tooltip"]')! }
 }
@@ -104,7 +104,7 @@ describe('a platform mark that takes a sale request', () => {
 
   it('holds Eşleştirmeyi Dene back while its wait runs and writes the minutes left, read each time the card opens', () => {
     let wait = 12
-    const { host } = render(<PlatformSaleMark mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
+    const { host } = render(<PlatformSaleMark productIds={['p1']} mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
     const logo = host.querySelector<HTMLElement>('.rr-pm')!
     const first = () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!
     click(logo)

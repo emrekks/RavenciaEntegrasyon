@@ -1,5 +1,5 @@
 // Ürünler › a mark's menu on a product the marketplace no longer finds (owner, 25 Dec 2026): "Eşleştirmeyi Dene" asks the marketplace
-// once more by the links' own codes (a read, the LISTING_LOOKUP job), "Bağlantıyı Kopar" removes the lost links in the panel
+// once more by the links' own codes (the LISTING_LOOKUP job, which cuts what the marketplace does not hold; Geri Al in its result), "Bağlantıyı Kopar" removes the lost links in the panel
 // (lost-links/unlink, the same as Sorunlar › Eşleştirmeyi Kaldır) after a question, with Geri Al in its toast. "Bağlantıyı Geri Al" gives
 // the cut links back the state they had (lost-links/unlink/undo), whenever that was. Where variants were never matched, Eşleştirmeyi Dene
 // ('match') asks first, then looks for them by the panel's codes and links what Ürün Eşleme's rules link (unmatched-variants/lookup). None writes to the marketplace. Each acts on the
@@ -17,7 +17,7 @@ import { followJobOutcomes, isSettledOutcome, locative, type FollowOptions, type
 import { jobOutcomeNotification, jobOutcomeToast } from '../../../shared/job-outcome-notice'
 import { appendNotification, notificationError } from '../../../shared/notifications'
 import { platformDisplayName } from '../../../shared/platform-names'
-import { dropLinkWait, keepLinkWait } from './link-wait'
+import { dropLinkWait, endLinkSearch, keepLinkWait, leftLinkSearch, startLinkSearch, type LinkSearch } from './link-wait'
 
 // A publication there carries the whole model, a cut variant with it (owner's warning before cutting).
 const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
@@ -30,7 +30,10 @@ const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fi
 const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
 const countedAsSent = ` ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo} Fiyat, sonraki stok ya da fiyat değişikliğinde gider.`
 
-export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink'
+const cutNotice = 'Bulunamayan varyantların bağlantısı koparılır; Bağlantıyı Geri Al ile geri gelir.'
+
+/** follow: a search a reload cut off, taken up again. */
+export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink' | 'follow'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -59,12 +62,13 @@ const post = <T,>(url: string, variantIds: readonly string[], scope: string) =>
 type Outcomes = Parameters<NonNullable<FollowOptions['summarize']>>[0]
 
 /** What the owner reads once the lookups ended: the job's own count, or why the marketplace could not be asked. */
-function lookupFeedback(jobs: readonly FollowedJob[], details: ReadonlyMap<string, FollowedJobDetail>, outcomes: Outcomes): JobOutcomeFeedback {
+function lookupFeedback({ jobs, lostJobs, platformCode }: LinkSearch, details: ReadonlyMap<string, FollowedJobDetail>, outcomes: Outcomes): JobOutcomeFeedback {
   const settled = outcomes.every(isSettledOutcome)
   const lines = outcomes.map((outcome, index) => {
     const who = `${jobs[index].platformName}, ${jobs[index].label}`
     const said = details.get(jobs[index].jobId)?.job.lastErrorSummary?.trim().replace(/^Eşleştirme denendi: /u, '')
     if (outcome.state === 'unknown') return `${who}: sonuç okunamadı; İşlem Takibi’nden kontrol et.`
+    if (outcome.state === 'succeeded' && said && lostJobs.includes(jobs[index].jobId)) return `${jobs[index].label}: ${locative(lostJobs.length > 1 ? jobs[index].platformName : platformDisplayName(platformCode))} ${said}`
     return isSettledOutcome(outcome) ? `${who}: ${said || 'sonuç yazılmadı; İşlem Takibi’nden kontrol et.'}` : `${who}: arama sürüyor; sonuç gelince bildirilecek.`
   })
   if (!settled) return { title: 'Eşleştirme Aranıyor', kind: 'info', lines, settled }
@@ -104,16 +108,20 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
   // unmatched: the stores whose variants without a link are looked for (the server leaves out the linked, cut and draft ones).
   async function retry(stores: readonly Store[], unmatched: readonly Store[] = []) {
     const jobs: FollowedJob[] = []
+    const lostJobs: string[] = []
     let recent = 0
     let nextAt: string | null = null
     // One refused part does not leave the parts already queued unfollowed.
     let refused: unknown = null
-    const asks = [...stores.map(store => ({ ...store, url: path(store.connectionId, 'lookup') })), ...unmatched.map(store => ({ ...store, url: `/price-stock-monitor/${store.connectionId}/unmatched-variants/lookup` }))]
+    const asks = [...stores.map(store => ({ ...store, lost: true, url: path(store.connectionId, 'lookup') })), ...unmatched.map(store => ({ ...store, lost: false, url: `/price-stock-monitor/${store.connectionId}/unmatched-variants/lookup` }))]
     for (const store of asks) for (const variantIds of parts(store.variantIds, perRequest)) {
       const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(store.url, variantIds, 'lost-link-lookup')
         .catch((error: unknown) => { refused = error; return null })
       if (!answer) continue
-      if (answer.jobId) jobs.push({ jobId: answer.jobId, platformName: store.displayName, what: 'eşleştirme araması', label: model })
+      if (answer.jobId) {
+        jobs.push({ jobId: answer.jobId, platformName: store.displayName, what: 'eşleştirme araması', label: model })
+        if (store.lost) lostJobs.push(answer.jobId)
+      }
       recent += answer.askedRecently
       nextAt = answer.nextAt ?? nextAt
     }
@@ -124,17 +132,26 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
     }
     if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`)
-    stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor. Sonuç gelince bildirilecek.`, durationMs: 6000 })
+    const cuts = lostJobs.length ? ' Bulunamayanların bağlantısı koparılır.' : ''
+    stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor.${cuts} Sonuç gelince bildirilecek.`, durationMs: 6000 })
+    follow({ productIds, platformCode, model, jobs, lost: [...stores], lostJobs })
+  }
+
+  function follow(search: LinkSearch) {
+    const { jobs } = search
+    startLinkSearch(search)
     const details = new Map<string, FollowedJobDetail>()
     void followJobOutcomes(jobs, '', (feedback, interim) => {
       if (interim) return
       if (feedback.kind === 'error') dropLinkWait(productIds, platformCode)
       appendNotification({ ...jobOutcomeNotification(feedback, interim, jobs, { operation: 'Pazaryeri Bağlantısı', platformCode }), record: true })
-      stack.show(jobOutcomeToast(feedback, interim))
-      void refresh()
+      const cut = feedback.lines.some(line => line.includes('koparıldı'))
+      stack.show({ ...jobOutcomeToast(feedback, interim), ...cut && { durationMs: 15_000, action: { label: 'Geri Al', run: () => { void change(search.lost, true) } } } })
+      // The mark leaves its ring with the new answer, not a moment before it.
+      void Promise.resolve(refresh()).finally(() => endLinkSearch(search))
     }, {
       readJob: async jobId => { const detail = await hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${jobId}`); details.set(jobId, detail); return detail },
-      summarize: outcomes => lookupFeedback(jobs, details, outcomes)
+      summarize: outcomes => lookupFeedback(search, details, outcomes)
     })
   }
 
@@ -164,7 +181,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
     if (!await confirm({
       title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
       message: <>
-        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
+        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? `Daha önce bulunamayanlar da yeniden sorulur. ${cutNotice} ` : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
         <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? countedAsSent}</p>
       </>
     })) return
@@ -174,6 +191,11 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
   async function run() {
     try {
       if (action === 'match') { await match(); return onDone() }
+      if (action === 'follow') {
+        const left = leftLinkSearch()
+        if (left) follow(left)
+        return onDone()
+      }
       const stores = await lostStores()
       const lost = stores.reduce((sum, store) => sum + store.variantIds.length, 0)
       if (!lost) {

@@ -13,6 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
 {
     private static readonly System.Collections.Concurrent.ConcurrentBag<Guid> CreatedTenants = [];
+    private static readonly Guid Owner = Guid.CreateVersion7();
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -323,10 +324,10 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
     }
 
     // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): the broken links are asked once by the lookup that exists. A code the marketplace
-    // holds heals; a refused one it does not hold stays as it was, with no new notice. A healthy link is never asked. A press has its own
+    // holds heals; one it does not hold is cut, with no new notice. A healthy link is never asked. A press has its own
     // quarter of an hour and leaves the automatic lookups' stamp (their six hours) where it was.
     [PostgreSqlFact]
-    public async Task The_owners_lookup_asks_the_broken_links_once_and_only_heals()
+    public async Task The_owners_lookup_asks_the_broken_links_once_heals_or_cuts()
     {
         var seed = await Seed("TRENDYOL");
         // Whole seconds: the database keeps microseconds.
@@ -339,7 +340,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         async Task<ServiceResult<PriceStockLostLinksLookupView>> Ask(Guid tenantId)
         {
             await using var db = fixture.CreateContext();
-            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], "test", CancellationToken.None);
+            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, Owner, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], "test", CancellationToken.None);
         }
 
         Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
@@ -353,15 +354,18 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var missing = new ScriptedProductPort();
         var notHeld = await RunLookupJob(seed, missing);
         Assert.True(notHeld.Succeeded, notHeld.ErrorSummary);
-        Assert.Contains("0 varyant bulundu, 1 varyant bulunamadı", notHeld.ErrorSummary);
+        Assert.Contains("Eşleştirme denendi: 1 varyant bulunamadı, bağlantısı koparıldı.", notHeld.ErrorSummary);
         Assert.All(missing.LookupFilters, filter => Assert.Equal("869100000002", filter.Barcode));
         await using (var db = fixture.CreateContext())
         {
             var link = await Link(db, seed.Connection.Id, seed.Missed.Id);
-            Assert.Equal((MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.Unknown), (link.HealthStatus, link.LastLookupOutcome));
+            Assert.Equal((MarketplaceVariantLinkHealth.Unlinked, MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.Unknown), (link.HealthStatus, MarketplaceVariantLinkHealth.UnlinkedPrevious(link.HealthReason), link.LastLookupOutcome));
             Assert.Equal(automatic, link.LastLookupAt);
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
         }
+        // "Bağlantıyı Geri Al": the link is refused again, as it was.
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, (await new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider).RelinkLostLinksAsync(seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], Owner, "test", CancellationToken.None)).Value!.Removed);
         // Within the quarter of an hour nothing is asked again, and the answer says when it may be.
         var early = (await Ask(seed.Tenant.Id)).Value!;
         Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
@@ -389,12 +393,63 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(1, second.Asked);
         Assert.NotEqual(asked.JobId, second.JobId);
         var held = await RunLookupJob(seed, new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000002")] });
-        Assert.Contains("1 varyant bulundu, 0 varyant bulunamadı", held.ErrorSummary);
+        Assert.Contains("Eşleştirme denendi: 1 varyant bulundu, bağlı.", held.ErrorSummary);
         await using (var db = fixture.CreateContext())
         {
             var healed = await Link(db, seed.Connection.Id, seed.Missed.Id);
             Assert.Equal((null, MarketplaceListingLookupOutcome.Found, automatic), (healed.HealthStatus, healed.LastLookupOutcome, healed.LastLookupAt));
         }
+    }
+
+    // Owner, 25 Dec 2026: only what the marketplace says it does not hold is cut. A partial answer keeps the found one linked, an error or an
+    // unclear answer cuts nothing; the cut writes nothing to the marketplace, stops the sends and closes the listing's issue.
+    [PostgreSqlTheory]
+    [InlineData("missing", MarketplaceVariantLinkHealth.Unlinked, MarketplaceVariantLinkHealth.Unlinked)]
+    [InlineData("partial", null, MarketplaceVariantLinkHealth.Unlinked)]
+    [InlineData("error", MarketplaceVariantLinkHealth.NotFound, MarketplaceVariantLinkHealth.NotFound)]
+    [InlineData("unclear", MarketplaceVariantLinkHealth.NotFound, MarketplaceVariantLinkHealth.NotFound)]
+    public async Task The_owners_lookup_cuts_only_what_the_marketplace_does_not_hold(string answer, string? seen, string missed)
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+            db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, Code = "LISTING_MISSING", DedupeKey = OperationalIssueKeys.Listing(seed.Connection.Id, seed.Missed.Id), Subject = seed.Missed.Id.ToString("D"), Summary = "yok", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now });
+            await db.SaveChangesAsync();
+            Assert.Equal(2, (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Seen.Id, seed.Missed.Id], "test", CancellationToken.None)).Value!.Asked);
+        }
+        var port = answer switch
+        {
+            "partial" => new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000001")] },
+            "error" => new ScriptedProductPort { LookupError = new AdapterError(AdapterErrorClass.TransientNetwork, "TIMEOUT", "timeout", null, null, null) },
+            // So many listings that the filter cannot have been applied.
+            "unclear" => new ScriptedProductPort { LookupAnswer = [.. Enumerable.Range(0, ListingVerificationPolicy.MaxLookupVariants + 1).Select(i => Remote("Başka", $"8600000{i:0000}"))] },
+            _ => new ScriptedProductPort()
+        };
+        var result = await RunLookupJob(seed, port);
+
+        Assert.Equal(answer switch
+        {
+            "missing" => "Eşleştirme denendi: 2 varyant bulunamadı, bağlantıları koparıldı.",
+            "partial" => "Eşleştirme denendi: 1 varyant bulundu, bağlı. 1 varyant bulunamadı, bağlantısı koparıldı.",
+            _ => "Eşleştirme denendi: 2 varyant için net yanıt gelmedi, bağlantısı olduğu gibi kaldı."
+        }, result.ErrorSummary);
+        await using var check = fixture.CreateContext();
+        Assert.Equal((seen, missed), ((await Link(check, seed.Connection.Id, seed.Seen.Id)).HealthStatus, (await Link(check, seed.Connection.Id, seed.Missed.Id)).HealthStatus));
+        var cut = missed == MarketplaceVariantLinkHealth.Unlinked;
+        Assert.Equal(cut ? IssueStatus.Resolved : IssueStatus.Open, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_MISSING")).Status);
+        var audits = await check.AuditLogs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.Action == PriceStockMonitorService.LostLinkRemovedAction).ToListAsync();
+        Assert.Equal(answer switch { "missing" => 2, "partial" => 1, _ => 0 }, audits.Count);
+        Assert.All(audits, audit => Assert.Equal(Owner, audit.ActorUserId));
+        // The panel's own work alone: no send was queued, and none is built for a cut variant, asked for by itself too.
+        Assert.Equal(1, await check.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        if (!cut) return;
+        var build = await new PriceInventoryComposer(check).BuildAsync(seed.Tenant.Id, seed.Connection.Id, new() { VariantId = seed.Missed.Id }, CancellationToken.None);
+        Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
+        // "Eksik Teklifleri Aç" leaves it out as well.
+        await check.ChannelOffers.Where(x => x.ConnectionId == seed.Connection.Id).ExecuteDeleteAsync();
+        Assert.DoesNotContain(await PanelPriceOffers.CandidatesAsync(check, seed.Tenant.Id, seed.Connection.Id, CancellationToken.None), candidate => candidate.VariantId == seed.Missed.Id);
     }
 
     // The press's job died before its first question: the next press asks at once, without the quarter of an hour.
@@ -408,7 +463,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         async Task<PriceStockLostLinksLookupView> Ask()
         {
             await using var db = fixture.CreateContext();
-            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, seed.Connection.Id, [seed.Missed.Id], "test", CancellationToken.None)).Value!;
+            return (await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(seed.Tenant.Id, Owner, seed.Connection.Id, [seed.Missed.Id], "test", CancellationToken.None)).Value!;
         }
 
         var died = await Ask();

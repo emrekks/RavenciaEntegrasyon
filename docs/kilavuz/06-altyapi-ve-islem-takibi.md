@@ -361,7 +361,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından; kontrolsüz kalmış onay bekleyen kart için bakım geçişi) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
-| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
+| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; pazaryerinde bulunamayanın bağını panelde koparır; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
 | `PRODUCT_MEDIA_ARCHIVE` / `PRODUCT_MEDIA_ARCHIVE_VERIFY` | Görsel Asıllarını Kopyalama / Görsel Arşivi Denetimi | Okuma | Zamanlayıcı (görsel arşivi) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |

@@ -85,7 +85,7 @@ internal sealed class ListingVerificationService(
         string? RunSummary = null,
         // Written for the owner's press only: the automatic lookups' stored payload has no such field.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null,
-        // Who pressed "Eşleştirmeyi Dene" for unmatched variants: the offers it opens are recorded in their name.
+        // Who pressed "Eşleştirmeyi Dene": the links it cuts and the offers it opens are recorded in their name.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId = null);
 
     // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
@@ -424,9 +424,15 @@ internal sealed class ListingVerificationService(
         var notFound = (payload.NotFoundVariantIds ?? []).ToList();
         var (found, missing, unknown) = (payload.Found, payload.NotFound, payload.Unknown);
         var sliceCount = 0;
+        void Progress()
+        {
+            job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = remaining, NotFoundVariantIds = notFound, Found = found, NotFound = missing, Unknown = unknown });
+            job.PayloadHash = Hash(job.PayloadJson);
+        }
         while (remaining.Count > 0 && sliceCount < ListingLookupsPerSlice)
         {
             var variantId = remaining[0];
+            var cut = false;
             var now = timeProvider.GetUtcNow();
             var link = await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId, cancellationToken);
             // A code changed by hand after the lookup was queued, or one asked again meanwhile, is left alone; so is a
@@ -453,9 +459,10 @@ internal sealed class ListingVerificationService(
                 else if (outcome == MarketplaceListingLookupOutcome.NotFound)
                 {
                     missing++;
+                    cut = payload is { Source: ListingLookupPanelSource, UserId: not null };
                     // PTT AVM's "not held" must come on two separate nights: the first makes the code suspect only.
                     var secondNight = previousOutcome == MarketplaceListingLookupOutcome.NotFound && previousLookupAt is { } previous && now - previous >= ListingVerificationPolicy.NotFoundRelookupSpacing;
-                    // The re-ask of a REJECTED code, nightly or by the owner, only heals: a "not held" answer leaves it as it was (it is already
+                    // The nightly re-ask of a REJECTED code only heals: a "not held" answer leaves it as it was, and the owner's is cut below (it is already
                     // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
                     var askedAgain = payload.Source is ListingLookupScanSource or ListingLookupPanelSource;
                     var nightlyRejected = askedAgain && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
@@ -484,8 +491,16 @@ internal sealed class ListingVerificationService(
             }
             remaining.RemoveAt(0);
             sliceCount++;
-            job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = remaining, NotFoundVariantIds = notFound, Found = found, NotFound = missing, Unknown = unknown });
-            job.PayloadHash = Hash(job.PayloadJson);
+            Progress();
+            // Owner, 25 Dec 2026: his own question answered "not held" cuts the link, by the same steps as "Bağlantıyı Kopar" (kept as UNLINKED, its
+            // issue closed, "Bağlantıyı Geri Al" brings it back), saved with the job's progress. No automatic lookup does, nor an unclear answer.
+            if (cut)
+            {
+                var removed = await LostLinkRemoval.ChangeAsync(db, tenantId, connectionId, [variantId], undo: false, payload.UserId!.Value, correlationId, now, cancellationToken);
+                if (!removed.Succeeded) throw new DbUpdateConcurrencyException(removed.Error!.Message);
+                // Healed or changed by another path meanwhile: it is not told as missing.
+                if (removed.Value!.Removed == 0) { missing--; Progress(); }
+            }
             await db.SaveChangesAsync(cancellationToken);
         }
         if (remaining.Count > 0)
@@ -494,7 +509,7 @@ internal sealed class ListingVerificationService(
         var lookupSummary = $"Tekil sorgu: {TurkishNumber.Count(found)} kod bulundu, {TurkishNumber.Count(missing)} kod bulunamadı, {TurkishNumber.Count(unknown)} kod belirsiz kaldı.";
         // The owner's own question is answered in the panel's words, without what he did not ask about.
         if (payload.Source == ListingLookupPanelSource)
-            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown));
+            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown, cut: payload.UserId is not null));
         if (payload.ObserveOnly)
         {
             await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE",

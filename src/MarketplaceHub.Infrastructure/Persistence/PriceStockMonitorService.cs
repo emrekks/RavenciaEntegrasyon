@@ -312,7 +312,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt, x.LastSeenAt, x.ExternalId, x.HealthReason })
                 .ToListAsync(cancellationToken));
         var variants = await VariantFactsAsync(tenantId, links.Select(x => x.VariantId).Distinct().ToArray(), cancellationToken);
-        var marks = await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
+        var marks = await LostLinkRemoval.ListingIssuesAsync(db, tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         return ServiceResult<PriceStockLostLinksView>.Ok(new(links.Select(link =>
         {
             variants.TryGetValue(link.VariantId, out var variant);
@@ -323,15 +323,6 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 MarketplaceVariantLinkHealth.IsListingPlaceholder(link.ExternalId) ? null : link.ExternalId, link.HealthReason,
                 seen ? mark!.AcknowledgedAt : null, seen ? mark!.AcknowledgedByName : null);
         }).ToList(), page, pageSize, total, unseen));
-    }
-
-    // The LISTING_MISSING issue of each named variant on the connection (tracked: the actions write them).
-    private async Task<Dictionary<Guid, OperationalIssue>> ListingIssuesAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken)
-    {
-        if (variantIds.Length == 0) return [];
-        var keys = variantIds.Select(id => OperationalIssueKeys.Listing(connectionId, id)).ToArray();
-        var issues = await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey)).ToListAsync(cancellationToken);
-        return issues.Where(x => Guid.TryParse(x.Subject, out _)).GroupBy(x => Guid.Parse(x.Subject!)).ToDictionary(group => group.Key, group => group.First());
     }
 
     // At most one list page's worth of rows a request (the window acts on the rows it shows).
@@ -368,7 +359,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .SingleOrDefaultAsync(cancellationToken);
         if (connection is null) return ConnectionNotFound<PriceStockLostLinksAcknowledgeView>();
         var links = await BrokenLinksOfAsync(tenantId, connectionId, ids, cancellationToken);
-        var issues = await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
+        var issues = await LostLinkRemoval.ListingIssuesAsync(db, tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         var now = timeProvider.GetUtcNow();
         var userName = clear ? null : await db.Users.AsNoTracking().Where(user => user.Id == actorUserId).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken);
         int changed = 0, unchanged = 0;
@@ -441,77 +432,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
         if (LostLinkSelectionError<PriceStockLostLinksUnlinkView>(ids) is { } invalid) return invalid;
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksUnlinkView>();
-        // The links are locked while they are judged and changed: a scan or lookup healing one meanwhile (an update that
-        // does not raise the row version) waits, and a link healed just before is no longer broken and stays.
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        var notFound = MarketplaceVariantLinkHealth.NotFound;
-        var rejected = MarketplaceVariantLinkHealth.Rejected;
-        var unlinked = MarketplaceVariantLinkHealth.Unlinked;
-        var links = undo
-            ? await db.MarketplaceVariantLinks.FromSqlInterpolated($"""
-                SELECT * FROM catalog.marketplace_variant_links
-                WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "VariantId" = ANY({ids}) AND "HealthStatus" = {unlinked}
-                FOR UPDATE
-                """).ToListAsync(cancellationToken)
-            : await db.MarketplaceVariantLinks.FromSqlInterpolated($"""
-                SELECT * FROM catalog.marketplace_variant_links
-                WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "VariantId" = ANY({ids}) AND "HealthStatus" IN ({notFound}, {rejected})
-                FOR UPDATE
-                """).ToListAsync(cancellationToken);
-        if (links.Count == 0) return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(0, ids.Length));
-        var issues = undo ? [] : await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        var closed = new List<Guid>();
-        foreach (var link in links)
-        {
-            var before = link.HealthStatus!;
-            if (undo)
-            {
-                var previous = MarketplaceVariantLinkHealth.UnlinkedPrevious(link.HealthReason);
-                link.HealthStatus = previous;
-                link.HealthReason = previous == rejected ? "Eşleştirme geri alındı; pazaryeri bu kodu daha önce iki kez reddetmişti." : MarketplaceVariantLinkHealth.NotFoundReason;
-            }
-            else
-            {
-                link.HealthStatus = unlinked;
-                link.HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + before;
-                if (issues.TryGetValue(link.VariantId, out var issue) && issue.Status != IssueStatus.Resolved)
-                {
-                    IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
-                    closed.Add(issue.Id);
-                }
-            }
-            link.HealthChangedAt = now;
-            link.BumpVersion();
-            var codes = $"varyant {link.VariantId:D}, kod {link.ExternalId}" + (link.ExternalBarcode is null ? "" : $", barkod {link.ExternalBarcode}") + (link.ExternalSku is null ? "" : $", stok kodu {link.ExternalSku}");
-            db.AuditLogs.Add(new AuditLog
-            {
-                TenantId = tenantId,
-                ActorUserId = actorUserId,
-                Action = undo ? LostLinkRestoredAction : LostLinkRemovedAction,
-                TargetType = nameof(MarketplaceVariantLink),
-                TargetId = link.Id.ToString("D"),
-                Reason = CatalogAttributeService.Short(undo
-                    ? $"Kaldırılan eşleştirme geri alındı ({link.HealthStatus}, {codes}); bulunamayan ilan olarak yeniden sayılır, pazaryerine bir şey gönderilmedi."
-                    : $"Bulunamayan ilanın eşleştirmesi kaldırıldı ({before}, {codes}); bu varyanta otomatik gönderim yapılmaz, pazaryerine bir şey gönderilmedi.", 512),
-                CorrelationId = correlationId,
-                CreatedAt = now
-            });
-        }
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
-            return ServiceResult<PriceStockLostLinksUnlinkView>.Fail("LOST_LINKS_CHANGED", "Eşleştirmeler bu sırada başka bir işlemde değişti; pencereyi yenileyip yeniden deneyin.", 409);
-        }
-        // The closed problems' bell entries are read with them (stage 5).
-        await OperationalIssueAlerts.ReadForAsync(db, tenantId, closed, now, cancellationToken);
-        return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(links.Count, ids.Length - links.Count));
+        return await LostLinkRemoval.ChangeAsync(db, tenantId, connectionId, ids, undo, actorUserId, correlationId, timeProvider.GetUtcNow(), cancellationToken);
     }
 
     internal const int LostListingProductLimit = 20;

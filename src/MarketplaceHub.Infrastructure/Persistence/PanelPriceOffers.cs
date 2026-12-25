@@ -34,6 +34,8 @@ internal static class PanelPriceOffers
                     join model in db.ProductModels.AsNoTracking() on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id } into models
                     from model in models.DefaultIfEmpty()
                     where link.TenantId == tenantId && link.ConnectionId == connectionId && link.ExternalId != ""
+                        // A link the owner cut sends nothing, so it gets no offer either.
+                        && (link.HealthStatus == null || link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked)
                         && variant.Status == ProductStatus.Active && card.Status == ProductStatus.Active && card.ArchivedAt == null
                         && !db.ChannelOffers.Any(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.VariantId == link.VariantId)
                         && (scope == null || scope.Contains(link.VariantId))

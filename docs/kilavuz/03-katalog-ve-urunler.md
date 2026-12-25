@@ -342,8 +342,12 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   varyant varken ve altı pazaryerinde; yalnız Sahip ve Yönetici; `PlatformLinkFlow.tsx` › `PlatformLinkFlow`): ikisi de modelin o an kopuk (Bulunamadı ya
   da reddedilmiş) bağlarına uygulanır, sağlıklı bağa dokunmaz, pazaryerine bir şey yazmaz.
   **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
-  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner, bulunamayan ya da net yanıt gelmeyen olduğu gibi
-  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
+  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner. Pazaryerinin
+  "yok" dediği varyantın bağı Bağlantıyı Kopar'ın yaptığıyla koparılır (sahip isteği, 25 Ara 2026; `LostLinkRemoval.cs` › `ChangeAsync`; bağ kaydı
+  `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur. Hata, kota ve net olmayan yanıt koparmaz; gece ve
+  saatlik turlar hiçbir bağı koparmaz. Sonuç kaçının bulunduğunu, kaçının koparıldığını yazar, bildirimde Geri Al durur.
+  Arama sürerken simgenin üstünde halka döner ve ipucu "eşleştirme aranıyor" yazar; iz bu sekmede tutulur, sayfa yenilenince sürer (`link-wait.ts` ›
+  `startLinkSearch`). Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
   **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; modelin satıştaki kartlarında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o

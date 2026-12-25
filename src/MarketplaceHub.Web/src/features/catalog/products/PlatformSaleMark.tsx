@@ -3,10 +3,12 @@
 // "Satış Durumunu Güncelle", which opens the Satış Durumunu Güncelle window on this marketplace (owner, 19 Dec 2026: one action, the
 // direction is chosen there). While the marketplace no longer finds some of its variants, two more stand above it (owner, 25 Dec 2026):
 // "Eşleştirmeyi Dene" and "Bağlantıyı Kopar" (PlatformLinkFlow); while some were never matched there, "Eşleştirmeyi Dene" alone, which links
-// what it finds; while some are cut, "Bağlantıyı Geri Al". The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
+// what it finds; while some are cut, "Bağlantıyı Geri Al". While that search runs the mark turns a ring over its logo and says so. The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
+import { useSyncExternalStore } from 'react'
 import { RowTip } from '../../../shared/components/RowTip'
 import { plainTip, richTip } from './platform-tip-rich'
 import { RrAnchor, RrIcon, RrLogo } from '../../../shared/ui/rr-components'
+import { isLinkSearched, subscribeLinkSearches } from './link-wait'
 import type { LinkAction } from './PlatformLinkFlow'
 import type { SaleChoices } from './sale-request'
 import './sale-status.css'
@@ -33,9 +35,12 @@ function factOf(line: string) {
 }
 
 /** retryWait: the minutes left until Eşleştirmeyi Dene may be pressed again, read when the card opens. */
-export function PlatformSaleMark({ mark, onSale, onLink, retryWait }: { mark: PlatformMark; onSale: (platformCode: string) => void; onLink: (platformCode: string, action: LinkAction) => void; retryWait?: (platformCode: string) => number }) {
+export function PlatformSaleMark({ mark, productIds, onSale, onLink, retryWait }: { mark: PlatformMark; productIds: readonly string[];
+  onSale: (platformCode: string) => void; onLink: (platformCode: string, action: LinkAction) => void; retryWait?: (platformCode: string) => number }) {
   const plain = plainTip(mark.tip)
-  const shared = { className: `rr-pm rr-${mark.state}`, tip: plain, content: richTip(mark.tip), label: plain.replace('\n', '. ').replaceAll('\n', ', ') }
+  const searching = useSyncExternalStore(subscribeLinkSearches, () => isLinkSearched(productIds, mark.code)) && `${mark.name}, eşleştirme aranıyor`
+  const shared = searching ? { className: `rr-pm rr-${mark.state} rr-seek`, tip: searching }
+    : { className: `rr-pm rr-${mark.state}`, tip: plain, content: richTip(mark.tip), label: plain.replace('\n', '. ').replaceAll('\n', ', ') }
   const face = <><RrLogo code={mark.code} /><i /></>
   const { sale } = mark
   if (!sale) return <RowTip {...shared}>{face}</RowTip>

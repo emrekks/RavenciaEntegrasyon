@@ -8,16 +8,16 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): a product's links the marketplace no longer knows (NOT_FOUND / REJECTED) are asked about
 // once more, now, by the nightly run's own lookup (LISTING_LOOKUP, ListingVerificationService.RunListingLookups): by the code the link
-// holds, never by a copy listing. A code the marketplace holds is healthy again, any other answer leaves the link as it was. Only a
-// read, with a spacing of its own (ManualLookupDueAt: a quarter of an hour per variant and connection, read from the presses' own jobs);
+// holds, never by a copy listing. A code the marketplace holds is healthy again, one it says it does not hold is cut as "Bağlantıyı
+// Kopar" cuts it (LostLinkRemoval), an answer that is neither leaves the link as it was. For the marketplace only a read, with a spacing of its own (ManualLookupDueAt: a quarter of an hour per variant and connection, read from the presses' own jobs);
 // the automatic lookups' stamp on the link (LastLookupAt) is neither moved nor waited for, so their six hours run on as if nobody pressed.
 public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProvider) : ILostLinkLookupService
 {
     internal const string MatchKey = ":match:";
 
-    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
+    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds,
         string correlationId, CancellationToken cancellationToken) =>
-        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupPanelSource, correlationId, cancellationToken);
+        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupPanelSource, correlationId, cancellationToken, userId);
 
     // The same press on the variants the marketplace mark counts as "eşleşmedi" (UnmatchedVariants): the job looks for them by the panel's
     // own codes and links what Ürün Eşleme's rules link. Its spacing is its own, read from its own jobs.
@@ -26,7 +26,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupMatchSource, correlationId, cancellationToken, userId);
 
     private async Task<ServiceResult<PriceStockLostLinksLookupView>> QueueAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string source,
-        string correlationId, CancellationToken cancellationToken, Guid? userId = null)
+        string correlationId, CancellationToken cancellationToken, Guid userId)
     {
         var matching = source == ListingVerificationService.ListingLookupMatchSource;
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().Order().ToArray();
@@ -96,12 +96,14 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
     }
 
     // The job's own sentence, shown as the result of the press.
-    internal static string Summary(int found, int notFound, int unknown)
+    internal static string Summary(int found, int notFound, int unknown, bool cut)
     {
         if (found + notFound + unknown == 0) return "Aranacak varyant kalmadı; durumları bu arada değişti.";
-        var parts = new List<string> { $"{TurkishNumber.Count(found)} varyant bulundu", $"{TurkishNumber.Count(notFound)} varyant bulunamadı" };
-        if (unknown > 0) parts.Add($"{TurkishNumber.Count(unknown)} varyant için net yanıt gelmedi");
-        return $"Eşleştirme denendi: {string.Join(", ", parts)}.";
+        var parts = new List<string>();
+        if (found > 0) parts.Add($"{TurkishNumber.Count(found)} varyant bulundu, bağlı.");
+        if (notFound > 0) parts.Add($"{TurkishNumber.Count(notFound)} varyant bulunamadı{(cut ? notFound == 1 ? ", bağlantısı koparıldı" : ", bağlantıları koparıldı" : "")}.");
+        if (unknown > 0) parts.Add($"{TurkishNumber.Count(unknown)} varyant için net yanıt gelmedi, bağlantısı olduğu gibi kaldı.");
+        return $"Eşleştirme denendi: {string.Join(" ", parts)}";
     }
 
     private static ServiceResult<PriceStockLostLinksLookupView> Ok(PriceStockLostLinksLookupView view) => ServiceResult<PriceStockLostLinksLookupView>.Ok(view);
