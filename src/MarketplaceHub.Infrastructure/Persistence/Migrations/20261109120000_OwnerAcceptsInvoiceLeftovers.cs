@@ -14,7 +14,7 @@ public sealed class OwnerAcceptsInvoiceLeftovers : Migration
 
     // The owner's decision of 9 Nov 2026 on four leftovers that still showed as open problems on live:
     //
-    // - Issue 01a15917-… INVOICE_ADJUSTMENT_REQUIRED (order 4486229624, invoice DAP2026000000015, open since 20 Oct):
+    // - Issue 01a15917-… INVOICE_ADJUSTMENT_REQUIRED (order 4400000003, invoice DAP2026000000001, open since 20 Oct):
     //   "başarılı say". The invoice it names (01a121b0-…) no longer exists in billing.invoices, so nothing else refers to it
     //   and nothing re-opens it; the issue is resolved with the owner's note.
     // - INVOICE_SUBMIT jobs of invoice 01a135af-… (order 4620000001, 13 Oct): 01a135af-3bb2-… in MANUAL_REVIEW with
