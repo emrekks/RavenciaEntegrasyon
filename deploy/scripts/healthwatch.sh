@@ -24,8 +24,9 @@ set -Eeuo pipefail
 #     PostgreSQL itself is healthy, since restarting cannot fix a database outage).
 # A problem is alerted (send-alert.sh) after two consecutive failing runs, then
 # hourly while it lasts, and once more when it clears. An alert that reached no channel is not recorded as sent: the next
-# run tries again. When the state directory cannot be written (a full disk), nothing can be counted or remembered between
-# runs, so a problem is alerted without waiting for a second run, in the first five minutes of each hour.
+# run tries again. When the state directory cannot be written (a full disk), the counters are kept in memory (/run, a
+# tmpfs) and the alerts follow the same rules; only when that fails too can nothing be remembered between runs, and a problem
+# is alerted without waiting for a second run, in the first five minutes of each hour.
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
@@ -33,7 +34,10 @@ repository_root="$(cd -- "$script_dir/../.." && pwd -P)"
 # shellcheck disable=SC2034
 environment_file="$repository_root/deploy/secrets/production.env"
 state_dir="${STATE_DIRECTORY:-${RAVENCIA_HEALTHWATCH_STATE:-$HOME/.local/state/ravencia-healthwatch}}"
-mkdir -p -- "$state_dir"
+# A directory that cannot be made is reported below as a state that cannot be written.
+mkdir -p -- "$state_dir" 2>/dev/null || true
+# Test hook: RAVENCIA_HEALTHWATCH_VOLATILE.
+volatile_dir="${RAVENCIA_HEALTHWATCH_VOLATILE:-/run/ravencia-healthwatch}"
 
 # The systemd units run this as root (NoNewPrivileges, no sudo); by hand it escalates with sudo.
 if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
@@ -52,19 +56,31 @@ if (( uptime_seconds < 600 )); then
   exit 0
 fi
 
+# A value in memory is newer than the one on the disk: it is written only when the disk refused it, and removed by the next
+# write the disk takes.
 read_state() {
-  if [[ -s "$state_dir/$1" ]]; then cat -- "$state_dir/$1"; else printf '%s' "${2:-}"; fi
+  if [[ -s "$volatile_dir/$1" ]]; then cat -- "$volatile_dir/$1"
+  elif [[ -s "$state_dir/$1" ]]; then cat -- "$state_dir/$1"
+  else printf '%s' "${2:-}"; fi
 }
-# Never ends the run: a full disk must not stop the alert that reports it. Through a rename, so a failed write keeps the old
-# value. state_ok turns false for the rest of the run.
+# store_state <directory> <name> <value>: through a rename, so a failed write keeps the old value.
+store_state() { { printf '%s' "$3" > "$1/.state.new" && mv -fT -- "$1/.state.new" "$1/$2"; } 2>/dev/null; }
+# Never ends the run: a full disk must not stop the alert that reports it. For the rest of the run state_ok turns false when
+# the disk refused a value, and remembered turns false when memory refused it too.
 state_ok=true
+remembered=true
 write_state() {
-  { printf '%s' "$2" > "$state_dir/.state.new" && mv -fT -- "$state_dir/.state.new" "$state_dir/$1"; } 2>/dev/null && return 0
+  if store_state "$state_dir" "$1" "$2"; then
+    rm -f -- "$volatile_dir/$1" 2>/dev/null || true
+    return 0
+  fi
   state_ok=false
   echo "Could not write $state_dir/$1." >&2
+  if mkdir -p -- "$volatile_dir" 2>/dev/null && store_state "$volatile_dir" "$1" "$2"; then return 0; fi
+  remembered=false
 }
-# With the state unwritable only the run in the first five minutes of the hour alerts (the timer runs every five).
-alert_without_state_due() { [[ "$state_ok" == false ]] && (( now % 3600 < 300 )); }
+# With nothing remembered only the run in the first five minutes of the hour alerts (the timer runs every five).
+alert_without_state_due() { [[ "$remembered" == false ]] && (( now % 3600 < 300 )); }
 # Succeeds when at least one channel took the alert (or none is configured, which send-alert.sh reports itself).
 alert() {
   local output status=0
@@ -79,18 +95,19 @@ alert() {
 # The permanent record of the last run, for when no alert channel is set up (send-alert.sh then says "skipped" and nothing
 # reaches anyone): <state dir>/last.txt = the time, "ok" or "PROBLEMS", the run counter, whether an alert channel exists, and one
 # line per problem. The read-only "host" request (readonly-entrypoint.sh) prints it, so /prod-logs shows it every day.
-# Written through a rename, so a reader never sees half of it. It holds no secret.
+# Written through a rename, so a reader never sees half of it; a full disk keeps the record of the last run that could write
+# one. It holds no secret.
 write_last() {
-  local verdict="$1" runs="$2" channels="none configured (alerts are NOT delivered, this file and systemctl --failed are the record)" line
+  local verdict="$1" runs="$2" record channels="none configured (alerts are NOT delivered, this file and systemctl --failed are the record)" line
   shift 2
   if "${sudo_cmd[@]}" test -s "$repository_root/deploy/secrets/alert_webhook_url.txt" || "${sudo_cmd[@]}" test -s "$repository_root/deploy/secrets/alert_smtp.txt"; then channels="configured"; fi
-  {
+  record="$(
     printf '%s %s (failing runs in a row: %s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$verdict" "$runs"
     printf 'alert channel: %s\n' "$channels"
     for line in "$@"; do printf -- '- %s\n' "$line"; done
     for line in "${notes[@]}"; do printf -- 'note: %s\n' "$line"; done
-  } > "$state_dir/.last.txt.new"
-  mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
+  )"
+  { printf '%s\n' "$record" > "$state_dir/.last.txt.new"; } 2>/dev/null && mv -f -- "$state_dir/.last.txt.new" "$state_dir/last.txt"
 }
 
 # The container judged (and restarted) for a service: the newest running one (lib.sh; while a full release runs two api
@@ -141,15 +158,15 @@ order_reads_status="$(curl "${resolve[@]}" --connect-timeout 3 --max-time 10 --s
 if [[ "$order_reads_status" == "503" ]]; then
   order_reads_runs="$(( $(read_state order_reads_failing_runs 0) + 1 ))"
   write_state order_reads_failing_runs "$order_reads_runs"
-  if { { (( order_reads_runs >= 2 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; } \
+  if { { (( order_reads_runs >= 2 )) && [[ "$remembered" == true ]]; } || alert_without_state_due; } \
     && [[ "$(read_state order_reads_alerted false)" != true ]]; then
     if alert "Yeni siparişler okunamıyor. En az bir mağazada yaklaşık $(( order_reads_runs * 5 )) dakikadır yeni sipariş okuması tamamlanmıyor. Hangi mağaza olduğunu panelde İşlem Takibi › Sorunlar bölümündeki Duran Sipariş Okuması kaydında görürsün; mağazanın bağlantısını oradan denetle."; then
       write_state order_reads_alerted true
     fi
   fi
 elif [[ "$order_reads_status" == "200" ]]; then
-  # Unwritable state could not remember the recovery either: it is told once the state can be written again.
-  if [[ "$(read_state order_reads_alerted false)" == true && "$state_ok" == true ]] \
+  # With nothing remembered the recovery would be told again on every run: it is told once a value can be kept again.
+  if [[ "$(read_state order_reads_alerted false)" == true && "$remembered" == true ]] \
     && alert "Düzeldi: yeni siparişler yeniden okunuyor. Etkin mağazaların hepsinde sipariş okuması tamamlanıyor; bir şey yapman gerekmiyor."; then
     write_state order_reads_alerted false
   fi
@@ -357,7 +374,7 @@ if [[ "$api_health" == "unhealthy" ]]; then
   write_state api_unhealthy_runs "$api_unhealthy_runs"
   last_restart="$(read_state api_last_restart 0)"
   postgres_health="$(container_health postgres)"
-  # Without a writable state the last restart could not be remembered and every run would restart the API.
+  # Never on a full disk (state_ok): Docker may not be able to start the stopped container again.
   if (( api_unhealthy_runs >= 2 && now - last_restart >= 1800 )) && [[ "$state_ok" == true ]]; then
     if [[ "$postgres_health" == "healthy" ]]; then
       echo "Restarting the unhealthy API container."
@@ -382,7 +399,7 @@ if ((${#problems[@]})); then
   write_state failing_runs "$failing_runs"
   echo "Unhealthy (run $failing_runs): $summary"
   write_last PROBLEMS "$failing_runs" "${problems[@]}" || echo "Could not write $state_dir/last.txt." >&2
-  if { (( failing_runs >= 2 && now - last_alert >= 3600 )) && [[ "$state_ok" == true ]]; } || alert_without_state_due; then
+  if { (( failing_runs >= 2 && now - last_alert >= 3600 )) && [[ "$remembered" == true ]]; } || alert_without_state_due; then
     if alert "$(alert_text "Sunucu denetimi sorun buldu: $summary" health_alert_text "$(( failing_runs * 5 ))" "${problems[@]}")"; then
       write_state last_alert "$now"
       write_state alerted true

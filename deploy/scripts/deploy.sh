@@ -65,6 +65,7 @@ warn_on_unbounded_connection_pool
 warn_when_alerts_unconfigured
 echo "Production configuration passed fail-closed validation."
 [[ "$validate_only" == true ]] && exit 0
+take_deploy_lock 3600 "nothing was deployed."
 
 "${compose[@]}" pull postgres migrate api worker caddy
 # A fresh set (BACKUP_FORCE=true inside run_verified_backup), never the one taken earlier today.
