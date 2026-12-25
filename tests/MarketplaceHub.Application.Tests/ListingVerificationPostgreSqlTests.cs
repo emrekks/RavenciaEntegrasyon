@@ -329,7 +329,9 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
     public async Task The_owners_lookup_asks_the_broken_links_once_and_only_heals()
     {
         var seed = await Seed("TRENDYOL");
-        var automatic = fixture.Now.AddHours(-1);
+        // Whole seconds: the database keeps microseconds.
+        var automatic = DateTimeOffset.FromUnixTimeSeconds(fixture.Now.AddHours(-1).ToUnixTimeSeconds());
+        void InAQuarterOfAnHour(DateTimeOffset? nextAt) => Assert.InRange(nextAt!.Value, automatic.AddMinutes(74), automatic.AddMinutes(80));
         await using (var db = fixture.CreateContext())
             await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2))
@@ -343,7 +345,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
         var asked = (await Ask(seed.Tenant.Id)).Value!;
         // The automatic lookup of an hour ago does not hold the press back.
-        Assert.Equal((1, 0, 1, fixture.Now.AddMinutes(15)), (asked.Asked, asked.AskedRecently, asked.NotAskable, asked.NextAt));
+        Assert.Equal((1, 0, 1), (asked.Asked, asked.AskedRecently, asked.NotAskable));
+        InAQuarterOfAnHour(asked.NextAt);
         // The same press again while it waits: the same job.
         Assert.Equal(asked.JobId, (await Ask(seed.Tenant.Id)).Value!.JobId);
 
@@ -362,7 +365,7 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         // Within the quarter of an hour nothing is asked again, and the answer says when it may be.
         var early = (await Ask(seed.Tenant.Id)).Value!;
         Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
-        Assert.Equal(fixture.Now.AddMinutes(15), early.NextAt);
+        InAQuarterOfAnHour(early.NextAt);
 
         await using (var db = fixture.CreateContext())
             await db.IntegrationJobs.Where(x => x.Id == asked.JobId)

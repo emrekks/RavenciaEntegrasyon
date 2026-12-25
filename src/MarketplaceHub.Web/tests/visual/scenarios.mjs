@@ -113,13 +113,14 @@ export const scenarios = [
   }))),
   // Satışa Aç / Kapat on one marketplace (owner, 16 Dec 2026): the PttAVM mark's menu (a sheet on the phone), its confirmation, and
   // the selection's window for opening and closing. Both themes; nothing is sent.
-  ...['dark', 'light'].flatMap(theme => ['menu', 'confirm', 'open', 'close'].map(step => ({
+  ...['dark', 'light'].flatMap(theme => ['menu', 'lost', 'confirm', 'open', 'close'].map(step => ({
     name: `products-sale-${step}-${theme}`, path: '/products', widths: [375, 768, 1300, 1440],
     act: async page => {
       if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
-      if (step === 'menu' || step === 'confirm') {
-        const row = page.locator('main table.rr-ptbl tbody tr', { hasText: 'RVN-TSH-0042' })
-        const mark = row.locator('.rr-pm[aria-label^="PttAVM"]')
+      if (step === 'menu' || step === 'lost' || step === 'confirm') {
+        // lost: a product Trendyol no longer finds, whose menu also has Eşleştirmeyi Dene and Bağlantıyı Kopar.
+        const row = page.locator('main table.rr-ptbl tbody tr', { hasText: step === 'lost' ? 'RVN-BLZ-0918' : 'RVN-TSH-0042' })
+        const mark = row.locator(`.rr-pm[aria-label^="${step === 'lost' ? 'Trendyol' : 'PttAVM'}"]`)
         // Scrolled to first: a scroll that ends after the click would close the menu again (useCloseOnScroll).
         await mark.scrollIntoViewIfNeeded()
         await page.waitForTimeout(200)

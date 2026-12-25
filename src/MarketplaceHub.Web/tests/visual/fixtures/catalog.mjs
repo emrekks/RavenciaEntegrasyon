@@ -195,6 +195,14 @@ const products = [
     variants: [['M', 5], ['L', 0], ['XL', 4]].map(([size, onHand], index) => variant('p8', index, { sku: `RVN-KZK-0777-KHV-${size}`, barcode: `86900107770${index + 1}`, modelCode: 'RVN-KZK-0777', options: { Renk: 'Kahverengi', Beden: size }, onHand, listPrice: 1499, salePrice: 1149, costPrice: 520, mediaUrls: [img.efaturam], platforms: [['TRENDYOL', 'CREATE_REJECTED'], ['N11', 'QUEUED']] })),
     attributes: [attribute(attrMateryal, 'Polyester', 0)],
     platformStatuses: [platformRow('TRENDYOL', 'CREATE_REJECTED', 0, 3), { ...platformRow('N11', 'QUEUED', 0, 3), isChecking: true }]
+  }),
+  // Trendyol no longer finds its variants: the mark's menu offers Eşleştirmeyi Dene and Bağlantıyı Kopar.
+  product({
+    id: 'p9', version: 4, title: 'Kadın Yarım Kol Penye Bluz', modelCode: 'RVN-BLZ-0918', brandId: 'br-ravencia', categoryId: 'cat-tisort', updatedAt: '2026-10-14T13:20:00+03:00',
+    description: '<p>Nefes alan penye kumaş.</p>', primaryImageUrl: img.n11, mediaUrls: [img.n11], listPrice: 699, salePrice: 549,
+    variants: [['S', 6], ['M', 9], ['L', 4]].map(([size, onHand], index) => variant('p9', index, { sku: `RVN-BLZ-0918-EKR-${size}`, barcode: `86900109180${index + 1}`, modelCode: 'RVN-BLZ-0918', options: { Renk: 'Ekru', Beden: size }, onHand, listPrice: 699, salePrice: 549, costPrice: 230, mediaUrls: [img.n11], platforms: [['TRENDYOL', 'NOT_FOUND'], ['HEPSIBURADA', 'LIVE']], weight: 0.3, desi: 1 })),
+    attributes: [attribute(attrMateryal, 'Pamuk', 0)],
+    platformStatuses: [{ ...platformRow('TRENDYOL', 'NOT_FOUND', 0, 3), missingVariantCount: 3 }, platformRow('HEPSIBURADA', 'LIVE', 3, 3)]
   })
 ]
 

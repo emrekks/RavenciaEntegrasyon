@@ -3609,11 +3609,11 @@ export type PriceStockLostLinksCommand = {
 }
 
 export type PriceStockLostLinksLookupView = {
-  jobId: null | string
+  jobId?: null | string
   asked: number
   askedRecently: number
   notAskable: number
-  nextAt: null | string
+  nextAt?: null | string
 }
 
 export type PriceStockLostLinksUnlinkView = {

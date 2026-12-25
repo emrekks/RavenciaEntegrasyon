@@ -46580,11 +46580,9 @@
       },
       "PriceStockLostLinksLookupView": {
         "required": [
-          "jobId",
           "asked",
           "askedRecently",
-          "notAskable",
-          "nextAt"
+          "notAskable"
         ],
         "type": "object",
         "properties": {
