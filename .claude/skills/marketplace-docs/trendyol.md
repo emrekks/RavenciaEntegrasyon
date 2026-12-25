@@ -81,17 +81,18 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   `SameDayShipping` and `fastDelivery` true on the Türkiye storefront, **and** handed to the carrier on its order day; else 13.19. The day is the
   Istanbul calendar day of `orderDate` (Turkey wall-clock epoch) and of the first `Shipped` entry's `createdDate` in
   `packageHistories` (real UTC epoch; `trendyol-api-son.md:3819`). Live, all 9 payouts with such packages (58 of them, 5 Nov -
-  21 Dec 2026) come out to the kuruş; by UTC days four of them do not (79538065, 79689616, 79840150, 79889871), and by the
-  mark alone two do not (78687485, 79889871: orders 11700000001 and 11800000002, handed over the next day, paid 13.19).
+  21 Dec 2026) come out to the kuruş; by UTC days four of them do not (79000008, 79000009, 79000010, 79000011), and by the
+  mark alone two do not (78000004, 79000011: orders 11700000001 and 11800000002, handed over the next day, paid 13.19).
+  The payout and order numbers here and below are made up (public repository); the amounts and dates are live.
   Seen marked only on weekday orders placed 00:03-12:44, so a cut-off hour or a 24-hour rule could not be told apart from
   the calendar day. All 22 marked cross-border orders carry `fastDelivery` false (7 billed so far, all
-  at 13.19: 6 in 79153977, a Gulf one in 79889871). A snapshot is one package's (`shipmentPackageId`), so another package of
+  at 13.19: 6 in 79000002, a Gulf one in 79000011). A snapshot is one package's (`shipmentPackageId`), so another package of
   the order is not taken as same-day. No live marked order has a second package (169, 22 Dec 2026).
 - A package sent twice (a second parcel of one order) is billed cargo and platform fee twice, each in the payout of its own
-  evening, not the payout that pays the sale: 11800000003 (78995937 and 79332591), 11800000004 (79077501 and 79840150).
-  Payouts 77925883 and 78542975 also hold one fee (13.19) more than their packages; no record names its package.
-  Two Azerbaijan payouts of one package each hold one fee (10.99) more as well: 77804545 (one 21.98 invoice, cause unknown)
-  and 79452805 (two of 10.99, 29 Nov and 2 Dec; perhaps the missing bill of 79251351, 26 Nov, unproven). Source:
+  evening, not the payout that pays the sale: 11800000003 (78000005 and 79000005), 11800000004 (79000001 and 79000010).
+  Payouts 77000002 and 78000002 also hold one fee (13.19) more than their packages; no record names its package.
+  Two Azerbaijan payouts of one package each hold one fee (10.99) more as well: 77000001 (one 21.98 invoice, cause unknown)
+  and 79000007 (two of 10.99, 29 Nov and 2 Dec; perhaps the missing bill of 79000004, 26 Nov, unproven). Source:
   live `marketplace_cargo_invoice_items` and `marketplace_finance_transactions`, 22 Dec 2026.
 - Return reconciliation (RETURN_RECONCILIATION, 3/90 days) follows the per-bucket cursor `s:Accepted=2` like
   RETURN_SYNC; before 6 Nov 2026 it asked all eight buckets page + 1, finished ones too (live Accepted had 188 claims
@@ -567,8 +568,8 @@ purpose (`TurkeyTime.cs`).
   invoices with no parcel list, some "Yurtdışı Operasyon Iade Bedeli") was paid by the next Avrupa payout. Source:
   `sales.marketplace_payout_orders` and their records, 11 Nov 2026 (`PayoutBuilder.EuropePayoutDayOnOrAfter`).
   A payout takes only part of the records due on its own day, and not by the hour (made ~06:00 Istanbul, yet 26 Oct took
-  one due 15:17 and 23 Nov one due 22:37): of 7 records due 26 Oct, 2 were in the 26 Oct payout (78384221) and 5 were
-  paid on 23 Nov (79153977); of those due 23 Nov, 8 were in 79153977 and 18 (net 5,514.70) were left out. Rule inferred
+  one due 15:17 and 23 Nov one due 22:37): of 7 records due 26 Oct, 2 were in the 26 Oct payout (78000001) and 5 were
+  paid on 23 Nov (79000002); of those due 23 Nov, 8 were in 79000002 and 18 (net 5,514.70) were left out. Rule inferred
   from that single precedent: once the day's payout is read, a record due on that payout day it did not take is
   expected on the next Avrupa payout, shown as an estimated payout day (`PayoutBuilder.EuropePayoutDay`, B14A-10).
 - An Avrupa or Azerbaycan cargo invoice billed on the Türkiye account comes with one platform service fee invoice of

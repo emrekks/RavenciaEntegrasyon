@@ -401,9 +401,9 @@ internal static class PayoutBuilder
         : due;
 
     // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa's payout takes only part of the
-    // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78384221 of 26 Oct took
-    // a record due 15:17 and 79153977 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
-    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79153977 and 18
+    // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78000001 of 26 Oct took
+    // a record due 15:17 and 79000002 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
+    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79000002 and 18
     // (net 5,514.70) were left out and read overdue. Inferred from that one precedent (26 Oct), a record due on a payout
     // day whose payout has been read since (LastPaid) without taking it is expected on the next payout day; the screen
     // marks the day as estimated (PAYOUT_DAY). A record due before that day and left out stays overdue.

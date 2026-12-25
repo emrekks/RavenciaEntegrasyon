@@ -56534,7 +56534,8 @@
       "SecurityStatusView": {
         "required": [
           "totpState",
-          "recoveryCodesRemaining"
+          "recoveryCodesRemaining",
+          "mfaRequired"
         ],
         "type": "object",
         "properties": {
@@ -56544,6 +56545,9 @@
           "recoveryCodesRemaining": {
             "type": "integer",
             "format": "int32"
+          },
+          "mfaRequired": {
+            "type": "boolean"
           }
         }
       },

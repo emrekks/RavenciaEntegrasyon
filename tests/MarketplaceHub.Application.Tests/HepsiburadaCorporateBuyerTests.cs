@@ -51,7 +51,7 @@ public sealed class HepsiburadaCorporateBuyerTests
     [InlineData($$"""{"name":"Örnek Ltd","turkishIdentityNumber":"{{Placeholder}}","taxNumber":"","taxOffice":"Kadıköy"}""", Waits, true, null)]
     // Unclear: a ten-digit number whose check digit fails.
     [InlineData($$"""{"name":"Örnek Ltd","turkishIdentityNumber":"{{Placeholder}}","taxNumber":"9876543210","taxOffice":"Kadıköy"}""", Waits, true, null)]
-    // Live, 18 Dec 2026 (order 4404029900, seller panel "Kurumsal Müşteri"): the placeholder next to a valid 11-digit tax
+    // Live, 18 Dec 2026 (order 4400000001, seller panel "Kurumsal Müşteri"): the placeholder next to a valid 11-digit tax
     // number (a sole proprietor's TCKN) and a tax office: a company, its invoice goes to that number.
     [InlineData($$"""{"name":"Ahmet Esnaf","turkishIdentityNumber":"{{Placeholder}}","taxNumber":"{{SoleProprietorTaxNumber}}","taxOffice":"Kadıköy"}""", Corporate, false, SoleProprietorTaxNumber)]
     // Unclear: the same 11-digit tax number without a tax office.
@@ -122,13 +122,13 @@ public sealed class HepsiburadaCorporateBuyerTests
         Assert.Equal(InvoiceIssuePolicy.EInvoiceRecipientReviewCode, unknown.Refusal?.Code);
     }
 
-    // 18 Dec 2026, order 4404029900: Hepsiburada's seller panel showed "Kurumsal Müşteri" with a tax number and a tax office
+    // 18 Dec 2026, order 4400000001: Hepsiburada's seller panel showed "Kurumsal Müşteri" with a tax number and a tax office
     // under Fatura Bilgileri, the panel showed "Kurumsal · Vergi No Yok". The mapper had read both fields (live, read-only:
     // the stored invoice snapshot holds an 11-digit taxNumber that is a valid TCKN, a taxOffice and the placeholder
     // turkishIdentityNumber, the same key set as below); the buyer rule took the 11-digit number for an unclear one. The
     // order detail and the paid-order list, mapped as they come, give a corporate buyer whose invoice goes to that number.
     [Fact]
-    public async Task Order_4404029900_shape_a_sole_proprietor_with_a_tckn_tax_number_is_corporate_on_both_reads()
+    public async Task Order_4400000001_shape_a_sole_proprietor_with_a_tckn_tax_number_is_corporate_on_both_reads()
     {
         const string invoice = $$"""
             "invoice": { "turkishIdentityNumber": "{{Placeholder}}", "taxNumber": "{{SoleProprietorTaxNumber}}", "taxOffice": "ÖRNEKVD",

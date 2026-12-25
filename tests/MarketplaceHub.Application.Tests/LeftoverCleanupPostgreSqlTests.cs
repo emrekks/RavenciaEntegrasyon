@@ -367,7 +367,7 @@ public sealed class LeftoverCleanupPostgreSqlTests(PostgreSqlTenantIsolationFixt
     }
 
     // The real store and thumbnails: a thumbnail that cannot be deleted keeps the photo, its row and the thumbnail together.
-    [PostgreSqlFact]
+    [PostgreSqlFact(Unprivileged = true)]
     public async Task ThePurge_OnARealDisk_KeepsAPhotoWholeWhenItsThumbnailCannotBeDeleted()
     {
         var tenant = NewTenant("lo-thumb");

@@ -199,6 +199,9 @@ export function SettingsSwitch({ label, checked, disabled, onChange }: { label: 
   </div>
 }
 
+/** No answer of the panel's came (a dropped connection, a time-out, a gateway's 502): the server may have changed it all the same. */
+export const outcomeUnknown = (reason: unknown): boolean => !(reason instanceof ApiRequestError) || reason.status === 0 || reason.status >= 500
+
 // What the server said, in words for the person: a wrong password, a wrong or expired code, too many tries.
 export function mfaErrorMessage(reason: unknown, fallback: string) {
   if (!(reason instanceof ApiRequestError)) return fallback
@@ -222,5 +225,27 @@ export function ReauthFields({ password, onPassword, factor, onFactor, mfa }: { 
         <input className="ss-in" inputMode="text" autoComplete="one-time-code" required value={factor} maxLength={20} onChange={event => onFactor(event.target.value)} placeholder="123456" />
       </label>
     }
+  </div>
+}
+
+/** A form's error line; nothing without a message. */
+export function SettingsError({ children }: { children?: string | null | false }) {
+  return children ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{children}</span> : null
+}
+
+export function SettingsCallout({ icon = 'alert', tone, role, children }: { icon?: SettingsIconName; tone?: 'warn' | 'danger' | false; role?: 'alert' | 'note'; children: ReactNode }) {
+  return <div className={`ss-callout${tone ? ` is-${tone}` : ''}`} role={role}><SettingsIcon name={icon} /><span>{children}</span></div>
+}
+
+export function SettingsOnOff({ on, label }: { on: boolean; label: string }) {
+  return <span className={`ss-tag${on ? ' is-ok' : ''}`}><SettingsGlyph state={on ? 'done' : 'none'} />{label}</span>
+}
+
+/** One compact card of Güvenlik ve Oturumlar: tile, name with its tags and a one-line note; the actions on the right. */
+export function SettingsCard({ icon, title, tag, copy, children }: { icon: SettingsIconName; title: string; tag?: ReactNode; copy: ReactNode; children: ReactNode }) {
+  return <div className="ss-auth">
+    <span className="ss-tile is-lg"><SettingsIcon name={icon} /></span>
+    <div className="ss-auth-main"><h3>{tag ? <><span>{title}</span> {tag}</> : title}</h3><p className="ss-auth-copy">{copy}</p></div>
+    <div className="ss-auth-side">{children}</div>
   </div>
 }

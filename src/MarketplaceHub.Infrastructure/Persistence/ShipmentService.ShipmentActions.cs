@@ -658,7 +658,7 @@ internal sealed partial class ShipmentService
             using var document = JsonDocument.Parse(payloadJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return new("SHIPMENT_ACTION_PAYLOAD_INVALID", "Paket aksiyonu body nesne olmalıdır.", 422);
             if (action == "UNPACK")
-                return document.RootElement.EnumerateObject().Any() ? new("SHIPMENT_ACTION_PAYLOAD_INVALID", "UNPACK payloadı boş JSON nesnesi olmalıdır.", 422) : null;
+                return document.RootElement.EnumerateObject().Any() ? new("SHIPMENT_ACTION_PAYLOAD_INVALID", "Paketi açma isteği ek bilgi taşıyamaz.", 422) : null;
             var shortName = document.RootElement.TryGetProperty("CargoCompanyShortName", out var shortNameValue) && shortNameValue.ValueKind == JsonValueKind.String
                 ? shortNameValue.GetString()
                 : document.RootElement.TryGetProperty("cargoCompanyShortName", out shortNameValue) && shortNameValue.ValueKind == JsonValueKind.String
