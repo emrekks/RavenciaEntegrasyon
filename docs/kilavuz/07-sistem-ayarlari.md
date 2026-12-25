@@ -50,7 +50,8 @@ uygulama kodu burada yeniden geçmez, yenisi beklenir.
 - **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
 
 Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre
-engellenir. Yanlış kod ayrıca oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). Her işlem ve her
+engellenir. Yanlış kod, kurulumun son adımındaki yeni uygulamanın kodu da, ayrıca oturum içinde sayılır; 5. yanlışta oturum kapanır
+(`MfaAttemptPolicy.cs` › `RegisterFailure`). Her işlem ve her
 yanlış deneme denetim kaydına yazılır; parola, kod ve gizli anahtar yazılmaz. Sunucu kurtarma kodlarının yalnız özetini saklar. Bu işlemler
 için bildirim ya da e-posta gitmez.
 

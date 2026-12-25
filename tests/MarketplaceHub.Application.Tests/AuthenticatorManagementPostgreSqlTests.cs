@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MarketplaceHub.Api.Security;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Identity;
@@ -202,34 +203,120 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         await SignIn(user.Account, codes[0]);
     }
 
-    // Two renewals under way before either saved (held here by a lock): one is refused, so the ten codes shown are the valid ones. The later one
-    // is refused as a conflict, or its own code is, when the first had already retired the set as it was being spent.
+    // Two renewals that have both spent their code and wait for the same set (held here by row locks): one is refused as a conflict, so the ten
+    // codes a person was shown are the valid ones. Each waits for its own code first, so neither can retire the other's before it is spent.
     [PostgreSqlFact]
     public async Task OfTwoRenewalsAtOnce_OneIsRefused()
     {
         var user = await WithAuthenticator();
-        Task<HttpResponseMessage>[] renewals = [];
-        await InScope(async db =>
-        {
-            await using var held = await db.Database.BeginTransactionAsync();
-            await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM iam.user_security WHERE "UserId" = {user.Account.Id} FOR UPDATE""");
-            renewals = [.. user.Codes.Take(2).Select(code => Post(user.Here, Renew, new { password = Password, recoveryCode = code }))];
-            // Read outside the holding transaction, which sees one and the same picture of the activity until it ends.
-            await InScope(async watch =>
-            {
-                for (var until = DateTime.UtcNow.AddSeconds(20); await Waiting(watch) < 2; await Task.Delay(20)) Assert.True(DateTime.UtcNow < until, "The two renewals never waited together.");
-            });
-            await held.RollbackAsync();
-        });
+        var hasher = fixture.Host!.Services.GetRequiredService<TokenHasher>();
+        var spent = user.Codes.Take(2).SelectMany(code => RecoveryCodes.Digests(hasher, code)).ToArray();
+        await using var set = await Hold($"""SELECT 1 FROM iam.recovery_codes WHERE "UserId" = {user.Account.Id} AND NOT ("CodeDigest" = ANY({spent})) FOR UPDATE""");
+        await using var own = await Hold($"""SELECT 1 FROM iam.recovery_codes WHERE "UserId" = {user.Account.Id} AND "CodeDigest" = ANY({spent}) FOR UPDATE""");
+        var renewals = user.Codes.Take(2).Select(code => Post(user.Here, Renew, new { password = Password, recoveryCode = code })).ToArray();
+        await own.Behind(2);
+        await own.Release();
+        await set.Behind(2);
+        await set.Release();
         var answers = await Task.WhenAll(renewals);
-        var accepted = Assert.Single(answers, x => x.StatusCode == HttpStatusCode.OK);
-        Assert.Contains(answers.Single(x => x != accepted).StatusCode, new[] { HttpStatusCode.Conflict, HttpStatusCode.Unauthorized });
-        var codes = Codes(await Read(accepted));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], answers.Select(x => x.StatusCode).Order());
+        var codes = Codes(await Read(answers.Single(x => x.IsSuccessStatusCode)));
         await InScope(async db => Assert.Equal(10, await db.RecoveryCodes.CountAsync(x => x.UserId == user.Account.Id && x.InvalidatedAt == null && x.UsedAt == null)));
         await SignIn(user.Account, codes[0]);
+    }
 
-        static Task<int> Waiting(AppDbContext db) => db.Database.SqlQuery<int>(
-            $"""SELECT count(*)::int AS "Value" FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0""").SingleAsync();
+    // A request that read the old authenticator just before its replacement was confirmed goes on after it: the old app's code is refused, the new
+    // authenticator and the recovery codes its owner was shown stay.
+    [PostgreSqlTheory]
+    [InlineData(Setup)]
+    [InlineData(Disable)]
+    [InlineData(Renew)]
+    public async Task ACodeOfTheOldApp_IsRefused_WhenTheReplacementIsConfirmedMeanwhile(string path)
+    {
+        var user = await WithAuthenticator();
+        var other = await SignIn(user.Account, user.Codes[0]);
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, recoveryCode = user.Codes[1] });
+        await using var row = await HoldSecurity(user);
+        var confirming = Post(user.Here, Confirm, new { code = Code(next) });
+        await row.Behind(1);
+        // The step after the one the confirmation accepts, so the step alone would let it through.
+        var late = Post(other, path, new { password = Password, code = Code(user.Secret, 1) });
+        await row.Behind(2);
+        await row.Release();
+        var codes = Codes(await Read(await confirming));
+        await Refused("SECOND_FACTOR_FAILED", 401, await late);
+        var status = await SecurityStatus(user.Here);
+        Assert.Equal(("ENABLED", 10), (status.GetProperty("totpState").GetString(), status.GetProperty("recoveryCodesRemaining").GetInt32()));
+        Assert.Null((await State(user.Account)).Item3);
+        await SignIn(user.Account, codes[0]);
+    }
+
+    [PostgreSqlFact]
+    public async Task OneCodeUsedTwiceAtOnce_IsAcceptedOnce()
+    {
+        var user = await WithAuthenticator();
+        await using var row = await HoldSecurity(user);
+        var code = Code(user.Secret);
+        var uses = new[] { Post(user.Here, Setup, new { password = Password, code }), Post(user.Here, Renew, new { password = Password, code }) };
+        await row.Behind(2);
+        await row.Release();
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Unauthorized], (await Task.WhenAll(uses)).Select(x => x.StatusCode).Order());
+    }
+
+    // Whichever saves first stands whole; the other is refused, never half applied.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TurningItOffWhileAReplacementIsConfirmed_LeavesOneOfTheTwo(bool replacementFirst)
+    {
+        var user = await WithAuthenticator();
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, recoveryCode = user.Codes[0] });
+        await using var row = await HoldSecurity(user);
+        Task<HttpResponseMessage> Replace() => Post(user.Here, Confirm, new { code = Code(next) });
+        Task<HttpResponseMessage> TurnOff() => Post(user.Here, Disable, new { password = Password, recoveryCode = user.Codes[1] });
+        var first = replacementFirst ? Replace() : TurnOff();
+        await row.Behind(1);
+        var second = replacementFirst ? TurnOff() : Replace();
+        await row.Behind(2);
+        await row.Release();
+        using (var accepted = await first) Assert.True(accepted.IsSuccessStatusCode, $"{accepted.StatusCode}");
+        await Refused("CONCURRENCY_CONFLICT", 409, await second);
+        var (state, secret, pending, batch, valid) = await State(user.Account);
+        Assert.Equal((replacementFirst ? TotpState.Enabled : TotpState.Disabled, replacementFirst, true, replacementFirst, replacementFirst ? 10 : 0),
+            (state, secret is not null, pending is null, batch is not null, valid));
+    }
+
+    // The last step counts like the sign-in too, in whichever of the person's sessions it is tried: every wrong code is recorded, the fifth ends
+    // that session and blocks its network, and the one who started the change still finishes it.
+    [PostgreSqlFact]
+    public async Task WrongCodesOfTheNewApp_CountAndAreRecorded_AndTheFifthEndsTheSession()
+    {
+        var user = await WithAuthenticator();
+        var other = await SignIn(user.Account, user.Codes[0]);
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, code = Code(user.Secret) });
+        for (var attempt = 1; attempt < 5; attempt++) await Refused("MFA_CODE_INVALID", 400, await Post(other, Confirm, new { code = WrongCode(next) }));
+        await Refused("MFA_ATTEMPTS_EXCEEDED", 401, await Post(other, Confirm, new { code = WrongCode(next) }));
+        await Status(HttpStatusCode.Unauthorized, await other.Http.GetAsync("/api/v1/auth/me"));
+        await Refused("INVALID_CREDENTIALS", 401, await Post(other with { Csrf = await fixture.Host!.CsrfAsync(other.Http) }, "/api/v1/auth/login", new { email = user.Account.Email, password = Password }));
+        var audit = await Audit(user.Account);
+        Assert.Equal(["new-totp; attempt=1", "new-totp; attempt=2", "new-totp; attempt=3", "new-totp; attempt=4", "new-totp; attempt=5"],
+            audit.Where(x => x.Action == AuthAudit.MfaFailed).Select(x => x.Reason![..x.Reason!.LastIndexOf(';')]));
+        Assert.Contains(AuthAudit.AccountLockedOut, audit.Select(x => x.Action));
+        await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
+    }
+
+    // The server's own switch, whatever the workspace says.
+    [PostgreSqlTheory]
+    [InlineData(MembershipRole.Administrator, true)]
+    [InlineData(MembershipRole.Operations, false)]
+    public async Task WhereTheServerRequiresIt_ItIsNotTurnedOff(MembershipRole role, bool required)
+    {
+        using var host = fixture.Host!.WithWebHostBuilder(builder => builder.UseSetting(TenantSecurityPolicy.ServerSettingKey, "true"));
+        var user = await WithAuthenticator(host, role);
+        Assert.Equal(required, (await SecurityStatus(user.Here)).GetProperty("mfaRequired").GetBoolean());
+        var answer = await Post(user.Here, Disable, new { password = Password, code = Code(user.Secret) });
+        if (required) await Refused("MFA_DISABLE_NOT_ALLOWED", 409, answer);
+        else await Status(HttpStatusCode.NoContent, answer);
     }
 
     // The authenticator is the account's: any workspace that asks it of the account's role there keeps it on, also while signed into another.
@@ -276,16 +363,19 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         var user = await WithAuthenticator(host);
         var secrets = new List<string> { Password, "Yanlis-Parola#2026", Convert.ToBase64String(user.Secret), AuthEndpoints.Base32(user.Secret), AuthEndpoints.GroupedKey(AuthEndpoints.Base32(user.Secret)) };
         secrets.AddRange(user.Codes);
+        var digits = new List<string>();
+        string Sent(string code) { digits.Add(code); return code; }
         var answers = new List<string>
         {
-            await Text(await Post(user.Here, Disable, new { password = "Yanlis-Parola#2026", code = Code(user.Secret) })),
+            await Text(await Post(user.Here, Disable, new { password = "Yanlis-Parola#2026", code = Sent(Code(user.Secret)) })),
             await Text(await Post(user.Here, Disable, new { password = Password, recoveryCode = "ZZZZ-ZZZZ-ZZZZ" })),
         };
         secrets.Add("ZZZZ-ZZZZ-ZZZZ");
-        secrets.AddRange(Codes(await Read(await Post(user.Here, Renew, new { password = Password, code = Code(user.Secret) }))));
-        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, code = Code(user.Secret, 1) });
+        secrets.AddRange(Codes(await Read(await Post(user.Here, Renew, new { password = Password, code = Sent(Code(user.Secret)) }))));
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, code = Sent(Code(user.Secret, 1)) });
+        answers.Add(await Text(await Post(user.Here, Confirm, new { code = Sent(WrongCode(next)) })));
         secrets.AddRange([AuthEndpoints.Base32(next), AuthEndpoints.GroupedKey(AuthEndpoints.Base32(next))]);
-        var last = await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
+        var last = Codes(await Read(await Post(user.Here, Confirm, new { code = Sent(Code(next)) })));
         secrets.AddRange(last);
         await Status(HttpStatusCode.NoContent, await Post(user.Here, Disable, new { password = Password, recoveryCode = last[0] }));
 
@@ -297,6 +387,9 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         }
         var written = string.Join('\n', lines.Concat(answers).Concat(audit.Select(x => $"{x.Reason} {x.TargetId}")));
         Assert.All(secrets.Select((value, index) => (value, index)), secret => Assert.False(written.Contains(secret.value, StringComparison.OrdinalIgnoreCase), $"secret #{secret.index} was written"));
+        // Six digits also occur inside longer numbers and ids, so a code is looked for standing alone.
+        Assert.Equal(5, digits.Count);
+        Assert.All(digits.Select((value, index) => (value, index)), code => Assert.False(Regex.IsMatch(written, $"(?<![0-9A-Za-z.]){code.value}(?![0-9A-Za-z])"), $"code #{code.index} was written"));
     }
 
     private static string Code(byte[] secret, int ahead = 0) => TotpService.Generate(secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TotpService.StepSeconds + ahead);
@@ -308,8 +401,8 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         return Enumerable.Range(100_000, 20).Select(value => $"{value}").First(value => !valid.Contains(value));
     }
 
-    // An operations user signed in on a client of their own, with a confirmed authenticator whose accepted step lies in the past.
-    private async Task<Protected> WithAuthenticator(WebApplicationFactory<SessionAuthMiddleware>? host = null)
+    // A user (operations unless said otherwise) signed in on a client of their own, with a confirmed authenticator whose accepted step lies in the past.
+    private async Task<Protected> WithAuthenticator(WebApplicationFactory<SessionAuthMiddleware>? host = null, MembershipRole role = MembershipRole.Operations)
     {
         var (id, now) = (Guid.CreateVersion7(), DateTimeOffset.UtcNow);
         var account = new Account(id, $"mfa-{id:N}@example.invalid");
@@ -320,7 +413,7 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
                 new ApplicationUser { Id = id, UserName = account.Email, Email = account.Email, DisplayName = "Mfa", ForcePasswordChange = false, CreatedAt = now, UpdatedAt = now }, Password);
             Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(error => error.Description)));
             db.UserSecurities.Add(new UserSecurity { UserId = id, TotpState = TotpState.Disabled });
-            db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = id, Role = MembershipRole.Operations, CreatedAt = now, UpdatedAt = now });
+            db.TenantMemberships.Add(new TenantMembership { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = id, Role = role, CreatedAt = now, UpdatedAt = now });
             await db.SaveChangesAsync();
         }
         var here = await SignIn(account, recoveryCode: null, host);
@@ -418,6 +511,48 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         await work(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    private Task<HeldRows> HoldSecurity(Protected user) => Hold($"""SELECT 1 FROM iam.user_security WHERE "UserId" = {user.Account.Id} FOR UPDATE""");
+
+    private async Task<HeldRows> Hold(FormattableString rows)
+    {
+        var (holder, watcher) = (fixture.Host!.Services.CreateAsyncScope(), fixture.Host.Services.CreateAsyncScope());
+        var db = holder.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(rows);
+        var pid = await db.Database.SqlQuery<int>($"""SELECT pg_backend_pid() AS "Value" """).SingleAsync();
+        return new HeldRows(holder, watcher, pid);
+    }
+
+    // Rows locked by a transaction of the test, and the requests that wait for them, directly or behind one another. Watched from a second
+    // connection: the holding transaction sees one and the same picture of the activity until it ends.
+    private sealed class HeldRows(AsyncServiceScope holder, AsyncServiceScope watcher, int pid) : IAsyncDisposable
+    {
+        public async Task Behind(int requests)
+        {
+            var db = watcher.ServiceProvider.GetRequiredService<AppDbContext>();
+            for (var until = DateTime.UtcNow.AddSeconds(30); ; await Task.Delay(20))
+            {
+                var waiting = await db.Database.SqlQuery<int>($"""
+                    WITH RECURSIVE waits(pid) AS (
+                        SELECT {pid}::int
+                        UNION
+                        SELECT activity.pid FROM pg_stat_activity activity JOIN waits ON waits.pid = ANY(pg_blocking_pids(activity.pid)))
+                    SELECT count(*)::int - 1 AS "Value" FROM waits
+                    """).SingleAsync();
+                if (waiting >= requests) return;
+                Assert.True(DateTime.UtcNow < until, $"{waiting} of {requests} requests wait for the held rows.");
+            }
+        }
+
+        public Task Release() => holder.ServiceProvider.GetRequiredService<AppDbContext>().Database.RollbackTransactionAsync();
+
+        public async ValueTask DisposeAsync()
+        {
+            await holder.DisposeAsync();
+            await watcher.DisposeAsync();
+        }
     }
 
     private sealed class CaptureProvider(ConcurrentQueue<string> lines) : ILoggerProvider
