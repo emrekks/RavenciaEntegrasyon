@@ -87,6 +87,9 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   out are 0; a missing commission is stored null and the report keeps the order's commission estimate (5 Nov 2026).
   An order whose movements all carry it is costed at their net and labelled Gerçek Komisyon, no longer "tahmini"
   (`ReportMarketplaceCommissions`, 5 Nov 2026).
+- The same answer's `commissionInvoiceDetails.totalAmountKDV` is the commission invoice's total with VAT for the order,
+  not its VAT: in the official sample it is −180.9 beside `commissionAmount` −174 (`finance-docs-sample.json`). The
+  shipment detail shows it as "Toplam" (`ShipmentPages.tsx`).
 - Payouts: no payout report service is documented (the panel's "Mutabakat Raporu > Hakediş Ödeme Raporu" with Ödeme ID
   has no API; only `paymentAgreement`, whose request also takes `allowanceStartDate`/`allowanceEndDate`). A sale's
   allowance has its cargo in (799 − 115.05 − 8.28 − 7.26 − 112.33 = 556.08); a return's leaves `merchantCargoDebt` out
