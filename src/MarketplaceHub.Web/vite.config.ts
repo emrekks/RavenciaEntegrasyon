@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import type { AtRule, Plugin as PostcssPlugin } from 'postcss'
@@ -56,11 +57,24 @@ const linkScreenStylesheets: Plugin = {
   },
 }
 
+// typage (age-encryption) carries recipient kinds the backup restore cannot meet; their libraries are left out of the build
+// (about 50 KiB). The dev server and the tests use the whole package.
+const unusedAgeImports: Record<string, string> = { '@noble/post-quantum/hybrid.js': './src/features/settings/age-unused-post-quantum.ts' }
+const leaveOutUnusedAgeRecipients: Plugin = {
+  name: 'leave-out-unused-age-recipients',
+  apply: 'build',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    const stub = unusedAgeImports[source]
+    return stub && importer?.replaceAll('\\', '/').includes('/node_modules/age-encryption/') ? fileURLToPath(new URL(stub, import.meta.url)) : null
+  },
+}
+
 export default defineConfig(({ mode }) => {
   const apiProxy = loadEnv(mode, '.', '').VITE_API_PROXY ?? 'http://localhost:5192'
 
   return {
-    plugins: [react(), linkScreenStylesheets, releaseNotesPlugin()],
+    plugins: [react(), linkScreenStylesheets, releaseNotesPlugin(), leaveOutUnusedAgeRecipients],
     css: { postcss: { plugins: [hoverOnlyOnPointers] } },
     build: {
       // No source maps in the shipped bundle (Vite's default, kept explicit): the live server serves only the built code.
