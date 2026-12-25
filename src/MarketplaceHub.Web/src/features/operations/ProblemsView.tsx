@@ -119,21 +119,14 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     value === 'open' ? scoped?.open ?? 0 : scoped?.seen ?? 0
   ) : value === 'open' ? data.counts.open : data.counts.seen
   const pick = (next: ProblemTab) => { setTab(next); setPage(1) }
+  // The two questions' texts are downloaded with the press: this view has a size budget.
   const confirmResolve = async (problem: Problem) => {
-    const accepted = await confirm({
-      title: 'Çözüldü Olarak İşaretlensin mi?',
-      message: `${problemSubject(problem)}: sorun kapanır ve işleri Görüldü olarak işaretlenir. Pazaryerine bir şey gönderilmez, iş yeniden denenmez. Aynı akış yeniden hata verirse sorun yeniden açılır.`,
-      confirmLabel: 'Çözüldü İşaretle'
-    })
-    if (accepted) actions.resolve.mutate(problem.id)
+    const { resolveQuestion } = await import('./problem-confirms')
+    if (await confirm(resolveQuestion(problemSubject(problem)))) actions.resolve.mutate(problem.id)
   }
   const confirmUnlink = async (problem: Problem) => {
-    const accepted = await confirm({
-      title: 'Eşleştirme Kaldırılsın mı?',
-      message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde stok ve fiyat gönderilmez. PttAVM ve Shopify modeli tek ürün olarak alır: modelin başka bir varyantını yayınlarsan bu varyant da yeniden gidebilir. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Geri Al ile hemen, sonra da Ürünler'de ürünün platform menüsündeki Bağlantıyı Geri Al ile geri bağlayabilirsin.`,
-      confirmLabel: 'Eşleştirmeyi Kaldır',
-      destructive: true
-    })
+    const { unlinkQuestion } = await import('./problem-confirms')
+    const accepted = await confirm(unlinkQuestion(problemSubject(problem)))
     if (accepted && problem.connectionId && problem.subject) actions.unlink.mutate({ connectionId: problem.connectionId, variantId: problem.subject, undo: false })
   }
   // The button stays until the undo went through.
