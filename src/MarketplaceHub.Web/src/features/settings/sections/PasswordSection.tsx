@@ -10,7 +10,7 @@ import { refreshPush } from '../../../shared/native-push'
 import { dropPushConfirmation } from '../../../shared/native-push-device'
 import { offerToSavePassword } from '../../../shared/save-password'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
-import { SettingsGlyph, SettingsIcon, SettingsPaneHead } from '../settings-ui'
+import { outcomeUnknown, SettingsGlyph, SettingsIcon, SettingsPaneHead } from '../settings-ui'
 
 const formId = 'ss-password-form'
 
@@ -44,9 +44,6 @@ function refusedHere(current: string, next: string, confirm: string) {
   if (next.length < 15 || next.length > 64) return 'Yeni parola 15-64 karakter olmalı.'
   return next === current ? 'Yeni parola geçerli paroladan farklı olmalı.' : ''
 }
-
-/** No answer of the panel's came (a dropped connection, a time-out, a gateway's 502): the server may have changed it all the same. */
-const outcomeUnknown = (reason: unknown) => !(reason instanceof ApiRequestError) || reason.status === 0 || reason.status >= 500
 
 function changeErrorMessage(reason: unknown) {
   if (!(reason instanceof ApiRequestError) || outcomeUnknown(reason)) return 'Yanıt alınamadı; parolanız değişmiş olabilir. Bağlantınızı kontrol edip yeniden deneyin.'

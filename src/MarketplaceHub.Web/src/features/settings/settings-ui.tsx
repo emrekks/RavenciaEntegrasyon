@@ -199,6 +199,9 @@ export function SettingsSwitch({ label, checked, disabled, onChange }: { label: 
   </div>
 }
 
+/** No answer of the panel's came (a dropped connection, a time-out, a gateway's 502): the server may have changed it all the same. */
+export const outcomeUnknown = (reason: unknown): boolean => !(reason instanceof ApiRequestError) || reason.status === 0 || reason.status >= 500
+
 // What the server said, in words for the person: a wrong password, a wrong or expired code, too many tries.
 export function mfaErrorMessage(reason: unknown, fallback: string) {
   if (!(reason instanceof ApiRequestError)) return fallback

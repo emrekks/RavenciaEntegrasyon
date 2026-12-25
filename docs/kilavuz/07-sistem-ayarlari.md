@@ -27,7 +27,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Authenticator** (iki adımlı doğrulama, TOTP — telefon uygulamasının ürettiği 6 haneli kod): kurulum üç adım.
 
-1. **Parola**: Mevcut Parola; yalnız bu kurulum için doğrulanır, saklanmaz.
+1. **Parola**: Mevcut Parola; yalnız bu işlem için doğrulanır, saklanmaz.
 2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
    Anahtarını Elle Göster**. Ardından 6 haneli kod.
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
@@ -37,8 +37,22 @@ QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturu
 (`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
 bir kurtarma kodu istenir.
 
-Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
+Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
+**parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
+uygulama kodu burada yeniden geçmez, yenisi beklenir.
+
+- **Authenticator’ı Değiştir**: yeni QR kod gösterilir. Yeni uygulamanın kodu doğrulanana kadar eskisi geçerli kalır; yarıda bırakılan
+  değiştirme hiçbir şeyi bozmaz. Doğrulanınca eski uygulamanın kodları ve eski kurtarma kodları geçersiz olur, 10 yeni kurtarma kodu verilir,
+  diğer oturumlar kapanır ve o oturumların telefonları silinir.
+- **Kapat**: girişte yalnız parola sorulur. Kurtarma kodları geçersiz olur, diğer oturumlar kapanır ve o oturumların telefonları silinir. Hesap,
+  zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise düğme görünmez, sunucu da reddeder (409
+  `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`).
+- **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
+
+Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre
+engellenir. Yanlış kod ayrıca oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`). Her işlem ve her
+yanlış deneme denetim kaydına yazılır; parola, kod ve gizli anahtar yazılmaz. Sunucu kurtarma kodlarının yalnız özetini saklar. Bu işlemler
+için bildirim ya da e-posta gitmez.
 
 **Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
 Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;

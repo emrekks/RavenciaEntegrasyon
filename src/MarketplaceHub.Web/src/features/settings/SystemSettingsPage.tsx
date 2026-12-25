@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubPoll } from '../../shared/api'
@@ -17,7 +17,7 @@ import { useTabSlideInPlace } from '../../shared/tab-slide'
 import { useLacksElevatedRole } from '../elevated-role'
 import { reauthBody } from './user-management'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
-import { type SettingsSectionKey, type ShippingSection, type AppearanceSection, settingsSectionGroups, settingsSections, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, mfaErrorMessage } from './settings-ui'
+import { type SettingsSectionKey, type ShippingSection, type AppearanceSection, settingsSectionGroups, settingsSections, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead } from './settings-ui'
 import { scopedStorageKey } from '../../shared/storage-scope'
 import { staticResetGroups } from './data-reset-inventory'
 import { resetGroupsOf, type ResetMarketplace, SettingsDataReset } from './sections/DataResetSection'
@@ -26,6 +26,7 @@ import { ShippingLabelSettingsPanel } from './sections/ShippingLabelSection'
 import { OffsiteBackupSection } from './sections/OffsiteBackupSection'
 import { AlertEmailSettingsSection } from './sections/AlertEmailSection'
 import { UserManagementSection } from './sections/UserManagementSection'
+import { AuthenticatorSection } from './sections/AuthenticatorSection'
 import { PasswordSection } from './sections/PasswordSection'
 import { PushNotificationsSection } from './sections/PushNotificationsSection'
 import { AiSettingsSection } from './sections/AiSettingsSection'
@@ -34,7 +35,6 @@ import { AppLockSection } from './sections/AppLockSection'
 import type { Me } from '../../shared/api'
 
 type SecuritySession = ApiAnswer<'getAuthSessions'>[number]
-type MfaSetup = ApiAnswer<'postAuthMfaSetup'>
 type SessionConfirmation = { action: 'revoke' | 'revoke-others' | 'delete' | 'delete-closed'; sessionId?: string }
 
 const settingsSectionOrder = settingsSections.map(item => item.key)
@@ -48,38 +48,9 @@ function settingsSectionFrom(value: string | null): SettingsSectionKey {
   return settingsSections.find(item => item.key === value)?.key ?? 'auth'
 }
 
-function OtpInput({ digits, onChange }: { digits: string[]; onChange: (digits: string[]) => void }) {
-  const refs = useRef<Array<HTMLInputElement | null>>([])
-  function fill(start: number, text: string) {
-    const clean = text.replace(/\D/g, '').slice(0, digits.length - start)
-    const next = [...digits]
-    if (!clean) {
-      next[start] = ''
-      onChange(next)
-      return
-    }
-    clean.split('').forEach((digit, offset) => { next[start + offset] = digit })
-    onChange(next)
-    refs.current[Math.min(digits.length - 1, start + clean.length)]?.focus()
-  }
-  return <div className="ss-otp" role="group" aria-label="6 haneli doğrulama kodu">{digits.map((digit, index) => <input key={index} ref={element => { refs.current[index] = element }} inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} data-autofocus={index === 0 || undefined} maxLength={6} value={digit} aria-label={`${index + 1}. hane`} onChange={event => { const raw = event.target.value; fill(index, raw.length > 1 && digit ? raw.replace(digit, '') : raw) }} onKeyDown={event => { if (event.key === 'Backspace' && !digit && index > 0) refs.current[index - 1]?.focus() }} onPaste={event => { event.preventDefault(); fill(index, event.clipboardData.getData('text')) }} />)}</div>
-}
-
-const mfaSteps: Array<{ key: 'password' | 'verify' | 'recovery'; label: string; hint: string }> = [
-  { key: 'password', label: 'Parola', hint: 'Hesabı doğrula' },
-  { key: 'verify', label: 'QR Kod', hint: 'Uygulamaya ekle' },
-  { key: 'recovery', label: 'Kurtarma Kodları', hint: 'Güvenle sakla' }
-]
-const emptyOtp = ['', '', '', '', '', '']
 const reservedRowsKey = 'ravencia.reset-marketplace-rows'
 const readReservedRows = () => { try { return Math.min(12, Math.max(0, Number(localStorage.getItem(scopedStorageKey(reservedRowsKey))) || 0)) } catch { return 0 } }
 const writeReservedRows = (count: number) => { try { localStorage.setItem(scopedStorageKey(reservedRowsKey), String(count)) } catch { /* only the placeholder is lost */ } }
-
-// The key an authenticator app asks for when the QR code cannot be scanned: the base32 secret, in groups of four.
-export function manualSetupKey(otpauthUri: string) {
-  const secret = /[?&]secret=([A-Z2-7]+)/i.exec(otpauthUri)?.[1]?.toUpperCase() ?? ''
-  return secret.match(/.{1,4}/g)?.join(' ') ?? ''
-}
 
 // The connections Tam Sıfırlama lists: not deleted or hidden, on a marketplace whose full reset the panel supports.
 const resetConnectionsOf = (page: { items: Connection[] }) => page.items.filter(item => item.status !== 'DELETED' && item.status !== 'HIDDEN' && connectionFullResetSupported(item.platformCode))
@@ -141,26 +112,13 @@ export function SystemSettingsPage() {
   const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
   const sessions = useQuery({ queryKey: queryKeys.sessions(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSessions'>>('/auth/sessions', { signal }) })
   const [sessionCount] = useRememberedTabCounts('Ayarlar oturumlar', [{ value: 'sessions', count: sessions.isError ? unknownCount : sessions.data?.length }])
-  const [mfaStep, setMfaStep] = useState<'closed' | 'password' | 'verify' | 'recovery'>('closed')
-  const [setup, setSetup] = useState<MfaSetup | null>(null)
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
-  const [otp, setOtp] = useState<string[]>(emptyOtp)
-  const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<SettingsNoticeState | null>(null)
   const succeed = (message: string) => setNotice({ kind: 'success', message })
   const fail = (message: string) => setNotice({ kind: 'error', message })
-  const [mfaError, setMfaError] = useState('')
   const [sessionConfirmation, setSessionConfirmation] = useState<SessionConfirmation | null>(null)
   const [sessionActionBusy, setSessionActionBusy] = useState(false)
   const totpEnabled = status.data?.totpState === 'ENABLED'
   const actorRole = client.getQueryData<Me>(queryKeys.me())?.role
-  // The two-factor reminder's link (MfaReminder, /settings?kurulum=authenticator) opens the setup window at once.
-  const setupRequested = searchParams.get('kurulum') === 'authenticator'
-  useEffect(() => {
-    if (!setupRequested || !status.data) return
-    setSearchParams({}, { replace: true })
-    if (status.data.totpState !== 'ENABLED') { setNotice(null); setMfaError(''); setOtp(emptyOtp); setMfaStep('password') }
-  }, [setupRequested, status.data, setSearchParams])
   // The current device leads the active list.
   const activeSessions = (sessions.data ?? []).filter(session => session.state === 'ACTIVE').sort((left, right) => Number(right.current) - Number(left.current))
   const activeOtherSessions = activeSessions.filter(session => !session.current)
@@ -228,45 +186,6 @@ export function SystemSettingsPage() {
     } finally { setResetBusy(false) }
   }
 
-  function openMfa() {
-    setNotice(null); setMfaError(''); setOtp(emptyOtp); setMfaStep('password')
-  }
-  async function prepareMfa(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setMfaError('')
-    const data = new FormData(event.currentTarget)
-    try {
-      // The setup takes the password itself (and, when an authenticator is already on, its current code).
-      const enrollment = await hubApi<MfaSetup>('/auth/mfa/setup', { method: 'POST', body: JSON.stringify({ password: data.get('password') }) })
-      setSetup(enrollment); setOtp(emptyOtp); setMfaStep('verify')
-    } catch (reason) { setMfaError(mfaErrorMessage(reason, 'Güvenli kurulum başlatılamadı.')) } finally { setBusy(false) }
-  }
-  async function confirmMfa(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const code = otp.join('')
-    if (!/^[0-9]{6}$/.test(code)) {
-      setMfaError('6 haneli doğrulama kodunu girin.')
-      return
-    }
-    setBusy(true); setMfaError('')
-    try {
-      const result = await hubApi<ApiAnswer<'postAuthMfaConfirm'>>('/auth/mfa/confirm', { method: 'POST', body: JSON.stringify({ code }) })
-      setRecoveryCodes(result.recoveryCodes); setMfaStep('recovery'); await client.invalidateQueries({ queryKey: queryKeys.security() })
-      // The reminder strip and the workspace's MFA rule read the account's state from the session answer.
-      await client.invalidateQueries({ queryKey: queryKeys.me() })
-    } catch (reason) { setMfaError(mfaErrorMessage(reason, 'Doğrulayıcı etkinleştirilemedi.')) } finally { setBusy(false) }
-  }
-  // The recovery codes are shown once: Escape or a click outside does not close this step, only "Kodları Sakladım".
-  function closeMfa() {
-    if (busy) return
-    if (mfaStep === 'recovery') { setMfaError('Kurtarma kodlarını sakladıktan sonra “Kodları Sakladım” ile kapatın; bu kodlar yeniden gösterilmez.'); return }
-    setMfaStep('closed')
-  }
-  async function copyRecoveryCodes() {
-    try {
-      await navigator.clipboard.writeText(recoveryCodes.join('\n'))
-      succeed('Kurtarma kodları panoya kopyalandı.')
-    } catch { fail('Kurtarma kodları kopyalanamadı; kodları elle not alın.') }
-  }
   async function confirmSessionAction() {
     const confirmation = sessionConfirmation
     if (!confirmation || sessionActionBusy) return
@@ -329,7 +248,6 @@ export function SystemSettingsPage() {
           ? { title: 'Kapalı Oturumları Sil', description: `${closedSessions.length} kapalı oturum kaydı kalıcı olarak silinecek. Devam etmek istiyor musunuz?`, confirm: 'Kayıtları Sil' }
           : null
   const affectedSessions = !sessionConfirmation ? [] : sessionConfirmation.sessionId ? (sessions.data ?? []).filter(session => session.id === sessionConfirmation.sessionId) : sessionConfirmation.action === 'revoke-others' ? activeOtherSessions : closedSessions
-  const mfaIndex = Math.max(0, mfaSteps.findIndex(step => step.key === mfaStep))
   const activeGroup = settingsSectionGroups.find(group => group.items.some(item => item.key === section)) ?? settingsSectionGroups[0]
   const isShipping = shippingSections.includes(section)
   const isAppearance = appearanceSections.includes(section)
@@ -354,11 +272,7 @@ export function SystemSettingsPage() {
         {section === 'auth' && <>
           <SettingsPaneHead section="auth" description="İki adımlı doğrulama ile girişte telefonunuzdaki kod da istenir." />
           <div className="ss-body">{status.isLoading ? <LoadingState>Güvenlik durumu yükleniyor…</LoadingState> : status.isError || !status.data ? <div role="alert" className="ss-callout is-danger"><SettingsIcon name="alert" /><span>Güvenlik durumu alınamadı.</span></div> : <>
-            <div className="ss-auth">
-              <span className="ss-tile is-lg"><SettingsIcon name="shield" /></span>
-              <div className="ss-auth-main"><h3><span>Authenticator Uygulaması</span> {totpEnabled ? <span className="ss-tag is-ok"><SettingsGlyph state="done" />Etkin</span> : <span className="ss-tag"><SettingsGlyph state="none" />Kapalı</span>}</h3><p className="ss-auth-copy">{totpEnabled ? <>Girişte telefonunuzdaki uygulamadan kod istenir, kalan kurtarma kodu <b>{status.data.recoveryCodesRemaining}</b></> : 'Girişte telefonunuzdaki doğrulama uygulamasından kod istenir.'}</p></div>
-              <div className="ss-auth-side">{totpEnabled ? <span className="ss-tag is-ok is-lg" aria-label="Authenticator etkin"><SettingsGlyph state="done" />Hesabınız Korunuyor</span> : <button type="button" className="ss-btn is-primary" onClick={openMfa}><SettingsIcon name="shield" />Authenticator’ı Etkinleştir</button>}</div>
-            </div>
+            <AuthenticatorSection status={status.data} />
             {(actorRole === 'OWNER' || actorRole === 'ADMINISTRATOR') && <SecurityPolicyCard role={actorRole} totpEnabled={totpEnabled} />}
           </>}<AppLockSection /></div>
         </>}
@@ -381,18 +295,6 @@ export function SystemSettingsPage() {
         <AppearanceSettingsSection section={isAppearance ? section as AppearanceSection : null} onStatus={setAppearanceStatus} />
       </div>
     </div>
-
-    <Modal open={mfaStep !== 'closed'} title="Authenticator Kurulumu" hint={mfaStep === 'password' ? 'Önce hesabın size ait olduğunu doğrulayın. Parolanız yalnız bu kurulum için doğrulanır; kaydedilmez.' : mfaStep === 'verify' ? 'QR kodu Google Authenticator, Microsoft Authenticator veya uyumlu uygulamanızla tarayın ve üretilen 6 haneli kodu girin.' : 'Kurtarma kodlarını şimdi güvenli bir yerde saklayın.'} className="ss-modal is-lg ss-mfa" onClose={closeMfa} footer={mfaStep === 'password' ? <><span className="ss-modal-note">Adım 1 / 3</span><button type="button" className="ss-btn" disabled={busy} onClick={() => setMfaStep('closed')}>Vazgeç</button><button type="submit" form="ss-mfa-password" className="ss-btn is-primary" disabled={busy}>{busy ? 'Doğrulanıyor…' : 'Devam Et'}</button></> : mfaStep === 'verify' ? <><span className="ss-modal-note">Adım 2 / 3</span><button type="button" className="ss-btn" disabled={busy} onClick={() => { setMfaError(''); setMfaStep('password') }}><SettingsIcon name="back" />Geri</button><button type="submit" form="ss-mfa-verify" className="ss-btn is-primary" disabled={busy}>{busy ? 'Kontrol Ediliyor…' : 'Etkinleştir'}</button></> : <><button type="button" className="ss-btn is-quiet" onClick={() => void copyRecoveryCodes()}><SettingsIcon name="copy" />Kopyala</button><span className="ss-modal-note" /><button type="button" className="ss-btn is-primary" onClick={() => { setMfaError(''); setMfaStep('closed') }}>Kodları Sakladım</button></>}>
-      <div className="ss-mfa-split">
-        <nav className="ss-mfa-rail" aria-label="Kurulum adımları">{mfaSteps.map((step, index) => <div key={step.key} className={`ss-mfa-step${index === mfaIndex ? ' is-on' : index < mfaIndex ? ' is-done' : ''}`} aria-current={index === mfaIndex ? 'step' : undefined}><SettingsGlyph state={index < mfaIndex ? 'done' : index === mfaIndex ? 'pending' : 'none'} /><span>{step.label}</span><small>{step.hint}</small></div>)}</nav>
-        <div className="ss-mfa-pane">
-          {mfaStep === 'password' && <form id="ss-mfa-password" className="ss-stack" onSubmit={prepareMfa}><label className="ss-fld"><small>Mevcut Parola</small><input className="ss-in" name="password" type="password" autoComplete="current-password" required data-autofocus placeholder="••••••••" /></label></form>}
-          {mfaStep === 'verify' && setup && <form id="ss-mfa-verify" className="ss-qrrow" onSubmit={confirmMfa}><div className="ss-qr"><img src={`data:image/svg+xml;utf8,${encodeURIComponent(setup.qrSvg)}`} alt="Authenticator QR kodu" /></div><div className="ss-qr-copy"><details className="ss-man"><summary>Kurulum Anahtarını Elle Göster</summary><code>{setup.secret ?? manualSetupKey(setup.otpauthUri)}</code></details><div className="ss-fld"><small>6 Haneli Doğrulama Kodu</small><OtpInput digits={otp} onChange={setOtp} /></div></div></form>}
-          {mfaStep === 'recovery' && <><div className="ss-codes">{recoveryCodes.map(code => <code key={code}>{code}</code>)}</div><div className="ss-callout is-warn"><SettingsIcon name="alert" /><span><b>Bu kodlar yalnızca bir kez gösterilir.</b> Her kod tek kullanımlıktır; telefonunuza erişemediğinizde giriş için kullanılır.</span></div></>}
-          {mfaError && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{mfaError}</span>}
-        </div>
-      </div>
-    </Modal>
 
     {sessionConfirmationCopy && <Modal open title={sessionConfirmationCopy.title} description={sessionConfirmationCopy.description} className="ss-modal is-sm" onClose={() => { if (!sessionActionBusy) setSessionConfirmation(null) }} footer={<><button type="button" className="ss-btn" disabled={sessionActionBusy} onClick={() => setSessionConfirmation(null)}>Vazgeç</button><button type="button" className="ss-btn is-danger is-solid" disabled={sessionActionBusy} onClick={() => void confirmSessionAction()}>{sessionActionBusy ? 'İşlem Yapılıyor…' : sessionConfirmationCopy.confirm}</button></>}>
       <div className={`ss-callout${sessionConfirmation?.action.startsWith('delete') ? '' : ' is-warn'}`}><SettingsIcon name="alert" /><span><b>Bu işlem hesap oturumlarını etkiler.</b> Devam etmeden önce yapmak istediğiniz işlemi kontrol edin.</span></div>

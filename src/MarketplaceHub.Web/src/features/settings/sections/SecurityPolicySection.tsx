@@ -44,6 +44,8 @@ export function SecurityPolicyCard({ role, totpEnabled }: { role: string | null 
       )
       client.setQueryData(queryKeys.securityPolicy(), next)
       await client.invalidateQueries({ queryKey: queryKeys.me() })
+      // Whether the person's own authenticator may be turned off (AuthenticatorSection) follows the switch.
+      await client.invalidateQueries({ queryKey: queryKeys.security() })
       setTarget(null)
     } catch (reason) {
       setFactor('')
