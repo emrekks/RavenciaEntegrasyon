@@ -12,7 +12,7 @@ import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
 import { formatCount, formatTl, formatTlWhole, platformName } from '../report-format'
 import { transactionLabel } from '../transaction-labels'
-import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
+import { byDay, emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, isWaitingPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, rolledPayoutNote, payoutRuleText, payoutGap, payoutLinesQuery, payoutState, payoutStateLabels, payoutsQuery, readPayoutLines, readPayouts, regionLabel, regionLabels, shortDay, statusLabels, summedPayoutNote, type PayoutFilters, type PayoutGroup, type PayoutRegion, type PayoutSort, type PayoutState } from '../payouts'
 import { readUrlChoice, readUrlList, readUrlText, useListUrlSync } from '../../../shared/list-url-state'
 import { RrAnchor, RrFilterCard, RrIcon } from '../../../shared/ui/rr-components'
 import { RETURN_NO_PLATFORM, ReturnColumnPop, ReturnPlatformPop } from '../../marketplace/shared'
@@ -123,6 +123,8 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
   // The payout day under Sıradaki Ödeme when one marketplace is in view (Trendyol's rule in a few words).
   const covered = platforms.length ? platforms : data?.platforms.map(item => item.platformCode) ?? []
   const payoutDay = covered.length !== 1 ? '' : covered[0] === 'TRENDYOL' ? ' Trendyol, Türkiye-Körfez ve Azerbaycan ödemelerini pazartesi ve perşembe, Avrupa ödemelerini ayın 4. pazartesi günü yapar.' : payoutRuleText[covered[0]] ? ` ${payoutRuleText[covered[0]]}` : ''
+  // Son Ödeme of Pazarama is the day's records added up, not a figure Pazarama gave.
+  const lastSummed = isSummedPayout(lastPaid ?? { kind: 'PAID_DAY', platformCode: covered.length === 1 ? covered[0] : '' })
   // Trendyol records a payout paid but not read yet (read a day after the payout): out of the balance, said in its tip.
   const paidUnread = none || picked ? 0 : data?.paidUnreadRecords ?? 0
   const otherText = none || picked ? '' : otherCurrenciesText(data?.otherCurrencies)
@@ -141,7 +143,7 @@ ${otherText}` : ''}` },
     { key: 'next', label: 'Sıradaki Ödeme', value: nextAmount, format: formatTl, icon: 'calendarClock', note: nextDay ? shortDay(nextDay) : 'Bekleyen ödeme yok',
       tip: `En yakın ödeme gününde gelecek tahmini tutar; kesinti faturaları kesildikçe düşer. Eksi kapanan ödeme günü ödeme yapmaz, eksisi mağazanın sonraki ödemesinden düşülür. Vadesi geçmiş kayıtlar burada sayılmaz, Vadesi Geçmiş Bekleyen'de gösterilir.${payoutDay}${carriedText}` },
     { key: 'last', label: 'Son Ödeme', value: lastPaid?.amount ?? null, format: formatTl, icon: 'circleCheck', note: lastPaid ? shortDay(lastPaid.day) : 'Okunmuş ödeme yok',
-      tip: 'Pazaryerinin yaptığı son ödeme, kendi bildirdiği tutarla.' },
+      tip: lastSummed ? summedPayoutNote : 'Pazaryerinin yaptığı son ödeme, kendi bildirdiği tutarla.' },
     { key: 'unknown', label: 'Vadesi Geçmiş Bekleyen', value: overdue, format: formatTl, icon: 'alertTriangle', tone: overdue > 0 ? 'warn' : undefined,
       note: overdue < 0 ? 'Bekleyen kesinti' : overdue > 0 ? 'Ödeme bekliyor' : 'Yok',
       tip: `Vadesi geçmiş ama henüz bir ödemeye bağlanmamış bakiye; eksiyse sonraki ödemeden düşülecek kesintidir. Ödenmeyecek demek değildir. Sıradaki Ödeme'ye eklenmez.` },
@@ -170,18 +172,21 @@ ${otherText}` : ''}` },
       {close => <ReturnColumnPop label={label} options={options} value={value} right={right} onPick={next => { pick(next); close() }} />}</RrAnchor></div>
   // dayLabel: the state the day's heading already names; a row of that same state does not repeat it.
   const rowChip = (group: PayoutGroup, dayLabel?: string) => payoutState(group) !== 'EXPECTED' && payoutStateLabels[payoutState(group)] !== dayLabel
+  const hasState = (group: PayoutGroup, dayLabel?: string) => rowChip(group, dayLabel) || isSummedPayout(group)
   const row = (group: PayoutGroup, dayLabel?: string) => {
     const expanded = open === group.key
     const gap = payoutGap(group)
     const area = regionLabel(group)
-    const estimate = estimateNote(group)
+    const summed = isSummedPayout(group)
+    const estimate = summed ? summedPayoutNote : estimateNote(group)
     return <li key={group.key} className={expanded ? 'is-open' : undefined}>
       {/* Names on the left, the money on the right, in line with the day's total. */}
       <button type="button" className="reports-payout-row" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : group.key)}>
         <span className="reports-payout-store"><PlatformSquareMark code={group.platformCode} name={platformName(group.platformCode)} /><span>{group.storeName}</span>
           {area && <em className="reports-payout-chip is-region">{area}</em>}</span>
         <span className="reports-payout-state">{applied.sort === 'amount' && <small>{shortDay(group.day, false)}</small>}
-          {rowChip(group, dayLabel) && <em className={`reports-payout-chip is-${payoutState(group).toLowerCase()}`}>{payoutStateLabels[payoutState(group)]}</em>}</span>
+          {rowChip(group, dayLabel) && <em className={`reports-payout-chip is-${payoutState(group).toLowerCase()}`}>{payoutStateLabels[payoutState(group)]}</em>}
+          {summed && <em className="reports-payout-chip is-expected">{payoutStateLabels.EXPECTED}</em>}</span>
         <strong className="reports-payout-amount" title={estimate ?? undefined}>{formatTl(group.amount)}</strong>
         <UiIcon name="chevronDown" size={16} />
       </button>
@@ -262,7 +267,7 @@ ${otherText}` : ''}` },
                       <em className={`reports-payout-chip ${stateTone}`}>{stateLabel}</em></span>
                     <strong>{formatTl(item.total)}</strong>
                   </header>
-                  <ul className={`reports-payout-rows${item.groups.some(group => rowChip(group, stateLabel)) ? ' has-state' : ''}`}>{item.groups.map(group => row(group, stateLabel))}</ul>
+                  <ul className={`reports-payout-rows${item.groups.some(group => hasState(group, stateLabel)) ? ' has-state' : ''}`}>{item.groups.map(group => row(group, stateLabel))}</ul>
                 </section>
               })}
               {deductions.length > 0 && <section className="reports-payout-day is-deduction" aria-label="Bekleyen kesinti">
@@ -330,7 +335,7 @@ function PayoutLinesTable({ platforms, group, search }: { platforms: string[] | 
         <td className={`is-num ${line.net < 0 ? 'is-loss' : ''}`}>{lineMoney(line.net, line.currency)}</td>
         {searching && <td><em className={`reports-payout-badge is-${line.status.toLowerCase()}`}>{statusLabels[line.status]}</em></td>}
       </tr>)}</tbody>
-      <tfoot><tr><th scope="row" colSpan={searching ? 8 : 7}>{formatCount(data.totalCount)} kayıt</th><td className="is-num">{formatTl(data.net)}</td>{searching && <td />}</tr></tfoot>
+      <tfoot><tr><th scope="row" colSpan={searching ? 8 : 7}>{formatCount(data.totalCount)} kayıt{data.collected ? ', tahsil edilen iade toplama katılmadı' : ''}</th><td className="is-num">{formatTl(data.net)}</td>{searching && <td />}</tr></tfoot>
     </table></div>
     {pages > 1 && <div className="reports-order-pager"><Pager page={page + 1} totalPages={pages} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
   </>

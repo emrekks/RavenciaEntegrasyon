@@ -3399,6 +3399,7 @@ export type PayoutLinesPage = {
   page: number
   pageSize: number
   net: number
+  collected?: null | number
   nextCursor?: null | string
   hasMore: boolean
 }
@@ -3618,6 +3619,11 @@ export type PriceStockLostLinksAcknowledgeView = {
 
 export type PriceStockLostLinksCommand = {
   variantIds: string[]
+}
+
+export type PriceStockLostLinksLookupCommand = {
+  variantIds: string[]
+  cutNotFound?: boolean
 }
 
 export type PriceStockLostLinksLookupView = {
@@ -3926,6 +3932,7 @@ export type ProductPlatformStatusView = {
   reviewVariantCount: number
   listedActiveVariantCount?: null | number
   unlinkedVariantCount?: null | number
+  unlinkedByLookupVariantCount?: null | number
   saleRequest?: null | PlatformSaleRequestView
 }
 
@@ -5688,6 +5695,7 @@ export type SecurityPolicyView = {
 export type SecurityStatusView = {
   totpState: string
   recoveryCodesRemaining: number
+  mfaRequired: boolean
 }
 
 export type SessionsRevokedView = {
@@ -11687,7 +11695,7 @@ export interface ApiOperations {
       /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
       "Idempotency-Key"?: string
     }
-    body: PriceStockLostLinksCommand
+    body: PriceStockLostLinksLookupCommand
     status: 200
     response: PriceStockLostLinksLookupView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500

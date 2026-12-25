@@ -27,17 +27,34 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Authenticator** (iki adımlı doğrulama, TOTP — telefon uygulamasının ürettiği 6 haneli kod): kurulum üç adım.
 
-1. **Parola**: Mevcut Parola; yalnız bu kurulum için doğrulanır, saklanmaz.
+1. **Parola**: Mevcut Parola; yalnız bu işlem için doğrulanır, saklanmaz.
 2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
    Anahtarını Elle Göster**. Ardından 6 haneli kod.
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
    Sakladım** ile. **Kopyala** panoya alır. 10 kod verilir, her biri bir kez kullanılır (`RecoveryCodes.cs` › `RecoveryCodes`).
 
-QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır (`AuthEndpoints.cs` › `MfaConfirmAsync`). Bundan sonra
-girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
+QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır, o oturumlardan kayıtlı telefonlar silinir
+(`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
+bir kurtarma kodu istenir.
 
-Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
+Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
+**parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
+uygulama kodu burada yeniden geçmez, yenisi beklenir.
+
+- **Authenticator’ı Değiştir**: yeni QR kod gösterilir. Yeni uygulamanın kodu doğrulanana kadar eskisi geçerli kalır; yarıda bırakılan
+  değiştirme hiçbir şeyi bozmaz. Doğrulanınca eski uygulamanın kodları ve eski kurtarma kodları geçersiz olur, 10 yeni kurtarma kodu verilir,
+  diğer oturumlar kapanır ve o oturumların telefonları silinir.
+- **Kapat**: girişte yalnız parola sorulur. Kurtarma kodları geçersiz olur, diğer oturumlar kapanır ve o oturumların telefonları silinir. Hesap,
+  zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise düğme görünmez, sunucu da reddeder (409
+  `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`). Doğrulama açık değilse de reddeder (409 `MFA_NOT_ENABLED`), oturum
+  kapatmaz.
+- **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
+
+Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre
+engellenir. Yanlış kod, kurulumun son adımındaki yeni uygulamanın kodu da, ayrıca oturum içinde sayılır; 5. yanlışta oturum kapanır
+(`MfaAttemptPolicy.cs` › `RegisterFailure`). İlk kurulumda da böyledir: 5 yanlış kod oturumu kapatır ve o ağdan girişi 15 dakika engeller. Her işlem ve her
+yanlış deneme denetim kaydına yazılır; parola, kod ve gizli anahtar yazılmaz. Sunucu kurtarma kodlarının yalnız özetini saklar. Bu işlemler
+için bildirim ya da e-posta gitmez.
 
 **Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
 Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;
@@ -77,7 +94,7 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 
 - Her kayıt, telefonun son kaydolduğu oturuma bağlıdır. Uygulama her açılışta, uygulamaya her dönüşte ve yeniden girişte kaydını
   yeniler (`PushSettingsService.cs` › `RegisterDeviceAsync`); kapanmış oturumdan kayıt kabul edilmez.
-- **Oturumu Sonlandır** ve **Diğer Tüm Oturumları Kapat**, kapattıkları oturumların telefonlarının kaydını siler
+- **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat** ve Authenticator’ı kurmak, değiştirmek ya da kapatmak, kapattıkları oturumların telefonlarının kaydını siler
   (`PushDeviceStore.cs` › `RemoveForSessionsAsync`): o telefona bildirim gitmez, telefonda yeniden giriş yapılınca geri gelir. Bu
   cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
   Onay pencereleri bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
@@ -89,7 +106,7 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
   kaydı kapanan oturum ve silinen telefon sayısını yazar.
 - Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması, kişinin kendi iki adımlı doğrulama değişiklikleri ve oturum kapatmayan rol değişiklikleri.
+- Silmeyenler: oturumun süresinin dolması, kurtarma kodlarını yenilemek ve oturum kapatmayan rol değişiklikleri.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
@@ -284,12 +301,17 @@ _Son doğrulama: 9 Aralık 2026._
    (Görüldü işaretli sorun için hiç; `OperationalIssueAlerts.cs` › `OperationalIssueAlerts`), sorunun kendisi İşlem Takibi › Sorunlar'da ve
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
    (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
-   ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır);
+   ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır; eşleşmeyen pazaryeri ürünü, boş kalan
+   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
-   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
+   pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
+   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Pazaryerinin bütün ürün listesini
+   baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
+   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)

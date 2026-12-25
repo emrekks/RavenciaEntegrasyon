@@ -14,7 +14,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests
 {
     private const string NotRequestedCode = "INVOICE_CANCELLATION_NOT_REQUESTED";
 
-    private static readonly AdapterError UnreadableAnswer = new(AdapterErrorClass.ContractViolation, "EFATURAM_CONTRACT_INVALID", "E-Faturam yanıtı doğrulanmış sözleşmeyle eşleşmedi.", null, null, null);
+    private static readonly AdapterError UnreadableAnswer = new(AdapterErrorClass.ContractViolation, "EFATURAM_CONTRACT_INVALID", "E-Faturam yanıtı beklenen biçimde değil.", null, null, null);
 
     // The whole story: the owner asks for the cancellation, the answer cannot be read (the invoice goes to review, the job stops),
     // the owner confirms the delivery and the invoice is completed; days later the old job's "Manuel Yeniden Dene" must not cancel it.

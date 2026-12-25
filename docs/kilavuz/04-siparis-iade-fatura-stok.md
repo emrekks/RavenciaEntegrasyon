@@ -710,8 +710,12 @@ _Son doğrulama: 9 Aralık 2026._
   **sonradan da düşülmez**. İptalde önce eksik adet geri alınır, sonra düşülmüş adetler stoğa döner.
 - `STOCK_ORDER_CONSUMPTION_BLOCKED` sorunu satır stoktan tam düşülemediğinde açılır: "Sipariş stoğu kısmen düşürüldü: … N
   adet stoktan düşülemedi. Paneldeki stok sayısını kontrol edin. Rezervasyon tutulmaz; stok sıfırın altına inmedi (bilgi
-  amaçlı)." Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da o kalemin stoğunun
-  **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, uyarıyı kapatır
+  amaçlı)." Sorunlar'da ve zilde bu kayıtların yerine **model başına bir kayıt** görünür (sahip kararı, 25 Ara 2026; tür **Stok**, `STOCK_SHORTFALL`):
+  "MODEL KODU: stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et." Sayaca girer, zil model başına bir kez çalar;
+  Görüldü dedikten sonra aynı modelin yeni bir siparişi düşülemezse yeniden sayılır ve çalar (`OperationalIssueSync.cs` › `SyncStockShortfallsAsync`).
+  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz; model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
+  Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da modelin herhangi bir rengi ya da bedeninin stoğunun
+  **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, modelin bütün uyarılarını kapatır, yaşlandığı için kapanmaz
   (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
@@ -744,6 +748,17 @@ Hareketleri (3.14).
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
   gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
   (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
+- **Pazarama toplu fiyat gönderimi** (ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): Pazarama fiyat ve stok isteklerini 12,5 saniyede
+  bir alır. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada bekleyen aynı tür değişiklikleri kendi isteğine toplar (kendisiyle birlikte en
+  çok 500 iş). Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
+  gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
+  İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
+  satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
+  Pazarama toplu isteği bütünüyle reddederse istek ikiye bölünerek yeniden gönderilir, sağlam satırlar gider, yalnız tek başına da
+  reddedilen satır ret ve sorun kaydı alır. Bölme sınırına takılan satır reddedilmiş yazılmaz, kendi gönderimiyle yeniden gider (`PriceSendGathering.cs` › `LeaveToOwnSendsAsync`).
+  Bölme bir gönderimde en çok 24 ek istektir ("değer zaten aynı" bölmesi de bu sınırdadır; `PazaramaPriceStockPush.cs` › `MaxSplitRequests`). Bölme sürerken mağazanın öteki
+  gönderimleri, satış düşüşü de, bekler. Hesapla (istek arası 12,5 sn): 500 satırda bir bozuk satır yaklaşık 22 istek, 4,6 dakika; en çok 26 istek, 5,4 dakika. Bölmenin her adımı
+  sunucu günlüğüne "Pazarama toplu istek bölünüyor", sonu süresiyle "bölmesi bitti" diye yazılır; İşlem Takibi'nde iş "Pazarama toplu istek bölündü" özetiyle biter. Toplu gönderim bitmeden içindeki ürün silinemez; Pazarama'nın yanıtı 8 saate kadar beklenebilir (`PriceInventorySendPolicy.cs` › `PollDeadline`).
 
 **Otomatik fiyat/stok yazması** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

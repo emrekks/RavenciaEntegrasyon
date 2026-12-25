@@ -37,6 +37,8 @@ export const personalStorageKeyPrefixes = [
   'rv-mfa-reminder-later',
   // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
   'rv-answer-drafts',
+  // sessionStorage: the "Eşleştirmeyi Dene" lookups this tab follows (features/catalog/products/link-wait.ts).
+  'rv-link-searches',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
   'ravencia.reset-marketplace-rows',
   // This phone's notification token in the iOS app, and the one the server confirmed (shared/native-push-device.ts): after sign-out notifications are turned on again.

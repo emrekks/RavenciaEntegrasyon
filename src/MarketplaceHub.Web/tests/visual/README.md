@@ -107,6 +107,8 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
   endpoint with a literal path that no fixture answers, and names the module the answer belongs in (`fixture-coverage.mjs`;
   older gaps in `fixture-gaps.json`, which only shrinks). `smoke.mjs`, `layout.mjs` and `design-sweep.mjs` leave such an
   endpoint to that check and report any other missing fixture (a path built at run time) once per endpoint.
+- `installApiMock` (`api-mock.mjs`) opens a signed-in page with the panel's session hint, as a reload does, so the page's code is
+  loaded ahead (`preloadRoute`) and the page is not mounted again under an act. Set the page's clock before calling it.
 - `shots.mjs` writes `<prefix>-<screen>-<width>-<theme>.png` of the routes in `routes.mjs` (frozen clock, light/dark through the
   saved theme).
 - Fixtures: `fixtures/monitoring.mjs` (overview and İşlem Takibi logs), `fixtures/reports.mjs` (Raporlar; its data is

@@ -6,18 +6,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// "Eşleştirmeyi Dene" (owner, 25 Dec 2026): a product's links the marketplace no longer knows (NOT_FOUND / REJECTED) are asked about
+// "Eşleştirmeyi Dene" (owner, 25 Dec 2026): a product's links the marketplace no longer knows (NOT_FOUND / REJECTED, and those an
+// earlier press cut: MarketplaceVariantLinkHealth.CutByLookupRule, never what the owner cut himself) are asked about
 // once more, now, by the nightly run's own lookup (LISTING_LOOKUP, ListingVerificationService.RunListingLookups): by the code the link
-// holds, never by a copy listing. A code the marketplace holds is healthy again, any other answer leaves the link as it was. Only a
-// read, with a spacing of its own (ManualLookupDueAt: a quarter of an hour per variant and connection, read from the presses' own jobs);
-// the automatic lookups' stamp on the link (LastLookupAt) is neither moved nor waited for, so their six hours run on as if nobody pressed.
+// holds, never by a copy listing. A code the marketplace holds is healthy again, one it says it does not hold is cut as "Bağlantıyı
+// Kopar" cuts it when the request asks for that (cutNotFound; LostLinkRemoval), an answer that is neither leaves the link as it was. For the marketplace only a read, with a
+// spacing of its own (ManualLookupDueAt: a quarter of an hour per variant and connection, read from the presses' own jobs); the automatic lookups' stamp on the link (LastLookupAt) is neither moved nor waited for, so their six hours run on as if nobody pressed.
 public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProvider) : ILostLinkLookupService
 {
     internal const string MatchKey = ":match:";
 
-    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
+    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool cutNotFound,
         string correlationId, CancellationToken cancellationToken) =>
-        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupPanelSource, correlationId, cancellationToken);
+        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupPanelSource, correlationId, cancellationToken, userId, cutNotFound);
 
     // The same press on the variants the marketplace mark counts as "eşleşmedi" (UnmatchedVariants): the job looks for them by the panel's
     // own codes and links what Ürün Eşleme's rules link. Its spacing is its own, read from its own jobs.
@@ -26,7 +27,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupMatchSource, correlationId, cancellationToken, userId);
 
     private async Task<ServiceResult<PriceStockLostLinksLookupView>> QueueAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string source,
-        string correlationId, CancellationToken cancellationToken, Guid? userId = null)
+        string correlationId, CancellationToken cancellationToken, Guid userId, bool cutNotFound = false)
     {
         var matching = source == ListingVerificationService.ListingLookupMatchSource;
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().Order().ToArray();
@@ -41,7 +42,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
 
         var now = timeProvider.GetUtcNow();
         var prefix = $"listing-lookup:{connectionId:N}{(matching ? MatchKey : ":panel:")}";
-        var dedup = $"{prefix}{TextValues.Sha256Hex(string.Join('|', ids))}";
+        var dedup = $"{prefix}{TextValues.Sha256Hex(string.Join('|', ids) + (cutNotFound ? "|cut" : ""))}";
         // A closed press keeps the prefix (its key is only retired); the day bounds the read, far above the spacing.
         var since = now.AddDays(-1);
         var presses = await db.IntegrationJobs.AsNoTracking()
@@ -56,7 +57,8 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         var broken = matching ? await UnmatchedVariants.Of(db, tenantId, connectionId).Where(x => ids.Contains(x.Id))
                 .Select(x => new { VariantId = x.Id, LastLookupAt = (DateTimeOffset?)null }).ToListAsync(cancellationToken)
             : await new ListingVerificationRules(db).JudgeableVariantLinks(tenantId, connectionId).AsNoTracking()
-            .Where(x => ids.Contains(x.VariantId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected))
+            .Where(x => ids.Contains(x.VariantId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected
+                || x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && x.HealthReason!.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix)))
             .Select(x => new { x.VariantId, x.LastLookupAt }).ToListAsync(cancellationToken);
         // Variant → its last press. One still running counts as answered now.
         var pressed = new Dictionary<Guid, (DateTimeOffset RequestedAt, DateTimeOffset AnsweredAt)>();
@@ -75,7 +77,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         DateTimeOffset? nextAt = recent > 0 ? waiting.Min() : due.Count > 0 ? now + ListingVerificationPolicy.ManualLookupSpacing : null;
         if (due.Count == 0) return Ok(new(null, 0, recent, ids.Length - broken.Count, nextAt));
 
-        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, source, AskedVariantIds: due, UserId: userId);
+        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, source, AskedVariantIds: due, UserId: userId, CutNotFound: cutNotFound);
         try
         {
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ListingLookup, JsonSerializer.Serialize(payload), dedup, correlationId, now)
@@ -96,12 +98,15 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
     }
 
     // The job's own sentence, shown as the result of the press.
-    internal static string Summary(int found, int notFound, int unknown)
+    internal static string Summary(int found, int notFound, int unknown, int stillCut, bool cut)
     {
-        if (found + notFound + unknown == 0) return "Aranacak varyant kalmadı; durumları bu arada değişti.";
-        var parts = new List<string> { $"{TurkishNumber.Count(found)} varyant bulundu", $"{TurkishNumber.Count(notFound)} varyant bulunamadı" };
-        if (unknown > 0) parts.Add($"{TurkishNumber.Count(unknown)} varyant için net yanıt gelmedi");
-        return $"Eşleştirme denendi: {string.Join(", ", parts)}.";
+        if (found + notFound + unknown + stillCut == 0) return "Aranacak varyant kalmadı; durumları bu arada değişti.";
+        var parts = new List<string>();
+        if (found > 0) parts.Add($"{TurkishNumber.Count(found)} varyant bulundu, bağlı.");
+        if (notFound > 0) parts.Add($"{TurkishNumber.Count(notFound)} varyant bulunamadı{(cut ? notFound == 1 ? ", bağlantısı koparıldı" : ", bağlantıları koparıldı" : "")}.");
+        if (stillCut > 0) parts.Add($"{TurkishNumber.Count(stillCut)} varyant yine bulunamadı, {(stillCut == 1 ? "bağlantısı" : "bağlantıları")} kopuk kaldı.");
+        if (unknown > 0) parts.Add($"{TurkishNumber.Count(unknown)} varyant için net yanıt gelmedi, bağlantısı olduğu gibi kaldı.");
+        return $"Eşleştirme denendi: {string.Join(" ", parts)}";
     }
 
     private static ServiceResult<PriceStockLostLinksLookupView> Ok(PriceStockLostLinksLookupView view) => ServiceResult<PriceStockLostLinksLookupView>.Ok(view);

@@ -18,6 +18,8 @@ internal sealed partial class CatalogAttributeService(
 {
     public JobRunContext Run => run;
 
+    private readonly WebColorIssues webColorIssues = new();
+
     // The run's reference read.
     private Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
         referenceSync.SyncReferences(tenantId, connectionId, payloadJson, correlationId, cancellationToken);

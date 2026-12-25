@@ -523,7 +523,7 @@ internal sealed partial class OrderQueryService
         {
             // Yeni and İşleme Alınanlar list the orders still to ship: an order the marketplace cancelled whole is
             // in neither, while its package still reads open. Hepsiburada cancels the line first (lineitems/cancel
-            // webhook) and unpacks the package minutes later (live 4240894023 on 26 Nov 2026: 3 m 45 s, 4047024475
+            // webhook) and unpacks the package minutes later (live 4200000001 on 26 Nov 2026: 3 m 45 s, 4000000002
             // on 24 Nov: 29 m 32 s); in between the order was CANCELLED with an Open (ReadyToShip) package.
             "NEW" => order => order.DerivedStatus != "CANCELLED"
                 && (currentPackages.Any(package => package.TenantId == order.TenantId

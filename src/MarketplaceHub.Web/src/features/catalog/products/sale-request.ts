@@ -28,7 +28,13 @@ export function saleRequestLine(platform: string, request: SaleRequest): string 
 }
 
 export type SaleChoices = { open: boolean; close: boolean; reason?: string }
-export type SaleCounts = { matched: number; onSale: number; offSale: number; offSaleStockZero?: number; missing?: number; unlinked?: number }
+export type SaleCounts = { matched: number; onSale: number; offSale: number; offSaleStockZero?: number; missing?: number; unlinked?: number; /** Of the unlinked ones, those Eşleştirmeyi Dene cut. */ notHeld?: number }
+// Who cut the links: the owner's own Bağlantıyı Kopar, or Eşleştirmeyi Dene because the marketplace did not hold them.
+function cutReason(platform: string, unlinked: number, notHeld: number) {
+  if (notHeld >= unlinked) return 'Pazaryerinde bulunamadı, bağlantı koparıldı.'
+  return notHeld ? `Bazı varyantların ${platform} bağlantısını sen kopardın; ötekiler orada bulunamadı.` : `Bu ürünün ${platform} bağlantısını sen kopardın.`
+}
+
 /**
  * What the menu offers: only what can change something, both while some variants differ or are unknown. A variant closed only for a
  * stock of 0 is open as far as the switch goes (the owner's rule of 6 Nov 2026, the server's SaleStatusPlatform.SwitchState): opening
@@ -36,7 +42,7 @@ export type SaleCounts = { matched: number; onSale: number; offSale: number; off
  */
 export function saleChoices(platform: string, counts: SaleCounts, sellable: boolean): SaleChoices {
   if (counts.matched <= 0) return { open: false, close: false, reason: counts.missing ? `Varyantlar ${locative(platform)} bulunamadığı için satış durumu değiştirilemez.`
-    : counts.unlinked ? `Bu ürünün ${platform} bağlantısını sen kopardın.` : `Bu ürün ${dative(platform)} bağlı değil.` }
+    : counts.unlinked ? cutReason(platform, counts.unlinked, counts.notHeld ?? 0) : `Bu ürün ${dative(platform)} bağlı değil.` }
   const stockZero = Math.min(counts.offSaleStockZero ?? 0, counts.offSale)
   const open = counts.onSale + stockZero < counts.matched
   return { open: open && sellable, close: counts.offSale - stockZero < counts.matched, reason: open && !sellable ? 'Panelde satışta değil; burada açmak için önce panelde satışa açın.' : undefined }

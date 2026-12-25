@@ -41,15 +41,6 @@
 +      "Calls": [],
 +      "Saves": [],
 +      "ClockReads": 1
-+    },
-+    {
-+      "Step": "4. one-time-request-cannot-be-read",
-@ 41-51 "INVOICE_DELIVERY_INVOICE_NOT_FOUND"→"INVOICE_DELIVERY_PAYLOAD_INVALID"  Runs[4. one-time-request-cannot-be-read].Result
-=11
-+      "Thrown": null,
-+      "Calls": [],
-+      "Saves": [],
-+      "ClockReads": 1
 =10  Tables[FileAsset].Rows[0].Id
 ~          "Id": "asset-j1",
 =2  Tables[FileAsset].Rows[0].RelativePath

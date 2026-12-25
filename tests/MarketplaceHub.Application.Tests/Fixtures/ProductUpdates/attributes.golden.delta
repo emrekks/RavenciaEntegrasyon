@@ -99,7 +99,7 @@
 ~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
 ~        "FieldErrors": {
 +          "attributes": [
-+            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
++            "Seçilen özelliklerin tümü etkin ve bu çalışma alanında tanımlı olmalıdır."
 +          ]
 +        }
 =5  Runs[4. value-of-another-attribute].Step
@@ -211,7 +211,7 @@
 ~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
 ~        "FieldErrors": {
 +          "attributes": [
-+            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
++            "Seçilen özelliklerin tümü etkin ve bu çalışma alanında tanımlı olmalıdır."
 +          ]
 +        }
 =2  Runs[9. variant-attribute-invalid].Saves

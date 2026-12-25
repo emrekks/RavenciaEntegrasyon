@@ -60,7 +60,7 @@ internal sealed partial class CatalogAttributeService
         if (categoryItem is null)
         {
             await RecordIssue(tenantId, $"product-category-reference:{connectionId}:{externalCategoryId}", "PRODUCT_CATEGORY_REFERENCE_MISSING",
-                "Ürünün kategori kimliği güncel pazar yeri snapshot'ında bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
+                "Ürünün kategorisi pazaryerinin güncel kategori listesinde bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
             return null;
         }
 
@@ -503,11 +503,7 @@ internal sealed partial class CatalogAttributeService
         CategoryAttributeContext categoryContext,
         CancellationToken cancellationToken)
     {
-        var webColor = categoryContext.Attributes.Values
-            .Where(item => IsWebColorOptionKey(item.Remote.Name))
-            .GroupBy(item => item.Definition.Id)
-            .Select(group => group.First())
-            .FirstOrDefault();
+        var webColor = categoryContext.Attributes.Values.FirstOrDefault(item => IsWebColorOptionKey(item.Remote.Name));
         var realColor = options.FirstOrDefault(pair => IsRealColorOptionKey(pair.Key));
         if (webColor is null || string.IsNullOrWhiteSpace(realColor.Key) || string.IsNullOrWhiteSpace(realColor.Value)) return;
         if (!TryGetMappedAttribute(categoryContext.Attributes, realColor.Key, out var colorAttribute)) return;
@@ -517,8 +513,8 @@ internal sealed partial class CatalogAttributeService
         if (localColorValue is null)
         {
             if (await LeftToTheCardAsync(tenantId, connectionId, categoryContext, product, colorAttribute, webColor.Definition, remoteColorValue, realColor.Value, cancellationToken)) return;
-            await RecordIssue(tenantId, $"product-web-color-value:{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
-                "PRODUCT_WEBCOLOR_VALUE_UNMAPPED",
+            await RecordIssue(tenantId, $"{WebColorIssues.ValuePrefix}{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
+                WebColorIssues.ValueUnmappedCode,
                 $"Pazar yeri Renk değeri '{realColor.Value}' için panel Renk değeri bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
@@ -526,11 +522,12 @@ internal sealed partial class CatalogAttributeService
         var webColorExternalId = await ResolveWebColorExternalIdAsync(tenantId, connectionId, categoryContext, webColor, localColorValue, cancellationToken);
         if (string.IsNullOrWhiteSpace(webColorExternalId))
         {
-            await RecordIssue(tenantId, $"product-web-color-mapping:{product.Id}:{variant.Id}:{localColorValue.Id}",
-                "PRODUCT_WEBCOLOR_MAPPING_REQUIRED",
+            await RecordIssue(tenantId, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
+                WebColorIssues.MappingRequiredCode,
                 $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
+        await webColorIssues.ResolveOfVariantAsync(db, tenantId, product.Id, variant.Id, timeProvider.GetUtcNow(), cancellationToken);
 
         var assignment = db.ProductAttributeAssignments.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == variant.Id && x.AttributeId == webColor.Definition.Id)
             ?? await db.ProductAttributeAssignments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == variant.Id && x.AttributeId == webColor.Definition.Id, cancellationToken);

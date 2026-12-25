@@ -5,7 +5,9 @@
 #   - it names api:8080, which reaches every api copy a release runs side by side, without a passive health check, and
 #     the old Caddy of a release exits 2 s after SIGTERM (OPS-006, deploy/scripts/api-rollover.sh);
 #   - the two files allow the same image hosts in the Content-Security-Policy (WEB-ALTYAPI-8);
-#   - the access log leaves out public document links, webhooks and secret request headers, and logs the public product pictures.
+#   - the access log leaves out public document links, webhooks and secret request headers, and logs the public product pictures;
+#   - the default logger, which writes the error log of a 502, drops the same request secrets. Validate asks the built image as well
+#     (tests/ops/edge-log-secrets.sh).
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -57,9 +59,16 @@ for name in Caddyfile Caddyfile.production; do
   assert_eq "1" "$(grep -cE '^[[:space:]]*log_skip @webhook$' "$file")" "$name: webhooks are skipped"
   # Caddy logs request headers; only Cookie and Authorization are hidden by itself. The host token is the header
   # alert-settings-sync.sh sends to the API (AlertEmailEndpoints.HostTokenHeader).
+  site="$(tail -n "+$(($(wc -l <<<"$global_options") + 1))" "$file")"
   for header in X-Csrf-Token Idempotency-Key X-Idempotency-Key X-Ravencia-Host-Token; do
-    assert_eq "1" "$(grep -cE "^[[:space:]]*request>headers>$header delete\$" "$file")" "$name: the access log drops $header"
+    assert_eq "1" "$(grep -cE "^[[:space:]]*request>headers>$header delete\$" <<<"$site")" "$name: the access log drops $header"
   done
+  # The site's log block does not cover http.log.error.*: those lines go through the default logger of the global options.
+  default_log="$(awk '/^[[:space:]]+log \{$/ { inside = 1; match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH); next } inside && $0 == indent "}" { exit } inside { gsub(/^[[:space:]]+/, ""); print }' <<<"$global_options")"
+  # shellcheck disable=SC2016
+  expected_default_log='format filter {|wrap json|fields {|request>headers>X-Csrf-Token delete|request>headers>Idempotency-Key delete|request>headers>X-Idempotency-Key delete|request>headers>X-Ravencia-Host-Token delete|request>uri multi_regexp {|regexp `(?i)(/api/v1/(?:hooks/[^/?#]+|public/(?:manual-)?invoice-documents)/)[^/?#]+` `$1***`|regexp `\?.*$` `?redacted`|}|}|}'
+  assert_eq "$expected_default_log" \
+    "$(paste -sd'|' <<<"$default_log")" "$name: the error log drops what the access log drops and changes nothing else"
 done
 
 production_images="$(img_sources "$repository_root/deploy/caddy/Caddyfile.production")"

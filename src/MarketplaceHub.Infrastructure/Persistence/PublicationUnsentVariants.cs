@@ -64,14 +64,18 @@ internal static class PublicationUnsentVariants
     internal static async Task<ServiceError?> CutRefusalAsync(AppDbContext db, Guid tenantId, Guid productId, Guid connectionId, bool sendRefused, CancellationToken cancellationToken)
     {
         var variants = db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived);
-        var cut = await variants.CountAsync(x => db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.ConnectionId == connectionId
-            && link.VariantId == x.Id && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked), cancellationToken);
+        var reasons = await db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId
+            && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && variants.Any(x => x.Id == link.VariantId)).Select(link => link.HealthReason).ToListAsync(cancellationToken);
+        var cut = reasons.Count;
         if (cut == 0) return null;
         var whole = cut == await variants.CountAsync(cancellationToken);
         if (!whole && !sendRefused) return null;
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var name = ListingVerificationPolicy.PlatformName(platformCode ?? "");
         var said = whole ? $"Bu ürünün {name} bağlantısını sen kopardın." : $"Bu ürünün {cut} varyantının {name} bağlantısını sen kopardın; öteki varyantlar zaten orada.";
+        // Cut by "Eşleştirmeyi Dene", not by the owner's hand.
+        if (reasons.All(reason => MarketplaceVariantLinkHealth.IsCutByLookup(MarketplaceVariantLinkHealth.Unlinked, reason)))
+            said = $"{(whole ? "Bu ürün" : $"Bu ürünün {cut} varyantı")} {NoticeTurkish.Locative(name)} bulunamadı, bağlantısı koparıldı.";
         return new ServiceError("PRODUCT_ALREADY_LIVE", $"{said} Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan.", 409);
     }
 

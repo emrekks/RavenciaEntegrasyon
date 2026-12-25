@@ -528,9 +528,17 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                 Assert.Equal(listed, card is not null);
                 if (card is null) continue;
                 var mark = card.PlatformStatuses!.Single(status => status.Platform == trendyol.DisplayName);
-                Assert.Equal(2, mark.UnlinkedVariantCount);
+                Assert.Equal((2, null), (mark.UnlinkedVariantCount, mark.UnlinkedByLookupVariantCount));
                 Assert.Equal(("UNLINKED", 0, 0, 2), (mark.Status, mark.MatchedVariantCount, mark.MissingVariantCount, mark.VariantCount));
             }
+        // One of the two was cut by "Eşleştirmeyi Dene": counted among the cut ones, and by itself.
+        var tried = await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == trendyol.Id && x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked
+            && db.ProductVariants.Any(variant => variant.Id == x.VariantId && variant.ProductId == removed.Card.Id)).Select(x => x.Id).FirstAsync();
+        await db.MarketplaceVariantLinks.Where(x => x.Id == tried)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthReason, MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix + MarketplaceVariantLinkHealth.NotFound));
+        var triedMark = (await Service(db, codec).ListProductsAsync(tenantId, 200, null, null, null, "TRENDYOL:PASSIVE", null, null, true, CancellationToken.None)).Items
+            .Single(item => item.Id == removed.Card.Id).PlatformStatuses!.Single(status => status.Platform == trendyol.DisplayName);
+        Assert.Equal((2, 1), (triedMark.UnlinkedVariantCount, triedMark.UnlinkedByLookupVariantCount));
         // The seed is not trivial: the states split the models differently on each marketplace that has a connection.
         Assert.True(outcomes["TRENDYOL"].Count >= 5, string.Join(",", outcomes["TRENDYOL"]));
         Assert.True(outcomes["HEPSIBURADA"].Count >= 4, string.Join(",", outcomes["HEPSIBURADA"]));

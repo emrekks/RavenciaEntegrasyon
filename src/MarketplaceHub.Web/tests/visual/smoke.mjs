@@ -39,7 +39,8 @@ async function visit(page, path, ready) {
     await open()
   }
 }
-const mainArea = page => page.locator('.app-shell main')
+// Not the skeleton drawn while the session is asked for (ShellSkeleton has a main too): the page itself.
+const mainArea = page => page.locator('.app-shell:not([data-shell-skeleton]) main')
 async function worker() {
   for (let job = queue.shift(); job; job = queue.shift()) {
     const [[name, path], width] = job
@@ -65,7 +66,7 @@ async function worker() {
       await page.waitForFunction(() => !document.querySelector('[data-deferred]'), undefined, { timeout: 10000 }).catch(() => undefined)
       if (await page.locator('[data-deferred]').count()) problems.push(`${await page.locator('[data-deferred]').count()} deferred blocks still waiting after 10 s`)
       if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) problems.push(`error screen: ${(await page.locator('.rv-state.is-error').first().innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
-      if (!(await page.locator('.app-shell main').first().innerText()).trim()) problems.push('empty page')
+      if (!(await mainArea(page).first().innerText()).trim()) problems.push('empty page')
     } catch (error) { problems.push(`did not render: ${error.message.split('\n')[0]}`) }
     for (const request of unhandled) if (missingFixtures.reports(request)) problems.push(`no fixture: ${request} (add its answer to tests/visual/fixtures/)`)
     if (problems.length) failures.push(`${name}@${width} (${path}): ${[...new Set(problems)].join(' | ')}`)

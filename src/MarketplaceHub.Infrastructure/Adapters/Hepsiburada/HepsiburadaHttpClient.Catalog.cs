@@ -49,7 +49,7 @@ public sealed partial class HepsiburadaHttpClient
                 1003 => ("HEPSIBURADA_REFERENCE_CATEGORY_UNAVAILABLE", "Hepsiburada bu kategori için özellik değerlerini vermedi; kategori uç ve aktif değil."),
                 1004 or 1006 => ("HEPSIBURADA_REFERENCE_CATEGORY_NOT_FOUND", "Hepsiburada kategori kimliğini bulamadı."),
                 1005 => ("HEPSIBURADA_REFERENCE_CATEGORY_RELATION_MISSING", "Hepsiburada kategori için özellik ilişkisini bulamadı."),
-                2001 => ("HEPSIBURADA_REFERENCE_ATTRIBUTE_NOT_ENUM", "Hepsiburada bu özelliğin enum türünde olmadığını bildirdi; bu özellik için değer listesi bulunmuyor."),
+                2001 => ("HEPSIBURADA_REFERENCE_ATTRIBUTE_NOT_ENUM", "Hepsiburada bu özelliğin listeden seçilen türde olmadığını bildirdi; bu özellik için değer listesi bulunmuyor."),
                 2002 => ("HEPSIBURADA_REFERENCE_ATTRIBUTE_NOT_FOUND", "Hepsiburada bu kategori özelliği kimliğini bulamadı."),
                 _ => ($"HEPSIBURADA_REFERENCE_API_REJECTED_{apiErrorCode}", $"Hepsiburada referans isteğini {apiErrorCode} koduyla reddetti.")
             };
@@ -67,7 +67,7 @@ public sealed partial class HepsiburadaHttpClient
                 "Hepsiburada referans yanıtında veri listesi yok." => "Hepsiburada başarılı yanıtında kategori, özellik veya değer listesi bulunamadı.",
                 _ when exception.Message.StartsWith("Hepsiburada enum değerinde ", StringComparison.Ordinal) =>
                     $"Hepsiburada değer listesindeki bir seçeneğin alanları beklenen biçimde değil. {exception.Message[("Hepsiburada enum değerinde ".Length)..]}",
-                _ => "Hepsiburada referans yanıtı beklenen veri sözleşmesiyle eşleşmiyor."
+                _ => "Hepsiburada referans yanıtı beklenen biçimde değil."
             };
             return Failure<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_REFERENCE_CONTRACT_INVALID", message, HttpStatusCode.BadGateway);
         }
@@ -94,7 +94,7 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_MERCHANT_PRODUCTS_CONTRACT_INVALID", "Hepsiburada mağaza ürün yanıtı beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_MERCHANT_PRODUCTS_CONTRACT_INVALID", "Hepsiburada mağaza ürün yanıtı beklenen biçimde değil.", HttpStatusCode.BadGateway);
         }
     }
 
@@ -139,7 +139,7 @@ public sealed partial class HepsiburadaHttpClient
             }
             catch (JsonException)
             {
-                return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_LISTING_CONTRACT_INVALID", "Hepsiburada listing yanıtı beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                return Failure<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_LISTING_CONTRACT_INVALID", "Hepsiburada ilan yanıtı beklenen biçimde değil.", HttpStatusCode.BadGateway);
             }
         }
 

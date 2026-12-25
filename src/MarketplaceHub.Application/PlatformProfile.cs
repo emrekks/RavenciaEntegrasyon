@@ -133,6 +133,12 @@ public sealed record PlatformProfile
     public bool LinksOwnCreatedListingsOnRead { get; init; }
 
     /// <summary>
+    /// Whether a listing opened again keeps the seller's stock code under a new marketplace id (Hepsiburada: a new hbSku). "Not held" for
+    /// a link's id then says nothing until its stock code was asked too (ListingVerificationPolicy.StockCodeLookup).
+    /// </summary>
+    public bool RelistsUnderNewId { get; init; }
+
+    /// <summary>
     /// The sale-state reasons (ListingSaleState) a catalog read names for which the marketplace refuses every price and stock write
     /// of the listing, so no send carries it while its link reads so (SaleClosedPriceStock). Trendyol: a blacklisted listing. Live
     /// 13-19 Dec 2026 (integration.price_stock_send_log, 7 days): BLACKLISTED 8 of 8 sends REJECTED with "Satışa kapatılan ürünlerin
@@ -177,6 +183,10 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme can be run as a summary that writes nothing (PTT AVM: PttAvmProductMapping).</summary>
     public bool PreviewsMapping { get; init; }
 
+    // One price and stock request every few seconds, with room for thousands of lines: the store's waiting price edits and increases may
+    // go together in one request (PriceSendGathering, behind its setting). The marketplace's build has to read BuildOptions.VariantIds.
+    public bool GathersPriceSends { get; init; }
+
     /// <summary>
     /// Whether Ürün Eşleme takes the listings as a flat list: a stock code may be the other side's barcode, a listing without a panel
     /// variant is reported, and a new link opens its offer.
@@ -212,7 +222,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
-            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true,
+            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
             ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             ModelLookup = new() { AsksBarcode = false, StockCode = ProductLookupSlot.StockCode, LinksByOwnCodeOnly = true },
@@ -240,7 +250,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, FlatCatalog = true,
+            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, GathersPriceSends = true, FlatCatalog = true,
             ModelLookup = new() { StockCode = ProductLookupSlot.Barcode, IncludesPending = true },
             Questions = new()
             {

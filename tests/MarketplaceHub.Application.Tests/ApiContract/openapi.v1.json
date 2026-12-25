@@ -19117,7 +19117,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PriceStockLostLinksCommand"
+                "$ref": "#/components/schemas/PriceStockLostLinksLookupCommand"
               }
             }
           },
@@ -45738,6 +45738,13 @@
             "type": "number",
             "format": "double"
           },
+          "collected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
           "nextCursor": {
             "type": [
               "null",
@@ -46805,6 +46812,25 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "PriceStockLostLinksLookupCommand": {
+        "required": [
+          "variantIds"
+        ],
+        "type": "object",
+        "properties": {
+          "variantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "cutNotFound": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -48230,6 +48256,13 @@
             "format": "int32"
           },
           "unlinkedVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unlinkedByLookupVariantCount": {
             "type": [
               "null",
               "integer"
@@ -56527,7 +56560,8 @@
       "SecurityStatusView": {
         "required": [
           "totpState",
-          "recoveryCodesRemaining"
+          "recoveryCodesRemaining",
+          "mfaRequired"
         ],
         "type": "object",
         "properties": {
@@ -56537,6 +56571,9 @@
           "recoveryCodesRemaining": {
             "type": "integer",
             "format": "int32"
+          },
+          "mfaRequired": {
+            "type": "boolean"
           }
         }
       },

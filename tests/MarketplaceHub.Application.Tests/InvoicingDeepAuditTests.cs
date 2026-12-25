@@ -222,7 +222,7 @@ public sealed class InvoicingDeepAuditTests
         Assert.Equal("text/html", HepsiburadaInvoiceDeliveryPolicy.DocumentContentType("TEXT/HTML"));
         Assert.Null(HepsiburadaInvoiceDeliveryPolicy.DocumentContentType("image/png"));
 
-        var body = HepsiburadaInvoiceDeliveryPolicy.Body(new("p", "o", new Uri("https://x.test/a.pdf"), "2026-10-20T09:00:00.0000000+00:00", "application/pdf", "DAP2026000000016"));
+        var body = HepsiburadaInvoiceDeliveryPolicy.Body(new("p", "o", new Uri("https://x.test/a.pdf"), "2026-10-20T09:00:00.0000000+00:00", "application/pdf", "DAP2026000000008"));
         using var document = JsonDocument.Parse(body);
         var invoice = document.RootElement.GetProperty("invoices")[0];
         Assert.Equal("application/pdf", invoice.GetProperty("contentType").GetString());

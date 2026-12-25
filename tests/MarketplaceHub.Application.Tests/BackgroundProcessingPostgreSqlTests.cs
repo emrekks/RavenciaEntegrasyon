@@ -523,11 +523,16 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         await transaction.RollbackAsync();
     }
 
-    // Owner, 24 Dec 2026: the two invoice jobs that wait for him stay open however old they are; one he closed is deleted as any other.
+    // Owner, 24 and 25 Dec 2026: work that waits for him (two invoice jobs, an unmatched product, an empty Web Color, an order not taken
+    // from the stock) stays open however old it is; one he closed is deleted as any other.
     [PostgreSqlTheory]
     [InlineData("INVOICE_ADJUSTMENT_REQUIRED")]
     [InlineData("INVOICE_RETURN_DOCUMENT_REQUIRED")]
-    public async Task AnInvoiceJobThatWaitsForTheOwnerIsNotClosedByAge(string code)
+    [InlineData("PRODUCT_MAPPING_UNMATCHED")]
+    [InlineData("PRODUCT_WEBCOLOR_MAPPING_REQUIRED")]
+    [InlineData("PRODUCT_WEBCOLOR_VALUE_UNMAPPED")]
+    [InlineData("STOCK_ORDER_CONSUMPTION_BLOCKED")]
+    public async Task WorkThatWaitsForTheOwnerIsNotClosedByAge(string code)
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = NewTenant("bg-owner-work");

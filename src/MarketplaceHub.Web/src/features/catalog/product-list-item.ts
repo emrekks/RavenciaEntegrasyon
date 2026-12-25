@@ -27,7 +27,7 @@ function readVariantStatus(item: ListVariantStatus): NonNullable<Variant['platfo
 
 function readCardStatus(item: ListCardStatus): NonNullable<Product['platformStatuses']>[number] {
   return { ...item, offSaleReasonCounts: orNull(item.offSaleReasonCounts), rejectionReason: orNull(item.rejectionReason), saleRequest: orNull(item.saleRequest), listedActiveVariantCount: orNull(item.listedActiveVariantCount),
-    unlinkedVariantCount: orNull(item.unlinkedVariantCount) }
+    unlinkedVariantCount: orNull(item.unlinkedVariantCount), unlinkedByLookupVariantCount: orNull(item.unlinkedByLookupVariantCount) }
 }
 
 function readVariant(item: ListVariant): Variant {

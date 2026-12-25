@@ -80,7 +80,8 @@ case "$method $path" in
     if [[ "$prefix" == heads/ship-train/ && -f "$state/train-branches" ]] && ((lost > 0)); then
       echo $((lost - 1)) > "$state/train-marks-lost"; fail_with 502 "Bad Gateway"
     fi
-    (cd "$state" && find "refs/${prefix%/}" -type f 2>/dev/null | sort) | jq -R -s -c 'split("\n") | map(select(length > 0) | {ref: .})'
+    # Every ref whose name starts with the prefix, as GitHub matches it ("heads/ship-" too, not only a folder).
+    (cd "$state" && find refs -type f -path "refs/$prefix*" 2>/dev/null | sort) | jq -R -s -c 'split("\n") | map(select(length > 0) | {ref: .})'
     ;;
   "GET actions/runs?branch=codex/train-"*)
     [[ -f "$state/train-validate" ]] || fail_with 404 "Not Found"

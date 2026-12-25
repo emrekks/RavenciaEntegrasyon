@@ -14,13 +14,13 @@ public sealed class OwnerAcceptsInvoiceLeftovers : Migration
 
     // The owner's decision of 9 Nov 2026 on four leftovers that still showed as open problems on live:
     //
-    // - Issue 01a15917-… INVOICE_ADJUSTMENT_REQUIRED (order 4486229624, invoice DAP2026000000015, open since 20 Oct):
+    // - Issue 01a15917-… INVOICE_ADJUSTMENT_REQUIRED (order 4400000003, invoice DAP2026000000001, open since 20 Oct):
     //   "başarılı say". The invoice it names (01a121b0-…) no longer exists in billing.invoices, so nothing else refers to it
     //   and nothing re-opens it; the issue is resolved with the owner's note.
-    // - INVOICE_SUBMIT jobs of invoice 01a135af-… (order 4623308608, 13 Oct): 01a135af-3bb2-… in MANUAL_REVIEW with
+    // - INVOICE_SUBMIT jobs of invoice 01a135af-… (order 4620000001, 13 Oct): 01a135af-3bb2-… in MANUAL_REVIEW with
     //   INVOICE_SUBMISSION_OUTCOME_UNKNOWN, and the retries 01a135f7-… and 01a135fe-… BLOCKED with EFATURAM_REQUEST_REJECTED:
-    //   "kabul say". The invoice itself was issued by a later retry (job 01a1360a-…, attempt 4: DAP2026000000436, ETTN
-    //   dc53da38-…, PDF stored), then cancelled and replaced by DAP2026000000437 (Completed). The three jobs are closed as
+    //   "kabul say". The invoice itself was issued by a later retry (job 01a1360a-…, attempt 4: DAP2026000000002, ETTN
+    //   dc53da38-…, PDF stored), then cancelled and replaced by DAP2026000000003 (Completed). The three jobs are closed as
     //   SUCCEEDED with OWNER_ACCEPTED and the note; no invoice, attempt or document row is touched.
     //
     // Each row changes only while it still has the state seen on 9 Nov (status and code in the WHERE), so a second run, or a

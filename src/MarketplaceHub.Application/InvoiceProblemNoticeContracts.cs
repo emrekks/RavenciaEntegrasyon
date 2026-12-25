@@ -353,7 +353,6 @@ public static class InvoiceProblemNoticePolicy
         ["PLATFORM_INVOICE_STATUS_NOT_CLEAR"] = "Pazaryeri fatura durumunu net bildirmedi. Pazaryeri panelinde kontrol edin.",
         ["REMOTE_INVOICE_NUMBER_MISMATCH"] = "Pazaryerinde bu faturayla eşleştirilemeyen bir fatura görünüyor. Pazaryeri panelinde kontrol edin.",
         ["HEPSIBURADA_INVOICE_ALREADY_PRESENT"] = "Hepsiburada pakette zaten bir fatura gösteriyor; üzerine yazılmadı.",
-        ["ONE_TIME_INVOICE_DELIVERY_ALREADY_ATTEMPTED"] = "Önceki iletim belirsiz kaldı; ikinci kez otomatik gönderilmedi. Pazaryeri panelinde kontrol edin.",
         ["EINVOICE_RECIPIENT_REQUIRES_EFATURA"] = "Alıcı e-Fatura mükellefi; e-Arşiv kesilemez. Önizlemeyi yeniden açın; mükellef sorgusu faturayı e-Fatura olarak hazırlar.",
         ["EINVOICE_RECIPIENT_REVIEW_REQUIRED"] = "Alıcı bir şirket ve e-Fatura mükellef sorgusu yapılamadı; türü bilinmeyen fatura kesilmedi.",
         ["EINVOICE_TARGET_ALIAS_UNRESOLVED"] = "Alıcı e-Fatura mükellefi ancak birden fazla etiketi var ve varsayılan etiket seçilemedi; fatura kesilmedi.",
