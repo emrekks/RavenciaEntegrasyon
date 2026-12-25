@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# .claude/scripts/css-baseline-raise-gate.sh and its wiring in Validate: a number raised in the web's css-growth-baseline.json
-# fails the gate unless the same range adds an entry with its reason to css-baseline-raises.json; lowering passes. The gate reads
-# the baseline with the check's own rules (css-growth-rules.mjs): a frozen sheet's counts, every file's !important and a legacy
-# mark are held; an older feature stylesheet's unlayered rules are not, so a moving record of them is no raise.
+# .claude/scripts/baseline-raise-gate.sh and its wiring in Validate: a number raised or added in a ratchet's baseline fails the gate
+# unless the same range adds an entry with its reason to the baseline's log; lowering passes. The CSS baseline (log:
+# css-baseline-raises.json) is read with the check's own rules (css-growth-rules.mjs): a frozen sheet's counts, every file's
+# !important and a legacy mark are held; an older feature stylesheet's unlayered rules are not, so a moving record of them is no
+# raise. Every other baseline (.claude/scripts/baseline-raise-rules.mjs) is explained in .claude/scripts/baseline-raises.json.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -10,8 +11,8 @@ repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
 # shellcheck source=tests/ops/assert.sh
 source "$tests_dir/assert.sh"
 ci="$repository_root/.github/workflows/ci.yml"
-gate="$repository_root/.claude/scripts/css-baseline-raise-gate.sh"
-echo "css baseline raise gate"
+gate="$repository_root/.claude/scripts/baseline-raise-gate.sh"
+echo "baseline raise gate: the CSS baseline"
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
@@ -160,17 +161,86 @@ echo note > note.txt
 commit "Second push"
 git update-ref refs/remotes/origin/main "$base"
 run_gate 0 "for a push to main only its own range counts" "$first" HEAD
-CSS_GATE_OFF_MAIN=1 run_gate 1 "off main the earlier push's raise still counts" "$first" HEAD
+BASELINE_GATE_OFF_MAIN=1 run_gate 1 "off main the earlier push's raise still counts" "$first" HEAD
 git update-ref -d refs/remotes/origin/main
 run_gate 2 "no usable base is an error" "" HEAD
 
+echo "baseline raise gate: the other baselines"
+web=src/MarketplaceHub.Web
+tests=tests/MarketplaceHub.Application.Tests
+log=.claude/scripts/baseline-raises.json
+git checkout --quiet -B others "$base"
+mkdir -p "$web/tests/visual" "$tests/ArchitectureTests" .claude/scripts
+echo '{ "files": { "src/a.tsx": 900 }, "longLines": { "src/a.tsx": 3 }, "functions": { "src/a.tsx#A": 320 } }' > "$web/scripts/size-baseline.json"
+echo '{ "totalJs": 5000, "chunks": { "a.js": [3000, 100], "b.js": [200] } }' > "$web/scripts/bundle-budget-baseline.json"
+echo '{ "files": { "src/a.ts": 2 } }' > "$web/scripts/platform-branch-baseline.json"
+echo '{ "count": 2 }' > "$web/scripts/layout-allow-baseline.json"
+echo '{ "count": 2, "reasons": { "D3|x": "why" } }' > "$web/scripts/design-sweep-allow-baseline.json"
+echo '{ "rules": 7, "entries": 16 }' > "$web/tests/visual/cascade-allow-baseline.json"
+echo '{ "count": 1, "keys": ["K1|orders"] }' > "$web/tests/visual/layout-baseline.json"
+printf '# note|9\nfile|src/A.cs|900\nlong-lines|src/A.cs|2\n' > "$tests/CodeSizeBaseline.txt"
+echo 'Orders/a.golden.delta|2000' > "$tests/GoldenSizeBaseline.txt"
+printf 'src/A.cs|2\nsrc/C.cs|1\n' > "$tests/ArchitectureTests/PlatformBranchBaseline.txt"
+echo '{ "raises": [] }' > "$log"
+commit "Every baseline"
+run_gate 0 "a baseline file the base does not have is a new ratchet, not a raise" "$base" HEAD
+others="$(git rev-parse HEAD)"
+
+# $1: the baseline, $2: a sed edit that raises it, $3: the metric, $4: from, $5: to.
+raise_case() {
+  local file="$1" edit="$2" metric="$3" from="$4" to="$5"
+  git checkout --quiet -B one-raise "$others"
+  sed -i "$edit" "$file"
+  commit "Raise $file"
+  run_gate 1 "$file: a raise without a reason fails" "$others" HEAD
+  assert_contains "$out" "raised $file $metric $from -> $to" "$file: the raise is named"
+  assert_contains "$out" "$log" "$file: the failure says where the reason goes"
+  [[ "$from" == unrecorded ]] && from='"unrecorded"'
+  printf '{ "raises": [%s] }\n' "$(entry "$file" "$metric" "$from" "$to" "Because")" > "$log"
+  commit "Explain it"
+  run_gate 0 "$file: the same raise with its reason passes" "$others" HEAD
+}
+raise_case "$web/scripts/size-baseline.json" 's/900/901/' 'files|src/a.tsx' 900 901
+raise_case "$web/scripts/size-baseline.json" 's/"src\/a.tsx": 3 /"src\/a.tsx": 3, "src\/b.tsx": 1 /' 'longLines|src/b.tsx' unrecorded 1
+raise_case "$web/scripts/bundle-budget-baseline.json" 's/5000/5001/' totalJs 5000 5001
+raise_case "$web/scripts/bundle-budget-baseline.json" 's/ 100/ 101/' 'a.js (2)' 100 101
+raise_case "$web/scripts/platform-branch-baseline.json" 's/: 2/: 3/' 'files|src/a.ts' 2 3
+raise_case "$web/scripts/layout-allow-baseline.json" 's/2/3/' count 2 3
+raise_case "$web/scripts/design-sweep-allow-baseline.json" 's/2/3/' count 2 3
+raise_case "$web/tests/visual/cascade-allow-baseline.json" 's/16/17/' entries 16 17
+raise_case "$web/tests/visual/layout-baseline.json" 's/K1|orders/K2|orders/' 'K2|orders' unrecorded 1
+raise_case "$tests/CodeSizeBaseline.txt" 's/|900/|950/' 'file|src/A.cs' 900 950
+raise_case "$tests/GoldenSizeBaseline.txt" 's/2000/2001/' 'Orders/a.golden.delta' 2000 2001
+raise_case "$tests/ArchitectureTests/PlatformBranchBaseline.txt" '2i src/B.cs|1' 'src/B.cs' unrecorded 1
+
+git checkout --quiet -B others-lower "$others"
+sed -i 's/900/890/; s/"src\/a.tsx": 3/"src\/a.tsx": 1/' "$web/scripts/size-baseline.json"
+sed -i 's/ 100/ 90/; s/"b.js": \[200\]/"c.js": [900]/' "$web/scripts/bundle-budget-baseline.json"
+sed -i '/long-lines/d' "$tests/CodeSizeBaseline.txt"
+commit "Lower three; a chunk is renamed"
+run_gate 0 "lower numbers, a dropped entry and a chunk's first record pass without a reason" "$others" HEAD
+assert_contains "$out" "0 raise(s)" "nothing was raised"
+
+git checkout --quiet -B others-gone "$others"
+git rm --quiet "$tests/GoldenSizeBaseline.txt"
+commit "Drop a baseline"
+run_gate 1 "a listed baseline that is gone fails" "$others" HEAD
+assert_contains "$out" "GoldenSizeBaseline.txt is gone" "the missing baseline is named"
+cd "$repository_root"
+
+echo "every baseline of the repository is listed"
+listed="$(node --input-type=module -e 'const { baselines } = await import(process.argv[1]); console.log(baselines.map(baseline => baseline.path).sort().join("\n"))' "$repository_root/.claude/scripts/baseline-raise-rules.mjs")"
+present="$(git ls-files | grep -E '([Bb]aseline\.(json|txt))$' | LC_ALL=C sort)"
+assert_eq "$present" "$(LC_ALL=C sort <<<"$listed")" "baseline-raise-rules.mjs lists every *baseline.json and *Baseline.txt"
+
 echo "wiring in ci.yml"
 ops_job="$(awk '/^  ops:/ { inside = 1; print; next } inside && /^  [A-Za-z0-9_-]+:/ { exit } inside { print }' "$ci")"
-assert_contains "$ops_job" "css-baseline-raise-gate.sh" "the ops job runs the CSS baseline raise gate"
+assert_contains "$ops_job" "baseline-raise-gate.sh" "the ops job runs the baseline raise gate"
 assert_contains "$ops_job" "fetch-depth: 0" "the gate's job has the history it compares"
-assert_contains "$ops_job" "CSS_GATE_OFF_MAIN" "off main the branch is compared with main"
-log="$repository_root/src/MarketplaceHub.Web/scripts/css-baseline-raises.json"
-assert_contains "$(cat "$log")" '"raises"' "the raise log exists next to the baseline"
-assert_contains "$(cat "$repository_root/.claude/scripts/css-baseline-raise-gate.sh")" "css-growth-rules.mjs" "the gate reads the baseline with the check's own rules"
+assert_contains "$ops_job" "BASELINE_GATE_OFF_MAIN" "off main the branch is compared with main"
+for log in src/MarketplaceHub.Web/scripts/css-baseline-raises.json .claude/scripts/baseline-raises.json; do
+  assert_contains "$(cat "$repository_root/$log")" '"raises"' "$log exists"
+done
+assert_contains "$(cat "$repository_root/.claude/scripts/baseline-raise-rules.mjs")" "css-growth-rules.mjs" "the gate reads the baseline with the check's own rules"
 
-finish "test-css-baseline-raise-gate"
+finish "test-baseline-raise-gate"

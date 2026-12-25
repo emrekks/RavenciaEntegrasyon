@@ -1,5 +1,5 @@
 // The rules of the CSS growth barrier in one place, used alike by the check (check-css-growth.mjs), the baseline writer
-// (check-css-growth.mjs --write-baseline) and Validate's raise gate (.claude/scripts/css-baseline-raise-gate.sh), so the three
+// (check-css-growth.mjs --write-baseline) and Validate's raise gate (.claude/scripts/baseline-raise-gate.sh), so the three
 // read a number of css-growth-baseline.json the same way. No packages: the ops job imports it without npm ci. The counting
 // itself (postcss) is in css-growth-lib.mjs.
 //

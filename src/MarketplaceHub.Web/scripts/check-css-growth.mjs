@@ -4,7 +4,7 @@
 // `.rr.rr`: each repeat of a class beyond its first counts once) than css-growth-baseline.json records for it.
 // New CSS is written inside an `@layer` (the order is declared in src/styles/layer-order.css) and the old global stylesheets are
 // frozen. What a number allows is decided in one place, css-growth-rules.mjs, which this check, the baseline writer below and
-// Validate's raise gate (.claude/scripts/css-baseline-raise-gate.sh) all read:
+// Validate's raise gate (.claude/scripts/baseline-raise-gate.sh) all read:
 //   - a frozen sheet may not gain an unlayered rule, a declaration or a selector (comments are free);
 //   - a CSS file the baseline does not know (a new file) must hold no rule outside an `@layer`;
 //   - an older feature stylesheet marked legacy keeps no count of its unlayered rules (they are moved into layers file by file).

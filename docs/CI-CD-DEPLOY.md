@@ -1577,8 +1577,15 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
-  yani incelemede görünen bir değişiklikle olur.
+  gerekçesiyle birlikte olur (aşağıdaki kapı).
   (`CodeSizeRatchetTests.cs` › `CodeSizeRatchetTests`; `CodeSizeScan.cs` › `CodeLines`; `size-lib.mjs` › `limits`; `check-size.mjs`)
+- **Taban yükselişi gerekçe ister** (`ops` işi, `.claude/scripts/baseline-raise-gate.sh`): bir kilidin taban dosyasında yükselen ya da yeni
+  açılan her sayı için aynı gönderimde gerekçeli bir kayıt eklenir: dosya, ölçü, yeni sayı ve neden. Kayıt yoksa Validate kırmızıdır ve
+  yazılacak satırı gösterir; düşüş kayıt istemez. Kapsadığı tabanlar: CSS büyümesi, ön yüz ve C# boyutu, golden boyutu, paket bütçesi, iki
+  pazaryeri dalı tabanı, yerleşim, tasarım ve kaskad istisnaları (`baseline-raise-rules.mjs` › `baselines`). CSS'in kayıtları
+  `scripts/css-baseline-raises.json`'da, ötekilerin `.claude/scripts/baseline-raises.json`'dadır. Paket tabanında yeni bir parçanın ilk
+  kaydı yükseliş sayılmaz. Dal, `main` ile birleşme tabanına karşı ölçülür. Yeni bir taban dosyası listeye eklenir;
+  `tests/ops/test-baseline-raise-gate.sh` eksik olanı kırmızı yapar.
 - **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)
   src/ altındaki kodda üç sayı tutar: bütün `catch (Exception` işleyicileri, bunlardan süzgeci bir istisna türü adlandırmayanlar
   (süzgeçsiz ya da yalnız `is not OperationCanceledException` / iptal kontrolü; `when (e is JsonException or …)` ya da türü okuyan
@@ -1624,5 +1631,6 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   sıkıştırılmamış boyuttur: ana JavaScript (`index.js`) en çok 450 KiB, ana CSS (`index.css`) en çok 460 KiB. Her JS ve CSS parçası
   (sayfalar, ortak kod, `vendor-*` ve `index` dahil) `scripts/bundle-budget-baseline.json`'daki boyutunu en çok %10 (en az 4 KiB) aşabilir;
   ana parçalar dışında hiçbiri, yeni bir parça da, 350 KiB'ı geçemez. Toplam JavaScript tabanı en çok %10 aşabilir ve hiçbir
-  durumda 3560 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır; 240, 450, 460, 350 ve 3560 sınırları
+  durumda 3560 KiB'ı geçemez. Taban `check-bundle-budget.mjs --write-baseline` ile yazılır: yalnız sınırını aşan parçanın sayısını yükseltir, ötekileri
+  korur ya da düşürür; 240, 450, 460, 350 ve 3560 sınırları
   koddadır, onunla değişmez. Aşılırsa Validate kırmızı olur ve Deploy çalışmaz.

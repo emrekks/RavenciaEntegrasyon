@@ -1,0 +1,4 @@
+{
+  "about": "Every raise of a number in a ratchet's baseline (.claude/scripts/baseline-raise-rules.mjs lists them; the CSS baseline has its own css-baseline-raises.json), with its reason. Validate's ops job (.claude/scripts/baseline-raise-gate.sh) fails a push that raises or adds a number without adding an entry here (file: the baseline, metric: the key, to: the new number, a reason). Lowering needs no entry.",
+  "raises": []
+}
