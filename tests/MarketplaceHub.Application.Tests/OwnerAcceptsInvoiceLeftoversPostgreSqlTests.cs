@@ -47,7 +47,7 @@ public sealed class OwnerAcceptsInvoiceLeftoversPostgreSqlTests(PostgreSqlTenant
         await using (var db = fixture.CreateContext())
         {
             db.Tenants.Add(tenant);
-            db.OperationalIssues.Add(new OperationalIssue { Id = IssueId, TenantId = TenantId, DedupeKey = "invoice-adjustment:01a121b028bf7bc79e3e0c1ca397c0ae", Code = "INVOICE_ADJUSTMENT_REQUIRED", Summary = "DAP2026000000015 faturası için e-Arşiv iptali veya iade faturası gerekli.", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
+            db.OperationalIssues.Add(new OperationalIssue { Id = IssueId, TenantId = TenantId, DedupeKey = "invoice-adjustment:01a121b028bf7bc79e3e0c1ca397c0ae", Code = "INVOICE_ADJUSTMENT_REQUIRED", Summary = "DAP2026000000001 faturası için e-Arşiv iptali veya iade faturası gerekli.", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 });
             db.IntegrationJobs.AddRange(
                 Job(UnknownJobId, JobStatus.ManualReview, "INVOICE_SUBMISSION_OUTCOME_UNKNOWN"),
                 Job(RejectedJobA, JobStatus.Blocked, "EFATURAM_REQUEST_REJECTED"),
