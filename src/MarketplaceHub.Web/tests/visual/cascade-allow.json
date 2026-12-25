@@ -312,12 +312,12 @@
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-gtabs > button#218388e8 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
+      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-gtabs > button#218388e8 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#811c9ed1",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-itabs button#648fde53 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
+      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-itabs button#648fde53 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#811c9ed1",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
@@ -327,29 +327,19 @@
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg > button#cd13d9cc | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
+      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg > button#cd13d9cc | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#811c9ed1",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg2 button#d3248ee0 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
+      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg2 button#d3248ee0 | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#811c9ed1",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
     },
     {
-      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg3 button#6d59462b | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#5c039977",
+      "pair": "font-weight: src/features/settings/settings-sade.css .app-shell.stitch-shell main .ss-page .ss-seg3 button#6d59462b | src/styles/menus.css html body .app-shell.stitch-shell :is(.searchable-select-options > button, .cate#811c9ed1",
       "reason": "The settings control is a plain button of the Ayarlar page; the other side needs a class (search field, dropdown option, segment, tab label) that no settings button carries, so both never meet on one element. The static model reads :is() lists and tag-only subjects loosely.",
       "verified": "Style snapshot of every settings state (14 tabs, hover, focus, light theme, pickers, windows, 1440/1024/820/600/390 px) before and after: 0 differences, 10 Dec 2026."
-    },
-    {
-      "pair": "left: src/features/reports/reports.css .app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .re#79b6548a | src/styles/design-system.css [@media (max-width: 480px)] .order-column-filter-popover#31e0d7c2",
-      "reason": "The Raporlar explanation card (.reports-hover-tip inside .reports-tip-host) is the only side that carries these classes; the other side is the order-column popover, a checkbox input or the print rule for the page body, none of which is, or sits inside, a report explanation, so both never match one element.",
-      "verified": "Rendered the Raporlar tabs and the explanation cards at 1280/1000/375 px before and after (positions of every card, label and mark identical) and opened the cards by pointer and by focus on the live preview, 19 Dec 2026."
-    },
-    {
-      "pair": "left: src/features/reports/reports.css .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-end] > .reports-hover#c23fa2a0 | src/styles/design-system.css [@media (max-width: 480px)] .order-column-filter-popover#31e0d7c2",
-      "reason": "The Raporlar explanation card (.reports-hover-tip inside .reports-tip-host) is the only side that carries these classes; the other side is the order-column popover, a checkbox input or the print rule for the page body, none of which is, or sits inside, a report explanation, so both never match one element.",
-      "verified": "Rendered the Raporlar tabs and the explanation cards at 1280/1000/375 px before and after (positions of every card, label and mark identical) and opened the cards by pointer and by focus on the live preview, 19 Dec 2026."
     },
     {
       "pair": "opacity: src/features/reports/reports.css .app-shell.stitch-shell main .reports-page .reports-tip-host:not([data-tip-dismi#e6fd8cad | src/styles/menus.css html body input[type=\"checkbox\"]:not([role=\"switch\"], .cs-switch, .rr-qt-switch,#f6ffe880",
@@ -358,16 +348,6 @@
     },
     {
       "pair": "opacity: src/features/reports/reports.css .rr-layer .reports-bridge-modal .reports-tip-host:not([data-tip-dismissed]):has(#711567d4 | src/styles/menus.css html body input[type=\"checkbox\"]:not([role=\"switch\"], .cs-switch, .rr-qt-switch,#f6ffe880",
-      "reason": "The Raporlar explanation card (.reports-hover-tip inside .reports-tip-host) is the only side that carries these classes; the other side is the order-column popover, a checkbox input or the print rule for the page body, none of which is, or sits inside, a report explanation, so both never match one element.",
-      "verified": "Rendered the Raporlar tabs and the explanation cards at 1280/1000/375 px before and after (positions of every card, label and mark identical) and opened the cards by pointer and by focus on the live preview, 19 Dec 2026."
-    },
-    {
-      "pair": "right: src/features/reports/reports.css .app-shell.stitch-shell main .reports-page .reports-tip-host[data-tip-end] > .re#79b6548a | src/styles/design-system.css [@media (max-width: 480px)] .order-column-filter-popover#31e0d7c2",
-      "reason": "The Raporlar explanation card (.reports-hover-tip inside .reports-tip-host) is the only side that carries these classes; the other side is the order-column popover, a checkbox input or the print rule for the page body, none of which is, or sits inside, a report explanation, so both never match one element.",
-      "verified": "Rendered the Raporlar tabs and the explanation cards at 1280/1000/375 px before and after (positions of every card, label and mark identical) and opened the cards by pointer and by focus on the live preview, 19 Dec 2026."
-    },
-    {
-      "pair": "right: src/features/reports/reports.css .rr-layer .reports-bridge-modal .reports-tip-host[data-tip-end] > .reports-hover#c23fa2a0 | src/styles/design-system.css [@media (max-width: 480px)] .order-column-filter-popover#31e0d7c2",
       "reason": "The Raporlar explanation card (.reports-hover-tip inside .reports-tip-host) is the only side that carries these classes; the other side is the order-column popover, a checkbox input or the print rule for the page body, none of which is, or sits inside, a report explanation, so both never match one element.",
       "verified": "Rendered the Raporlar tabs and the explanation cards at 1280/1000/375 px before and after (positions of every card, label and mark identical) and opened the cards by pointer and by focus on the live preview, 19 Dec 2026."
     },

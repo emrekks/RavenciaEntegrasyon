@@ -525,7 +525,7 @@
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-form { row-gap: 8px; padding-bottom: 0; border-bottom: 0; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-form .cm-field { gap: 2px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-vtools { margin: 12px 0 8px; }
-.app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card :is(.cm-product-note, .cm-need-summary) { margin: 0 0 8px; padding: 6px 10px; }
+.app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card :is(.cm-product-note) { margin: 0 0 8px; padding: 6px 10px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-vrow { min-height: 44px; padding-block: 4px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-vrow.is-head { min-height: 32px; }
 .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-vrow .vp-trigger { box-sizing: border-box; height: 36px; min-height: 0; padding-block: 0; }

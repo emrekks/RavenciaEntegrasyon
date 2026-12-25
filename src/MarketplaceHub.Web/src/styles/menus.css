@@ -10,7 +10,7 @@
 :root[data-theme="light"] { --rv-menu-shadow: 0 18px 50px rgb(15 23 42 / 18%); }
 
 /* ---------- the shell ---------- */
-html body .app-shell.stitch-shell :is(.reference-menu-popover, .searchable-select-menu, .category-attribute-dropdown-menu, .panel-category-picker, .qi-status-menu, .integration-filter-menu, .order-column-filter-popover, .row-menu > div, .variant-filter-dropdown-menu),
+html body .app-shell.stitch-shell :is(.reference-menu-popover, .searchable-select-menu, .category-attribute-dropdown-menu, .panel-category-picker, .qi-status-menu, .integration-filter-menu, .row-menu > div, .variant-filter-dropdown-menu),
 html body .rv-view-tabs-menu {
   padding: 6px !important;
   color: var(--rv-color-ink);
@@ -24,7 +24,7 @@ html body :is(main .rr, .rr-layer) :is(.rr-pop:not(.rr-static), .rr-menu, .rr-ti
 html body .app-shell.stitch-shell [data-placement="up"] { top: auto !important; bottom: calc(100% + 6px) !important; }
 
 /* ---------- option rows: 34px, 13px/400 ---------- */
-html body .app-shell.stitch-shell :is(.searchable-select-options > button, .category-attribute-dropdown-options > button, .panel-category-picker [role="option"], .qi-status-menu > button, .integration-filter-menu > button, .order-column-filter-popover button, .variant-filter-dropdown-menu [role="option"]),
+html body .app-shell.stitch-shell :is(.searchable-select-options > button, .category-attribute-dropdown-options > button, .panel-category-picker [role="option"], .qi-status-menu > button, .integration-filter-menu > button, .variant-filter-dropdown-menu [role="option"]),
 html body .rv-view-tabs-menu > button {
   box-sizing: border-box;
   height: auto;

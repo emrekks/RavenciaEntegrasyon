@@ -25,7 +25,7 @@
    the dark theme lightens them (invert, then turn the hue back so the orange stays orange); the
    light theme shows them as they are. Cargo logos are lightened one by one (styles/cargo-logos.css). */
 @media (max-width: 1024px) {
-  :root:not([data-theme="light"]) .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row, .rv-question-card) .order-platform-logo {
+  :root:not([data-theme="light"]) .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row, .rv-question-card) .order-platform-logo {
     filter: invert(1) hue-rotate(180deg);
   }
 }
@@ -55,15 +55,15 @@
 /* Phones: no copy icon next to order numbers — tapping the number copies it (the "Kopyalandı"
    tooltip still appears). */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .order-number-copy { width: 0; min-width: 0; margin: 0; padding: 0; overflow: visible; }
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .order-number-copy > .ui-icon { display: none; }
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .order-number > strong { cursor: pointer; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .order-number-copy { width: 0; min-width: 0; margin: 0; padding: 0; overflow: visible; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .order-number-copy > .ui-icon { display: none; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .order-number > strong { cursor: pointer; }
 }
 
 /* Phones: the hidden copy button is removed from layout entirely so the number sits flush right. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .order-number { gap: 0; }
-  html body .app-shell.stitch-shell main :is(.order-reference-row, .return-reference-row, .invoice-reference-row) .order-number-copy { display: none; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .order-number { gap: 0; }
+  html body .app-shell.stitch-shell main :is(.order-reference-row, .invoice-reference-row) .order-number-copy { display: none; }
 }
 
 /* Phone top bar: slides away while scrolling down and slides back when scrolling up. */
