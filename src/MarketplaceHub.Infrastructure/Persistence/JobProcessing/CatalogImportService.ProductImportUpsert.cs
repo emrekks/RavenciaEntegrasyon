@@ -852,7 +852,8 @@ internal sealed partial class CatalogImportService
     // A mapping is written only where the marketplace has a brand list and the listing carries the brand's id
     // (byExternalId: Trendyol brand.id). Hepsiburada, n11, Pazarama, PTT AVM and Shopify listings carry a brand name only
     // (or a vendor with no list behind it), so for them the brand is matched by name in the panel and no mapping is made.
-    // A panel brand the user switched off is not revived; two panel brands mapped to one marketplace brand are the user's
+    // A panel brand the user switched off is opened again only when the user ticked "Mevcut Ürün Bilgilerini Güncelle" for this pull (owner,
+    // 24 Dec 2026: "Ürün bilgilerini güncelle diye çektiysem marka da gelmeli"), else it stays closed; two panel brands mapped to one marketplace brand are the user's
     // to settle; both leave the product without a brand and list the brand on the mapping page (BRAND_MAPPING_MISSING).
     // With create false (sizes added to a linked card) only an existing mapping is read and nothing is written.
     private async Task<Guid?> ImportBrandId(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, string platformName, bool byExternalId, bool create, CancellationToken cancellationToken)
@@ -875,18 +876,19 @@ internal sealed partial class CatalogImportService
             if (mappings.Count > 0)
             {
                 var localIds = mappings.Select(x => x.LocalId).Distinct().ToArray();
+                if (create && run.RewriteUnchangedListings && localIds.Length == 1 && await PanelBrandByName.ReopenAsync(db, tenantId, localIds[0], now, cancellationToken))
+                    await ResolveIssue(tenantId, ImportedBrandRule.IssueKey(connectionId, externalId), cancellationToken);
                 var activeIds = db.Brands.Local.Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && x.IsActive).Select(x => x.Id)
                     .Concat(await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && x.IsActive).Select(x => x.Id).ToListAsync(cancellationToken))
                     .Distinct().ToArray();
                 if (ImportedBrandRule.Resolve(activeIds) is { } mappedId && localIds.Length == 1)
                 {
-                    if (create)
-                        foreach (var stale in mappings.Where(x => x.Status != "VERIFIED"))
-                        {
-                            stale.Status = "VERIFIED";
-                            stale.VerifiedAt = now;
-                            stale.BumpVersion();
-                        }
+                    foreach (var stale in mappings.Where(x => create && x.Status != "VERIFIED"))
+                    {
+                        stale.Status = "VERIFIED";
+                        stale.VerifiedAt = now;
+                        stale.BumpVersion();
+                    }
                     return mappedId;
                 }
                 if (create) await Unusable(localIds.Length > 1 ? "birden fazla panel markasına eşli" : "eşlendiği panel markası kapalı");
@@ -896,7 +898,7 @@ internal sealed partial class CatalogImportService
         if (!create) return null;
 
         // By name: the rule every import shares (PanelBrandByName).
-        var byName = await new PanelBrandByName(db, tenantId).FindOrCreateAsync(brandName, now, cancellationToken);
+        var byName = await new PanelBrandByName(db, tenantId).FindOrCreateAsync(brandName, now, cancellationToken, reopenClosed: run.RewriteUnchangedListings);
         if (byName.SwitchedOff is { } switchedOff)
         {
             await Unusable($"aynı adlı panel markası «{Short(switchedOff.Name, 120)}» kapalı");

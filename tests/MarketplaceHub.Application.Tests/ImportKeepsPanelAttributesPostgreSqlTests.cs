@@ -285,7 +285,47 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         return new(seed, productId, sharedId, requiredId, optionalId, unlistedId);
     }
 
-    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null)
+    // VD3-2 (owner, 24 Dec 2026): an attribute and a value removed in Eşleştirmeler come back only with a pull that has "Mevcut Ürün
+    // Bilgilerini Güncelle" ticked; without the tick they stay removed and no second attribute of that name is opened.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("TRENDYOL", false)]
+    [InlineData("N11", true)]
+    [InlineData("N11", false)]
+    public async Task ARemovedAttributeAndValue_ComeBackOnlyWithATickedPull(string platform, bool ticked)
+    {
+        var seed = await SeedAsync(platform);
+        await using (var db = fixture.CreateContext())
+        {
+            var fabric = Attribute(seed, "PANEL_FABRIC", "Kumaş Tipi");
+            var fit = Attribute(seed, "PANEL_FIT", "Kalıp");
+            var size = Attribute(seed, "PANEL_SIZE", "Beden");
+            fabric.IsActive = false;
+            AttributeValue[] removed = [Value(seed, fabric.Id, "Pamuk"), Value(seed, fit.Id, "Regular"), Value(seed, size.Id, "M")];
+            foreach (var value in removed) value.IsActive = false;
+            db.AttributeDefinitions.AddRange(fabric, fit, size);
+            db.AttributeValues.AddRange(removed);
+            AddField(db, seed, "2", "Kalıp", required: true, ("21", "Regular"));
+            AddField(db, seed, "3", "Kumaş Tipi", required: true, ("31", "Pamuk"));
+            AddField(db, seed, "5", "Beden", required: true, ("51", "M"));
+            await db.SaveChangesAsync();
+        }
+
+        await PullAsync(seed, new() { ["Beden"] = "M", ["Kalıp"] = "Regular", ["Kumaş Tipi"] = "Pamuk" },
+            $"{{\"full\":true,\"updateExistingProducts\":true,\"rewriteUnchanged\":{(ticked ? "true" : "false")}}}");
+
+        await using var check = fixture.CreateContext();
+        var attributes = await check.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync();
+        Assert.Equal(["Beden", "Kalıp", "Kumaş Tipi"], attributes.Select(x => x.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(ticked, attributes.Single(x => x.Name == "Kumaş Tipi").IsActive);
+        var values = await check.AttributeValues.AsNoTracking().Where(x => x.TenantId == seed.TenantId).ToListAsync();
+        Assert.Equal(3, values.Count);
+        Assert.All(values, value => Assert.Equal(ticked, value.IsActive));
+        // The variant keeps its size either way.
+        Assert.Equal("M", (await check.ProductOptionValues.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId)).Label);
+    }
+
+    private async Task PullAsync(Seed seed, Dictionary<string, string>? options = null, string payload = "{\"full\":true}")
     {
         var listing = new RemoteCatalogProduct("L-1", "GRP-1", "Pazaryeri adı", "Açıklama", null, null, CategoryExternalId, "Pantolon", [],
             [new("L-1-M", "KEEP-M", "KEEPB1", null, options ?? new() { ["Beden"] = "M", ["Cinsiyet"] = "Kadın", ["Kalıp"] = "Regular" }, false, 250m, 300m, 10m, 2m, "TRY", "{}")], "{}");
@@ -293,7 +333,7 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         await using (var db = fixture.CreateContext())
         {
             var processor = new MarketplaceJobProcessor(db, null!, new NoReferencePort(), new CatalogPort(listing), null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
-            var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, "{\"full\":true}", $"keep-attributes-{Guid.NewGuid():N}", CancellationToken.None);
+            var result = await processor.ProcessAsync(seed.TenantId, seed.ConnectionId, MarketplaceJobTypes.ProductSync, payload, $"keep-attributes-{Guid.NewGuid():N}", CancellationToken.None);
             Assert.True(result.Succeeded, result.ErrorSummary);
         }
     }

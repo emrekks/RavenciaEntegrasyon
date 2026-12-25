@@ -45,7 +45,7 @@ internal sealed partial class CatalogAttributeService
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         IDictionary<string, CategoryAttributeContext> cache,
         string correlationId,
-        CancellationToken cancellationToken, bool keepPanelRequirements = false)
+        CancellationToken cancellationToken, bool keepPanelRequirements = false, bool reopenClosed = true)
     {
         var externalCategoryId = Short(snapshot.CategoryExternalId, 256);
         if (string.IsNullOrWhiteSpace(externalCategoryId)) return null;
@@ -109,10 +109,12 @@ internal sealed partial class CatalogAttributeService
 
         var localCategory = await EnsureMappedCategory(tenantId, connectionId, categorySnapshot, categoryItem, cancellationToken);
         var attributes = new Dictionary<string, LocalCategoryAttribute>(StringComparer.Ordinal);
-        foreach (var remoteAttribute in candidateRemoteAttributes.Where(x => valuesByAttribute.ContainsKey(x.ExternalId)))
+        var leftClosed = reopenClosed ? new HashSet<string>() : await ImportedAttributeDefinition.LeftClosedAsync(db, tenantId, categoryItem, candidateRemoteAttributes, cancellationToken);
+        foreach (var remoteAttribute in candidateRemoteAttributes.Where(x => valuesByAttribute.ContainsKey(x.ExternalId) && !leftClosed.Contains(x.ExternalId)))
         {
             var values = valuesByAttribute[remoteAttribute.ExternalId];
-            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken, keepPanelRequirements: keepPanelRequirements);
+            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken,
+                keepPanelRequirements: keepPanelRequirements, reopenClosed: reopenClosed);
             attributes[NormalizeCatalogKey(remoteAttribute.Name, 320)] = localAttribute;
             attributes.TryAdd(NormalizeCatalogKey(localAttribute.Definition.Name, 320), localAttribute);
         }
@@ -121,9 +123,11 @@ internal sealed partial class CatalogAttributeService
         // marketplace no longer provides any values for the mapped attribute.
         // Keep the row for audit/recovery, but remove it from the product
         // editor and required-attribute validation until values return. An observe-only read
-        // (keepPanelRequirements) leaves the category's rule as it is, this part included.
+        // (keepPanelRequirements) leaves the category's rule as it is, this part included. The rule of an attribute the owner removed is
+        // not hidden either: it counts again as it was when the attribute is opened again.
         var importedAttributeIds = await db.AttributeMappings.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED")
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED"
+                && db.AttributeDefinitions.Any(attribute => attribute.Id == x.LocalId && attribute.IsActive))
             .Select(x => x.LocalId)
             .ToListAsync(cancellationToken);
         var visibleAttributeIds = attributes.Values.Select(x => x.Definition.Id).ToHashSet();
@@ -143,7 +147,7 @@ internal sealed partial class CatalogAttributeService
             }
         }
 
-        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes);
+        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes, reopenClosed);
         await EnsureObservedVariantAttributeValues(tenantId, result, snapshot, cancellationToken);
         await EnsureExactWebColorValueMappings(tenantId, connectionId, result, cancellationToken);
         cache[externalCategoryId] = result;
@@ -195,12 +199,8 @@ internal sealed partial class CatalogAttributeService
                     ?? await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id
                         && valueKeys.Contains(x.NormalizedValue))
                         .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
-                if (value is not null)
-                {
-                    value.IsActive = true;
-                    continue;
-                }
-                db.AttributeValues.Add(new AttributeValue
+                if (value is not null) value.IsActive |= categoryContext.ReopensClosed;
+                else db.AttributeValues.Add(new AttributeValue
                 {
                     Id = Guid.CreateVersion7(),
                     TenantId = tenantId,
@@ -740,11 +740,13 @@ internal sealed partial class CatalogAttributeService
         return named is not null && SizeMarks.Same(named.Value, remoteValueText) ? named : null;
     }
 
-    internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes)
+    internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes, bool reopensClosed = true)
     {
         public Category LocalCategory { get; } = LocalCategory;
         public string ExternalCategoryId { get; } = ExternalCategoryId;
         public IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes { get; } = Attributes;
+        // Whether this pull opens what the owner removed again ("Mevcut Ürün Bilgilerini Güncelle" ticked, VD3-2).
+        public bool ReopensClosed { get; } = reopensClosed;
         public HashSet<string> ObservedVariantValueKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<Guid> ExactWebColorInitializedAttributeIds { get; } = [];
         public HashSet<Guid> ExactWebColorValueIds { get; } = [];

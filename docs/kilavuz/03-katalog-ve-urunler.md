@@ -831,6 +831,10 @@ eşler; Shopify dışındaki her pazaryerinde):
   Hepsiburada, N11, Pazarama ve PttAVM'de de yapılır; çekimin **açtığı** ürün eşlenen kategoriyi alır, var olan ürünün
   kategorisine dokunulmaz (`ObservedProductCategory`). Kök kategori adları tekildir (aynı adla ikinci kök açılmaz;
   `RootCategoryNamesUnique`, 13 Kas 2026).
+- **Kaldırılan özellik, değer ve marka** (sahip kararı 24 Ara 2026): panelde kaldırılmış özellik, değer ya da kapatılmış marka yalnız **Mevcut
+  Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır (listede ya da ilanda geçiyorsa); işaretsiz çekimde kapalı kalır, aynı adla
+  ikincisi açılmaz. Kapalı kalan Renk ya da Beden varyantın seçeneğini değiştirmez (`ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
+  `CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`; `PanelBrandByName.cs` › `ReopenAsync`).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
@@ -852,7 +856,7 @@ eşler; Shopify dışındaki her pazaryerinde):
   - Eşleme yalnız marka numarası taşıyan ilanda yazılır (Trendyol). Hepsiburada, N11, Pazarama, PttAVM ve Shopify ilanları
     yalnız marka adı taşır (PttAVM hiç taşımaz): çekimin açtığı üründe marka panelde ada göre bulunur ya da açılır,
     **eşleme yazılmaz**.
-  - Kapatılmış panel markası yeniden açılmaz; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
+  - Kapatılmış panel markası yalnız **Mevcut Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır, işaretsizken ürün markasız kalır; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
     markası başka bir markaya eşliyse ürün markasız kalır ve marka **Eşlenmemiş {Platform} Markaları** listesine düşer
     ("…çekimde eşlenemedi: … Eşleştirmeler › Marka Eşleme'de kontrol edin.", `ImportedBrandRule.cs` › `UnusableSummary`).
   - Marka bir model alanıdır (3.1): çekim **var olan** modelin markasını değiştirmez; farklı markayla gelen renk modelin

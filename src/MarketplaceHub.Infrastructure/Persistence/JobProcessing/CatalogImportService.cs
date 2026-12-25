@@ -91,9 +91,6 @@ internal sealed partial class CatalogImportService(
     private Task<ReferenceSnapshot?> EnsureReferenceSnapshot(Guid tenantId, Guid connectionId, string resourceType, string? parentExternalId, string correlationId, CancellationToken cancellationToken) =>
         catalogAttributes.EnsureReferenceSnapshot(tenantId, connectionId, resourceType, parentExternalId, correlationId, cancellationToken);
 
-    private Task<CategoryAttributeContext?> EnsureCategoryAttributeContext(Guid tenantId, Guid connectionId, ReferenceSnapshot categorySnapshot, RemoteCatalogProduct snapshot, IReadOnlyList<ReferenceItem> categoryItems, IDictionary<string, AttributeDefinition> importedAttributeLibrary, IDictionary<string, CategoryAttributeContext> cache, string correlationId, CancellationToken cancellationToken, bool keepPanelRequirements) =>
-        catalogAttributes.EnsureCategoryAttributeContext(tenantId, connectionId, categorySnapshot, snapshot, categoryItems, importedAttributeLibrary, cache, correlationId, cancellationToken, keepPanelRequirements);
-
     private Task EnsureObservedVariantAttributeValues(Guid tenantId, CategoryAttributeContext categoryContext, RemoteCatalogProduct snapshot, CancellationToken cancellationToken) =>
         catalogAttributes.EnsureObservedVariantAttributeValues(tenantId, categoryContext, snapshot, cancellationToken);
 
