@@ -620,14 +620,14 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
     { label: 'Hesap Kesimi Olan Sipariş', value: `${formatCount(finance.settledOrders)} / ${formatCount(finance.financeOrders)}`, hint: 'Trendyol siparişlerinden hesap kesimi gelenler.' },
     {
       label: 'Trendyol Kargo',
-      value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0)),
+      value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0) - (cargo.platformReal ?? 0)),
       hint: `Trendyol siparişlerinin kargosu: ${[`${formatCount(cargo.billedOrders)} sipariş faturalı`, cargo.unbilledOrders > 0 ? `${formatCount(cargo.unbilledOrders)} sipariş tahmini` : '',
       (cargo.unbilledReturns ?? 0) > 0 ? `${formatCount(cargo.unbilledReturns ?? 0)} iade dönüşü tahmini` : '',
       (cargo.unestimatedOrders ?? 0) > 0 ? `${formatCount(cargo.unestimatedOrders ?? 0)} sipariş tahmin edilemedi` : ''].filter(Boolean).join(', ')}.` },
     {
       label: 'En Sık Kargo Tutarı',
       value: cargo.averagePerOrder === null ? '—' : formatTl(cargo.averagePerOrder),
-      hint: 'Dönem sonundan önceki 30 günün, o günlerde kargo faturası yoksa 60 günün faturalarında en sık kesilen kargo tutarı. Genel Bakış\'taki Sipariş Başına Kargo ise ortalamadır.'
+      hint: 'Dönem sonundan önceki 30 günün (fatura yoksa 60 günün) en sık faturalanan tutarı. Genel Bakış\'taki Sipariş Başına Kargo ise ortalamadır.'
     }
   ]
 }
@@ -648,11 +648,7 @@ function StatementLines({ data }: { data: ReportSales }) {
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
     empty={`${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
-    description={
-      costHidden
-        ? 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda. Eksi tutar satıcıya ödenendir.'
-        : 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda; ikisi de kâra dahil. Eksi tutar satıcıya ödenendir.'
-    }
+    description={`Dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda${costHidden ? '' : '; ikisi de kâra dahil'}. Eksi tutar satıcıya ödenendir.`}
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },
       { key: 'amount', header: 'Siparişlere Ait', value: row => row.amount, render: row => formatTl(row.amount), numeric: true },
@@ -667,13 +663,11 @@ function StatementLines({ data }: { data: ReportSales }) {
 // period but belongs to no order of it (taken off the profit in a line of its own).
 type CostLine = { category: string; label: string; isCost: boolean; amount: number; orderLinked: number; estimated: number; unlinked: number; records: number }
 function statementRows(costs: ReportCosts): CostLine[] {
-  const rows = new Map<string,
-  CostLine>(costs.lines.map(line => [
-    line.category,
-    { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: line.amount, orderLinked: line.orderLinked, estimated: line.estimated ?? 0, unlinked: 0, records: line.records }
-  ]))
+  // The table is Trendyol's statement: a line other platforms share shows Trendyol's part, none of it no row.
+  const rows = new Map<string, CostLine>(costs.lines.filter(({ trendyol }) => !trendyol || trendyol.amount !== 0 || trendyol.records > 0)
+    .map(line => [line.category, { ...line, label: unlinkedLabels[line.category] ?? line.label, unlinked: 0, estimated: line.estimated ?? 0, ...line.trendyol }]))
   for (const line of costs.unlinked ?? []) {
-    const row = rows.get(line.category) ?? { category: line.category, label: unlinkedLabels[line.category] ?? line.label, isCost: line.isCost, amount: 0, orderLinked: 0, estimated: 0, unlinked: 0, records: 0 }
+    const row = rows.get(line.category) ?? { ...line, label: unlinkedLabels[line.category] ?? line.label, amount: 0, orderLinked: 0, estimated: 0, unlinked: 0, records: 0 }
     rows.set(line.category, { ...row, unlinked: row.unlinked + line.amount, records: row.records + line.records })
   }
   return [...rows.values()]

@@ -286,10 +286,29 @@ public sealed partial class PostgreSqlTenantIsolationTests
     [InlineData(2_000_000, 40_000)]
     public void BrandDiff_TheShrinkRuleAllowsTwentyPercentOnSmallListsAndTwoPercentOnLargeOnes(int currentCount, int allowedDrop)
     {
-        Assert.Equal(allowedDrop, ReferenceListShrink.AllowedDrop(currentCount));
-        Assert.True(ReferenceListShrink.IsTrustedSize(Math.Max(1, currentCount - allowedDrop), currentCount));
-        if (currentCount - allowedDrop - 1 > 0) Assert.False(ReferenceListShrink.IsTrustedSize(currentCount - allowedDrop - 1, currentCount));
-        Assert.False(ReferenceListShrink.IsTrustedSize(0, currentCount));
+        const string brands = ReferenceListShrink.Brands;
+        Assert.Equal(allowedDrop, ReferenceListShrink.AllowedDrop(currentCount, brands));
+        Assert.True(ReferenceListShrink.IsTrustedSize(Math.Max(1, currentCount - allowedDrop), currentCount, brands));
+        if (currentCount - allowedDrop - 1 > 0) Assert.False(ReferenceListShrink.IsTrustedSize(currentCount - allowedDrop - 1, currentCount, brands));
+        Assert.False(ReferenceListShrink.IsTrustedSize(0, currentCount, brands));
+    }
+
+    // 28-2: the category, field and value lists are short; their floor is 5 rows, above it the brand list's own steps.
+    [Theory]
+    [InlineData(4, 5)]
+    [InlineData(25, 5)]
+    [InlineData(40, 8)]
+    [InlineData(200, 40)]
+    [InlineData(2_000, 400)]
+    [InlineData(50_000, 2_000)]
+    public void ListShrink_ShortListsMayLoseFiveRowsOrTwentyPercent(int currentCount, int allowedDrop)
+    {
+        foreach (var type in new[] { "CATEGORIES", "CATEGORY_ATTRIBUTES", "ATTRIBUTE_VALUES" })
+        {
+            Assert.Equal(allowedDrop, ReferenceListShrink.AllowedDrop(currentCount, type));
+            if (currentCount - allowedDrop - 1 > 0) Assert.False(ReferenceListShrink.IsTrustedSize(currentCount - allowedDrop - 1, currentCount, type));
+            Assert.False(ReferenceListShrink.IsTrustedSize(0, currentCount, type));
+        }
     }
 
     [Fact]
