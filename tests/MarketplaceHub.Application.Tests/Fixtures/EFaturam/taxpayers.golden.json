@@ -8,18 +8,56 @@
         "PostBoxType": "PK"
       }
     ],
-    "ErrorCode": null
+    "ErrorCode": null,
+    "NotListed": false
   },
   "otherTaxId": {
     "State": "Unknown",
     "Title": null,
     "InvoiceAliases": [],
-    "ErrorCode": "EINVOICE_TAXPAYER_IDENTITY_MISMATCH"
+    "ErrorCode": "EINVOICE_TAXPAYER_IDENTITY_MISMATCH",
+    "NotListed": false
   },
   "deletedOnly": {
+    "State": "NotRegistered",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": null,
+    "NotListed": true
+  },
+  "empty": {
+    "State": "NotRegistered",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": null,
+    "NotListed": true
+  },
+  "despatchOnly": {
     "State": "Unknown",
     "Title": null,
     "InvoiceAliases": [],
-    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS"
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS",
+    "NotListed": false
+  },
+  "senderOnly": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS",
+    "NotListed": false
+  },
+  "deletedBesideDespatch": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS",
+    "NotListed": false
+  },
+  "blankDeletedAt": {
+    "State": "Unknown",
+    "Title": null,
+    "InvoiceAliases": [],
+    "ErrorCode": "EINVOICE_TAXPAYER_NO_INVOICE_ALIAS",
+    "NotListed": false
   }
 }

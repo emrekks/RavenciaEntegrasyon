@@ -75,6 +75,12 @@ run_alert() {
   call_count="$(find "$calls" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 }
 
+# mail_part <content type>: the body of the first message's part of that type, decoded (its lines end in LF).
+mail_part() {
+  awk -v type="Content-Type: $1" 'index($0, type) == 1 { part = 1; next } part == 1 && $0 == "" { part = 2; next } part == 2 && /^--/ { exit } part == 2' \
+    "$calls/0/stdin" | base64 -d | tr -d '\r'
+}
+
 echo "send-alert channels"
 
 run_alert "Disk dolu"
@@ -101,8 +107,55 @@ assert_contains "$mail" "Subject: =?UTF-8?B?" "e-mail: encoded Subject"
 expected_subject="=?UTF-8?B?$(printf '%s' "[Ravencia] Ravencia alarm testi — e-posta kanalı çalışıyor" | base64 | tr -d '\n')?="
 assert_contains "$mail" "Subject: $expected_subject" "e-mail: Subject is [Ravencia] + message"
 assert_contains "$mail" "Date: " "e-mail: Date header"
-assert_contains "$mail" "Content-Type: text/plain; charset=UTF-8" "e-mail: UTF-8 body"
-assert_contains "$mail" "Ravencia alarm testi — e-posta kanalı çalışıyor" "e-mail: body is the message"
+assert_contains "$mail" 'Content-Type: multipart/alternative; boundary="=_ravencia-alternative"' "e-mail: text and HTML forms"
+assert_contains "$mail" "Content-Type: text/plain; charset=UTF-8" "e-mail: UTF-8 text part"
+assert_contains "$(mail_part text/plain)" "Ravencia alarm testi — e-posta kanalı çalışıyor" "e-mail: the text part is the message"
+assert_contains "$mail" 'Content-Type: multipart/related; type="text/html"; boundary="=_ravencia-related"' "e-mail: the HTML form carries its logo"
+assert_contains "$mail" "Content-ID: <ravencia-logo@ravencia.com>" "e-mail: the logo has a Content-ID"
+html="$(mail_part text/html)"
+assert_contains "$html" 'src="cid:ravencia-logo@ravencia.com"' "e-mail: the HTML shows the embedded logo"
+assert_contains "$html" ">Ravencia alarm testi</td>" "e-mail: the title is the first part of the message"
+assert_contains "$html" ">e-posta kanalı çalışıyor</td>" "e-mail: the body is the rest"
+assert_contains "$html" "<strong>Kaynak:</strong> Sunucu" "e-mail: the footer names the server"
+assert_eq "1" "$(grep -cE '<strong>Tarih:</strong> [0-9]{2}\.[0-9]{2}\.[0-9]{4} [0-9]{2}:[0-9]{2}$' <<<"$html")" "e-mail: the footer has the date and time"
+assert_contains "$html" 'href="https://panel.ravencia.com"' "e-mail: the button opens the panel"
+assert_not_contains "$html" "{{" "e-mail: no placeholder left"
+assert_eq "$(base64 -w0 "$repository_root/deploy/scripts/alert-email/logo.png")" \
+  "$(awk '/^Content-ID/ { part = 1 } part == 1 && $0 == "" { part = 2; next } part == 2 && /^--/ { exit } part == 2' "$calls/0/stdin" | tr -d '\n')" "e-mail: the logo is the file, byte for byte"
+assert_eq "" "$(awk 'length($0) > 998' "$calls/0/stdin")" "e-mail: no line over SMTP's limit"
+assert_eq "--=_ravencia-alternative--" "$(tail -n 1 "$calls/0/stdin")" "e-mail: closed by its last boundary"
+
+# What an alert quotes comes from outside: it is text in the HTML form, never markup, a header or a placeholder.
+run_alert $'Ravencia: Ürün <b>reddedildi</b> & "bekliyor" {{BODY}}. Neden: <script>x</script> \\1 & {{TIME}}\nBcc: x@example.com\n\n- ilk\n- .ikinci'
+html="$(mail_part text/html)"
+assert_contains "$html" '>Ürün &lt;b&gt;reddedildi&lt;/b&gt; &amp; &quot;bekliyor&quot; &#123;&#123;BODY}}</td>' "escaping: the title"
+assert_contains "$html" 'Neden: &lt;script&gt;x&lt;/script&gt; \1 &amp; &#123;&#123;TIME}}<br>' "escaping: the body"
+assert_contains "$html" $'&bull; ilk<br>\n&bull; .ikinci</td>' "the lines and the list are kept"
+assert_not_contains "$(sed '/^$/q' "$calls/0/stdin")" "Bcc:" "a line of the message is never a header"
+assert_contains "$(mail_part text/plain)" $'\nBcc: x@example.com\n' "the text part keeps the message as it is"
+long="$(printf 'uzun %.0s' {1..40})"
+run_alert "$long. Son"
+assert_contains "$(mail_part text/html)" ">Ravencia Uyarısı</td>" "a first sentence too long for a title: the fixed one"
+assert_contains "$(mail_part text/html)" ">$long. Son</td>" "and the whole message in the body"
+# systemd starts the units without a locale: the subject is still cut between letters, not inside one.
+letters="$(printf 'ş%.0s' {1..100})"
+LANG='' LC_ALL=C run_alert "$letters"
+assert_eq "[Ravencia] $(printf 'ş%.0s' {1..80})" "$(sed -n 's/^Subject: =?UTF-8?B?\(.*\)?=$/\1/p' "$calls/0/stdin" | base64 -d)" "no locale: the subject is 80 whole characters"
+
+# A design file that is missing or unreadable never keeps the alert from going.
+mkdir -p "$work/no-logo" "$work/no-design"
+cp -- "$repository_root/deploy/scripts/alert-email/template.html" "$work/no-logo/"
+RAVENCIA_ALERT_EMAIL_DIR="$work/no-logo" run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "no logo: exit 0 ($output)"
+assert_not_contains "$(cat "$calls/0/stdin")" "image/png" "no logo: no picture part"
+assert_not_contains "$(mail_part text/html)" "cid:" "no logo: the HTML asks for none"
+assert_contains "$(mail_part text/html)" ">Ravencia</span>" "no logo: the name in text"
+assert_contains "$(mail_part text/plain)" "Disk dolu" "no logo: the text part is there"
+RAVENCIA_ALERT_EMAIL_DIR="$work/no-design" run_alert "Disk dolu"
+assert_eq 0 "$exit_code" "no template: exit 0 ($output)"
+assert_not_contains "$(cat "$calls/0/stdin")" "text/html" "no template: no HTML part"
+assert_contains "$(mail_part text/plain)" "Disk dolu" "no template: the text still goes"
+run_alert "Ravencia alarm testi — e-posta kanalı çalışıyor"
 assert_not_contains "$output" "$password" "e-mail: password not printed"
 
 printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
