@@ -30,7 +30,7 @@ public sealed partial class ShopifyHttpClient
             var hasMore = info.GetProperty("hasNextPage").GetBoolean();
             var next = hasMore ? info.GetProperty("endCursor").GetString() : null;
             if (hasMore && (string.IsNullOrWhiteSpace(next) || string.Equals(next, after, StringComparison.Ordinal)))
-                return Fail<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "SHOPIFY_REFERENCE_CURSOR_INVALID", "Shopify ürün türü yanıtı geçersiz bir sayfalama imleci içeriyor.", HttpStatusCode.BadGateway);
+                return Fail<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "SHOPIFY_REFERENCE_CURSOR_INVALID", "Shopify ürün türü listesinin sonraki sayfası okunamadı.", HttpStatusCode.BadGateway);
             return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(items, next, hasMore), result.RateLimit);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or JsonException)

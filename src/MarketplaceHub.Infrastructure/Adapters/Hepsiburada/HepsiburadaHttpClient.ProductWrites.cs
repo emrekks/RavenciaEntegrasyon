@@ -38,7 +38,7 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_IMPORT_CONTRACT_INVALID", "Hepsiburada ürün import yanıtında trackingId bulunamadı.", HttpStatusCode.BadGateway);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_IMPORT_CONTRACT_INVALID", "Hepsiburada ürün aktarım yanıtında işlem numarası bulunamadı.", HttpStatusCode.BadGateway);
         }
     }
 
@@ -69,7 +69,7 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_UPDATE_CONTRACT_INVALID", "Hepsiburada ürün güncelleme yanıtında trackingId bulunamadı.", HttpStatusCode.BadGateway);
+            return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_UPDATE_CONTRACT_INVALID", "Hepsiburada ürün güncelleme yanıtında işlem numarası bulunamadı.", HttpStatusCode.BadGateway);
         }
     }
 
@@ -128,7 +128,7 @@ public sealed partial class HepsiburadaHttpClient
     {
         if (!IntegrationRuntimePolicy.AllowsManualRead(account.Connection)) return await Unsupported<RemoteOperationStatus>("Hepsiburada import durumu yalnız etkin veya doğrulanmış bağlantıda okunabilir.");
         if (string.IsNullOrWhiteSpace(externalOperationId) || externalOperationId.Length > 240)
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada işlem numarası geçersiz.", HttpStatusCode.BadRequest);
 
         var isProductUpdate = externalOperationId.StartsWith("PRODUCT_UPDATE:", StringComparison.Ordinal);
         if (externalOperationId.StartsWith(SplitUploadPrefix, StringComparison.Ordinal)) return await GetSplitOperationAsync(account, externalOperationId, cancellationToken);
@@ -148,7 +148,7 @@ public sealed partial class HepsiburadaHttpClient
             try { return AdapterResult<RemoteOperationStatus>.Success(HepsiburadaJsonMapper.InventoryUploadStatus(stockResponse.Value!.RootElement, stockUploadId, StockUploadPrefix), stockResponse.RateLimit); }
             catch (JsonException)
             {
-                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_STOCK_UPLOAD_STATUS_CONTRACT_INVALID", "Hepsiburada stok güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_STOCK_UPLOAD_STATUS_CONTRACT_INVALID", "Hepsiburada stok güncelleme durumu beklenen biçimde değil.", HttpStatusCode.BadGateway);
             }
         }
         if (externalOperationId.StartsWith(ShippingInfoUploadPrefix, StringComparison.Ordinal))
@@ -163,7 +163,7 @@ public sealed partial class HepsiburadaHttpClient
             catch (JsonException)
             {
                 return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_SHIPPING_INFO_STATUS_CONTRACT_INVALID",
-                    "Hepsiburada teslimat süresi güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                    "Hepsiburada teslimat süresi güncelleme durumu beklenen biçimde değil.", HttpStatusCode.BadGateway);
             }
         }
         var isInventoryUpload = externalOperationId.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal);
@@ -181,12 +181,12 @@ public sealed partial class HepsiburadaHttpClient
             try { return AdapterResult<RemoteOperationStatus>.Success(HepsiburadaJsonMapper.InventoryUploadStatus(statusResponse.Value!.RootElement, operationId), statusResponse.RateLimit); }
             catch (JsonException)
             {
-                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_STATUS_CONTRACT_INVALID", "Hepsiburada listing güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_STATUS_CONTRACT_INVALID", "Hepsiburada ilan güncelleme durumu beklenen biçimde değil.", HttpStatusCode.BadGateway);
             }
         }
         var trackingId = operationId;
         if (string.IsNullOrWhiteSpace(trackingId) || trackingId.Length > 200)
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada işlem numarası geçersiz.", HttpStatusCode.BadRequest);
 
         if (isProductUpdate) return await GetProductUpdateStatusAsync(account, externalOperationId, operationId, cancellationToken);
         var allLines = new List<RemoteOperationLine>();
@@ -212,14 +212,15 @@ public sealed partial class HepsiburadaHttpClient
             catch (JsonException exception)
             {
                 return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
-                    $"Hepsiburada ürün import durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})",
+                    $"Hepsiburada ürün import durum yanıtı beklenen biçimde değil: {exception.Message} ({HepsiburadaJsonMapper.ProductImportStatusShape(response.Value!.RootElement)})",
                     HttpStatusCode.BadGateway);
             }
         }
         if (totalCount is { } expectedCount && allLines.Count != expectedCount)
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_INCOMPLETE", "Hepsiburada trackingId sayfalaması tüm ürün satırlarını döndürmedi.", HttpStatusCode.BadGateway);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_INCOMPLETE", "Hepsiburada işlem sonucunda bütün ürün satırlarını döndürmedi.", HttpStatusCode.BadGateway);
         if (allLines.Count > 1000 || allLines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE", "Hepsiburada ürün durum yanıtında satır sayısı sınırı aşıldı veya merchantSku yinelendi.", HttpStatusCode.BadGateway);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE",
+                "Hepsiburada ürün durum yanıtında satır sayısı sınırı aşıldı veya bir stok kodu yinelendi.", HttpStatusCode.BadGateway);
         return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, operationStatus, allLines), rate);
     }
     // The product update (ticket-api) result is read with its own documented shape (HepsiburadaJsonMapper.ProductUpdateStatus):
@@ -228,7 +229,7 @@ public sealed partial class HepsiburadaHttpClient
     private async Task<AdapterResult<RemoteOperationStatus>> GetProductUpdateStatusAsync(HepsiburadaRequestContext account, string externalOperationId, string trackingId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(trackingId) || trackingId.Length > 200)
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada işlem numarası geçersiz.", HttpStatusCode.BadRequest);
         var allLines = new List<RemoteOperationLine>();
         RateLimitMetadata? rate = null;
         for (var page = 0; page < 10; page++)
@@ -253,12 +254,13 @@ public sealed partial class HepsiburadaHttpClient
             catch (JsonException exception)
             {
                 return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
-                    $"Hepsiburada ürün güncelleme durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductUpdateStatusShape(response.Value!.RootElement)})",
+                    $"Hepsiburada ürün güncelleme durum yanıtı beklenen biçimde değil: {exception.Message} ({HepsiburadaJsonMapper.ProductUpdateStatusShape(response.Value!.RootElement)})",
                     HttpStatusCode.BadGateway);
             }
         }
         if (allLines.Count > 1000 || allLines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE", "Hepsiburada ürün güncelleme durumunda satır sayısı sınırı aşıldı veya hbSku yinelendi.", HttpStatusCode.BadGateway);
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE",
+                "Hepsiburada ürün güncelleme durumunda satır sayısı sınırı aşıldı veya bir Hepsiburada SKU yinelendi.", HttpStatusCode.BadGateway);
         return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", allLines), rate);
     }
 

@@ -163,7 +163,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         foreach (var mapping in attributeMappings)
         {
             if (!remoteById.ContainsKey(mapping.ExternalId))
-                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı.", status: 409), "") is { } refusal) return Stop(refusal);
+                if (run.Stops(Fail("ATTRIBUTE_MAPPING_STALE", "Özellik eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.", status: 409), "") is { } refusal) return Stop(refusal);
             if (!Guid.TryParse(mapping.ExternalId, out _))
                 if (run.Stops(Fail("MAPPING_IDENTIFIER_INVALID", "Pazarama özellik kimlikleri GUID olmalıdır."), "") is { } refusal) return Stop(refusal);
         }
@@ -272,7 +272,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
         if (title.Length is < 1 or > MaxNameLength)
-            if (state.Run.Stops(Fail("PRODUCT_TITLE_INVALID", $"Pazarama ürün adı 1-{MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title")) is { } refusal) return Stop(refusal);
+            if (state.Run.Stops(Fail("PRODUCT_TITLE_INVALID", $"Pazarama ürün adı 1-{MaxNameLength} karakter olmalıdır; ürün adını kısaltın.", "title")) is { } refusal) return Stop(refusal);
         if (description.Length == 0)
             if (state.Run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "Pazarama ürün açıklaması boş olamaz.")) is { } refusal) return Stop(refusal);
         (state.SizeChartAssetId, state.Colours, state.Media, state.ChartRow, state.Title, state.Description) = (sizeChartAssetId, colours, media, chartRow, title, description);
@@ -378,7 +378,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             var several = optionMappings.Count > 1;
             foreach (var optionMapping in optionMappings)
             {
-                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi güncel Pazarama kategori snapshot'ında bulunamadı."));
+                if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED",
+                    $"'{option.Label}' eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin."));
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
                 if (localValue is null) return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir."));
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
