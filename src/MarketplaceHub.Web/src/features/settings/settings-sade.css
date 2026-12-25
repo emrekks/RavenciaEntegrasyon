@@ -501,13 +501,13 @@
   .ss-page .ss-app-grid > :last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
-  .ss-page :is(.ss-bar, .ss-ses, .ss-sg, .ss-sess-sub, .ss-pad, .ss-dz-bar) { padding-left: 16px; padding-right: 16px; }
+  .ss-page :is(.ss-bar, .ss-ses, .ss-sess-sub, .ss-pad, .ss-dz-bar) { padding-left: 16px; padding-right: 16px; }
   .ss-page .ss-auth { grid-template-columns: 40px minmax(0, 1fr); }
   .ss-page .ss-auth-side { grid-column: 1 / -1; grid-row: auto; }
   .ss-page .ss-auth-side > * { flex: 1; justify-content: center; }
   .ss-page .ss-ses { grid-template-columns: 32px minmax(0, 1fr); }
   .ss-page :is(.ss-ses-when, .ss-ses-act) { grid-column: 2; justify-content: flex-start; }
-  .ss-page :is(.ss-sg-list, .ss-pair, .ss-app-grid, .ss-cgrid) { grid-template-columns: 1fr; }
+  .ss-page :is(.ss-pair, .ss-app-grid, .ss-cgrid) { grid-template-columns: 1fr; }
   .ss-page .ss-cgrid > .ss-cf:nth-child(2) { border-top: 1px solid var(--rv-color-border); }
   .ss-page .ss-bar-actions { width: 100%; }
   .app-shell.stitch-shell main .ss-page .ss-bar-actions .ss-btn { flex: 1; }
