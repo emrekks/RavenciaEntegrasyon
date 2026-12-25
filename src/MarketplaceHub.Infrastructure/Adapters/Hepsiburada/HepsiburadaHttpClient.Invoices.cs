@@ -41,7 +41,7 @@ public sealed partial class HepsiburadaHttpClient
         {
             return Failure<AdapterPageResult<RemoteMissingInvoicePackage>>(AdapterErrorClass.ContractViolation,
                 "HEPSIBURADA_MISSING_INVOICE_CONTRACT_INVALID",
-                $"Hepsiburada eksik fatura listesi beklenen sipariş/paket sayfa sözleşmesiyle eşleşmiyor: {exception.Message}",
+                $"Hepsiburada eksik fatura listesi beklenen biçimde değil: {exception.Message}",
                 HttpStatusCode.BadGateway);
         }
     }
@@ -69,7 +69,7 @@ public sealed partial class HepsiburadaHttpClient
         catch (JsonException)
         {
             return Failure<AdapterPageResult<RemoteCancelledOrderLine>>(AdapterErrorClass.ContractViolation,
-                "HEPSIBURADA_CANCELLED_LIST_CONTRACT_INVALID", "Hepsiburada iptal edilen sipariş listesi beklenen sayfa sözleşmesiyle eşleşmiyor.",
+                "HEPSIBURADA_CANCELLED_LIST_CONTRACT_INVALID", "Hepsiburada iptal edilen sipariş listesi beklenen biçimde değil.",
                 HttpStatusCode.BadGateway);
         }
     }

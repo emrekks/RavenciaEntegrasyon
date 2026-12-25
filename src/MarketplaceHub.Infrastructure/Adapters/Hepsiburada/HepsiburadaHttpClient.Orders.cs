@@ -16,7 +16,7 @@ public sealed partial class HepsiburadaHttpClient
         var account = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
         if (account is null) return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", "Hepsiburada bağlantı bilgileri bulunamadı.", HttpStatusCode.Unauthorized);
         if (window.ModifiedAfter is { } start && window.ModifiedBefore is { } end && end - start > TimeSpan.FromHours(24))
-            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "HEPSIBURADA_ORDER_WINDOW_TOO_LARGE", "Hepsiburada sipariş endpoint'i en fazla 24 saatlik tarih aralığı kabul eder.", HttpStatusCode.BadRequest);
+            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.Validation, "HEPSIBURADA_ORDER_WINDOW_TOO_LARGE", "Hepsiburada sipariş okumasında en fazla 24 saatlik tarih aralığı kabul eder.", HttpStatusCode.BadRequest);
         var (offset, limit) = Page(page, settings.PageSize, documentedMaximum: 100);
         var query = new List<string> { $"offset={offset.ToString(CultureInfo.InvariantCulture)}", $"limit={limit.ToString(CultureInfo.InvariantCulture)}" };
         if (window.ModifiedAfter is { } after) query.Add("begindate=" + Uri.EscapeDataString(HepsiburadaJsonMapper.QueryTime(after)));
@@ -52,7 +52,7 @@ public sealed partial class HepsiburadaHttpClient
         }
         catch (JsonException)
         {
-            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_ORDER_LIST_CONTRACT_INVALID", "Hepsiburada sipariş listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            return Failure<AdapterPageResult<RemoteOrder>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_ORDER_LIST_CONTRACT_INVALID", "Hepsiburada sipariş listesi beklenen biçimde değil.", HttpStatusCode.BadGateway);
         }
     }
 
@@ -86,7 +86,7 @@ public sealed partial class HepsiburadaHttpClient
         catch (JsonException exception)
         {
             return Failure<RemoteOrder>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_ORDER_CONTRACT_INVALID",
-            $"Hepsiburada sipariş detay yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message}", HttpStatusCode.BadGateway);
+            $"Hepsiburada sipariş detay yanıtı beklenen biçimde değil: {exception.Message}", HttpStatusCode.BadGateway);
         }
     }
 
@@ -193,7 +193,7 @@ public sealed partial class HepsiburadaHttpClient
         catch (JsonException)
         {
             return Failure<AdapterPageResult<RemoteOrderPackage>>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PACKAGE_LIST_CONTRACT_INVALID",
-                "Hepsiburada paket veya sevkiyat durumu listesi beklenen sayfa sözleşmesiyle eşleşmiyor.", HttpStatusCode.BadGateway);
+                "Hepsiburada paket veya sevkiyat durumu listesi beklenen biçimde değil.", HttpStatusCode.BadGateway);
         }
         finally
         {

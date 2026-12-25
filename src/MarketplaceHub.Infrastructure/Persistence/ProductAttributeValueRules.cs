@@ -33,7 +33,7 @@ internal static class ProductAttributeValueRules
         var ids = assignments.Select(x => x.AttributeId).Distinct().ToArray();
         var definitions = lookup.Definitions;
         if (ids.Any(id => !definitions.ContainsKey(id))) return new("ATTRIBUTE_INVALID", "Etkin olmayan veya bulunmayan ürün özelliği var.", 422,
-            new Dictionary<string, string[]> { ["attributes"] = ["Tüm özellikler etkin ve aynı tenant içinde olmalıdır."] });
+            new Dictionary<string, string[]> { ["attributes"] = ["Seçilen özelliklerin tümü etkin ve bu çalışma alanında tanımlı olmalıdır."] });
         foreach (var group in assignments.GroupBy(x => x.AttributeId))
         {
             var definition = definitions[group.Key];

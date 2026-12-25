@@ -198,7 +198,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
         }
     }
 
-    // Live 2 Nov 2026: the n11 invoice DAP2026000000453 got no delivery job because the connection's INVOICE_DELIVER
+    // Live 2 Nov 2026: the n11 invoice DAP2026000000007 got no delivery job because the connection's INVOICE_DELIVER
     // record was "Unknown" after a credential rotation. Every platform with a delivery adapter is now queued alike.
     [PostgreSqlFact]
     public async Task DocumentFetch_QueuesN11DeliveryWithoutAVerifiedCapabilityRecord()

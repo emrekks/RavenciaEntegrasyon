@@ -18,9 +18,9 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
 {
     // Monday 7 Dec 2026 12:00 Istanbul.
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
-    private const string Code = "26304OYNJ07139258";
+    private const string Code = "26304AAAA00000001";
 
-    // B14A-01: live, order 674544454 kept only the refund under the shared trxCode. The next read turns that row back
+    // B14A-01: live, order 674000002 kept only the refund under the shared trxCode. The next read turns that row back
     // into the sale and adds the refund beside it; a further read changes nothing.
     [PostgreSqlFact]
     public async Task A_pazarama_refund_written_over_its_sale_is_split_by_the_next_read()
@@ -30,7 +30,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             await using (var seed = fixture.CreateContext())
             {
-                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674544454", Now.AddDays(-37), "RETURNED"));
+                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674000002", Now.AddDays(-37), "RETURNED"));
                 // The row as it stands live: the refund under the bare code.
                 seed.MarketplaceFinanceTransactions.Add(new MarketplaceFinanceTransaction
                 {
@@ -44,7 +44,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
                     TransactionType = "İade",
                     Category = MarketplaceFinanceCategories.Return,
                     TransactionDate = new DateTimeOffset(2026, 11, 5, 21, 0, 0, TimeSpan.Zero),
-                    OrderNumber = "674544454",
+                    OrderNumber = "674000002",
                     Debt = 725m,
                     CommissionAmount = -104.40m,
                     SellerRevenue = -614.01m,
@@ -74,7 +74,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
             // The Hakediş counts the sale, the refund and the refund's cargo debt: 493.41 − 614.01 − 224.66.
             await using var db = fixture.CreateContext();
             var lines = (await new PayoutsService(db, new FixedClock(Now)).LinesAsync(tenant.Id, new PayoutQuery([], null, false),
-                new PayoutLinesQuery(null, null, null, null, "674544454", 0), CancellationToken.None)).Value!;
+                new PayoutLinesQuery(null, null, null, null, "674000002", 0), CancellationToken.None)).Value!;
             Assert.Equal(3, lines.TotalCount);
             Assert.Equal(-345.26m, lines.Net);
         }
@@ -96,7 +96,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
             Guid storedRefund;
             await using (var seed = fixture.CreateContext())
             {
-                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674544454", Now.AddDays(-37), "DELIVERED"));
+                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674000002", Now.AddDays(-37), "DELIVERED"));
                 var row = new MarketplaceFinanceTransaction
                 {
                     Id = Guid.CreateVersion7(),
@@ -107,7 +107,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
                     ExternalId = $"{Code}:RETURN",
                     RequestedType = PazaramaFinanceSyncJobHandler.RequestedType,
                     Category = MarketplaceFinanceCategories.Return,
-                    OrderNumber = "674544454",
+                    OrderNumber = "674000002",
                     TransactionDate = new DateTimeOffset(2026, 11, 5, 21, 0, 0, TimeSpan.Zero),
                     Debt = 300m,
                     SellerRevenue = -250m,
@@ -121,9 +121,9 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
             }
             var port = new PazaramaPort { Answer = """
                 {"data":{"transactionList":[
-                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"},
-                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":-300,"commissionAmount":43.2,"allowanceAmount":-250,"status":"İade","transactionDate":"2026-11-06T00:00:00","transferredDate":"2026-12-14T00:00:00"},
-                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":-200,"commissionAmount":28.8,"allowanceAmount":-170,"status":"İade","transactionDate":"2026-11-12T00:00:00","transferredDate":"2026-12-24T00:00:00"}]},
+                  {"orderId":674000002,"trxCode":"26304AAAA00000001","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"},
+                  {"orderId":674000002,"trxCode":"26304AAAA00000001","amount":-300,"commissionAmount":43.2,"allowanceAmount":-250,"status":"İade","transactionDate":"2026-11-06T00:00:00","transferredDate":"2026-12-14T00:00:00"},
+                  {"orderId":674000002,"trxCode":"26304AAAA00000001","amount":-200,"commissionAmount":28.8,"allowanceAmount":-170,"status":"İade","transactionDate":"2026-11-12T00:00:00","transferredDate":"2026-12-24T00:00:00"}]},
                  "success":true}
                 """ };
 
@@ -145,13 +145,68 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // A refund Pazarama says it has collected: the paid day keeps its sales' amount, and the day's records list the refund last,
+    // outside their sum. A search adds up everything it finds.
+    [PostgreSqlFact]
+    public async Task A_collected_pazarama_refund_is_listed_on_its_paid_day_outside_the_day_s_amount()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA", "pzr-collected");
+        try
+        {
+            var paidOn = new DateTimeOffset(2026, 12, 2, 21, 0, 0, TimeSpan.Zero);
+            MarketplaceFinanceTransaction Row(string id, string word, decimal amount, decimal allowance, int day) => new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = connection.Id,
+                PlatformCode = "PAZARAMA",
+                Source = PazaramaFinanceSyncJobHandler.Source,
+                ExternalId = id,
+                RequestedType = PazaramaFinanceSyncJobHandler.RequestedType,
+                TransactionType = word,
+                Category = amount < 0 ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale,
+                OrderNumber = "O-1",
+                TransactionDate = new DateTimeOffset(2026, 11, day, 9, 0, 0, TimeSpan.Zero),
+                PaymentDate = paidOn,
+                Credit = Math.Max(0m, amount),
+                Debt = Math.Max(0m, -amount),
+                SellerRevenue = allowance,
+                RawJson = "{}",
+                FirstSeenAt = Now,
+                UpdatedAt = Now
+            };
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.MarketplaceFinanceTransactions.AddRange(Row("R1", "İade - Tahsil edildi", -725m, -614.01m, 3), Row("S1", "Ödeme Yapıldı", 725m, 488.60m, 10));
+                await seed.SaveChangesAsync();
+            }
+
+            await using var db = fixture.CreateContext();
+            var service = new PayoutsService(db, new FixedClock(Now));
+            var scope = new PayoutQuery([], null, false);
+            var past = Assert.Single((await service.SummaryAsync(tenant.Id, scope, CancellationToken.None)).Value!.Past);
+            Assert.Equal((new DateOnly(2026, 12, 3), 488.60m, 1), (past.Day, past.Amount, past.Records));
+
+            var day = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(connection.Id, null, past.Day, past.Region, null, 0, past.Kind), CancellationToken.None)).Value!;
+            Assert.Equal(["S1", "R1"], day.Items.Select(x => x.ExternalId));
+            Assert.Equal((past.Amount, -614.01m, 2), (day.Net, day.Collected, day.TotalCount));
+
+            var found = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(null, null, null, null, "O-1", 0), CancellationToken.None)).Value!;
+            Assert.Equal((488.60m - 614.01m, null), (found.Net, found.Collected));
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     private static string Answer(params string[] lines) =>
         $$"""{"data":{"transactionList":[{{string.Join(",", lines)}}]},"success":true}""";
 
-    private const string SaleLine = """{"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"}""";
+    private const string SaleLine = """{"orderId":674000002,"trxCode":"26304AAAA00000001","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"}""";
 
     private static string RefundLine(int amount, decimal allowance, string day, string? trxId = null) =>
-        $$"""{"orderId":674544454,"trxCode":"26304OYNJ07139258"{{(trxId is null ? "" : $",\"trxId\":\"{trxId}\"")}},"amount":{{-amount}},"commissionAmount":10,"allowanceAmount":{{allowance.ToString(System.Globalization.CultureInfo.InvariantCulture)}},"status":"İade","transactionDate":"{{day}}T00:00:00","transferredDate":"2026-12-24T00:00:00"}""";
+        $$"""{"orderId":674000002,"trxCode":"26304AAAA00000001"{{(trxId is null ? "" : $",\"trxId\":\"{trxId}\"")}},"amount":{{-amount}},"commissionAmount":10,"allowanceAmount":{{allowance.ToString(System.Globalization.CultureInfo.InvariantCulture)}},"status":"İade","transactionDate":"{{day}}T00:00:00","transferredDate":"2026-12-24T00:00:00"}""";
 
     // Re-review of B14A-01: the stored rows of an order follow the latest complete answer in both directions. Two partial
     // refunds stored apart, then Pazarama lists one: the matching row is renamed to the single key, the other is marked
@@ -165,7 +220,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         {
             await using (var seed = fixture.CreateContext())
             {
-                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674544454", Now.AddDays(-37), "DELIVERED"));
+                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674000002", Now.AddDays(-37), "DELIVERED"));
                 await seed.SaveChangesAsync();
             }
             var port = new PazaramaPort { Answer = Answer(SaleLine, RefundLine(300, -250m, "2026-11-06"), RefundLine(200, -170m, "2026-11-12")) };
@@ -190,7 +245,7 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
                 Assert.Contains($"{Code}:RETURN:20261112-0", issue.Summary, StringComparison.Ordinal);
                 // The Hakediş counts the sale and the listed refund only (and its cargo debt: none sent).
                 var lines = (await new PayoutsService(db, new FixedClock(Now)).LinesAsync(tenant.Id, new PayoutQuery([], null, false),
-                    new PayoutLinesQuery(null, null, null, null, "674544454", 0), CancellationToken.None)).Value!;
+                    new PayoutLinesQuery(null, null, null, null, "674000002", 0), CancellationToken.None)).Value!;
                 Assert.Equal((2, 243.41m), (lines.TotalCount, lines.Net));
             }
 
