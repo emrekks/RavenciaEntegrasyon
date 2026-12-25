@@ -79,6 +79,7 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(dialog()).toBeNull()
     expect(toast('Eşleştirme Aranıyor')!.message).toContain('Bulunamayanların bağlantısı koparılır.')
+    expect(toast('Eşleştirme Denendi')!.durationMs).toBe(15_000)
     // Its Geri Al gives the cut ones back.
     shownAction('Eşleştirme Denendi').run()
     await waitFor(() => toast('Bağlantı Geri Alındı'))
@@ -174,6 +175,8 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     press('retry')
     await waitFor(() => toast('Eşleştirme Denenemedi'))
     expect(toast('Eşleştirme Denenemedi')).toMatchObject({ kind: 'error', message: `Trendyol, MZ036YNC: Trendyol yanıt vermedi. ${mayBeCut}` })
+    // An error stays until it is read, with its Geri Al too.
+    expect(toast('Eşleştirme Denenemedi')!.durationMs).toBeUndefined()
     // The variants answered before it stopped are cut already.
     shownAction('Eşleştirme Denenemedi').run()
     await waitFor(() => toast('Bağlantı Geri Alındı'))

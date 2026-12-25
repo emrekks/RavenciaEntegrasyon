@@ -162,7 +162,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       if (feedback.kind === 'error') dropLinkWait(productIds, platformCode)
       appendNotification({ ...jobOutcomeNotification(feedback, interim, jobs, { operation: 'Pazaryeri Bağlantısı', platformCode }), record: true })
       const cut = search.lost.length > 0 && feedback.lines.some(cutTold)
-      stack.show({ ...jobOutcomeToast(feedback, interim), ...cut && { durationMs: 15_000, action: { label: 'Geri Al', run: () => { void change(search.lost, true) } } } })
+      stack.show({ ...jobOutcomeToast(feedback, interim), ...cut && { durationMs: feedback.kind === 'error' ? undefined : 15_000, action: { label: 'Geri Al', run: () => { void change(search.lost, true) } } } })
       // The mark leaves its ring with the new answer, not a moment before it.
       void Promise.resolve(refresh()).finally(() => endLinkSearch(search))
     }, {

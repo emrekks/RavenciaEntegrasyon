@@ -619,6 +619,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000OLD1").SetProperty(x => x.ExternalSku, "LV-MISSED"));
             if (answer == "taken")
                 await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Seen.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalId, "HBV0000NEW1"));
+            await db.ChannelOffers.Where(x => x.ConnectionId == seed.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastPriceHash, "SENT").SetProperty(x => x.LastStockProjectionVersion, 4)
+                .SetProperty(x => x.LastSentCode, "HBV0000OLD1").SetProperty(x => x.LastSentSalePrice, 120m).SetProperty(x => x.LastSentListPrice, 150m).SetProperty(x => x.LastSentQuantity, 5));
         }
         RemoteCatalogProduct Listed(string hbSku)
         {
@@ -642,6 +644,13 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Contains(answer switch { "relisted" => "1 varyant bulundu, bağlı.", "gone" => "bağlantısı koparıldı.", _ => "net yanıt gelmedi" }, result.ErrorSummary);
         var link = await LinkOf(seed, seed.Missed.Id);
         Assert.Equal((health, externalId, "LV-MISSED"), (link.HealthStatus, link.ExternalId, link.ExternalSku));
+        // Moved to a new id: what was sent to the old one is forgotten, by the job's own SettleAsync and never the save's fallback.
+        // The other variant's offer, and every offer whose link did not move, keep their marks.
+        Assert.Equal(0, lastFallbacks);
+        await using var read = fixture.CreateContext();
+        var offers = await read.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).ToDictionaryAsync(x => x.VariantId);
+        Assert.All(offers.Values, offer => Assert.Equal(answer == "relisted" && offer.VariantId == seed.Missed.Id ? (null, null, null, null, null, null) : ("SENT", 4L, "HBV0000OLD1", 120m, 150m, 5m),
+            ((string?, long?, string?, decimal?, decimal?, decimal?))(offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentCode, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentQuantity)));
     }
 
     // "Bağlantıyı Geri Al" gives back the state before the cut, whichever way the link was cut.
@@ -1286,9 +1295,13 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         await using var db = fixture.CreateContext();
         var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.JobType == MarketplaceJobTypes.ListingLookup && x.Status == JobStatus.Pending).OrderByDescending(x => x.CreatedAt).FirstAsync();
         var result = await Processor(db, port).ProcessAsync(seed.Tenant.Id, seed.Connection.Id, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id);
+        lastFallbacks = db.ReaddressedOfferMarksFallbacks;
         await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
         return result;
     }
+
+    // The saves of the last lookup job that settled a re-addressed link themselves (AppDbContext.ReaddressedOfferMarksFallbacks).
+    private int lastFallbacks;
 
     private MarketplaceJobProcessor Processor(AppDbContext db, ScriptedProductPort port) =>
         new(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), fixture.TimeProvider);
