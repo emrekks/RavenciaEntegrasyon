@@ -3,6 +3,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Alerts;
 
@@ -107,7 +108,7 @@ public interface IAlertEmailSender
 // Gmail over implicit TLS on 465, the same server and port as the host's curl (send-alert.sh). A small SMTP
 // dialogue (EHLO, AUTH PLAIN, MAIL, RCPT, DATA) instead of System.Net.Mail, which only speaks STARTTLS.
 // Failures surface as AlertEmailException with Gmail's reply code; the password never appears in a message.
-public sealed class GmailSmtpAlertSender(TimeProvider timeProvider) : IAlertEmailSender
+public sealed class GmailSmtpAlertSender(TimeProvider timeProvider, ILogger<GmailSmtpAlertSender> logger) : IAlertEmailSender
 {
     public const string Host = "smtp.gmail.com";
     public const int Port = 465;
@@ -123,6 +124,7 @@ public sealed class GmailSmtpAlertSender(TimeProvider timeProvider) : IAlertEmai
             await client.ConnectAsync(Host, Port, timeout.Token);
             await using var tls = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
             await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = Host }, timeout.Token);
+            if (!AlertEmailContent.HasTemplate) logger.LogWarning("The alert e-mail's design is missing from this build; the e-mail goes as plain text");
             var body = AlertEmailRules.BuildMessage(credentials.SenderAddress, credentials.Recipients, message, timeProvider.GetUtcNow(), "panel");
             await SmtpDialogue.RunAsync(tls, credentials, body, timeout.Token);
         }

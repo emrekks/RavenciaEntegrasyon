@@ -200,6 +200,7 @@ public static class DependencyInjection
         services.AddScoped<IVariantBulkWriteService, VariantBulkWriteService>();
         services.AddScoped<IFullStockReconcileService, FullStockReconcileService>();
         services.AddScoped<IPriceStockMonitorService, PriceStockMonitorService>();
+        services.AddScoped<ILostLinkLookupService, LostLinkLookupService>();
         services.AddScoped<IWritePermissionService, WritePermissionService>();
         services.AddScoped<IApiHealthSignalsService, ApiHealthSignalsService>();
         services.AddScoped<IReferenceDataService, ReferenceDataService>();

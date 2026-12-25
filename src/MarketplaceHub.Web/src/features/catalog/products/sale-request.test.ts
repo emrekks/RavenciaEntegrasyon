@@ -10,6 +10,7 @@ describe('a mark of the products table', () => {
     expect(saleChoices('PttAVM', { matched: 24, onSale: 10, offSale: 14 }, true)).toMatchObject({ open: true, close: true })
     // Pazarama never says whether a product is on sale: unknown is not taken for either.
     expect(saleChoices('Pazarama', { matched: 24, onSale: 0, offSale: 0 }, true)).toMatchObject({ open: true, close: true })
+    expect(saleChoices('Trendyol', { matched: 0, onSale: 0, offSale: 0, missing: 24 }, true)).toEqual({ open: false, close: false, reason: 'Varyantlar Trendyol’da bulunamadığı için satış durumu değiştirilemez.' })
     expect(saleChoices('PttAVM', { matched: 0, onSale: 0, offSale: 0 }, true)).toEqual({ open: false, close: false, reason: 'Bu ürün PttAVM’ye bağlı değil.' })
   })
 

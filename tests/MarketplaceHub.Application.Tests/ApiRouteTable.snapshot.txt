@@ -271,6 +271,7 @@ POST   /api/v1/price-stock-monitor/{connectionId:guid}/invalid-offers/no-problem
 GET    /api/v1/price-stock-monitor/{connectionId:guid}/lost-links | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge/clear | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
+POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/lookup | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/unlink | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/unlink/undo | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 GET    /api/v1/price-stock-send-log | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

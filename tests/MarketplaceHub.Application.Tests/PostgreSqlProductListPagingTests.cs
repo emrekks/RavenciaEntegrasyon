@@ -446,6 +446,14 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var listedProfile = Profile(listedOnly.Card, hepsiburada, "LIVE");
         Listing(listedProfile, listedOnly.M, "LIVE");
         Listing(listedProfile, listedOnly.L, "UNKNOWN");
+        // Links the owner removed (UNLINKED) over a live publication: not linked there, neither matched nor missing.
+        var removed = EdgeCard("EDGE12");
+        var removedProfile = Profile(removed.Card, trendyol, "LIVE");
+        foreach (var variant in new[] { removed.M, removed.L })
+        {
+            Listing(removedProfile, variant, "LIVE");
+            Link(variant, trendyol, MarketplaceVariantLinkHealth.Unlinked);
+        }
         // A card without variants.
         db.Products.Add(new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = "Varyantsız Kart", Description = "Açıklama", BrandId = seed.Ravencia, VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = now.AddDays(-2), UpdatedAt = now.AddDays(-2), Version = 1 });
         await db.SaveChangesAsync();
@@ -511,6 +519,18 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                     }
                 }
         Assert.True(compared > 196, $"{compared} pages");
+        foreach (var sqlPaging in new[] { true, false })
+            foreach (var (state, listed) in new[] { ("PASSIVE", true), ("ACTIVE", false), ("NOT_FOUND", false) })
+            {
+                var cards = await Service(db, codec).ListProductsAsync(tenantId, 200, null, null, null, $"TRENDYOL:{state}", null, null, sqlPaging, CancellationToken.None);
+                Assert.False(cards.HasMore);
+                var card = cards.Items.SingleOrDefault(item => item.Id == removed.Card.Id);
+                Assert.Equal(listed, card is not null);
+                if (card is null) continue;
+                var mark = card.PlatformStatuses!.Single(status => status.Platform == trendyol.DisplayName);
+                Assert.Equal(2, mark.UnlinkedVariantCount);
+                Assert.Equal(("UNLINKED", 0, 0, 2), (mark.Status, mark.MatchedVariantCount, mark.MissingVariantCount, mark.VariantCount));
+            }
         // The seed is not trivial: the states split the models differently on each marketplace that has a connection.
         Assert.True(outcomes["TRENDYOL"].Count >= 5, string.Join(",", outcomes["TRENDYOL"]));
         Assert.True(outcomes["HEPSIBURADA"].Count >= 4, string.Join(",", outcomes["HEPSIBURADA"]));

@@ -200,6 +200,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
     private async Task<ServiceResult<PublicationEnqueued>> EnqueuePublicationAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, bool shopifyUpdateOnly, CancellationToken cancellationToken)
     {
         if (await IsDraftProductAsync(tenantId, productId, cancellationToken)) return DraftSendBlocked<PublicationEnqueued>();
+        if (!shopifyUpdateOnly && await PublicationUnsentVariants.CutRefusalAsync(db, tenantId, productId, connectionId, sendRefused: false, cancellationToken) is { } cutCard)
+            return ServiceResult<PublicationEnqueued>.Fail(cutCard.Code, cutCard.Message, cutCard.Status);
         // A card whose approval check still follows accepted variants is not sent again meanwhile: a send of its other
         // variants takes them out of that check, which then stops as superseded and leaves the accepted ones unfollowed
         // (review of 2 Dec 2026). PTT AVM is the exception: its send retires the waiting check and goes again whole.
@@ -219,6 +221,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         var draftResult = await BuildSendAsync(tenantId, productId, connectionId, connection, shopifyUpdateOnly, run: null, cancellationToken);
+        if (draftResult.Error?.Code == "PRODUCT_ALREADY_LIVE" && await PublicationUnsentVariants.CutRefusalAsync(db, tenantId, productId, connectionId, sendRefused: true, cancellationToken) is { } partlyCut)
+            return ServiceResult<PublicationEnqueued>.Fail(partlyCut.Code, partlyCut.Message, partlyCut.Status);
         if (!draftResult.Succeeded) return ServiceResult<PublicationEnqueued>.Fail(draftResult.Error!.Code, draftResult.Error.Message, draftResult.Error.Status, draftResult.Error.FieldErrors);
         var draft = draftResult.Value!;
         if (shopifyUpdateOnly) draft = draft with { PayloadJson = ShopifyHttpClient.MarkUpdateOnly(draft.PayloadJson) };
@@ -387,7 +391,8 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
         }
         if (await ApprovalCheckHoldsCardAsync(tenantId, productId, connection.Id, cancellationToken) || await HasRunningProductWriteAsync(tenantId, productId, connection.Id, cancellationToken))
             return (PublicationReadinessStates.InProgress, []);
-        if (await FamilyCardIsThereAsync(tenantId, productId, connection, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);
+        if (await PublicationUnsentVariants.CutRefusalAsync(db, tenantId, productId, connection.Id, sendRefused: false, cancellationToken) is not null
+            || await FamilyCardIsThereAsync(tenantId, productId, connection, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);
         ServiceError? refusal;
         IReadOnlyList<PublicationLeftOutValue> leftOut = [];
         if (await IsTrendyolUnapprovedImportAsync(tenantId, productId, connection.Id, cancellationToken))
