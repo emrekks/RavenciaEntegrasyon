@@ -10,7 +10,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // What the PTT AVM mapping of one run did, or in a preview would do, per product: the job's summary line and its log line.
 internal sealed class PttAvmMappingTally
 {
-    internal sealed record Row(string Model, int Linked, int AlreadyLinked, int NotListed, int Unclear, int NoPanelVariant, int Draft = 0);
+    internal sealed record Row(string Model, int Linked, int AlreadyLinked, int NotListed, int Unclear, int NoPanelVariant, int Draft = 0, int Paused = 0);
 
     // "Yalnız Eşleme Özeti": the run reads PTT AVM and writes no link, offer or warning.
     public bool Preview { get; set; }
@@ -24,15 +24,16 @@ internal sealed class PttAvmMappingTally
     // At most 256 characters (IntegrationJob.ProgressLabel).
     public string Label() =>
         $"Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: {Count(row => row.Linked)} seçenek ({Models()} model), Zaten bağlı: {Count(row => row.AlreadyLinked)}, "
-        + $"PttAVM'de yok: {Count(row => row.NotListed)}, Belirsiz: {Count(row => row.Unclear)}, Taslak: {Count(row => row.Draft)}, Panelde yok: {Count(row => row.NoPanelVariant)}";
+        + $"PttAVM'de yok: {Count(row => row.NotListed)}, Belirsiz: {Count(row => row.Unclear)}, Taslak: {Count(row => row.Draft)}, Panelde yok: {Count(row => row.NoPanelVariant)}, "
+        + $"PttAVM'de kapalı ve panelde teklifi yok: {Count(row => row.Paused)} (kendiliğinden gönderilmez)";
 
     public void Log(ILogger? logger, Guid connectionId)
     {
         if (Products.Count == 0) return;
         logger?.LogInformation("PTT AVM mapping {Mode}. ConnectionId: {ConnectionId}, Linked: {Linked}, Models: {Models}, AlreadyLinked: {AlreadyLinked}, "
-            + "NotListed: {NotListed}, Unclear: {Unclear}, Draft: {Draft}, NoPanelVariant: {NoPanelVariant}, ModelCodes: {ModelCodes}",
+            + "NotListed: {NotListed}, Unclear: {Unclear}, Draft: {Draft}, NoPanelVariant: {NoPanelVariant}, Paused: {Paused}, ModelCodes: {ModelCodes}",
             Preview ? "preview" : "run", connectionId, Products.Values.Sum(row => row.Linked), Products.Values.Count(row => row.Linked > 0), Products.Values.Sum(row => row.AlreadyLinked),
-            Products.Values.Sum(row => row.NotListed), Products.Values.Sum(row => row.Unclear), Products.Values.Sum(row => row.Draft), Products.Values.Sum(row => row.NoPanelVariant),
+            Products.Values.Sum(row => row.NotListed), Products.Values.Sum(row => row.Unclear), Products.Values.Sum(row => row.Draft), Products.Values.Sum(row => row.NoPanelVariant), Products.Values.Sum(row => row.Paused),
             string.Join(", ", Products.Values.Where(row => row.Linked > 0).Select(row => $"{row.Model} ({row.Linked})")));
     }
 
@@ -98,12 +99,16 @@ internal sealed class PttAvmProductMapping(
         var match = PttAvmVariantMatch.Decide(rows, model.Variants, holders, run.PttAvmMapping.RepeatedBarcodes, linkedOptions);
         var drafts = await DraftVariantsAsync(tenantId, [.. model.Variants.Concat(match.Outside.Select(verdict => verdict.Variant)).Where(variant => !links.Any(link => link.VariantId == variant.Id))], cancellationToken);
         var steps = match.Verdicts.Select(verdict => Plan(verdict, links, drafts)).ToList();
-        Tally(externalProductId, productCode, match, steps);
+        var offers = steps.Any(step => step.Link) ? await OfferStatusesAsync(tenantId, connectionId, model.Variants, cancellationToken) : [];
+        var newLink = new NewLink(FamilyStatus(offers, steps));
+        // A new link of a product closed on PTT AVM whose model has no offer there: its offer opens paused, so nothing sends it.
+        var paused = steps.Where(step => step.Link && (newLink.FamilyStatus ?? offers.GetValueOrDefault(step.Verdict.Variant.Id) ?? (step.Verdict.Row!.Archived ? "INACTIVE" : "ACTIVE")) == "INACTIVE").ToList();
+        Tally(externalProductId, productCode, match, steps, newLink.FamilyStatus is null ? paused : []);
         if (run.PttAvmMapping.Preview) return steps.Any(step => step.Link || step.Own is not null);
 
         var matched = 0;
-        var newLink = new NewLink(steps.Any(step => step.Link) ? await FamilyStatusAsync(tenantId, connectionId, steps, cancellationToken) : null);
-        foreach (var step in steps) if (await ApplyAsync(tenantId, connectionId, snapshot, step, newLink, report, cancellationToken)) matched++;
+        var refusedNames = RefusedNames(steps, linkedOptions);
+        foreach (var step in steps) if (await ApplyAsync(tenantId, connectionId, snapshot, step, newLink, refusedNames.Contains(step.Verdict.Variant.Id), report, cancellationToken)) matched++;
         if (report)
             foreach (var outside in match.Outside.Where(verdict => !drafts.Contains(verdict.Variant.Id) && !links.Any(link => link.VariantId == verdict.Variant.Id)))
                 await recordIssue(UnmatchedKey(connectionId, outside.Variant.Id), "PRODUCT_MAPPING_UNMATCHED", Unmatched(outside.Variant, outside.Reason, productCode, snapshot.Title), cancellationToken);
@@ -151,11 +156,16 @@ internal sealed class PttAvmProductMapping(
         return unlinked.Where(variant => drafts.Contains(variant.ProductId)).Select(variant => variant.Id).ToHashSet();
     }
 
-    private async Task<string?> FamilyStatusAsync(Guid tenantId, Guid connectionId, List<Step> steps, CancellationToken cancellationToken)
+    private Task<Dictionary<Guid, string>> OfferStatusesAsync(Guid tenantId, Guid connectionId, List<ProductVariant> variants, CancellationToken cancellationToken)
     {
-        var others = steps.Where(step => !step.Link).Select(step => step.Verdict.Variant.Id).ToArray();
-        var statuses = await db.ChannelOffers.AsNoTracking().Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && others.Contains(offer.VariantId))
-            .Select(offer => offer.Status).Distinct().ToListAsync(cancellationToken);
+        var ids = variants.Select(variant => variant.Id).ToArray();
+        return db.ChannelOffers.AsNoTracking().Where(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && ids.Contains(offer.VariantId))
+            .ToDictionaryAsync(offer => offer.VariantId, offer => offer.Status, cancellationToken);
+    }
+
+    private static string? FamilyStatus(Dictionary<Guid, string> offers, List<Step> steps)
+    {
+        var statuses = steps.Where(step => !step.Link).Select(step => offers.GetValueOrDefault(step.Verdict.Variant.Id)).ToList();
         return statuses.Contains("ACTIVE") ? "ACTIVE" : statuses.Contains("INACTIVE") ? "INACTIVE" : null;
     }
 
@@ -165,6 +175,17 @@ internal sealed class PttAvmProductMapping(
         var codes = variants.Select(VariantCode).OfType<string>().ToArray();
         var links = db.MarketplaceVariantLinks.Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && (ids.Contains(link.VariantId) || codes.Contains(link.ExternalId)));
         return (run.PttAvmMapping.Preview ? links.AsNoTracking() : links).ToListAsync(cancellationToken);
+    }
+
+    // The linked variants whose own name PTT AVM's list changed to another variant's name (WithoutNameClashes looks at new links only).
+    private static IReadOnlySet<Guid> RefusedNames(List<Step> steps, Dictionary<Guid, string> linkedOptions)
+    {
+        static string Listed(Step step) => step.Verdict.OwnOptions ?? step.Verdict.Variant.OptionSignature;
+        var renames = steps.Where(step => step.Own?.ExternalOptionSignature is not null && step.Verdict.Outcome == PttAvmVariantMatch.Outcome.Linkable && !PttAvmVariantMatch.SameName(Listed(step), step.Own.ExternalOptionSignature))
+            .ToDictionary(step => step.Verdict.Variant.Id, Listed);
+        if (renames.Count == 0) return renames.Keys.ToHashSet();
+        var sentAs = steps.Where(step => step.Link).Select(step => KeyValuePair.Create(step.Verdict.Variant.Id, Listed(step))).Concat(linkedOptions).ToDictionary();
+        return PttAvmVariantMatch.RefusedRenames(sentAs, renames);
     }
 
     private static Step Plan(PttAvmVariantMatch.Verdict verdict, List<MarketplaceVariantLink> links, HashSet<Guid> drafts)
@@ -178,19 +199,20 @@ internal sealed class PttAvmProductMapping(
             : new(verdict, null, true, null);
     }
 
-    private void Tally(string externalProductId, string productCode, PttAvmVariantMatch.Result match, List<Step> steps)
+    private void Tally(string externalProductId, string productCode, PttAvmVariantMatch.Result match, List<Step> steps, List<Step> paused)
     {
         var linked = steps.Where(step => step.Link).ToList();
         var drafts = steps.Where(step => step.Draft).ToList();
         var left = steps.Where(step => !step.Link && !step.Draft && step.Own is null).ToList();
         var notListed = left.Where(step => step.Verdict.Outcome == PttAvmVariantMatch.Outcome.NotListed).ToList();
         var unclear = left.Except(notListed).ToList();
-        run.PttAvmMapping.Products[externalProductId] = new(productCode, linked.Count, steps.Count(step => step.Own is not null), notListed.Count, unclear.Count + match.Outside.Count, match.NoPanelVariant, drafts.Count);
+        run.PttAvmMapping.Products[externalProductId] = new(productCode, linked.Count, steps.Count(step => step.Own is not null), notListed.Count, unclear.Count + match.Outside.Count, match.NoPanelVariant, drafts.Count, paused.Count);
         static string Named(Step step) =>
             step.Verdict.OwnOptions is { } names ? $"{step.Verdict.Variant.Sku} (PttAVM'de {names.Replace(" | ", ", ", StringComparison.Ordinal)})" : step.Verdict.Variant.Sku;
         static string Skus(IEnumerable<Step> of) => string.Join(", ", of.Select(Named));
         var parts = new List<string>();
         if (linked.Count > 0) parts.Add($"{(run.PttAvmMapping.Preview ? "Bağlanacak" : "Bağlandı")} ({linked.Count}): {Skus(linked)}");
+        if (paused.Count > 0) parts.Add($"Ürün PttAVM'de kapalı ve modelin teklifi yok, kendiliğinden gönderilmez ({paused.Count}): {Skus(paused)}");
         if (unclear.Count > 0) parts.Add($"Belirsiz, bağlanmaz ({unclear.Count}): {string.Join(", ", unclear.Select(step => $"{step.Verdict.Variant.Sku}: {step.Reason}"))}");
         if (drafts.Count > 0) parts.Add($"Taslak ürün, bağlanmaz ({drafts.Count}): {Skus(drafts)}");
         if (match.Outside.Count > 0) parts.Add($"Başka modelde ({match.Outside.Count}): {string.Join(", ", match.Outside.Select(verdict => verdict.Variant.Sku))}");
@@ -201,7 +223,7 @@ internal sealed class PttAvmProductMapping(
     }
 
     // Applies one step; true when the variant is linked and PTT AVM lists it.
-    private async Task<bool> ApplyAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, Step step, NewLink newLink, bool report, CancellationToken cancellationToken)
+    private async Task<bool> ApplyAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, Step step, NewLink newLink, bool nameTaken, bool report, CancellationToken cancellationToken)
     {
         // Left as it is on purpose: a warning an earlier run gave closes.
         if (step.Draft)
@@ -243,10 +265,13 @@ internal sealed class PttAvmProductMapping(
             db.MarketplaceVariantLinks.Add(own);
             run.InsertedCount++;
         }
-        else Refresh(own, variant, step.Verdict);
+        else Refresh(own, variant, step.Verdict, nameTaken);
         // PTT AVM listed the variant: its code holds there.
         MarketplaceVariantLinkHealth.MarkSeen(own, now);
-        if (report) await resolveIssue(UnmatchedKey(connectionId, variant.Id), cancellationToken);
+        if (report && nameTaken)
+            await recordIssue(UnmatchedKey(connectionId, variant.Id), "PRODUCT_MAPPING_UNMATCHED",
+                CatalogImportService.Short(NameTaken(variant, step.Verdict.OwnOptions ?? variant.OptionSignature, snapshot.ProductMainId, "bağın eski adı kaldı"), 1000), cancellationToken);
+        else if (report) await resolveIssue(UnmatchedKey(connectionId, variant.Id), cancellationToken);
         // Only a certain row's stock is the variant's: another row's never marks the panel stock as already sent.
         var row = step.Verdict.Row!;
         await seedOffer(variant.Id, step.Verdict.Outcome == PttAvmVariantMatch.Outcome.Linkable ? row : row with { StockQuantity = null }, step.Link ? newLink : null, cancellationToken);
@@ -254,12 +279,12 @@ internal sealed class PttAvmProductMapping(
     }
 
     // An existing link that already goes by one of the variant's codes keeps its address (a changed one unsends its offer).
-    private static void Refresh(MarketplaceVariantLink own, ProductVariant variant, PttAvmVariantMatch.Verdict verdict)
+    private static void Refresh(MarketplaceVariantLink own, ProductVariant variant, PttAvmVariantMatch.Verdict verdict, bool nameTaken)
     {
         var code = VariantCode(variant) ?? own.ExternalId;
         var externalId = CatalogKeyNormalizer.SameKey(own.ExternalId, variant.Barcode) ? own.ExternalId : code;
         // The name PTT AVM gives the variant follows PTT AVM's list only on a link that was made with one.
-        var options = own.ExternalOptionSignature is not null && verdict.Outcome == PttAvmVariantMatch.Outcome.Linkable ? verdict.OwnOptions : own.ExternalOptionSignature;
+        var options = own.ExternalOptionSignature is not null && !nameTaken && verdict.Outcome == PttAvmVariantMatch.Outcome.Linkable ? verdict.OwnOptions : own.ExternalOptionSignature;
         if (own.ExternalId == externalId && own.ExternalBarcode == variant.Barcode?.Trim() && own.ExternalSku == variant.Sku.Trim() && own.ExternalOptionSignature == options) return;
         own.ExternalId = externalId;
         own.ExternalBarcode = variant.Barcode?.Trim();
@@ -310,7 +335,27 @@ internal sealed class PttAvmProductMapping(
     private static string? VariantCode(ProductVariant variant) =>
         !string.IsNullOrWhiteSpace(variant.Sku) ? variant.Sku.Trim() : string.IsNullOrWhiteSpace(variant.Barcode) ? null : variant.Barcode.Trim();
 
-    private static string UnmatchedKey(Guid connectionId, Guid variantId) => $"product-mapping-unmatched:{connectionId}:{variantId:N}";
+    internal static string NameTaken(ProductVariant variant, string name, string? productCode, string result) =>
+        $"PttAVM'deki adı ({name.Replace(" | ", ", ", StringComparison.Ordinal)}) bu modelin başka bir seçeneğiyle aynı; {result} ({VariantCode(variant) ?? "kodsuz"}); ürün {productCode}.";
+
+    // Whether another variant of the model, linked on the connection or by this run, already goes under the name: PTT AVM could not
+    // tell the two apart on a send.
+    internal static async Task<bool> NameTakenAsync(AppDbContext db, Guid connectionId, ProductVariant variant, string name, CancellationToken cancellationToken)
+    {
+        var (tenantId, modelCode) = (variant.TenantId, variant.ModelCode);
+        var stored = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                            join other in db.ProductVariants.AsNoTracking() on new { link.TenantId, link.VariantId } equals new { other.TenantId, VariantId = other.Id }
+                            where link.TenantId == tenantId && link.ConnectionId == connectionId && other.Id != variant.Id
+                                && (other.ProductId == variant.ProductId || modelCode != null && other.ModelCode == modelCode)
+                            select link.ExternalOptionSignature ?? other.OptionSignature).ToListAsync(cancellationToken);
+        var added = from link in db.MarketplaceVariantLinks.Local.Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && db.Entry(link).State == EntityState.Added)
+                    join other in db.ProductVariants.Local on link.VariantId equals other.Id
+                    where other.Id != variant.Id && (other.ProductId == variant.ProductId || modelCode != null && other.ModelCode == modelCode)
+                    select link.ExternalOptionSignature ?? other.OptionSignature;
+        return stored.Concat(added.ToList()).Any(other => PttAvmVariantMatch.SameName(other, name));
+    }
+
+    internal static string UnmatchedKey(Guid connectionId, Guid variantId) => $"product-mapping-unmatched:{connectionId}:{variantId:N}";
 
     // Starts with "PttAVM": the rule that closes the warning of a deleted variant reads it (OrphanedOperationalIssues).
     private static string Unmatched(ProductVariant variant, string? reason, string? productCode, string title) => CatalogImportService.Short(

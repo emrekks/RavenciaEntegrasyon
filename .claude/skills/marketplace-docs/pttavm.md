@@ -70,7 +70,8 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   and product sends name a variant by colour and size, never by barcode, so a link whose PTT AVM name differs keeps it
   (`MarketplaceVariantLink.ExternalOptionSignature`) and the sends use it. A variant of a draft card is not linked. A
   new link's offer takes the status of the model's other offers (PTT AVM takes price and stock of a closed product) and is not marked
-  as sent even when PTT AVM shows the same values, so the usual pass sends it once. `mappingPreview` on the job writes nothing and
+  as sent even when PTT AVM shows the same values, so the usual pass sends it once. No two variants of a model are linked under one
+  name; should two still share one, that product alone stays out of the send (`PTTAVM_VARIANT_NAME_REPEATED`). `mappingPreview` on the job writes nothing and
   reports what would be linked.
 - The value-only shape kept variant products without a listing profile (live 12 Dec 2026: 20 profiles for 822 linked
   products, all link `ExternalId` = panel stock code, none `MODEL/VariantId`): the profile step matched the read's codes

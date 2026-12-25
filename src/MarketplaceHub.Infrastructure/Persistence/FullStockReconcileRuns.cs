@@ -153,6 +153,7 @@ internal static class FullStockReconcileRuns
         "HEPSIBURADA_LISTING_LINK_REQUIRED" => "Hepsiburada SKU eşleşmesi eksik.",
         "PAZARAMA_BARCODE_INVALID" => "Pazarama barkodu boş ya da çok uzun.",
         PriceStockOfferIssueCodes.PttAvmProductCodeMissing => "PttAVM ürün kodu panelde kayıtlı değil.",
+        PriceStockOfferIssueCodes.PttAvmVariantNameRepeated => "PttAVM'de iki seçeneğin renk ve beden adı aynı.",
         _ => code
     };
 

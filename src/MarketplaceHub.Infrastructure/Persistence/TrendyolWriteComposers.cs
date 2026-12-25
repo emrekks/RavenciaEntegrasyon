@@ -660,6 +660,10 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal const string PttAvmAttributesRefusalText = "PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok.";
     internal static string PttAvmAttributesRefusal(string sku, string? productCode) => $"'{sku}' PttAVM'de {productCode} ürününün varyantı; {PttAvmAttributesRefusalText} Fiyat ve stok gönderilmedi.";
 
+    internal static string PttAvmRepeatedNameRefusal(string productCode, IEnumerable<string> skus, IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> name) =>
+        $"PttAVM'de renk ve beden adı aynı: {productCode} modelinde {string.Join(" ve ", skus)} seçenekleri {string.Join(", ", name.Select(x => $"{x.Definition}: {x.Value}"))} adıyla gidecekti. "
+        + "PttAVM ikisini ayıramadığı için bu modelin fiyatı ve stoğu gönderilmedi; birinin rengini ya da bedenini düzelt veya PttAVM bağını kes.";
+
     // Whether a Trendyol, Hepsiburada or Shopify line is left out as CHANNEL_OFFER_INVALID: another currency than TRY, or on
     // Trendyol no price in force (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın"; a price without VAT whose model has no
     // rate is unknown, not 0: its stock goes alone). The send and the orphaned-issue pass

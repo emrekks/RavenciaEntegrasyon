@@ -148,6 +148,23 @@ internal static class PttAvmVariantMatch
     private static bool SameNames(IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> left, IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> right) =>
         left.Select(name => ValueKey(name.Value)).SequenceEqual(right.Select(name => ValueKey(name.Value)), StringComparer.Ordinal);
 
+    // The linked variants whose name may not follow PTT AVM's list: the new name is another variant's, so both would be sent under
+    // it. sentAs: what each linked variant goes under now, and each new link will; renames: the new names, by variant.
+    internal static IReadOnlySet<Guid> RefusedRenames(IReadOnlyDictionary<Guid, string> sentAs, IReadOnlyDictionary<Guid, string> renames)
+    {
+        var refused = new HashSet<Guid>();
+        while (true)
+        {
+            var clashing = sentAs.Select(pair => (Variant: pair.Key, Renamed: renames.ContainsKey(pair.Key) && !refused.Contains(pair.Key), Now: pair.Value))
+                .Select(x => (x.Variant, x.Renamed, Name: NameKey(x.Renamed ? renames[x.Variant] : x.Now)))
+                .GroupBy(x => x.Name, StringComparer.Ordinal).Where(same => same.Count() > 1).SelectMany(same => same).Where(x => x.Renamed).Select(x => x.Variant).ToList();
+            if (clashing.Count == 0) return refused;
+            refused.UnionWith(clashing);
+        }
+    }
+
+    internal static bool SameName(string? left, string? right) => NameKey(left) is { Length: > 0 } name && name == NameKey(right);
+
     private static string NameKey(string? signature) => string.Join("|", Names(signature).Select(name => $"{name.Definition}={ValueKey(name.Value)}"));
 
     // PTT AVM's barcode is the panel's barcode or stock code (the panel sends its stock code as PTT AVM's variant stock code).

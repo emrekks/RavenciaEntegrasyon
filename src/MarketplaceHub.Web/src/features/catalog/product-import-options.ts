@@ -48,10 +48,10 @@ export function mappingStart(offered: boolean, summaryOnly: boolean, platformCod
   if (!summaryOnly) return 'mapping'
   return distinctCodes(platformCodes).every(productImportPreviewsMapping) ? 'summary' : 'mixed'
 }
-export const mappingStartWords: Record<MappingStart, { run: string; button: string; queued: string }> = {
-  summary: { run: 'Yalnız Eşleme Özeti', button: 'Özeti Al', queued: 'Eşleme Özeti Kuyruğa Alındı' },
-  mixed: { run: 'Ürün Eşleme, PttAVM’de Yalnız Özet', button: 'Eşlemeyi Başlat', queued: 'Ürün Eşleme Kuyruğa Alındı' },
-  mapping: { run: 'Ürün Eşleme', button: 'Eşlemeyi Başlat', queued: 'Ürün Eşleme Kuyruğa Alındı' }
+export const mappingStartWords: Record<MappingStart, { run: string; button: string; name: string }> = {
+  summary: { run: 'Yalnız Eşleme Özeti', button: 'Özeti Al', name: 'Eşleme Özeti' },
+  mixed: { run: 'Ürün Eşleme, PttAVM’de Yalnız Özet', button: 'Eşlemeyi Başlat', name: 'Ürün Eşleme' },
+  mapping: { run: 'Ürün Eşleme', button: 'Eşlemeyi Başlat', name: 'Ürün Eşleme' }
 }
 
 function distinctCodes(platformCodes: string[]): string[] {

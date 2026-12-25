@@ -157,7 +157,7 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         Assert.Equal(1, await db.ChannelOffers.CountAsync(x => x.TenantId == store.Tenant.Id));
         Assert.False(await db.SyncCursors.AnyAsync(x => x.TenantId == store.Tenant.Id && x.ResourceType == "PRODUCTS" && x.LastModifiedWatermark != null));
-        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 1, Belirsiz: 0, Taslak: 0, Panelde yok: 1", await LabelAsync(jobId));
+        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 1, Belirsiz: 0, Taslak: 0, Panelde yok: 1, PttAVM'de kapalı ve panelde teklifi yok: 0 (kendiliğinden gönderilmez)", await LabelAsync(jobId));
         Assert.Contains("Bağlanacak (1): MZ015U29 (PttAVM'de Renk: Lacivert, Beden: XL)", await ReadRecordAsync(jobId));
     }
 
@@ -229,7 +229,12 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
             else await offers.ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, family));
         }
         static RemoteCatalogVariant Closed(RemoteCatalogVariant row) => row with { Archived = true, SaleState = ListingSaleState.OffSale };
-        await RunAsync(store, Mapping, null, Listing(Closed(Row("MZ015U02", "Siyah / XL")), Closed(Row("MZ015U29", "Lacivert / XL"))));
+        var listing = Listing(Closed(Row("MZ015U02", "Siyah / XL")), Closed(Row("MZ015U29", "Lacivert / XL")));
+        // The summary counts the links nothing will send by itself: the model has no offer there to follow.
+        var preview = await JobAsync(store, Preview);
+        await RunAsync(store, Preview, preview, listing);
+        Assert.EndsWith($"teklifi yok: {(family is null ? 1 : 0)} (kendiliğinden gönderilmez)", await LabelAsync(preview));
+        await RunAsync(store, Mapping, null, listing);
 
         Assert.Equal(ListingSaleState.OffSale, (await LinksAsync(store))[store.Indigo.Id].SaleState);
         await using var db = fixture.CreateContext();
@@ -287,7 +292,7 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         var listing = Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"), Row("MZ015U19", "Hardal / XL"));
         var jobId = await JobAsync(store, Preview);
         await RunAsync(store, Preview, jobId, listing);
-        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 0, Belirsiz: 0, Taslak: 1, Panelde yok: 0", await LabelAsync(jobId));
+        Assert.Equal("Eşleme özeti (hiçbir şey değişmedi), Bağlanacak: 1 seçenek (1 model), Zaten bağlı: 1, PttAVM'de yok: 0, Belirsiz: 0, Taslak: 1, Panelde yok: 0, PttAVM'de kapalı ve panelde teklifi yok: 0 (kendiliğinden gönderilmez)", await LabelAsync(jobId));
         Assert.Contains("Taslak ürün, bağlanmaz (1): MZ015U19", await ReadRecordAsync(jobId));
 
         await RunAsync(store, Mapping, null, listing);
@@ -304,6 +309,109 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         var links = await LinksAsync(store);
         Assert.Equal("Renk: Lacivert | Beden: XL", links[store.Indigo.Id].ExternalOptionSignature);
         Assert.Null(links[store.Black.Id].ExternalOptionSignature);
+    }
+
+    // PTT AVM names two variants alike: a catalog import links only the first, and says why, as Ürün Eşleme does.
+    [PostgreSqlFact]
+    public async Task ACatalogImport_DoesNotLinkAVariantUnderAnothersName()
+    {
+        var store = await SeedAsync("import-clash");
+        await RunAsync(store, """{"full":true,"includeArchived":true}""", null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Siyah / XL")));
+        Assert.Equal([store.Black.Id], (await LinksAsync(store)).Keys);
+        Assert.Contains(Warning(store, store.Indigo), await WarningsAsync(store));
+        // PTT AVM gives it a name of its own: linked, and the warning closes with the next mapping.
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+        Assert.Equal("Renk: Lacivert | Beden: XL", (await LinksAsync(store))[store.Indigo.Id].ExternalOptionSignature);
+        Assert.DoesNotContain(Warning(store, store.Indigo), await WarningsAsync(store));
+    }
+
+    [PostgreSqlFact]
+    public async Task ALinkKeepsItsName_WhenPttAvmsNewNameIsAnotherVariants()
+    {
+        var store = await SeedAsync("rename");
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Siyah / XL")));
+        Assert.Equal("Renk: Lacivert | Beden: XL", (await LinksAsync(store))[store.Indigo.Id].ExternalOptionSignature);
+        Assert.Contains(Warning(store, store.Indigo), await WarningsAsync(store));
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Gece Mavisi / XL")));
+        Assert.Equal("Renk: Gece Mavisi | Beden: XL", (await LinksAsync(store))[store.Indigo.Id].ExternalOptionSignature);
+        Assert.DoesNotContain(Warning(store, store.Indigo), await WarningsAsync(store));
+    }
+
+    // Two variants of MZ015U go under one name, MZ099 is in order: PTT AVM would refuse the whole request.
+    private async Task<(Store Store, Guid Other)> SeedClashAsync(string label)
+    {
+        var store = await SeedAsync(label);
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+        await using var db = fixture.CreateContext();
+        await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Indigo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalOptionSignature, "Renk: SİYAH | Beden: XL"));
+        await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Black.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalOptionSignature, "Renk: SİYAH | Beden: XL"));
+        await db.ProductVariants.Where(x => x.Id == store.Indigo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.SortOrder, 1));
+        foreach (var policy in new[] { MarketplaceExternalWritePolicies.Stock, MarketplaceExternalWritePolicies.Price })
+            db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ResourceType = policy, IntervalSeconds = 0, Enabled = true, UserDefined = true, Version = 1 });
+        var card = new Product { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, Title = "Bluz", Description = "ptt", VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ProductId = card.Id, Sku = "MZ09901", SkuNormalized = "MZ09901", Barcode = "MZ09901", BarcodeNormalized = "MZ09901", ModelCode = "MZ099", OptionSignature = "Renk: Bordo | Beden: S", DefaultSalePrice = 300m, DefaultListPrice = 300m, CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        db.AddRange(card, variant,
+            new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, VariantId = variant.Id, ExternalId = "MZ09901", Version = 1 },
+            new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, ProductId = card.Id, ExternalId = "900099", ExternalCode = "MZ099", SyncStatus = "SYNCED", Version = 1 },
+            new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, VariantId = variant.Id, ListPrice = 300m, SalePrice = 300m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" },
+            new InventoryItem { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 2m, Available = 2m });
+        await db.SaveChangesAsync();
+        return (store, variant.Id);
+    }
+
+    // "Bekleyen Stok ve Fiyat Gönderimi": the products of the request it queued, which it then takes away as sent.
+    private async Task<List<string>> PassAsync(Store store)
+    {
+        await using var db = fixture.CreateContext();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
+        var golden = new GoldenMarketplace();
+        var processor = new MarketplaceJobProcessor(db, golden, golden, new ReaddressedOfferMarksCharacterizationPostgreSqlTests.CatalogPage([]), golden, golden, golden, golden, golden, null!, golden, configuration, TimeProvider.System);
+        var result = await processor.ProcessAsync(store.Tenant.Id, store.Connection.Id, MarketplaceJobTypes.StockReconciliation, "{}", "ptt-clash", CancellationToken.None);
+        Assert.True(result.Succeeded, result.ErrorSummary);
+        var jobs = db.IntegrationJobs.Where(x => x.TenantId == store.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        var payloads = await jobs.Select(x => x.PayloadJson).ToListAsync();
+        await jobs.ExecuteDeleteAsync();
+        return payloads.SelectMany(payload => PttAvmPriceInventoryRules.Items(System.Text.Json.JsonSerializer.Deserialize<PriceInventoryJobPayload>(payload, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.PayloadJson)!).Select(item => item.Barcode).Order().ToList();
+    }
+
+    [PostgreSqlFact]
+    public async Task AProductWithOneNameTwice_StaysOutAlone_AndItsProblemClosesOnceItGoes()
+    {
+        var (store, other) = await SeedClashAsync("clash");
+        Assert.Equal(["MZ099"], await PassAsync(store));
+        await using (var db = fixture.CreateContext())
+        {
+            var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == store.Tenant.Id && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix));
+            Assert.Equal((PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, PriceInventoryOfferIssues.Key(store.Connection.Id, store.Black.Id)), (issue.Code, issue.DedupeKey));
+            Assert.Contains("PttAVM'de renk ve beden adı aynı: MZ015U modelinde MZ015U02 ve MZ015U29", issue.Summary);
+            // The nightly and hourly checks plan with the same build: the other product alone, this one refused with the same reason.
+            var plan = await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None);
+            Assert.Equal([other], plan.Lines.Select(line => line.VariantId));
+            Assert.Equal(2, plan.Refused!.Count(refused => refused.Code == PriceStockOfferIssueCodes.PttAvmVariantNameRepeated && refused.IssueVariantId == store.Black.Id));
+            // A send of the product from the panel says it instead of going.
+            var manual = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { ProductId = store.Card.Id }, CancellationToken.None);
+            Assert.Equal(PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, manual.Error?.Code);
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Indigo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalOptionSignature, "Renk: Lacivert | Beden: XL"));
+        }
+        Assert.Equal(["MZ015U", "MZ099"], await PassAsync(store));
+        await using var after = fixture.CreateContext();
+        Assert.False(await after.OperationalIssues.AnyAsync(x => x.TenantId == store.Tenant.Id && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix)));
+    }
+
+    // The link the problem stands on is cut: no send carries that variant again, so the daily pass closes it.
+    [PostgreSqlFact]
+    public async Task TheRepeatedNamesProblem_ClosesWhenItsLinkIsCut()
+    {
+        var (store, _) = await SeedClashAsync("clash-cut");
+        await PassAsync(store);
+        await using var db = fixture.CreateContext();
+        await OrphanedOperationalIssues.ResolveAsync(db, store.Tenant.Id, fixture.Now, 100, 1, "test", CancellationToken.None);
+        var issues = db.OperationalIssues.Where(x => x.TenantId == store.Tenant.Id && x.Code == PriceStockOfferIssueCodes.PttAvmVariantNameRepeated && x.Status != IssueStatus.Resolved);
+        Assert.Equal(1, await issues.CountAsync());
+        await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Black.Id).ExecuteDeleteAsync();
+        await OrphanedOperationalIssues.ResolveAsync(db, store.Tenant.Id, fixture.Now, 100, 1, "test", CancellationToken.None);
+        Assert.Equal(0, await issues.CountAsync());
     }
 
     [PostgreSqlFact]

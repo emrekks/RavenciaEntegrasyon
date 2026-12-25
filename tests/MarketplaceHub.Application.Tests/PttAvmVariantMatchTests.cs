@@ -125,6 +125,17 @@ public sealed class PttAvmVariantMatchTests
         Assert.All(Match([Value("1", "Siyah"), Value("2", "S")], [Panel("A1", "Siyah", "S"), Panel("A2", "Siyah", "S")]).Verdicts, verdict => Assert.Equal(Outcome.Listed, verdict.Outcome));
     }
 
+    // A swap leaves each its own name; a new name another variant keeps is refused, and so is one that takes the refused one's old name.
+    [Fact]
+    public void ARename_IsRefusedWhereAnotherVariantGoesUnderTheName()
+    {
+        var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+        static string Named(string colour) => $"Renk: {colour} | Beden: S";
+        var sentAs = new Dictionary<Guid, string> { [ids[0]] = Named("Siyah"), [ids[1]] = Named("Lacivert"), [ids[2]] = Named("Bordo") };
+        Assert.Empty(PttAvmVariantMatch.RefusedRenames(sentAs, new Dictionary<Guid, string> { [ids[0]] = Named("Lacivert"), [ids[1]] = Named("Siyah") }));
+        Assert.Equal(new HashSet<Guid> { ids[0], ids[1] }, PttAvmVariantMatch.RefusedRenames(sentAs, new Dictionary<Guid, string> { [ids[0]] = Named("Bordo"), [ids[1]] = Named("Siyah") }));
+    }
+
     // İşlem Takibi names the job by this (job-presentation.ts, "Eşleme Özeti").
     [Theory]
     [InlineData("""{"mappingOnly":true,"mappingPreview":true}""", "MAPPING_PREVIEW")]

@@ -760,11 +760,14 @@ karşılığı yok · Çakışma.
 - PttAVM gönderimde seçeneği renk ve beden adıyla tanır: adı panelden farklı olan yeni bağ PttAVM'nin adını saklar
   (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. Tam Katalog Taraması ve Tek
   Ürün Çekimi de kurduğu yeni bağda bu adı saklar.
+- **Bir modelde aynı ad iki seçeneğe verilmez:** PttAVM iki seçeneği aynı adla listeliyorsa Ürün Eşleme de ürün çekimi de ikinci bağı
+  kurmaz, bağlı seçeneğin adını da başka seçeneğin adına çevirmez; ikisi de Sorunlar'a yazılır. Yine de iki bağlı seçenek aynı adla
+  gidecekse yalnız o ürün gönderilmez (`PTTAVM_VARIANT_NAME_REPEATED`, 2. bölüm).
 - **Taslak ürün bağlanmaz:** kartı Taslak olan seçenek özette "Taslak" sayısında, Çekilen Kayıtlar'da adıyla görünür; Sorunlar'a
   yazılmaz.
 - **Yeni bağın teklifi modelinin durumunu alır:** modelin PttAVM'deki öteki teklifleri etkinse ürün PttAVM'de satışa kapalı olsa da
   etkin açılır (PttAVM kapalı ürüne de fiyat ve stok alır), hepsi duraklatılmışsa duraklatılmış açılır. Modelin orada başka teklifi
-  yoksa PttAVM'nin durumu geçerlidir: kapalı ürünün teklifi duraklatılmış açılır.
+  yoksa PttAVM'nin durumu geçerlidir: kapalı ürünün teklifi duraklatılmış açılır ve kendiliğinden gönderilmez (özet bunları ayrıca sayar).
 - **Yeni bağ bir kez mutlaka gönderilir:** fiyatı ve stoğu PttAVM ile aynı olsa da gönderilmiş sayılmaz, çünkü PttAVM'nin hiç
   onaylamadığı fiyat gece kontrolünde bütün ürünü bekletir. İlk fiyat ve stok olağan gönderimle ("Bekleyen Stok ve Fiyat Gönderimi")
   gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.

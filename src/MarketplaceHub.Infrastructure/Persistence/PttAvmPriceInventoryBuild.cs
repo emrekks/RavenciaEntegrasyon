@@ -331,6 +331,22 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         return StageOutcome.Continue(new PttAvmPricedProduct(priced, productRefused, refusedSkus));
     }
 
+    // Two variants that would go under one colour and size: PTT AVM's request rules refuse the whole request for it, so only this
+    // product stays out, whole (never without one of the two: PTT AVM takes a product as a whole), and says which two. A resend
+    // answers every variant it selected. Null: every variant has a name of its own.
+    private static BuildStep? RepeatedVariantName(PttAvmContext context, IGrouping<string, PttAvmRow> group, IEnumerable<PttAvmPricedVariant> sent, List<PttAvmPricedVariant> priced, string productCode)
+    {
+        var named = sent.Select(x => (x.Line, Attributes: PttAvmVariantAttributes(x.OptionSignature))).Where(x => x.Attributes.Count > 0);
+        if (named.GroupBy(x => PttAvmPriceInventoryRules.NameKey(x.Attributes), StringComparer.Ordinal).FirstOrDefault(same => same.Count() > 1) is not { } twice) return null;
+        string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
+        var holder = twice.First().Line;
+        var message = PttAvmRepeatedNameRefusal(productCode, twice.Select(x => Sku(x.Line)), twice.First().Attributes);
+        if (!context.Automatic) return BuildStep.Stop(ServiceResult<PriceInventoryDraft>.Fail(PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, 422));
+        foreach (var line in context.Resend is null ? [holder] : priced.Select(x => x.Line))
+            context.Invalid.Add(new(line.VariantId, Sku(line), PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, holder.VariantId));
+        return BuildStep.Skip;
+    }
+
     // A PTT AVM product with variants, by its PTT AVM barcode: partially (only its changed variants, without prices) when the
     // partial policy allows it, else whole. Skip: nothing of it can go (no variant with a colour or size, over PTT AVM's limits).
     private BuildStep PttAvmFamilyItem(PttAvmContext context, IGrouping<string, PttAvmRow> group, List<PttAvmPricedVariant> priced, string productCode)
@@ -354,6 +370,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             partial = false;
             mixedPrices.Add(productCode);
         }
+        if (RepeatedVariantName(context, group, partial ? priced.Where(x => x.Changed) : priced, priced, productCode) is { } repeated) return repeated;
         var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0; int? sentPreviousQuantity = 0;
         var sentVariantIds = new List<Guid>();
         var sentCodes = new List<string>();

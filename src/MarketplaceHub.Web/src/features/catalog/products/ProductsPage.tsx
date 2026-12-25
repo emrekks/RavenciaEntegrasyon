@@ -466,7 +466,7 @@ export function ProductsPage() {
       const accepted = await confirmImport({ ...overwriteConfirmation, confirmLabel: 'Pazaryeri Değerlerini Al', destructive: true })
       if (!accepted) return
     }
-    setProductImporting(true)
+    setProductImporting(true); const runName = productImportMappingStart ? mappingStartWords[productImportMappingStart].name : 'Ürün Çekimi'
     try {
       const full = productImportMode === 'FULL'
       const newOnly = productImportMode === 'NEW_ONLY'
@@ -493,12 +493,12 @@ export function ProductsPage() {
       if (failed.length) {
         // Only the refused connections stay selected, so Çekimi Başlat again does not send a second import to the others.
         setProductImportConnectionIds(failed.map(item => item.connectionId))
-        const title = startedConnectionIds.length ? `Ürün Çekimi ${startedConnectionIds.length} Bağlantıda Başladı, ${failed.length} Bağlantıda Başlatılamadı` : 'Ürün Çekimi Başlatılamadı'
+        const title = startedConnectionIds.length ? `${runName} ${startedConnectionIds.length} Bağlantıda Başladı, ${failed.length} Bağlantıda Başlatılamadı` : `${runName} Başlatılamadı`
         showProductToast(title, startedConnectionIds.length ? 'Başlayan çekimler izleniyor; yeniden denemede yalnızca başlatılamayan bağlantılar seçili.' : 'Platform ürünleri panele alınamadı.', 'error', undefined, { lines: failed.map(item => `${item.name}: ${item.message}`) })
         return
       }
       const scope = productImportMethod === 'SINGLE' ? 'single' as const : full ? 'full' as const : productImportMode === 'NEW_ONLY' ? 'new' as const : productImportMode === 'MAPPING_ONLY' ? 'mapping' as const : 'existing' as const
-      showProductToast(productImportMappingStart ? mappingStartWords[productImportMappingStart].queued : 'Ürün Çekimi Kuyruğa Alındı', productImportStartedMessage({
+      showProductToast(`${runName} Kuyruğa Alındı`, productImportStartedMessage({
         connectionCount: productImportConnectionIds.length,
         scope: productImportMappingStart === 'summary' ? 'mappingPreview' : productImportMappingStart === 'mixed' ? 'mappingMixed' : scope,
         includeArchived: productImportIncludeArchived,
@@ -508,7 +508,7 @@ export function ProductsPage() {
         priceStock: (productImportMethod === 'SINGLE' || existingOnly) && productImportOptions.showPriceStock ? { updatePrices: productImportChoices.updatePrices, updateStock: productImportChoices.updateStock } : null
       }), 'info')
     } catch (err) {
-      showProductToast('Ürün Çekimi Başlatılamadı', err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
+      showProductToast(`${runName} Başlatılamadı`, err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
     } finally {
       setProductImporting(false)
     }

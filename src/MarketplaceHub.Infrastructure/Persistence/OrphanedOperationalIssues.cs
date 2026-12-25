@@ -239,7 +239,12 @@ public static class OrphanedOperationalIssues
         .. PriceStockOfferIssueCodes.All.Select(code => new Rule("offer-gone", code, SubjectGone, "kaydın bu bağlantıdaki teklifi artık yok.", $"""
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
-            """))
+            """)),
+        // The first of two PttAVM variants with one name is no longer linked: the send that goes without it cannot close its issue.
+        new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıya bağlı değil.", $"""
+            {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree})
+            """)
     ];
 
     // An offer issue whose offer the send would take now (24 Nov 2026). The checks are the send's own C# functions

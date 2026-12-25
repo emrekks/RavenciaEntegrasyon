@@ -8,11 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const connection = (id: string, platformCode: string) => ({ id, platformCode, platformName: platformCode, displayName: platformCode, externalStoreId: id, environment: 'PRODUCTION', status: 'ACTIVE', operationalStatus: 'READY', capabilities: [] })
 const connections = [connection('c-ptt', 'PTTAVM'), connection('c-n11', 'N11')]
 const started: Record<string, URLSearchParams> = {}
+let refuses = false
+const shown = vi.hoisted(() => vi.fn())
+vi.mock('../../../shared/components/toast-stack-context', () => ({ useToastStack: () => ({ show: shown }) }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const answer = async (path: string) => {
     const start = /^\/connections\/([^/]+)\/product-sync-jobs\?(.*)$/.exec(path)
+    if (start && refuses) throw new Error('Bağlantı meşgul.')
     if (start) { started[start[1]] = new URLSearchParams(start[2]); return { jobId: `job-${start[1]}` } }
     if (path.startsWith('/products/summary')) return { totalCount: 0, activeCount: 0, outOfStockCount: 0, lowStockCount: 0, platforms: [] }
     if (path.startsWith('/connections')) return { items: connections, nextCursor: null, hasMore: false }
@@ -33,6 +37,8 @@ beforeEach(async () => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   localStorage.clear()
   for (const id of Object.keys(started)) delete started[id]
+  refuses = false
+  shown.mockClear()
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -66,6 +72,14 @@ describe('Ürün Eşleme with PttAVM among the picked marketplaces', () => {
     await start()
     expect([started['c-ptt'].get('mappingPreview'), started['c-n11'].get('mappingPreview')]).toEqual(['true', null])
     expect([started['c-ptt'].get('mappingOnly'), started['c-n11'].get('mappingOnly')]).toEqual(['true', 'true'])
+  })
+
+  it('names the summary when it cannot start', async () => {
+    refuses = true
+    pick('PTTAVM')
+    await start()
+    expect(JSON.stringify(shown.mock.calls)).toContain('Eşleme Özeti Başlatılamadı')
+    expect(JSON.stringify(shown.mock.calls)).not.toContain('Ürün Çekimi')
   })
 
   it('opens ticked: the button takes the summary, and maps only once the box is cleared', async () => {

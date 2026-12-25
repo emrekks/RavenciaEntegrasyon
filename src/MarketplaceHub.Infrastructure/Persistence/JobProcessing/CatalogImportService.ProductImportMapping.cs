@@ -372,6 +372,8 @@ internal sealed partial class CatalogImportService
         if (existing is not null && newLink is not null)
         {
             existing.Status = newLink.FamilyStatus ?? existing.Status;
+            // Marks an unlinked offer was given by what a read showed say nothing PTT AVM confirmed.
+            if (existing.LastSentCode is null) (existing.LastPriceHash, existing.LastStockProjectionVersion) = (null, null);
             if (existing.LastPriceHash is null) existing.PriceVersion = Math.Max(2, existing.PriceVersion);
             existing.BumpVersion();
             return;

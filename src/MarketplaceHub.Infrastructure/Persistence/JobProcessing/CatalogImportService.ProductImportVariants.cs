@@ -172,10 +172,18 @@ internal sealed partial class CatalogImportService
         {
             var existingVariantLink = db.MarketplaceVariantLinks.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id)
                 ?? await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variant.Id, cancellationToken);
-            if (existingVariantLink is null)
+            var ownNames = existingVariantLink is null ? run.PttAvmMapping.OwnNames(remote, variant) : null;
+            // Two variants PTT AVM names alike are not linked together, as in Ürün Eşleme (which closes the warning once it can link).
+            if (existingVariantLink is null && run.PttAvmMapping.ReadsPttAvm && await PttAvmProductMapping.NameTakenAsync(db, connectionId, variant, ownNames ?? variant.OptionSignature, cancellationToken))
+            {
+                await RecordIssue(tenantId, PttAvmProductMapping.UnmatchedKey(connectionId, variant.Id), "PRODUCT_MAPPING_UNMATCHED",
+                    Short(PttAvmProductMapping.NameTaken(variant, ownNames ?? variant.OptionSignature, remote.ModelCode, "bağ kurulmadı"), 1000), cancellationToken);
+                if (!isNewVariant) return null;
+            }
+            else if (existingVariantLink is null)
             {
                 var importedLink = new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = externalVariantId, Version = 1 };
-                importedLink.ExternalOptionSignature = run.PttAvmMapping.OwnNames(remote, variant);
+                importedLink.ExternalOptionSignature = ownNames;
                 ListingSaleStateReads.ApplyToNewLink(importedLink, remote.SaleState, remote.SaleStateReason, now);
                 db.MarketplaceVariantLinks.Add(importedLink);
                 run.InsertedCount++;
@@ -636,7 +644,6 @@ internal sealed partial class CatalogImportService
                     ConnectionId = connectionId,
                     VariantId = candidates[0],
                     ExternalId = externalId,
-                    ExternalOptionSignature = run.PttAvmMapping.OwnNames(remote, localVariants.First(variant => variant.Id == candidates[0])),
                     Version = 1
                 };
                 ListingSaleStateReads.ApplyToNewLink(link, remote.SaleState, remote.SaleStateReason, timeProvider.GetUtcNow());

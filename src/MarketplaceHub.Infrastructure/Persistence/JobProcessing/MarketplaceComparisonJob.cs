@@ -672,13 +672,13 @@ internal sealed class MarketplaceComparisonJob(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // The variants whose offer has an open "cannot be sent" record; a PTT AVM product without its code has one for all its variants.
+    // The variants whose offer has an open "cannot be sent" record; a PTT AVM product without its code, or with a name two variants share, has one for all its variants.
     private static async Task<HashSet<Guid>> UnsendableAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken)
     {
         var open = (await PriceInventoryOfferIssues.Open(db, tenantId, PriceInventoryOfferIssues.ConnectionPrefix(connectionId)).Select(x => new { x.DedupeKey, x.Code }).ToListAsync(cancellationToken))
             .Select(x => (PriceInventoryOfferIssues.Parse(x.DedupeKey)?.VariantId, x.Code)).Where(x => x.VariantId is not null).ToList();
         var result = open.Select(x => x.VariantId!.Value).ToHashSet();
-        var holders = open.Where(x => x.Code == PriceStockOfferIssueCodes.PttAvmProductCodeMissing).Select(x => x.VariantId!.Value).ToArray();
+        var holders = open.Where(x => x.Code is PriceStockOfferIssueCodes.PttAvmProductCodeMissing or PriceStockOfferIssueCodes.PttAvmVariantNameRepeated).Select(x => x.VariantId!.Value).ToArray();
         if (holders.Length > 0)
             result.UnionWith(await db.ProductVariants.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id) && db.ProductVariants.Any(holder => holder.TenantId == tenantId && holders.Contains(holder.Id) && holder.ProductId == x.ProductId))
