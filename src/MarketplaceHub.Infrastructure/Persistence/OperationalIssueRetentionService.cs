@@ -25,7 +25,14 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // "Fatura Düzeltme Gerekli" and "İade Belgesi Gerekli" are work that waits for the owner (24 Dec 2026): the invoice scan writes them
     // once and does not see them again, so their age says nothing. They close when the work is done or no longer needed
     // (InvoiceAdjustmentTracking) or when the owner marks them handled.
-    private static readonly string[] OwnerWorkCodes = [InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode];
+    // The same goes for a marketplace listing without its panel product, a variant whose Web Color stayed empty and an order the panel
+    // could not take from the stock (owner, 25 Dec 2026: "open until it is put right"): they close when the match, the colour or the
+    // count is made or the listing is gone (OrphanedOperationalIssues, UnmatchedListingIssues, WebColorIssues, StockShortfallNotices).
+    private static readonly string[] OwnerWorkCodes =
+    [
+        InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode,
+        OrphanedOperationalIssues.MappingUnmatchedCode, WebColorIssues.MappingRequiredCode, WebColorIssues.ValueUnmappedCode, StockShortfallNotices.IssueCode
+    ];
 
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {

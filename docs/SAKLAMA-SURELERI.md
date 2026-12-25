@@ -47,7 +47,9 @@ silinmez. Sorun sayaçlarının hâlâ saydığı hatalı iş, yaşına bakılma
 (`INVOICE_PROVIDER_UUID_MISMATCH`) bunun dışındadır: yaşlandığı için kapanmaz ve silinmez. Panel "E-Faturam'da bulunamadı" yanıtına o
 bağlantıda güvenmemesi gerektiğini bu kayıttan bilir; kayıt silinse aynı siparişe ikinci fatura kesilebilirdi.
 "Fatura Düzeltme Gerekli" (`INVOICE_ADJUSTMENT_REQUIRED`) ve "İade Belgesi Gerekli" (`INVOICE_RETURN_DOCUMENT_REQUIRED`) yaşlandığı için
-kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir.
+kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir. Eşleşmeyen pazaryeri ürünü (`PRODUCT_MAPPING_UNMATCHED`), boş kalan Web Color
+(`PRODUCT_WEBCOLOR_MAPPING_REQUIRED`, `PRODUCT_WEBCOLOR_VALUE_UNMAPPED`) ve stoktan düşülemeyen sipariş (`STOCK_ORDER_CONSUMPTION_BLOCKED`)
+kayıtları da düzelene kadar açık kalır (sahip kararı, 25 Aralık 2026).
 
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 

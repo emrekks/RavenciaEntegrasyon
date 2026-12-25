@@ -139,7 +139,7 @@ statements 173 sha 2D4DDFE4A66884FC
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 91 sha 16EC50733722906B
+statements 92 sha 78E28D530740CD5E
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
