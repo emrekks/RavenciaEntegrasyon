@@ -3,7 +3,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // User decision, 2 Nov 2026: an issued invoice goes to its marketplace by itself on every platform with a delivery API,
-// as on Hepsiburada. Live: an n11 invoice (DAP2026000000453) stayed silently undelivered because the n11 connection's
+// as on Hepsiburada. Live: an n11 invoice (DAP2026000000007) stayed silently undelivered because the n11 connection's
 // hand-kept INVOICE_DELIVER record was "Unknown" after a credential rotation.
 public sealed class InvoiceMarketplaceAutoDeliveryPolicyTests
 {

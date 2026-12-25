@@ -314,7 +314,7 @@ export function useNotificationHistory() {
     [navigate, open, location.pathname, location.search, location.state]
   )
   const closeSheet = useCallback(() => { if (open) navigate(-1) }, [navigate, open])
-  const leaveTo = useCallback((href: string) => navigate(href, { replace: true }), [navigate])
+  const leaveTo = useCallback((href: string) => { navigate(href, { replace: true }) }, [navigate])
   return { open, openSheet, closeSheet, leaveTo }
 }
 

@@ -48,7 +48,7 @@ describe('notification panel', () => {
     const cancellation = (patch: Partial<AppNotification>): AppNotification => ({
       id: 'cancelled-orders:c1:r1', groupKey: 'cancelled-orders:c1:r1', message: '1 Trendyol siparişi iptal edildi ve 2 adet ürün stoğa geri eklendi.', kind: 'warning', createdAt: now, read: false,
       title: 'Sipariş İptal Edildi', operation: 'Sipariş okuma', platformCode: 'TRENDYOL', storeName: 'Trendyol', source: 'Otomatik',
-      subject: { kind: 'order', id: 'o1', label: '11918696223', href: '/orders?search=11918696223' }, ...patch
+      subject: { kind: 'order', id: 'o1', label: '11900000001', href: '/orders?search=11900000001' }, ...patch
     })
     const open = (notification: AppNotification) => {
       const panel = render([notification])
@@ -60,7 +60,7 @@ describe('notification panel', () => {
     it('lists one line per variant and states the outcome of the cancellation', () => {
       const { row } = open(cancellation({
         outcome: { value: 'İptal işlendi ve 2 adet stoğa eklendi', tone: 'success' },
-        stockReturns: [{ orderNumber: '11918696223', lines: [
+        stockReturns: [{ orderNumber: '11900000001', lines: [
           { quantity: 1, returned: 1, modelCode: 'MZ030DDEY', name: 'Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz', variant: 'Hardal / XL', barcode: 'MZ030DDEY32' },
           { quantity: 1, returned: 1, modelCode: 'MZ018HD', name: 'Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz', variant: 'Yeşil / XL', barcode: 'MZ018HD11' }
         ] }]

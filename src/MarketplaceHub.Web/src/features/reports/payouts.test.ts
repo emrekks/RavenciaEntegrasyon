@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, lastPayout, lineMoney, nextPayout, otherCurrenciesText, payoutGap, payoutLinesQuery, rolledPayoutNote, type PayoutGroup } from './payouts'
+import { emptyPayoutFilters, estimateNote, filterGroups, isRolledToPayoutDay, isSummedPayout, lastPayout, lineMoney, nextPayout, otherCurrenciesText, payoutGap, payoutLinesQuery, rolledPayoutNote, type PayoutGroup } from './payouts'
 
 describe('estimate note', () => {
   it('explains the deductions taken off a Trendyol payout day to come', () => {
@@ -25,6 +25,15 @@ describe('estimate note', () => {
     expect(estimateNote({ linesAmount: 100, estimates: [{ kind: 'CARGO', count: 3, amount: 0, rate: null, missing: 0 }] })).toContain('3 paket, tarife bilinmediği için düşülmedi')
     expect(estimateNote({ linesAmount: 100, estimates: [{ kind: 'STOPPAGE', count: 2, amount: 0, rate: 0.01, missing: 2 }] })).toContain('tahmin edilemedi (2 kaydın KDV oranı okunmamış)')
     expect(estimateNote({ linesAmount: null, estimates: null })).toBeNull()
+  })
+})
+
+describe('a paid day added up from its records', () => {
+  it('is an estimate for the marketplace that reports no payout amount only', () => {
+    expect(isSummedPayout({ kind: 'PAID_DAY', platformCode: 'PAZARAMA' })).toBe(true)
+    expect(isSummedPayout({ kind: 'DUE_DAY', platformCode: 'PAZARAMA' })).toBe(false)
+    expect(isSummedPayout({ kind: 'PAID_DAY', platformCode: 'HEPSIBURADA' })).toBe(false)
+    expect(isSummedPayout({ kind: 'PAYOUT', platformCode: 'TRENDYOL' })).toBe(false)
   })
 })
 

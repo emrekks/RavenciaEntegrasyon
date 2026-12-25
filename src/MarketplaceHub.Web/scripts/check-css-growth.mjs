@@ -4,13 +4,13 @@
 // `.rr.rr`: each repeat of a class beyond its first counts once) than css-growth-baseline.json records for it.
 // New CSS is written inside an `@layer` (the order is declared in src/styles/layer-order.css) and the old global stylesheets are
 // frozen. What a number allows is decided in one place, css-growth-rules.mjs, which this check, the baseline writer below and
-// Validate's raise gate (.claude/scripts/css-baseline-raise-gate.sh) all read:
+// Validate's raise gate (.claude/scripts/baseline-raise-gate.sh) all read:
 //   - a frozen sheet may not gain an unlayered rule, a declaration or a selector (comments are free);
 //   - a CSS file the baseline does not know (a new file) must hold no rule outside an `@layer`;
 //   - an older feature stylesheet marked legacy keeps no count of its unlayered rules (they are moved into layers file by file).
 // A fix that lowers a count lowers the baseline with it (`--write-baseline`). The writer only ever lowers: each recorded number
 // becomes the lower of itself and the current count, and no file or legacy mark is added. A raise is a hand edit with an entry
-// and its reason in css-baseline-raises.json, which Validate's ops job demands.
+// and its reason in a file under .claude/scripts/baseline-raises/, which Validate's ops job demands.
 //
 //   node scripts/check-css-growth.mjs                  check (npm run check:css, run in CI after lint)
 //   node scripts/check-css-growth.mjs --write-baseline record the counts that went down (never one that went up)

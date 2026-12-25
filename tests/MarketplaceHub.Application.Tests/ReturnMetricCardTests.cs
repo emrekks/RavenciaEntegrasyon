@@ -18,12 +18,12 @@ public sealed class ReturnMetricCardTests
 
     [Theory]
     [InlineData("Rejected", null, ReturnRejectedPackageStates.None)]
-    [InlineData("Rejected", """{"packageId":92248304,"cargoTrackingNumber":2207284754}""", ReturnRejectedPackageStates.AwaitingCargo)]
-    [InlineData("Rejected", """{"packageId":92248304,"cargoTrackingLink":""}""", ReturnRejectedPackageStates.AwaitingCargo)]
-    [InlineData("Rejected", """{"packageId":92248304,"cargoTrackingLink":"https://tracking.trendyol.com/?trackingId=x"}""", ReturnRejectedPackageStates.Shipped)]
-    [InlineData("Rejected", """{"packageId":92248304,"dontShipBack":true}""", ReturnRejectedPackageStates.DontShipBack)]
+    [InlineData("Rejected", """{"packageId":92000001,"cargoTrackingNumber":2200000001}""", ReturnRejectedPackageStates.AwaitingCargo)]
+    [InlineData("Rejected", """{"packageId":92000001,"cargoTrackingLink":""}""", ReturnRejectedPackageStates.AwaitingCargo)]
+    [InlineData("Rejected", """{"packageId":92000001,"cargoTrackingLink":"https://tracking.trendyol.com/?trackingId=x"}""", ReturnRejectedPackageStates.Shipped)]
+    [InlineData("Rejected", """{"packageId":92000001,"dontShipBack":true}""", ReturnRejectedPackageStates.DontShipBack)]
     [InlineData("Rejected", "\"odd\"", null)]
-    [InlineData("Accepted", """{"packageId":92248304}""", null)]
+    [InlineData("Accepted", """{"packageId":92000001}""", null)]
     public void TrendyolsRejectedPackageSaysWhetherTheReturnWentBackToTheCargo(string status, string? rejectedPackage, string? expected)
     {
         var claim = Assert.Single(TrendyolJsonMapper.Returns(TrendyolClaim(status, rejectedPackage)).Items);

@@ -8,7 +8,7 @@ import { LoadingState } from '../../../shared/components'
 import { isNativeApp } from '../../../shared/native-app'
 import { disablePush, enablePush, pushPermission, PushRegistrationError, settledPushTurnedOn, type PushPermission } from '../../../shared/native-push'
 import { pushTurnedOn } from '../../../shared/native-push-device'
-import { SettingsGlyph, SettingsIcon, SettingsPaneHead, SettingsSwitch } from '../settings-ui'
+import { SettingsGlyph, SettingsIcon, SettingsPaneHead, SettingsSwitch, SettingsError } from '../settings-ui'
 
 /** configured: the server can send notifications at all. */
 type PushSettings = ApiAnswer<'getNotificationsPush'>
@@ -18,7 +18,7 @@ function messageOf(reason: unknown, fallback: string) {
   if (reason instanceof ApiRequestError && isSignedOutProblem(reason.status, reason.code)) return ''
   return (reason instanceof ApiRequestError || reason instanceof PushRegistrationError) && reason.message ? reason.message : fallback
 }
-const Failure = ({ message }: { message: string }) => message ? <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{message}</span> : null
+const Failure = ({ message }: { message: string }) => message ? <SettingsError>{message}</SettingsError> : null
 
 // Ayarlar › Güvenlik ve Oturumlar › Telefon Bildirimleri, for every role: this phone (in the iOS app only) and which kinds
 // the signed-in person's phones get.

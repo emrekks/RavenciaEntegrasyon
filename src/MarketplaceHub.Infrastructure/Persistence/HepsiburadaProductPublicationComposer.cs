@@ -204,9 +204,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             if (run.Stops(Fail("BARCODE_DUPLICATE", ProductPublicationComposer.ConnectionDuplicateMessage(takenBarcode), status: 409)) is { } taken) return Stop(taken);
         var sellerSkus = variants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
         if (sellerSkus.Any(x => x is null))
-            if (run.Stops(Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.")) is { } refusal) return Stop(refusal);
+            if (run.Stops(Fail("MERCHANT_SKU_INVALID", "Hepsiburada'ya giden stok kodu boş olamaz ve en çok 100 karakter olabilir.")) is { } refusal) return Stop(refusal);
         if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length)
-            if (run.Stops(Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.")) is { } refusal) return Stop(refusal);
+            if (run.Stops(Fail("MERCHANT_SKU_DUPLICATE", "Stok kodları Hepsiburada'ya büyük harfle ve boşluk yerine tireyle gider; bu üründe iki varyantın kodu aynı kalıyor, birini değiştirin.")) is { } refusal) return Stop(refusal);
         (state.BrandName, state.Assignments, state.CardVariants, state.ModelCodes, state.Variants, state.SellerSkus) = (brandName, assignments, cardVariants, modelCodes, variants, sellerSkus);
         return StageOutcome.Continue();
     }
@@ -359,7 +359,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             {
                 var remote = remoteById[mapping.ExternalId];
                 var importKey = AttributeImportKey(remote.ExternalId)!;
-                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' için Hepsiburada içe aktarma dosyasında birden fazla değerin güvenli gösterimi SIT fixture'ıyla doğrulanmamış."));
+                if (values.Count > 1) return Stop(Fail("ATTRIBUTE_MULTIVALUE_UNSUPPORTED", $"'{remote.Name}' özelliğine birden fazla değer Hepsiburada'ya gönderilemiyor; tek değer seçin."));
                 var payloadValues = new List<object?>();
                 foreach (var assignment in values)
                 {
@@ -540,8 +540,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         if (cardVariants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
         if (cardVariants.Any(x => !IsValidBarcode(x.Barcode))) return Fail("BARCODE_INVALID", "Hepsiburada ürün aktarımında tüm varyantların barkodu olmalı: en fazla 40 karakter; yalnız harf, rakam, nokta, tire, alt çizgi.");
         var sellerSkus = cardVariants.Select(x => NormalizeMerchantSku(x.Sku)).ToArray();
-        if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada merchantSku boş olmamalı ve boşluk yerine noktalama kullanılmalıdır.");
-        if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE", "Büyük harf/boşluksuz dönüşüm sonrası merchantSku değerleri benzersiz olmalıdır.");
+        if (sellerSkus.Any(x => x is null)) return Fail("MERCHANT_SKU_INVALID", "Hepsiburada'ya giden stok kodu boş olamaz ve en çok 100 karakter olabilir.");
+        if (sellerSkus.Distinct(StringComparer.Ordinal).Count() != sellerSkus.Length) return Fail("MERCHANT_SKU_DUPLICATE",
+            "Stok kodları Hepsiburada'ya büyük harfle ve boşluk yerine tireyle gider; bu üründe iki varyantın kodu aynı kalıyor, birini değiştirin.");
         var texts = await NarrowTextsAsync(tenantId, product, profile, parts, cancellationToken);
         if (!texts.Succeeded) return ServiceResult<ProductPublicationDraft>.Fail(texts.Error!.Code, texts.Error.Message, texts.Error.Status, texts.Error.FieldErrors);
         var pictures = parts.Images ? await LoadCardPicturesAsync(tenantId, productId, product, cardVariants, cancellationToken) : null;
