@@ -251,13 +251,15 @@ ops_job="$(awk '/^  ops:/ { inside = 1; print; next } inside && /^  [A-Za-z0-9_-
 assert_contains "$ops_job" "baseline-raise-gate.sh" "the ops job runs the baseline raise gate"
 assert_contains "$ops_job" "fetch-depth: 0" "the gate's job has the history it compares"
 assert_contains "$ops_job" "BASELINE_GATE_OFF_MAIN" "off main the branch is compared with main"
-unsound="$(node --input-type=module -e '
-import { readdirSync, readFileSync } from "node:fs"
-const { isReason } = await import(process.argv[1])
-const folder = process.argv[2]
-for (const name of readdirSync(folder).filter(name => name.endsWith(".json"))) for (const entry of JSON.parse(readFileSync(`${folder}/${name}`, "utf8")).raises) {
+unsound="$(node --input-type=module - "$repository_root/.claude/scripts/baseline-raise-rules.mjs" "$repository_root/.claude/scripts/baseline-raises" <<'JS'
+import { readdirSync, readFileSync } from 'node:fs'
+const [rules, folder] = process.argv.slice(2)
+const { isReason } = await import(rules)
+for (const name of readdirSync(folder).filter(name => name.endsWith('.json'))) for (const entry of JSON.parse(readFileSync(`${folder}/${name}`, 'utf8')).raises) {
   if (!entry.file || !entry.metric || entry.to === undefined || !isReason(entry.reason)) console.log(`${name}: ${entry.file} ${entry.metric}`)
-}' "$repository_root/.claude/scripts/baseline-raise-rules.mjs" "$repository_root/.claude/scripts/baseline-raises")"
+}
+JS
+)"
 assert_eq "" "$unsound" "every recorded reason of the repository is sound"
 assert_contains "$(cat "$repository_root/.claude/scripts/baseline-raise-rules.mjs")" "css-growth-rules.mjs" "the gate reads the baseline with the check's own rules"
 
