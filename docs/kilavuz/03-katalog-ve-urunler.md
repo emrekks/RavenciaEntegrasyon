@@ -734,12 +734,12 @@ Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama ya
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
 **Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste
-kayıtlı olandan en çok 50 kayıt ya da (hangisi büyükse) %20 (en çok 2.000; 100.000'den büyük listede %2) eksik olabilir, boş liste hiç
-uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
+kayıtlı olandan markada en çok 50, kategori, alan ve değer listesinde en çok 5 kayıt ya da (hangisi büyükse) %20 (en çok 2.000;
+100.000'den büyük listede %2) eksik olabilir, boş liste hiç uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
 `REFERENCE_LIST_SHRANK` sorunu açılır. Küçülme gerçekse sahip ya da yönetici Kategori Eşleme'de (markada Marka Eşleme'de) **Küçülmeyi
 Onayla** der; onay 48 saat geçerlidir, sonraki okuma bir kez uygular. Ürün çekimi sırasında okunan kısa liste de uygulanmaz, çekim
-kayıtlı listeyle sürer. En çok 50 kaydın eksik gelmesini
-bu koruma yakalamaz; 50 kayıttan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
+kayıtlı listeyle sürer. Bu sınırın altında kalan eksik (markada en çok 50, ötekilerde en çok 5 kayıt ya da beşte bir) yakalanmaz;
+sınırdan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
 türleri mağazanın kendi listesidir, kuralın dışındadır.
 
 ## 3.11 Platformdan Ürün Çek
