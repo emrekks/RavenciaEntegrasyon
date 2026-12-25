@@ -12,7 +12,7 @@ vi.mock('../../../shared/api', async importOriginal => ({
   ...await importOriginal<typeof import('../../../shared/api')>(),
   loadAllPages: vi.fn(async () => ({ items: [
     { id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'c-old', platformCode: 'TRENDYOL', displayName: 'Eski', status: 'PASSIVE' }, { id: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' },
-    { id: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', status: 'ACTIVE' }, { id: 'c-shop', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE' }
+    { id: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', status: 'ACTIVE' }, { id: 'c-shop', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE' }, { id: 'c-n11', platformCode: 'N11', displayName: 'N11', status: 'ACTIVE' }
   ], nextCursor: null, hasMore: false })),
   hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
@@ -129,8 +129,9 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
     await waitFor(dialog)
     expect(dialog()!.textContent).toContain('Trendyol Eşleştirmesi Denensin mi?')
     expect(dialog()!.textContent).toContain('yalnız Trendyol’da bağlı olmayan varyantlar')
-    expect(dialog()!.textContent).toContain('Bulunan seçenekler bağlanır; bağlanan seçeneklere paneldeki stok ve fiyat olağan gönderimle gider. Panelde stoğu 0 olan seçenek pazaryerinde de 0 olur.')
-    expect(calls).toEqual([])
+    expect(dialog()!.textContent).toContain('Bulunan varyantlar bağlanır ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.')
+    expect(dialog()!.textContent).not.toContain('yeniden sorulur')
+    expect(writes()).toEqual([])
     await yes()
     await waitFor(() => toast('Eşleştirme Denendi'))
     expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/unmatched-variants/lookup', body: { variantIds: ['v1', 'v2', 'v3'] } }])
@@ -140,9 +141,18 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
 
   it('asks about the lost variants in the same press', async () => {
     press('match')
+    await waitFor(dialog)
+    expect(dialog()!.textContent).toContain('Bulunamayan varyantlar da yeniden sorulur.')
     await yes()
     await waitFor(() => toast('Eşleştirme Denendi') ?? toast('Eşleştirme Denenemedi'))
     expect(writes().map(call => call.path)).toEqual(['/price-stock-monitor/c-ty/lost-links/lookup', '/price-stock-monitor/c-ty/unmatched-variants/lookup'])
+  })
+
+  it('says by the marketplace what a new link sends by itself', async () => {
+    const said = async (code: string) => { press('match', code); await waitFor(dialog); const text = dialog()!.textContent!; cleanup(); return text }
+    expect(await said('PTTAVM')).toContain('bağlanır. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. Panelde stoğu 0 olan pazaryerinde de 0 olur.')
+    expect(await said('N11')).toContain('Bağlananlara paneldeki stok kendiliğinden gider, fiyat ise sonraki stok ya da fiyat değişikliğinde.')
+    for (const code of ['HEPSIBURADA', 'SHOPIFY']) expect(await said(code)).toContain('bağlanır ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.')
   })
 
   it('asks nothing on Vazgeç, and says so when nothing can be looked for', async () => {
@@ -150,7 +160,7 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
     await waitFor(dialog)
     click(byText(dialog()!, 'button', 'Vazgeç'))
     await waitFor(() => !dialog())
-    expect(calls).toEqual([])
+    expect(writes()).toEqual([])
     cleanup()
     server.lost = []
     server.lookup = { jobId: null, asked: 0, askedRecently: 0, notAskable: 3, nextAt: null }

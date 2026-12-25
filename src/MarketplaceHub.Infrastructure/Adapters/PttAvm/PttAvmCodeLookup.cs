@@ -25,13 +25,13 @@ public sealed partial class PttAvmHttpClient : IProductVisualLookupPort, IListin
         return AdapterResult<bool?>.Success(PttAvmProductMapper.CodeCheckProduct(value, result.Value!) is not null ? true : null, result.RateLimit);
     }
 
-    public async Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken)
+    public async Task<AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken)
     {
         var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (load.Account is null) return CredentialFailure<IReadOnlyList<string>>(load);
+        if (load.Account is null) return CredentialFailure<IReadOnlyDictionary<string, IReadOnlyList<string>>>(load);
         var list = await VariantListAsync(load.Account, refresh: false, cancellationToken);
-        return list.IsSuccess ? AdapterResult<IReadOnlyList<string>>.Success(PttAvmProductMapper.ProductsHolding(list.Value!, barcodes), list.RateLimit)
-            : AdapterResult<IReadOnlyList<string>>.Failure(list.Error!, list.RateLimit);
+        return list.IsSuccess ? AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Success(PttAvmProductMapper.ProductsHolding(list.Value!, barcodes), list.RateLimit)
+            : AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Failure(list.Error!, list.RateLimit);
     }
 
     internal const string CodeCheck = "BarkodKontrol";

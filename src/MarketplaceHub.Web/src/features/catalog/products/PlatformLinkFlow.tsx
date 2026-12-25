@@ -22,6 +22,12 @@ import { dropLinkWait, keepLinkWait } from './link-wait'
 // A publication there carries the whole model, a cut variant with it (owner's warning before cutting).
 const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
 
+// What a new link sends by itself. On N11 and Pazarama the 15-minute pass sends the stock and holds a first price (HoldFirstPrices), PttAVM
+// takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers), so the next change is the first send.
+const zeroToo = 'Panelde stoğu 0 olan pazaryerinde de 0 olur.'
+const stockAlone = `. Bağlananlara paneldeki stok kendiliğinden gider, fiyat ise sonraki stok ya da fiyat değişikliğinde. ${zeroToo}`
+const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
+
 export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
 
@@ -152,16 +158,16 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
   }
 
   async function match() {
+    const [lost, connections] = await Promise.all([lostStores(), openConnections()])
+    if (!connections.length) return failed('Eşleştirme Denenemedi', new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`))
     if (!await confirm({
       title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
       message: <>
-        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar model kodu, barkod ve stok koduyla aranır. Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
-        <p>Bulunan seçenekler bağlanır; bağlanan seçeneklere paneldeki stok ve fiyat olağan gönderimle gider. Panelde stoğu 0 olan seçenek pazaryerinde de 0 olur.</p>
-        <p>Bu düğme panelde ürün açmaz; ürün bilgisini, stoğu ve fiyatı değiştirmez.</p>
+        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar model kodu, barkod ve stok koduyla aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
+        <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? ' ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.'}</p>
+        <p>Paneldeki ürün, stok ve fiyat değişmez.</p>
       </>
     })) return
-    const [lost, connections] = await Promise.all([lostStores(), openConnections()])
-    if (!connections.length) return failed('Eşleştirme Denenemedi', new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`))
     await retry(lost, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))
   }
 

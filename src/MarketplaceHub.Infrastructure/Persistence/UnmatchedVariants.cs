@@ -22,7 +22,7 @@ internal static class UnmatchedVariants
                     && (inFlight.Contains(listing.ActualStatus) || inFlight.Contains(profile.ActualStatus)))));
     }
 
-    internal static string Summary(string platform, IReadOnlyList<ProductVariant> asked, ModelMatchRun match)
+    internal static string Summary(string platform, IReadOnlyList<ProductVariant> asked, ModelMatchRun match, IReadOnlyDictionary<Guid, string> withoutOffer, int paused)
     {
         var there = NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform));
         var left = asked.Where(variant => !match.Linked.Contains(variant.Id) && match.Left.ContainsKey(variant.Id)).ToList();
@@ -30,11 +30,16 @@ internal static class UnmatchedVariants
         if (missing == asked.Count) return $"Eşleştirme denendi: {there} bu ürün bulunamadı.";
         var parts = new List<string> { $"{TurkishNumber.Count(match.Linked.Count)} varyant bağlandı" };
         if (missing > 0) parts.Add($"{TurkishNumber.Count(missing)} varyant {there} bulunamadı");
-        if (left.Count > 0) parts.Add($"{TurkishNumber.Count(left.Count)} varyant belirsiz, bağlanmadı");
-        var paused = match.Paused.Count == 0 ? "" : $" {TurkishNumber.Count(match.Paused.Count)} varyant {there} satışa kapalı; stok ve fiyatı kendiliğinden gönderilmez.";
-        // Each reason once, with the first stock codes it holds for.
-        var reasons = left.GroupBy(variant => match.Left[variant.Id]).OrderByDescending(group => group.Count()).Take(3)
-            .Select(group => $"{string.Join(", ", group.Take(3).Select(variant => variant.Sku))}{(group.Count() > 3 ? $" ve {TurkishNumber.Count(group.Count() - 3)} varyant daha" : "")}: {group.Key}");
-        return CatalogImportService.Short($"Eşleştirme denendi: {string.Join(", ", parts)}.{(left.Count > 0 ? $" Nedeni: {string.Join("; ", reasons)}." : "")}{paused}", 1000);
+        if (left.Count > 0) parts.Add($"{TurkishNumber.Count(left.Count)} varyant bağlanmadı");
+        // Every send starts from the offer: without one nothing goes.
+        var offers = (withoutOffer.Count == 0 ? "" : $" {TurkishNumber.Count(withoutOffer.Count)} varyantın teklifi açılamadı, stok ve fiyat gitmez: {Reasons(asked, withoutOffer)}."
+                + " Düzeltip Entegrasyonlar'da Otomatik Dış Yazmalar altındaki Eksik Teklifleri Aç'a bas.")
+            + (paused == 0 ? "" : $" {TurkishNumber.Count(paused)} varyantın teklifi kapalı; stok ve fiyatı kendiliğinden gönderilmez.");
+        return CatalogImportService.Short($"Eşleştirme denendi: {string.Join(", ", parts)}.{(left.Count > 0 ? $" Nedeni: {Reasons(left, match.Left)}." : "")}{offers}", 1000);
     }
+
+    // Each reason once, with the first stock codes it holds for.
+    private static string Reasons(IEnumerable<ProductVariant> variants, IReadOnlyDictionary<Guid, string> why) => string.Join("; ", variants.Where(variant => why.ContainsKey(variant.Id))
+        .GroupBy(variant => why[variant.Id]).OrderByDescending(group => group.Count()).Take(3)
+        .Select(group => $"{string.Join(", ", group.Take(3).Select(variant => variant.Sku))}{(group.Count() > 3 ? $" ve {TurkishNumber.Count(group.Count() - 3)} varyant daha" : "")}: {group.Key}"));
 }

@@ -6,32 +6,39 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // What a marketplace lists under the codes of one panel model, asked by those codes alone (never a catalog read):
 //   Trendyol: the model code (productMainId), then the barcodes it did not show, 50 a read. n11: the model code (productMainId), then
-//   each stock code. Pazarama: each barcode or stock code (Code). Hepsiburada: the model code and each stock code (merchantSkuList). Shopify:
-//   the model code as a stock code, then each barcode and stock code; a product comes whole. PTT AVM: the model code, the products its variant list names for the barcodes, and each barcode.
+//   each stock code. Pazarama: each barcode or stock code (Code). Hepsiburada: each stock code (merchantSkuList). Shopify: the model code
+//   as a stock code, then each barcode and stock code; a product comes whole. PTT AVM: the products its variant list names for the barcodes,
+//   the model code and each barcode.
+// Draft, unapproved and archived listings are left out as Ürün Eşleme leaves them out by itself (ModelLookupProfile.TakesArchived).
 // A read that fails ends the job with its reason; an answer that was not read to its end leaves its variants unclear, never missing.
 internal sealed class ModelListingReader(AppDbContext db, IProductPort products, JobRunContext run, Func<string, CancellationToken, AdapterContext> context)
 {
     private const int PageSize = 100;
     private readonly List<RemoteCatalogProduct> listings = [];
+    // Listings that carry an asked code but are drafts or archived.
+    private readonly List<RemoteCatalogProduct> hidden = [];
     private ModelLookupProfile lookup = null!;
+    // On the flat catalogs a listing awaiting approval is a real one (CatalogImportService.ProductImport: includePendingApproval).
+    private bool takesPending;
     private bool modelShown;
     private readonly HashSet<string> askedModels = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task<IReadOnlyList<RemoteCatalogProduct>> ReadAsync(Guid tenantId, Guid connectionId, string platform, IReadOnlyList<ProductVariant> asked, ModelMatchRun match, CancellationToken cancellationToken)
     {
         var models = asked.Select(variant => variant.ModelCode?.Trim()).OfType<string>().Where(code => code.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        lookup = PlatformProfile.Of(platform).ModelLookup;
+        (lookup, takesPending) = (PlatformProfile.Of(platform).ModelLookup, PlatformProfile.Of(platform).FlatCatalog);
         // The variant list first: a job that cannot read it says so and links nothing.
-        if (lookup.NamesProductsHoldingABarcode) await AskHoldersAsync(asked, cancellationToken);
+        if (lookup.NamesProductsHoldingABarcode) await AskHoldersAsync(asked, match, cancellationToken);
         foreach (var model in models) await AskModelAsync(model, cancellationToken);
         if (lookup.BarcodesPerRead > 1) await AskBarcodesAsync(asked, match, cancellationToken);
         else
         {
             foreach (var variant in asked) await AskVariantAsync(variant, match, cancellationToken);
         }
-        // Pazarama answers one barcode a read (n11 one stock code). Which panel product a new group belongs to is decided over all its variants, as a whole run
-        // decides it, so a group without a product link is read whole.
+        // Pazarama answers one barcode a read (n11 one stock code). Which panel product a new group belongs to is decided over all its
+        // variants, as a whole run decides it, so a group without a product link is read whole.
         if (PlatformProfile.Of(platform).FlatCatalog && !modelShown) await CompleteGroupsAsync(tenantId, connectionId, asked, models, cancellationToken);
+        match.Leave(asked.Where(variant => !Seen(variant) && hidden.Any(listing => Holds(listing, variant))), "pazaryerindeki ilanı arşivde, kapalı ya da taslak");
         return listings;
     }
 
@@ -61,14 +68,16 @@ internal sealed class ModelListingReader(AppDbContext db, IProductPort products,
     }
 
     // PTT AVM's variant list names the products that hold the barcodes, whatever code each is kept under.
-    private async Task AskHoldersAsync(IReadOnlyList<ProductVariant> asked, CancellationToken cancellationToken)
+    private async Task AskHoldersAsync(IReadOnlyList<ProductVariant> asked, ModelMatchRun match, CancellationToken cancellationToken)
     {
         if (products is not IListingCodeCheckPort lists) throw new InvalidOperationException("PTT AVM gives no variant list, so a barcode listed twice could not be told.");
         var codes = asked.SelectMany(Codes).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         run.TrackRequest();
         var answer = await lists.ProductsHoldingAsync(context("holders", cancellationToken), codes, cancellationToken);
         if (!answer.IsSuccess) throw Failed(answer.Error!);
-        foreach (var product in answer.Value!) await AskModelAsync(product, cancellationToken);
+        // Counted from the list itself: a second product under the barcode may not come back when it is asked for.
+        match.RepeatedBarcodes.UnionWith(answer.Value!.Where(held => held.Value.Count > 1).Select(held => CatalogKeyNormalizer.Key(held.Key)));
+        foreach (var product in answer.Value!.Values.SelectMany(held => held).Distinct(StringComparer.OrdinalIgnoreCase)) await AskModelAsync(product, cancellationToken);
     }
 
     private async Task AskVariantAsync(ProductVariant variant, ModelMatchRun match, CancellationToken cancellationToken)
@@ -126,8 +135,14 @@ internal sealed class ModelListingReader(AppDbContext db, IProductPort products,
             // PTT AVM's product without its variants: nothing may be linked from it.
             if (answer.Value!.Issues?.Any(issue => issue.Code == "PTTAVM_VARIANT_LIST_UNAVAILABLE") == true) return false;
             foreach (var listing in answer.Value!.Items)
-                if (wanted(listing)) { listings.Add(listing); run.TrackReceived(changed: false); }
-                else others += listing.Variants.Count;
+            {
+                if (!wanted(listing)) { others += listing.Variants.Count; continue; }
+                run.TrackReceived(changed: false);
+                var open = listing.IsDraft || listing.IsPendingApproval && !takesPending ? []
+                    : listing.Variants.Where(variant => lookup.TakesArchived || !variant.Archived).ToList();
+                if (open.Count < listing.Variants.Count) hidden.Add(listing with { Variants = [.. listing.Variants.Except(open)] });
+                if (open.Count > 0) listings.Add(listing with { Variants = open });
+            }
             if (others > ListingVerificationPolicy.MaxLookupVariants) return false;
             if (!answer.Value.HasMore) return true;
             next = answer.Value.NextCursor;
@@ -146,8 +161,11 @@ internal sealed class ModelListingReader(AppDbContext db, IProductPort products,
 
     private bool Seen(ProductVariant variant) => listings.Any(listing => Holds(listing, variant));
 
-    private static bool Holds(RemoteCatalogProduct listing, ProductVariant variant) =>
-        listing.Variants.Any(remote => new[] { remote.ExternalVariantId, remote.Sku, remote.Barcode }.Any(code => CatalogKeyNormalizer.SameKey(code, variant.Barcode) || CatalogKeyNormalizer.SameKey(code, variant.Sku)));
+    private static bool Holds(RemoteCatalogProduct listing, ProductVariant variant) => listing.Variants.Any(remote => Carries(remote, variant));
+
+    // The listing's variant names the panel variant by one of its own codes.
+    internal static bool Carries(RemoteCatalogVariant remote, ProductVariant variant) =>
+        new[] { remote.ExternalVariantId, remote.Sku, remote.Barcode }.Any(code => CatalogKeyNormalizer.SameKey(code, variant.Barcode) || CatalogKeyNormalizer.SameKey(code, variant.Sku));
 
     private static IEnumerable<string> Codes(ProductVariant variant) =>
         new[] { variant.Barcode, variant.Sku }.Where(code => !string.IsNullOrWhiteSpace(code)).Select(code => code!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);

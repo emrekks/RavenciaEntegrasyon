@@ -60,8 +60,11 @@ internal sealed partial class CatalogImportService
             .ToHashSet();
 
         var resolved = ResolveRemoteVariants(snapshot, remoteVariants, localVariants, preferBarcode, crossMatchCodes);
+        var ownCodes = run.Match?.OwnCodesOnly == true;
+        if (ownCodes) resolved = [.. resolved.Select(item => ByOwnCode(item, localVariants))];
 
-        var choice = await ChooseMappedProductAsync(tenantId, connectionId, snapshot, externalProductId, externalVariantIds, link, resolved, claimedVariantIds, preferBarcode, crossMatchCodes, cancellationToken);
+        var choice = ownCodes ? (Flow: MappingFlow.Continue, ProductId: null, LinkProduct: false)
+            : await ChooseMappedProductAsync(tenantId, connectionId, snapshot, externalProductId, externalVariantIds, link, resolved, claimedVariantIds, preferBarcode, crossMatchCodes, cancellationToken);
         if (choice.Flow == MappingFlow.Conflict)
         {
             run.Match?.Leave(resolved.Select(item => item.Candidate).OfType<ProductVariant>(), choice.ProductId is null ? "pazaryerindeki ürün panelde birden çok ürün kartına düşüyor" : "panel ürünü pazaryerinde başka bir ürüne bağlı");
@@ -302,6 +305,13 @@ internal sealed partial class CatalogImportService
         return false;
     }
 
+    // The panel variants the listing's own barcode or stock code names, never its model, colour and size (Hepsiburada, one product).
+    private static ResolvedRemoteVariant ByOwnCode(ResolvedRemoteVariant item, List<ProductVariant> localVariants)
+    {
+        var matches = localVariants.Where(variant => CatalogKeyNormalizer.SameKey(variant.Barcode, item.Remote.Barcode) || CatalogKeyNormalizer.SameKey(variant.Sku, item.Remote.Sku)).ToList();
+        return item with { Matches = matches, Candidate = matches.Count == 1 ? matches[0] : null, ModelCodeUndecided = false };
+    }
+
     // PTT AVM's own mapping (PttAvmProductMapping): by the barcodes its variant list gives.
     private Task<bool> MapPttAvmProduct(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, bool reportUnmatched, bool seedOffers, ConnectionInventoryPolicy? inventoryPolicy, CancellationToken cancellationToken) =>
         new PttAvmProductMapping(db, timeProvider, run,
@@ -404,7 +414,6 @@ internal sealed partial class CatalogImportService
         if (existing is not null && newLink is not null)
         {
             existing.Status = newLink.FamilyStatus ?? existing.Status;
-            if (existing.Status == "INACTIVE") run.Match?.Paused.Add(variantId);
             // Marks an unlinked offer was given by what a read showed say nothing PTT AVM confirmed.
             if (existing.LastSentCode is null) (existing.LastPriceHash, existing.LastStockProjectionVersion) = (null, null);
             if (existing.LastPriceHash is null) existing.PriceVersion = Math.Max(2, existing.PriceVersion);
@@ -446,7 +455,6 @@ internal sealed partial class CatalogImportService
             Version = 1
         };
         db.ChannelOffers.Add(offer);
-        if (offer.Status == "INACTIVE") run.Match?.Paused.Add(variantId);
         if (source == PlatformCodes.Pazarama) await MarkPazaramaOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
         if (source == PlatformCodes.PttAvm && newLink is null) await MarkPttAvmOfferInSyncAsync(tenantId, offer, remote, salePrice, listPrice, cancellationToken);
         db.ChannelPriceHistory.Add(new ChannelPriceHistory

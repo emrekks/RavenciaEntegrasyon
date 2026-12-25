@@ -184,7 +184,7 @@ public static partial class MarketplaceEndpoints
         api.MapPost("/price-stock-monitor/{connectionId:guid}/unmatched-variants/lookup", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, ILostLinkLookupService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            return Result(await service.RequestMatchAsync(tenant.TenantId, connectionId, command.VariantIds, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+            return Result(await service.RequestMatchAsync(tenant.TenantId, tenant.UserId, connectionId, command.VariantIds, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksLookupView>()
             .Idempotent("looks for the named unmatched variants once; a repeat answers with the open lookup, or asks nothing within the lookup spacing");
         api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/unlink", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>

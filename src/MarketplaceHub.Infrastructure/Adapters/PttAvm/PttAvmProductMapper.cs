@@ -125,9 +125,10 @@ public static class PttAvmProductMapper
         return new(productId, code, PttAvmHttpClient.ContractValue(row, "Barkod"), PttAvmHttpClient.ContractValue(row, "UrunKodu"), Snapshot(row).ToJsonString());
     }
 
-    // The products of GetProductsWithVariants (by product code) whose variants hold one of the barcodes.
-    internal static IReadOnlyList<string> ProductsHolding(IReadOnlyDictionary<string, IReadOnlyList<XElement>> variantList, IReadOnlyList<string> barcodes) =>
-        [.. variantList.Where(product => product.Value.SelectMany(PttAvmVariantMapper.Read).Any(variant => barcodes.Any(code => CatalogKeyNormalizer.SameKey(code, variant.Barcode)))).Select(product => product.Key)];
+    // For each barcode the products of GetProductsWithVariants (by product code) whose variants hold it.
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ProductsHolding(IReadOnlyDictionary<string, IReadOnlyList<XElement>> variantList, IReadOnlyList<string> barcodes) =>
+        barcodes.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(code => code, IReadOnlyList<string> (code) => [.. variantList
+            .Where(product => product.Value.SelectMany(PttAvmVariantMapper.Read).Any(variant => CatalogKeyNormalizer.SameKey(code, variant.Barcode))).Select(product => product.Key)], StringComparer.OrdinalIgnoreCase);
 
     private static string? Value(XElement element, string name) => PttAvmHttpClient.ContractValue(element, name);
 

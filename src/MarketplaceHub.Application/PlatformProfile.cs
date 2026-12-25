@@ -212,7 +212,7 @@ public sealed record PlatformProfile
             ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true,
             ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
-            ModelLookup = new() { ModelCode = ProductLookupSlot.StockCode, AsksBarcode = false, StockCode = ProductLookupSlot.StockCode },
+            ModelLookup = new() { AsksBarcode = false, StockCode = ProductLookupSlot.StockCode, LinksByOwnCodeOnly = true },
             Questions = new()
             {
                 Kinds = ["PRODUCT", "ORDER"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED", "EXPIRED"], LiveDays = 7, FirstPage = 1,
@@ -251,7 +251,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
             LooksUpProductImageByBarcode = true, SendsOrderTotal = false, PreviewsMapping = true, FlatCatalog = true,
-            ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode, NamesProductsHoldingABarcode = true }
+            ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode, NamesProductsHoldingABarcode = true, TakesArchived = true }
         },
         new()
         {
@@ -296,7 +296,7 @@ public enum ProductLookupSlot { Model, Barcode, StockCode }
 /// <summary>The questions one panel model is looked for by on a marketplace, in this order: model code, barcode, stock code.</summary>
 public sealed record ModelLookupProfile
 {
-    /// <summary>The field the model code is asked in; null: no such question (Pazarama).</summary>
+    /// <summary>The field the model code is asked in; null: no such question (Pazarama, Hepsiburada).</summary>
     public ProductLookupSlot? ModelCode { get; init; }
 
     /// <summary>The model code is compared letter by letter there: asked again in upper case when nothing answers.</summary>
@@ -312,6 +312,19 @@ public sealed record ModelLookupProfile
 
     /// <summary>Whether a question also asks the list of products waiting for approval.</summary>
     public bool IncludesPending { get; init; }
+
+    /// <summary>
+    /// Whether a listing the marketplace keeps closed or archived is matched. Only PTT AVM: "archived" there is a product closed for sale,
+    /// matched by barcode and never by colour and size, and its offer opens paused; elsewhere it is what Ürün Eşleme leaves out unless
+    /// "Arşiv Ürünlerini Dahil Et" is ticked.
+    /// </summary>
+    public bool TakesArchived { get; init; }
+
+    /// <summary>
+    /// Whether a variant is linked only to a listing that carries its own code, and without a product link (Hepsiburada: every size is a
+    /// product of its own there, so the panel card's one product link would leave every size but one out).
+    /// </summary>
+    public bool LinksByOwnCodeOnly { get; init; }
 
     /// <summary>PTT AVM: its variant list names every product that holds a barcode, so a barcode listed twice is told (IListingCodeCheckPort).</summary>
     public bool NamesProductsHoldingABarcode { get; init; }

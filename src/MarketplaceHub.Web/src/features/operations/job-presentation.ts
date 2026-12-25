@@ -174,7 +174,7 @@ const mappingSummary: Pick<JobPresentation, 'title' | 'action' | 'description'> 
 const modelMatch: Pick<JobPresentation, 'title' | 'action' | 'description'> = {
   title: 'Eşleştirme Denemesi',
   action: 'Bağlı Olmayan Varyantları Arama',
-  description: 'Ürünler’de Eşleştirmeyi Dene’ye bastığın modelin bağlı olmayan varyantları pazaryerinde aranır, bulunanlar bağlanır. Bu işlem pazaryerine bir şey göndermez.'
+  description: 'Modelin bağlı olmayan varyantları aranır, bulunanlar bağlanır. Pazaryerine bir şey göndermez.'
 }
 
 /** The job's presentation; resource is the job's payload resourceType, which tells apart the lists a reference sync reads. */

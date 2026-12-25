@@ -7,7 +7,7 @@ Pazaryerine bağlı olmayan ürünü listeden ara, bulunursa bağla.
 Ayrıntı:
 Ürünler'de pazaryeri simgesine bastığında, o pazaryerinde eşleşmemiş varyant varsa menüde Eşleştirmeyi Dene düğmesi görünür. Düğmeyi Hesap Sahibi ve Yönetici görür.
 
-- Onayından sonra yalnız o modelin bağlı olmayan varyantları aranır, bulunanlar bağlanır. Kaç varyantın bağlandığı, kaçının bulunamadığı ve belirsiz kalanların nedeni bildirilir.
-- Bağlanan varyantlara paneldeki stok ve fiyat olağan gönderimle gider. Panelde stoğu 0 olan varyant pazaryerinde de 0 olur.
-- Bağlı varyantlara ve bağlantısını kopardıklarına dokunulmaz. Taslak ürünler aranmaz.
-- Hepsiburada her bedeni ayrı ürün verdiği için bir üründe ilk bulunan beden bağlanır, ötekiler belirsiz kalır.
+- Onayından sonra yalnız o modelin bağlı olmayan varyantları aranır, bulunanlar bağlanır. Kaç varyantın bağlandığı, kaçının bulunamadığı ve bağlanamayanların nedeni bildirilir.
+- N11 ve Pazarama'da bağlanan varyanta paneldeki stok kendiliğinden gider, fiyat sonraki stok ya da fiyat değişikliğinde gider. PttAVM'de ürün stok ve fiyatıyla bütün olarak gider. Panelde stoğu 0 olan varyant pazaryerinde de 0 olur.
+- Trendyol, Hepsiburada ve Shopify'da bağlanan varyantın teklifi panel fiyatıyla açılır; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider. Fiyatı ya da KDV oranı eksik olduğu için teklifi açılamayanlar sonuçta nedeniyle yazar.
+- Bağlı varyantlara ve bağlantısını kopardıklarına dokunulmaz. Taslak ya da satışa kapalı ürünler aranmaz; pazaryerinde arşivde duran ilana bağlanmaz.

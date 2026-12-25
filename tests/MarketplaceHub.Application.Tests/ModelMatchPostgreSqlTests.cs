@@ -18,6 +18,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private const string Model = "MZ048";
+    private static readonly Guid Owner = Guid.CreateVersion7();
 
     // Card: S linked and healthy, M and L without a link, XL cut by the owner. Draft: a draft colour card of the model, one size.
     private sealed record Store(Guid TenantId, Guid ConnectionId, string Platform, Guid Card, Dictionary<string, ProductVariant> Of)
@@ -83,7 +84,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     private async Task<PriceStockLostLinksLookupView> PressAsync(Store store, params Guid[] variantIds)
     {
         await using var db = fixture.CreateContext();
-        var answer = await new LostLinkLookupService(db, fixture.TimeProvider).RequestMatchAsync(store.TenantId, store.ConnectionId, variantIds.Length == 0 ? store.All : variantIds, "press", CancellationToken.None);
+        var answer = await new LostLinkLookupService(db, fixture.TimeProvider).RequestMatchAsync(store.TenantId, Owner, store.ConnectionId, variantIds.Length == 0 ? store.All : variantIds, "press", CancellationToken.None);
         Assert.True(answer.Succeeded, answer.Error?.Message);
         return answer.Value!;
     }
@@ -148,6 +149,8 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var result = await RunAsync(store, view.JobId!.Value, market);
 
         Assert.Equal((JobCompletionKind.Succeeded, $"Eşleştirme denendi: 1 varyant bağlandı, 1 varyant {there} bulunamadı."), (result.Kind, result.ErrorSummary));
+        // The variant linked here has its offer, S (linked before, without one) stays as it was.
+        await using (var offers = fixture.CreateContext()) Assert.Equal([store.Id("M")], await offers.ChannelOffers.Where(x => x.TenantId == store.TenantId).Select(x => x.VariantId).ToListAsync());
         var links = await LinksAsync(store);
         Assert.Equal(new HashSet<Guid> { store.Id("S"), store.Id("M"), store.Id("XL") }, links.Keys.ToHashSet());
         Assert.Equal(JsonSerializer.Serialize(before[store.Id("S")]), JsonSerializer.Serialize(links[store.Id("S")]));
@@ -193,7 +196,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var row = platform == PlatformCodes.Shopify ? Row(store.Of["M"], "", Model) : Row(store.Of["M"], sku: store.Of["M"].Barcode);
         var answer = await TryAsync(store, new Market(platform, [Listing("900048", platform is PlatformCodes.Pazarama or PlatformCodes.Shopify ? null : Model, row)]));
 
-        Assert.StartsWith("Eşleştirme denendi: 0 varyant bağlandı, 2 varyant belirsiz, bağlanmadı. Nedeni: ", answer, StringComparison.Ordinal);
+        Assert.StartsWith("Eşleştirme denendi: 0 varyant bağlandı, 2 varyant bağlanmadı. Nedeni: ", answer, StringComparison.Ordinal);
         Assert.Equal(2, (await LinksAsync(store)).Count);
     }
 
@@ -203,16 +206,189 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var store = await SeedAsync(PlatformCodes.Trendyol);
         var answer = await TryAsync(store, new Market(store.Platform, [Listing("900048", Model, Row(store.Of["M"], "8690000001", "BASKA-KOD", options: new() { ["Renk"] = "Siyah", ["Beden"] = "5XL" }))]));
-        Assert.Equal("Eşleştirme denendi: 0 varyant bağlandı, 2 varyant belirsiz, bağlanmadı. Nedeni: MZ048-02, MZ048-03: model pazaryerinde var, rengi ya da bedeni eşleşmedi.", answer);
+        Assert.Equal("Eşleştirme denendi: 0 varyant bağlandı, 2 varyant bağlanmadı. Nedeni: MZ048-02, MZ048-03: model pazaryerinde var, rengi ya da bedeni eşleşmedi.", answer);
     }
 
-    // Ürün Eşleme's own rule: Hepsiburada lists every size as a product, and a panel card holds one product link, so one size is linked.
+    // Owner, 25 Dec 2026 ("Evet, açsın"): the link comes with its offer, as "Eksik Teklifleri Aç" opens it: the panel price, counted as sent.
+    // Nothing is queued and nothing is due until the stock changes; then the usual build carries it.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol)]
+    [InlineData(PlatformCodes.Hepsiburada)]
+    [InlineData(PlatformCodes.Shopify)]
+    public async Task ALinkedVariant_GetsItsOffer_CountedAsSent_AndGoesWithTheNextStockChange(string platform)
+    {
+        var store = await SeedAsync(platform);
+        // Hepsiburada gives each listing its own hbSku, which its price and stock write names.
+        var listed = Listed(store, "M", "L");
+        if (platform == PlatformCodes.Hepsiburada) listed = [.. listed.Select(item => item with { Variants = [.. item.Variants.Select(row => row with { ExternalVariantId = $"HBCV0000{row.Barcode}" })] })];
+        await TryAsync(store, new Market(platform, listed));
+
+        await using var db = fixture.CreateContext();
+        var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == store.TenantId).ToListAsync();
+        Assert.Equal(new HashSet<Guid> { store.Id("M"), store.Id("L") }, offers.Select(x => x.VariantId).ToHashSet());
+        Assert.All(offers, offer => Assert.Equal(("ACTIVE", true, 450m, PriceInventoryComposer.CurrentPriceHash(platform, offer), null), (offer.Status, offer.FollowsPanelPrice, offer.SalePrice, offer.LastPriceHash, offer.LastSentCode)));
+        Assert.Equal(Owner, (await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == store.TenantId && x.Action == PanelPriceOffers.AuditAction)).ActorUserId);
+        Assert.Equal(0, await db.IntegrationJobs.CountAsync(x => x.TenantId == store.TenantId && x.JobType != MarketplaceJobTypes.ListingLookup));
+        var build = await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.ConnectionId, new() { Automatic = true, HoldFirstPrices = true }, CancellationToken.None);
+        Assert.False(build.Succeeded && build.Value!.Lines.Count > 0);
+
+        await db.InventoryItems.Where(x => x.VariantId == store.Id("M")).ExecuteUpdateAsync(set => set.SetProperty(x => x.Available, 4m).SetProperty(x => x.OnHand, 4m).SetProperty(x => x.ProjectionVersion, x => x.ProjectionVersion + 1));
+        build = await new PriceInventoryComposer(db).BuildAsync(store.TenantId, store.ConnectionId, new() { Automatic = true }, CancellationToken.None);
+        Assert.True(build.Succeeded, build.Error?.Message);
+        var line = Assert.Single(build.Value!.Lines);
+        Assert.Equal((store.Id("M"), 4m, 450m), (line.VariantId, line.Quantity, line.SalePrice));
+    }
+
+    // An offer that is there (Özel Fiyat among them) stays as it is.
     [PostgreSqlFact]
-    public async Task HepsiburadaListsEverySizeAsAProduct_TheSecondIsLeftAsTheWholeMappingLeavesIt()
+    public async Task AnOfferThatIsThere_IsLeftAsItIs()
+    {
+        var store = await SeedAsync(PlatformCodes.Trendyol);
+        await using (var db = fixture.CreateContext())
+        {
+            db.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.ConnectionId, VariantId = store.Id("M"), ListPrice = 333m, SalePrice = 299m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", FollowsPanelPrice = false, PriceVersion = 3, Version = 7 });
+            await db.SaveChangesAsync();
+        }
+        async Task<string> OfferAsync() { await using var db = fixture.CreateContext(); return JsonSerializer.Serialize(await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.VariantId == store.Id("M"))); }
+        var before = await OfferAsync();
+        Assert.Equal("Eşleştirme denendi: 2 varyant bağlandı.", await TryAsync(store, new Market(store.Platform, Listed(store, "M", "L"))));
+        Assert.Equal(before, await OfferAsync());
+    }
+
+    // Without a panel price, or without the model's VAT, the link stays and the answer names the variant and why.
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol, false, "MZ048-02: panelde satış fiyatı yok")]
+    [InlineData(PlatformCodes.Hepsiburada, true, "MZ048-02: KDV oranı boş")]
+    [InlineData(PlatformCodes.Shopify, false, "MZ048-02: panelde satış fiyatı yok")]
+    public async Task AVariantWhoseOfferCannotOpen_IsLinked_AndSaid(string platform, bool vat, string reason)
+    {
+        var store = await SeedAsync(platform);
+        await using (var db = fixture.CreateContext())
+        {
+            if (vat) await db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.VatRate, (decimal?)null));
+            else await db.ProductVariants.Where(x => x.Id == store.Id("M")).ExecuteUpdateAsync(set => set.SetProperty(x => x.DefaultSalePrice, (decimal?)null));
+        }
+        var answer = await TryAsync(store, new Market(platform, Listed(store, "M")));
+        Assert.EndsWith($" 1 varyantın teklifi açılamadı, stok ve fiyat gitmez: {reason}. Düzeltip Entegrasyonlar'da Otomatik Dış Yazmalar altındaki Eksik Teklifleri Aç'a bas.", answer, StringComparison.Ordinal);
+        Assert.Contains(store.Id("M"), (await LinksAsync(store)).Keys);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(0, await check.ChannelOffers.CountAsync(x => x.TenantId == store.TenantId));
+    }
+
+    // Hepsiburada lists every size as a product (owner's report, 25 Dec 2026: 751 of 940 linked cards have no product link): every size is
+    // linked by its own code, with the read's productId shared, given apart or missing, and beside a product link of another id.
+    [PostgreSqlTheory]
+    [InlineData("shared", false)]
+    [InlineData("apart", false)]
+    [InlineData("missing", false)]
+    [InlineData("shared", true)]
+    [InlineData("missing", true)]
+    public async Task Hepsiburada_EverySizeOfACard_IsLinkedByItsOwnCode(string productId, bool productLink)
     {
         var store = await SeedAsync(PlatformCodes.Hepsiburada);
-        var answer = await TryAsync(store, new Market(store.Platform, Listed(store, "M", "L")));
-        Assert.Equal("Eşleştirme denendi: 1 varyant bağlandı, 1 varyant belirsiz, bağlanmadı. Nedeni: MZ048-03: panel ürünü pazaryerinde başka bir ürüne bağlı.", answer);
+        var sizes = new List<ProductVariant> { store.Of["M"], store.Of["L"] };
+        await using (var db = fixture.CreateContext())
+        {
+            for (var size = 6; size <= 11; size++)
+                sizes.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ProductId = store.Card, Sku = $"{Model}-{size:00}", SkuNormalized = $"{Model}-{size:00}", Barcode = $"8690048{size:00}", BarcodeNormalized = $"8690048{size:00}", ModelCode = Model, OptionSignature = $"Renk: Siyah | Beden: {size}", DefaultSalePrice = 450m, CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+            db.AddRange(sizes.Skip(2));
+            if (productLink) db.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.ConnectionId, ProductId = store.Card, ExternalId = "ESKI-URUN", SyncStatus = "SYNCED", Version = 5 });
+            await db.SaveChangesAsync();
+        }
+        RemoteCatalogProduct[] listed = [.. sizes.Select(size => Listing(productId switch { "shared" => "P-1", "apart" => $"P-{size.Sku}", _ => size.Sku }, productId == "missing" ? null : "P-1",
+            Row(size, barcode: "") with { ExternalVariantId = $"HBCV{size.Sku}", ModelCode = size.Sku }))];
+        var view = await PressAsync(store, [.. sizes.Select(size => size.Id)]);
+        var result = await RunAsync(store, view.JobId!.Value, new Market(store.Platform, listed));
+
+        Assert.Equal("Eşleştirme denendi: 8 varyant bağlandı.", result.ErrorSummary);
+        var links = await LinksAsync(store);
+        Assert.All(sizes, size => Assert.Equal($"HBCV{size.Sku}", links[size.Id].ExternalId));
+        await using var check = fixture.CreateContext();
+        var products = await check.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == store.TenantId).Select(x => new { x.ExternalId, x.Version }).ToListAsync();
+        Assert.Equal(productLink ? ["ESKI-URUN 5"] : Array.Empty<string>(), products.Select(x => $"{x.ExternalId} {x.Version}"));
+    }
+
+    // Under a shared productId another card's size comes with the answer: only the asked variant is linked, and never by colour and size.
+    [PostgreSqlFact]
+    public async Task Hepsiburada_AListingWithAnotherCode_IsNotTakenByColourAndSize()
+    {
+        var store = await SeedAsync(PlatformCodes.Hepsiburada);
+        // M's stock code comes with a row of the same product that is L by colour and size but carries a code the panel has not.
+        var market = new Market(store.Platform, [Listing("P-1", "P-1", Row(store.Of["M"]), Row(store.Of["L"], "8690000009", "BASKA-KOD"))]);
+        Assert.Equal("Eşleştirme denendi: 1 varyant bağlandı, 1 varyant Hepsiburada'da bulunamadı.", await TryAsync(store, market));
+        Assert.DoesNotContain(store.Id("L"), (await LinksAsync(store)).Keys);
+    }
+
+    // Trendyol keeps copies of a size under other barcodes, some archived, even under one variant id (live, 9 Dec 2026).
+    [PostgreSqlTheory]
+    [InlineData(PlatformCodes.Trendyol)]
+    [InlineData(PlatformCodes.N11)]
+    [InlineData(PlatformCodes.Pazarama)]
+    [InlineData(PlatformCodes.Shopify)]
+    [InlineData(PlatformCodes.Hepsiburada)]
+    public async Task AnArchivedListing_IsNotLinked_AndIsSaid(string platform)
+    {
+        var store = await SeedAsync(platform);
+        var own = Row(store.Of["M"], archived: true);
+        var copy = Row(store.Of["M"], "8690000077", "KOPYA-01", archived: true);
+        var market = new Market(platform, [Listing("900048", platform == PlatformCodes.Trendyol || platform == PlatformCodes.N11 ? Model : null, copy, own)]);
+        Assert.Equal("Eşleştirme denendi: 0 varyant bağlandı, 1 varyant " + NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform)) + " bulunamadı, 1 varyant bağlanmadı. Nedeni: MZ048-02: pazaryerindeki ilanı arşivde, kapalı ya da taslak.", await TryAsync(store, market));
+        Assert.Equal(2, (await LinksAsync(store)).Count);
+    }
+
+    [PostgreSqlFact]
+    public async Task ADraftListing_IsNotLinked()
+    {
+        var store = await SeedAsync(PlatformCodes.Shopify);
+        var answer = await TryAsync(store, new Market(store.Platform, [Listing("900048", null, Row(store.Of["M"])) with { IsDraft = true }]));
+        Assert.Contains("arşivde, kapalı ya da taslak", answer, StringComparison.Ordinal);
+        Assert.Equal(2, (await LinksAsync(store)).Count);
+    }
+
+    // The own barcode wins whatever comes first: in one listing, under one variant id, and in a listing of another model code read later.
+    [PostgreSqlTheory]
+    [InlineData("listing")]
+    [InlineData("variant id")]
+    [InlineData("later")]
+    public async Task TheVariantsOwnBarcode_WinsOverACopyOfItsColourAndSize(string shape)
+    {
+        var store = await SeedAsync(PlatformCodes.Trendyol);
+        var own = Row(store.Of["M"]) with { ExternalVariantId = "OWN" };
+        var copy = Row(store.Of["M"], "8690000077", "KOPYA-01") with { ExternalVariantId = shape == "variant id" ? "OWN" : "COPY" };
+        RemoteCatalogProduct[] listed = shape switch
+        {
+            "variant id" => [Listing("900048", Model, own, copy)],
+            "listing" => [Listing("900048", Model, copy, own)],
+            _ => [Listing("900048", Model, copy), Listing("900077", "ESKI", own with { ModelCode = "ESKI" })]
+        };
+        await TryAsync(store, new Market(store.Platform, listed));
+        var link = (await LinksAsync(store))[store.Id("M")];
+        Assert.Equal(("OWN", store.Of["M"].Barcode), (link.ExternalId, link.ExternalBarcode));
+    }
+
+    // An attempt that saved some links and then failed: the next one tells them too.
+    [PostgreSqlFact]
+    public async Task ARepeatedAttempt_CountsWhatTheFirstLinked()
+    {
+        var store = await SeedAsync(PlatformCodes.N11);
+        var view = await PressAsync(store);
+        await using (var db = fixture.CreateContext())
+        {
+            db.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.ConnectionId, VariantId = store.Id("L"), ExternalId = store.Of["L"].Sku, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        var result = await RunAsync(store, view.JobId!.Value, new Market(store.Platform, Listed(store, "M")));
+        Assert.StartsWith("Eşleştirme denendi: 2 varyant bağlandı.", result.ErrorSummary, StringComparison.Ordinal);
+    }
+
+    // The list names a second product under the barcode, but asking for that product answers nothing.
+    [PostgreSqlFact]
+    public async Task PttAvm_ASecondProductThatDoesNotAnswer_StillMakesTheBarcodeUnclear()
+    {
+        var store = await SeedAsync(PlatformCodes.PttAvm);
+        var market = new Market(store.Platform, Listed(store, "M")) { HeldElsewhere = store.Of["M"].Barcode };
+        Assert.Contains("PttAVM'de birden çok seçenekte var", await TryAsync(store, market), StringComparison.Ordinal);
+        Assert.Equal(2, (await LinksAsync(store)).Count);
     }
 
     // The productMainId question is not in n11's documents: an answer it did not narrow is not taken, the stock codes are asked instead.
@@ -251,7 +427,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     // PTT AVM: its own colour name kept on the link, the offer opened unsent, a product closed there opened paused and said so.
     [PostgreSqlTheory]
     [InlineData(false, "ACTIVE", "")]
-    [InlineData(true, "INACTIVE", " 1 varyant PttAVM'de satışa kapalı; stok ve fiyatı kendiliğinden gönderilmez.")]
+    [InlineData(true, "INACTIVE", " 1 varyantın teklifi kapalı; stok ve fiyatı kendiliğinden gönderilmez.")]
     public async Task PttAvm_TheMappingsOwnRulesHold(bool closed, string offerStatus, string told)
     {
         var store = await SeedAsync(PlatformCodes.PttAvm);
@@ -271,7 +447,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var store = await SeedAsync(PlatformCodes.PttAvm);
         var market = new Market(store.Platform, [Listing("900048", Model, Row(store.Of["M"])), Listing("900099", "ESKI-MODEL", Row(store.Of["M"]) with { ModelCode = "ESKI-MODEL" })]);
         var answer = await TryAsync(store, market);
-        Assert.Contains("1 varyant belirsiz, bağlanmadı", answer, StringComparison.Ordinal);
+        Assert.Contains("1 varyant bağlanmadı", answer, StringComparison.Ordinal);
         Assert.Contains("PttAVM'de birden çok seçenekte var", answer, StringComparison.Ordinal);
         Assert.Equal(2, (await LinksAsync(store)).Count);
     }
@@ -302,7 +478,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal((null, 0, 1), (draft.JobId, draft.Asked, draft.NotAskable));
         var closed = await SeedAsync(PlatformCodes.N11, status: "DRAFT");
         await using var db = fixture.CreateContext();
-        var answer = await new LostLinkLookupService(db, fixture.TimeProvider).RequestMatchAsync(closed.TenantId, closed.ConnectionId, closed.All, "press", CancellationToken.None);
+        var answer = await new LostLinkLookupService(db, fixture.TimeProvider).RequestMatchAsync(closed.TenantId, Owner, closed.ConnectionId, closed.All, "press", CancellationToken.None);
         Assert.Equal(("ACTIVE_CONNECTION_REQUIRED", 409), (answer.Error!.Code, answer.Error.Status));
     }
 
@@ -323,8 +499,8 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         static XElement Variant(string barcode) => new("Variant", new XElement("Variant1Deger", "Siyah"), new XElement("VariantBarkod", barcode));
         var list = new Dictionary<string, IReadOnlyList<XElement>> { ["MZ048"] = [Variant("869004802"), Variant("869004803")], ["ESKI"] = [Variant("869004802")], ["MZ050"] = [Variant("869005001")] };
-        Assert.Equal(["MZ048", "ESKI"], PttAvmProductMapper.ProductsHolding(list, ["869004802"]));
-        Assert.Empty(PttAvmProductMapper.ProductsHolding(list, ["869009999"]));
+        Assert.Equal(["MZ048", "ESKI"], PttAvmProductMapper.ProductsHolding(list, ["869004802"])["869004802"]);
+        Assert.Empty(PttAvmProductMapper.ProductsHolding(list, ["869009999"])["869009999"]);
     }
 
     // A marketplace that answers a question by a code from its listings, as each adapter does, and refuses every write and any read of
@@ -334,6 +510,8 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         public List<ProductReadFilter> Filters { get; } = [];
         public bool IgnoresTheModel { get; init; }
         public AdapterError? Error { get; init; }
+        // A barcode the variant list also names under a product that does not answer.
+        public string? HeldElsewhere { get; init; }
 
         public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
@@ -356,9 +534,10 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(found, null, false, found.Count)));
         }
 
-        public Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) =>
-            Task.FromResult(Error is not null ? AdapterResult<IReadOnlyList<string>>.Failure(Error)
-                : AdapterResult<IReadOnlyList<string>>.Success([.. listed.Where(item => item.Variants.Any(variant => barcodes.Contains(variant.Barcode))).Select(item => item.ProductMainId!)]));
+        public Task<AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) =>
+            Task.FromResult(Error is not null ? AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Failure(Error)
+                : AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>.Success(barcodes.ToDictionary(code => code, IReadOnlyList<string> (code) =>
+                    [.. listed.Where(item => item.Variants.Any(variant => variant.Barcode == code)).Select(item => item.ProductMainId!), .. code == HeldElsewhere ? ["KAYIP"] : Array.Empty<string>()])));
 
         public Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();

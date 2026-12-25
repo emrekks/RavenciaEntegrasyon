@@ -21,12 +21,12 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
 
     // The same press on the variants the marketplace mark counts as "eşleşmedi" (UnmatchedVariants): the job looks for them by the panel's
     // own codes and links what Ürün Eşleme's rules link. Its spacing is its own, read from its own jobs.
-    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestMatchAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
+    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestMatchAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds,
         string correlationId, CancellationToken cancellationToken) =>
-        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupMatchSource, correlationId, cancellationToken);
+        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupMatchSource, correlationId, cancellationToken, userId);
 
     private async Task<ServiceResult<PriceStockLostLinksLookupView>> QueueAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string source,
-        string correlationId, CancellationToken cancellationToken)
+        string correlationId, CancellationToken cancellationToken, Guid? userId = null)
     {
         var matching = source == ListingVerificationService.ListingLookupMatchSource;
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().Order().ToArray();
@@ -75,7 +75,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         DateTimeOffset? nextAt = recent > 0 ? waiting.Min() : due.Count > 0 ? now + ListingVerificationPolicy.ManualLookupSpacing : null;
         if (due.Count == 0) return Ok(new(null, 0, recent, ids.Length - broken.Count, nextAt));
 
-        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, source, AskedVariantIds: due);
+        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, source, AskedVariantIds: due, UserId: userId);
         try
         {
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ListingLookup, JsonSerializer.Serialize(payload), dedup, correlationId, now)

@@ -84,7 +84,9 @@ internal sealed class ListingVerificationService(
         int Unknown = 0,
         string? RunSummary = null,
         // Written for the owner's press only: the automatic lookups' stored payload has no such field.
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null,
+        // Who pressed "Eşleştirmeyi Dene" for unmatched variants: the offers it opens are recorded in their name.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId = null);
 
     // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
     // closed job still holds there was never asked (a press that failed at once holds nobody back).
@@ -410,7 +412,7 @@ internal sealed class ListingVerificationService(
         if (!ListingVerificationPolicy.Supports(platform)) return JobExecutionResult.Blocked("LISTING_VERIFY_UNSUPPORTED", "Bu bağlantıda tekil ürün sorgusu yapılmaz.");
         if (payload.Source == ListingLookupMatchSource)
         {
-            var answer = await new ModelMatchJob(db, products, timeProvider, catalogImport, run).RunAsync(tenantId, connectionId, platform!, payload.VariantIds, correlationId, cancellationToken);
+            var answer = await new ModelMatchJob(db, products, timeProvider, catalogImport, run).RunAsync(tenantId, connectionId, platform!, payload.VariantIds, payload.UserId, correlationId, cancellationToken);
             // What is left in VariantIds was not answered (AskedByThePress), so a press that failed holds nobody back.
             job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = [] });
             job.PayloadHash = Hash(job.PayloadJson);
