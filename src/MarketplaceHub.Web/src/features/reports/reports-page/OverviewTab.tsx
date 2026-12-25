@@ -212,7 +212,7 @@ function OverviewFigures({ data, money, costHidden }: { data: ReportSales; money
   const earlierOnCost = earlierProfit !== null && earlier?.cost ? earlierProfit / earlier.cost : null
   // The margin before the advertising, as the Kârlılık card has it.
   const spend = adSpend(data)
-  const beforeAds = spend !== null && profit !== null && now.netRevenue > 0 ? (profit + spend) / now.netRevenue : null
+  const beforeAds = marginBeforeAds(spend, profit, now.netRevenue)
   // What each platform brought to the figure, the biggest first; a platform without the figure is left out.
   const split = (pick: (row: ReportGroup) => number | null, format: (value: number) => string) => data.platforms
     .map(row => ({ row, value: pick(row) })).filter((item): item is { row: ReportGroup; value: number } => item.value !== null && item.value !== 0)
@@ -396,6 +396,11 @@ function adSpend(data: ReportSales): number | null {
   return finance ? (finance.lines.find(line => line.category === 'ADVERTISING')?.amount ?? 0) + (finance.unlinked?.find(line => line.category === 'ADVERTISING')?.amount ?? 0) : null
 }
 
+// The profit with the advertising given back, over the sales. The spend is entered with its 20 % VAT, which Net KDV already
+// deducted, so without the advertising the profit is higher by the spend without it.
+const marginBeforeAds = (spend: number | null, profit: number | null, sales: number) =>
+  spend !== null && profit !== null && sales > 0 ? (profit + spend / 1.2) / sales : null
+
 // Maliyet ve Reklam: the marketplaces' commission rate, then what was spent on advertising (Trendyol only) and what it
 // weighs against the profit and Trendyol's revenue; what is not read says so.
 function adMetrics(data: ReportSales, money: Money | null): Metric[] {
@@ -406,8 +411,7 @@ function adMetrics(data: ReportSales, money: Money | null): Metric[] {
   const revenue = trendyol?.netRevenue ?? null
   const trendyolOrders = trendyol?.ordersWithAmount ?? 0
   const sales = data.summary.netRevenue
-  // The profit with the advertising given back, over the sales: what the sales leave before the advertising.
-  const beforeAds = spend !== null && profit !== null && sales > 0 ? (profit + spend) / sales : null
+  const beforeAds = marginBeforeAds(spend, profit, sales)
   return [
     { key: 'commission', label: 'Komisyon Oranı', value: formatPercent(data.commission.effectiveRate), note: 'Pazaryerlerinin satıştan aldığı ortalama komisyon oranı; oranı bilinen satışlar üzerinden.' },
     { key: 'spend', label: 'Trendyol Reklamı', value: spend === null ? '—' : formatTl(spend),
@@ -601,7 +605,7 @@ function overviewCards(data: ReportSales, money: Money | null, ads: AdReports | 
   // Kârlılık: the margin before the advertising, its bar from 0 to 100 %.
   const spend = adSpend(data)
   const profit = money?.profit ?? null
-  const beforeAds = spend !== null && profit !== null && now.netRevenue > 0 ? (profit + spend) / now.netRevenue : null
+  const beforeAds = marginBeforeAds(spend, profit, now.netRevenue)
   const unitCost = data.cost.costedQuantity > 0 ? data.cost.costTotal / data.cost.costedQuantity : null
 
   // Reklam: the statement's spend with its share of Trendyol's revenue against the 5 % line, and the uploaded report.

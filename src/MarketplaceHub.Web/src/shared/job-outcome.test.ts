@@ -83,6 +83,21 @@ describe('the result of a followed marketplace job', () => {
     expect(mixed.line).toBe('Trendyol: 1 varyant aktarıldı; 1 varyant zaten yayında, 1 varyant aktarılamadı — RYP006-21: Desi eksik.')
   })
 
+  it('counts a variant left out while the marketplace reviews it as waiting, not refused (L37-04)', () => {
+    const waiting = variant('RYP006-02', 'NOT_SENT', 'Pazaryerinde onay bekliyor; bu gönderime alınmadı.')
+    expect(jobOutcome(trendyol, detail('SUCCEEDED', {}, [waiting, variant('RYP006-19', 'SENT')])))
+      .toEqual({ state: 'succeeded', line: 'Trendyol: 1 varyant aktarıldı; 1 varyant onay bekliyor.' })
+    const mixed = jobOutcome(trendyol, detail('SUCCEEDED', {}, [waiting, variant('RYP006-19', 'SENT'), variant('RYP006-21', 'NOT_SENT', 'Desi eksik.')]))
+    expect(mixed.line).toBe('Trendyol: 1 varyant aktarıldı; 1 varyant onay bekliyor, 1 varyant aktarılamadı — RYP006-21: Desi eksik.')
+  })
+
+  it('never reads a job as done while the last send of a variant it left out has no answer (L37-04)', () => {
+    const unanswered = variant('RYP006-02', 'NOT_SENT', 'Önceki gönderiminin sonucu bilinmiyor; bu gönderime alınmadı.')
+    const outcome = jobOutcome(trendyol, detail('SUCCEEDED', {}, [unanswered, variant('RYP006-19', 'SENT')]))
+    expect(outcome).toEqual({ state: 'review', line: 'Trendyol: 1 varyant aktarıldı; 1 varyantın önceki gönderim sonucu bilinmiyor.' })
+    expect(jobOutcomeFeedback([outcome], 'Trendyol’a')).toMatchObject({ title: 'İnceleme Bekliyor', kind: 'warning', settled: true })
+  })
+
   it('reads a blocked job as not transferred, and a variant without a reason says so', () => {
     expect(jobOutcome(trendyol, detail('BLOCKED', { lastErrorSummary: 'Trendyol ürünü reddetti: kategori kapalı.' })).line).toBe('Trendyol: aktarılamadı — Trendyol ürünü reddetti: kategori kapalı.')
     expect(jobOutcome(trendyol, detail('SUCCEEDED', {}, [variant('A-1', 'REJECTED')])).line).toBe('Trendyol: aktarılamadı — A-1: neden bildirilmedi.')

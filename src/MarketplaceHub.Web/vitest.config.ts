@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { leaveOutUnusedAgeRecipients } from './vite.config.ts'
 
 // Node's types are not installed; this file only reads and sets environment variables.
 declare const process: { env: Record<string, string | undefined> }
@@ -9,7 +10,10 @@ declare const process: { env: Record<string, string | undefined> }
 process.env.TZ = process.env.VITEST_TZ || 'UTC'
 
 export default defineConfig({
+  // The age library as it is built (vite.config.ts); inlined so that the replacement reaches into it.
+  plugins: [leaveOutUnusedAgeRecipients],
   test: {
+    server: { deps: { inline: ['age-encryption'] } },
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     isolate: true,

@@ -23,6 +23,7 @@ describe('estimate note', () => {
   })
   it('says when the cargo tariff is not known and is silent without estimates', () => {
     expect(estimateNote({ linesAmount: 100, estimates: [{ kind: 'CARGO', count: 3, amount: 0, rate: null, missing: 0 }] })).toContain('3 paket, tarife bilinmediği için düşülmedi')
+    expect(estimateNote({ linesAmount: 100, estimates: [{ kind: 'STOPPAGE', count: 2, amount: 0, rate: 0.01, missing: 2 }] })).toContain('tahmin edilemedi (2 kaydın KDV oranı okunmamış)')
     expect(estimateNote({ linesAmount: null, estimates: null })).toBeNull()
   })
 })

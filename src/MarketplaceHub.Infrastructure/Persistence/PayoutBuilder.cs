@@ -268,14 +268,16 @@ internal static class PayoutBuilder
             // A "Satış" or "İade" row names no state: its due day still to come is expected (as n11); past and unpaid stays unknown.
             return row.PaymentDate is { } pazaramaDue && Day(pazaramaDue) >= today ? Expected : Unknown;
         }
-        // n11 names a day's state in a word its WSDL does not list; a word that says paid or waiting decides.
+        // n11 names a day's state in a word its WSDL does not list. Only a whole word that says paid or sent (live: Success)
+        // makes it paid ("unpaid", "Başarısız" do not); any other (live: Wait_Remittance) is expected until its due day and unknown once past it: n11 has not said
+        // the money went.
         if (row.Source == N11SettlementSyncJobHandler.Source)
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);
-            if (text.Contains("odendi", StringComparison.Ordinal) || text.Contains("odeme yapildi", StringComparison.Ordinal) || text.Contains("paid", StringComparison.Ordinal)) return Paid;
-            if (text.Contains("bekl", StringComparison.Ordinal) || text.Contains("waiting", StringComparison.Ordinal)) return Expected;
-            // Otherwise its payment day tells: past, n11 sent the money.
-            return DueDay(row) is { } paid && paid < today ? Paid : Expected;
+            var word = text.Replace('_', ' ').Trim();
+            if (word is "odendi" or "odeme yapildi" or "paid") return Paid;
+            if (DueDay(row) is not { } n11Due || n11Due >= today) return Expected;
+            return word is "success" or "basarili" ? Paid : Unknown;
         }
         // Hepsiburada says it: Paid, or WillBePaid (expected until its due day, then overdue).
         if (row.Source == HepsiburadaFinanceSyncJobHandler.Source && string.Equals(row.TransactionSubType, "Paid", StringComparison.OrdinalIgnoreCase)) return Paid;
@@ -695,7 +697,8 @@ internal static class PayoutBuilder
             var known = domestic.Where(row => Vat(row) is not null).ToList();
             var vatFree = known.Sum(row => (row.Credit - row.Debt) / (1m + Vat(row)!.Value / 100m));
             var amount = MoneyRounding.Round(vatFree * ReportCosts.StoppageRate) + MoneyRounding.Round(abroadNet * ReportCosts.StoppageRate);
-            if (amount > 0) result.Add(new("STOPPAGE", settlements.Count, amount, ReportCosts.StoppageRate, domestic.Count - known.Count));
+            // With no VAT rate known at all the tax is not estimated, and said so (Amount 0 with Missing), not left out unsaid.
+            if (amount > 0 || known.Count < domestic.Count) result.Add(new("STOPPAGE", settlements.Count, Math.Max(0m, amount), ReportCosts.StoppageRate, domestic.Count - known.Count));
         }
         return result;
     }

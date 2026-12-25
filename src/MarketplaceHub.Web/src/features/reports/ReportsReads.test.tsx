@@ -77,7 +77,7 @@ describe('Raporlar when something could not be read or is missing', () => {
     expect(row('Maliyetsiz')).toContain('—₺700,00—')
   })
 
-  it('names the estimate that is taken off for the units without a cost, and the VAT that is not (L53-3, VG4-2)', async () => {
+  it('names the estimate that is taken off for the units without a cost, and the VAT of the advertising (L53-3, L22-3)', async () => {
     answer<ReportSales>('/reports/sales', report => { report.cost = { ...report.cost, keptQuantity: 100, costedQuantity: 97, coverage: 0.97 }; report.costs = { ...report.costs, netVat: { salesVat: 1000, productCostVat: 100, expenseVat: 200, net: 700 } } })
     const page = await open()
     await waitFor(() => page.querySelector('.reports-bridge'))
@@ -87,6 +87,25 @@ describe('Raporlar when something could not be read or is missing', () => {
     cleanup()
     const again = await open()
     await waitFor(() => again.querySelector('.reports-bridge'))
-    expect(openRow(again, 'Net KDV')).toContain('Siparişe bağlı olmayan reklamın KDV\'si düşülmez.')
+    expect(openRow(again, 'Net KDV')).toContain('Komisyon, kargo, hizmet bedeli ve reklam.')
+  })
+
+  it('keeps the other marketplaces\' charges out of Trendyol\'s statement table', async () => {
+    const statement = async () => {
+      const page = await open('?view=profit')
+      const panel = await waitFor(() => [...page.querySelectorAll('.reports-panel')].find(item => item.textContent?.includes('Trendyol Cari Hesap Kalemleri') && item.querySelector('tbody')))
+      const rows = [...panel.querySelectorAll('tbody tr')].map(row => row.textContent)
+      cleanup()
+      return rows
+    }
+    const alone = await statement()
+    expect(alone.some(row => row?.startsWith('Stopaj'))).toBe(true)
+    // The same period with a Hepsiburada order in every line, and a line only Hepsiburada has.
+    answer<ReportSales>('/reports/sales', report => {
+      const lines = report.costs!.lines.map(line => ({ ...line, amount: line.amount + 50, orderLinked: line.orderLinked + 50, records: line.records + 1,
+        trendyol: { amount: line.amount, records: line.records, orderLinked: line.orderLinked, estimated: line.estimated ?? 0 } }))
+      report.costs = { ...report.costs!, lines: [...lines, { category: 'PAYMENT_FEE', label: 'Ödeme komisyonu', isCost: true, amount: 9, records: 0, orderLinked: 0, estimated: 9, trendyol: { amount: 0, records: 0, orderLinked: 0, estimated: 0 } }] }
+    })
+    expect(await statement()).toEqual(alone)
   })
 })

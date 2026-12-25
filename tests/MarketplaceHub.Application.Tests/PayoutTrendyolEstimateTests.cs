@@ -158,7 +158,10 @@ public sealed class PayoutTrendyolEstimateTests
     public void A_sale_without_its_vat_rate_is_left_out_of_the_withholding_tax_and_counted_as_missing()
     {
         var day = Assert.Single(PayoutBuilder.Build([Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12)], [], Stores, Today, 90, [], forecast: Forecast()).Upcoming);
-        Assert.DoesNotContain(day.Estimates!, x => x.Kind == "STOPPAGE");
+        // Nothing is taken off for it, and the day says so instead of losing the estimate silently (L83-2).
+        var tax = Assert.Single(day.Estimates!, x => x.Kind == "STOPPAGE");
+        Assert.Equal((0m, 1), (tax.Amount, tax.Missing));
+        Assert.Equal(863.50m - 98.34m - 13.19m, day.Amount);
     }
 
     [Fact]

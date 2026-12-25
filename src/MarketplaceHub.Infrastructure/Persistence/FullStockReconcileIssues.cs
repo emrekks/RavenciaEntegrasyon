@@ -122,11 +122,23 @@ internal static class FullStockReconcileIssues
             }
         }
         issue.Code = Code;
-        issue.Summary = NightlySummaryText.IssueSummary(read, count - read);
+        issue.Summary = NightlySummaryText.IssueSummary(read, count - read, read == 0 ? [] : await OpenModelsAsync(db, run, cancellationToken));
         issue.LastSeenAt = now;
         issue.OccurrenceCount = count;
         issue.ConnectionId ??= run.ConnectionId;
         issue.Kind ??= OperationalIssueKinds.ReconcileOpenDiff;
+    }
+
+    // The model codes of the night's own open lines (the ones its count counts), in the order of the codes.
+    private static async Task<List<string>> OpenModelsAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    {
+        string[] codes = [.. NightlyReconcileOutcomes.RealOpenCodes];
+        var lines = await (from line in db.FullStockReconcileLines.AsNoTracking()
+                           join variant in db.ProductVariants.AsNoTracking() on new { line.TenantId, Id = line.VariantId } equals new { variant.TenantId, variant.Id }
+                           where line.TenantId == run.TenantId && line.RunId == run.Id && line.Outcome != null && codes.Contains(line.Outcome) && variant.ModelCode != null
+                           select new { line.Outcome, line.ReadOutcome, line.MarketStockAtRead, variant.ModelCode }).ToListAsync(cancellationToken);
+        return [.. lines.Where(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead))
+            .Select(x => x.ModelCode!.Trim()).Where(code => code.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
     }
 
     private static string Base(int count) => count.ToString(System.Globalization.CultureInfo.InvariantCulture);

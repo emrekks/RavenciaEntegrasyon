@@ -64,9 +64,14 @@ const failedVariantStatuses = new Set(['REJECTED', 'NOT_SENT'])
 const sentVariantStatuses = new Set(['SENT', 'APPROVED', 'PENDING'])
 
 // A variant left out because it is already live (JobVariantResultPolicy.AlreadyLiveReason / AlreadyOnMarketplaceReason)
-// was not refused: only its missing siblings were sent (RYP006, 11 Nov 2026: 3 sent, 18 already live).
+// was not refused: only its missing siblings were sent (RYP006, 11 Nov 2026: 3 sent, 18 already live). Nor was one the
+// marketplace still reviews (AwaitingApprovalReason) or one whose last send got no answer (ResultUnknownReason): the
+// first waits, the second is not known, so a job that left one of those out does not read as fully done (L37-04).
 const alreadyLiveReasons = ['Daha önceki bir yayınla zaten yayında', 'Pazaryerinde zaten var (eşleşmiş)']
-const isAlreadyLive = (item: { status: string; reason: string | null }) => item.status === 'NOT_SENT' && alreadyLiveReasons.some(reason => item.reason?.trim().startsWith(reason))
+const awaitingReasons = ['Pazaryerinde onay bekliyor']
+const unansweredReasons = ['Önceki gönderiminin sonucu bilinmiyor']
+const leftOutFor = (reasons: readonly string[]) => (item: { status: string; reason: string | null }) => item.status === 'NOT_SENT' && reasons.some(reason => item.reason?.trim().startsWith(reason))
+const isLeftOut = leftOutFor([...alreadyLiveReasons, ...awaitingReasons, ...unansweredReasons])
 
 function variantName(item: { barcode: string | null; stockCode: string | null }) {
   return item.stockCode?.trim() || item.barcode?.trim() || 'bir varyant'
@@ -108,17 +113,21 @@ export function jobOutcome(followed: FollowedJob, detail: FollowedJobDetail | nu
   const job = detail.job
   const status = job.status.trim().toUpperCase()
   const items = detail.variantResults?.items ?? []
-  const live = items.filter(isAlreadyLive)
-  const refused = items.filter(item => failedVariantStatuses.has(item.status) && !isAlreadyLive(item))
-  const liveNote = live.length ? `; ${live.length} varyant zaten yayında` : ''
+  const refused = items.filter(item => failedVariantStatuses.has(item.status) && !isLeftOut(item))
+  const live = items.filter(leftOutFor(alreadyLiveReasons)).length
+  const waiting = items.filter(leftOutFor(awaitingReasons)).length
+  const unanswered = items.filter(leftOutFor(unansweredReasons)).length
+  const leftOut = [live && `${live} varyant zaten yayında`, waiting && `${waiting} varyant onay bekliyor`, unanswered && `${unanswered} varyantın önceki gönderim sonucu bilinmiyor`].filter(Boolean).join(', ')
+  const leftOutNote = leftOut && `; ${leftOut}`
   const sent = items.filter(item => sentVariantStatuses.has(item.status))
   if (status === 'SUCCEEDED') {
     if (refused.length && sent.length) {
-      const line = `${name}: ${sent.length} varyant aktarıldı${liveNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
+      const line = `${name}: ${sent.length} varyant aktarıldı${leftOutNote}, ${refused.length} varyant aktarılamadı — ${variantReasons(refused)}.`
       return { state: 'partial', line, reason: variantReasons(refused), refusals: refusalsOf(refused) }
     }
     if (refused.length) return { state: 'failed', line: `${name}: aktarılamadı — ${variantReasons(refused)}.`, reason: variantReasons(refused), refusals: refusalsOf(refused) }
-    if (live.length && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${liveNote}.` }
+    if (unanswered) return { state: 'review', line: `${name}: ${sent.length ? `${sent.length} varyant aktarıldı; ` : ''}${leftOut}.` }
+    if (leftOut && sent.length) return { state: 'succeeded', line: `${name}: ${sent.length} varyant aktarıldı${leftOutNote}.` }
     return { state: 'succeeded', line: `${name}: ${followed.what} aktarıldı.` }
   }
   if (replacedErrorCodes.has(job.lastErrorCode?.trim().toUpperCase() ?? '') && (status === 'BLOCKED' || status === 'DEAD' || status === 'CANCELLED')) return { state: 'replaced', line: `${name}: ${replacedUpdateLine}` }

@@ -321,12 +321,13 @@ public sealed partial class ShopifyHttpClient
         return items;
     }
 
-    private static bool TryBuildProductQuery(ShopifyRequestContext context, ProductReadFilter filter, out string? query, out string? error)
+    internal static bool TryBuildProductQuery(ShopifyRequestContext context, ProductReadFilter filter, out string? query, out string? error)
     {
         var parts = new List<string>();
         error = null;
         if (filter.ModifiedAfter is { } modified) parts.Add($"updated_at:>='{modified.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}'");
         if (!string.IsNullOrWhiteSpace(filter.Barcode)) parts.Add($"barcode:{EscapeSearch(filter.Barcode)}");
+        if (!string.IsNullOrWhiteSpace(filter.Sku)) parts.Add($"sku:{EscapeSearch(filter.Sku)}");
         if (!string.IsNullOrWhiteSpace(filter.ProductUrl))
         {
             if (!Uri.TryCreate(filter.ProductUrl, UriKind.Absolute, out var uri)

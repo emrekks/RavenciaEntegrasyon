@@ -85,6 +85,18 @@ describe('address cards', () => {
     expect(container.querySelectorAll('article')).toHaveLength(1)
   })
 
+  // L102-4: the shapes marketplaces send, read by the function the cards use.
+  it('finds a nested address and writes a street held inside the full one once', () => {
+    const json = JSON.stringify({ invoiceAddress: { fullAddress: 'Örnek Mah. Deneme Cad. No:4 Merkez', address1: 'Deneme Cad. No:4', district: 'Seyhan', city: 'Adana', countryCode: 'TR', postalCode: '01010' } })
+    act(() => root.render(<InvoiceDetailAddresses shipmentAddressJson={null} invoiceAddressJson={json} />))
+    expect(container.querySelector('h3')?.textContent).toBe('Fatura Adresi')
+    expect(Array.from(container.querySelectorAll('address p')).map(line => line.textContent)).toEqual(['Örnek Mah. Deneme Cad. No:4 Merkez', 'Seyhan / Adana', '01010'])
+  })
+
+  it('writes no card for an address that cannot be read', () => {
+    expect(addressBlock('{bozuk')).toEqual({ lines: [], phone: null })
+  })
+
   it('says so when the order holds no address', () => {
     act(() => root.render(<InvoiceDetailAddresses shipmentAddressJson="{}" invoiceAddressJson={null} />))
     expect(container.textContent).toBe('Pazaryeri sipariş kaydında adres bilgisi bulunmuyor.')

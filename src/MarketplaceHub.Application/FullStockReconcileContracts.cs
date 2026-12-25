@@ -518,10 +518,10 @@ public sealed record FullStockReconcileNightlyView(
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
-// Mode: the nightly run's way (FullStockReconcileModes).
+// Mode: the nightly run's way (FullStockReconcileModes). ClosedFrequency, ClosedCycleMode: what a closed schedule was closed with.
 public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version,
     int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full,
-    string? CycleMode = null);
+    string? CycleMode = null, string? ClosedFrequency = null, string? ClosedCycleMode = null);
 
 public sealed record FullStockReconcileConnectionView(
     Guid ConnectionId,
