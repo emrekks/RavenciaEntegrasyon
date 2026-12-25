@@ -44,8 +44,28 @@ const authActivity = [
 // The same query as the phone sign-in rules in styles/responsive.css.
 const authFitsOneScreen = '(max-width: 640px) and (min-height: 560px)'
 
-function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDescription, progressStep = 1, children, footerMeta = 'Ravencia Workspace', topAction }: { ariaLabel: string; accessLabel: string; accessMeta: string;
-  cardTitle: string; cardDescription: string; progressStep?: 1 | 2 | 3; children: ReactNode; footerMeta?: string; topAction?: ReactNode }) {
+export type AuthStep = 'login' | 'password' | 'mfa'
+
+const authFrames = {
+  login: { ariaLabel: 'Ravencia operasyon merkezi girişi', accessLabel: 'Güvenli Erişim', accessMeta: 'Oturum korumalı', footerMeta: 'Ravencia Workspace' },
+  password: { ariaLabel: 'Ravencia parola yenileme', accessLabel: 'Güvenlik Adımı', accessMeta: '2 / 3', footerMeta: 'Parola politikası etkin' },
+  mfa: { ariaLabel: 'Ravencia iki adımlı doğrulama', accessLabel: 'Kimlik Doğrulama', accessMeta: '3 / 3', footerMeta: 'Doğrulama koruması etkin' }
+}
+
+// One frame for every sign-in step: App.tsx draws this in one place of its tree, so going from the password to the code
+// changes the card's content only; the background, the orbit animations and the notification strip run on.
+export function AuthFlow({ step, notice }: { step: AuthStep; notice?: string }) {
+  return <AuthPageFrame {...authFrames[step]}>{step === 'mfa' ? <MfaChallenge /> : step === 'password' ? <ChangePassword /> : <Login notice={notice} />}</AuthPageFrame>
+}
+
+function CardHead({ cardTitle, cardDescription, progressStep = 1 }: { cardTitle: string; cardDescription: string; progressStep?: 1 | 2 | 3 }) {
+  return <>
+    <header className="rv-auth-login-header"><div><h2>{cardTitle}</h2><span>{cardDescription}</span></div></header>
+    <div className={`rv-auth-progress rv-auth-progress-step-${progressStep}`} aria-hidden="true"><span /></div>
+  </>
+}
+
+function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, children, footerMeta }: { ariaLabel: string; accessLabel: string; accessMeta: string; children: ReactNode; footerMeta: string }) {
   // Phones where the sign-in screen fits one screen: it holds the page still through the one counted page lock, which
   // is released for sure when the screen goes (iOS Safari kept an html:has(.rv-auth-page) lock after signing in).
   useScrollLock(useMediaQuery(authFitsOneScreen), false, { root: true })
@@ -105,9 +125,6 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
           <div className="rv-auth-login-top"><span><i /> {accessLabel}</span><span>{accessMeta}</span></div>
           <div className="rv-auth-card">
             <div className="rv-auth-card-glow" aria-hidden="true" />
-            {topAction && <div className="rv-auth-card-top-action">{topAction}</div>}
-            <header className="rv-auth-login-header"><div><h2>{cardTitle}</h2><span>{cardDescription}</span></div></header>
-            <div className={`rv-auth-progress rv-auth-progress-step-${progressStep}`} aria-hidden="true"><span /></div>
             {children}
             <footer className="rv-auth-footer"><span><i /> TLS Şifreli Bağlantı</span><small>{footerMeta}</small></footer>
           </div>
@@ -124,7 +141,7 @@ function AuthPageFrame({ ariaLabel, accessLabel, accessMeta, cardTitle, cardDesc
   </main>
 }
 
-export function Login({ notice }: { notice?: string }) {
+function Login({ notice }: { notice?: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   const client = useQueryClient()
@@ -168,7 +185,8 @@ export function Login({ notice }: { notice?: string }) {
     }
   }
 
-  return <AuthPageFrame ariaLabel="Ravencia operasyon merkezi girişi" accessLabel="Güvenli Erişim" accessMeta="Oturum korumalı" cardTitle="Hesabınıza Giriş Yapın" cardDescription="Ravencia çalışma alanınıza güvenli erişim.">
+  return <>
+          <CardHead cardTitle="Hesabınıza Giriş Yapın" cardDescription="Ravencia çalışma alanınıza güvenli erişim." />
           <form className="rv-auth-form" onSubmit={submit}>
             {notice && !error && <div className="rv-auth-error" role="status"><i /><span>{notice}</span></div>}
             <div className="rv-auth-field"><label htmlFor="login-email">E-posta Adresi</label><div className="rv-auth-control"><UiIcon name="mail" size={18} /><input id="login-email" name="email" type="email" value={email}
@@ -183,10 +201,10 @@ export function Login({ notice }: { notice?: string }) {
             {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
             <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Oturum Doğrulanıyor…</> : <><span>Güvenli Giriş Yap</span><UiIcon name="arrowRight" /></>}</button>
           </form>
-  </AuthPageFrame>
+  </>
 }
 
-export function ChangePassword() {
+function ChangePassword() {
   const client = useQueryClient()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -209,8 +227,8 @@ export function ChangePassword() {
       setLoading(false)
     }
   }
-  return <AuthPageFrame ariaLabel="Ravencia parola yenileme" accessLabel="Güvenlik Adımı" accessMeta="2 / 3" cardTitle="Yeni Parolanızı Belirleyin" cardDescription="İlk giriş güvenlik adımını tamamlayın." progressStep={2}
-    footerMeta="Parola politikası etkin">
+  return <>
+    <CardHead cardTitle="Yeni Parolanızı Belirleyin" cardDescription="İlk giriş güvenlik adımını tamamlayın." progressStep={2} />
     <form className="rv-auth-form" onSubmit={submit}>
       <div className="rv-auth-field"><label htmlFor="current-password">Geçerli Parola</label><div className="rv-auth-control"><UiIcon name="lock" /><input id="current-password" name="current" type="password"
         autoComplete="current-password" required ref={focusOnMount} placeholder="Geçerli parolanız" /></div></div>
@@ -222,7 +240,7 @@ export function ChangePassword() {
       {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
       <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Parola Güncelleniyor…</> : <><span>Parolayı Güncelle</span><UiIcon name="arrowRight" /></>}</button>
     </form>
-  </AuthPageFrame>
+  </>
 }
 
 // The server's reason, said plainly (W30): a wrong current password, a new password the rules refuse, too many tries.
@@ -243,7 +261,7 @@ function mfaChallengeErrorMessage(reason: unknown, mode: 'code' | 'recovery') {
   return mode === 'code' ? 'Doğrulama kodu geçersiz veya süresi dolmuş.' : 'Kurtarma kodu geçersiz veya daha önce kullanılmış.'
 }
 
-export function MfaChallenge() {
+function MfaChallenge() {
   const client = useQueryClient()
   const [mode, setMode] = useState<'code' | 'recovery'>('code')
   const [error, setError] = useState('')
@@ -276,9 +294,11 @@ export function MfaChallenge() {
       setLoading(false)
     }
   }
-  return <AuthPageFrame ariaLabel="Ravencia iki adımlı doğrulama" accessLabel="Kimlik Doğrulama" accessMeta="3 / 3" cardTitle="Erişiminizi Doğrulayın"
-    cardDescription={mode === 'code' ? 'Authenticator uygulamanızdaki 6 haneli kodu girin.' : 'Tek kullanımlık kurtarma kodlarınızdan birini girin.'} progressStep={3} footerMeta="Doğrulama koruması etkin" topAction={<button type="button"
-    className="rv-auth-back" onClick={() => void backToLogin()} disabled={leaving}><UiIcon name="arrowLeft" size={16} />{leaving ? 'Giriş Ekranına Dönülüyor…' : 'Giriş Ekranına Dön'}</button>}>
+  return <>
+    <div className="rv-auth-card-top-action">
+      <button type="button" className="rv-auth-back" onClick={() => void backToLogin()} disabled={leaving}><UiIcon name="arrowLeft" size={16} />{leaving ? 'Giriş Ekranına Dönülüyor…' : 'Giriş Ekranına Dön'}</button>
+    </div>
+    <CardHead cardTitle="Erişiminizi Doğrulayın" cardDescription={mode === 'code' ? 'Authenticator uygulamanızdaki 6 haneli kodu girin.' : 'Tek kullanımlık kurtarma kodlarınızdan birini girin.'} progressStep={3} />
     {!choosingTenant && <div className="rv-auth-choice" role="tablist" aria-label="Doğrulama yöntemi"><button type="button" role="tab" aria-selected={mode === 'code'} className={mode === 'code' ? 'is-active' : ''}
       onClick={() => { setMode('code'); setError('') }}>Authenticator Kodu</button><button type="button" role="tab" aria-selected={mode === 'recovery'} className={mode === 'recovery' ? 'is-active' : ''}
       onClick={() => { setMode('recovery'); setError('') }}>Kurtarma Kodu</button></div>}
@@ -291,5 +311,5 @@ export function MfaChallenge() {
       {error && <div className="rv-auth-error" role="alert"><i /><span>{error}</span></div>}
       <button className="rv-auth-submit" type="submit" disabled={loading}>{loading ? <><i /> Doğrulanıyor…</> : <><span>{choosingTenant ? 'Çalışma Alanına Gir' : 'Erişimi Doğrula'}</span><UiIcon name="arrowRight" /></>}</button>
     </form>
-  </AuthPageFrame>
+  </>
 }
