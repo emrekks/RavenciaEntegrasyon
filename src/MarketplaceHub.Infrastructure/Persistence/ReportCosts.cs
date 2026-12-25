@@ -319,6 +319,8 @@ internal static class ReportCosts
             var realCargo = MoneyRounding.Round(lines.TryGetValue(MarketplaceFinanceCategories.Cargo, out var cargoLine) ? cargoLine.Amount : 0m);
             var unbilledCount = unbilledByStore.Values.Sum();
             decimal? cargoEstimate = unbilledCount == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
+            // The statement table's line holds the estimate too; the profit takes the cargo from the view below, never from the line.
+            if (cargoEstimate is > 0m) Line(MarketplaceFinanceCategories.Cargo).Estimate(cargoEstimate.Value);
 
             // The other platforms' orders: what their finance records charged, else their tariffs (ReportPlatformOrderCost).
             var carriers = Carriers(input);
@@ -422,6 +424,9 @@ internal static class ReportCosts
                 orders.Count(order => !Real(order) && CommissionUnknown(order)));
             var settledFinanceOrders = financeOrders.Count(order => settled.Contains(order.Order.Id));
 
+            // Trendyol's orders not settled yet, on its commission line as an estimate (the profit takes commissionView).
+            var trendyolEstimate = financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated);
+            if (trendyolEstimate != 0m) Line(MarketplaceFinanceCategories.Commission).Estimate(trendyolEstimate);
             var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
                 .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
                     MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated), TrendyolPart(category)))
@@ -455,14 +460,16 @@ internal static class ReportCosts
                 .Select(product => new ReportCostProductView(product.Line.VariantId, product.Line.Title, product.Line.Sku, product.Barcode, MoneyRounding.Round(product.Commission),
                     MoneyRounding.Round(product.Discount), MoneyRounding.Round(product.Coupon), product.Records))
                 .ToList();
-            var total = MoneyRounding.Round(lineViews.Where(line => line.IsCost).Sum(line => line.Amount));
+            // Without the estimated commission and cargo, which are in their own views.
+            var total = MoneyRounding.Round(lineViews.Where(line => line.IsCost)
+                .Sum(line => line.Category is MarketplaceFinanceCategories.Commission or MarketplaceFinanceCategories.Cargo ? line.OrderLinked : line.Amount));
 
             // The net VAT of the orders: the VAT in the sales not known to have gone abroad (an unknown country counts as Turkey,
             // owner 23 Dec 2026: an unknown VAT is never 0), less the VAT in their product cost and in
             // Trendyol's VAT-inclusive charges (the international service fee and the withholding tax carry none) on the
             // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs, but advertising does:
             // it is entered with its VAT (owner, 23 Dec 2026), names no order and is taken off the profit in full.
-            var trendyolCommission = trendyolReal + MoneyRounding.Round(financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated));
+            var trendyolCommission = trendyolReal + MoneyRounding.Round(trendyolEstimate);
             var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(TrendyolVatFee);
             var advertising = (lines.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m) + (unlinked.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m);
             var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();

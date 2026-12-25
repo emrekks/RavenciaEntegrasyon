@@ -343,6 +343,17 @@ assert_eq "$rev_flaky" "$(cat "$work/deploy-logs/.last-success")" "the failed re
 assert_contains "$(cat "$repository_root/deploy/scripts/rollback.sh")" 'verify_stack "${MARKETPLACEHUB_SITE_ADDRESS' \
   "the rollback's own post-check is the same verify_stack (loopback, waits for caddy)"
 
+echo "fast-deploy and the deploy lock"
+serve "$rev_flaky"
+exec 7>>"$work/deploy-logs/.lock"; flock 7
+result="$(RAVENCIA_MANUAL_DEPLOY_LOCK_WAIT_SECONDS=1 run_deploy "$rev_broken" 7>&-)"
+assert_contains "$result" "exit=75" "a manual deploy does not run beside a rollback or another deploy"
+assert_contains "$result" "nothing was deployed" "and says so"
+assert_eq "" "$(cat "$state/calls")" "nothing was touched"
+exec 7>&-
+result="$(exec 9>>"$work/deploy-logs/.lock"; flock 9; RAVENCIA_MANUAL_DEPLOY_LOCK_WAIT_SECONDS=1 run_deploy "$rev_broken")"
+assert_contains "$result" "exit=0" "a deploy started by ci-entrypoint.sh does not wait for its own lock"
+
 echo "fast-deploy falls back to the full path"
 serve "$rev_three"
 rev_api="$(change src/MarketplaceHub.Api/Program.cs api)"
