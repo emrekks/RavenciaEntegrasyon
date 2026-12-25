@@ -27,8 +27,19 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         var card = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Mini Etek", Description = "ptt", VatRate = 10m, VatInclusion = "INCLUDED", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
         ProductVariant Variant(string code, string colour, decimal price) => new()
         {
-            Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = card.Id, Sku = code, SkuNormalized = code, Barcode = code, BarcodeNormalized = code, ModelCode = "MZ015U",
-            OptionSignature = $"Renk: {colour} | Beden: XL", DefaultSalePrice = price, DefaultListPrice = price, CreatedAt = now, UpdatedAt = now
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ProductId = card.Id,
+            Sku = code,
+            SkuNormalized = code,
+            Barcode = code,
+            BarcodeNormalized = code,
+            ModelCode = "MZ015U",
+            OptionSignature = $"Renk: {colour} | Beden: XL",
+            DefaultSalePrice = price,
+            DefaultListPrice = price,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         var store = new Store(tenant, connection, card, Variant("MZ015U02", "Siyah", 500m), Variant("MZ015U29", "İndigo", indigoPrice), Variant("MZ015U19", "Hardal", 500m));
         await using var db = fixture.CreateContext();

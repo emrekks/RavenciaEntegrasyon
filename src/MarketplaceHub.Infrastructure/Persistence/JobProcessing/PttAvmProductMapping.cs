@@ -187,8 +187,15 @@ internal sealed class PttAvmProductMapping(
         {
             own = new MarketplaceVariantLink
             {
-                Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = VariantCode(variant)!,
-                ExternalBarcode = variant.Barcode?.Trim(), ExternalSku = variant.Sku.Trim(), ExternalOptionSignature = step.Verdict.OwnOptions, Version = 1
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                VariantId = variant.Id,
+                ExternalId = VariantCode(variant)!,
+                ExternalBarcode = variant.Barcode?.Trim(),
+                ExternalSku = variant.Sku.Trim(),
+                ExternalOptionSignature = step.Verdict.OwnOptions,
+                Version = 1
             };
             // The model's sale state, as MarkPttAvmModelLinksSeen reads it for a link that already existed.
             var (saleState, saleReason) = ListingVerificationService.PttAvmModelSaleState(snapshot);
@@ -246,8 +253,15 @@ internal sealed class PttAvmProductMapping(
         }
         db.MarketplaceProductLinks.Add(new MarketplaceProductLink
         {
-            Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ProductId = productId,
-            ExternalId = externalProductId, ExternalCode = productCode, SyncStatus = "MAPPED", LastImportedAt = now, Version = 1
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            ProductId = productId,
+            ExternalId = externalProductId,
+            ExternalCode = productCode,
+            SyncStatus = "MAPPED",
+            LastImportedAt = now,
+            Version = 1
         });
         run.InsertedCount++;
     }

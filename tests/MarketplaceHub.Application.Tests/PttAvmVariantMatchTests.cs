@@ -14,7 +14,14 @@ public sealed class PttAvmVariantMatchTests
 
     private static ProductVariant Panel(string code, string colour, string size, string? barcode = null, string model = "MZ015U") => new()
     {
-        Id = Guid.CreateVersion7(), TenantId = Guid.NewGuid(), ProductId = Guid.NewGuid(), Sku = code, SkuNormalized = code, Barcode = barcode ?? code, ModelCode = model, OptionSignature = $"Renk: {colour} | Beden: {size}"
+        Id = Guid.CreateVersion7(),
+        TenantId = Guid.NewGuid(),
+        ProductId = Guid.NewGuid(),
+        Sku = code,
+        SkuNormalized = code,
+        Barcode = barcode ?? code,
+        ModelCode = model,
+        OptionSignature = $"Renk: {colour} | Beden: {size}"
     };
 
     private static RemoteCatalogVariant Coded(string barcode, params (string Name, string Value)[] options) =>
