@@ -94,6 +94,9 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   `MarketplaceComparisonNotes.ListShifted`, never missing
   (`src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs` › `RecordMissing`).
   The plans treat it as before (deep run sends, hourly holds). Not re-read in the same run.
+- Every size is a product of its own there. Live 25 Dec 2026: of the 940 panel cards linked to Hepsiburada 751 have variant links and no
+  product link, so a variant link stands without one. Eşleştirmeyi Dene links each asked variant by its own `merchantSku` or barcode
+  (`ModelLookupProfile.LinksByOwnCodeOnly`) and writes no product link; the whole Ürün Eşleme still keeps one product link a card.
 - Listing page size (offline OpenAPI `getListings`, `hepsiburada-api-son.md` ~4900-5030, answer ~6355-6378): `limit` default
   10, **no maximum documented**; the answer names `totalCount`, `limit` and `offset`, none nullable. The code asks 10 until
   the connection's read probe proved a larger page ("Sayfa Boyutunu Dene", connection window, owner/admin;

@@ -11717,6 +11717,24 @@ export interface ApiOperations {
     response: PriceStockLostLinksUnlinkView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
+  postPriceStockMonitorByConnectionIdUnmatchedVariantsLookup: {
+    method: "POST"
+    path: "/api/v1/price-stock-monitor/{connectionId}/unmatched-variants/lookup"
+    pathParams: {
+      connectionId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PriceStockLostLinksCommand
+    status: 200
+    response: PriceStockLostLinksLookupView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
   postPriceStockMonitorEmergencyStop: {
     method: "POST"
     path: "/api/v1/price-stock-monitor/emergency-stop"

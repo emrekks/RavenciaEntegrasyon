@@ -108,8 +108,7 @@ public sealed partial class HepsiburadaHttpClient
         if (filter.CatalogStructure) return await ListCatalogStructureAsync(account, page, cancellationToken);
         if (HepsiburadaListingWalk.Covers(filter)) return await HepsiburadaListingWalk.ReadAsync(this, listingPageSizes, settings.ListingPageSize, logger, account, page, cancellationToken);
         var (offset, limit) = Page(page, settings.PageSize);
-        var productLookup = !string.IsNullOrWhiteSpace(filter.ProductMainId) ? filter.ProductMainId : filter.Barcode;
-        var attempts = ListingLookupQueries(productLookup) is { Count: > 0 } lookupQueries ? lookupQueries.Cast<string?>().ToArray() : [null];
+        var (productLookup, attempts) = HepsiburadaListingWalk.Lookup(filter);
         for (var attemptIndex = 0; attemptIndex < attempts.Length; attemptIndex++)
         {
             var query = new List<string> { $"offset={offset.ToString(CultureInfo.InvariantCulture)}", $"limit={limit.ToString(CultureInfo.InvariantCulture)}" };

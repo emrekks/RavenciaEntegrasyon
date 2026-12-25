@@ -346,6 +346,22 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
+  **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; modelin satıştaki kartlarında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o
+  modelin bağı olmayan varyantları aranır ve bulunan Ürün Eşleme'nin kuralıyla bağlanır (`LostLinkLookupService.cs` › `RequestMatchAsync`,
+  `ModelMatchJob.cs` › `RunAsync`; aynı iş türü). Bağlı ve koparılmış varyanta, taslak ya da satışa kapalı karta, gönderimi süren varyanta
+  dokunulmaz; panelde ürün, stok ve fiyat yazılmaz, pazaryerine bir şey gönderilmez, Sorunlar'a kayıt açılmaz.
+  Gönderim teklif satırından başlar: N11, Pazarama ve PttAVM'de eşleme teklifi de açar (N11 ve Pazarama'da 15 dakikalık geçiş farklı stoğu gönderir, ilk fiyatı tutar;
+  PttAVM'de ürün fiyatıyla bütün gider); Trendyol, Hepsiburada ve Shopify'da bu düğme, bağla aynı işlemde, yalnız bağladığı varyantlar için
+  Eksik Teklifleri Aç'ın yaptığını yapar (sahip kararı, 25 Ara 2026; `PanelPriceOffers.cs` › `OpenAsync`): teklif panel fiyatıyla açılır ve "gönderilmiş" sayılır, var olan teklife dokunulmaz.
+  Böyle açılan teklifi 15 dakikalık geçiş göndermez; Stok ve Fiyat Kontrolü açıksa farklı stoğu değişiklik beklemeden gönderir (saatlik tur pazaryerindeki stok panelden yüksekse ilk
+  güvenilir okumada, gece turu iki yönde), yani panelde stoğu 0 olan beden orada da 0 olur. Fiyatı kontroller tutar; panel fiyatı ilk anlık stok ya da fiyat değişikliğiyle (bir sipariş dahil) gider.
+  Panel fiyatı ya da KDV'si eksikse bağ kalır, sonuç varyantı ve nedenini yazar (`UnmatchedVariants.cs` › `Summary`).
+  Düğme arşivdeki, kapalı, onaydaki ya da taslak ilanı bağlamaz ve nedenini yazar; arşivdekileri Ürün Eşleme'de Arşiv Ürünlerini Dahil Et ile bağlarsın (N11 ve Pazarama'da
+  onaydaki ilan bağlanır). Yalnız PttAVM'de satışa kapalı ürün bağlanır, teklifi kapalı açılır (`PlatformProfile.cs` › `TakesArchived`). Kodu birebir tutan ilan önce işlenir (`ModelMatchJob.cs` › `OwnCodesFirst`).
+  Bütün liste okunmaz (`ModelListingReader.cs`): Trendyol model kodu, sonra 50'şer barkod; n11 model kodu, sonra stok kodu; Pazarama barkod ve stok kodu; Hepsiburada
+  stok kodu; Shopify stok kodu olarak model kodu, barkod ve stok kodu; PttAVM ürün kodu, varyant listesinin o barkodlar için verdiği ürünler ve barkod. Sonuç kaç
+  varyantın bağlandığını, kaçının bulunamadığını, kaçının neden bağlanmadığını yazar. Hepsiburada her bedeni ayrı ürün verir: bu düğme orada
+  her varyantı yalnız kendi stok kodu ya da barkoduyla bağlar, ürün bağı kurmaz ve var olana dokunmaz (`LinksByOwnCodeOnly`); toplu Ürün Eşleme değişmez. Bekleme 15 dakikadır; bağlantı kapalıyken ve taslakta düğme nedenini yazarak kapalı durur.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
@@ -734,12 +750,12 @@ Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama ya
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
 **Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste
-kayıtlı olandan en çok 50 kayıt ya da (hangisi büyükse) %20 (en çok 2.000; 100.000'den büyük listede %2) eksik olabilir, boş liste hiç
-uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
+kayıtlı olandan markada en çok 50, kategori, alan ve değer listesinde en çok 5 kayıt ya da (hangisi büyükse) %20 (en çok 2.000;
+100.000'den büyük listede %2) eksik olabilir, boş liste hiç uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
 `REFERENCE_LIST_SHRANK` sorunu açılır. Küçülme gerçekse sahip ya da yönetici Kategori Eşleme'de (markada Marka Eşleme'de) **Küçülmeyi
 Onayla** der; onay 48 saat geçerlidir, sonraki okuma bir kez uygular. Ürün çekimi sırasında okunan kısa liste de uygulanmaz, çekim
-kayıtlı listeyle sürer. En çok 50 kaydın eksik gelmesini
-bu koruma yakalamaz; 50 kayıttan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
+kayıtlı listeyle sürer. Bu sınırın altında kalan eksik (markada en çok 50, ötekilerde en çok 5 kayıt ya da beşte bir) yakalanmaz;
+sınırdan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
 türleri mağazanın kendi listesidir, kuralın dışındadır.
 
 ## 3.11 Platformdan Ürün Çek
@@ -831,6 +847,12 @@ eşler; Shopify dışındaki her pazaryerinde):
   Hepsiburada, N11, Pazarama ve PttAVM'de de yapılır; çekimin **açtığı** ürün eşlenen kategoriyi alır, var olan ürünün
   kategorisine dokunulmaz (`ObservedProductCategory`). Kök kategori adları tekildir (aynı adla ikinci kök açılmaz;
   `RootCategoryNamesUnique`, 13 Kas 2026).
+- **Kaldırılan özellik, değer ve marka** (sahip kararı 24 Ara 2026): panelde kaldırılmış özellik, değer ya da kapatılmış marka yalnız **Mevcut
+  Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır (listede ya da ilanda geçiyorsa); işaretsiz çekimde kapalı kalır, aynı adla
+  ikincisi açılmaz. Kapalı kalan Renk ya da Beden varyantın seçeneğini değiştirmez; ilan kaldırılmış bir değeri taşıyorsa kartın o özellikteki
+  ataması (ortak ve varyanta özel) olduğu gibi kalır ve sorun kaydı açılmaz (`CatalogAttributeService.Attributes.cs` › `LeftToTheCardAsync`;
+  `ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
+  `CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`; `PanelBrandByName.cs` › `ReopenAsync`).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
@@ -840,7 +862,9 @@ eşler; Shopify dışındaki her pazaryerinde):
     kartta biri zaten varsa öteki de ona bağlanır ve onun adıyla görünür (`CatalogImportService.ProductImportOptions.cs` › `UpsertCatalogOptions`). Kelime arasındaki + beden işareti sayılmaz
     ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
     değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
-    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir.
+    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir. Trendyol'a gönderimde panel değeri
+    (36) hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; başka adlı bir panel değerinde ("36 inç") en son yapılan eşleme gider
+    (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
@@ -850,7 +874,7 @@ eşler; Shopify dışındaki her pazaryerinde):
   - Eşleme yalnız marka numarası taşıyan ilanda yazılır (Trendyol). Hepsiburada, N11, Pazarama, PttAVM ve Shopify ilanları
     yalnız marka adı taşır (PttAVM hiç taşımaz): çekimin açtığı üründe marka panelde ada göre bulunur ya da açılır,
     **eşleme yazılmaz**.
-  - Kapatılmış panel markası yeniden açılmaz; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
+  - Kapatılmış panel markası yalnız **Mevcut Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır, işaretsizken ürün markasız kalır; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
     markası başka bir markaya eşliyse ürün markasız kalır ve marka **Eşlenmemiş {Platform} Markaları** listesine düşer
     ("…çekimde eşlenemedi: … Eşleştirmeler › Marka Eşleme'de kontrol edin.", `ImportedBrandRule.cs` › `UnusableSummary`).
   - Marka bir model alanıdır (3.1): çekim **var olan** modelin markasını değiştirmez; farklı markayla gelen renk modelin
