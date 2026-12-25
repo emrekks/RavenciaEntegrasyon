@@ -65,8 +65,18 @@ internal static class EInvoiceRecipientResolver
             : new(marketplaceType, corporate, taxId, WithPlaceholderGuard(EInvoiceRecipientDecision.WithoutLookup(marketplaceType), customerSnapshotJson, invoiceAddressSnapshotJson));
     }
 
-    private static EInvoiceRecipientDecision Decide(RecipientSubject subject, EInvoiceTaxpayerLookup lookup, string customerSnapshotJson, string invoiceAddressSnapshotJson) =>
-        WithPlaceholderGuard(EInvoiceRecipientPolicy.Decide(subject.MarketplaceType, subject.Corporate, lookup), customerSnapshotJson, invoiceAddressSnapshotJson);
+    private static EInvoiceRecipientDecision Decide(RecipientSubject subject, EInvoiceTaxpayerLookup lookup, string customerSnapshotJson, string invoiceAddressSnapshotJson)
+    {
+        var decision = WithPlaceholderGuard(EInvoiceRecipientPolicy.Decide(subject.MarketplaceType, subject.Corporate, lookup), customerSnapshotJson, invoiceAddressSnapshotJson);
+        // The rule of 25 Dec 2026 (a list without the buyer means e-Archive) is for an invoice to the order's own number. A buyer that
+        // was looked up but whom the invoice counts as individual (a company name next to an 11-digit number, no stated kind) would
+        // go out as 11111111111: that answer stays unclear and the owner decides. The documented 404 is not touched.
+        return lookup.NotListed && decision.Refusal is null
+            && TrendyolEFaturamCanonicalPayload.ResolveRecipientTaxIdentity(customerSnapshotJson, invoiceAddressSnapshotJson, decision.InvoiceType).TaxId
+                == TrendyolEFaturamCanonicalPayload.ConsumerPlaceholderIdentity
+                ? EInvoiceRecipientPolicy.Decide(subject.MarketplaceType, subject.Corporate, EInvoiceTaxpayerLookup.Unknown("EINVOICE_TAXPAYER_NOT_LISTED"))
+                : decision;
+    }
 
     // The guard of 16 Nov 2026 for every marketplace, at preview and at issue alike: an invoice whose recipient would be
     // the consumer placeholder 11111111111 while the order holds a company's valid VKN is refused.

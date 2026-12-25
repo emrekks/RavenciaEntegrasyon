@@ -39,7 +39,8 @@ hareket yeniden okununca uygulanır; incelemeye alınmış paket bekler (`OrderI
 **Hepsiburada'da okunamayan ürün satırı:** sipariş detayındaki bir satır okunamazsa sipariş o satır olmadan alınır; satır, adını verdiği pakette (yoksa
 siparişin ilk açık paketinde) okunamayan satır olarak sayılır, siparişe fatura kesilmez ve sipariş yeniden okunur. Satır gelene kadar
 Hepsiburada'nın bildirdiği tutar korunur; eski tarihli bir okuma sayımı en çok yeni getirdiği ve iptal edildiğini bildirdiği satır sayısı kadar
-düşürür, adını vermediği satır eksik sayılmaya devam eder. Paketi olmayan siparişte Sorunlar'a kayıt
+düşürür, adını vermediği satır eksik sayılmaya devam eder. Aynı satırın iptali bir kez düşülür: eski okuma yeniden gelse de sayım bir daha
+inmez (`SettledUnreadableLines.cs` › `NewlySettled`). Paketi olmayan siparişte Sorunlar'a kayıt
 düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
@@ -356,6 +357,8 @@ _Son doğrulama: 9 Aralık 2026._
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
+- Önizlemenin **Sayın** kutusu kişi alıcıda **Ad** ve **Soyad**'ı faturaya gittiği gibi ayrı iki satırda, şirkette unvanı tek satırda gösterir
+  (`InvoiceDraftDocument.tsx` › `DraftParties`).
 - Önizleme açıkken sipariş ya da fatura verisi değişirse onay reddedilir ve önizleme yenilenir; pazaryerinin yalnız yeniden okunup aynı bulunması
   değişiklik sayılmaz (`InvoiceWorkspaceWorkflow.cs` › `PreviewDigest`).
 - **İnternet Satış Bilgilerini Doldur** seçeneği, E-Faturam'a ulaşmadan durmuş faturanın yeniden onayında da yeni faturadaki gibi denetlenir: bilgi
@@ -438,8 +441,11 @@ _Son doğrulama: 9 Aralık 2026._
   sorgusu** yapılır.
 - Mükellef → **e-Fatura** (posta kutusu etiketi seçilir; seçilemezse `EINVOICE_TARGET_ALIAS_UNRESOLVED`). Mükellef değil →
   e-Arşiv (pazaryeri mükellef demişse çelişki: `EINVOICE_TAXPAYER_CONFLICT`). **Bilinmiyor ya da sorgu başarısız → fatura
-  durur** ("Türü bilinmeyen fatura kesilmedi…", `EINVOICE_RECIPIENT_REVIEW_REQUIRED`). "Mükellef değil" yalnız sağlayıcının
-  belgelenmiş "bulunamadı" yanıtından çıkar.
+  durur** ("Türü bilinmeyen fatura kesilmedi…", `EINVOICE_RECIPIENT_REVIEW_REQUIRED`). "Mükellef değil" iki yanıttan çıkar:
+  sağlayıcının belgelenmiş "bulunamadı" yanıtı, ya da sorgunun yanıt verip bu kimlik için yaşayan hiçbir satır göstermemesi (boş liste ya da
+  yalnız silinmiş satırlar; sahip kararı, 25 Ara 2026). O zaman e-Arşiv siparişteki VKN/T.C. kimlik numarasına kesilir (fatura `11111111111`'e kesilecekse durur), önizleme
+  "e-Fatura Mükellefi Değil" yazar. Yaşayan satır var ama fatura alıcı etiketi yoksa (yalnız irsaliye, yalnız gönderici) ya da başka kimliğin
+  satırı geldiyse fatura yine durur (`TrendyolEFaturamJsonMapper.cs` › `TaxPayers`).
 - Sorgu sonucu 24 saat saklanır ("bilinmiyor" saklanmaz); fatura kesen istek her zaman taze sorgu yapar; kayıtlı tür
   uyuşmazsa `EINVOICE_TAXPAYER_STATUS_CHANGED`.
 - Diğer engeller: mikro ihracat ya da TRY dışı para (`INVOICE_EXPORT_FLOW_REQUIRED`), mikro ihracat mı yurt içi mi

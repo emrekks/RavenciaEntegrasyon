@@ -352,7 +352,7 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
 /**
  * The summary of an hourly cycle (plan of 5 Dec 2026, S1): read, same, different (stock / price), sent (Saatlik Gölge: what
  * it would have sent), and the differences it held back: waiting for confirmation (K2), on their way (K3), shown otherwise
- * by the marketplace three times (K5), unreadable (K6, never sent hourly).
+ * by the marketplace three times (K5), without a listing or unreadable (K6, never sent hourly).
  */
 export function hourlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly: FullStockNightly): Array<{ label: string; value: string; tone?: 'warn' }> {
   const shadow = run.mode === 'SHADOW'
@@ -364,6 +364,8 @@ export function hourlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly:
     { label: 'Doğrulama Bekliyor', value: maybe(nightly.waitingConfirmation) },
     { label: 'Yolda', value: maybe(nightly.inFlight) },
     { label: 'Pazaryeri Farklı Gösteriyor', value: maybe(nightly.damped), tone: (nightly.damped ?? 0) > 0 ? 'warn' : undefined },
+    // No listing there, told apart from the unread (B13-3); a cycle from before that has no figure of its own.
+    { label: 'İlanı Yok', value: maybe(nightly.notListed) },
     { label: 'Okunamadı', value: maybe(nightly.unreadableHeld) }
   ]
 }

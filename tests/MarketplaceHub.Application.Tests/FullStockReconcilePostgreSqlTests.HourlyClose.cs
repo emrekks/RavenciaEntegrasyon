@@ -131,6 +131,68 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         if (closes) Assert.EndsWith("okunamayan 1 teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.", issue.Summary, StringComparison.Ordinal);
     }
 
+    // B13-3: a size without a listing is counted and written apart from one the read could not read. B-S has no link on the
+    // connection: "ilanı yok", unless an ambiguous listing of the read could be its. A-M is linked and has no row: unread.
+    [PostgreSqlTheory]
+    [InlineData(false, 1, 1, "1 ilanı yok, 1 okunamadı")]
+    [InlineData(true, 0, 2, "2 okunamadı")]
+    public async Task ASizeWithoutAListing_IsCountedApartFromAnUnreadOne(bool ambiguous, int notListed, int unread, string text)
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteDeleteAsync();
+        var cycle = await CycleAsync(seed);
+        await ReadCycleAsync(seed, new Scripted().Port("TRENDYOL"), cycle!.Id, [new("A-S", 0, 0)]);
+        if (ambiguous)
+        {
+            await using var db = fixture.CreateContext();
+            var readId = (await RunRowAsync(cycle.Id)).ReadComparisonRunId!.Value;
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, RunId = readId, Outcome = MarketplaceComparisonOutcomes.Unmatched, RelatedVariantIds = seed.Variants["B-S"].ToString("N") });
+            await db.SaveChangesAsync();
+        }
+        await RunNextAsync(seed, new Scripted().Port("TRENDYOL"), MarketplaceJobTypes.StockReconciliation, "plan");
+
+        await using var check = fixture.CreateContext();
+        var figures = Assert.Single((await Service(check).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Run!.Nightly!;
+        Assert.Equal((notListed, unread), (figures.NotListed, figures.UnreadableHeld));
+        Assert.EndsWith(text, figures.Line, StringComparison.Ordinal);
+        var line = Assert.Single(await LinesAsync(cycle.Id), x => x.VariantId == seed.Variants["B-S"]);
+        Assert.Equal((NightlyReadKinds.NoRow, ambiguous ? HourlyDecisions.UnreadableHeld : HourlyDecisions.NotListed), (line.ReadOutcome, line.Outcome));
+        Assert.Empty(await BatchJobsAsync(seed));
+    }
+
+    // B13-3: a read with far fewer listings than the last one (LISTINGS_DROP) is not trusted, so a linked size it did not show is
+    // unread, not "ilanı yok"; one without a link is still the panel's own knowledge. The same rows in a trusted read are not listed.
+    [PostgreSqlTheory]
+    [InlineData(false, 2, 0)]
+    [InlineData(true, 1, 1)]
+    public async Task AReadThatLostListings_SaysNothingOfALinkedSizeItDidNotShow(bool dropped, int notListed, int unread)
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        if (dropped) Assert.Null((await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 3)])).Breaker);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteDeleteAsync();
+        var cycle = await CycleAsync(seed);
+        await ReadCycleAsync(seed, new Scripted().Port("TRENDYOL"), cycle!.Id, [new("A-S", 0, 0)]);
+        await using (var db = fixture.CreateContext())
+        {
+            var readId = (await RunRowAsync(cycle.Id)).ReadComparisonRunId!.Value;
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, RunId = readId, Outcome = MarketplaceComparisonOutcomes.Missing, VariantId = seed.Variants["A-M"], Note = MarketplaceComparisonNotes.NotListed });
+            await db.SaveChangesAsync();
+        }
+        await RunNextAsync(seed, new Scripted().Port("TRENDYOL"), MarketplaceJobTypes.StockReconciliation, "plan");
+
+        Assert.Equal(dropped ? HourlyBreakers.ListingsDrop : null, (await RunRowAsync(cycle.Id)).Breaker);
+        await using var check = fixture.CreateContext();
+        var figures = Assert.Single((await Service(check).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Run!.Nightly!;
+        Assert.Equal((notListed, unread), (figures.NotListed, figures.UnreadableHeld));
+        Assert.Empty(await BatchJobsAsync(seed));
+    }
+
     // An hourly cycle never opens the record, however many differences it finds in a row; only two judged nights do.
     [PostgreSqlFact]
     public async Task HourlyDifferences_NeverOpenTheRecord()
@@ -175,11 +237,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         })
         {
             await using var db = fixture.CreateContext();
-            await FullStockReconcileIssues.CloseByHourlyAsync(db, refused, [], Start, CancellationToken.None);
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, refused, [], 0, Start, CancellationToken.None);
             Assert.Equal(IssueStatus.Open, (await OpenDiffIssueAsync(seed))!.Status);
         }
         await using (var db = fixture.CreateContext())
-            await FullStockReconcileIssues.CloseByHourlyAsync(db, Run(), [], Start, CancellationToken.None);
+            await FullStockReconcileIssues.CloseByHourlyAsync(db, Run(), [], 0, Start, CancellationToken.None);
         var issue = (await OpenDiffIssueAsync(seed))!;
         Assert.Equal((IssueStatus.Resolved, NightlySummaryText.ClosedByHourly(9, TimeZoneInfo.ConvertTime(Start, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")))), (issue.Status, issue.Summary));
         Assert.Contains("Saatlik kontrolde (1 Ocak 2030 12:00)", issue.Summary, StringComparison.Ordinal);

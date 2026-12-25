@@ -163,6 +163,115 @@ public sealed class HepsiburadaUnreadableDetailLinePostgreSqlTests(PostgreSqlTen
         Assert.Equal(IssueStatus.Resolved, (await IssueAsync()).Status);
     }
 
+    // The missing lines the order still counts, on its package or, without one, in its issue; Blocked: the invoice is stopped.
+    private async Task<(int Count, bool Blocked)> MissingAsync(GoldenRun run, bool packaged)
+    {
+        await using var db = fixture.CreateContext();
+        var orderId = await db.Orders.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.Id).SingleAsync();
+        var blocked = await InvoicePreIssueCheck.HasUnreadableLinesAsync(db, run.Tenant.Id, orderId, CancellationToken.None);
+        if (packaged) return (await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.UnreadableLineCount).SingleAsync(), blocked);
+        var issue = await db.OperationalIssues.SingleAsync(x => x.TenantId == run.Tenant.Id && x.DedupeKey == UnreadableOrderLines.OrderIssueKey(run.Connection.Id, OrderNumber));
+        return (issue.Status == IssueStatus.Resolved ? 0 : UnreadableOrderLines.OrderIssueCount(issue.Summary), blocked);
+    }
+
+    private static RemoteOrder OlderRead(string[] lines, params RemoteUnreadableLine[] unreadable) => Remote(lines, unreadable) with { LastModifiedAt = Start.AddHours(-5) };
+
+    private static RemotePackage[] PackagesOf(bool packaged) => packaged ? [Shipped("PKG-A")] : [];
+
+    // L03-2: a cancellation is counted once. The same older read again settles nothing more; the other line's own does.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSameOlderReadAgainDoesNotSettleItsCancelledLineTwice(bool packaged)
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        await StoreAsync(run, Remote(["H1"], [new("H2", null), new("H3", null)], PackagesOf(packaged)));
+        Assert.Equal((2, packaged), await MissingAsync(run, packaged));
+
+        for (var read = 0; read < 3; read++)
+        {
+            await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H2", null, Cancelled: true)));
+            Assert.Equal((1, packaged), await MissingAsync(run, packaged));
+        }
+
+        await StoreAsync(run, OlderRead(["H1"], new("H2", null, Cancelled: true), new("H3", null, Cancelled: true)));
+        Assert.Equal((0, false), await MissingAsync(run, packaged));
+    }
+
+    // Two lines cancelled one read after the other lower the count twice.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoLinesCancelledInSeparateOlderReadsAreBothSettled(bool packaged)
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        await StoreAsync(run, Remote(["H1"], [new("H2", null), new("H3", null)], PackagesOf(packaged)));
+
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H2", null, Cancelled: true)));
+        Assert.Equal((1, packaged), await MissingAsync(run, packaged));
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H3", null, Cancelled: true)));
+        Assert.Equal((0, false), await MissingAsync(run, packaged));
+    }
+
+    // The read that set the count had already left the cancelled line out: an older read that repeats it settles nothing.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACancellationTheCountAlreadyLeavesOutSettlesNothing(bool packaged)
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        await StoreAsync(run, Remote(["H1"], [new("H2", null, Cancelled: true), new("H3", null)], PackagesOf(packaged)));
+        Assert.Equal((1, packaged), await MissingAsync(run, packaged));
+
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H2", null, Cancelled: true)));
+        Assert.Equal((1, packaged), await MissingAsync(run, packaged));
+
+        // The cancelled line read in full at last was not among the missing ones either.
+        await StoreAsync(run, OlderRead(["H1", "H2"]));
+        Assert.Equal((1, packaged), await MissingAsync(run, packaged));
+
+        await StoreAsync(run, OlderRead(["H1", "H2", "H3"]));
+        Assert.Equal((0, false), await MissingAsync(run, packaged));
+    }
+
+    // An older read from before the cancellation does not bring a settled line back into the count.
+    [PostgreSqlFact]
+    public async Task AnOlderReadFromBeforeTheCancellationDoesNotCountTheSettledLineAgain()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        await StoreAsync(run, Remote(["H1"], [new("H2", null), new("H3", null)], Shipped("PKG-A")));
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H2", null, Cancelled: true)));
+
+        await StoreAsync(run, OlderRead(["H1"], new("H2", null), new("H3", null)));
+        Assert.Equal((1, true), await MissingAsync(run, packaged: true));
+
+        // A current read decides again: the line it lists as missing counts, and its later cancellation settles it.
+        await StoreAsync(run, Remote(["H1"], [new("H2", null), new("H3", null)]));
+        Assert.Equal((2, true), await MissingAsync(run, packaged: true));
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine("H2", null, Cancelled: true)));
+        Assert.Equal((1, true), await MissingAsync(run, packaged: true));
+    }
+
+    // A cancelled line without an id: as many as one read lists together are settled, never more for reading it again.
+    [PostgreSqlFact]
+    public async Task CancelledLinesWithoutAnIdAreSettledByTheirNumberInOneRead()
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        await StoreAsync(run, Remote(["H1"], [new(null, null), new(null, null)], Shipped("PKG-A")));
+
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine(null, null, Cancelled: true)));
+        await StoreAsync(run, OlderRead(["H1"], new RemoteUnreadableLine(null, null, Cancelled: true)));
+        Assert.Equal((1, true), await MissingAsync(run, packaged: true));
+
+        await StoreAsync(run, OlderRead(["H1"], new(null, null, Cancelled: true), new(null, null, Cancelled: true)));
+        Assert.Equal((0, false), await MissingAsync(run, packaged: true));
+    }
+
     // The total Hepsiburada states stays while a line is missing: the known lines alone would understate it.
     [PostgreSqlFact]
     public async Task AnOrderWithoutAPackageKeepsItsStatedAmountWhileALineIsMissing()

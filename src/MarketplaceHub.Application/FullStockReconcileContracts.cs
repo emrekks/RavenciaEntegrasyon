@@ -500,7 +500,8 @@ public sealed record FullStockReconcileNightlyView(
     bool Proven = true,
     // An hourly cycle (FullStockReconcileCycles.Hourly; null: the day's deep run, as before) and its figures: why it sent
     // nothing (Breaker, HourlyBreakers; AwaitingApproval when the differences were above the cap), the differences it held
-    // back (K2 waiting for confirmation, K3 a send on its way, K5 damped, K6 unreadable: never sent hourly).
+    // back (K2 waiting for confirmation, K3 a send on its way, K5 damped, K6 unreadable or, apart, without a listing: never sent
+    // hourly; NotListed null: a cycle from before the two were told apart, its UnreadableHeld holds both).
     string? Cycle = null,
     string? Breaker = null,
     string? BreakerLabel = null,
@@ -509,6 +510,7 @@ public sealed record FullStockReconcileNightlyView(
     int? InFlight = null,
     int? Damped = null,
     int? UnreadableHeld = null,
+    int? NotListed = null,
     // Variants two trusted nights in a row did not list on the marketplace (sent nothing; on PTT AVM their product still goes whole).
     int? MissingConfirmed = null);
 

@@ -17,6 +17,7 @@
 /* The window foot (variant "foot"): ONE line of state at the left, centred with the buttons (a long line ends in an ellipsis, its full text is
    the tooltip); the buttons keep their order, their place on the right edge and a width that fits the longest label of their slot, so a
    state change never moves or resizes them. A failure is red, a finished save has a small green tick until the next edit. */
+@media (max-width: 760px) { .rv-draftbar-none { display: none; } }
 .rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot { display: flex; align-items: center; min-height: 36px; overflow: hidden; }
 .rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > .rv-draftbar-l1 { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot.rv-draftbar-warn { color: var(--rr-bad); font-size: 13px; font-weight: 500; }

@@ -29,12 +29,12 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         var isPazarama = string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase);
         var isPttAvm = string.Equals(platformCode, PlatformCodes.PttAvm, StringComparison.OrdinalIgnoreCase);
         var isShopify = string.Equals(platformCode, PlatformCodes.Shopify, StringComparison.OrdinalIgnoreCase);
-        var marketplaceName = isN11 || isPazarama || isPttAvm || isShopify ? MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Trendyol") : "Trendyol";
+        var marketplaceName = MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Pazaryeri");
         // Hepsiburada answers by merchantSku (the listing stock code; ReconcileHepsiburadaProductApproval): its check needs stock
         // codes, not barcodes (live 1 Dec 2026: an imported card's listing rows carry no barcode, 5 checks fell to review).
-        var isHepsiburadaCheck = string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);
-        var keyLabel = isN11 || isShopify || isHepsiburadaCheck ? "stok kodu" : "barkod";
-        Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify || isHepsiburadaCheck ? item.ExternalSku : item.ExternalBarcode;
+        var byStockCode = ProductApprovalReconciliationPolicy.KeyedByStockCode(platformCode);
+        var keyLabel = byStockCode ? "stok kodu" : "barkod";
+        Func<ChannelListingVariant, string?> approvalKey = item => byStockCode ? item.ExternalSku : item.ExternalBarcode;
 
         // A variant the update behind this check left out (Hepsiburada: no HB code link) is not in the marketplace's answer:
         // it is not checked and keeps its own state (and the hash of its own publication).
@@ -52,7 +52,7 @@ internal sealed class ProductApprovalReconciler(ProductJobService jobs, AppDbCon
         if (timeProvider.GetUtcNow() > payload.DeadlineAt)
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_DEADLINE_EXPIRED",
                 JobExecutionResult.ManualReview("PRODUCT_APPROVAL_DEADLINE_EXPIRED",
-                    ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(marketplaceName, payload.StartedAt, payload.DeadlineAt)),
+                    ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(platformCode, payload.StartedAt, payload.DeadlineAt)),
                 cancellationToken, payload.NotSentVariantIds);
         if (listings.Count == 0 || states.Count != listings.Count)
             return await jobs.MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_STATE_INCOMPLETE",

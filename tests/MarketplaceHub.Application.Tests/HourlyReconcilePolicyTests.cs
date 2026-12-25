@@ -304,8 +304,11 @@ public sealed class HourlyReconcilePolicyTests
     [Fact]
     public void K6_UnknownsAreNeverSentHourly_AndNothingElseOutsideTheDifferencesGoes()
     {
-        foreach (var kind in new[] { NightlyReadKinds.UnreadableSent, NightlyReadKinds.NoRow, NightlyReadKinds.Missing })
+        foreach (var kind in new[] { NightlyReadKinds.UnreadableSent, NightlyReadKinds.NoRow })
             Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(new(Guid.NewGuid(), kind, null, null), null, null, Confirmed));
+        // The whole list did not show it: no listing, not an unread one (B13-3).
+        Assert.Equal(HourlyDecisions.NotListed, HourlyReconcilePolicy.Decide(new(Guid.NewGuid(), NightlyReadKinds.Missing, null, null), null, null, Confirmed));
+        Assert.Contains(HourlyDecisions.NotListed, HourlyDecisions.Held);
         foreach (var kind in new[] { NightlyReadKinds.Same, NightlyReadKinds.Skipped, NightlyReadKinds.UnreadableNotSendable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.NotApproved })
             Assert.Equal(HourlyDecisions.NotSent, HourlyReconcilePolicy.Decide(new(Guid.NewGuid(), kind, ",STOCK,", null), 3, 5, Confirmed));
         // A price difference alone goes (the price rules of the send apply unchanged).
@@ -359,6 +362,7 @@ public sealed class HourlyReconcilePolicyTests
         var view = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, null, 3930, 3900, 2, 2, 0, null, 1, 2, null, null, null, null, null, [],
             Cycle: FullStockReconcileCycles.Hourly, WaitingConfirmation: 1, InFlight: 0, Damped: 0, UnreadableHeld: 3);
         Assert.Equal("3.930 okundu, 3.900 aynı, 2 fark (2 stok / 0 fiyat), 1 gönderildi, 1 doğrulama bekliyor, 3 okunamadı", HourlySummaryText.Line(FullStockReconcileModes.Diff, 1, view));
+        Assert.EndsWith("1 doğrulama bekliyor, 4 ilanı yok, 3 okunamadı", HourlySummaryText.Line(FullStockReconcileModes.Diff, 1, view with { NotListed = 4 }), StringComparison.Ordinal);
         Assert.Contains("gönderilirdi 2 (gölge, gönderilmedi)", HourlySummaryText.Line(FullStockReconcileModes.Shadow, 0, view), StringComparison.Ordinal);
         Assert.EndsWith(HourlyBreakers.Label(HourlyBreakers.DiffCap), HourlySummaryText.Line(FullStockReconcileModes.Diff, 0, view with { Breaker = HourlyBreakers.DiffCap }), StringComparison.Ordinal);
     }

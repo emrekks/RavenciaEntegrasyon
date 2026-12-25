@@ -25,9 +25,10 @@ public sealed class MissingPublicationResetJobEventTests
         var finished = Job(MarketplaceJobTypes.ProductApprovalReconcile, JobStatus.Succeeded);
         var create = Job(MarketplaceJobTypes.ProductCreate, JobStatus.Succeeded);
 
-        var closed = ProductJobService.CloseApprovalChecksOfMissingPublication(db, Tenant, [current, waiting, retrying, finished, create], current.Id, Now);
+        var closed = ProductJobService.CloseApprovalChecksOfMissingPublication(db, Tenant, [current, waiting, retrying, finished, create], current.Id, Now, "SHOPIFY");
 
         Assert.Equal(2, closed);
+        Assert.StartsWith("Shopify ilanının bulunmadığı", waiting.LastErrorSummary, StringComparison.Ordinal);
         Assert.Equal(JobStatus.Cancelled, waiting.Status);
         Assert.Equal(JobStatus.Cancelled, retrying.Status);
         Assert.Equal("PRODUCT_MISSING_RESET", waiting.LastErrorCode);
@@ -48,7 +49,7 @@ public sealed class MissingPublicationResetJobEventTests
     {
         using var db = Context();
         var current = Job(MarketplaceJobTypes.ProductApprovalReconcile, JobStatus.Leased);
-        Assert.Equal(0, ProductJobService.CloseApprovalChecksOfMissingPublication(db, Tenant, [current], current.Id, Now));
+        Assert.Equal(0, ProductJobService.CloseApprovalChecksOfMissingPublication(db, Tenant, [current], current.Id, Now, "TRENDYOL"));
         Assert.Empty(db.ChangeTracker.Entries<IntegrationOutboxEvent>());
     }
 

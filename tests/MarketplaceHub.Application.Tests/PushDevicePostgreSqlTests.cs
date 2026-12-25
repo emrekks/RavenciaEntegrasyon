@@ -154,7 +154,7 @@ public sealed class PushDevicePostgreSqlTests(PostgreSqlTenantIsolationFixture f
     }
 
     private Task Register(Guid tenant, Guid user, string token, DateTimeOffset now) =>
-        InTransaction(db => PushDeviceStore.RegisterAsync(db, tenant, user, token, PushEnvironments.Production, now, CancellationToken.None));
+        InTransaction(db => PushDeviceStore.RegisterAsync(db, tenant, user, null, token, PushEnvironments.Production, now, CancellationToken.None));
 
     private async Task InTransaction(Func<AppDbContext, Task> work)
     {

@@ -52,10 +52,11 @@ internal static class FullStockReconcileIssues
 
     // Owner, 20 Dec 2026 ("eski hata sonraki başarıyla düşer"): a scheduled SHADOW or DIFF hourly cycle that tripped no breaker, did
     // not fall back and found no difference in the connection's whole list (HourlyReconcilePolicy.ClearsOpenDiff, judged by the caller)
-    // closes the open record (AUTO) unless a variant it could not read (unread) is one the nights left open (UnansweredAsync), its summary saying which check closed it. It never opens one or changes its count. Its own save,
+    // closes the open record (AUTO) unless a variant it could not read (unread) is one the nights left open (UnansweredAsync), its summary saying which check closed it;
+    // notListed: how many of the unread have no listing there, named apart in that summary. It never opens one or changes its count. Its own save,
     // after the cycle's: an owner's mark at the same moment (xmin) is read again; a record that still cannot be saved stays for the
     // next cycle or night, and the cycle goes on.
-    internal static async Task CloseByHourlyAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyCollection<Guid> unread, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task CloseByHourlyAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyCollection<Guid> unread, int notListed, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (run.Cycle != FullStockReconcileCycles.Hourly || run.Mode == FullStockReconcileModes.Full || run.Trigger != FullStockReconcilePolicy.ScheduledTrigger
             || run.FallbackReason is not null || run.Breaker is not null) return;
@@ -66,7 +67,7 @@ internal static class FullStockReconcileIssues
             if (issue is not { Status: not IssueStatus.Resolved }) return;
             if (unread.Count > 0 && await UnansweredAsync(db, run, issue, now, cancellationToken, unread) > 0) return;
             IssueRecorder.Close(issue, now);
-            issue.Summary = NightlySummaryText.ClosedByHourly(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul), unread.Count);
+            issue.Summary = NightlySummaryText.ClosedByHourly(issue.OccurrenceCount, TimeZoneInfo.ConvertTime(now, Istanbul), unread.Count - notListed, notListed);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);

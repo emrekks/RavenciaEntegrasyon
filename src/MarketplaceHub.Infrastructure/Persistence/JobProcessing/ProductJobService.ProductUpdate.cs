@@ -151,7 +151,7 @@ internal sealed partial class ProductJobService
         job.PayloadJson = JsonSerializer.Serialize(poll); job.PayloadHash = Hash(job.PayloadJson);
         profile.ActualStatus = phase.Replace("SUBMIT_", "UPDATE_", StringComparison.Ordinal) + "_SUBMITTED"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(platformCode), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
     }
 
     // A POLL_ phase: the marketplace's answer read, each refused line marked, the accepted values recorded, the next phase.
@@ -181,7 +181,7 @@ internal sealed partial class ProductJobService
         var status = operationResult.Value!;
         if (string.Equals(status.Status, "IN_PROGRESS",
             StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING",
-            ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
+            ProductUpdatePendingMessage(platformCode), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
         // Hepsiburada's product update result names each product by hbSku: read under the variant's own stock code.
         if (isHepsiburada && phase is "POLL_UNAPPROVED" or "POLL_CONTENT")
             status = status with { Lines = await HepsiburadaLinesByStockCodeAsync(tenantId, connectionId, status.Lines, listings, cancellationToken) };
@@ -218,7 +218,7 @@ internal sealed partial class ProductJobService
         job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
         profile.ActualStatus = "UPDATE_IN_PROGRESS"; profile.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(isHepsiburada, isN11)} ürün güncellemesinin sonraki adımı hazırlanıyor.", TimeSpan.FromSeconds(1));
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_NEXT_PHASE", $"{ProductUpdatePlatformName(platformCode)} ürün güncellemesinin sonraki adımı hazırlanıyor.", TimeSpan.FromSeconds(1));
     }
 
     // The lines the marketplace refused, each marked on its listing and sale state; a result that does not fit what was sent stops.
@@ -347,10 +347,10 @@ internal sealed partial class ProductJobService
             : stockCodes.Contains(line.ExternalKey.Trim()) || !stockCodeByHbSku.TryGetValue(line.ExternalKey.Trim(), out var stockCode) ? line : line with { ExternalKey = stockCode })];
     }
 
-    private static string ProductUpdatePlatformName(bool isHepsiburada, bool isN11) => isHepsiburada ? "Hepsiburada" : isN11 ? "N11" : "Trendyol";
+    internal static string ProductUpdatePlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Pazaryeri");
 
-    private static string ProductUpdatePendingMessage(bool isHepsiburada, bool isN11) =>
-        isHepsiburada ? "Hepsiburada ürün güncelleme sonucu bekleniyor." : isN11 ? "N11 ürün güncelleme görevinin sonucu bekleniyor." : "Trendyol ürün güncelleme sonucu bekleniyor.";
+    internal static string ProductUpdatePendingMessage(string? platformCode) =>
+        string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase) ? "N11 ürün güncelleme görevinin sonucu bekleniyor." : $"{ProductUpdatePlatformName(platformCode)} ürün güncelleme sonucu bekleniyor.";
 
     private async Task<JobExecutionResult> CompleteProductUpdate(Guid tenantId, Guid connectionId, ProductUpdateJobPayload payload,
         ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states,
@@ -391,7 +391,7 @@ internal sealed partial class ProductJobService
         var lateRead = rejected > 0 && await ScheduleHepsiburadaLateReadAsync(tenantId, connectionId, payload, profile, listings, approvalOperationId, correlationId, cancellationToken);
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, RefusedLineReasons(payload, listings), cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
         await db.SaveChangesAsync(cancellationToken);
-        var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, PlatformCodes.N11, StringComparison.OrdinalIgnoreCase));
+        var platformName = ProductUpdatePlatformName(platformCode);
         // Each refused size with the marketplace's own reason (the listing's rejection text), so the job row says which and why.
         var refusedText = UpdateRejectionReasons(listings);
         var requestId = isHepsiburada ? approvalOperationId : null;

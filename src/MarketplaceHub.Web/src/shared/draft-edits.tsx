@@ -107,10 +107,12 @@ export function DraftLeaveDialog({ count, onStay, onLeave }: { count?: number; o
 // line on the left ("Değişiklik yok", "3 değişiklik kaydedilmedi", the problem, "Kaydediliyor…", the result of the last save),
 // "Vazgeç" (drops the drafts; "Kapat" when there are none) and the primary "Kaydet" on the right. Kaydet opens one confirmation
 // dialog (what will change, where it goes). On a page (variant "strip"; no screen uses it today) it is a sticky strip with the same words.
-export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, kind, facts, warnings, notice, result, onSave, onDiscard, onClose }: {
+export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid = '', lead, hint, kind, facts, warnings, notice, result, onSave, onDiscard, onClose }: {
   variant?: 'strip' | 'foot'
   // A short phrase before the status on a phone ("5 Seçili"); it is not drawn on a wide screen.
   lead?: string
+  // One sentence about what is not offered yet: only while nothing is unsaved (the foot says one thing at a time); a phone shows it alone.
+  hint?: string
   count: number
   busy?: boolean
   // Why Kaydet is off (a draft that does not pass its checks); empty when it can be saved.
@@ -133,7 +135,8 @@ export function DraftSaveBar({ variant = 'strip', count, busy = false, invalid =
   const foot = variant === 'foot'
   if (!count && !foot) return null
   const state: DraftResult | undefined = busy ? { text: 'Kaydediliyor…' } : count && invalid ? { text: invalid, tone: 'error' } : result
-  const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead}, </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</> : 'Değişiklik yok'}</>
+  const text = state ? state.text : <>{lead ? <span className="rv-draftbar-lead">{lead}, </span> : null}{count ? <><b>{count} değişiklik</b> kaydedilmedi</>
+    : hint ? <><span className="rv-draftbar-none">Değişiklik yok. </span><span className="rv-draftbar-alone">{hint}</span></> : 'Değişiklik yok'}</>
   const actions = <>
     <button type="button" className="rr-btn" onClick={count ? onDiscard : onClose} disabled={busy}>{count ? 'Vazgeç' : 'Kapat'}</button>
     <button type="button" className="rr-btn rr-primary rv-draftbar-save" disabled={busy || !count || Boolean(invalid)} title={invalid || undefined}

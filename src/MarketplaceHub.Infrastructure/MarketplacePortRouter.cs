@@ -19,7 +19,7 @@ public sealed class MarketplacePortRouter(
     PazaramaHttpClient pazarama,
     PttAvmHttpClient pttAvm)
     : IConnectionPort, IReferenceDataPort, IProductPort, IProductVisualLookupPort, IListingCodeCheckPort, IProductFamilyStatusPort,
-        IProductApprovalSnapshotPort, IInventoryPricePort, IPttAvmProductStockPort, IOrderPort, IOrderPackageReadPort, IOrderRawReadPort,
+        IProductApprovalSnapshotPort, IInventoryPricePort, IPttAvmProductStockPort, IOrderPort, IOrderPackageReadPort,
         IWebhookRegistrationPort, IReturnPort, IReturnBatchReadPort, IReturnAuditPort, IInvoiceMarketplacePort, IHepsiburadaInvoiceStatusPort,
         IQuestionPort, IOrderFinancePort
 {
@@ -152,13 +152,6 @@ public sealed class MarketplacePortRouter(
     public Task<AdapterResult<AdapterPageResult<RemoteOrderPackage>>> PollPackagesAsync(AdapterContext context, PackagePollWindow window,
         AdapterPageRequest page, CancellationToken cancellationToken) =>
         Route(context, (IOrderPackageReadPort port) => port.PollPackagesAsync(context, window, page, cancellationToken), cancellationToken);
-    public Task<AdapterResult<IReadOnlyList<RawOrderRead>>> ReadOrderRawAsync(AdapterContext context, string orderNumber,
-        IReadOnlyList<string> packageIds, DateTimeOffset orderedAt, DateTimeOffset streamStart, DateTimeOffset streamEnd,
-        CancellationToken cancellationToken) =>
-        Route(context,
-            (IOrderRawReadPort port) =>
-                port.ReadOrderRawAsync(context, orderNumber, packageIds, orderedAt, streamStart, streamEnd, cancellationToken),
-            cancellationToken);
     public Task<AdapterResult<PackageTrackingStatusSnapshot>> GetPackageTrackingInfoAsync(AdapterContext context, string packageNumber,
         CancellationToken cancellationToken) =>
         Route(context, (IOrderPackageReadPort port) => port.GetPackageTrackingInfoAsync(context, packageNumber, cancellationToken),

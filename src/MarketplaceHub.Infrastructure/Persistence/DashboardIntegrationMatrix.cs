@@ -58,7 +58,7 @@ public static class DashboardIntegrationMatrix
     ];
 
     // Blocked jobs are failures too, except the ones a policy stopped on purpose (external writes switched off, a
-    // superseded price push, a passive connection): those say nothing about the integration's health.
+    // job that gave way to a newer one, a passive connection): those say nothing about the integration's health.
     private static readonly JobStatus[] Failed = [JobStatus.Dead, JobStatus.ManualReview, JobStatus.Blocked];
     private static readonly JobStatus[] Retrying = [JobStatus.RetryScheduled];
     // A retry that only waits its turn is no sign of trouble (owner, 1 Dec 2026: Stok showed "Gecikiyor · Az önce" while a
@@ -79,7 +79,7 @@ public static class DashboardIntegrationMatrix
     public static bool IsNormalWait(string? code) =>
         code is not null && (NormalWaitCodes.Contains(code, StringComparer.Ordinal) || NormalWaitSuffixes.Any(suffix => code.EndsWith(suffix, StringComparison.Ordinal)));
 
-    public static readonly string[] PolicyBlockCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "PRICE_INVENTORY_SUPERSEDED", "CONNECTION_INACTIVE"];
+    public static readonly string[] PolicyBlockCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "CONNECTION_INACTIVE", .. JobLeaseService.SupersededStopCodes];
 
     public static async Task<IReadOnlyList<DashboardIntegrationRowView>> QueryAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {

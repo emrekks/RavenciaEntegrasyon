@@ -98,6 +98,7 @@ internal sealed partial class OrderIngestionService
             if (!PackageIngestionSafety.TryNormalizeAll(orderedQuantities, packageAllocations, target, out safeAllocations))
             {
                 if (isTrendyol || isNewOrder) run.RereadOrderIds.Add(remote.ExternalOrderId);
+                run.RefusedPackageIds.Add(remotePackage.ExternalPackageId);
                 await RecordIssue(tenantId, $"package-quantity:{connectionId}:{eventId}", "PACKAGE_QUANTITY_INVARIANT_REJECTED", "Paket miktarları sipariş satırı bütünlüğünü sağlamadı; olayın hiçbir parçası uygulanmadı.", cancellationToken);
                 return null;
             }
