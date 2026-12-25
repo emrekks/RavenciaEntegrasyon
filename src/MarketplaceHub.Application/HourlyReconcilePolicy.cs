@@ -98,7 +98,7 @@ public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool Ord
 
 // One line of the variant in an earlier run whose read was trusted (newest first), or null: that run read the variant
 // without a difference (no line).
-public sealed record HourlyHistoryLine(string? Outcome, decimal? PanelStock, decimal? MarketStock, decimal? PanelSale, decimal? PanelList);
+public sealed record HourlyHistoryLine(string? Outcome, decimal? PanelStock, decimal? MarketStock, decimal? PanelSale, decimal? PanelList, string? SendResult = null);
 
 public static class HourlyReconcilePolicy
 {
@@ -207,7 +207,8 @@ public static class HourlyReconcilePolicy
     // value stays damped (DampAfter at once): a damped line of the same panel value found before any other judgement keeps it
     // so, however long ago the three proofs were; the deep run's own proofs of it (not reflected) do not end it either. It ends
     // only when a trusted read has no difference for the variant (reflected: no line), a proof finds it closed, or the panel's
-    // value changes. A line a stopped cycle held or that waited for a send on its way is passed over.
+    // value changes. A line a stopped cycle held or that waited for a send on its way is passed over, and so is a send that broke
+    // down (FAILED: cut off, a failed upload, the stock written without its price): the marketplace did not refuse the value.
     public static int NotReflectedStreak(IEnumerable<HourlyHistoryLine?> newestFirst, decimal? panelStock, decimal? panelSale, decimal? panelList)
     {
         var streak = 0;
@@ -216,6 +217,7 @@ public static class HourlyReconcilePolicy
             if (line is null || !SamePanel(line, panelStock, panelSale, panelList)) break;
             if (line.Outcome == HourlyDecisions.Damped) return Math.Max(streak, DampAfter);
             if (line.Outcome is HourlyDecisions.BreakerHeld or HourlyDecisions.InFlight) continue;
+            if (line.Outcome == NightlyReconcileOutcomes.Rejected && line.SendResult == PriceStockSendResults.Failed) continue;
             if (line.Outcome is not (NightlyReconcileOutcomes.NotReflected or NightlyReconcileOutcomes.Rejected)) break;
             streak++;
         }
