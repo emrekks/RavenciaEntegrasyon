@@ -41,7 +41,7 @@ trap 'rm -f -- "$drill_log"' EXIT
 # Missing or corrupt archived pictures do not fail the drill (the database part is what it proves) but reach the operator.
 media_warning="$(grep -m 1 '^MEDIA_ARCHIVE_WARNING:' "$drill_log" || true)"
 if [[ -n "$media_warning" ]]; then
-  "$repository_root/deploy/scripts/send-alert.sh" "${media_warning#MEDIA_ARCHIVE_WARNING: }" || echo "Media archive alert could not be sent." >&2
+  "$repository_root/deploy/scripts/send-alert.sh" "$(alert_text "${media_warning#MEDIA_ARCHIVE_WARNING: }" media_alert_text 1 "${media_warning#MEDIA_ARCHIVE_WARNING: }")" || echo "Media archive alert could not be sent." >&2
 fi
 
 # The Google Drive copy (scan report E-1): the upload record and the set it holds, without a key. Its report line says
@@ -103,6 +103,5 @@ fi
 drill_line="$(grep -m 1 '^Restore drill passed:' "$drill_log" || true)"
 offsite_line="$(grep -m 1 '^Off-site record check passed:' "$offsite_log" || true)"
 pitr_line="$(grep -m 1 '^PITR drill passed:' "$pitr_log" || true)"
-report="Monthly restore drill passed. ${drill_line:-Restore drill passed.} ${offsite_line%% NOT tested*}${pitr_line:+ $pitr_line.}"
-"$script_dir/send-alert.sh" "$report Not part of this scheduled check: the download from Drive and its decryption (the owner's offsite-drill.sh restore)." \
+"$script_dir/send-alert.sh" "$(alert_text "Aylık yedek denemesi başarılı." drill_text "$drill_line" "$offsite_line" "$pitr_line")" \
   || echo "Restore drill report could not be sent." >&2

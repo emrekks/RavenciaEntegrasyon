@@ -63,6 +63,14 @@ describe('bulk publish platform status', () => {
     expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('NOT_FOUND'))], trendyol)).toMatchObject({ label: '1/2 Kayıt Yayında', detail: '1 yayında, 1 pazaryerinde bulunamadı', tone: 'warning' })
   })
 
+  it('names a card whose links the owner cut, and leaves one with variants still to send as not published', () => {
+    expect(bulkPublishStatusBucket(entry('UNLINKED', { unlinkedVariantCount: 4 }))).toBe('cut')
+    expect(bulkPublishStatusBucket(entry('UNLINKED', { unlinkedVariantCount: 3 }))).toBe('notPublished')
+    expect(bulkPublishStatusBucket(entry('UNLINKED', { unlinkedVariantCount: 4, isChecking: true }))).toBe('processing')
+    expect(summarizeBulkPublishStatus([product(entry('UNLINKED', { unlinkedVariantCount: 4 }))], trendyol)).toMatchObject({ label: 'Bağlantısı Koparıldı', tone: 'neutral', allLive: false })
+    expect(summarizeBulkPublishStatus([product(entry('LIVE')), product(entry('UNLINKED', { unlinkedVariantCount: 4 }))], trendyol).detail).toBe('1 yayında, 1 bağlantısı koparıldı')
+  })
+
   it('writes platform names the way the brands do', () => {
     expect(bulkPublishPlatformName('PTTAVM')).toBe('PttAVM')
     expect(bulkPublishPlatformName('N11')).toBe('N11')

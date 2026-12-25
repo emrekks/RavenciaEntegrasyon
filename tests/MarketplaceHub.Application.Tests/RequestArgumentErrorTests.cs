@@ -15,6 +15,16 @@ public sealed class RequestArgumentErrorTests
         Assert.Equal(("INVALID_CURSOR", "Cursor geçersiz veya süresi dolmuş."), RequestArgumentError.From(new ArgumentException("Cursor geçersiz veya süresi dolmuş.", "cursor")));
     }
 
+    [Fact]
+    public void ALostLinksRead_TakesAtMostTwoHundredCards()
+    {
+        static string Ids(int count) => string.Join(',', Enumerable.Range(0, count).Select(_ => Guid.NewGuid()));
+        Assert.Equal(200, Api.Marketplace.MarketplaceEndpoints.LostLinkProducts(Ids(200))!.Length);
+        Assert.Equal("productIds en çok 200 ürün alır.", Assert.Throws<RequestArgumentException>(() => Api.Marketplace.MarketplaceEndpoints.LostLinkProducts(Ids(201))).Message);
+        Assert.Throws<RequestArgumentException>(() => Api.Marketplace.MarketplaceEndpoints.LostLinkProducts("p1"));
+        Assert.Null(Api.Marketplace.MarketplaceEndpoints.LostLinkProducts(" "));
+    }
+
     // L11-04: the framework throws ArgumentException without a parameter name as well.
     [Fact]
     public async Task TheFrameworksOwnMessage_IsReplacedAndLogged_ThePanelsCheckIsNot()

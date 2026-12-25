@@ -52,6 +52,25 @@ internal static class PublicationUnsentVariants
     internal static string AllPresentMessage(string marketplaceName) =>
         $"Kartın bütün varyantları {NoticeTurkish.Locative(marketplaceName)} zaten var; gönderilecek yeni varyant yok.";
 
+    // The variants of a card the owner cut from the store ("Bağlantıyı Kopar", UNLINKED) count as there: the same codes sent again could
+    // open them a second time. Whole card cut: Yayınla refuses it before anything is composed, on every marketplace (owner decision,
+    // 25 Dec 2026), and says who cut it instead of "zaten var". Partly cut: Trendyol, Hepsiburada, n11 and Pazarama leave the cut
+    // variants out; PttAVM and Shopify take the model as one product, so a send of its other variants, or of a sibling card, may carry
+    // the cut ones again. sendRefused: the rest of the card is there.
+    internal static async Task<ServiceError?> CutRefusalAsync(AppDbContext db, Guid tenantId, Guid productId, Guid connectionId, bool sendRefused, CancellationToken cancellationToken)
+    {
+        var variants = db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived);
+        var cut = await variants.CountAsync(x => db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.ConnectionId == connectionId
+            && link.VariantId == x.Id && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked), cancellationToken);
+        if (cut == 0) return null;
+        var whole = cut == await variants.CountAsync(cancellationToken);
+        if (!whole && !sendRefused) return null;
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        var name = ListingVerificationPolicy.PlatformName(platformCode ?? "");
+        var said = whole ? $"Bu ürünün {name} bağlantısını sen kopardın." : $"Bu ürünün {cut} varyantının {name} bağlantısını sen kopardın; öteki varyantlar zaten orada.";
+        return new ServiceError("PRODUCT_ALREADY_LIVE", $"{said} Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan.", 409);
+    }
+
     internal const string NewColourPicturesRequiredCode = "NEW_COLOUR_PICTURES_REQUIRED";
 
     // The colours a send adds to a card already on the marketplace (no present variant of that colour) whose variants

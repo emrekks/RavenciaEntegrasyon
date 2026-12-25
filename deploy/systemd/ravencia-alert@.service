@@ -6,7 +6,8 @@ Description=Send a Ravencia operator alert for the failed unit %i
 Type=oneshot
 User=root
 WorkingDirectory=/usr/local/lib/ravencia
-ExecStart=/usr/local/lib/ravencia/deploy/scripts/send-alert.sh "%i failed; see: journalctl -u %i -n 100"
+# The second argument names the unit: send-alert.sh writes what it means (alert-texts.sh). The first is what goes without it.
+ExecStart=/usr/local/lib/ravencia/deploy/scripts/send-alert.sh "Sunucuda bir iş hatayla bitti: %i. Kayıtları sunucuda: journalctl -u %i -n 100" "%i"
 TimeoutStartSec=2min
 # Runs as root (no sudo, so NoNewPrivileges holds) and drives Docker through its socket.
 # The repository stays readable; the host system and home directories are read-only here.

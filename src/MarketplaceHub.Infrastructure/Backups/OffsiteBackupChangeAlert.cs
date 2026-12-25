@@ -20,7 +20,7 @@ public sealed class OffsiteBackupChangeAlert(IPanelNotificationService notificat
             changes.Add(after.AgeRecipient is null ? "age açık anahtarı kaldırıldı" : $"age açık anahtarı {Short(after.AgeRecipient)} oldu");
         var accountChanged = after.Connected && (!string.Equals(before?.Account, after.Account, StringComparison.OrdinalIgnoreCase) || before?.ConnectedAt != after.ConnectedAt);
         if (accountChanged) changes.Add($"Google hesabı {(after.Account is { Length: > 0 } account ? account : "(adı bilinmiyor)")} olarak bağlandı");
-        return changes.Count == 0 ? null : $"Google Drive yedeği: {string.Join("; ", changes)} ({actor}). Bu değişikliği siz yapmadıysanız Sistem Ayarları › Google Drive Yedeği'ni hemen denetleyin.";
+        return changes.Count == 0 ? null : $"Google Drive yedeği: {string.Join("; ", changes)} ({actor}). Bu değişikliği sen yapmadıysan Sistem Ayarları › Google Drive Yedeği'ni hemen denetle.";
     }
 
     public async Task SendAsync(Guid tenantId, string message, CancellationToken cancellationToken)

@@ -1,0 +1,190 @@
+import { Suspense, useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Row = { variantId: string }
+const calls: Array<{ path: string; body: unknown }> = []
+// Answers (or refusals) taken one by one before the server's standing answer, by the end of the path.
+const next: Array<{ end: string; answer: unknown }> = []
+const server = { lost: [] as Row[], lookup: { jobId: 'j1' as string | null, asked: 2, askedRecently: 0, notAskable: 0, nextAt: null as string | null }, removed: 2, job: { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, 1 varyant bulunamadı.' as string | null } }
+
+vi.mock('../../../shared/api', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../shared/api')>(),
+  loadAllPages: vi.fn(async () => ({ items: [
+    { id: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { id: 'c-old', platformCode: 'TRENDYOL', displayName: 'Eski', status: 'PASSIVE' }, { id: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' },
+    { id: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', status: 'ACTIVE' }, { id: 'c-shop', platformCode: 'SHOPIFY', displayName: 'Shopify', status: 'ACTIVE' }
+  ], nextCursor: null, hasMore: false })),
+  hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
+    calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
+    if (path.includes('/lost-links?')) return { items: server.lost, page: 1, pageSize: 200, totalCount: server.lost.length, unseenCount: 0 }
+    const at = next.findIndex(item => path.endsWith(item.end))
+    if (at >= 0) { const { answer } = next.splice(at, 1)[0]; if (answer instanceof Error) throw answer; return answer }
+    if (path.endsWith('/lookup')) return server.lookup
+    return { removed: server.removed, notBroken: 0 }
+  }),
+  hubPoll: vi.fn(async () => ({ job: { id: 'j1', lastErrorCode: null, ...server.job }, variantResults: null }))
+}))
+
+import { ToastStackContext } from '../../../shared/components/toast-stack-context'
+import type { ToastInput } from '../../../shared/toast-stack'
+import { byText, cleanup, click, render, waitFor } from '../../../test/render'
+import { linkWaitMinutes } from './link-wait'
+import type { LinkAction } from './PlatformLinkFlow'
+import { ProductSaleFlow, type SaleIntent } from './ProductSaleFlow'
+
+const shown: ToastInput[] = []
+const refresh = vi.fn()
+function Harness({ link, code }: { link: LinkAction; code: string }) {
+  const [intent, setIntent] = useState<SaleIntent | null>(null)
+  return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: code } })}>bas</button>
+    {intent && <Suspense fallback={null}><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></Suspense>}</>
+}
+let client = new QueryClient()
+const press = (link: LinkAction, code = 'TRENDYOL') => {
+  client = new QueryClient()
+  const { host } = render(<QueryClientProvider client={client}>
+    <ToastStackContext.Provider value={{ show: (toast: ToastInput) => { shown.push(toast) }, dismiss: () => undefined } as never}><Harness link={link} code={code} /></ToastStackContext.Provider>
+  </QueryClientProvider>)
+  click(byText(host, 'button', 'bas'))
+}
+const dialog = () => document.querySelector<HTMLElement>('.rv-confirm-dialog')
+const writes = () => calls.filter(call => !call.path.includes('/lost-links?'))
+const toast = (title: string) => shown.find(item => item.title === title)
+
+beforeEach(() => {
+  calls.length = 0; shown.length = 0; next.length = 0; refresh.mockClear()
+  Object.assign(server, { lost: [{ variantId: 'v1' }, { variantId: 'v2' }], lookup: { jobId: 'j1', asked: 2, askedRecently: 0, notAskable: 0, nextAt: null }, removed: 2 })
+  server.job = { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, 1 varyant bulunamadı.' }
+})
+afterEach(cleanup)
+
+describe('Eşleştirmeyi Dene on one marketplace', () => {
+  it('asks about the product’s own lost variants on the active connection and tells how many were found', async () => {
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(calls[0].path).toBe('/price-stock-monitor/c-ty/lost-links?productIds=p1%2Cp2&page=1&pageSize=200')
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/lookup', body: { variantIds: ['v1', 'v2'] } }])
+    expect(toast('Eşleştirme Denendi')!.message).toBe('Trendyol, MZ036YNC: 1 varyant bulundu, 1 varyant bulunamadı.')
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(dialog()).toBeNull()
+  })
+
+  it('says when it may be asked again instead of asking twice', async () => {
+    server.lookup = { jobId: null, asked: 0, askedRecently: 2, notAskable: 0, nextAt: '2026-12-25T08:10:00Z' }
+    press('retry')
+    await waitFor(() => toast('Kısa Süre Önce Arandı'))
+    expect(toast('Kısa Süre Önce Arandı')!.message).toBe('MZ036YNC: 2 varyant Trendyol’da kısa süre önce arandı. Yeniden deneyebileceğin saat: 25.12.2026 11:10.')
+  })
+
+  it('keeps the wait the server answered for this product on this marketplace, whatever order its cards come in', async () => {
+    expect(linkWaitMinutes(['p1'], 'TRENDYOL')).toBe(0)
+    server.lookup = { jobId: 'j1', asked: 2, askedRecently: 0, notAskable: 0, nextAt: new Date(Date.now() + 14.5 * 60_000).toISOString() }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(linkWaitMinutes(['p2', 'p1'], 'TRENDYOL')).toBe(15)
+    expect(linkWaitMinutes(['p2', 'p1'], 'HEPSIBURADA')).toBe(0)
+  })
+
+  it('follows the parts that were queued when another part is refused, and holds nothing back', async () => {
+    server.lost = Array.from({ length: 301 }, (_, index) => ({ variantId: `v${index}` }))
+    next.push({ end: '/lookup', answer: { jobId: 'j1', asked: 300, askedRecently: 0, notAskable: 0, nextAt: new Date(Date.now() + 900_000).toISOString() } }, { end: '/lookup', answer: new Error('Çok sık denendi; biraz sonra yeniden deneyin.') })
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(toast('Bazı Varyantlar Aranamadı')).toMatchObject({ kind: 'error', message: 'Çok sık denendi; biraz sonra yeniden deneyin.' })
+    expect(writes()).toHaveLength(2)
+  })
+
+  it.each([['429', 'Çok sık denendi.'], ['409', 'Trendyol bağlantısı etkin değil.'], ['403', 'Bu işlem için yetkin yok.']])('says why when the request itself is refused (%s)', async (_, reason) => {
+    next.push({ end: '/lookup', answer: new Error(reason) })
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(toast('Eşleştirme Denenemedi')!.message).toBe(reason)
+    expect(shown).toHaveLength(1)
+  })
+
+  it('gives the button back after a lookup that failed', async () => {
+    server.lookup = { ...server.lookup, nextAt: new Date(Date.now() + 900_000).toISOString() }
+    server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(linkWaitMinutes(['p1', 'p2'], 'TRENDYOL')).toBe(0)
+  })
+
+  it('tells a lookup that could not be made with its reason, never as not found', async () => {
+    server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(toast('Eşleştirme Denenemedi')).toMatchObject({ kind: 'error', message: 'Trendyol, MZ036YNC: Trendyol yanıt vermedi.' })
+  })
+})
+
+describe('Bağlantıyı Kopar on one marketplace', () => {
+  it('names the count and what stays, sends only after the yes, and takes it back with Geri Al', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    expect(dialog()!.textContent).toContain('Trendyol Bağlantısı Koparılsın mı?')
+    expect(dialog()!.textContent).toContain('MZ036YNC: Trendyol’da bulunamayan 2 varyantın bağlantısı koparılır.')
+    expect(dialog()!.textContent).toContain('Pazaryerindeki ilana dokunulmaz')
+    expect(dialog()!.textContent).toContain('sonra da aynı menüdeki Bağlantıyı Geri Al ile geri bağlayabilirsin.')
+    const invalidated = vi.spyOn(client, 'invalidateQueries')
+    expect(writes()).toEqual([])
+    click(byText(dialog()!, 'button', 'Bağlantıyı Kopar'))
+    await waitFor(() => toast('Bağlantı Koparıldı'))
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/unlink', body: { variantIds: ['v1', 'v2'] } }])
+    expect(toast('Bağlantı Koparıldı')!.action!.label).toBe('Geri Al')
+    // Sorunlar and its counters are read again with the list.
+    expect(invalidated.mock.calls.map(call => call[0]!.queryKey![0])).toEqual(expect.arrayContaining(['operational-issues', 'price-stock-monitor']))
+    toast('Bağlantı Koparıldı')!.action!.run()
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+    expect(writes()[1]).toEqual({ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } })
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing about the whole model where a cut variant is left out of a send', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    expect(dialog()!.textContent).not.toContain('tek ürün olarak alır')
+    click(byText(dialog()!, 'button', 'Vazgeç'))
+  })
+
+  it.each([['PTTAVM', 'PttAVM'], ['SHOPIFY', 'Shopify']])('warns that a cut variant may go again with its model (%s)', async (code, name) => {
+    press('unlink', code)
+    await waitFor(dialog)
+    expect(dialog()!.textContent).toContain(`${name} modeli tek ürün olarak alır: modelin başka bir varyantını yayınlarsan kopardığın varyant da yeniden gidebilir.`)
+    click(byText(dialog()!, 'button', 'Vazgeç'))
+  })
+
+  it('offers Geri Al again when the taking back itself failed', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    click(byText(dialog()!, 'button', 'Bağlantıyı Kopar'))
+    await waitFor(() => toast('Bağlantı Koparıldı'))
+    next.push({ end: '/undo', answer: new TypeError('Failed to fetch') })
+    toast('Bağlantı Koparıldı')!.action!.run()
+    await waitFor(() => toast('Bağlantı Geri Alınamadı'))
+    expect(toast('Bağlantı Geri Alınamadı')).toMatchObject({ kind: 'error', action: { label: 'Geri Al' } })
+    toast('Bağlantı Geri Alınamadı')!.action!.run()
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+  })
+
+  it('gives the cut links back later from the menu, without a question', async () => {
+    press('relink')
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+    expect(calls[0].path).toBe('/price-stock-monitor/c-ty/lost-links?productIds=p1%2Cp2&page=1&pageSize=200&health=UNLINKED')
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } }])
+    expect(dialog()).toBeNull()
+  })
+
+  it('changes nothing on Vazgeç, and says so when no variant is lost any more', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    click(byText(dialog()!, 'button', 'Vazgeç'))
+    await waitFor(() => !dialog())
+    expect(writes()).toEqual([])
+    cleanup()
+    server.lost = []
+    press('unlink')
+    await waitFor(() => toast('Değişen Bir Şey Yok'))
+    expect(writes()).toEqual([])
+  })
+})

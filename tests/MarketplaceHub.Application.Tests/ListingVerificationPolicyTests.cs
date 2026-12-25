@@ -192,4 +192,16 @@ public sealed class ListingVerificationPolicyTests
         Assert.Null(next.Next);
         Assert.Equal(new ListingVerificationState(), ListingVerificationState.Parse("not json"));
     }
+
+    // Owner, 25 Dec 2026: a press has a quarter of an hour of its own; the automatic six hours neither hold it back nor are moved by it.
+    [Fact]
+    public void The_owners_own_lookup_waits_a_quarter_of_an_hour_and_never_repeats_a_five_minute_old_question()
+    {
+        var asked = new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero);
+        Assert.Null(ListingVerificationPolicy.ManualLookupDueAt(null, null, null));
+        Assert.Equal(asked.AddMinutes(15), ListingVerificationPolicy.ManualLookupDueAt(asked, asked.AddMinutes(2), asked.AddHours(-1)));
+        // A press that waited long in the queue, and an automatic lookup of just now: PTT AVM refuses the same request within five minutes.
+        Assert.Equal(asked.AddMinutes(19), ListingVerificationPolicy.ManualLookupDueAt(asked, asked.AddMinutes(14), null));
+        Assert.Equal(asked.AddMinutes(5), ListingVerificationPolicy.ManualLookupDueAt(null, null, asked));
+    }
 }

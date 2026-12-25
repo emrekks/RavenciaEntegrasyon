@@ -46,7 +46,9 @@ export type ProductPlatformStatus = {
   pendingVariantCount?: number;
   resubmittedVariantCount?: number;
   updatingVariantCount?: number;
-  reviewVariantCount?: number
+  reviewVariantCount?: number;
+  // Variants whose link the owner cut there (Bağlantıyı Kopar); left out when there are none.
+  unlinkedVariantCount?: number | null
   // The owner's last "Satışa Aç / Kapat" there while the marketplace's list does not show it (sale-request.ts).
   saleRequest?: { request: string; requestedAt: string; outcome: string } | null
 }

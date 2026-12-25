@@ -278,7 +278,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             page, pageSize, total, unseen));
     }
 
-    public async Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? productIds = null)
     {
         var wanted = health?.Trim().ToUpperInvariant() switch
         {
@@ -293,6 +294,9 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         var query = wanted == MarketplaceVariantLinkHealth.Unlinked
             ? db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked)
             : BrokenLinks(db, tenantId, [connectionId]).Where(x => wanted == null || x.HealthStatus == wanted);
+        // One product's links (Ürünler › a mark's menu): the named cards' variants only.
+        if (productIds is { Count: > 0 })
+            query = query.Where(x => db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == x.VariantId && productIds.Contains(variant.ProductId)));
         var total = await query.CountAsync(cancellationToken);
         var unseenQuery = SeenMarks.UnseenLinks(db, query);
         var unseen = await unseenQuery.CountAsync(cancellationToken);
