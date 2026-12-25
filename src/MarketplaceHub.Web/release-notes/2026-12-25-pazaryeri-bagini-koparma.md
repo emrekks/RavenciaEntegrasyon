@@ -2,7 +2,7 @@ Kategori: Ürünler ve Katalog
 Tür: Yeni
 Başlık: Eşleştirmeyi Dene ve Bağlantıyı Kopar
 
-Pazaryerinde bulunamayan ürünü listeden yeniden aratabilir ya da bağlantısını koparabilirsin.
+Pazaryerinde bulunamayan ürünü listeden yeniden ara ya da bağlantısını kopar.
 
 Ayrıntı:
 Ürünler'de Platform Durumu sütunundaki pazaryeri simgesine bastığında, o pazaryerinde bulunamayan varyant varsa menüde iki yeni düğme görünür. Sağlıklı üründe bu düğmeler yoktur. Düğmeleri Hesap Sahibi ve Yönetici görür.
