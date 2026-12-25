@@ -56,7 +56,7 @@ public static partial class AlertEmailRules
     // Empty when valid, otherwise a message for the person.
     public static string? Validate(string senderAddress, IReadOnlyList<string> recipients)
     {
-        if (!IsGmailAddress(senderAddress)) return "Gönderen adres bir Gmail adresi olmalıdır (ör. ravencia.alarm@gmail.com).";
+        if (!IsGmailAddress(senderAddress)) return "Gönderen adres bir Gmail adresi olmalıdır (ör. ornek.alarm@gmail.com).";
         if (recipients.Count == 0) return "En az bir alıcı adresi girin.";
         if (recipients.Count > MaximumRecipients) return $"En fazla {MaximumRecipients} alıcı girilebilir.";
         var invalid = recipients.FirstOrDefault(recipient => !IsAddress(recipient));

@@ -22,7 +22,7 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" -x -c 'SELECT * FROM s
 
 - The SQL runs inside `BEGIN READ ONLY; … ROLLBACK;` on a session opened with `default_transaction_read_only=on`,
   so a stray write fails instead of applying. Do not add `BEGIN`, `COMMIT` or `ROLLBACK` yourself.
-- The script logs in as the read-only `ravencia-ro` user (key `~/.ssh/ravencia_ro`); the server adds the wrapper and
+- The script logs in as the read-only `ravencia-ro` user (key `~/.ssh/ravencia_ro`, address from `~/.config/ravencia/ssh-host`); the server adds the wrapper and
   refuses, before running anything (`deploy/scripts/readonly-entrypoint.sh`):
   - any backslash or backquote, inside strings too: no psql command at all (`\echo`, `\x`, `\d`; use `-x` and
     `SELECT 'label'`), write `[0-9]` instead of a backslash class;

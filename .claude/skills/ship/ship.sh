@@ -15,7 +15,8 @@
 # and every ship goes on alone as before. SHIP_TRAIN=0 ships alone.
 # Read-only on the server (docker inspect). Usage: ship.sh [topic]
 set -u
-host="${RAVENCIA_SSH_HOST:-ravencia-ro@187.126.24.163}"
+# The address is not in this public repository (.claude/scripts/live-host.sh); without one only the live wait below stops.
+host="$(bash "$(dirname -- "${BASH_SOURCE[0]}")/../../scripts/live-host.sh" 2>/dev/null)" || host=""
 # Default: the read-only ravencia-ro login (key without passphrase, forced command on the server).
 # RAVENCIA_SSH_KEY picks another key; another RAVENCIA_SSH_HOST without a key uses the Windows ssh-agent,
 # which only Windows OpenSSH can reach (the request then runs through the same ravencia-ro command).
@@ -636,6 +637,7 @@ deploy_failure_check() {
 }
 
 images=""
+[ -n "$host" ] || { echo "not live yet: the live check needs the server address in ~/.config/ravencia/ssh-host"; exit 1; }
 for _ in $(seq 1 "${SHIP_LIVE_TRIES:-80}"); do
   images=$("${sshx[@]}" "$host" "ravencia-ro images" 2>/dev/null | tr '\n' ' ')
   is_live "$images" && { echo "live: $images"; exit 0; }

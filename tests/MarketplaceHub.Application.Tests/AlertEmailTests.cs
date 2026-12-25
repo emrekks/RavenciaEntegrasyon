@@ -24,8 +24,8 @@ public sealed class AlertEmailRulesTests
     private const string Password = "abcdefghijklmnop";
 
     [Theory]
-    [InlineData("ravencia.alarm@gmail.com", true)]
-    [InlineData("Ravencia.Alarm@GMAIL.com", true)]
+    [InlineData("ornek.alarm@gmail.com", true)]
+    [InlineData("Ornek.Alarm@GMAIL.com", true)]
     [InlineData("destek@ravencia.com", false)]
     [InlineData("not-an-address", false)]
     public void SenderMustBeAGmailAddress(string sender, bool valid)
@@ -55,9 +55,9 @@ public sealed class AlertEmailRulesTests
     [Fact]
     public void HostFile_RoundTripsAndRejectsBrokenFiles()
     {
-        var credentials = new AlertEmailCredentials("ravencia.alarm@gmail.com", ["owner@example.com", "second@example.com"], Password);
+        var credentials = new AlertEmailCredentials("ornek.alarm@gmail.com", ["owner@example.com", "second@example.com"], Password);
         var text = AlertEmailRules.ToHostFile(credentials);
-        Assert.Equal($"ravencia.alarm@gmail.com\nowner@example.com,second@example.com\n{Password}\n", text);
+        Assert.Equal($"ornek.alarm@gmail.com\nowner@example.com,second@example.com\n{Password}\n", text);
         var parsed = AlertEmailRules.FromHostFile(text.Replace("\n", "\r\n", StringComparison.Ordinal));
         Assert.NotNull(parsed);
         Assert.Equal(credentials.SenderAddress, parsed.SenderAddress);
@@ -70,8 +70,8 @@ public sealed class AlertEmailRulesTests
     [Fact]
     public void Message_HasTheHeadersOfTheHostAlertsAndAnEncodedSubject()
     {
-        var message = AlertEmailRules.BuildMessage("ravencia.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, new DateTimeOffset(2026, 11, 3, 20, 0, 0, TimeSpan.Zero), "panel");
-        Assert.Contains("From: Ravencia <ravencia.alarm@gmail.com>\r\n", message, StringComparison.Ordinal);
+        var message = AlertEmailRules.BuildMessage("ornek.alarm@gmail.com", ["owner@example.com"], AlertEmailRules.TestMessage, new DateTimeOffset(2026, 11, 3, 20, 0, 0, TimeSpan.Zero), "panel");
+        Assert.Contains("From: Ravencia <ornek.alarm@gmail.com>\r\n", message, StringComparison.Ordinal);
         Assert.Contains("To: <owner@example.com>\r\n", message, StringComparison.Ordinal);
         var subject = Convert.ToBase64String(Encoding.UTF8.GetBytes("[Ravencia] " + AlertEmailRules.TestMessage));
         Assert.Contains($"Subject: =?UTF-8?B?{subject}?=\r\n", message, StringComparison.Ordinal);
@@ -83,13 +83,13 @@ public sealed class AlertEmailRulesTests
     public async Task SmtpDialogue_AuthenticatesSendsToEveryRecipientAndStuffsDots()
     {
         var stream = new ScriptedSmtpStream("220 ready", "250-smtp.gmail.com\r\n250 SMTPUTF8", "235 ok", "250 ok", "250 ok", "251 ok", "354 go", "250 queued", "221 bye");
-        var credentials = new AlertEmailCredentials("ravencia.alarm@gmail.com", ["a@example.com", "b@example.com"], Password);
+        var credentials = new AlertEmailCredentials("ornek.alarm@gmail.com", ["a@example.com", "b@example.com"], Password);
 
         await SmtpDialogue.RunAsync(stream, credentials, "Subject: x\r\n\r\n.leading dot\r\n", CancellationToken.None);
 
         var sent = stream.Sent;
         Assert.Contains("EHLO ravencia\r\n", sent, StringComparison.Ordinal);
-        Assert.Contains("AUTH PLAIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0ravencia.alarm@gmail.com\0{Password}")) + "\r\n", sent, StringComparison.Ordinal);
+        Assert.Contains("AUTH PLAIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"\0ornek.alarm@gmail.com\0{Password}")) + "\r\n", sent, StringComparison.Ordinal);
         Assert.Contains("RCPT TO:<a@example.com>\r\n", sent, StringComparison.Ordinal);
         Assert.Contains("RCPT TO:<b@example.com>\r\n", sent, StringComparison.Ordinal);
         Assert.Contains("\r\n..leading dot\r\n.\r\n", sent, StringComparison.Ordinal);
@@ -100,7 +100,7 @@ public sealed class AlertEmailRulesTests
     public async Task SmtpDialogue_RefusedLogin_IsReportedWithoutThePassword()
     {
         var stream = new ScriptedSmtpStream("220 ready", "250 hi", "535-5.7.8 Username and Password not accepted\r\n535 5.7.8 BadCredentials");
-        var credentials = new AlertEmailCredentials("ravencia.alarm@gmail.com", ["a@example.com"], Password);
+        var credentials = new AlertEmailCredentials("ornek.alarm@gmail.com", ["a@example.com"], Password);
 
         var exception = await Assert.ThrowsAsync<AlertEmailException>(() => SmtpDialogue.RunAsync(stream, credentials, "x", CancellationToken.None));
 
@@ -123,7 +123,7 @@ public sealed class AlertEmailRulesTests
         Assert.Equal(allowed, AlertEmailEndpoints.HostAllowed(local, configuration));
 
         var outside = new DefaultHttpContext();
-        outside.Connection.RemoteIpAddress = IPAddress.Parse("159.146.51.211");
+        outside.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.9");
         outside.Request.Headers[AlertEmailEndpoints.HostTokenHeader] = presented;
         Assert.False(AlertEmailEndpoints.HostAllowed(outside, configuration));
     }
@@ -195,23 +195,23 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
             using var forbidden = await operations.GetAsync("/api/v1/settings/alert-email");
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
 
-            using var missingPassword = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com" }, password = ApiEndToEndFixture.Password }));
+            using var missingPassword = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ornek.alarm@gmail.com", recipients = new[] { "owner@example.com" }, password = ApiEndToEndFixture.Password }));
             Assert.Equal(HttpStatusCode.BadRequest, missingPassword.StatusCode);
 
-            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "Ravencia.Alarm@gmail.com", recipients = new[] { "owner@example.com" }, appPassword = "qrst uvwx yzab cdef", password = ApiEndToEndFixture.Password }));
+            using var saved = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "Ornek.Alarm@gmail.com", recipients = new[] { "owner@example.com" }, appPassword = "qrst uvwx yzab cdef", password = ApiEndToEndFixture.Password }));
             var savedText = await saved.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
             Assert.DoesNotContain(Password, savedText, StringComparison.Ordinal);
             var body = JsonDocument.Parse(savedText).RootElement;
             Assert.True(body.GetProperty("appPasswordSaved").GetBoolean());
-            Assert.Equal("ravencia.alarm@gmail.com", body.GetProperty("senderAddress").GetString());
+            Assert.Equal("ornek.alarm@gmail.com", body.GetProperty("senderAddress").GetString());
 
             // D9: a stored setting is not written blind: without If-Match the save is refused (428).
-            using var blind = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password }));
+            using var blind = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ornek.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password }));
             Assert.Equal((HttpStatusCode)428, blind.StatusCode);
 
             // A blank password keeps the saved one.
-            var keep = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password });
+            var keep = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ornek.alarm@gmail.com", recipients = new[] { "owner@example.com", "second@example.com" }, appPassword = "", password = ApiEndToEndFixture.Password });
             keep.Headers.TryAddWithoutValidation("If-Match", saved.Headers.ETag!.Tag);
             using var kept = await admin.SendAsync(keep);
             Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
@@ -260,7 +260,7 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
         async Task<HttpResponseMessage> SaveAsync(string[] recipients, string? password, string? appPassword = null)
         {
             using var read = await client.GetAsync("/api/v1/settings/alert-email");
-            var request = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ravencia.alarm@gmail.com", recipients, appPassword, password });
+            var request = ApiTestHost.Json(HttpMethod.Put, "/api/v1/settings/alert-email", csrf, new { senderAddress = "ornek.alarm@gmail.com", recipients, appPassword, password });
             if (read.Headers.ETag is { } tag) request.Headers.TryAddWithoutValidation("If-Match", tag.Tag);
             return await client.SendAsync(request);
         }
@@ -325,7 +325,7 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
             db.Tenants.Add(new Tenant { Id = id, Code = $"alarm-{id:N}"[..30], DisplayName = "Alarm", Status = RecordStatus.Active, CreatedAt = created, UpdatedAt = created });
         await db.SaveChangesAsync();
         Assert.NotNull((await service.SaveAsync(other, ownerId, "t", "baska@gmail.com", ["baska@example.com"], Password, null, CancellationToken.None)).Settings);
-        var file = new AlertEmailCredentials("ravencia.alarm@gmail.com", ["owner@example.com"], Password);
+        var file = new AlertEmailCredentials("ornek.alarm@gmail.com", ["owner@example.com"], Password);
 
         // No marker: nothing is read and nothing imported; the host keeps its own file.
         Assert.Null(await service.LoadForHostAsync(CancellationToken.None));
@@ -335,8 +335,8 @@ public sealed class AlertEmailEndToEndTests(ApiEndToEndFixture fixture) : IClass
         await db.SaveChangesAsync();
         Assert.Null(await service.LoadForHostAsync(CancellationToken.None));
         Assert.True(await service.ImportFromHostAsync(file, "t", CancellationToken.None));
-        Assert.Equal("ravencia.alarm@gmail.com", (await service.LoadForHostAsync(CancellationToken.None))?.SenderAddress);
-        Assert.Equal("ravencia.alarm@gmail.com", (await service.GetAsync(host, CancellationToken.None)).SenderAddress);
+        Assert.Equal("ornek.alarm@gmail.com", (await service.LoadForHostAsync(CancellationToken.None))?.SenderAddress);
+        Assert.Equal("ornek.alarm@gmail.com", (await service.GetAsync(host, CancellationToken.None)).SenderAddress);
         Assert.False(await service.ImportFromHostAsync(file, "t", CancellationToken.None));
         await transaction.RollbackAsync();
     }

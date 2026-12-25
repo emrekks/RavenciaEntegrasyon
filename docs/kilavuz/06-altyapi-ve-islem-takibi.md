@@ -7,7 +7,7 @@ _Son doğrulama: 9 Aralık 2026._
 
 | Bileşen | Ne yapar | Kaynak |
 |---|---|---|
-| **Sunucu** | Hostinger KVM 4, `187.126.24.163`, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
+| **Sunucu** | Hostinger KVM 4, gece gündüz açık. Kök disk 193 GB (canlı: %15 dolu, 8 Aralık 2026 `/prod-logs host`). | canlı |
 | **Caddy** (`marketplacehub-caddy-1`) | HTTPS ucu (`panel.ravencia.com`), TLS, sıkıştırma, güvenlik başlıkları. `/health/live` herkese açık; `/health/ready` ve `/health/queues` yalnız sunucunun kendi ağından. Webhook ve herkese açık fatura bağlantıları erişim günlüğüne yazılmaz. | `deploy/caddy/Caddyfile.production` › `@webhook`, `@public_documents`, `@health_private_only` |
 | **API** (`marketplacehub-api-<n>`) | Panelin arka ucu; webhook alır; ekranları anında yeniler (SignalR); saatlik kalıntı temizliği burada çalışır. Tam deploy yeni kopyayı eskisinin yanında açar, eskisini yeni kopya sağlıklı olunca durdurur (OPS-006); her deploy numarayı bir artırır. | `OperationsRealtimeBroadcaster.cs` › `OperationsRealtimeBroadcaster`; `PurgedFileRetentionService.cs` › `PurgedFileRetentionService` |
 | **Worker** (`marketplacehub-worker-1`, `-worker-2`) | İşleri kiralar ve çalıştırır; zamanlayıcı, kira toplayıcı, saklama döngüleri (zamanlayıcı, kira toplayıcı ve bakım döngüleri yalnız zamanlayıcı liderinde, aşağıya bakın). | `Worker.cs` › `ExecuteAsync`, `AddSupportLoops`; `Worker.Scheduler.cs` › `AddSchedulerLoops` |

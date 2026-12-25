@@ -47,7 +47,7 @@ vi.mock('../../shared/api', async importOriginal => {
       const saved = JSON.parse(body ?? '{}') as { senderAddress: string; recipients: string[] }
       return { senderAddress: saved.senderAddress, recipients: saved.recipients, appPasswordSaved: true, updatedAt: '2026-11-03T20:00:00Z', version: ++apiState.alertVersion }
     }
-    if (path === '/settings/alert-email') return { senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 }
+    if (path === '/settings/alert-email') return { senderAddress: 'ornek.alarm@gmail.com', recipients: ['owner@example.com'], appPasswordSaved: true, updatedAt: '2026-11-03T19:00:00Z', version: 2 }
     if (path === '/settings/alert-email/test') return { sent: true, recipients: ['owner@example.com'] }
     if (path.startsWith('/settings/ai') && apiState.aiForbidden) throw new actual.ApiRequestError('Bu işlem için yeterli yetkiniz yok.', 403, 'PERMISSION_DENIED')
     if (path === '/settings/ai' && method === 'PUT') return { apiKeySaved: true, defaultModel: JSON.parse(body ?? '{}').defaultModel, updatedAt: '2026-11-06T20:00:00Z', version: ++apiState.aiVersion, skills: [] }
@@ -566,7 +566,7 @@ describe('SystemSettingsPage', () => {
     input(container.querySelector<HTMLInputElement>('#ss-alert-password')!, 'my-password'); click(button('Ayarları Kaydet'))
     await settle()
     const save = apiState.calls.find(call => call.path === '/settings/alert-email' && call.method === 'PUT')!
-    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ravencia.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null, password: 'my-password' })
+    expect(JSON.parse(save.body!)).toEqual({ senderAddress: 'ornek.alarm@gmail.com', recipients: ['owner@example.com', 'second@example.com'], appPassword: null, password: 'my-password' })
     expect(save.headers?.['if-match']).toBe('"v2"')
 
     // "Değiştir" opens the field; the typed password is sent once.

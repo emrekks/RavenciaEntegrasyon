@@ -661,7 +661,7 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         await service.SaveAsync(tenantId, owner, "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "Ravencia Yedek", 14, 12, ClientId, ClientSecret), null, CancellationToken.None);
         await ConnectAsync(service, tenantId, owner);
         var alerts = new AlertEmailSettingsService(db, protection, clock);
-        await alerts.SaveAsync(tenantId, owner, "t", "ravencia.alarm@gmail.com", ["owner@example.com"], "abcdefghijklmnop", null, CancellationToken.None);
+        await alerts.SaveAsync(tenantId, owner, "t", "ornek.alarm@gmail.com", ["owner@example.com"], "abcdefghijklmnop", null, CancellationToken.None);
 
         using var root = new TempBackupRoot();
         root.WriteSet("20261112T085900Z");
