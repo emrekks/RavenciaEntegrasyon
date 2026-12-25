@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): a product's links the marketplace no longer knows (NOT_FOUND / REJECTED) are asked about
 // once more, now, by the nightly run's own lookup (LISTING_LOOKUP, ListingVerificationService.RunListingLookups): by the code the link
 // holds, never by a copy listing. A code the marketplace holds is healthy again, any other answer leaves the link as it was. Only a
-// read, and never more often than the lookups' own spacing: a code asked within LookupSpacing (the night included) is not asked again.
+// read, with a spacing of its own (ManualLookupDueAt: a quarter of an hour per variant and connection, read from the presses' own jobs);
+// the automatic lookups' stamp on the link (LastLookupAt) is neither moved nor waited for, so their six hours run on as if nobody pressed.
 public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProvider) : ILostLinkLookupService
 {
     public async Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
@@ -25,23 +26,40 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         if (connection.Status is not ("ACTIVE" or "VERIFIED"))
             return Fail("ACTIVE_CONNECTION_REQUIRED", $"{connection.DisplayName} bağlantısı etkin değil; pazaryerine sorulamadı.", 409);
 
-        var dedup = $"listing-lookup:{connectionId:N}:panel:{TextValues.Sha256Hex(string.Join('|', ids))}";
-        var open = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ListingLookup && x.JobDedupKey == dedup
-                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-            .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
-        if (open is { } running) return Ok(new(running, ids.Length, 0, 0, null));
-
         var now = timeProvider.GetUtcNow();
+        var prefix = $"listing-lookup:{connectionId:N}:panel:";
+        var dedup = $"{prefix}{TextValues.Sha256Hex(string.Join('|', ids))}";
+        // A closed press keeps the prefix (its key is only retired); the day bounds the read, far above the spacing.
+        var since = now.AddDays(-1);
+        var presses = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ListingLookup
+                && x.JobDedupKey.StartsWith(prefix) && x.CreatedAt > since)
+            .Select(x => new { x.Id, x.JobDedupKey, x.Status, x.CreatedAt, x.CompletedAt, x.PayloadJson })
+            .ToListAsync(cancellationToken);
+        if (presses.FirstOrDefault(x => x.JobDedupKey == dedup && x.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) is { } running)
+            return Ok(new(running.Id, ids.Length, 0, 0, running.CreatedAt + ListingVerificationPolicy.ManualLookupSpacing));
+
         var broken = await new ListingVerificationRules(db).JudgeableVariantLinks(tenantId, connectionId).AsNoTracking()
             .Where(x => ids.Contains(x.VariantId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected))
             .Select(x => new { x.VariantId, x.LastLookupAt }).ToListAsync(cancellationToken);
-        var due = broken.Where(x => ListingVerificationPolicy.LookupDue(x.LastLookupAt, now)).Select(x => x.VariantId).ToList();
-        var recent = broken.Count - due.Count;
-        var nextAt = recent == 0 ? null : broken.Where(x => !ListingVerificationPolicy.LookupDue(x.LastLookupAt, now)).Min(x => x.LastLookupAt) + ListingVerificationPolicy.LookupSpacing;
+        // Variant → its last press. One still running counts as answered now.
+        var pressed = new Dictionary<Guid, (DateTimeOffset RequestedAt, DateTimeOffset AnsweredAt)>();
+        foreach (var press in presses.OrderBy(x => x.CreatedAt))
+            foreach (var id in ListingVerificationService.AskedByThePress(press.PayloadJson))
+                pressed[id] = (press.CreatedAt, press.CompletedAt ?? now);
+        var waiting = new List<DateTimeOffset>();
+        var due = new List<Guid>();
+        foreach (var link in broken)
+        {
+            var last = pressed.TryGetValue(link.VariantId, out var press) ? press : ((DateTimeOffset RequestedAt, DateTimeOffset AnsweredAt)?)null;
+            if (ListingVerificationPolicy.ManualLookupDueAt(last?.RequestedAt, last?.AnsweredAt, link.LastLookupAt) is { } dueAt && dueAt > now) waiting.Add(dueAt);
+            else due.Add(link.VariantId);
+        }
+        var recent = waiting.Count;
+        DateTimeOffset? nextAt = recent > 0 ? waiting.Min() : due.Count > 0 ? now + ListingVerificationPolicy.ManualLookupSpacing : null;
         if (due.Count == 0) return Ok(new(null, 0, recent, ids.Length - broken.Count, nextAt));
 
-        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, ListingVerificationService.ListingLookupPanelSource);
+        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, ListingVerificationService.ListingLookupPanelSource, AskedVariantIds: due);
         try
         {
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ListingLookup, JsonSerializer.Serialize(payload), dedup, correlationId, now)

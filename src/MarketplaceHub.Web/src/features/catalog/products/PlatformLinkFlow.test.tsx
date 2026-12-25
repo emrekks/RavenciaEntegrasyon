@@ -23,6 +23,7 @@ vi.mock('../../../shared/api', async importOriginal => ({
 import { ToastStackContext } from '../../../shared/components/toast-stack-context'
 import type { ToastInput } from '../../../shared/toast-stack'
 import { byText, cleanup, click, render, waitFor } from '../../../test/render'
+import { linkWaitMinutes } from './link-wait'
 import { ProductSaleFlow, type SaleIntent } from './ProductSaleFlow'
 
 const shown: ToastInput[] = []
@@ -65,6 +66,15 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     press('retry')
     await waitFor(() => toast('Kısa Süre Önce Arandı'))
     expect(toast('Kısa Süre Önce Arandı')!.message).toBe('MZ036YNC: 2 varyant Trendyol’da kısa süre önce arandı. Yeniden deneyebileceğin saat: 25.12.2026 11:10.')
+  })
+
+  it('keeps the wait the server answered for this product on this marketplace, whatever order its cards come in', async () => {
+    expect(linkWaitMinutes(['p1'], 'TRENDYOL')).toBe(0)
+    server.lookup = { jobId: 'j1', asked: 2, askedRecently: 0, notAskable: 0, nextAt: new Date(Date.now() + 14.5 * 60_000).toISOString() }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(linkWaitMinutes(['p2', 'p1'], 'TRENDYOL')).toBe(15)
+    expect(linkWaitMinutes(['p2', 'p1'], 'HEPSIBURADA')).toBe(0)
   })
 
   it('tells a lookup that could not be made with its reason, never as not found', async () => {

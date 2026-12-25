@@ -44,6 +44,7 @@ import { loadQuickEditProducts } from './quick-edit-products'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
+import { linkWaitMinutes } from './link-wait'
 import { useStableHandlers } from '../../../shared/use-stable-handlers'
 import { bulkSelectionContext } from './bulk-selection'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
@@ -231,7 +232,8 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
     <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark =>
-      <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)} />)}</div></td>
+      <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)}
+        retryWait={code => linkWaitMinutes(group.products.map(product => product.id), code)} />)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[5] ?? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.')) : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>

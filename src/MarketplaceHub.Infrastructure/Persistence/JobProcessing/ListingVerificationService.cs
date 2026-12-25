@@ -79,7 +79,15 @@ internal sealed class ListingVerificationService(
         int Found = 0,
         int NotFound = 0,
         int Unknown = 0,
-        string? RunSummary = null);
+        string? RunSummary = null,
+        IReadOnlyList<Guid>? AskedVariantIds = null);
+
+    // The variants one press of "Eşleştirmeyi Dene" named; VariantIds shrinks while the job runs, this list stays.
+    internal static IReadOnlyList<Guid> AskedByThePress(string payloadJson)
+    {
+        try { return JsonSerializer.Deserialize<ListingLookupJobPayload>(payloadJson, JsonOptions)?.AskedVariantIds ?? []; }
+        catch (JsonException) { return []; }
+    }
 
     // One slice of the scan: up to 25 pages or four minutes, then the job continues from the saved page. Every code on a
     // page counts as seen (archived, passive, draft and pending listings too: they exist). The last page finishes the run.
@@ -412,8 +420,10 @@ internal sealed class ListingVerificationService(
             {
                 var outcome = await LookUpListing(tenantId, connectionId, platform!, link!, correlationId, cancellationToken);
                 var (previousOutcome, previousLookupAt) = (link!.LastLookupOutcome, link.LastLookupAt);
-                link.LastLookupAt = now;
-                link.LastLookupOutcome = outcome;
+                // The owner's own question leaves the automatic lookups' stamp alone (their six hours, PTT AVM's two nights, the nightly
+                // re-ask); only "found" is kept, the proof that the listing was there.
+                if (payload.Source != ListingLookupPanelSource) (link.LastLookupAt, link.LastLookupOutcome) = (now, outcome);
+                else if (outcome == MarketplaceListingLookupOutcome.Found) link.LastLookupOutcome = outcome;
                 link.BumpVersion();
                 string? breakTo = null;
                 if (outcome == MarketplaceListingLookupOutcome.Found)

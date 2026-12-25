@@ -130,7 +130,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   const confirmUnlink = async (problem: Problem) => {
     const accepted = await confirm({
       title: 'Eşleştirme Kaldırılsın mı?',
-      message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde hiçbir gönderim yapılmaz. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Geri Al, ürün kartından Yayınla ya da yeni bir kod girmek onu yeniden açar.`,
+      message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde hiçbir gönderim yapılmaz. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Bildirimdeki Geri Al ile hemen, sonra da ürün düzenlemedeki Pazaryeri Kodları penceresinden kodu yeniden kaydederek geri bağlayabilirsin.`,
       confirmLabel: 'Eşleştirmeyi Kaldır',
       destructive: true
     })

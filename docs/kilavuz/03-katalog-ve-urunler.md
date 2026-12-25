@@ -342,11 +342,14 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   da reddedilmiş) bağlarına uygulanır, sağlıklı bağa dokunmaz, pazaryerine bir şey yazmaz.
   **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
   istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner, bulunamayan ya da net yanıt gelmeyen olduğu gibi
-  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Son 6 saatte sorulan kod (gece sorgusu dahil) yeniden sorulmaz, ne zaman
-  denenebileceği söylenir; süren aramaya ikinci basış aynı işi döner.
+  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
+  sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
+  süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir; sonradan ürün düzenlemedeki Pazaryeri Kodları'nda kodu yeniden kaydetmek de bağlar.
+  **Yayınla geri açmaz**: koparılan varyantı orada var sayar, göndermez; kartın bütün varyantları koparılmışsa tekil yayın "Kartın bütün varyantları
+  … zaten var; gönderilecek yeni varyant yok." diye reddedilir, toplu yayın ürünü atlar (`PublicationUnsentVariants.cs` › `PresenceAsync`).
 - **Kaldırılan bağ** listede, süzgeçte ve ürün düzenlemede bağlı değil okunur: arkasında yayında kaydı olsa da eşleşmiş ya da bulunamadı sayılmaz
   (`ProductListingHealth.cs` › `NotRemoved`, `Status`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü

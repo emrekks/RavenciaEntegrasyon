@@ -327,8 +327,8 @@ public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchang
 // whose link was not in the state the action takes (healthy, gone, already removed), which are left alone. Nothing is sent.
 public sealed record PriceStockLostLinksUnlinkView(int Removed, int NotBroken);
 // "Eşleştirmeyi Dene": JobId the lookup that asks the marketplace about the Asked links (null when none is asked now);
-// AskedRecently links asked within ListingVerificationPolicy.LookupSpacing, due again from NextAt; NotAskable named variants whose
-// link is not broken, or whose publication is on its way.
+// AskedRecently links left out because they were asked about just before (ListingVerificationPolicy.ManualLookupDueAt); NextAt when the
+// press may be repeated; NotAskable named variants whose link is not broken, or whose publication is on its way.
 public sealed record PriceStockLostLinksLookupView(Guid? JobId, int Asked, int AskedRecently, int NotAskable, DateTimeOffset? NextAt);
 
 public interface ILostLinkLookupService

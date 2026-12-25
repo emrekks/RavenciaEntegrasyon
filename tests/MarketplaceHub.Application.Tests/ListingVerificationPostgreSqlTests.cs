@@ -323,14 +323,17 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
     }
 
     // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): the broken links are asked once by the lookup that exists. A code the marketplace
-    // holds heals; a refused one it does not hold stays as it was, with no new notice. A healthy link is never asked.
+    // holds heals; a refused one it does not hold stays as it was, with no new notice. A healthy link is never asked. A press has its own
+    // quarter of an hour and leaves the automatic lookups' stamp (their six hours) where it was.
     [PostgreSqlFact]
     public async Task The_owners_lookup_asks_the_broken_links_once_and_only_heals()
     {
         var seed = await Seed("TRENDYOL");
+        var automatic = fixture.Now.AddHours(-1);
         await using (var db = fixture.CreateContext())
             await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2))
+                    .SetProperty(x => x.LastLookupAt, automatic).SetProperty(x => x.LastLookupOutcome, MarketplaceListingLookupOutcome.Unknown));
         async Task<ServiceResult<PriceStockLostLinksLookupView>> Ask(Guid tenantId)
         {
             await using var db = fixture.CreateContext();
@@ -339,7 +342,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
 
         Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
         var asked = (await Ask(seed.Tenant.Id)).Value!;
-        Assert.Equal((1, 0, 1, null), (asked.Asked, asked.AskedRecently, asked.NotAskable, asked.NextAt));
+        // The automatic lookup of an hour ago does not hold the press back.
+        Assert.Equal((1, 0, 1, fixture.Now.AddMinutes(15)), (asked.Asked, asked.AskedRecently, asked.NotAskable, asked.NextAt));
         // The same press again while it waits: the same job.
         Assert.Equal(asked.JobId, (await Ask(seed.Tenant.Id)).Value!.JobId);
 
@@ -351,24 +355,28 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         await using (var db = fixture.CreateContext())
         {
             var link = await Link(db, seed.Connection.Id, seed.Missed.Id);
-            Assert.Equal((MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.NotFound), (link.HealthStatus, link.LastLookupOutcome));
+            Assert.Equal((MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.Unknown), (link.HealthStatus, link.LastLookupOutcome));
+            Assert.Equal(automatic, link.LastLookupAt);
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
         }
-        // Within the lookup spacing nothing is asked again, and the answer says when it may be.
+        // Within the quarter of an hour nothing is asked again, and the answer says when it may be.
         var early = (await Ask(seed.Tenant.Id)).Value!;
         Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
-        Assert.NotNull(early.NextAt);
+        Assert.Equal(fixture.Now.AddMinutes(15), early.NextAt);
 
         await using (var db = fixture.CreateContext())
-            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastLookupAt, fixture.Now.AddHours(-7)));
+            await db.IntegrationJobs.Where(x => x.Id == asked.JobId)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.CreatedAt, fixture.Now.AddMinutes(-16)).SetProperty(x => x.CompletedAt, fixture.Now.AddMinutes(-15)));
         var second = (await Ask(seed.Tenant.Id)).Value!;
         Assert.Equal(1, second.Asked);
         Assert.NotEqual(asked.JobId, second.JobId);
         var held = await RunLookupJob(seed, new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000002")] });
         Assert.Contains("1 varyant bulundu, 0 varyant bulunamadı", held.ErrorSummary);
         await using (var db = fixture.CreateContext())
-            Assert.Null((await Link(db, seed.Connection.Id, seed.Missed.Id)).HealthStatus);
+        {
+            var healed = await Link(db, seed.Connection.Id, seed.Missed.Id);
+            Assert.Equal((null, MarketplaceListingLookupOutcome.Found, automatic), (healed.HealthStatus, healed.LastLookupOutcome, healed.LastLookupAt));
+        }
     }
 
     [PostgreSqlFact]

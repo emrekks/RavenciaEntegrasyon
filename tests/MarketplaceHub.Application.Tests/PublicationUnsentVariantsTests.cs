@@ -99,6 +99,12 @@ public sealed class PublicationUnsentVariantsPostgreSqlTests(PostgreSqlTenantIso
         await db.SaveChangesAsync();
         Assert.Equal("PRODUCT_ALREADY_LIVE", (await composer.BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None, onlyUnsentVariants: true)).Error?.Code);
 
+        // Links the owner cut ("Bağlantıyı Kopar") count as there too: Yayınla does not open them again, it is refused (25 Dec 2026).
+        foreach (var link in db.MarketplaceVariantLinks.Local) link.HealthStatus = MarketplaceVariantLinkHealth.Unlinked;
+        await db.SaveChangesAsync();
+        var cut = (await composer.BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None, onlyUnsentVariants: true)).Error!;
+        Assert.Equal(("PRODUCT_ALREADY_LIVE", "Kartın bütün varyantları Trendyol'da zaten var; gönderilecek yeni varyant yok.", 409), (cut.Code, cut.Message, cut.Status));
+
         await transaction.RollbackAsync();
     }
 

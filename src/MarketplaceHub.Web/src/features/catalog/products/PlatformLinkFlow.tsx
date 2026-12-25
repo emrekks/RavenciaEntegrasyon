@@ -15,6 +15,7 @@ import { followJobOutcomes, isSettledOutcome, locative, type FollowOptions, type
 import { jobOutcomeNotification, jobOutcomeToast } from '../../../shared/job-outcome-notice'
 import { appendNotification, notificationError } from '../../../shared/notifications'
 import { platformDisplayName } from '../../../shared/platform-names'
+import { keepLinkWait } from './link-wait'
 
 export type LinkAction = 'retry' | 'unlink'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
@@ -89,6 +90,7 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
       recent += answer.askedRecently
       nextAt = answer.nextAt ?? nextAt
     }
+    if (nextAt) keepLinkWait(productIds, platformCode, nextAt)
     if (recent) {
       const again = nextAt ? ` Yeniden deneyebileceğin saat: ${formatDate(nextAt)} ${formatIstanbul(nextAt, { hour: '2-digit', minute: '2-digit' })}.` : ''
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)

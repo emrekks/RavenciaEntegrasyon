@@ -62,6 +62,19 @@ describe('a platform mark that takes a sale request', () => {
     expect(healthy.menu()!.textContent).not.toContain('Bağlantıyı Kopar')
   })
 
+  it('holds Eşleştirmeyi Dene back while its wait runs and writes the minutes left, read each time the card opens', () => {
+    let wait = 12
+    const { host } = render(<PlatformSaleMark mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
+    const logo = host.querySelector<HTMLElement>('.rr-pm')!
+    const first = () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!
+    click(logo)
+    expect([first().textContent, first().disabled]).toEqual(['Eşleştirmeyi Dene (12 dk Sonra)', true])
+    click(logo)
+    wait = 0
+    click(logo)
+    expect([first().textContent, first().disabled]).toEqual(['Eşleştirmeyi Dene', false])
+  })
+
   it('keeps the action disabled with its reason when nothing could change, and says what an unknown sale state means', () => {
     const unlinked = mount({ ...closedMark, sale: { open: false, close: false, reason: 'Bu ürün PttAVM’ye bağlı değil.' } })
     click(unlinked.logo)
