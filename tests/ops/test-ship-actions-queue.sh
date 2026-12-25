@@ -31,6 +31,10 @@ cat > "$work/bin/sleep" <<EOF
 #!/usr/bin/env bash
 [[ -n "\${FAKE_CLOCK:-}" ]] || exec "$real_sleep" "\$@"
 echo \$((\$(cat "\$FAKE_CLOCK") + \$1)) > "\$FAKE_CLOCK"
+# FAKE_EVENT (a script, run once) happens when the clock passes FAKE_EVENT_AT.
+if [[ -n "\${FAKE_EVENT:-}" && -f "\$FAKE_EVENT" ]] && ((\$(cat "\$FAKE_CLOCK") >= FAKE_EVENT_AT)); then
+  mv "\$FAKE_EVENT" "\$FAKE_EVENT.done"; bash "\$FAKE_EVENT.done"
+fi
 EOF
 chmod +x "$work/bin/date" "$work/bin/sleep"
 export PATH="$work/bin:$PATH" GH_REPO=owner/repo SHIP_QUEUE_POLL_SECONDS=0.2 SHIP_QUEUE_CONFIRM_SECONDS=0.3 SHIP_API_RETRY_SECONDS=0
@@ -373,5 +377,40 @@ holder="$(hour_calls hold env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/h
 assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship that holds the lock watched a train of ten for an hour"
 echo "  GitHub calls in an hour, ten ships: waiting$each, the one that holds the lock $holder, together $((total + holder))"
 if ((total + holder < 1000)); then pass "ten ships together ask less than 1000 times an hour"; else fail "ten ships together ask less than 1000 times an hour ($((total + holder)))"; fi
+
+# How late a ship far back hears that the queue moved, on the same clock: ten ships, the first one pushes main 125 s after the others
+# began to wait and gives its ticket and lock back. The eighth ship (seven tickets ahead) was in the train, or it was not and every
+# ship ahead of it left. One interval (120 s) is the limit, as for a ship with one ticket ahead.
+git init --quiet --bare --initial-branch=main "$work/late.git"
+git clone --quiet "$work/late.git" "$work/late" 2>/dev/null
+(cd "$work/late" && git -c user.name=ops-test -c user.email=ops-test@example.invalid commit --quiet --allow-empty -m "Ship train: codex/t1 codex/t8" \
+  && git push --quiet origin HEAD:main)
+train_commit="$(git -C "$work/late" rev-parse HEAD)"
+eighth="${tickets[7]}"
+late() { # late <name> <event> <seconds to wait>: the eighth ship waits; prints the seconds from the event to its end.
+  local start clock="$work/clock-late-$1"
+  cp -R "$FAKE_GH_STATE" "$work/state-late-$1"
+  printf '%s\n' "cd '$work/state-late-$1/refs/heads'" "$2" > "$work/event-$1"
+  start="$(date +%s)"
+  echo "$start" > "$clock"
+  (cd "$work/late" && FAKE_GH_STATE="$work/state-late-$1" FAKE_CLOCK="$clock" FAKE_EVENT="$work/event-$1" FAKE_EVENT_AT=$((start + 125)) \
+    env -u SHIP_QUEUE_POLL_SECONDS -u SHIP_QUEUE_CONFIRM_SECONDS GITHUB_RUN_ID=1808 GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-1808" \
+    SHIP_QUEUE_MAX_WAIT_SECONDS="$3" SHIP_TRAIN_MAX=0 SHIP_VALIDATE_WAIT_TRIES=1 bash "$train" wait "$sha" codex/t8 > "$work/out-late-$1" 2>&1) || true
+  echo $(($(cat "$clock") - start - 125))
+}
+gone="rm ship-lock/* 'ship-queue/${tickets[0]}'"
+pushed="mkdir -p 'ship-train/$eighth/pushed'; echo $main > 'ship-train/$eighth/pushed/$train_commit'"
+took="$(late member "$pushed; $gone" 3600)"
+assert_contains "$(cat "$work/out-late-member")" "pushed (train: codex/t1 codex/t8)" "a ship far back that a train took along hears it"
+if ((took <= 120)); then pass "within one interval ($took s)"; else fail "within one interval ($took s)"; fi
+ahead_gone="$(printf "rm 'ship-queue/%s'; " "${tickets[@]:0:7}")"
+took="$(late behind "rm ship-lock/*; $ahead_gone" 3600)"
+assert_contains "$(cat "$work/out-late-behind")" "ship lock: held by this run" "a ship far back takes the lock once every ship ahead left"
+# The interval and the second look before the lock.
+if ((took <= 120 + 15)); then pass "within one interval and the second look ($took s)"; else fail "within one interval and the second look ($took s)"; fi
+# Its wait ends right after the train reached main: it says so instead of asking to ship again.
+late over "$pushed; $gone" 130 > /dev/null
+assert_contains "$(cat "$work/out-late-over")" "pushed (train: codex/t1 codex/t8)" "a ship whose wait ended just after its train reached main says it is on main"
+assert_not_contains "$(cat "$work/out-late-over")" "not pushed" "and is not told to ship again"
 
 finish "ship actions queue"

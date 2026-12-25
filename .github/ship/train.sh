@@ -93,11 +93,11 @@ validate_state() {
 }
 
 # Called by queue.sh's wait on every pass (it looks every SHIP_TRAIN_CHECK_SECONDS): 11 when a train took this ship to main,
-# 10 when its own Validate is red.
+# 10 when its own Validate is red. With "now" (the wait is over) it looks whatever the time of the last look.
 queue_wait_hook() {
   local now list line
   now="$(date +%s)"
-  ((now - hook_last >= check_every)) || return 0
+  [[ "${1:-}" == now ]] || ((now - hook_last >= check_every)) || return 0
   hook_last="$now"
   if [[ "$train_on" == 1 ]] && list="$(marks "$own_ticket")"; then
     line="$(grep -m1 '^pushed/' <<<"$list")"
