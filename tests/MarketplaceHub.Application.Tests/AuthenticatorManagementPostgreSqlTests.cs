@@ -370,6 +370,34 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
     }
 
+    // The authenticator is the person's own: the role in the workspace does not matter.
+    [PostgreSqlFact]
+    public async Task AReadOnlyUser_ManagesTheirOwnAuthenticator()
+    {
+        var user = await WithAuthenticator(role: MembershipRole.ReadOnly);
+        var codes = Codes(await Read(await Post(user.Here, Renew, new { password = Password, code = Code(user.Secret) })));
+        var next = await ApiSecurityEndToEndTests.StartSetupAsync(user.Here.Http, user.Here.Csrf, new { password = Password, recoveryCode = codes[0] });
+        codes = await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
+        await Status(HttpStatusCode.NoContent, await Post(user.Here, Disable, new { password = Password, recoveryCode = codes[0] }));
+    }
+
+    // Before the second factor, and before a required password change, a session changes none of it, the right password and code or not.
+    [PostgreSqlFact]
+    public async Task AHalfSignedInSession_ChangesNothing()
+    {
+        var user = await WithAuthenticator();
+        await InScope(db => db.Users.Where(x => x.Id == user.Account.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ForcePasswordChange, true)));
+        var before = await State(user.Account);
+        var half = await HalfSignedIn(user.Account, "MFA_CHALLENGE");
+        foreach (var path in new[] { Setup, Disable, Renew }) await Refused("SESSION_STATE_FORBIDDEN", 403, await Post(half, path, new { password = Password, recoveryCode = user.Codes[0] }));
+        Assert.Equal(before, await State(user.Account));
+        var challenged = await Read(await Post(half, "/api/v1/auth/mfa/challenge", new { recoveryCode = user.Codes[0] }));
+        Assert.Equal("PASSWORD_CHANGE_REQUIRED", challenged.GetProperty("state").GetString());
+        before = await State(user.Account);
+        foreach (var path in new[] { Setup, Disable, Renew }) await Refused("SESSION_STATE_FORBIDDEN", 403, await Post(half, path, new { password = Password, recoveryCode = user.Codes[1] }));
+        Assert.Equal(before, await State(user.Account));
+    }
+
     // The server's own switch, whatever the workspace says.
     [PostgreSqlTheory]
     [InlineData(MembershipRole.Administrator, true)]
