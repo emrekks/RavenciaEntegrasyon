@@ -36,7 +36,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
                 && x.JobDedupKey.StartsWith(prefix) && x.CreatedAt > since)
             .Select(x => new { x.Id, x.JobDedupKey, x.Status, x.CreatedAt, x.CompletedAt, x.PayloadJson })
             .ToListAsync(cancellationToken);
-        static bool Open(string status) => status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled;
+        static bool Open(JobStatus status) => status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled;
         if (presses.FirstOrDefault(x => x.JobDedupKey == dedup && Open(x.Status)) is { } running)
             return Ok(new(running.Id, ids.Length, 0, 0, running.CreatedAt + ListingVerificationPolicy.ManualLookupSpacing));
 

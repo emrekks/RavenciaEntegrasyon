@@ -193,8 +193,8 @@ public static partial class MarketplaceEndpoints
     }
 
     // The cards a lost-links read is narrowed to, comma separated; an id that is not one, or more cards than the read takes, is refused (400).
-    private const int LostLinkProductLimit = 200;
-    private static Guid[]? LostLinkProducts(string? productIds)
+    internal const int LostLinkProductLimit = 200;
+    internal static Guid[]? LostLinkProducts(string? productIds)
     {
         if (string.IsNullOrWhiteSpace(productIds)) return null;
         var ids = productIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

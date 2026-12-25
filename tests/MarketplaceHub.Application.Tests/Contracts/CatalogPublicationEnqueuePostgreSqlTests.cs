@@ -156,8 +156,13 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
             await db.MarketplaceVariantLinks.Where(x => x.TenantId == seeded.Tenant.Id && x.ConnectionId == connection.Id && variantIds.Contains(x.VariantId)).ExecuteDeleteAsync();
             db.MarketplaceVariantLinks.AddRange(variantIds.Select(id => new MarketplaceVariantLink
             {
-                Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, VariantId = id, ExternalId = $"cut-{id:N}",
-                HealthStatus = MarketplaceVariantLinkHealth.Unlinked, HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound
+                Id = Guid.CreateVersion7(),
+                TenantId = seeded.Tenant.Id,
+                ConnectionId = connection.Id,
+                VariantId = id,
+                ExternalId = $"cut-{id:N}",
+                HealthStatus = MarketplaceVariantLinkHealth.Unlinked,
+                HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound
             }));
             await db.SaveChangesAsync();
         }
@@ -169,6 +174,34 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
                 (refused.Error!.Code, refused.Error.Status, refused.Error.Message));
         }
         Assert.Empty(await JobsAsync(seeded.Tenant.Id));
+    }
+
+    // The cut variant holds no LIVE state, so only its link says it is there.
+    [PostgreSqlFact]
+    public async Task AnN11Send_LeavesOutTheVariantTheOwnerCut_AndGoesWithTheOthers()
+    {
+        var (seeded, connection) = await SeedAsync("N11");
+        var card = seeded.Cards[0];
+        await MakeDraftListingsAsync(seeded.Tenant.Id, connection.Id);
+        await using var db = fixture.CreateContext(new FrozenClock(Start));
+        var variantIds = await db.ProductVariants.Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+        Assert.True(variantIds.Count > 1);
+        await db.MarketplaceVariantLinks.Where(x => x.TenantId == seeded.Tenant.Id && x.ConnectionId == connection.Id && variantIds.Contains(x.VariantId)).ExecuteDeleteAsync();
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seeded.Tenant.Id,
+            ConnectionId = connection.Id,
+            VariantId = variantIds[0],
+            ExternalId = "cut-n11",
+            HealthStatus = MarketplaceVariantLinkHealth.Unlinked,
+            HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound
+        });
+        await db.SaveChangesAsync();
+
+        var built = await new N11ProductPublicationComposer(db, Configuration()).BuildAsync(seeded.Tenant.Id, card.Id, connection.Id, CancellationToken.None);
+        Assert.True(built.Succeeded, built.Error?.Message);
+        Assert.Equal(variantIds.Skip(1).Order(), built.Value!.Variants.Select(x => x.VariantId).Order());
     }
 
     [PostgreSqlTheory]
