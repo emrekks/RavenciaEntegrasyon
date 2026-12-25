@@ -60,16 +60,24 @@ internal sealed partial class CatalogImportService
             .ToHashSet();
 
         var resolved = ResolveRemoteVariants(snapshot, remoteVariants, localVariants, preferBarcode, crossMatchCodes);
+        var ownCodes = run.Match?.OwnCodesOnly == true;
+        if (ownCodes) resolved = [.. resolved.Select(item => ByOwnCode(item, localVariants))];
 
-        var choice = await ChooseMappedProductAsync(tenantId, connectionId, snapshot, externalProductId, externalVariantIds, link, resolved, claimedVariantIds, preferBarcode, crossMatchCodes, cancellationToken);
-        if (choice.Flow == MappingFlow.Conflict) return Conflict();
+        var choice = ownCodes ? (Flow: MappingFlow.Continue, ProductId: null, LinkProduct: false)
+            : await ChooseMappedProductAsync(tenantId, connectionId, snapshot, externalProductId, externalVariantIds, link, resolved, claimedVariantIds, preferBarcode, crossMatchCodes, cancellationToken);
+        if (choice.Flow == MappingFlow.Conflict)
+        {
+            run.Match?.Leave(resolved.Select(item => item.Candidate).OfType<ProductVariant>(), choice.ProductId is null ? "pazaryerindeki ürün panelde birden çok ürün kartına düşüyor" : "panel ürünü pazaryerinde başka bir ürüne bağlı");
+            return Conflict();
+        }
         var linkProduct = choice.LinkProduct;
         var productId = choice.ProductId;
         if (productId is { } chosenProductId && !await db.Products.AsNoTracking().AnyAsync(product => product.TenantId == tenantId && product.Id == chosenProductId, cancellationToken)) return NoCounterpart();
 
+        var linkedBefore = run.Match?.Linked.Count;
         var matchedVariantCount = await LinkResolvedVariantsAsync(tenantId, connectionId, snapshot, resolved, existingVariantLinks, claimedVariantIds, reportUnmatched, seedOffers, inventoryPolicy, seedSource, now, cancellationToken);
 
-        if (matchedVariantCount == 0) return false;
+        if (matchedVariantCount == 0 || linkedBefore == run.Match?.Linked.Count && run.Match is not null) return false;
         if (!linkProduct || productId is null) return true;
         if (link is null)
         {
@@ -91,6 +99,14 @@ internal sealed partial class CatalogImportService
         // re-marked MAPPED, which wiped its sync state (SYNCED, LOCAL_CHANGES_PENDING) and its import time.
 
         return true;
+    }
+
+    // Ürün Eşleme of one listing, a whole run's and one model's alike.
+    internal Task<bool> MapSnapshotAsync(Guid tenantId, Guid connectionId, string platform, RemoteCatalogProduct snapshot, bool isShopify, bool isPttAvm, ConnectionInventoryPolicy? inventoryPolicy, CancellationToken cancellationToken)
+    {
+        var flatCatalog = PlatformProfile.TryOf(platform)?.FlatCatalog == true;
+        return MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: flatCatalog, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy,
+            seedSource: flatCatalog ? platform : PlatformCodes.N11, pttAvm: isPttAvm);
     }
 
     // Whether the product choice goes on (Continue) or the listing is a conflict and nothing is linked (Conflict).
@@ -175,7 +191,8 @@ internal sealed partial class CatalogImportService
         // and is left alone, as is every marketplace but Shopify, N11 and Pazarama: Hepsiburada's import writes its own
         // "not in the panel" warning under the same listing key, judged by another check.
         var cardsKey = $"product-mapping-unmatched:{connectionId}:{externalProductId}";
-        var cardsKeyIsListing = (preferBarcode || crossMatchCodes) && !externalVariantIds.Contains(externalProductId, StringComparer.OrdinalIgnoreCase);
+        // One model's own read may hold a part of the listing: it says nothing of that warning.
+        var cardsKeyIsListing = run.Match is null && (preferBarcode || crossMatchCodes) && !externalVariantIds.Contains(externalProductId, StringComparer.OrdinalIgnoreCase);
         if (productId is not null && cardsKeyIsListing) await ResolveOpenListingIssue(tenantId, connectionId, cardsKey, cancellationToken);
         if (productId is null)
         {
@@ -225,6 +242,7 @@ internal sealed partial class CatalogImportService
             var externalVariantId = item.ExternalVariantId;
             var matches = item.Matches;
             var candidate = item.Candidate;
+            if (run.Match is { } match && !MayLink(match, item, claimedVariantIds, existingVariantLinks)) continue;
             if (candidate is null || claimedVariantIds.Contains(candidate.Id))
             {
                 if (candidate is not null || matches.Count > 1 || item.ModelCodeUndecided) run.MappingConflictCount++;
@@ -263,11 +281,35 @@ internal sealed partial class CatalogImportService
             existingVariantLinks.Add(new MarketplaceVariantLink { TenantId = tenantId, ConnectionId = connectionId, VariantId = candidate.Id, ExternalId = externalVariantId, Version = 1 });
             claimedVariantIds.Add(candidate.Id);
             matchedVariantCount++;
+            run.Match?.Linked.Add(candidate.Id);
             run.MappedCount++;
             run.InsertedCount++;
             if (seedOffers) await SeedChannelOfferAsync(tenantId, connectionId, candidate.Id, remote, inventoryPolicy, now, cancellationToken, seedSource);
         }
         return matchedVariantCount;
+    }
+
+    // "Eşleştirmeyi Dene" on one product: only a variant it asked for gets a link, by the rules below; the reason a listed one does not
+    // is kept for the answer. Links that exist, and their offers, stay as they are.
+    private static bool MayLink(ModelMatchRun match, ResolvedRemoteVariant item, HashSet<Guid> claimedVariantIds, List<MarketplaceVariantLink> existingVariantLinks)
+    {
+        if (item.Candidate is not { } candidate)
+        {
+            if (item.Matches.Count > 1) match.Leave(item.Matches, "pazaryerindeki kodu panelde birden çok varyanta uyuyor");
+            else if (item.ModelCodeUndecided && item.Remote.ModelCode?.Trim() is { Length: > 0 } modelCode) match.UndecidedModels.Add(modelCode);
+            return false;
+        }
+        if (!match.Scope.Contains(candidate.Id) || claimedVariantIds.Contains(candidate.Id)) return false;
+        if (!existingVariantLinks.Any(existing => string.Equals(existing.ExternalId, item.ExternalVariantId, StringComparison.OrdinalIgnoreCase))) return true;
+        match.Leave([candidate], "pazaryerindeki kaydı panelde başka bir varyanta bağlı");
+        return false;
+    }
+
+    // The panel variants the listing's own barcode or stock code names, never its model, colour and size (Hepsiburada, one product).
+    private static ResolvedRemoteVariant ByOwnCode(ResolvedRemoteVariant item, List<ProductVariant> localVariants)
+    {
+        var matches = localVariants.Where(variant => CatalogKeyNormalizer.SameKey(variant.Barcode, item.Remote.Barcode) || CatalogKeyNormalizer.SameKey(variant.Sku, item.Remote.Sku)).ToList();
+        return item with { Matches = matches, Candidate = matches.Count == 1 ? matches[0] : null, ModelCodeUndecided = false };
     }
 
     // PTT AVM's own mapping (PttAvmProductMapping): by the barcodes its variant list gives.

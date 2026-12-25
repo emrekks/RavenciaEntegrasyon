@@ -115,6 +115,21 @@ public static class PttAvmProductMapper
         return snapshot;
     }
 
+    // The product a BarkodKontrol answer names: its fields under the result element, or under a StokKontrolDetay in it.
+    internal static RemoteProduct? CodeCheckProduct(string code, XElement result)
+    {
+        if (PttAvmHttpClient.IsNil(result)) return null;
+        var row = result.Elements().Any(x => x.Name.LocalName == "UrunId") ? result : result.Descendants().FirstOrDefault(x => x.Name.LocalName == "StokKontrolDetay");
+        var productId = PttAvmHttpClient.ContractValue(row, "UrunId");
+        if (row is null || productId is null || productId == "0") return null;
+        return new(productId, code, PttAvmHttpClient.ContractValue(row, "Barkod"), PttAvmHttpClient.ContractValue(row, "UrunKodu"), Snapshot(row).ToJsonString());
+    }
+
+    // For each barcode the products of GetProductsWithVariants (by product code) whose variants hold it.
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> ProductsHolding(IReadOnlyDictionary<string, IReadOnlyList<XElement>> variantList, IReadOnlyList<string> barcodes) =>
+        barcodes.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(code => code, IReadOnlyList<string> (code) => [.. variantList
+            .Where(product => product.Value.SelectMany(PttAvmVariantMapper.Read).Any(variant => CatalogKeyNormalizer.SameKey(code, variant.Barcode))).Select(product => product.Key)], StringComparer.OrdinalIgnoreCase);
+
     private static string? Value(XElement element, string name) => PttAvmHttpClient.ContractValue(element, name);
 
     private static string? FirstValue(XElement element, params string[] names) => names.Select(name => Value(element, name)).FirstOrDefault(x => x is not null);

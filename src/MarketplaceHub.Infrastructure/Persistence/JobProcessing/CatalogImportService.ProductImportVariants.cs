@@ -220,7 +220,7 @@ internal sealed partial class CatalogImportService
         return variant;
     }
 
-    private static RemoteCatalogProduct MergeCatalogSnapshots(IEnumerable<RemoteCatalogProduct> source)
+    internal static RemoteCatalogProduct MergeCatalogSnapshots(IEnumerable<RemoteCatalogProduct> source)
     {
         var snapshots = source.ToList();
         var first = snapshots[0];

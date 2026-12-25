@@ -326,11 +326,10 @@ public sealed class PayoutAuditFixesTests
 
     // Review question on B14A-02: what the Hakediş shows today (7 Dec 2026) for n11's 3 Dec payout. The live rows: day
     // 26 Nov still Wait_Remittance (remitted 3 Dec, 379.20), days 1 and 2 Dec Success (694.72 and 479.69, remitted 3 Dec).
-    // A waiting line is due the Thursday on or after its remittance day (3 Dec) and, its day passed, reads paid by the date
-    // rule (Status: "Wait_Remittance" carries neither "waiting" nor "bekl"): the paid day already shows 1,553.61, the
-    // re-read only turns the stored word into Success.
+    // A waiting line is due the Thursday on or after its remittance day (3 Dec); its day passed, it is not paid until n11
+    // says so (L19-2): the paid day shows 1,174.41 and the line waits overdue, until the re-read turns its word into Success.
     [Fact]
-    public void The_n11_payout_of_3_december_already_counts_the_line_still_stored_waiting()
+    public void The_n11_payout_of_3_december_leaves_the_line_still_stored_waiting_overdue()
     {
         var store = Guid.CreateVersion7();
         var stores = new Dictionary<Guid, PayoutStore> { [store] = new(store, "N11", "n11", false) };
@@ -353,8 +352,8 @@ public sealed class PayoutAuditFixesTests
         var view = PayoutBuilder.Build(rows, [], stores, Today, 90, []);
 
         var paid = Assert.Single(view.Past, group => group.Kind == "PAID_DAY");
-        Assert.Equal((new DateOnly(2026, 12, 3), 1553.61m), (paid.Day, paid.Amount));
-        Assert.Equal(0m, view.Unknown);
-        Assert.Equal(PayoutBuilder.Paid, PayoutBuilder.Status(rows[0], Today));
+        Assert.Equal((new DateOnly(2026, 12, 3), 1174.41m), (paid.Day, paid.Amount));
+        Assert.Equal(379.20m, view.Unknown);
+        Assert.Equal(PayoutBuilder.Unknown, PayoutBuilder.Status(rows[0], Today));
     }
 }

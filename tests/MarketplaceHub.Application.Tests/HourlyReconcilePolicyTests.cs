@@ -277,6 +277,21 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(HourlyDecisions.Damped, HourlyReconcilePolicy.Decide(Different(",SALE_PRICE,"), 3, 3, Confirmed with { NotReflectedStreak = 3 }));
     }
 
+    // VD8-1: a refused value counts like one that did not show: three in a row, mixed or not, are not sent hourly again. An
+    // unclear answer is no proof of either.
+    [Fact]
+    public void K5_ThreeRefusalsOfTheSamePanelValue_DampTheLineToo()
+    {
+        HourlyHistoryLine Line(string outcome, decimal panel = 5) => new(outcome, panel, 3, 500, 600);
+        var refused = Line(NightlyReconcileOutcomes.Rejected);
+        Assert.Equal(2, HourlyReconcilePolicy.NotReflectedStreak([refused, refused], 5, 500, 600));
+        Assert.Equal(3, HourlyReconcilePolicy.NotReflectedStreak([refused, refused, refused], 5, 500, 600));
+        Assert.Equal(3, HourlyReconcilePolicy.NotReflectedStreak([refused, Line(NightlyReconcileOutcomes.NotReflected), refused], 5, 500, 600));
+        Assert.Equal(1, HourlyReconcilePolicy.NotReflectedStreak([refused, Line(NightlyReconcileOutcomes.Rejected, 6), refused], 5, 500, 600));
+        Assert.Equal(1, HourlyReconcilePolicy.NotReflectedStreak([refused, Line(NightlyReconcileOutcomes.UnknownResult), refused], 5, 500, 600));
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([null, refused, refused, refused], 5, 500, 600));
+    }
+
     // Review finding 1: once damped, an offer stays damped for hourly cycles however many damped cycles followed the three
     // proofs (no sliding window), and the deep run's retry does not undo it; it ends when the value reflects (a trusted read
     // without a line), a proof closes it, or the panel's value changes.

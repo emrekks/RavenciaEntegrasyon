@@ -85,6 +85,7 @@ internal sealed class PttAvmProductMapping(
                 : $"PttAVM ürün kodu {productCode} panelde yok: aynı model kodu veya stok kodu bulunamadı ({snapshot.Title}).";
             if (report) await recordIssue($"product-mapping-unmatched:{connectionId}:ptt:{externalProductId}", "PRODUCT_MAPPING_UNMATCHED", CatalogImportService.Short(reason, 1000), cancellationToken);
             run.PttAvmMapping.Products[externalProductId] = new(productCode, 0, 0, 0, 0, rows.Count);
+            run.Match?.Leave([.. byCode, .. holders], byCode.Count > 1 ? $"PttAVM ürün kodu {productCode} panelde birden çok varyantın kodu" : $"PttAVM ürün kodu {productCode} panelde tek bir modele uymuyor");
             recordRead(JobReadOutcomes.Skipped, reason);
             return false;
         }
@@ -99,6 +100,7 @@ internal sealed class PttAvmProductMapping(
         var match = PttAvmVariantMatch.Decide(rows, model.Variants, holders, run.PttAvmMapping.RepeatedBarcodes, linkedOptions);
         var drafts = await DraftVariantsAsync(tenantId, [.. model.Variants.Concat(match.Outside.Select(verdict => verdict.Variant)).Where(variant => !links.Any(link => link.VariantId == variant.Id))], cancellationToken);
         var steps = match.Verdicts.Select(verdict => Plan(verdict, links, drafts)).ToList();
+        if (run.Match is { } asked) steps = OfOneModel(asked, steps, match.Outside);
         var offers = steps.Any(step => step.Link) ? await OfferStatusesAsync(tenantId, connectionId, model.Variants, cancellationToken) : [];
         var newLink = new NewLink(FamilyStatus(offers, steps));
         // A new link of a product closed on PTT AVM whose model has no offer there: its offer opens paused, so nothing sends it.
@@ -222,9 +224,20 @@ internal sealed class PttAvmProductMapping(
             parts.Count == 0 ? null : CatalogImportService.Short(string.Join("; ", parts), 1000));
     }
 
+    // "Eşleştirmeyi Dene" on one product: only the variants it asked for are linked. A variant left without a link says why, except one
+    // PTT AVM's list does not have; every link that exists is left out of the steps' work (ApplyAsync).
+    private static List<Step> OfOneModel(ModelMatchRun asked, List<Step> steps, IReadOnlyList<PttAvmVariantMatch.Verdict> outside)
+    {
+        foreach (var step in steps.Where(step => step is { Own: null, Link: false } && step.Verdict.Outcome != PttAvmVariantMatch.Outcome.NotListed))
+            asked.Leave([step.Verdict.Variant], step.Reason ?? "PttAVM'nin yanıtı kesin değil");
+        foreach (var verdict in outside) asked.Leave([verdict.Variant], verdict.Reason ?? "PttAVM'de başka bir ürünün altında");
+        return steps.Select(step => step.Link && !asked.Scope.Contains(step.Verdict.Variant.Id) ? step with { Link = false, Reason = "bu aramada sorulmadı" } : step).ToList();
+    }
+
     // Applies one step; true when the variant is linked and PTT AVM lists it.
     private async Task<bool> ApplyAsync(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, Step step, NewLink newLink, bool nameTaken, bool report, CancellationToken cancellationToken)
     {
+        if (run.Match is not null && !step.Link) return false;
         // Left as it is on purpose: a warning an earlier run gave closes.
         if (step.Draft)
         {
@@ -264,6 +277,7 @@ internal sealed class PttAvmProductMapping(
             ListingSaleStateReads.ApplyToNewLink(own, saleState, saleReason, now);
             db.MarketplaceVariantLinks.Add(own);
             run.InsertedCount++;
+            run.Match?.Linked.Add(variant.Id);
         }
         else Refresh(own, variant, step.Verdict, nameTaken);
         // PTT AVM listed the variant: its code holds there.
@@ -300,6 +314,7 @@ internal sealed class PttAvmProductMapping(
         var productId = variants.OrderBy(variant => variant.Sku, StringComparer.Ordinal).ThenBy(variant => variant.Id).First().ProductId;
         var now = timeProvider.GetUtcNow();
         var link = await db.MarketplaceProductLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == externalProductId, cancellationToken);
+        if (link is not null && run.Match is not null) return;
         if (link is not null)
         {
             // B-10: an existing link keeps its sync state (pending panel edits, synced), as on the other marketplaces;

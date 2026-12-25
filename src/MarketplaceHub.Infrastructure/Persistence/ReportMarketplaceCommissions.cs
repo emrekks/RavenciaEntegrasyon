@@ -33,14 +33,31 @@ internal static class ReportMarketplaceCommissions
     internal sealed record Order(Guid Id, Guid ConnectionId, string PlatformCode, string OrderNumber, int ActiveLines, IReadOnlyCollection<string> Packages);
 
     // A finance record as the reports read it. PackageNumber: Hepsiburada's packageNumber (ShipmentPackageId).
-    // CommissionRate: n11's settlement rate (N11SettlementSyncJobHandler.Commission); N11RawJson: an n11 settlement line
-    // as read, which alone carries its seller discount (N11SettlementSyncJobHandler.SellerDiscount).
+    // CommissionRate: n11's settlement rate (N11SettlementSyncJobHandler.Commission); RawJson: an n11 settlement line
+    // (which alone carries its seller discount, N11SettlementSyncJobHandler.SellerDiscount) or a Pazarama movement as read.
     internal sealed record Record(Guid ConnectionId, string Source, string ExternalId, string? TransactionType, string Category, string? OrderNumber, string? PackageNumber,
-        decimal Debt, decimal Credit, decimal? CommissionAmount, decimal? CommissionRate = null, string? N11RawJson = null);
+        decimal Debt, decimal Credit, decimal? CommissionAmount, decimal? CommissionRate = null, string? RawJson = null, string? Currency = null);
 
     public static Dictionary<Guid, decimal> ByOrder(IReadOnlyList<Order> orders, IReadOnlyList<Record> records)
     {
         var result = new Dictionary<Guid, decimal>();
+        foreach (var (order, own) in OwnRecords(orders, records))
+        {
+            decimal? commission = order.PlatformCode switch
+            {
+                PlatformCodes.Pazarama => Pazarama(own),
+                PlatformCodes.N11 => N11(own, order.ActiveLines),
+                PlatformCodes.Hepsiburada => Hepsiburada(own, order.Packages),
+                _ => null
+            };
+            if (commission is { } value) result[order.Id] = MoneyRounding.Round(value);
+        }
+        return result;
+    }
+
+    // Each order with the finance records that are its own.
+    internal static IEnumerable<(Order Order, List<Record> Own)> OwnRecords(IReadOnlyList<Order> orders, IReadOnlyList<Record> records)
+    {
         var byNumber = records.Where(record => record.OrderNumber is not null)
             .GroupBy(record => (record.ConnectionId, record.OrderNumber!))
             .ToDictionary(group => group.Key, group => group.ToList());
@@ -51,16 +68,8 @@ internal static class ReportMarketplaceCommissions
         foreach (var order in orders)
         {
             var own = byNumber.GetValueOrDefault((order.ConnectionId, order.OrderNumber)) ?? [];
-            decimal? commission = order.PlatformCode switch
-            {
-                PlatformCodes.Pazarama => Pazarama(own),
-                PlatformCodes.N11 => N11(own, order.ActiveLines),
-                PlatformCodes.Hepsiburada => Hepsiburada(own.Concat(order.Packages.SelectMany(package => byPackage.GetValueOrDefault((order.ConnectionId, package)) ?? [])).ToList(), order.Packages),
-                _ => null
-            };
-            if (commission is { } value) result[order.Id] = MoneyRounding.Round(value);
+            yield return (order, [.. own, .. order.Packages.SelectMany(package => byPackage.GetValueOrDefault((order.ConnectionId, package)) ?? [])]);
         }
-        return result;
     }
 
     // Pazarama: the commission of the order's money movements, stored as the cost to the seller (negative on a sale,
@@ -85,15 +94,19 @@ internal static class ReportMarketplaceCommissions
         var lines = own.Where(record => record.Source == N11SettlementSyncJobHandler.Source).ToList();
         decimal? Rate(Record record) => record.CommissionRate ?? record.CommissionAmount;
         if (lines.Count == 0 || lines.All(record => (Rate(record) ?? 0m) == 0m)) return null;
-        var items = lines.Where(record => record.Category != Domain.MarketplaceFinanceCategories.Return)
-            .Select(record => ItemId(record.ExternalId)).Distinct(StringComparer.Ordinal).Count();
-        if (items < activeLines) return null;
+        if (!N11Settled(lines, activeLines)) return null;
         var commissions = lines.Where(record => (Rate(record) ?? 0m) != 0m)
-            .Select(record => N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category,
-                N11SettlementSyncJobHandler.SellerDiscount(record.N11RawJson)))
+            .Select(record => N11Commission(record, N11SettlementSyncJobHandler.SellerDiscount(record.RawJson)))
             .ToList();
         return commissions.Any(commission => commission is null) ? null : commissions.Sum(commission => commission!.Value);
     }
+
+    internal static decimal? N11Commission(Record record, decimal? sellerDiscount) =>
+        N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category, sellerDiscount);
+
+    // Whether n11 settled at least as many items as the order has lines.
+    internal static bool N11Settled(IReadOnlyList<Record> lines, int activeLines) =>
+        lines.Where(record => record.Category != Domain.MarketplaceFinanceCategories.Return).Select(record => ItemId(record.ExternalId)).Distinct(StringComparer.Ordinal).Count() >= activeLines;
 
     // Hepsiburada: the commission records of the order, net (an expense is debt, an income credit). Real only with a
     // commission invoice of its own, and, when the records name their packages, one for every current package of the

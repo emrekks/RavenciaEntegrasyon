@@ -187,6 +187,8 @@ internal static class IntegrationModelConfiguration
                 table.HasCheckConstraint("ck_full_stock_reconcile_schedule_cycle_mode", "\"CycleMode\" IS NULL OR \"CycleMode\" IN ('SHADOW', 'DIFF')");
             });
             entity.Property(x => x.CycleMode).HasMaxLength(8);
+            entity.Property(x => x.ClosedFrequency).HasMaxLength(16);
+            entity.Property(x => x.ClosedCycleMode).HasMaxLength(8);
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Frequency).HasMaxLength(16);
             entity.Property(x => x.Mode).HasMaxLength(8).HasDefaultValue(MarketplaceHub.Application.FullStockReconcileModes.Full);

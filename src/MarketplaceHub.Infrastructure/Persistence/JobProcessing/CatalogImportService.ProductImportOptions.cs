@@ -185,7 +185,9 @@ internal sealed partial class CatalogImportService
     {
         var cleanedRemoteValue = CleanCatalogOptionValue(remoteValue);
         var remote = mapped.Values.FirstOrDefault(value => NormalizeCatalogKey(value.Name, 320) == NormalizeCatalogKey(cleanedRemoteValue, 320) && SizeMarks.Same(value.Name, cleanedRemoteValue));
-        var localValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remote, cleanedRemoteValue, cancellationToken);
+        // A size the owner removed keeps the name the panel gave it.
+        var localValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remote, cleanedRemoteValue, cancellationToken)
+            ?? await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remote, cleanedRemoteValue, cancellationToken, removed: true);
         return localValue?.Value ?? cleanedRemoteValue;
     }
 

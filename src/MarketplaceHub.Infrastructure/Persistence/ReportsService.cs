@@ -111,18 +111,18 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         // Both periods' brand and category names: a product sold only in the previous period (Düşenler) is named too.
         var names = reads.After(lines, previousLines, (service, rows, previousRows) => service.CatalogNamesAsync(tenantId, [.. rows, .. previousRows], cancellationToken));
         var finance = reads.After(orders, (service, rows) => service.FinanceAsync(tenantId, allowed, rows, current, cancellationToken));
-        var commissions = reads.After(orders, lines, (service, rows, lineRows) => service.MarketplaceCommissionsAsync(tenantId, allowed, rows, lineRows, cancellationToken));
+        var charged = reads.After(orders, lines, (service, rows, lineRows) => service.MarketplaceChargesAsync(tenantId, allowed, rows, lineRows, cancellationToken));
         var declared = reads.After(orders, (service, rows) => service.DeclaredDesiAsync(tenantId, allowed, rows, cancellationToken));
         var previousFinance = reads.After(previousOrders, (service, rows) => service.FinanceAsync(tenantId, allowed, rows, previous, cancellationToken));
-        var previousCommissions = reads.After(previousOrders, previousLines, (service, rows, lineRows) => service.MarketplaceCommissionsAsync(tenantId, allowed, rows, lineRows, cancellationToken));
+        var previousCharged = reads.After(previousOrders, previousLines, (service, rows, lineRows) => service.MarketplaceChargesAsync(tenantId, allowed, rows, lineRows, cancellationToken));
         var previousDeclared = reads.After(previousOrders, (service, rows) => service.DeclaredDesiAsync(tenantId, allowed, rows, cancellationToken));
         await reads.AllAsync();
 
         var input = new ReportInput(current, granularity, timezone, allowed, orders.Result, orderExtras.Result, lines.Result, lineExtras.Result, claims.Result, packages.Result,
-            names.Result, includeTest, finance.Result, commissions.Result, new ReportDesiInput(learnedDesi.Result, declared.Result));
+            names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges);
         var previousInput = new ReportInput(previous, granularity, timezone, allowed, previousOrders.Result, previousOrderExtras.Result, previousLines.Result,
-            previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCommissions.Result,
-            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result));
+            previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCharged.Result?.Commissions,
+            new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges);
         var stockVariants = ReportBuilder.StockCandidates(input);
         var stock = stockVariants.Length == 0
             ? new Dictionary<Guid, decimal>()
@@ -294,12 +294,13 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var allowedIds = allowed.Keys.ToArray();
         var orders = await OrderRowsAsync(tenantId, allowedIds, current, cancellationToken);
         var lines = await LineRowsAsync(tenantId, allowedIds, current, cancellationToken);
+        var charged = await MarketplaceChargesAsync(tenantId, allowed, orders, lines, cancellationToken);
         return new ReportInput(current, ReportBuckets.Day, timezone, allowed, orders, await OrderExtrasAsync(tenantId, allowedIds, current, cancellationToken), lines,
             await LineExtrasAsync(tenantId, allowedIds, current, cancellationToken), await ClaimRowsAsync(tenantId, allowedIds, current, cancellationToken),
             await PackageRowsAsync(tenantId, allowedIds, current, cancellationToken), await CatalogNamesAsync(tenantId, lines, cancellationToken), false,
             await FinanceAsync(tenantId, allowed, orders, current, cancellationToken),
-            await MarketplaceCommissionsAsync(tenantId, allowed, orders, lines, cancellationToken),
-            new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)));
+            charged?.Commissions,
+            new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges);
     }
 
     // Fiyat Hesapla's hints: each live store's commission, cargo and service fee on the clothing orders of the last 60
@@ -587,6 +588,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                    a->>'districtName' AS "DistrictName", a->>'district' AS "District", a->>'shippingDistrict' AS "ShippingDistrict",
                    a->>'town' AS "Town", a->>'shippingTown' AS "ShippingTown",
                    coalesce(nullif(a->>'countryCode', ''), nullif(a->>'shippingCountryCode', '')) AS "CountryCode",
+                   nullif(trim(a->>'country'), '') AS "CountryName",
                    CASE WHEN customer_id IS NOT NULL AND customer_id <> '0' THEN 'i:' || md5("ConnectionId"::text || ':' || customer_id)
                         WHEN email LIKE '%_@_%' THEN 'e:' || md5(email)
                         WHEN length(phone) >= 10 THEN 'p:' || md5(right(phone, 10))
@@ -642,10 +644,12 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     // period, and those dated in the period that belong to no order the panel knows (fees, withholding tax, a record of
     // an order never imported). A record of an order of another period is left to that period. Cargo invoice lines
     // follow the same rule, by their order or by their invoice's date. Null when the report has no such store.
-    // The real commission of the period's Hepsiburada, n11 and Pazarama orders from their marketplace's own finance records
-    // (ReportMarketplaceCommissions): Hepsiburada's commission records by order number or package number, n11's
+    private sealed record MarketplaceRecords(Dictionary<Guid, decimal> Commissions, Dictionary<Guid, ReportOrderCharges> Charges);
+
+    // The real commission, cargo, service fee and withholding tax of the period's Hepsiburada, n11 and Pazarama orders from
+    // their marketplace's own finance records (ReportMarketplaceCommissions, ReportMarketplaceCharges): Hepsiburada's commission records by order number or package number, n11's
     // settlement lines and Pazarama's money movements by order number. An order without complete records is not here.
-    private async Task<Dictionary<Guid, decimal>?> MarketplaceCommissionsAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
+    private async Task<MarketplaceRecords?> MarketplaceChargesAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,
         IReadOnlyList<ReportLineRow> lines, CancellationToken cancellationToken)
     {
         var platforms = allowed.Values.Where(channel => ReportMarketplaceCommissions.ReadsOrderCommission(channel.PlatformCode)).ToDictionary(channel => channel.Id, channel => channel.PlatformCode);
@@ -670,13 +674,12 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             // A Pazarama movement no longer listed (PazaramaFinanceSyncJobHandler.NotListed) leaves its order's commission unknown.
             .Select(x => new ReportMarketplaceCommissions.Record(x.ConnectionId, x.Source, x.ExternalId, x.TransactionType, x.Category, x.OrderNumber, x.ShipmentPackageId,
                 x.Debt, x.Credit, x.Source == Jobs.Handlers.PazaramaFinanceSyncJobHandler.Source && x.TransactionSubType == Jobs.Handlers.PazaramaFinanceSyncJobHandler.NotListed ? null : x.CommissionAmount, x.CommissionRate,
-                x.Source == Jobs.Handlers.N11SettlementSyncJobHandler.Source ? x.RawJson : null))
+                x.Source == Jobs.Handlers.HepsiburadaFinanceSyncJobHandler.Source ? null : x.RawJson, x.Currency))
             .ToListAsync(cancellationToken);
         var activeLines = lines.Where(line => line.OrderedQuantity - line.CancelledQuantity > 0).GroupBy(line => line.OrderId).ToDictionary(group => group.Key, group => group.Count());
-        return ReportMarketplaceCommissions.ByOrder(
-            own.Select(order => new ReportMarketplaceCommissions.Order(order.Id, order.ConnectionId, platforms[order.ConnectionId], order.OrderNumber,
-                activeLines.GetValueOrDefault(order.Id), packagesByOrder.GetValueOrDefault(order.Id) ?? [])).ToList(),
-            records);
+        var keyed = own.Select(order => new ReportMarketplaceCommissions.Order(order.Id, order.ConnectionId, platforms[order.ConnectionId], order.OrderNumber,
+            activeLines.GetValueOrDefault(order.Id), packagesByOrder.GetValueOrDefault(order.Id) ?? [])).ToList();
+        return new(ReportMarketplaceCommissions.ByOrder(keyed, records), ReportMarketplaceCharges.ByOrder(keyed, records));
     }
 
     // The unit desi learned from every billed Trendyol shipping parcel of the tenant's last year, whatever stores the
