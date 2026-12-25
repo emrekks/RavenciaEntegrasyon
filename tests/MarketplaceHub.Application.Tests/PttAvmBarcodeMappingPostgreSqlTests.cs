@@ -277,6 +277,27 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Empty(await HeldAtNightAsync());
     }
 
+    // The variant had an offer before its link: marks a read gave it are no confirmation and go; those of a real send stay.
+    [PostgreSqlTheory]
+    [InlineData(null)]
+    [InlineData("MZ015U29")]
+    public async Task ANewLinkOnAnOfferThatWasThere_DropsOnlyMarksNoSendLeft(string? sentCode)
+    {
+        var store = await SeedAsync("marks");
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = store.Tenant.Id, ConnectionId = store.Connection.Id, VariantId = store.Indigo.Id, ListPrice = 500m, SalePrice = 500m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, LastPriceHash = "mark", LastStockProjectionVersion = 1, LastSentCode = sentCode });
+            await seed.SaveChangesAsync();
+        }
+        await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+
+        Assert.True((await LinksAsync(store)).ContainsKey(store.Indigo.Id));
+        await using var db = fixture.CreateContext();
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == store.Tenant.Id && x.VariantId == store.Indigo.Id);
+        if (sentCode is null) Assert.Equal(((string?)null, (long?)null, 2L), (offer.LastPriceHash, offer.LastStockProjectionVersion, offer.PriceVersion));
+        else Assert.Equal(("mark", (long?)1, 1L, sentCode), (offer.LastPriceHash, offer.LastStockProjectionVersion, offer.PriceVersion, offer.LastSentCode));
+    }
+
     // The owner keeps a draft card off the marketplaces on purpose: its variant is counted and named, not linked and not warned of.
     [PostgreSqlFact]
     public async Task AVariantOfADraftCard_IsNotLinked_AndNotWarnedOf()
@@ -338,6 +359,39 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.DoesNotContain(Warning(store, store.Indigo), await WarningsAsync(store));
     }
 
+    // "Bağlantıyı Kopar" and "Bağlantıyı Geri Al" on a link that keeps PTT AVM's own name: no mapping opens the cut link, and the name is
+    // there when the owner takes the cut back, so the next sends still name the variant as PTT AVM does.
+    [PostgreSqlFact]
+    public async Task ACutLink_IsNotOpenedByTheMapping_AndKeepsPttAvmsNameWhenTakenBack()
+    {
+        var store = await SeedAsync("cut");
+        var listing = Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL"));
+        await RunAsync(store, Mapping, null, listing);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Indigo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+            var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            Assert.Equal(1, (await service.UnlinkLostLinksAsync(store.Tenant.Id, store.Connection.Id, [store.Indigo.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value!.Removed);
+        }
+        await RunAsync(store, Mapping, null, listing);
+        await RunAsync(store, """{"full":true,"includeArchived":true}""", null, listing);
+        var cut = (await LinksAsync(store))[store.Indigo.Id];
+        Assert.Equal((MarketplaceVariantLinkHealth.Unlinked, "Renk: Lacivert | Beden: XL"), (cut.HealthStatus, cut.ExternalOptionSignature));
+        await using (var db = fixture.CreateContext())
+        {
+            var draft = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new(), CancellationToken.None);
+            Assert.DoesNotContain(store.Indigo.Id, draft.Value?.Lines.Select(line => line.VariantId) ?? []);
+            var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            Assert.Equal(1, (await service.RelinkLostLinksAsync(store.Tenant.Id, store.Connection.Id, [store.Indigo.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value!.Removed);
+        }
+        var back = (await LinksAsync(store))[store.Indigo.Id];
+        Assert.Equal((MarketplaceVariantLinkHealth.NotFound, "Renk: Lacivert | Beden: XL"), (back.HealthStatus, back.ExternalOptionSignature));
+        // PTT AVM still lists it: the next mapping finds it healthy, under the same name.
+        await RunAsync(store, Mapping, null, listing);
+        var healed = (await LinksAsync(store))[store.Indigo.Id];
+        Assert.Equal(((string?)null, "Renk: Lacivert | Beden: XL"), (healed.HealthStatus, healed.ExternalOptionSignature));
+    }
+
     // Two variants of MZ015U go under one name, MZ099 is in order: PTT AVM would refuse the whole request.
     private async Task<(Store Store, Guid Other)> SeedClashAsync(string label)
     {
@@ -385,6 +439,7 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
             var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == store.Tenant.Id && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix));
             Assert.Equal((PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, PriceInventoryOfferIssues.Key(store.Connection.Id, store.Black.Id)), (issue.Code, issue.DedupeKey));
             Assert.Contains("PttAVM'de renk ve beden adı aynı: MZ015U modelinde MZ015U02 ve MZ015U29", issue.Summary);
+            Assert.Contains("Her seçeneğin adı farklı olmalı: MZ015U02 ve MZ015U29 için PttAVM'deki adı düzeltip Ürün Eşleme'yi yeniden çalıştır.", issue.Summary);
             // The nightly and hourly checks plan with the same build: the other product alone, this one refused with the same reason.
             var plan = await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None);
             Assert.Equal([other], plan.Lines.Select(line => line.VariantId));
@@ -399,9 +454,36 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.False(await after.OperationalIssues.AnyAsync(x => x.TenantId == store.Tenant.Id && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix)));
     }
 
-    // The link the problem stands on is cut: no send carries that variant again, so the daily pass closes it.
-    [PostgreSqlFact]
-    public async Task TheRepeatedNamesProblem_ClosesWhenItsLinkIsCut()
+    // The advice of the problem's text works: a variant under PTT AVM's own name follows a corrected name with the next mapping, one
+    // under the panel's follows the panel's colour.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheRepeatedNamesProblem_SaysTheFixThatWorks(bool fixOnPttAvm)
+    {
+        var (store, _) = await SeedClashAsync("clash-advice");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Black.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalOptionSignature, (string?)null));
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Indigo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ExternalOptionSignature, "Renk: Siyah | Beden: XL"));
+            var refused = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { ProductId = store.Card.Id }, CancellationToken.None);
+            Assert.EndsWith("Her seçeneğin adı farklı olmalı: MZ015U02 için paneldeki rengini ya da bedenini düzelt; MZ015U29 için PttAVM'deki adı düzeltip Ürün Eşleme'yi yeniden çalıştır.", refused.Error!.Message);
+            if (!fixOnPttAvm) await db.ProductVariants.Where(x => x.Id == store.Black.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.OptionSignature, "Renk: Füme | Beden: XL"));
+        }
+        if (fixOnPttAvm) await RunAsync(store, Mapping, null, Listing(Row("MZ015U02", "Siyah / XL"), Row("MZ015U29", "Lacivert / XL")));
+        await using var after = fixture.CreateContext();
+        var draft = await new PriceInventoryComposer(after).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { ProductId = store.Card.Id }, CancellationToken.None);
+        Assert.True(draft.Succeeded, draft.Error?.Message);
+        Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, draft.Value!.Lines.Select(line => line.VariantId).ToHashSet());
+    }
+
+    // The link the problem stands on is cut (the row stays, UNLINKED, as "Bağlantıyı Kopar" leaves it) or broken: no bulk send carries
+    // that variant again, its sibling goes alone, so the daily pass closes it.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unlinked)]
+    [InlineData(MarketplaceVariantLinkHealth.NotFound)]
+    [InlineData(MarketplaceVariantLinkHealth.Rejected)]
+    public async Task TheRepeatedNamesProblem_ClosesWhenItsLinkIsCutOrBroken(string health)
     {
         var (store, _) = await SeedClashAsync("clash-cut");
         await PassAsync(store);
@@ -409,7 +491,9 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         await OrphanedOperationalIssues.ResolveAsync(db, store.Tenant.Id, fixture.Now, 100, 1, "test", CancellationToken.None);
         var issues = db.OperationalIssues.Where(x => x.TenantId == store.Tenant.Id && x.Code == PriceStockOfferIssueCodes.PttAvmVariantNameRepeated && x.Status != IssueStatus.Resolved);
         Assert.Equal(1, await issues.CountAsync());
-        await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Black.Id).ExecuteDeleteAsync();
+        await db.MarketplaceVariantLinks.Where(x => x.VariantId == store.Black.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, health));
+        Assert.Equal(["MZ015U", "MZ099"], await PassAsync(store));
+        Assert.Equal(1, await issues.CountAsync());
         await OrphanedOperationalIssues.ResolveAsync(db, store.Tenant.Id, fixture.Now, 100, 1, "test", CancellationToken.None);
         Assert.Equal(0, await issues.CountAsync());
     }

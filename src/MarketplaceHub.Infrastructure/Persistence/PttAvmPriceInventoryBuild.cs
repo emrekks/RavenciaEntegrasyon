@@ -340,7 +340,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
         if (named.GroupBy(x => PttAvmPriceInventoryRules.NameKey(x.Attributes), StringComparer.Ordinal).FirstOrDefault(same => same.Count() > 1) is not { } twice) return null;
         string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
         var holder = twice.First().Line;
-        var message = PttAvmRepeatedNameRefusal(productCode, twice.Select(x => Sku(x.Line)), twice.First().Attributes);
+        var message = PttAvmRepeatedNameRefusal(productCode, [.. twice.Select(x => (Sku(x.Line), group.First(row => row.Offer.Id == x.Line.OfferId).OwnOptions is not null))], twice.First().Attributes);
         if (!context.Automatic) return BuildStep.Stop(ServiceResult<PriceInventoryDraft>.Fail(PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, 422));
         foreach (var line in context.Resend is null ? [holder] : priced.Select(x => x.Line))
             context.Invalid.Add(new(line.VariantId, Sku(line), PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, holder.VariantId));

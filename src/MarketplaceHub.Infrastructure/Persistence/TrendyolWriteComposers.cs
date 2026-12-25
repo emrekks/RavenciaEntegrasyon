@@ -660,9 +660,17 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal const string PttAvmAttributesRefusalText = "PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok.";
     internal static string PttAvmAttributesRefusal(string sku, string? productCode) => $"'{sku}' PttAVM'de {productCode} ürününün varyantı; {PttAvmAttributesRefusalText} Fiyat ve stok gönderilmedi.";
 
-    internal static string PttAvmRepeatedNameRefusal(string productCode, IEnumerable<string> skus, IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> name) =>
-        $"PttAVM'de renk ve beden adı aynı: {productCode} modelinde {string.Join(" ve ", skus)} seçenekleri {string.Join(", ", name.Select(x => $"{x.Definition}: {x.Value}"))} adıyla gidecekti. "
-        + "PttAVM ikisini ayıramadığı için bu modelin fiyatı ve stoğu gönderilmedi; birinin rengini ya da bedenini düzelt veya PttAVM bağını kes.";
+    // OwnName: the variant goes under PTT AVM's own name (MarketplaceVariantLink.ExternalOptionSignature), which only the mapping
+    // renews from PTT AVM's list; the others go under the panel's colour and size.
+    internal static string PttAvmRepeatedNameRefusal(string productCode, IReadOnlyList<(string Sku, bool OwnName)> variants, IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> name)
+    {
+        string Skus(bool ownName) => string.Join(" ve ", variants.Where(x => x.OwnName == ownName).Select(x => x.Sku));
+        var fixes = new List<string>();
+        if (Skus(false) is { Length: > 0 } panel) fixes.Add($"{panel} için paneldeki rengini ya da bedenini düzelt");
+        if (Skus(true) is { Length: > 0 } own) fixes.Add($"{own} için PttAVM'deki adı düzeltip Ürün Eşleme'yi yeniden çalıştır");
+        return $"PttAVM'de renk ve beden adı aynı: {productCode} modelinde {string.Join(" ve ", variants.Select(x => x.Sku))} seçenekleri {string.Join(", ", name.Select(x => $"{x.Definition}: {x.Value}"))} adıyla gidecekti. "
+            + $"PttAVM bunları ayıramadığı için bu modelin fiyatı ve stoğu gönderilmedi. Her seçeneğin adı farklı olmalı: {string.Join("; ", fixes)}.";
+    }
 
     // Whether a Trendyol, Hepsiburada or Shopify line is left out as CHANNEL_OFFER_INVALID: another currency than TRY, or on
     // Trendyol no price in force (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın"; a price without VAT whose model has no

@@ -240,10 +240,12 @@ public static class OrphanedOperationalIssues
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
             """)),
-        // The first of two PttAVM variants with one name is no longer linked: the send that goes without it cannot close its issue.
-        new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıya bağlı değil.", $"""
+        // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
+        // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
+        new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree})
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree}
+              AND (l."HealthStatus" IS NULL OR l."HealthStatus" NOT IN ('{MarketplaceVariantLinkHealth.Unlinked}', '{MarketplaceVariantLinkHealth.NotFound}', '{MarketplaceVariantLinkHealth.Rejected}')))
             """)
     ];
 
