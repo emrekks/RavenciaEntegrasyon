@@ -17,7 +17,10 @@
         request>headers>Idempotency-Key delete
         request>headers>X-Idempotency-Key delete
         request>headers>X-Ravencia-Host-Token delete
-        request>uri regexp \?.*$ ?redacted
+        request>uri multi_regexp {
+          regexp `(?i)(/api/v1/(?:hooks/[^/?#]+|public/(?:manual-)?invoice-documents)/)[^/?#]+` `$1***`
+          regexp `\?.*$` `?redacted`
+        }
       }
     }
   }

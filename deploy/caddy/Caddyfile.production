@@ -15,7 +15,8 @@
 	# The site's log block below covers the access log only. A request the API could not answer (502) is written to the
 	# error log (http.log.error.*) with its headers, and that goes through this default logger: the host's alert token
 	# (deploy/scripts/alert-settings-sync.sh), the CSRF token and idempotency keys are dropped and the query string is cut here
-	# too, as in the access log. Output (stderr) and JSON stay Caddy's defaults.
+	# too, as in the access log. log_skip silences the access log alone, so the token in the path of a webhook or a public
+	# invoice link is masked here by the rule of the API's own log (SecretPathEnricher). Output (stderr) and JSON stay Caddy's defaults.
 	log {
 		format filter {
 			wrap json
@@ -24,7 +25,10 @@
 				request>headers>Idempotency-Key delete
 				request>headers>X-Idempotency-Key delete
 				request>headers>X-Ravencia-Host-Token delete
-				request>uri regexp \?.*$ ?redacted
+				request>uri multi_regexp {
+					regexp `(?i)(/api/v1/(?:hooks/[^/?#]+|public/(?:manual-)?invoice-documents)/)[^/?#]+` `$1***`
+					regexp `\?.*$` `?redacted`
+				}
 			}
 		}
 	}

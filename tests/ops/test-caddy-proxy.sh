@@ -65,7 +65,9 @@ for name in Caddyfile Caddyfile.production; do
   done
   # The site's log block does not cover http.log.error.*: those lines go through the default logger of the global options.
   default_log="$(awk '/^[[:space:]]+log \{$/ { inside = 1; match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH); next } inside && $0 == indent "}" { exit } inside { gsub(/^[[:space:]]+/, ""); print }' <<<"$global_options")"
-  assert_eq "format filter {|wrap json|fields {|request>headers>X-Csrf-Token delete|request>headers>Idempotency-Key delete|request>headers>X-Idempotency-Key delete|request>headers>X-Ravencia-Host-Token delete|request>uri regexp \\?.*\$ ?redacted|}|}" \
+  # shellcheck disable=SC2016
+  expected_default_log='format filter {|wrap json|fields {|request>headers>X-Csrf-Token delete|request>headers>Idempotency-Key delete|request>headers>X-Idempotency-Key delete|request>headers>X-Ravencia-Host-Token delete|request>uri multi_regexp {|regexp `(?i)(/api/v1/(?:hooks/[^/?#]+|public/(?:manual-)?invoice-documents)/)[^/?#]+` `$1***`|regexp `\?.*$` `?redacted`|}|}|}'
+  assert_eq "$expected_default_log" \
     "$(paste -sd'|' <<<"$default_log")" "$name: the error log drops what the access log drops and changes nothing else"
 done
 
