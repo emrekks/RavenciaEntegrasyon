@@ -115,6 +115,16 @@ exec 7>&-
 status=0; wait "$waiting" || status=$?
 assert_eq "0:2" "$status:$(wc -l < "$work/calls" | tr -d ' ')" "and runs once the deploy has ended ($(cat "$work/waiting"))"
 
+# With sudo (HOME is root's, so another lock file and another .hold): refused. Only root can show it.
+if (( EUID == 0 )); then
+  chown nobody -- "$checkout"
+  serving "$rev_a" sha256:1 "$rev_c"
+  status=0; output="$(rollback "$rev_b" --skip-backup)" || status=$?
+  assert_eq "2:" "$status:$(cat "$work/calls")" "a rollback as root over another user's checkout changes nothing"
+  assert_contains "$output" "Run this as nobody, without sudo" "and names the user to run it as"
+  chown root -- "$checkout"
+fi
+
 # Inside a deploy (fast-deploy.sh's automatic rollback): ci-entrypoint.sh's descriptor 9 holds the lock already.
 serving "$rev_a" sha256:1 "$rev_c"
 status=0

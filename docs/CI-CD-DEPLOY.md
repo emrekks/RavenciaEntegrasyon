@@ -146,7 +146,8 @@ argümansız yeter: `cd ~/RavenciaEntegrasyon && bash deploy/scripts/install-ci-
 
 - `fast-deploy.sh` (CI yolu, sunucuda yerel imaj derler) ve `deploy.sh` (ilk kurulum / registry digest)
   ortak fonksiyonları `deploy/scripts/lib.sh`'tan alır: gizli dosya kontrolü, `production.env` okuma,
-  doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı.
+  doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı, yayın kilidi (`take_deploy_lock`: CI yayını kilidi
+  `ci-entrypoint.sh`'tan devralır; elle çalıştırılan deploy ve geri alma `~/deploy-logs/.lock`'u kendisi alır, en çok 1 saat bekler).
 - Pazaryeri yazma anahtarları (denetim OPS-012, 6 Aralık 2026): `compose.production.yaml`'da
   `MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED` ve `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED` verilmezse
   **kapalı** (`false`); yeni bir sunucunun `production.env`'i (`initialize-deployment.sh`) ikisini `false` yazar. Deploy

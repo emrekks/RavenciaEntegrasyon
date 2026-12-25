@@ -46,22 +46,9 @@ source "$script_dir/lib.sh"
 # shellcheck source=/dev/null
 source "$script_dir/release-scope.sh"
 
-# One release change at a time: the lock ci-entrypoint.sh holds for a whole deploy (and monthly maintenance for its run). Taken
-# before HEAD is read, because the deploy waited for moves it. The automatic rollback runs inside that deploy and has
-# inherited the lock on descriptor 9; opening the file again would make it wait for its own parent.
-# deploy_state_dir is set by lib.sh:
-# shellcheck disable=SC2154
-deploy_lock="${RAVENCIA_DEPLOY_LOCK:-$deploy_state_dir/.lock}"
 lock_wait_seconds="${RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS:-3600}"
 [[ "$lock_wait_seconds" =~ ^[0-9]+$ ]] || { echo "RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS must be a whole number." >&2; exit 2; }
-if [[ ! /proc/self/fd/9 -ef "$deploy_lock" ]]; then
-  mkdir -p -- "$(dirname -- "$deploy_lock")"
-  exec 9>>"$deploy_lock"
-fi
-if ! flock --nonblock 9; then
-  echo "A deploy or the monthly maintenance is running; waiting up to ${lock_wait_seconds}s for it to finish (Ctrl+C to give up)."
-  flock --wait "$lock_wait_seconds" 9 || { echo "It is still running after ${lock_wait_seconds}s; nothing was rolled back." >&2; exit 75; }
-fi
+take_deploy_lock "$lock_wait_seconds" "nothing was rolled back."
 
 require_secret_files
 
@@ -154,6 +141,8 @@ verify_stack "${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
 record_release rollback "$full_target" "$app_image" "$edge_image"
 record_last_success "$full_target"
 # Scheduled/automatic deploys must not bring the rolled-back revision back.
+# deploy_state_dir is set by lib.sh:
+# shellcheck disable=SC2154
 hold_file="$deploy_state_dir/.hold"
 if [[ "$current_head" != "$full_target" ]]; then
   printf '%s\n' "$current_head" > "$hold_file"
