@@ -108,7 +108,6 @@ describe('InvoiceWorkspacePreviewModal', () => {
     await open()
     const text = document.body.textContent ?? ''
     expect(text).toContain('Sayın')
-    expect(text).toContain('Zeynep Kaya')
     expect(text).toContain('11111111111')
     expect(text).toContain('nihai tüketici')
     expect(text).toContain('Trendyol E-Faturam')
@@ -120,6 +119,29 @@ describe('InvoiceWorkspacePreviewModal', () => {
     expect(text).toContain('YALNIZ: YEDİYÜZKIRKDOKUZ')
     expect(text).toContain('İnternet Satış Bilgileri')
     expect(text).toContain('Aracı Hizmet Sağlayıcı')
+  })
+
+  // 25 Dec 2026: the invoice carries a person's name and surname as two fields; a wrong split must show before the approval.
+  it("shows a person's name and surname on their own labelled lines, a company's title on one", async () => {
+    const buyer = { identityKind: 'TCKN', identityNumber: '10000000146', invoiceType: 'EARSIVFATURA', taxpayerStatus: 'NOT_REGISTERED', stopCode: null, buyerType: { kind: 'Corporate', reason: 'Vergi numarası var' } }
+    const lines = () => [...document.body.querySelectorAll('.inv-draft-person > div')].map(row => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.firstChild?.textContent])
+    const show = async (recipient: object) => {
+      act(() => root.unmount())
+      root = createRoot(container)
+      previewExtra.value = { lines: [draftLine], totals: draftTotals, recipient: { ...buyer, ...recipient } }
+      await open()
+    }
+    await show({ partyKind: 'PERSON', firstName: 'örnek ticaret', surname: 'Pazarlama' })
+    expect(lines()).toEqual([['Ad', 'Örnek Ticaret'], ['Soyad', 'Pazarlama']])
+    expect(document.body.querySelectorAll('.is-buyer .rr-buyer-tag')).toHaveLength(1)
+    await show({ partyKind: 'PERSON', firstName: 'Örnek', surname: null })
+    expect(lines()).toEqual([['Ad', 'Örnek'], ['Soyad', '—']])
+    await show({ partyKind: 'PERSON', firstName: null, surname: null })
+    expect(lines()).toEqual([])
+    expect(document.body.querySelector('.is-buyer .inv-draft-name')?.textContent).toContain('Ad bilgisi yok')
+    await show({ partyKind: 'COMPANY', companyTitle: 'Örnek Ticaret Ltd. Şti.' })
+    expect(lines()).toEqual([])
+    expect(document.body.querySelector('.is-buyer .inv-draft-name')?.firstChild?.textContent).toBe('Örnek Ticaret Ltd. Şti.')
   })
 
   it('says in plain Turkish when the recipient would stop the invoice', async () => {

@@ -30,6 +30,15 @@
 
   /* A panel item (Etiketler): its own list in place of the columns, hanging from the bar's right end where the button is. */
   main .rr-pbulk .pbulk-mega.is-panel { left: auto; width: 332px; max-width: 100%; padding: 6px; border-radius: 12px; }
+  /* The selection bar's panel is one piece with the bar (owner, 25 Dec 2026): no gap, as wide as the bar's outer edge, its bottom
+     border lying on the bar's top rule, corners round only outside, the shadow cast upwards, and it opens upwards out of the bar.
+     The list head's panel (.pbulk-head, filter-bulk.css) stays a popover of its own. */
+  main .rr-pbulk.rv-action-bar .pbulk-mega { left: -1px; right: -1px; bottom: 100%; border-color: var(--rv-color-border); border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 32px -8px rgb(0 0 0 / 30%); clip-path: inset(-48px -48px 0); animation: pbulk-rise .18s cubic-bezier(.2, .8, .2, 1); }
+  main .rr-pbulk.rv-action-bar .pbulk-mega.is-panel { left: auto; border-radius: 12px 12px 0 0; }
+  @keyframes pbulk-rise { from { clip-path: inset(100% -48px 0); } }
+  @media (prefers-reduced-motion: reduce) { main .rr-pbulk.rv-action-bar .pbulk-mega { animation: none; } }
+
   /* A panel whose code is still loading (BulkTagPanel), or could not be loaded. */
   main .rr-pbulk .pbulk-note { margin: 0; padding: 8px 10px; color: var(--rr-muted); font-size: 12.5px; line-height: 1.4; }
 

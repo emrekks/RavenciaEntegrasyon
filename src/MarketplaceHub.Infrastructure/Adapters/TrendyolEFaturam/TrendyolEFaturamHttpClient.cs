@@ -197,21 +197,33 @@ public sealed class TrendyolEFaturamHttpClient(
         if (!access.IsSuccess) return EInvoiceTaxpayerLookup.Unknown(access.Error!.Code);
         var response = await SendAuthorized(configured, access.Value!.AccessToken, HttpMethod.Get, TrendyolEFaturamEndpoints.TaxPayers(taxId), null, cancellationToken);
         EInvoiceTaxpayerLookup lookup;
+        // Null without a readable list: how many rows the answer held, so a stop can be explained without anyone's identity.
+        TrendyolEFaturamJsonMapper.TaxpayerRowCounts? rows = null;
         if (!response.IsSuccess)
-            // Only the documented tax-payer-not-found problem means "not a taxpayer"; a bare 404 (a moved path) does not.
+            // Of the failures only the documented tax-payer-not-found problem means "not a taxpayer"; a bare 404 (a moved path) does not.
             lookup = response.Error is { HttpStatus: 404, RemoteRequestId: TrendyolEFaturamProblemDetails.TaxPayerNotFoundReference }
                 ? EInvoiceTaxpayerLookup.NotRegistered()
                 : EInvoiceTaxpayerLookup.Unknown(response.Error!.Code);
         else
         {
-            try { lookup = TrendyolEFaturamJsonMapper.TaxPayers(response.Value!.Body, taxId); }
+            try
+            {
+                lookup = TrendyolEFaturamJsonMapper.TaxPayers(response.Value!.Body, taxId, timeProvider.GetUtcNow(), out var counts);
+                rows = counts;
+            }
             catch (JsonException) { lookup = EInvoiceTaxpayerLookup.Unknown(TrendyolEFaturamErrorMapper.Contract().Code); }
         }
         logger.LogInformation(
-            "E-Faturam taxpayer lookup. State={State} InvoiceAliases={InvoiceAliases} PostBoxTypes={PostBoxTypes} ErrorCode={ErrorCode} RemoteRequestId={RemoteRequestId}",
+            "E-Faturam taxpayer lookup. State={State} InvoiceAliases={InvoiceAliases} PostBoxTypes={PostBoxTypes} "
+            + "Rows={Rows} DeletedRows={DeletedRows} InvoiceRows={InvoiceRows} DespatchRows={DespatchRows} SenderRows={SenderRows} ErrorCode={ErrorCode} RemoteRequestId={RemoteRequestId}",
             lookup.State,
             lookup.InvoiceAliases.Count,
             string.Join(",", lookup.InvoiceAliases.Select(alias => alias.PostBoxType ?? "-").Distinct()),
+            rows?.Total,
+            rows?.Deleted,
+            rows?.Invoice,
+            rows?.DespatchAdvice,
+            rows?.Sender,
             lookup.ErrorCode,
             response.IsSuccess ? response.Value!.RemoteRequestId : response.Error!.RemoteRequestId);
         return lookup;
