@@ -20,7 +20,7 @@
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=12  Tables[ChannelOffer].Rows[0]
+=14  Tables[ChannelOffer].Rows[0]
 -        },
 -        {
 -          "ConnectionId": "connection",
@@ -35,6 +35,8 @@
 -          "LastSentSalePrice": 120.0000,
 -          "LastStockProjectionVersion": 1,
 -          "ListPrice": 150.0000,
+-          "OwnListPrice": null,
+-          "OwnSalePrice": null,
 -          "PriceVersion": 1,
 -          "RoundingMode": "HALF_EVEN",
 -          "SafetyStock": 0.0000,

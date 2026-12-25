@@ -205,14 +205,14 @@
 ~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-SHOPIFY-card-0",
 ~          "RejectionCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-=589  Tables[ChannelOffer].Rows[24].LastPriceHash
+=637  Tables[ChannelOffer].Rows[24].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "869000000111",
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[24].Version
+=13  Tables[ChannelOffer].Rows[24].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[25].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -221,9 +221,9 @@
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[25].Version
+=13  Tables[ChannelOffer].Rows[25].Version
 ~          "Version": 2
-=248  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=268  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:05",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:03",
@@ -363,7 +363,7 @@
 +                    "alt": "Kadın Siyah Triko Bluz"
 +                  }
 +                },
-@ 2257-2286 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
+@ 2329-2358 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
 =4
 ~                      "value": "869000001011"
 =12
@@ -371,13 +371,13 @@
 =7
 ~                    "originalSource": "https://cdn.example.com/MZ300/1.jpg",
 =4
-@ 2317-2346 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
+@ 2389-2418 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
 =4
 ~                      "value": "869000001111"
 =16
 ~                      "name": "L"
 =8
-@ 2317-2346 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
+@ 2389-2418 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
 =4
 ~                      "value": "869000002011"
 =12
@@ -387,7 +387,7 @@
 =4
 +                {
 +                  "sku": "MZ300-2L",
-@ 2379-2383 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
+@ 2451-2455 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
 =5
 +                  "price": "630.00",
 +                  "compareAtPrice": "900.00",
@@ -396,9 +396,9 @@
 +                    "requiresShipping": true
 +                  },
 +                  "inventoryQuantity": 5,
-@ 2391-2400 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
+@ 2463-2472 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
 =10
-@ 2401-2405  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
+@ 2473-2477  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
 =5
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants
 +              ],
@@ -510,7 +510,7 @@
 ~          "Version": 4
 =281  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2764-2786 "N11"→"SHOPIFY"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2836-2858 "N11"→"SHOPIFY"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "9002",
 =3
@@ -563,11 +563,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2953-2970 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 3025-3042 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2971-2988 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 3043-3060 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2989-3006 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 3061-3078 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

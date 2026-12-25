@@ -11,7 +11,7 @@
 ~          "RejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
 =10  Tables[ChannelListingVariant].Rows[35].RejectionCode
 ~          "RejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
-=1196  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
+=1268  Tables[MarketplaceListingState].Rows[4].LastRejectionCode
 ~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
 =10  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
 ~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",

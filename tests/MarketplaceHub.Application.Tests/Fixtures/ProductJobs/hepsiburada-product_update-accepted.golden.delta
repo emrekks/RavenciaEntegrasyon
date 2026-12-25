@@ -315,7 +315,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=882  Tables[ExternalEffectRecord].Rows[0].Id
+=954  Tables[ExternalEffectRecord].Rows[0].Id
 ~          "Id": "id32",
 ~          "IdempotencyKey": "product-update:connection-HEPSIBURADA:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED",
 =7  Tables[ExternalEffectRecord].Rows[0]
@@ -552,7 +552,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2839-2856 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2911-2928 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

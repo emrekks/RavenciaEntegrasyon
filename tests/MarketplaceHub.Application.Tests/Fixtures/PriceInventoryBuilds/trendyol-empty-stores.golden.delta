@@ -66,13 +66,13 @@
 ~          "Id": "offer-TE-A",
 =2  Tables[ChannelOffer].Rows[0].LastSentCode
 ~          "LastSentCode": "8690000000110",
-=11  Tables[ChannelOffer].Rows[0].VariantId
+=13  Tables[ChannelOffer].Rows[0].VariantId
 ~          "VariantId": "variant-TE-A",
 =8  Tables[ChannelOffer].Rows[1].Id
 ~          "Id": "offer-TE-B",
 =2  Tables[ChannelOffer].Rows[1].LastSentCode
 ~          "LastSentCode": "8690000000120",
-=11  Tables[ChannelOffer].Rows[1].VariantId
+=13  Tables[ChannelOffer].Rows[1].VariantId
 ~          "VariantId": "variant-TE-B",
 =7  Tables[MarketplaceListingState].Table
 ~      "Table": "MarketplaceListingState",

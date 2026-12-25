@@ -1,0 +1,628 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "13. create negative-price",
++      "Succeeded": false,
++      "Error": {
++        "Code": "VALIDATION_FAILED",
++        "Message": "Fiyat negatif olamaz.",
++        "Status": 422,
++        "FieldErrors": {
++          "prices": [
++            "Fiyat negatif olamaz."
++          ]
++        }
++      },
++      "View": null
++    },
+@ 3-17 "13. create negative-price"→"14. create warranty-range"  Runs[14. create warranty-range]
+=5
+~        "Message": "Garanti süresi 0-240 ay arasında olmalıdır.",
+=2
+~          "warrantyMonths": [
+~            "Garanti süresi 0-240 ay arasında olmalıdır."
+=5
+@ 18-32 "14. create warranty-range"→"15. create delivery-days"  Runs[15. create delivery-days]
+=5
+~        "Message": "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır.",
+=2
+~          "deliveryDays": [
+~            "Teslimat süresi 1-30 gün arasında tam sayı olmalıdır."
+=5
+@ 33-47 "15. create delivery-days"→"16. create status-unknown"  Runs[16. create status-unknown]
+=5
+~        "Message": "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır.",
+=2
+~          "status": [
+~            "Durum ACTIVE, ARCHIVED veya DRAFT olmalıdır."
+=5
+@ 48-62 "16. create status-unknown"→"17. create vat-required"  Runs[17. create vat-required]
+=5
+~        "Message": "KDV oranı zorunludur.",
+=2
+~          "vatRate": [
+~            "KDV oranı zorunludur."
+=5
+@ 63-77 "17. create vat"→"18. create vat-inclusion"  Runs[18. create vat-inclusion-required]
+=5
+~        "Message": "KDV dahil bilgisi zorunludur.",
+=2
+~          "vatInclusion": [
+~            "KDV dahil bilgisi zorunludur."
+=5
+@ 63-77 "17. create vat-required"→"19. create vat-range"  Runs[19. create vat-range]
+=5
+~        "Message": "KDV oranı 0 ile 100 arasında olmalıdır.",
+=3
+~            "KDV oranı 0 ile 100 arasında olmalıdır."
+=5
+@ 93-107 "19. create vat-range"→"20. create web-color-missing"  Runs[20. create web-color-missing]
+=5
+~        "Message": "Trendyol Web Color değeri bulunamadı.",
+=2
+~          "trendyolWebColorValueId": [
+~            "Trendyol Web Color değeri bulunamadı."
+=5
+@ 3-17 "13. create negative-price"→"21. create list-below-sale"  Runs[21. create list-below-sale]
+=5
+~        "Message": "Liste fiyatı satış fiyatından küçük olamaz.",
+=3
+~            "Liste fiyatı satış fiyatından küçük olamaz."
+=5
+@ 123-137 "21. create list-below-sale"→"22. create variant-negative"  Runs[22. create variant-negative]
+=5
+~        "Message": "Varyant fiyatı negatif olamaz.",
+=2
+~          "variants": [
+~            "Varyant fiyatı negatif olamaz."
+=5
+@ 138-152 "22. create variant-negative"→"23. create variant-list-below-sale"  Runs[23. create variant-list-below-sale]
+=5
+~        "Message": "Varyant liste fiyatı satış fiyatından küçük olamaz.",
+=3
+~            "Varyant liste fiyatı satış fiyatından küçük olamaz."
+=5
+@ 153-167 "23. create variant-list-below-sale"→"24. create title-empty"  Runs[24. create title-empty]
+=4
+~        "Code": "PRODUCT_VALIDATION_FAILED",
+~        "Message": "Ürün başlığı geçersizdir.",
+=2
+~          "title": [
+~            "Başlık zorunludur ve en fazla 320 karakterdir."
+=5
+@ 168-182 "24. create title-empty"→"25. create category-not-leaf"  Runs[25. create category-not-leaf]
+=4
+~        "Code": "CATEGORY_LEAF_REQUIRED",
+~        "Message": "Yalnız etkin yaprak kategori seçilebilir.",
+=2
+~          "categoryId": [
+~            "Kategori etkin bir yaprak olmalıdır."
+=5
+@ 153-167 "23. create variant-list-below-sale"→"26. create no-variants"  Runs[26. create no-variants]
+=5
+~        "Message": "Ürün en az bir satış varyantı ister.",
+=3
+~            "Ürün en az bir satış varyantı ister."
+=5
+@ 198-212 "26. create no-variants"→"27. create opening-stock"  Runs[27. create opening-stock]
+=5
+~        "Message": "Açılış stoğu 0 ile 1.000.000.000 arasında olmalıdır.",
+=2
+~          "stock": [
+~            "Açılış stoğu 0 ile 1.000.000.000 arasında olmalıdır."
+=5
+@ 213-227 "27. create opening-stock"→"28. create desi-too-large"  Runs[28. create desi-too-large]
+=5
+~        "Message": "Desi en fazla 9.999 olabilir.",
+=2
+~          "desi": [
+~            "Desi en fazla 9.999 olabilir."
+=5
++    {
++      "Step": "29. create required-fields",
++      "Succeeded": false,
++      "Error": {
++        "Code": "PRODUCT_REQUIRED_FIELDS_MISSING",
++        "Message": "Zorunlu alanları doldurun: Marka, Garanti Süresi, Teslimat Süresi.",
++        "Status": 422,
++        "FieldErrors": {
++          "brandId": [
++            "Marka zorunludur."
++          ],
++          "warrantyMonths": [
++            "Garanti Süresi zorunludur."
++          ],
++          "deliveryDays": [
++            "Teslimat Süresi zorunludur."
++          ]
++        }
++      },
++      "View": null
++    },
+@ 228-242 "28. create desi-too-large"→"30. create attribute-unknown"  Runs[30. create attribute-unknown]
+=4
+~        "Code": "ATTRIBUTE_INVALID",
+~        "Message": "Etkin olmayan veya bulunmayan ürün özelliği var.",
+=2
+~          "attributes": [
+~            "Tüm özellikler etkin ve aynı tenant içinde olmalıdır."
+=5
+@ 264-278 "30. create attribute"→"31. create variant-attribute"  Runs[31. create variant-attribute-unknown]
+=15
+@ 198-212 "26. create no-variants"→"32. create option-limit"  Runs[32. create option-limit]
+=4
+~        "Code": "OPTION_LIMIT_EXCEEDED",
+~        "Message": "Bir ürün en fazla 2 seçenek grubu kullanabilir.",
+=3
+~            "Seçenek gruplarını en fazla 2 başlıkla sınırlayın."
+=5
+@ 294-308 "32. create option-limit"→"33. create required-attribute"  Runs[33. create required-attribute]
+=4
+~        "Code": "REQUIRED_ATTRIBUTE_MISSING",
+~        "Message": "1. varyant için kategori zorunlu özellikleri eksik: Kumaş.",
+=3
+~            "1. varyant için zorunlu özellikleri seçin: Kumaş."
+=5
+@ 309-323 "33. create required-attribute"→"34. create mixed-model-codes"  Runs[34. create mixed-model-codes]
+=4
+~        "Code": "MODEL_CODE_MIXED",
+~        "Message": "Bir modelin tüm satırları aynı model kodunu taşımalıdır.",
+=2
+~          "modelCode": [
+~            "Bir modelin tüm satırları aynı model kodunu taşımalıdır."
+=5
+@ 324-338 "34. create mixed-model-codes"→"35. create model-code-held"  Runs[35. create model-code-held]
+=4
+~        "Code": "MODEL_CODE_IN_USE",
+~        "Message": "Bu model kodu 'Bluz Siyah' ürününde kullanılıyor. Yeni renk veya beden eklemek için o ürünü düzenleyin.",
+~        "Status": 409,
+=2
+~            "Bu model kodu 'Bluz Siyah' ürününde kullanılıyor. Yeni renk veya beden eklemek için o ürünü düzenleyin."
+=5
+@ 198-212 "26. create no-variants"→"36. create sku-twice"  Runs[36. create sku-twice]
+=5
+~        "Message": "SKU boş veya tekrarlı olamaz.",
+=3
+~            "SKU boş veya tekrarlı olamaz."
+=5
+@ 339-353 "35. create model-code-held"→"37. create sku-taken"  Runs[37. create sku-taken]
+=4
+~        "Code": "SKU_CONFLICT_REVIEW_REQUIRED",
+~        "Message": "Stok kodu başka bir üründe kullanılıyor: BLZ-SY-M ('Bluz Siyah' ürününde).",
+=2
+~          "variantCodeConflicts": [
+~            "sku\tBLZ-SY-M\tBluz Siyah"
+=5
++    {
++      "Step": "38. create barcode-twice",
++      "Succeeded": false,
++      "Error": {
++        "Code": "BARCODE_CONFLICT_REVIEW_REQUIRED",
++        "Message": "Barkodlar ürün içinde benzersiz olmalıdır.",
++        "Status": 409,
++        "FieldErrors": null
++      },
++      "View": null
++    },
+@ 369-383 "37. create sku"→"39. create barcode"  Runs[39. create barcode-taken]
+=4
+~        "Code": "BARCODE_CONFLICT_REVIEW_REQUIRED",
+~        "Message": "Barkod başka bir üründe kullanılıyor: BC-BLZ-SY-M ('Bluz Siyah' ürününde).",
+=3
+~            "barcode\tBC-BLZ-SY-M\tBluz Siyah"
+=5
+@ 354-368 "36. create sku-twice"→"40. create cost-negative"  Runs[40. create cost-negative]
+=5
+~        "Message": "Maliyet negatif olamaz.",
+=3
+~            "Maliyet negatif olamaz."
+=5
++    {
++      "Step": "41. create draft-incomplete",
++      "Succeeded": true,
++      "Error": null,
++      "View": {
++        "Id": "card:Yeni Gömlek Mavi",
++        "Title": "Yeni Gömlek Mavi",
++        "Description": "Açıklama",
++        "BrandId": null,
++        "CategoryId": "category:Bluz",
++        "Status": "DRAFT",
++        "UpdatedAt": "2030-01-01T09:00:00+00:00",
++        "Version": 1,
++        "Variants": [
++          {
++            "Id": "variant:DRF-M",
++            "Sku": "DRF-M",
++            "Barcode": "BC-DRF-M",
++            "ModelCode": "DRF",
++            "OptionSignature": "Renk: Mavi | Beden: M",
++            "Status": "DRAFT",
++            "Version": 1,
++            "Weight": null,
++            "Width": null,
++            "Height": null,
++            "Length": null,
++            "Desi": null,
++            "CostPrice": 10.0000,
++            "OnHand": 3.0000,
++            "Available": 3.0000,
++            "InventoryVersion": 1,
++            "OfferId": null,
++            "ListPrice": null,
++            "SalePrice": null,
++            "Currency": null,
++            "OfferStatus": null,
++            "PriceVersion": null,
++            "OfferVersion": null,
++            "VatRate": null,
++            "VatInclusion": null,
++            "RoundingMode": null,
++            "SafetyStock": null,
++            "MediaUrls": null,
++            "Options": {
++              "Renk": "Mavi",
++              "Beden": "M"
++            },
++            "PlatformStatuses": [
++              {
++                "Platform": "TRENDYOL",
++                "PlatformCode": "TRENDYOL",
++                "IsLinked": false,
++                "Status": "UNLINKED",
++                "ConnectionId": "connection",
++                "OfferId": null,
++                "ListPrice": null,
++                "SalePrice": null,
++                "Currency": null,
++                "VatRate": null,
++                "VatInclusion": null,
++                "RoundingMode": null,
++                "SafetyStock": null,
++                "OfferVersion": null,
++                "IsMatched": false,
++                "IsMissing": false,
++                "OfferStatus": null,
++                "FollowsPanelPrice": null,
++                "SaleState": null,
++                "SaleStateReason": null,
++                "ListingStatus": null,
++                "RejectionReason": null,
++                "OwnListPrice": null,
++                "OwnSalePrice": null
++              }
++            ],
++            "DefaultListPrice": null,
++            "DefaultSalePrice": null,
++            "Attributes": null,
++            "ProductId": "card:Yeni Gömlek Mavi"
++          }
++        ],
++        "PrimaryImageUrl": null,
++        "TotalStock": 3.0000,
++        "StartingPrice": 100.0000,
++        "Currency": "TRY",
++        "ModelCode": "DRF",
++        "ActivePlatforms": [
++          "TRENDYOL"
++        ],
++        "Attributes": [],
++        "Options": [
++          {
++            "Id": "option:card:Yeni Gömlek Mavi/RENK",
++            "Label": "Renk",
++            "Values": [
++              {
++                "Id": "option-value:option:card:Yeni Gömlek Mavi/RENK/MAVI",
++                "Label": "Mavi"
++              }
++            ]
++          },
++          {
++            "Id": "option:card:Yeni Gömlek Mavi/BEDEN",
++            "Label": "Beden",
++            "Values": [
++              {
++                "Id": "option-value:option:card:Yeni Gömlek Mavi/BEDEN/M",
++                "Label": "M"
++              }
++            ]
++          }
++        ],
++        "MediaUrls": [],
++        "FamilyMediaUrls": [],
++        "PlatformStatuses": [
++          {
++            "Platform": "TRENDYOL",
++            "Status": "UNLINKED",
++            "MatchedVariantCount": 0,
++            "VariantCount": 1,
++            "IsChecking": false,
++            "PlatformCode": "TRENDYOL",
++            "MissingVariantCount": 0,
++            "OnSaleVariantCount": 0,
++            "OffSaleVariantCount": 0,
++            "OffSaleStockZeroVariantCount": 0,
++            "OffSaleReasonCounts": {},
++            "RejectionReason": null,
++            "RejectedVariantCount": 0,
++            "PendingVariantCount": 0,
++            "ResubmittedVariantCount": 0,
++            "UpdatingVariantCount": 0,
++            "ReviewVariantCount": 0,
++            "SaleRequest": null
++          }
++        ],
++        "CategoryPath": "Bluz",
++        "FamilyMediaItems": [],
++        "HasCustomMediaOrder": false,
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "WarrantyMonths": null,
++        "TrendyolWebColorValueId": null,
++        "VatRate": null,
++        "VatInclusion": null,
++        "DeliveryDays": 2,
++        "FamilyOrderedMediaUrls": null,
++        "FamilyProductIds": [
++          "card:Yeni Gömlek Mavi"
++        ],
++        "FamilyVersions": {
++          "card:Yeni Gömlek Mavi": 1
++        },
++        "FamilyGalleries": [
++          {
++            "ProductId": "card:Yeni Gömlek Mavi",
++            "MediaUrls": [],
++            "VariantMediaUrls": [],
++            "SizeChartUrl": null
++          }
++        ],
++        "SizeChartUrl": null,
++        "FamilyImageUrl": null,
++        "FamilyKey": null,
++        "HighestPrice": null,
++        "Tags": null
++      }
++    },
+@ 425-592 "41. create draft-incomplete"→"42. create created"  Runs[42. create created]
+=8
+~        "BrandId": "brand:Ravencia",
+=1
+~        "Status": "ACTIVE",
+=4
+~            "Id": "variant:NEW-M",
+~            "Sku": "NEW-M",
+~            "Barcode": "BC-NEW-M",
+~            "ModelCode": "NEW",
+=1
+~            "Status": "ACTIVE",
+=5
+~            "Desi": 1.0000,
+=48
+~            "DefaultListPrice": 120.0000,
+~            "DefaultSalePrice": 100.0000,
+=2
++          },
++          {
++            "Id": "variant:NEW-L",
++            "Sku": "NEW-L",
++            "Barcode": "BC-NEW-L",
++            "ModelCode": "NEW",
++            "OptionSignature": "Renk: Mavi | Beden: L",
++            "Status": "ACTIVE",
++            "Version": 1,
++            "Weight": null,
++            "Width": null,
++            "Height": null,
++            "Length": null,
++            "Desi": 1.0000,
++            "CostPrice": 10.0000,
++            "OnHand": 3.0000,
++            "Available": 3.0000,
++            "InventoryVersion": 1,
++            "OfferId": null,
++            "ListPrice": null,
++            "SalePrice": null,
++            "Currency": null,
++            "OfferStatus": null,
++            "PriceVersion": null,
++            "OfferVersion": null,
++            "VatRate": null,
++            "VatInclusion": null,
++            "RoundingMode": null,
++            "SafetyStock": null,
++            "MediaUrls": null,
++            "Options": {
++              "Renk": "Mavi",
++              "Beden": "L"
++            },
++            "PlatformStatuses": [
++              {
++                "Platform": "TRENDYOL",
++                "PlatformCode": "TRENDYOL",
++                "IsLinked": false,
++                "Status": "UNLINKED",
++                "ConnectionId": "connection",
++                "OfferId": null,
++                "ListPrice": null,
++                "SalePrice": null,
++                "Currency": null,
++                "VatRate": null,
++                "VatInclusion": null,
++                "RoundingMode": null,
++                "SafetyStock": null,
++                "OfferVersion": null,
++                "IsMatched": false,
++                "IsMissing": false,
++                "OfferStatus": null,
++                "FollowsPanelPrice": null,
++                "SaleState": null,
++                "SaleStateReason": null,
++                "ListingStatus": null,
++                "RejectionReason": null,
++                "OwnListPrice": null,
++                "OwnSalePrice": null
++              }
++            ],
++            "DefaultListPrice": 120.0000,
++            "DefaultSalePrice": 100.0000,
++            "Attributes": null,
++            "ProductId": "card:Yeni Gömlek Mavi"
+=3
+~        "TotalStock": 6.0000,
+=2
+~        "ModelCode": "NEW",
+=3
+~        "Attributes": [
++          {
++            "AttributeId": "attribute:Kumas",
++            "ValueId": "value:Keten",
++            "TextValue": null,
++            "NumberValue": null,
++            "BooleanValue": null,
++            "SortOrder": 0
++          }
++        ],
+=18
++              },
++              {
++                "Id": "option-value:option:card:Yeni Gömlek Mavi/BEDEN/L",
++                "Label": "L"
+=11
+~            "VariantCount": 2,
+=21
+~        "WarrantyMonths": 12,
+~        "TrendyolWebColorValueId": "value:WebSiyah",
+~        "VatRate": 10.0000,
+~        "VatInclusion": "INCLUDED",
+=23
+@ 410-424 "40. create cost-negative"→"43. price sale-zero"  Runs[43. price sale-zero]
+=5
+~        "Message": "Satış fiyatı sıfırdan büyük olmalıdır.",
+=2
+~          "salePrice": [
+~            "Satış fiyatı sıfırdan büyük olmalıdır."
+=3
+~      "Value": null
+=1
+@ 123-137 "21. create"→"44. price"  Runs[44. price list-below-sale]
+=8
+~          "listPrice": [
+=4
+~      "Value": null
+=1
+@ 855-869 "44. price list-below-sale"→"45. price too-large"  Runs[45. price too-large]
+=5
+~        "Message": "Fiyat çok büyük.",
+=3
+~            "Fiyat çok büyük."
+=5
+@ 870-884 "45. price too-large"→"46. price three-decimals"  Runs[46. price three-decimals]
+=5
+~        "Message": "Fiyat en fazla iki ondalık basamak içerebilir.",
+=2
+~          "prices": [
+~            "Fiyat en fazla iki ondalık basamak içerebilir."
+=5
++    {
++      "Step": "47. price not-found",
++      "Succeeded": false,
++      "Error": {
++        "Code": "RESOURCE_NOT_FOUND",
++        "Message": "Kayıt bulunamadı.",
++        "Status": 404,
++        "FieldErrors": null
++      },
++      "Value": null
++    },
+@ 900-910 "47. price not-found"→"48. price stale-version"  Runs[48. price stale-version]
+=4
+~        "Code": "CONCURRENCY_CONFLICT",
+~        "Message": "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.",
+~        "Status": 412,
+=4
++    {
++      "Step": "49. price unchanged",
++      "Succeeded": true,
++      "Error": null,
++      "Value": {
++        "Id": "variant:SNG-1",
++        "ProductId": "card:Tek Ürün",
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "Version": 1,
++        "ProductVersion": 1
++      }
++    },
+@ 922-934 "49. price unchanged"→"50. price changed"  Runs[50. price changed]
+=7
+~        "DefaultListPrice": 150,
+~        "DefaultSalePrice": 125,
+~        "Version": 2,
+~        "ProductVersion": 2
+=2
++    {
++      "Step": "51. price bulk-reason",
++      "Succeeded": true,
++      "Error": null,
++      "Value": {
++        "Id": "variant:BLZ-SY-L",
++        "ProductId": "card:Bluz Siyah",
++        "DefaultListPrice": 140,
++        "DefaultSalePrice": 115,
++        "Version": 2,
++        "ProductVersion": 3
++      }
++    },
+@ 900-910 "47. price not-found"→"52. profile get-missing"  Runs[52. profile get-missing]
+=11
+@ 961-971 "52. profile get-missing"→"53. profile upsert-unknown-product"  Runs[53. profile upsert-unknown-product]
+=11
+@ 972-982 "53. profile upsert-unknown-product"→"54. profile upsert-new-with-version"  Runs[54. profile upsert-new-with-version]
+=11
++    {
++      "Step": "55. profile upsert-new",
++      "Succeeded": true,
++      "Error": null,
++      "Value": {
++        "Id": "profile:card:Tek Ürün",
++        "ProductId": "card:Tek Ürün",
++        "ConnectionId": "connection",
++        "TitleOverride": "Başlık",
++        "DescriptionOverride": "Açıklama",
++        "ExternalCategoryId": "123",
++        "ExternalBrandId": null,
++        "DeliveryTimeDays": 2,
++        "Enabled": true,
++        "DesiredStatus": "DRAFT",
++        "ActualStatus": "UNKNOWN",
++        "Version": 1
++      }
++    },
+@ 983-993 "54. profile upsert-new-with"→"56. profile upsert-without"  Runs[56. profile upsert-without-version]
+=4
+~        "Code": "PRECONDITION_REQUIRED",
+~        "Message": "Kaydın sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.",
+~        "Status": 428,
+=4
+@ 911-921 "48. price stale"→"57. profile upsert-stale"  Runs[57. profile upsert-stale-version]
+=11
+@ 994-1012 "55. profile upsert-new"→"58. profile upsert-update"  Runs[58. profile upsert-update]
+=8
+~        "TitleOverride": "Başlık 2",
+~        "DescriptionOverride": null,
+~        "ExternalCategoryId": "456",
+=1
+~        "DeliveryTimeDays": 3,
+~        "Enabled": false,
+=2
+~        "Version": 2
+=2
+@ 1035-1053 "58. profile upsert-update"→"59. profile get-saved"  Runs[59. profile get-saved]
+=18
+~    }
++  ]
++}
++

@@ -48,7 +48,7 @@
 ~      "Step": "5. sent-after-unclear-1",
 =22  Runs[6. sent-after-unclear-2].Step
 ~      "Step": "6. sent-after-unclear-2",
-=120  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=124  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:18",
 =8  Tables[ExternalEffectRecord].Rows[0].SentAt
 ~          "SentAt": "T+00:00:18",

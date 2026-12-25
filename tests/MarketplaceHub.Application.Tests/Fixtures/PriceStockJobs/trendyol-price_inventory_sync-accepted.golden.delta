@@ -38,7 +38,7 @@
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 120.0000,
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[1].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -48,7 +48,7 @@
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 120.0000,
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[1].Version
+=12  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 2
 =25  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
@@ -106,7 +106,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 385-409 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 389-413 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =9
 ~          "Id": "id3",
 =4

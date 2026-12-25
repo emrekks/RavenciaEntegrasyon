@@ -55,7 +55,7 @@
 ~          "LastSentListPrice": 120.0000,
 =2  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": null,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 5
 =6  Tables[ChannelOffer].Rows[1].LastPriceHash
 ~          "LastPriceHash": null,
@@ -63,7 +63,7 @@
 ~          "LastSentListPrice": 120.0000,
 =2  Tables[ChannelOffer].Rows[1].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": null,
-=10  Tables[ChannelOffer].Rows[1].Version
+=12  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 5
 =8  Tables[ConnectionSyncPolicy].Rows[0].Enabled
 +          "Enabled": false,
@@ -127,7 +127,7 @@
 +                      "quantity": 5,
 +                      "price": 0.00
 +                    },
-@ 355-368 "1"→"2"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
+@ 359-372 "1"→"2"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
 =13
 ~                    }
 +                  ]
@@ -151,7 +151,7 @@
 +            "PttAvmPartialAllowed": []
 =19  Tables[IntegrationJob].Rows[0]
 +        },
-@ 322-458  Tables[IntegrationJob].Rows[1]
+@ 326-462  Tables[IntegrationJob].Rows[1]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-2",
 =1
@@ -188,7 +188,7 @@
 +          "MaxAttempts": 5,
 +          "OperationType": "sync",
 +          "PayloadHash": "<hash>",
-@ 480-576  Tables[IntegrationJob].Rows[2].PayloadJson
+@ 484-580  Tables[IntegrationJob].Rows[2].PayloadJson
 =1
 ~            "JobId": "job-3",
 =1

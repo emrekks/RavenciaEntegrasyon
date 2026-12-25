@@ -345,7 +345,7 @@
 ~          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
 ~          "RejectionCode": null,
-=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+=954  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =1  Tables[ExternalEffectRecord].Rows[0].Id
 ~          "Id": "id32",
@@ -730,7 +730,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2686-2703 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2758-2775 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]
