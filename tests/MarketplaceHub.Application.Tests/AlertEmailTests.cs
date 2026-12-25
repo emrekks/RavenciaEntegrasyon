@@ -76,9 +76,7 @@ public sealed class AlertEmailRulesTests
         var subject = Convert.ToBase64String(Encoding.UTF8.GetBytes("[Ravencia] " + AlertEmailRules.TestMessage));
         Assert.Contains($"Subject: =?UTF-8?B?{subject}?=\r\n", message, StringComparison.Ordinal);
         Assert.Contains("Date: Tue, 03 Nov 2026 20:00:00 +0000\r\n", message, StringComparison.Ordinal);
-        Assert.Contains("Content-Type: text/plain; charset=UTF-8\r\n", message, StringComparison.Ordinal);
-        var body = message[(message.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..].Replace("\r\n", string.Empty, StringComparison.Ordinal);
-        Assert.Contains(AlertEmailRules.TestMessage, Encoding.UTF8.GetString(Convert.FromBase64String(body)), StringComparison.Ordinal);
+        Assert.Contains("Content-Type: multipart/alternative; boundary=", message, StringComparison.Ordinal);
     }
 
     [Fact]

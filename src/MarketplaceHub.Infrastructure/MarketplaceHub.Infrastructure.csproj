@@ -20,6 +20,10 @@
   <ItemGroup>
     <EmbeddedResource Include="../../skills/**/*" LogicalName="skills/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
+  <!-- The alert e-mail's template and logo, one source with the host's send-alert.sh; read by Alerts/AlertEmailContent.cs. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../deploy/scripts/alert-email/*" LogicalName="alert-email/%(Filename)%(Extension)" />
+  </ItemGroup>
   <!-- Montserrat and its fontconfig file for drawing the owner's size chart SVG (SizeCharts/SizeChartRasterizer.cs). -->
   <ItemGroup>
     <None Include="SizeCharts/Fonts/*" Link="size-chart-fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

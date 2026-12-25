@@ -5,10 +5,11 @@
 
 # The one list of what the backend checks and the app image are built from (scan A-8): Validate hashes these paths to
 # decide whether the backend jobs run, and web_only_change never counts a change under them as web-only. skills/ is in
-# it because the build embeds skills/** as resources the tests read. The web app under src/ is left out of the hash
+# it because the build embeds skills/** as resources the tests read, deploy/scripts/alert-email (the alert e-mail's template and
+# logo) for the same reason. The web app under src/ is left out of the hash
 # (it has its own list below); this file is in both, so a change to a list re-runs the checks it governs.
 backend_input_paths=(src tests skills global.json Directory.Build.props Directory.Packages.props MarketplaceHub.sln .editorconfig .config
-  .github/workflows/ci.yml .github/scripts Dockerfile .dockerignore deploy/scripts/release-scope.sh)
+  .github/workflows/ci.yml .github/scripts Dockerfile .dockerignore deploy/scripts/release-scope.sh deploy/scripts/alert-email)
 # The frontend checks compare the generated API types with the API's contract file, so a change to it re-runs them.
 frontend_input_paths=(src/MarketplaceHub.Web tests/MarketplaceHub.Application.Tests/ApiContract .github/workflows/ci.yml .github/scripts deploy/caddy .dockerignore
   deploy/scripts/release-scope.sh)
