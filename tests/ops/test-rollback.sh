@@ -150,6 +150,8 @@ if (( EUID == 0 )); then
   assert_eq "2:" "$status:$(cat "$work/calls")" "a rollback as root over another user's checkout changes nothing"
   assert_contains "$output" "Run this as nobody, without sudo" "and names the user to run it as"
   chown root -- "$checkout"
+else
+  echo "SKIPPED: the refusal of a rollback run with sudo needs root to show."
 fi
 
 # Inside a deploy (fast-deploy.sh's automatic rollback): ci-entrypoint.sh's descriptor 9 holds the lock already.
