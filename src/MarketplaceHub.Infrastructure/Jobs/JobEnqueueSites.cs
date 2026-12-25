@@ -84,8 +84,8 @@ public static class JobEnqueueSites
         new("InvoiceRejectedReplacementWatch.QueueRejectedReplacementWatch", "INVOICE_RECONCILE", 3, false, true, null, CallerChecked,
             "KeyTakenAsync on a key carrying the invoice and the Istanbul day: one status read per replaced refused invoice and day."),
         new("ListingVerificationService.AddListingLookupJobAsync", "LISTING_LOOKUP", 6, false, true, null, ReuseAnyWithKey),
-        // "Eşleştirmeyi Dene" on a product's broken links (owner, 25 Dec 2026).
-        new("LostLinkLookupService.RequestAsync", "LISTING_LOOKUP", 6, true, true, null, ReuseOpenElseRetire),
+        // "Eşleştirmeyi Dene" on a product: its broken links (:panel:) or its variants without one (:match:) (owner, 25 Dec 2026).
+        new("LostLinkLookupService.QueueAsync", "LISTING_LOOKUP", 6, true, true, null, ReuseOpenElseRetire),
         new("MarketplaceComparisonService.StartAsync", "MARKETPLACE_COMPARISON", 6, false, true, null, CallerChecked,
             "An open run of the connection refuses the start (409); the key carries the new run id, so it is unique by construction."),
         new("ProductJobService.EnsureApprovalReconciliationJob", "PRODUCT_APPROVAL_RECONCILE", 4, true, true, null, ReuseOpenElseRetire),
@@ -99,6 +99,8 @@ public static class JobEnqueueSites
             "As above; a waiting job behind it (priority 1 or 2, or an owner's -3 that carries the stock) that keeps the key is raised to 0 (StockDecreaseFirst.RaiseSameValuesAsync)."),
         new("PriceStockService.QueueAutomaticPushAsync (another decrease)", "PRICE_INVENTORY_SYNC", 1, true, false, null, CallerChecked,
             "As above; a waiting job of priority 2 or an owner's -3 carrying the stock that keeps the key is raised to 1."),
+        new("PriceSendGathering.DispatchAsync", "PRICE_INVENTORY_SYNC", 2, true, true, null, CallerChecked,
+            "The key names the job itself (unique by construction); values a waiting gathered send or a job of a line's own key stands for are left out, and the gathered dispatches close in the same save."),
         new("WebhookIngestService.QueueHepsiburadaOrderReadsAsync", "HEPSIBURADA_ORDER_SYNC", 0, false, true, null, ReuseAnyWithKey),
         new("MarketplaceConnectionService.AddBootstrapJob", "TRENDYOL_ORDER_RECOVERY_SYNC", -1, false, false, null, CallerChecked,
             "The key prefix carries the connection version just bumped, so it is unique by construction."),
@@ -172,6 +174,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ApprovalCheckQueue.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.HepsiburadaLateRead.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.ProductImportRetry.cs"] = 1,
+        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceSendGathering.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/WebhookIngestService.Webhooks.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceComparisonService.cs"] = 1,

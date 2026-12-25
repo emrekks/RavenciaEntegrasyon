@@ -2246,13 +2246,13 @@ public sealed class PttAvmAdapterTests
         var direct = new XElement(tem + "BarkodKontrolResult", new XElement(a + "Barkod", "FK4530"), new XElement(a + "UrunId", "900001"), new XElement(a + "UrunKodu", "FK4530"));
         var nested = new XElement(tem + "BarkodKontrolResult", new XElement(a + "StokKontrolDetay", new XElement(a + "Barkod", "FK4530"), new XElement(a + "UrunId", "900001")));
 
-        var found = PttAvmHttpClient.CodeCheckProduct("8690000000012", direct)!;
+        var found = PttAvmProductMapper.CodeCheckProduct("8690000000012", direct)!;
         Assert.Equal("900001", found.ExternalProductId);
         Assert.Equal("8690000000012", found.ExternalVariantId);
         Assert.Equal("FK4530", found.Barcode);
-        Assert.Equal("900001", PttAvmHttpClient.CodeCheckProduct("FK4530-S", nested)!.ExternalProductId);
-        Assert.Null(PttAvmHttpClient.CodeCheckProduct("X", new XElement(tem + "BarkodKontrolResult", new XAttribute(i + "nil", "true"))));
-        Assert.Null(PttAvmHttpClient.CodeCheckProduct("X", new XElement(tem + "BarkodKontrolResult", new XElement(a + "UrunId", "0"))));
+        Assert.Equal("900001", PttAvmProductMapper.CodeCheckProduct("FK4530-S", nested)!.ExternalProductId);
+        Assert.Null(PttAvmProductMapper.CodeCheckProduct("X", new XElement(tem + "BarkodKontrolResult", new XAttribute(i + "nil", "true"))));
+        Assert.Null(PttAvmProductMapper.CodeCheckProduct("X", new XElement(tem + "BarkodKontrolResult", new XElement(a + "UrunId", "0"))));
     }
 
     // The check of a PTT AVM partial variant send (PttAvmPartialVariantPolicy) reads per product its stock (Miktar) and price

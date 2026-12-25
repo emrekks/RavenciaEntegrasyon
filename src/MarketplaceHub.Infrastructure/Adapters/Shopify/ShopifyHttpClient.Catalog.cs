@@ -30,7 +30,7 @@ public sealed partial class ShopifyHttpClient
             var hasMore = info.GetProperty("hasNextPage").GetBoolean();
             var next = hasMore ? info.GetProperty("endCursor").GetString() : null;
             if (hasMore && (string.IsNullOrWhiteSpace(next) || string.Equals(next, after, StringComparison.Ordinal)))
-                return Fail<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "SHOPIFY_REFERENCE_CURSOR_INVALID", "Shopify ürün türü yanıtı geçersiz bir sayfalama imleci içeriyor.", HttpStatusCode.BadGateway);
+                return Fail<AdapterPageResult<RemoteReferenceItem>>(AdapterErrorClass.ContractViolation, "SHOPIFY_REFERENCE_CURSOR_INVALID", "Shopify ürün türü listesinin sonraki sayfası okunamadı.", HttpStatusCode.BadGateway);
             return AdapterResult<AdapterPageResult<RemoteReferenceItem>>.Success(new(items, next, hasMore), result.RateLimit);
         }
         catch (Exception exception) when (exception is KeyNotFoundException or InvalidOperationException or JsonException)
@@ -321,12 +321,13 @@ public sealed partial class ShopifyHttpClient
         return items;
     }
 
-    private static bool TryBuildProductQuery(ShopifyRequestContext context, ProductReadFilter filter, out string? query, out string? error)
+    internal static bool TryBuildProductQuery(ShopifyRequestContext context, ProductReadFilter filter, out string? query, out string? error)
     {
         var parts = new List<string>();
         error = null;
         if (filter.ModifiedAfter is { } modified) parts.Add($"updated_at:>='{modified.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}'");
         if (!string.IsNullOrWhiteSpace(filter.Barcode)) parts.Add($"barcode:{EscapeSearch(filter.Barcode)}");
+        if (!string.IsNullOrWhiteSpace(filter.Sku)) parts.Add($"sku:{EscapeSearch(filter.Sku)}");
         if (!string.IsNullOrWhiteSpace(filter.ProductUrl))
         {
             if (!Uri.TryCreate(filter.ProductUrl, UriKind.Absolute, out var uri)

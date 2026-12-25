@@ -49,6 +49,21 @@ public sealed class TenantSecurityPolicy(AppDbContext db)
     public async Task<bool> RequiresMfaAsync(IConfiguration configuration, Guid? tenantId, CancellationToken cancellationToken) =>
         ServerRequiresMfa(configuration) || tenantId is Guid tenant && (await ReadAsync(tenant, cancellationToken)).RequireMfa;
 
+    // Whether any workspace the account is an owner or administrator of requires the second factor. The authenticator is the
+    // account's, not a workspace's, so turning it off asks this and not only about the workspace signed into.
+    public async Task<bool> RequiresMfaOfUserAsync(IConfiguration configuration, Guid userId, CancellationToken cancellationToken)
+    {
+        var elevated = await db.TenantMemberships.AcrossTenants("TenantMembership@TenantSecurityPolicy.RequiresMfaOfUserAsync").AsNoTracking()
+            .Where(x => x.UserId == userId && x.Status == RecordStatus.Active && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator)
+                && db.Tenants.Any(tenant => tenant.Id == x.TenantId && tenant.Status == RecordStatus.Active))
+            .Select(x => x.TenantId).ToListAsync(cancellationToken);
+        if (elevated.Count == 0) return false;
+        if (ServerRequiresMfa(configuration)) return true;
+        var switches = await db.TenantSettings.AcrossTenants("TenantSetting@TenantSecurityPolicy.RequiresMfaOfUserAsync").AsNoTracking()
+            .Where(x => elevated.Contains(x.TenantId) && x.Key == SettingKey).Select(x => x.ValueJson).ToListAsync(cancellationToken);
+        return switches.Any(Parse);
+    }
+
     // The stored switch, tracked, for the owner's change (null when never saved).
     public Task<TenantSetting?> LoadForChangeAsync(Guid tenantId, CancellationToken cancellationToken) =>
         db.TenantSettings.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Key == SettingKey, cancellationToken);

@@ -10,8 +10,8 @@ namespace MarketplaceHub.Application.Tests;
 // (delivered and confirmed, sent back to review by a read without references).
 public sealed class InvoiceStuckDeliveryFixTests
 {
-    private const string K5Number = "DAP2026000000448";
-    private const string K5Link = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/5072747";
+    private const string K5Number = "DAP2026000000005";
+    private const string K5Link = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/1000001";
     private static readonly DateTimeOffset At = new(2026, 11, 1, 15, 15, 0, TimeSpan.Zero);
 
     [Theory]

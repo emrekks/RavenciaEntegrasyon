@@ -28,7 +28,7 @@ public sealed class PrivateFileDeleteTests : IDisposable
         return path;
     }
 
-    [Fact]
+    [UnprivilegedFact]
     public async Task AFileInAFolderTheProcessMayNotLookInto_IsNotCalledGone()
     {
         var path = Write("hidden.pdf");
@@ -101,4 +101,18 @@ internal sealed class UndeletableFolder : IDisposable
     }
 
     public void Dispose() => _restore();
+}
+
+// Root ignores folder permissions on Linux and macOS, so UndeletableFolder denies it nothing and the test would prove nothing
+// (a cloud session runs as root; Validate does not, and runs these tests).
+public sealed class UnprivilegedFactAttribute : FactAttribute
+{
+    public const string RootReason = "Root ignores folder permissions; run as an ordinary user (Validate does).";
+
+    public static bool IsRoot => !OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess;
+
+    public UnprivilegedFactAttribute()
+    {
+        if (IsRoot) Skip = RootReason;
+    }
 }

@@ -27,17 +27,34 @@ _Son doğrulama: 9 Aralık 2026._
 
 **Authenticator** (iki adımlı doğrulama, TOTP — telefon uygulamasının ürettiği 6 haneli kod): kurulum üç adım.
 
-1. **Parola**: Mevcut Parola; yalnız bu kurulum için doğrulanır, saklanmaz.
+1. **Parola**: Mevcut Parola; yalnız bu işlem için doğrulanır, saklanmaz.
 2. **QR Kod**: Google Authenticator, Microsoft Authenticator ya da uyumlu uygulamayla taranır. Okunamazsa **Kurulum
    Anahtarını Elle Göster**. Ardından 6 haneli kod.
 3. **Kurtarma Kodları**: **yalnız bir kez** gösterilir; pencere Esc ya da dışına tıklamayla kapanmaz, yalnız **Kodları
    Sakladım** ile. **Kopyala** panoya alır. 10 kod verilir, her biri bir kez kullanılır (`RecoveryCodes.cs` › `RecoveryCodes`).
 
-QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır (`AuthEndpoints.cs` › `MfaConfirmAsync`). Bundan sonra
-girişte paroladan sonra uygulamadaki kod ya da bir kurtarma kodu istenir.
+QR kodun süresi 10 dakikadır. Kod doğrulanınca kişinin diğer bütün oturumları kapanır, o oturumlardan kayıtlı telefonlar silinir
+(`AuthEndpoints.cs` › `MfaConfirmAsync`; `UserSessionStore.cs` › `EndOthersAsync`). Bundan sonra girişte paroladan sonra uygulamadaki kod ya da
+bir kurtarma kodu istenir.
 
-Doğrulama açıkken "Hesabınız Korunuyor" ve kalan kurtarma kodu sayısı görünür. **Panelde doğrulamayı kapatma düğmesi yok.**
-Yanlış kod oturum içinde sayılır, 5. yanlışta oturum kapanır (`MfaAttemptPolicy.cs` › `RegisterFailure`).
+Doğrulama açıkken "Etkin" etiketi, kalan kurtarma kodu sayısı ve üç işlem görünür (`AuthenticatorSection.tsx` › `AuthenticatorSection`). Üçü de
+**parolayı ve geçerli bir kodu** ister: uygulamadaki 6 haneli kod ya da bir kurtarma kodu. İkisi de bir kez kullanılır; girişte kullanılan
+uygulama kodu burada yeniden geçmez, yenisi beklenir.
+
+- **Authenticator’ı Değiştir**: yeni QR kod gösterilir. Yeni uygulamanın kodu doğrulanana kadar eskisi geçerli kalır; yarıda bırakılan
+  değiştirme hiçbir şeyi bozmaz. Doğrulanınca eski uygulamanın kodları ve eski kurtarma kodları geçersiz olur, 10 yeni kurtarma kodu verilir,
+  diğer oturumlar kapanır ve o oturumların telefonları silinir.
+- **Kapat**: girişte yalnız parola sorulur. Kurtarma kodları geçersiz olur, diğer oturumlar kapanır ve o oturumların telefonları silinir. Hesap,
+  zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise düğme görünmez, sunucu da reddeder (409
+  `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`). Doğrulama açık değilse de reddeder (409 `MFA_NOT_ENABLED`), oturum
+  kapatmaz.
+- **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
+
+Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre
+engellenir. Yanlış kod, kurulumun son adımındaki yeni uygulamanın kodu da, ayrıca oturum içinde sayılır; 5. yanlışta oturum kapanır
+(`MfaAttemptPolicy.cs` › `RegisterFailure`). İlk kurulumda da böyledir: 5 yanlış kod oturumu kapatır ve o ağdan girişi 15 dakika engeller. Her işlem ve her
+yanlış deneme denetim kaydına yazılır; parola, kod ve gizli anahtar yazılmaz. Sunucu kurtarma kodlarının yalnız özetini saklar. Bu işlemler
+için bildirim ya da e-posta gitmez.
 
 **Sahip ve Yöneticiler İçin Zorunlu** (aynı bölümde, yalnız Sahip ve Yönetici görür; varsayılan **kapalı**): açıkken doğrulaması olmayan Sahip ya da
 Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiştiremez (403 `MFA_ENROLLMENT_REQUIRED`;
@@ -77,7 +94,7 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
 
 - Her kayıt, telefonun son kaydolduğu oturuma bağlıdır. Uygulama her açılışta, uygulamaya her dönüşte ve yeniden girişte kaydını
   yeniler (`PushSettingsService.cs` › `RegisterDeviceAsync`); kapanmış oturumdan kayıt kabul edilmez.
-- **Oturumu Sonlandır** ve **Diğer Tüm Oturumları Kapat**, kapattıkları oturumların telefonlarının kaydını siler
+- **Oturumu Sonlandır**, **Diğer Tüm Oturumları Kapat** ve Authenticator’ı kurmak, değiştirmek ya da kapatmak, kapattıkları oturumların telefonlarının kaydını siler
   (`PushDeviceStore.cs` › `RemoveForSessionsAsync`): o telefona bildirim gitmez, telefonda yeniden giriş yapılınca geri gelir. Bu
   cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
   Onay pencereleri bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
@@ -89,7 +106,7 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
   kaydı kapanan oturum ve silinen telefon sayısını yazar.
 - Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması, kişinin kendi iki adımlı doğrulama değişiklikleri ve oturum kapatmayan rol değişiklikleri.
+- Silmeyenler: oturumun süresinin dolması, kurtarma kodlarını yenilemek ve oturum kapatmayan rol değişiklikleri.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
@@ -222,7 +239,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **Claude API Anahtarı**: hesabın kendi Anthropic anahtarı; şifreli saklanır, gösterilmez ("Kayıtlı" / **Değiştir**). Anahtar
   değişirse eski anahtarla yüklenen beceriler unutulur; **Beceriyi Yükle** ile yeniden yüklenmeli.
 - **Varsayılan Model** (fiyat 1 milyon token başına girdi / çıktı): Claude Sonnet 5.5 (varsayılan) 2 $ / 10 $; Claude Opus 5.5
-  4 $ / 20 $; Claude Haiku 5.5 0,10 $ / 0,50 $ (`ClaudeService.cs` › `ClaudePricing`). Her özellik bu tek modeli kullanır. (canlı:
+  4 $ / 20 $; Claude Haiku 5.5 0,10 $ / 0,50 $, 100 bin token'ı aşan istekte 0,50 $ / 2,50 $ (`ClaudeService.cs` › `ClaudePricing`). Her özellik bu tek modeli kullanır. (canlı:
   `claude-sonnet-5-5`.) Fiyatı bilinmeyen model, listedeki en pahalı fiyatla (10 $ / 50 $) sayılır.
 - **Bağlantıyı Sına**: kayıtlı anahtar ve modelle küçük bir istek gönderir.
 - **Beceriler** (Claude'a yüklenen talimat paketi): şimdilik yalnız **Beden Tablosu** (3.7). **Beceriyi Yükle** / **Beceriyi

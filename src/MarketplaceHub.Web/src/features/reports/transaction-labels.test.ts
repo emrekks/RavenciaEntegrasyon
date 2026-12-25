@@ -25,6 +25,7 @@ describe('payout record names', () => {
   it('keep the Turkish names Trendyol and Pazarama send and name n11 lines by what they are', () => {
     expect(transactionLabel({ platformCode: 'TRENDYOL', transactionType: 'Satış', category: 'SALE' })).toBe('Satış')
     expect(transactionLabel({ platformCode: 'PAZARAMA', transactionType: 'Hakediş Ödemesi Bekliyor', category: 'SALE' })).toBe('Hakediş Ödemesi Bekliyor')
+    expect(transactionLabel({ platformCode: 'PAZARAMA', transactionType: 'İade - Tahsil edildi', category: 'RETURN' })).toBe('Tahsil Edilen İade')
     expect(transactionLabel({ platformCode: 'N11', transactionType: 'ODEME_BEKLENIYOR', category: 'RETURN' })).toBe('İade Hakedişi')
   })
 

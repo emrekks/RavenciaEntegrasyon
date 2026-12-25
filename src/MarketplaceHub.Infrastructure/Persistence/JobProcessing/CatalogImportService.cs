@@ -32,6 +32,8 @@ internal sealed partial class CatalogImportService(
     // What the moved code used from the processor: the same classes and helpers the processor calls.
     private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
     {
+        // The owner's own try on one product is answered on the screen (ModelMatchRun), never in Sorunlar.
+        if (run.Match is not null) return Task.CompletedTask;
         foreach (var open in openListingIssueKeys.Values) if (ListingIssuePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))) open.Add(key);
         return issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
     }
@@ -91,9 +93,6 @@ internal sealed partial class CatalogImportService(
     private Task<ReferenceSnapshot?> EnsureReferenceSnapshot(Guid tenantId, Guid connectionId, string resourceType, string? parentExternalId, string correlationId, CancellationToken cancellationToken) =>
         catalogAttributes.EnsureReferenceSnapshot(tenantId, connectionId, resourceType, parentExternalId, correlationId, cancellationToken);
 
-    private Task<CategoryAttributeContext?> EnsureCategoryAttributeContext(Guid tenantId, Guid connectionId, ReferenceSnapshot categorySnapshot, RemoteCatalogProduct snapshot, IReadOnlyList<ReferenceItem> categoryItems, IDictionary<string, AttributeDefinition> importedAttributeLibrary, IDictionary<string, CategoryAttributeContext> cache, string correlationId, CancellationToken cancellationToken, bool keepPanelRequirements) =>
-        catalogAttributes.EnsureCategoryAttributeContext(tenantId, connectionId, categorySnapshot, snapshot, categoryItems, importedAttributeLibrary, cache, correlationId, cancellationToken, keepPanelRequirements);
-
     private Task EnsureObservedVariantAttributeValues(Guid tenantId, CategoryAttributeContext categoryContext, RemoteCatalogProduct snapshot, CancellationToken cancellationToken) =>
         catalogAttributes.EnsureObservedVariantAttributeValues(tenantId, categoryContext, snapshot, cancellationToken);
 
@@ -109,8 +108,8 @@ internal sealed partial class CatalogImportService(
     private Task PromoteCommonImportedAttributes(Guid tenantId, Product product, IReadOnlyList<ProductVariant> importedVariants, CategoryAttributeContext categoryContext, CancellationToken cancellationToken) =>
         catalogAttributes.PromoteCommonImportedAttributes(tenantId, product, importedVariants, categoryContext, cancellationToken);
 
-    private Task<AttributeValue?> ResolveMappedAttributeValue(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute mapped, ReferenceItem? remoteValue, string remoteValueText, CancellationToken cancellationToken) =>
-        catalogAttributes.ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, remoteValueText, cancellationToken);
+    private Task<AttributeValue?> ResolveMappedAttributeValue(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, LocalCategoryAttribute mapped, ReferenceItem? remoteValue, string remoteValueText, CancellationToken cancellationToken, bool removed = false) =>
+        catalogAttributes.ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, remoteValueText, cancellationToken, removed);
 
     private Task<bool> ExternalIdTaken(Guid tenantId, Guid connectionId, string externalId, Guid? exceptLinkId, CancellationToken cancellationToken) =>
         variantLinks.ExternalIdTaken(tenantId, connectionId, externalId, exceptLinkId, cancellationToken);

@@ -260,6 +260,7 @@ internal sealed class GoldenMarketplace : IOrderPort, IOrderPackageReadPort, IRe
         if (context.IsAutomaticInvoiceMarketplaceDelivery) flags.Add("autoInvoiceDelivery");
         if (context.IsExplicitManualInvoiceDelivery) flags.Add("manualInvoiceDelivery");
         if (context.IsExchangeInvoiceResend) flags.Add("exchangeResend");
+        if (context.IsolatesRefusedLines) flags.Add("isolatesRefused");
         // A return decision names its lines in the order of their panel ids, which the claim's read made in the same
         // millisecond (random within it): the line set is pinned, not that order.
         args = [.. args.Select(arg => arg is ReturnActionCommand command ? command with { ExternalLineItemIds = [.. command.ExternalLineItemIds.Order(StringComparer.Ordinal)] } : arg)];
@@ -323,6 +324,7 @@ internal sealed class GoldenMarketplace : IOrderPort, IOrderPackageReadPort, IRe
     public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken) => Call<AdapterPageResult<RemoteReferenceItem>>("references.Read", context, resource, page);
 
     // IListingCodeCheckPort
+    public Task<AdapterResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) => Call<IReadOnlyDictionary<string, IReadOnlyList<string>>>("products.ProductsHolding", context, barcodes);
     public Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken) => Call<bool?>("products.HoldsCode", context, code);
 
     // IPrivateFileStorage: the panel's own file store, recorded in the same list (a stored label, read evidence).

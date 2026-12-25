@@ -115,7 +115,7 @@ const payouts: ApiAnswer<'getReportsPayouts'> = {
   coverage: [{ connectionId: 'store-1', platformCode: 'TRENDYOL', storeName: 'Ravencia', state: 'READ', lastSyncedAt: '2026-11-04T09:00:00Z' }, { connectionId: 'store-2', platformCode: 'PTTAVM', storeName: 'PTT', state: 'NOT_SUPPORTED', lastSyncedAt: null }]
 }
 const payoutLines: ApiAnswer<'getReportsPayoutsLines'> = { items: [{ externalId: '725041340', connectionId: 'store-1', platformCode: 'TRENDYOL', transactionType: 'Satış', category: 'SALE', transactionDate: '2026-10-20T10:00:00Z', dueDay: '2026-11-05',
-  orderNumber: '10234', invoiceNumber: 'DCF2026000123', country: 'Türkiye', region: 'TR_GULF', gross: 1000, commission: 200, net: 800, status: 'EXPECTED', paymentOrderId: null, barcode: 'MZ042DSS14', currency: 'TRY' }], totalCount: 1, page: 0, pageSize: 100, net: 800, nextCursor: null, hasMore: false }
+  orderNumber: '10234', invoiceNumber: 'DCF2026000123', country: 'Türkiye', region: 'TR_GULF', gross: 1000, commission: 200, net: 800, status: 'EXPECTED', paymentOrderId: null, barcode: 'MZ042DSS14', currency: 'TRY' }], totalCount: 1, page: 0, pageSize: 100, net: 800, collected: null, nextCursor: null, hasMore: false }
 
 vi.mock('../../shared/api', () => ({
   loadAllPages: vi.fn(async () => { if (!connectionsFixture.items) throw new Error('connections not read'); return { items: connectionsFixture.items, nextCursor: null, hasMore: false } }),

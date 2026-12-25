@@ -26,7 +26,10 @@ public sealed record AdapterContext(
     bool IsExplicitManualInvoiceDelivery = false,
     // Owner decision (6 Nov 2026, ExchangeInvoiceResendPolicy): the same, already delivered invoice link is sent again after a
     // Hepsiburada exchange, so the package is expected to hold an invoice already.
-    bool IsExchangeInvoiceResend = false);
+    bool IsExchangeInvoiceResend = false,
+    // A gathered price and stock send (PriceSendGathering): a request refused whole is split until the refused line stands alone, so
+    // one bad line does not hold back the lines gathered with it.
+    bool IsolatesRefusedLines = false);
 public sealed record AdapterError(AdapterErrorClass Class, string Code, string SafeMessage, int? HttpStatus, TimeSpan? RetryAfter, string? RemoteRequestId);
 public sealed record RateLimitMetadata(int? Remaining, DateTimeOffset? ResetAt, TimeSpan? RetryAfter, int? Limit = null);
 public sealed record AdapterResult<T>(bool IsSuccess, T? Value, AdapterError? Error, RateLimitMetadata? RateLimit)
@@ -371,7 +374,9 @@ public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Ba
     // Trendyol only (a sale-status read after an archive): only archived products are asked for (V2 approved list status=archived).
     bool ArchivedOnly = false,
     // Trendyol only (a sale-status read): several barcodes in one read (V2 approved list "barcodes", at most 50).
-    IReadOnlyList<string>? Barcodes = null);
+    IReadOnlyList<string>? Barcodes = null,
+    // Hepsiburada and Shopify only ("Eşleştirmeyi Dene" on an unmatched product): the seller's stock code alone (merchantSkuList; sku).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Sku = null);
 public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string Barcode, decimal Quantity, decimal ListPrice, decimal SalePrice, string Currency, long ProjectionVersion, long PriceVersion, string PriceHash, string? MerchantSku = null, string? HepsiburadaSku = null, string? ExternalVariantId = null,
     // Fields left out of the request: the value equals the one the marketplace confirmed last (Trendyol), or the
     // marketplace keeps the stock itself (n11depom, Hepsiburada fulfilment). Both false is a full line.
@@ -439,7 +444,11 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // The price and stock a "Satışa Aç" owes before it unarchives the listing (SaleStatusJobService.QueueDueStockAsync, owner, 21 Dec
     // 2026): the archive hold (ListingSendHold, PlatformProfile.SaleReasonsNotSent) is the very thing the owner opens, so it does not
     // hold this send; a refusal, a not-found or a missing link still do. False on every other job.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SaleOpening = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SaleOpening = false,
+    // Pazarama's price edits and increases gathered into one request (PriceSendGathering): the variants it carries. Null on every other job.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GatheredVariantIds = null,
+    // Of such a send, the newest change that had passed the order read wait when it was gathered (its own dispatch's time).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? GatheredChangedAt = null);
 
 // One offer's send as the model decided it in an automatic build: the fields used (a line build carries its line answer in both) and
 // the lanes left out for an accepted reason or the no-code rule (never settled, so their marks stay due).

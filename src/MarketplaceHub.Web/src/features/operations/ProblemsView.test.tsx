@@ -101,27 +101,36 @@ describe('İşlem Takibi › Sorunlar', () => {
     hubPoll.mockResolvedValue(page([problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', linkHealth: 'NOT_FOUND', lastJobId: null })]))
     hubApi.mockResolvedValue({})
     await mount(<ProblemsView />, 'OWNER')
+    // Every step waits for what it brings, never for a number of milliseconds: the question's text is downloaded on the first press
+    // (import('./problem-confirms')), and on a busy machine that took longer than the 20 ms this test once slept.
     const press = async (label: string) => {
       const pressed = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === label).at(-1)!
-      await act(async () => { pressed.click(); await new Promise(resolve => setTimeout(resolve, 0)) })
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+      await act(async () => { pressed.click() })
     }
-    await press('Eşleştirmeyi Kaldır')
-    await press('Eşleştirmeyi Kaldır')
-    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/lost-links/unlink')
+    // React draws what a step brought when act() ends, so each look is an act of its own.
+    const comes = async (check: () => void) => {
+      for (let tries = 0; tries < 400; tries++) {
+        try { check(); return } catch { await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+      }
+      check()
+    }
     const undo = () => document.body.querySelector('.md-undo button')
     const error = () => document.body.querySelector('.md-error')?.textContent
-    expect(undo()).not.toBeNull()
+    await press('Eşleştirmeyi Kaldır')
+    await comes(() => expect(document.body.querySelector('.rv-confirm-dialog')).not.toBeNull())
+    await press('Eşleştirmeyi Kaldır')
+    await comes(() => expect(undo()).not.toBeNull())
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/lost-links/unlink')
     hubApi.mockRejectedValueOnce(new Error('Bağlantı kurulamadı.'))
     await press('Geri Al')
-    expect(error()).toBe('Bağlantı kurulamadı.')
+    await comes(() => expect(error()).toBe('Bağlantı kurulamadı.'))
     expect(undo()).not.toBeNull()
     hubApi.mockRejectedValueOnce(new Error('Sunucu meşgul.'))
-    await act(async () => { document.body.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(error()).toBe('Sunucu meşgul.')
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
+    await comes(() => expect(error()).toBe('Sunucu meşgul.'))
     await press('Geri Al')
+    await comes(() => expect(undo()).toBeNull())
     expect(error()).toBeUndefined()
-    expect(undo()).toBeNull()
   })
 
   it('says so when a question cannot be downloaded, and sends nothing', async () => {

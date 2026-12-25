@@ -15,7 +15,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class PostgreSqlProviderInvoiceLinkTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private const string ProviderUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/5072747";
+    private const string ProviderUrl = "https://apigateway.trendyolecozum.com/api/invoice/documents/download/1000001";
     private const string PublicBaseUrl = "https://panel.ravencia.com/";
     private static readonly DateTimeOffset IssuedAt = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
 

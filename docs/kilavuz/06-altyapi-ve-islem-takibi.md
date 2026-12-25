@@ -361,7 +361,7 @@ _Son doğrulama: 9 Aralık 2026._
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından; kontrolsüz kalmış onay bekleyen kart için bakım geçişi) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
-| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici) |
+| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
 | `PRODUCT_MEDIA_ARCHIVE` / `PRODUCT_MEDIA_ARCHIVE_VERIFY` | Görsel Asıllarını Kopyalama / Görsel Arşivi Denetimi | Okuma | Zamanlayıcı (görsel arşivi) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
@@ -499,7 +499,7 @@ ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az 
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Düzeldi" iletisi. Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
 iki ardışık turdan sonra bir alarm, düzelince bir "Düzeldi" gider, saatlik tekrar yoktur. Gönderilemeyen alarm sonraki turda
-yeniden denenir; disk dolup durum yazılamasa da alarm gider (her saatin ilk 5 dakikasındaki turda). Okuması hiç tamamlanmamış yeni mağazada
+yeniden denenir; disk dolup durum yazılamasa da alarm aynı kurallarla gider (sayaçlar bellekte tutulur). Okuması hiç tamamlanmamış yeni mağazada
 süre, ilk aktarımının bittiği andan sayılır; aktarım sürerken uyarı verilmez (`OrderReadStalls.cs` › `JudgeAsync`). Stok ve fiyat kontrolünün durması
 healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
 
