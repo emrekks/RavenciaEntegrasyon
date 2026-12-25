@@ -205,11 +205,15 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 |---|---|
 | Stok kuralları | `inventory.connection_inventory_policies` |
 | Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
-| Kargo firması eşleşmeleri | `sales.cargo_provider_mappings` |
 | Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |
 | Fatura kuralları | `billing.invoice_policies` |
+
+Stok kurallarını ve depo eşleşmelerini yazan bir ekran ya da kod yoktur: kayıt varsa okunur (yeni teklifin varsayılan Güvenlik
+Stoğu, Shopify depo stoğunun iç depoyla eşleşmesi), yoksa Güvenlik Stoğu 0 sayılır ve depo eşleşmesiz kalır.
+`sales.cargo_provider_mappings` bir ayar değildir: hiçbir kod onu yazmaz ya da okumaz (boş tablo; sıfırlama onu silmez, Bağlantıyı
+Sil ve saatlik temizlik bağlantının satırlarını siler).
 
 İstisna: **silinmiş** bir bağlantının bu ayarları, bağlantıyla birlikte kalkar (Bağlantıyı Sil ve saatlik temizlik; 2.7). Açık
 ve pasif bağlantıların ayarlarına dokunulmaz.
