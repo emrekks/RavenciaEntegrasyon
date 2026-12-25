@@ -1463,6 +1463,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - Ön yüz denetimleri (typecheck, lint, test, build, paket bütçesi) yalnız `frontend` işinde koşar; kenar imajı
   (`Dockerfile.production`, CI `image-edge` ve sunucu) yalnızca `npm run build:assets` ile paketi üretir
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
+  `frontend` işi `age` paketini de kurar (`backup-chain` ile aynı adım): `features/settings/age-cli.test.ts`, `age`
+  programının şifrelediği bir kopyayı panelin yedek çözme koduyla açar; `AGE_REQUIRED` ayarlıyken test atlanamaz.
 - Backend ve frontend işleri, **aynı içerik** (git tree hash) daha önce geçtiyse atlanır; geçen içerik
   için Actions cache'ine `validated-backend-*` / `validated-frontend-*` işareti yazılır. Hash'ler
   Dockerfile'ları ve `deploy/caddy`'yi de kapsar; imaj işi de geçmeden işaret yazılmaz. Anahtarın ikinci yarısı, bir tarafın testlerinin kendi
