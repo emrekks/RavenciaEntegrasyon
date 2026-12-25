@@ -608,9 +608,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
   hattından gönderir, ayrı kanıt okuması yapmaz. Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
   yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
-  `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste okundu ve bağlı ilan görülmedi, ya da teklifin
+  `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
   bu mağazada bağlı ilanı yok) okunamayanlardan (**Okunamadı**: ilan var ya da olabilir, değeri okunamadı) ayrı sayılır; ikisi de saatlik turda
-  gönderilmez. Bu ayrımdan önceki turlarda İlanı Yok "—" görünür, Okunamadı ikisinin toplamıdır (`HourlyNotListed.cs` › `UnlinkedAsync`;
+  gönderilmez. Okunan ilan sayısı son güvenilir okumaya göre çok düştüğü için duran turda görülmeyen bağlı ilan İlanı Yok değil
+  Okunamadı sayılır. Bu ayrımdan önceki turlarda İlanı Yok "—" görünür, Okunamadı ikisinin toplamıdır (`HourlyNotListed.cs` › `UnlinkedAsync`;
   `HourlyReconcilePolicy.cs` › `Decide`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını

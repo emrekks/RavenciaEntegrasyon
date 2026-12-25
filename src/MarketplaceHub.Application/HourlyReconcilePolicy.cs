@@ -231,9 +231,11 @@ public static class HourlyReconcilePolicy
     // not sent again; a stock the marketplace shows above the panel's goes now; one below goes only when the order sync is
     // fresh, the variant had no order activity and the previous cycle saw the same difference; a price difference goes.
     // When unsure it waits: a line with a stock below the panel's never goes for its price alone.
-    public static string Decide(NightlyDiffChoice choice, decimal? panelStock, decimal? marketStock, HourlyFacts facts)
+    // listTrusted false: the read showed far fewer listings than the last one (LISTINGS_DROP), so a linked variant it did not
+    // show is unread, not one without a listing.
+    public static string Decide(NightlyDiffChoice choice, decimal? panelStock, decimal? marketStock, HourlyFacts facts, bool listTrusted = true)
     {
-        if (choice.Kind == NightlyReadKinds.Missing) return HourlyDecisions.NotListed;
+        if (choice.Kind == NightlyReadKinds.Missing) return listTrusted ? HourlyDecisions.NotListed : HourlyDecisions.UnreadableHeld;
         if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow) return HourlyDecisions.UnreadableHeld;
         if (choice.Kind != NightlyReadKinds.Different) return HourlyDecisions.NotSent;
         if (facts.InFlight) return HourlyDecisions.InFlight;

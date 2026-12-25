@@ -163,6 +163,36 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Empty(await BatchJobsAsync(seed));
     }
 
+    // B13-3: a read with far fewer listings than the last one (LISTINGS_DROP) is not trusted, so a linked size it did not show is
+    // unread, not "ilanı yok"; one without a link is still the panel's own knowledge. The same rows in a trusted read are not listed.
+    [PostgreSqlTheory]
+    [InlineData(false, 2, 0)]
+    [InlineData(true, 1, 1)]
+    public async Task AReadThatLostListings_SaysNothingOfALinkedSizeItDidNotShow(bool dropped, int notListed, int unread)
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        if (dropped) Assert.Null((await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 3)])).Breaker);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteDeleteAsync();
+        var cycle = await CycleAsync(seed);
+        await ReadCycleAsync(seed, new Scripted().Port("TRENDYOL"), cycle!.Id, [new("A-S", 0, 0)]);
+        await using (var db = fixture.CreateContext())
+        {
+            var readId = (await RunRowAsync(cycle.Id)).ReadComparisonRunId!.Value;
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, RunId = readId, Outcome = MarketplaceComparisonOutcomes.Missing, VariantId = seed.Variants["A-M"], Note = MarketplaceComparisonNotes.NotListed });
+            await db.SaveChangesAsync();
+        }
+        await RunNextAsync(seed, new Scripted().Port("TRENDYOL"), MarketplaceJobTypes.StockReconciliation, "plan");
+
+        Assert.Equal(dropped ? HourlyBreakers.ListingsDrop : null, (await RunRowAsync(cycle.Id)).Breaker);
+        await using var check = fixture.CreateContext();
+        var figures = Assert.Single((await Service(check).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Run!.Nightly!;
+        Assert.Equal((notListed, unread), (figures.NotListed, figures.UnreadableHeld));
+        Assert.Empty(await BatchJobsAsync(seed));
+    }
+
     // An hourly cycle never opens the record, however many differences it finds in a row; only two judged nights do.
     [PostgreSqlFact]
     public async Task HourlyDifferences_NeverOpenTheRecord()

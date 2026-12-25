@@ -142,7 +142,7 @@ internal static class FullStockReconcileHourly
             var panel = Cell(variantId, MarketplaceComparisonFields.Stock)?.Panel;
             var market = Cell(variantId, MarketplaceComparisonFields.Stock)?.Marketplace;
             var facts = factsOf.GetValueOrDefault(variantId) ?? new HourlyFacts(false, 0, false, false, false);
-            var decision = HourlyReconcilePolicy.Decide(choice, panel, market, facts);
+            var decision = HourlyReconcilePolicy.Decide(choice, panel, market, facts, listTrusted: breaker != HourlyBreakers.ListingsDrop);
             if (parks && choice.Kind == NightlyReadKinds.Different && HourlyReconcilePolicy.WaitsOnlyForOrderSync(choice, panel, market, facts))
             {
                 decision = HourlyDecisions.WaitOrderSync;
