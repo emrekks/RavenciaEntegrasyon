@@ -1582,8 +1582,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - **Taban yükselişi gerekçe ister** (`ops` işi, `.claude/scripts/baseline-raise-gate.sh`): bir kilidin taban dosyasında yükselen ya da yeni
   açılan her sayı için aynı gönderimde gerekçeli bir kayıt eklenir: dosya, ölçü, yeni sayı ve neden. Kayıt yoksa Validate kırmızıdır ve
   yazılacak satırı gösterir; düşüş kayıt istemez. Kapsadığı tabanlar: CSS büyümesi, ön yüz ve C# boyutu, golden boyutu, paket bütçesi, iki
-  pazaryeri dalı tabanı, yerleşim, tasarım ve kaskad istisnaları (`baseline-raise-rules.mjs` › `baselines`). CSS'in kayıtları
-  `scripts/css-baseline-raises.json`'da, ötekilerin `.claude/scripts/baseline-raises.json`'dadır. Paket tabanında yeni bir parçanın ilk
+  pazaryeri dalı tabanı, yerleşim, tasarım ve kaskad istisnaları (`baseline-raise-rules.mjs` › `baselines`). Her gönderim gerekçesini
+  `.claude/scripts/baseline-raises/` altında kendi dosyasına yazar (biçimi oradaki `README.md`'de), böylece iki dal çakışmaz. Gerekçe en az 15
+  karakter ve üç ayrı sözcüktür; taşınan ya da adı değişen dosya için bu yazılır. Paket tabanında yeni bir parçanın ilk
   kaydı yükseliş sayılmaz. Dal, `main` ile birleşme tabanına karşı ölçülür. Yeni bir taban dosyası listeye eklenir;
   `tests/ops/test-baseline-raise-gate.sh` eksik olanı kırmızı yapar.
 - **Her şeyi yakalayan `catch` kilidi** (21 Aralık 2026; yalnız azalır): `BroadCatchRatchetTests` (`backend` işinde, PostgreSQL'siz)

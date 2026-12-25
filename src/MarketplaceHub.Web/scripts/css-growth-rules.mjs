@@ -13,7 +13,7 @@
 //     and the gate stopped those branches for numbers they had not changed. Once such a file holds no unlayered rule, the writer
 //     drops its mark and the file is held at 0 like a new one.
 // The writer only lowers (`lowerBaseline`): it never adds a file, a mark or a higher number. A raise is written by hand, with its
-// reason in css-baseline-raises.json, which the gate demands (`raises`).
+// reason in a file under .claude/scripts/baseline-raises/, which the gate demands (`raises`).
 
 /**
  * The old global stylesheets (ARC-015 / UX-007, O4): the design-round patch sheets, the shared design system and the phone /

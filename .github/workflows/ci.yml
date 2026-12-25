@@ -191,7 +191,7 @@ jobs:
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
       # A raised number in any ratchet's baseline (the list: .claude/scripts/baseline-raise-rules.mjs) needs an entry with its reason
-      # in .claude/scripts/baseline-raises.json, or css-baseline-raises.json for the CSS baseline, added in the same push. Off main
+      # in a file of its own under .claude/scripts/baseline-raises/, added in the same push. Off main
       # the branch is compared with its merge base on main.
       - name: Baseline raises carry a reason
         env:

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # .claude/scripts/baseline-raise-gate.sh and its wiring in Validate: a number raised or added in a ratchet's baseline fails the gate
-# unless the same range adds an entry with its reason to the baseline's log; lowering passes. The CSS baseline (log:
-# css-baseline-raises.json) is read with the check's own rules (css-growth-rules.mjs): a frozen sheet's counts, every file's
-# !important and a legacy mark are held; an older feature stylesheet's unlayered rules are not, so a moving record of them is no
-# raise. Every other baseline (.claude/scripts/baseline-raise-rules.mjs) is explained in .claude/scripts/baseline-raises.json.
+# unless the same range adds its reason in a file under .claude/scripts/baseline-raises/; lowering passes. The CSS baseline is read
+# with the check's own rules (css-growth-rules.mjs): a frozen sheet's counts, every file's !important and a legacy mark are held; an
+# older feature stylesheet's unlayered rules are not, so a moving record of them is no raise.
 set -Eeuo pipefail
 
 tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -36,7 +35,9 @@ old_baseline() {
   printf '{\n  "src/a.css": { "important": 0, "unlayered": %s },\n  "src/b.css": { "important": 2, "unlayered": 40 },\n  "%s": { "important": 1, "unlayered": 100, "lines": 900 }\n}\n' \
     "$1" "$frozen" > "$scripts/css-growth-baseline.json"
 }
-raise_log() { printf '{\n  "raises": [%s]\n}\n' "$1" > "$scripts/css-baseline-raises.json"; }
+reasons=.claude/scripts/baseline-raises
+# $1: the entry, $2: its file (one per change, topic.json by default).
+raise_log() { mkdir -p "$reasons"; printf '{\n  "raises": [%s]\n}\n' "$1" > "$reasons/${2:-topic}.json"; }
 commit() { git add --all; git commit --quiet -m "$1"; }
 entry() { printf '{ "file": "%s", "metric": "%s", "from": %s, "to": %s, "reason": "%s" }' "$@"; }
 
@@ -63,7 +64,8 @@ baseline 110
 commit "Notification detail: keep sizes within the baselines"
 run_gate 1 "a raise without an entry fails" "$base" HEAD
 assert_contains "$out" "$frozen unlayered 100 -> 110" "the raise is named"
-assert_contains "$out" "css-baseline-raises.json" "the failure says where the reason goes"
+assert_contains "$out" "$reasons/yyyy-mm-dd-topic.json" "the failure says where the reason goes"
+assert_contains "$out" "moved or was renamed: say so in the reason" "the failure says what to write for a moved file"
 
 branch explained
 baseline 110
@@ -85,11 +87,24 @@ raise_log "$(entry "$frozen" unlayered 100 110 "Explains another number")"
 commit "Raise a.css further than explained"
 run_gate 1 "an entry for another number does not explain the raise" "$base" HEAD
 
-branch empty-reason
-baseline 110
-raise_log "$(entry "$frozen" unlayered 100 110 " ")"
-commit "Raise a.css with an empty reason"
-run_gate 1 "an empty reason does not count" "$base" HEAD
+for reason in " " "Because" "because because because" "...................." "<why the number could not stay>"; do
+  branch empty-reason
+  baseline 110
+  raise_log "$(entry "$frozen" unlayered 100 110 "$reason")"
+  commit "Raise a.css without saying why"
+  run_gate 1 "\"$reason\" is no reason" "$base" HEAD
+done
+
+# Two branches that each explain a raise add a file each, so merging them in turn (a ship train) never conflicts.
+for topic in one two; do
+  branch "reason-$topic"
+  raise_log "$(entry "src/$topic.css" important 0 1 "The $topic sheet needs it for now")" "2026-12-25-$topic"
+  commit "Explain $topic"
+done
+code=0
+merged="$(git merge-tree --write-tree reason-one reason-two 2>&1)" || code=$?
+assert_eq 0 "$code" "two branches that each add a reason merge without a conflict"
+assert_eq 2 "$(git ls-tree -r --name-only "$merged" -- "$reasons" | wc -l | tr -d ' ')" "both reasons are in the merge"
 
 # An entry that was already there before the range does not explain a new raise to the same number.
 git checkout --quiet -B old-entry "$base"
@@ -168,7 +183,6 @@ run_gate 2 "no usable base is an error" "" HEAD
 echo "baseline raise gate: the other baselines"
 web=src/MarketplaceHub.Web
 tests=tests/MarketplaceHub.Application.Tests
-log=.claude/scripts/baseline-raises.json
 git checkout --quiet -B others "$base"
 mkdir -p "$web/tests/visual" "$tests/ArchitectureTests" .claude/scripts
 echo '{ "files": { "src/a.tsx": 900 }, "longLines": { "src/a.tsx": 3 }, "functions": { "src/a.tsx#A": 320 } }' > "$web/scripts/size-baseline.json"
@@ -181,7 +195,6 @@ echo '{ "count": 1, "keys": ["K1|orders"] }' > "$web/tests/visual/layout-baselin
 printf '# note|9\nfile|src/A.cs|900\nlong-lines|src/A.cs|2\n' > "$tests/CodeSizeBaseline.txt"
 echo 'Orders/a.golden.delta|2000' > "$tests/GoldenSizeBaseline.txt"
 printf 'src/A.cs|2\nsrc/C.cs|1\n' > "$tests/ArchitectureTests/PlatformBranchBaseline.txt"
-echo '{ "raises": [] }' > "$log"
 commit "Every baseline"
 run_gate 0 "a baseline file the base does not have is a new ratchet, not a raise" "$base" HEAD
 others="$(git rev-parse HEAD)"
@@ -194,9 +207,9 @@ raise_case() {
   commit "Raise $file"
   run_gate 1 "$file: a raise without a reason fails" "$others" HEAD
   assert_contains "$out" "raised $file $metric $from -> $to" "$file: the raise is named"
-  assert_contains "$out" "$log" "$file: the failure says where the reason goes"
+  assert_contains "$out" "$reasons/" "$file: the failure says where the reason goes"
   [[ "$from" == unrecorded ]] && from='"unrecorded"'
-  printf '{ "raises": [%s] }\n' "$(entry "$file" "$metric" "$from" "$to" "Because")" > "$log"
+  raise_log "$(entry "$file" "$metric" "$from" "$to" "Its code moved here from another file")"
   commit "Explain it"
   run_gate 0 "$file: the same raise with its reason passes" "$others" HEAD
 }
@@ -238,9 +251,14 @@ ops_job="$(awk '/^  ops:/ { inside = 1; print; next } inside && /^  [A-Za-z0-9_-
 assert_contains "$ops_job" "baseline-raise-gate.sh" "the ops job runs the baseline raise gate"
 assert_contains "$ops_job" "fetch-depth: 0" "the gate's job has the history it compares"
 assert_contains "$ops_job" "BASELINE_GATE_OFF_MAIN" "off main the branch is compared with main"
-for log in src/MarketplaceHub.Web/scripts/css-baseline-raises.json .claude/scripts/baseline-raises.json; do
-  assert_contains "$(cat "$repository_root/$log")" '"raises"' "$log exists"
-done
+unsound="$(node --input-type=module -e '
+import { readdirSync, readFileSync } from "node:fs"
+const { isReason } = await import(process.argv[1])
+const folder = process.argv[2]
+for (const name of readdirSync(folder).filter(name => name.endsWith(".json"))) for (const entry of JSON.parse(readFileSync(`${folder}/${name}`, "utf8")).raises) {
+  if (!entry.file || !entry.metric || entry.to === undefined || !isReason(entry.reason)) console.log(`${name}: ${entry.file} ${entry.metric}`)
+}' "$repository_root/.claude/scripts/baseline-raise-rules.mjs" "$repository_root/.claude/scripts/baseline-raises")"
+assert_eq "" "$unsound" "every recorded reason of the repository is sound"
 assert_contains "$(cat "$repository_root/.claude/scripts/baseline-raise-rules.mjs")" "css-growth-rules.mjs" "the gate reads the baseline with the check's own rules"
 
 finish "test-baseline-raise-gate"
