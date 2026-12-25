@@ -23,7 +23,7 @@ import type { LinkAction } from './PlatformLinkFlow'
  * picks the marketplaces. close: the direction; left out (the row's İşlemler menu, a mark's Satış Durumunu Güncelle), the window lets
  * the owner choose it, on the mark's marketplace alone when a mark asked. link: the mark's Eşleştirmeyi Dene or Bağlantıyı Kopar instead.
  */
-export type SaleIntent = { productIds: string[]; close?: boolean; link?: LinkAction; mark?: { model: string; platformCode: string }; scope?: BulkScope }
+export type SaleIntent = { productIds: string[]; variantIds?: string[]; close?: boolean; link?: LinkAction; mark?: { model: string; platformCode: string }; scope?: BulkScope }
 
 // Its own chunk: only a product a marketplace no longer finds needs it. The page's Suspense holds the moment it loads.
 const PlatformLinkFlow = lazyPage(() => import('./PlatformLinkFlow').then(module => ({ default: module.PlatformLinkFlow })))
@@ -31,8 +31,8 @@ const PlatformLinkFlow = lazyPage(() => import('./PlatformLinkFlow').then(module
 type FlowProps = { intent: SaleIntent; onDone: () => void; refresh: () => unknown }
 
 export function ProductSaleFlow(props: FlowProps) {
-  const { link, mark, productIds } = props.intent
-  return link && mark ? <PlatformLinkFlow {...mark} productIds={productIds} action={link} onDone={props.onDone} refresh={props.refresh} /> : <SaleFlow {...props} />
+  const { link, mark, productIds, variantIds } = props.intent
+  return link && mark ? <PlatformLinkFlow {...mark} productIds={productIds} variantIds={variantIds} action={link} onDone={props.onDone} refresh={props.refresh} /> : <SaleFlow {...props} />
 }
 
 function SaleFlow({ intent, onDone, refresh }: FlowProps) {

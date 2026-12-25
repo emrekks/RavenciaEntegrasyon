@@ -38,7 +38,9 @@
     "ReturnBilled": 10,
     "ReturnBilledOrders": 1,
     "ReturnOperationFees": 0,
-    "ReturnOperationRecords": 0
+    "ReturnOperationRecords": 0,
+    "PlatformReal": 0,
+    "PlatformBilledOrders": 0
   },
   "Lines": [
     {
@@ -48,7 +50,8 @@
       "Amount": -100,
       "Records": 1,
       "OrderLinked": -100,
-      "Estimated": 0
+      "Estimated": 0,
+      "Trendyol": null
     },
     {
       "Category": "DISCOUNT",
@@ -57,7 +60,8 @@
       "Amount": 5,
       "Records": 1,
       "OrderLinked": 5,
-      "Estimated": 0
+      "Estimated": 0,
+      "Trendyol": null
     },
     {
       "Category": "COUPON",
@@ -66,7 +70,8 @@
       "Amount": 2.5,
       "Records": 1,
       "OrderLinked": 2.5,
-      "Estimated": 0
+      "Estimated": 0,
+      "Trendyol": null
     },
     {
       "Category": "COMMISSION",
@@ -75,7 +80,8 @@
       "Amount": 17,
       "Records": 2,
       "OrderLinked": 17,
-      "Estimated": 0
+      "Estimated": 0,
+      "Trendyol": null
     },
     {
       "Category": "CARGO",
@@ -84,7 +90,8 @@
       "Amount": 44.24,
       "Records": 2,
       "OrderLinked": 44.24,
-      "Estimated": 0
+      "Estimated": 0,
+      "Trendyol": null
     },
     {
       "Category": "SERVICE_FEE",
@@ -93,7 +100,13 @@
       "Amount": 32.88,
       "Records": 1,
       "OrderLinked": 6.5,
-      "Estimated": 26.38
+      "Estimated": 26.38,
+      "Trendyol": {
+        "Amount": 19.69,
+        "Records": 1,
+        "OrderLinked": 6.5,
+        "Estimated": 13.19
+      }
     },
     {
       "Category": "STOPPAGE",
@@ -102,7 +115,13 @@
       "Amount": 3.68,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 3.68
+      "Estimated": 3.68,
+      "Trendyol": {
+        "Amount": 1.50,
+        "Records": 0,
+        "OrderLinked": 0,
+        "Estimated": 1.50
+      }
     }
   ],
   "Channels": [
@@ -177,8 +196,9 @@
   "NetVat": {
     "SalesVat": 35.15,
     "ProductCostVat": 13.18,
-    "ExpenseVat": 57.87,
-    "Net": -35.90
+    "ExpenseVat": 99.53,
+    "Net": -77.56,
+    "UnknownCountryOrders": 0
   },
   "Unlinked": [
     {
@@ -275,7 +295,9 @@
     "ReturnBilled": 0,
     "ReturnBilledOrders": 0,
     "ReturnOperationFees": 0,
-    "ReturnOperationRecords": 0
+    "ReturnOperationRecords": 0,
+    "PlatformReal": 0,
+    "PlatformBilledOrders": 0
   },
   "Lines": [
     {
@@ -285,7 +307,13 @@
       "Amount": 13.19,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 13.19
+      "Estimated": 13.19,
+      "Trendyol": {
+        "Amount": 0.00,
+        "Records": 0,
+        "OrderLinked": 0,
+        "Estimated": 0.00
+      }
     },
     {
       "Category": "STOPPAGE",
@@ -294,7 +322,13 @@
       "Amount": 2.18,
       "Records": 0,
       "OrderLinked": 0,
-      "Estimated": 2.18
+      "Estimated": 2.18,
+      "Trendyol": {
+        "Amount": 0.00,
+        "Records": 0,
+        "OrderLinked": 0,
+        "Estimated": 0.00
+      }
     }
   ],
   "Channels": [
@@ -346,7 +380,8 @@
     "SalesVat": 35.15,
     "ProductCostVat": 13.18,
     "ExpenseVat": 31.57,
-    "Net": -9.60
+    "Net": -9.60,
+    "UnknownCountryOrders": 0
   },
   "Unlinked": [],
   "UnlinkedTotal": 0,

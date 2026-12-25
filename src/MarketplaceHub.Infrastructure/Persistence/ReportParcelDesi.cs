@@ -12,7 +12,10 @@ internal sealed record ReportDesiInput(ReportParcelDesi.Learned Learned, IReadOn
 
 // The desi of an order's parcel for the platforms costed from their cargo tariffs (ReportPlatformCosts), and where it
 // came from. In order of trust:
-//   MARKETPLACE: the desi the marketplace put on the order itself (Hepsiburada's totalDeci, which it bills the seller by);
+//   MEASURED, for a Hepsiburada order whose every product or category has been measured: Hepsiburada bills the parcel's
+//   measured desi, not its own totalDeci (live, Oct-Dec 2026: every one of the 14 unreturned hepsiJET orders it put above
+//   2 desi was billed the 0 to 2 desi price, 98.39);
+//   MARKETPLACE: the desi the marketplace put on the order itself (Hepsiburada's totalDeci);
 //   MANUAL: the desi entered on the product (product editor or the products import);
 //   MEASURED: the one-unit desi learned from what Trendyol's carriers measured and billed (Learn);
 //   DEFAULT: the store-wide measured mean for a product with no measurement of its own, or, with none at all, the old
@@ -84,9 +87,14 @@ internal static class ReportParcelDesi
     // marketplace's own desi of the order; lines are the order's lines with their entered desi and units.
     public static (decimal? Desi, string Source) ForOrder(decimal? declared, IEnumerable<(decimal? EnteredDesi, Guid? ProductId, Guid? CategoryId, decimal Units)> lines, Learned learned)
     {
-        if (declared is > 0m) return (declared, Marketplace);
         // A line with no unit left (cancelled in full) is not in the parcel.
-        var picked = lines.Where(line => line.Units > 0m).Select(Pick).ToList();
+        var shipped = lines.Where(line => line.Units > 0m).ToList();
+        if (declared is > 0m)
+        {
+            var units = shipped.Select(line => learned.For(line.ProductId, line.CategoryId) * Math.Max(1m, line.Units)).ToList();
+            return units.Count > 0 && units.All(desi => desi is not null) ? (Whole(units.Sum(desi => desi!.Value)), Measured) : (declared, Marketplace);
+        }
+        var picked = shipped.Select(Pick).ToList();
         if (picked.Count == 0 || picked.All(line => line.Desi is null)) return (null, Default);
         var desi = picked.Sum(line => (line.Desi ?? ReportPlatformCosts.DefaultDesi) * line.Units);
         var source = picked.Any(line => line.Source == Default) ? Default : picked.Any(line => line.Source == Measured) ? Measured : Manual;
@@ -94,8 +102,10 @@ internal static class ReportParcelDesi
         // than the tariff's next one: against 1,325 billed Trendyol parcels (Oct 2026) the nearest band was right for
         // 98.2 %, the next band for 94.9 % and the old one-desi parcel for 97.4 % (36 % of the parcels of four units).
         if (picked.Any(line => line.Source != Manual && line.Desi is not null))
-            desi = Math.Max(1m, Math.Round(desi, 0, MidpointRounding.AwayFromZero));
+            desi = Whole(desi);
         return (desi, source);
+
+        static decimal Whole(decimal desi) => Math.Max(1m, Math.Round(desi, 0, MidpointRounding.AwayFromZero));
 
         (decimal? Desi, decimal Units, string Source) Pick((decimal? EnteredDesi, Guid? ProductId, Guid? CategoryId, decimal Units) line)
         {

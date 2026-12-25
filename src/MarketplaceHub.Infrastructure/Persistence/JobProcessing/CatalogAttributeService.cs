@@ -118,7 +118,7 @@ internal sealed partial class CatalogAttributeService(
         IReadOnlyList<ReferenceItem> values,
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         CancellationToken cancellationToken,
-        string codePrefix = "TRD", bool keepPanelRequirements = false)
+        string codePrefix = "TRD", bool keepPanelRequirements = false, bool reopenClosed = true)
     {
         var attribute = await ImportedAttributeDefinition.EnsureAsync(db, timeProvider, tenantId, remoteCategory, remoteAttribute, values, importedAttributeLibrary, codePrefix, keepPanelRequirements, cancellationToken);
         var role = await EnsureAttributeRequirementAsync(tenantId, category, remoteAttribute, attribute, keepPanelRequirements, cancellationToken);
@@ -134,7 +134,7 @@ internal sealed partial class CatalogAttributeService(
 
         // A text (or number) attribute the panel keeps takes no list; its value is written as text (UpsertProductAttributeAssignments).
         if (values.Count == 0 || role != "OPTION" && !ImportedAttributeDefinition.TakesListValues(attribute)) return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
-        await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, cancellationToken);
+        await EnsureAttributeValuesAsync(tenantId, connectionId, remoteCategory, remoteAttribute, attribute, values, reopenClosed, cancellationToken);
         return new LocalCategoryAttribute(attribute, remoteAttribute, values, role);
     }
 
@@ -225,9 +225,10 @@ internal sealed partial class CatalogAttributeService(
         }
     }
 
-    // The field's values under the attribute, and their value mappings where the value scope has a current snapshot.
+    // The field's values under the attribute, and their value mappings where the value scope has a current snapshot. A value the owner
+    // removed stays removed, its mapping untouched, unless reopenClosed (VD3-2).
     private async Task EnsureAttributeValuesAsync(Guid tenantId, Guid connectionId, ReferenceItem remoteCategory, ReferenceItem remoteAttribute,
-        AttributeDefinition attribute, IReadOnlyList<ReferenceItem> values, CancellationToken cancellationToken)
+        AttributeDefinition attribute, IReadOnlyList<ReferenceItem> values, bool reopenClosed, CancellationToken cancellationToken)
     {
         // The attribute's stored values, its value scope's current snapshot and the scope's stored value mappings are read
         // once for the whole value list (a Trendyol attribute can list hundreds of values and the import rebuilds every
@@ -251,6 +252,7 @@ internal sealed partial class CatalogAttributeService(
             var valueKeys = CatalogLookupKeys(remoteValue.Name, 320);
             var value = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == attribute.Id && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalizedValue, 320))
                 ?? storedValues.Track(storedValues.First(valueKeys, normalizedValue));
+            if (value is { IsActive: false } && !reopenClosed) continue;
             // A value the panel does not hold yet is opened by the name without a mark when the list has both.
             var panelName = value?.Value ?? (SizeMarks.Of(remoteValue.Name).Length == 0 ? null : values.FirstOrDefault(x => SizeMarks.ValueKey(x.Name) == $"{normalizedValue}\n"))?.Name ?? remoteValue.Name;
             var namesValue = normalizedValue.Length == 0 || byName.Find(SizeMarks.ValueKey(panelName), panelName)?.ExternalId == remoteValue.ExternalId;

@@ -226,6 +226,7 @@ export function estimateNote(group: Pick<PayoutGroup, 'estimates' | 'linesAmount
     const perPackage = item.kind === 'CARGO' || item.kind === 'RETURN_CARGO' || item.kind === 'PLATFORM_FEE'
     if (perPackage && item.rate === null) return `${what}: ${item.count} paket, tarife bilinmediği için düşülmedi`
     if (perPackage) return `${what} ${item.count} × ${money(item.rate ?? 0)} = ${money(item.amount)} ₺`
+    if (item.missing > 0 && item.amount === 0) return `${what} tahmin edilemedi (${item.missing} kaydın KDV oranı okunmamış)`
     return `${what} ${money(item.amount)} ₺${item.missing > 0 ? ` (KDV oranı okunmamış ${item.missing} kayıt hariç)` : ''}`
   })
   const total = group.estimates.reduce((sum, item) => sum + item.amount, 0)

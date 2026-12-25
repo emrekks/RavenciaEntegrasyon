@@ -30,6 +30,10 @@ public static class ClaudePricing
         ["claude-haiku-5-5"] = (0.10m, 0.50m, 0.01m, 0.125m),
     };
 
+    // Haiku 5.5 charges five times its list price on a request whose prompt, cache included, is over 100,000 tokens.
+    private const long LongPrompt = 100_000;
+    private const decimal LongPromptFactor = 5m;
+
     // A model missing from the table is priced at the table's dearest rates, so a typed model name can never take a run
     // out of the daily spend ceiling (AiSpendLimit sums this figure).
     private static readonly (decimal Input, decimal Output, decimal CacheRead, decimal CacheWrite) UnknownModel =
@@ -43,6 +47,8 @@ public static class ClaudePricing
         var price = PerMillion.GetValueOrDefault(model, UnknownModel);
         var cost = (usage.InputTokens ?? 0) * price.Input + (usage.OutputTokens ?? 0) * price.Output
             + (usage.CacheReadInputTokens ?? 0) * price.CacheRead + (usage.CacheCreationInputTokens ?? 0) * price.CacheWrite;
+        var prompt = (usage.InputTokens ?? 0) + (usage.CacheReadInputTokens ?? 0) + (usage.CacheCreationInputTokens ?? 0);
+        if (model == "claude-haiku-5-5" && prompt > LongPrompt) cost *= LongPromptFactor;
         return Math.Round(cost / 1_000_000m, 6);
     }
 }

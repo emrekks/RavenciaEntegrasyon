@@ -1,3 +1,4 @@
+import type { Product } from './shared'
 import type { ProductPlatformBreakdownCounts } from './product-platform-status'
 
 // The text of a marketplace logo's hover card in the products list (owner, 17 Dec 2026: it repeated itself; no middle dot " · " between parts, commas in a line instead). Every fact stands once:
@@ -21,10 +22,22 @@ export function platformStateWord(platform: string, label: string, rejectionReas
 
 const pieces = (parts: Array<[number, string]>) => parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(', ')
 
+const answered = ['matched', 'missing', 'rejected', 'pending', 'resubmitted', 'review', 'unlinked'] as const
+
+/** The variants with no link and no other state there ("eşleşmedi"). */
+export const unmatchedVariants = (counts: ProductPlatformBreakdownCounts) => Math.max(0, answered.reduce((left, state) => left - (counts[state] ?? 0), counts.variantCount))
+
+/** The same on the model's cards on sale alone (Eşleştirmeyi Dene looks for no other); null when none is on sale. */
+export function unmatchedOnSale(products: readonly Product[], platform: string) {
+  const cards = products.filter(card => card.status === 'ACTIVE')
+  return cards.length ? cards.flatMap(card => card.platformStatuses ?? []).filter(item => (item.platform?.trim() || 'Platform') === platform)
+    .reduce((sum, item) => sum + Math.max(0, answered.reduce((left, state) => left - (item[`${state}VariantCount`] ?? 0), item.variantCount ?? 0)), 0) : null
+}
+
 /** Line 2: how the variants stand on the marketplace. Matched ones include those on sale, closed or of unknown sale state (line 3 splits those). */
 export function platformVariantsLine(counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null, waitingUncounted = false) {
   const resubmitted = counts.resubmitted ?? 0; const review = counts.review ?? 0; const unlinked = counts.unlinked ?? 0
-  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review - unlinked)
+  const passive = unmatchedVariants(counts)
   const reason = rejectionReason?.trim()
   const parts = pieces([
     [counts.matched, 'eşleşti'], [counts.updating ?? 0, 'güncelleniyor'], [counts.pending, 'onay bekliyor'], [resubmitted, 'yeniden onaya gönderildi'],

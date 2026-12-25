@@ -362,7 +362,7 @@ internal sealed class JobDetailReader(AppDbContext db)
         var carriedBarcodes = rows.Select(x => x.Barcode).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Known: a variant already on the marketplace (live from another publication, or matched there by an import) is left
         // out when only the card's unsent variants go, by the same test the publication used (PublicationUnsentVariants).
-        var (present, awaiting) = await PublicationUnsentVariants.PresenceAsync(db, job.TenantId, connectionId,
+        var (present, awaiting, unanswered) = await PublicationUnsentVariants.PresenceAsync(db, job.TenantId, connectionId,
             [.. variants.Where(x => !carried.Contains(x.Id)).Select(x => x.Id)], cancellationToken);
         foreach (var variant in variants)
         {
@@ -372,6 +372,7 @@ internal sealed class JobDetailReader(AppDbContext db)
                 && !string.Equals(state.PayloadHash, publicationHash, StringComparison.Ordinal)
                 ? JobVariantResultPolicy.AlreadyLiveReason
                 : awaiting.Contains(variant.Id) ? JobVariantResultPolicy.AwaitingApprovalReason
+                : unanswered.Contains(variant.Id) ? JobVariantResultPolicy.ResultUnknownReason
                 : present.Contains(variant.Id) ? JobVariantResultPolicy.AlreadyOnMarketplaceReason : null;
             items.Add(new { Order = sortOrder[variant.Id], View = new JobVariantResultView(variant.Barcode, variant.Sku, optionsByVariant.GetValueOrDefault(variant.Id), JobVariantResultPolicy.NotSent, reason) });
         }
