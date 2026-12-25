@@ -24,6 +24,18 @@ internal static class ProductListingHealth
             || db.ChannelListingProfiles.Any(profile => profile.TenantId == tenantId && profile.ConnectionId == link.ConnectionId && ListedProfileStatuses.Contains(profile.ActualStatus)
                 && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == link.VariantId && variant.ProductId == profile.ProductId)));
 
+    // A link the owner removed ("Bağlantıyı Kopar", "Eşleştirmeyi Kaldır": UNLINKED) is kept so no send falls back to another code,
+    // but the variant reads as not linked there: neither matched nor missing, even with a LIVE listing row behind it.
+    public const string NotLinked = "UNLINKED";
+
+    public static IQueryable<MarketplaceVariantLink> NotRemoved(this IQueryable<MarketplaceVariantLink> links) =>
+        links.Where(link => link.HealthStatus != MarketplaceVariantLinkHealth.Unlinked);
+
+    public static IQueryable<ChannelListingVariant> NotRemoved(this IQueryable<ChannelListingVariant> listings, AppDbContext db, Guid tenantId) =>
+        listings.Where(listing => !db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.VariantId == listing.VariantId
+            && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked
+            && db.ChannelListingProfiles.Any(profile => profile.TenantId == tenantId && profile.Id == listing.ProfileId && profile.ConnectionId == link.ConnectionId)));
+
     // The statuses a missing variant may replace. An in-progress send, a refusal or an archive keeps its own status:
     // the card then tells what the panel is doing, not what the last scan saw.
     private static readonly HashSet<string> ReplaceableStatuses = new(StringComparer.Ordinal) { "LIVE", "PARTIAL_LIVE", "ACTIVE", "ON_SALE", "UNKNOWN", "LINKED", "PARTIAL_LINKED" };
@@ -52,13 +64,13 @@ internal static class ProductListingHealth
     public static bool CountsAsMissing(string? linkHealthStatus, bool productArchived, string? profileStatus) =>
         CountsAsMissingCompiled(linkHealthStatus, productArchived, IsArchived(profileStatus));
 
-    public static string Status(string? profileStatus, int matchedVariantCount, int missingVariantCount, int variantCount)
+    public static string Status(string? profileStatus, int matchedVariantCount, int missingVariantCount, int variantCount, int removedVariantCount = 0)
     {
         var current = profileStatus ?? (matchedVariantCount == variantCount && variantCount > 0 ? "LINKED" : matchedVariantCount > 0 ? "PARTIAL_LINKED" : "UNLINKED");
-        if (missingVariantCount <= 0) return current;
+        if (missingVariantCount <= 0 && removedVariantCount <= 0) return current;
         var normalized = profileStatus?.Trim().ToUpperInvariant();
         if (normalized is not null && !ReplaceableStatuses.Contains(normalized)) return current;
-        if (matchedVariantCount <= 0) return NotFound;
+        if (matchedVariantCount <= 0) return missingVariantCount > 0 ? NotFound : NotLinked;
         return normalized is not null && LiveStatuses.Contains(normalized) ? "PARTIAL_LIVE" : "PARTIAL_LINKED";
     }
 

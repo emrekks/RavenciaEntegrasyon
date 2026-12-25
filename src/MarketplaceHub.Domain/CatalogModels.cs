@@ -667,7 +667,8 @@ public static class MarketplaceVariantLinkHealth
     // The owner removed the link ("Eşleştirmeyi Kaldır", 3 Dec 2026). The row stays, so no send falls back to the listing's
     // barcode, but no path writes to the variant on this marketplace (SkipsPush, a variant-scoped send included) and no
     // read, scan, lookup or refusal changes it (MarkSeen keeps it). Only the owner's own action opens it again:
-    // "Eşleştirmeyi Geri Al" (the previous state comes back), a new code typed in the product editor or a publication.
+    // "Eşleştirmeyi Geri Al" (the previous state comes back) or the code saved again in the product editor. Yayınla does not: it counts
+    // the variant as there already (PublicationUnsentVariants) and sends nothing for it.
     public const string Unlinked = "UNLINKED";
     public const string UnlinkedReasonPrefix = "Eşleştirme sahibin isteğiyle kaldırıldı; bu varyanta otomatik gönderim yapılmaz. Önceki durum: ";
 

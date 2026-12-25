@@ -154,11 +154,12 @@ public static partial class MarketplaceEndpoints
             var request = NumberedPageRequest.From(page, pageSize);
             return Result(await service.FailedPushesAsync(tenant.TenantId, connectionId, kind, request.Page, request.PageSize, http.RequestAborted), Results.Ok);
         }).Produces<PriceStockFailedPushesView>();
-        api.MapGet("/price-stock-monitor/{connectionId:guid}/lost-links", async (Guid connectionId, HttpContext http, IPriceStockMonitorService service, string? health, int? page, int? pageSize) =>
+        api.MapGet("/price-stock-monitor/{connectionId:guid}/lost-links", async (Guid connectionId, HttpContext http, IPriceStockMonitorService service, string? health, int? page, int? pageSize, string? productIds) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var request = NumberedPageRequest.From(page, pageSize);
-            return Result(await service.LostLinksAsync(tenant.TenantId, connectionId, health, request.Page, request.PageSize, http.RequestAborted), Results.Ok);
+            return Result(await service.LostLinksAsync(tenant.TenantId, connectionId, health, request.Page, request.PageSize, http.RequestAborted,
+                LostLinkProducts(productIds)), Results.Ok);
         }).Produces<PriceStockLostLinksView>();
         // Stage 2 of the problem lifecycle (owner, 2 Dec 2026): "Görüldü", its "Geri Al" and "Eşleştirmeyi Kaldır" on the
         // lost-links rows (owner and administrators). Panel records only; nothing is sent to the marketplace.
@@ -172,6 +173,13 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.AcknowledgeLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, true, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksAcknowledgeView>().Idempotent("clears the named links' marks; a repeat finds none and changes nothing");
+        // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): one lookup of the named broken links; a read, nothing is written to the marketplace.
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/lookup", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, ILostLinkLookupService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.RequestAsync(tenant.TenantId, connectionId, command.VariantIds, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksLookupView>()
+            .Idempotent("asks about the named broken links once; a repeat answers with the open lookup, or asks nothing within the lookup spacing");
         api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/unlink", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -182,6 +190,17 @@ public static partial class MarketplaceEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.RelinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("restores the named removed links; a repeat finds none removed and changes nothing");
+    }
+
+    // The cards a lost-links read is narrowed to, comma separated; an id that is not one, or more cards than the read takes, is refused (400).
+    internal const int LostLinkProductLimit = 200;
+    internal static Guid[]? LostLinkProducts(string? productIds)
+    {
+        if (string.IsNullOrWhiteSpace(productIds)) return null;
+        var ids = productIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(id => Guid.TryParse(id, out var value) ? value : throw new RequestArgumentException("productIds ürün kimliklerinden oluşmalıdır."))
+            .Distinct().ToArray();
+        return ids.Length <= LostLinkProductLimit ? ids : throw new RequestArgumentException($"productIds en çok {LostLinkProductLimit} ürün alır.");
     }
 
     private static void MapOperationalIssueEndpoints(RouteGroupBuilder api)

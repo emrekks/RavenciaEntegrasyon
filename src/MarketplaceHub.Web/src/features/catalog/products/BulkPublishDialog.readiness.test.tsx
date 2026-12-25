@@ -108,14 +108,16 @@ const api = vi.hoisted(() => {
     capabilities: [] as string[],
     capabilityReads: 0,
     // The cards the send's check says nothing about.
-    unanswered: [] as string[]
+    unanswered: [] as string[],
+    // The cards the send's check answers ALREADY_THERE for.
+    there: [] as string[]
   }
 })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = async (path: string, init?: RequestInit) => {
-    if (path === '/products/publication-readiness') { const { everyCardReady } = await import('../../../test/publication-readiness-answers'); return { items: everyCardReady(init).items.filter(item => !api.unanswered.includes(String(item.productId))) } }
+    if (path === '/products/publication-readiness') { const { everyCardReady } = await import('../../../test/publication-readiness-answers'); return { items: everyCardReady(init).items.filter(item => !api.unanswered.includes(String(item.productId))).map(item => api.there.includes(String(item.productId)) ? { ...item, state: 'ALREADY_THERE' } : item) } }
     if (path === '/products/bulk-publication-jobs') {
       const body = JSON.parse(String(init?.body))
       api.posts.push(body)
@@ -174,7 +176,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   api.gate = null; api.posts = []; api.failPublish = 0; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
-  api.unanswered = [];  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
+  api.unanswered = []; api.there = [];  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {
@@ -455,6 +457,34 @@ describe('BulkPublishDialog head and VAT texts', () => {
     const mark = document.querySelector<HTMLButtonElement>('button[aria-label="Platformlarda Yayınla hakkında"]')!
     await act(async () => { mark.click() })
     expect(document.querySelector('.title-hint-tip')?.textContent).toBe('Seçili modellerin renk kartları seçtiğiniz pazaryerlerine gönderilir. Zaten yayında ya da işlemde olan renk kartları atlanır.')
+  })
+
+  const cut = (id: string) => ({ ...(api.products[id] as object), platformStatuses: [{ platform: 'Trendyol Mağaza', platformCode: 'TRENDYOL', status: 'UNLINKED', matchedVariantCount: 0, variantCount: 1, unlinkedVariantCount: 1 }] })
+  it('names a store the owner cut every selected card from, and does not let it be picked', async () => {
+    await render(['p7'], [connection], [cut('p7')])
+    await settle()
+    expect(card().textContent).toContain('Bağlantısı Koparıldı')
+    expect(cardButton().disabled).toBe(true)
+    expect(cardButton().title).toContain('Platform menüsünden Bağlantıyı Geri Al')
+    expect(button('Tümünü Seç')).toBeUndefined()
+  })
+
+  it('sends the other cards of a store without the cut one', async () => {
+    await render(['p7', 'p8'], [connection], [cut('p7'), api.products.p8])
+    await settle()
+    expect(cardButton().disabled).toBe(false)
+    await act(async () => { cardButton().click() })
+    await act(async () => { button('Yayınla').click() })
+    await settle()
+    expect(api.posts).toEqual([{ productIds: ['p8'], connectionIds: ['ty'] }])
+  })
+
+  it('does not call a card ready that the send would pass over', async () => {
+    api.there = ['p7']
+    await render(['p7'], [connection], [api.products.p7])
+    await settle()
+    expect(cardButton().disabled).toBe(true)
+    expect(card().textContent).toContain('Gönderilecek yeni varyant yok')
   })
 
   it('counts the colour cards with no VAT rate', async () => {

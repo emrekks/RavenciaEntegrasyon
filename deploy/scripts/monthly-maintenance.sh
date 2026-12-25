@@ -31,8 +31,14 @@ held_packages=("${engine_packages[@]}" docker-compose-plugin)
 [[ "$reboot_policy" == auto || "$reboot_policy" == never ]] || { echo "RAVENCIA_MAINTENANCE_REBOOT must be auto or never." >&2; exit 2; }
 (( EUID == 0 )) || [[ "${RAVENCIA_MAINTENANCE_SKIP_ROOT_CHECK:-}" == test ]] || { echo "Run as root (ravencia-maintenance.service)." >&2; exit 1; }
 
-# One line to the operator; a report that cannot be sent never fails the maintenance.
-report() { "$script_dir/send-alert.sh" "$1" || echo "Maintenance report could not be sent." >&2; }
+# report <none|now|never>: the report to the operator by what happens to the reboot. The text is read in a shell of its own; neither
+# a text that cannot be read nor a report that cannot be sent fails the maintenance.
+report() {
+  local text
+  # shellcheck source=deploy/scripts/alert-texts.sh
+  text="$(source "$script_dir/alert-texts.sh" && maintenance_text "$1" "$summary")" || text=""
+  "$script_dir/send-alert.sh" "${text:-Aylık sunucu bakımı bitti.}" || echo "Maintenance report could not be sent." >&2
+}
 
 export DEBIAN_FRONTEND=noninteractive
 # needrestart lists outdated services instead of restarting them (Docker among them);
@@ -72,15 +78,15 @@ if [[ -e "$reboot_file" ]]; then
   echo "Reboot required by: $(tr '\n' ' ' < "$reboot_file.pkgs" 2>/dev/null || echo unknown)"
   if [[ "$reboot_policy" == never ]]; then
     echo "RAVENCIA_MAINTENANCE_REBOOT=never: not rebooting."
-    report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). A reboot is required but RAVENCIA_MAINTENANCE_REBOOT=never, so the host was not restarted."
+    report never
     exit 0
   fi
-  report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). Rebooting now; the stack comes back by itself and healthwatch skips the first 10 minutes."
+  report now
   # Release the deploy lock first: ravencia-deploy-guard.service waits for it at shutdown.
   exec 9<&-
   echo "Rebooting now."
   systemctl reboot --no-block
 else
   echo "No reboot required."
-  report "Monthly maintenance finished: packages upgraded (${summary:-no versions read}). No reboot was required."
+  report none
 fi

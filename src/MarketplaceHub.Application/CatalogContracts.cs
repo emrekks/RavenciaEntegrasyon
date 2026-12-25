@@ -127,6 +127,10 @@ public sealed record ProductPlatformStatusView(
     // so instead of "henüz bildirmedi". Null (left out of the answer) when there are none.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? ListedActiveVariantCount { get; init; }
+    // Variants whose link the owner cut there ("Bağlantıyı Kopar", UNLINKED): neither matched nor missing, sent nothing until
+    // "Bağlantıyı Geri Al". Null (left out of the answer) when there are none.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? UnlinkedVariantCount { get; init; }
     // The owner's last "Satışa Aç / Kapat" here while the marketplace's list does not show it (PanelSaleRequests); null when he
     // asked for nothing or the list shows what he asked.
     public PlatformSaleRequestView? SaleRequest { get; init; }

@@ -1,14 +1,16 @@
 // A platform's mark in the products table ("Platform Durumu"). Where the marketplace takes a sale request and the role may, the mark
 // opens a small card: the marketplace and its state, the facts the hover tip lists as label and value rows, and one action,
 // "Satış Durumunu Güncelle", which opens the Satış Durumunu Güncelle window on this marketplace (owner, 19 Dec 2026: one action, the
-// direction is chosen there). The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
+// direction is chosen there). While the marketplace no longer finds some of its variants, two more stand above it (owner, 25 Dec 2026):
+// "Eşleştirmeyi Dene" and "Bağlantıyı Kopar" (PlatformLinkFlow); while some are cut, "Bağlantıyı Geri Al". The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
 import { RowTip } from '../../../shared/components/RowTip'
 import { plainTip, richTip } from './platform-tip-rich'
 import { RrAnchor, RrIcon, RrLogo } from '../../../shared/ui/rr-components'
+import type { LinkAction } from './PlatformLinkFlow'
 import type { SaleChoices } from './sale-request'
 import './sale-status.css'
 
-export type PlatformMark = { code: string; name: string; state: string; tip: string; sale?: SaleChoices }
+export type PlatformMark = { code: string; name: string; state: string; tip: string; sale?: SaleChoices; /** Variants the marketplace no longer finds. */ lost?: number; /** Variants whose link the owner cut there. */ unlinked?: number }
 
 export const saleUpdateLabel = 'Satış Durumunu Güncelle'
 
@@ -28,7 +30,8 @@ function factOf(line: string) {
   return at > 0 ? { label: capital(line.slice(0, at)), value: line.slice(at + 2) } : { note: line }
 }
 
-export function PlatformSaleMark({ mark, onSale }: { mark: PlatformMark; onSale: (platformCode: string) => void }) {
+/** retryWait: the minutes left until Eşleştirmeyi Dene may be pressed again, read when the card opens. */
+export function PlatformSaleMark({ mark, onSale, onLink, retryWait }: { mark: PlatformMark; onSale: (platformCode: string) => void; onLink: (platformCode: string, action: LinkAction) => void; retryWait?: (platformCode: string) => number }) {
   const plain = plainTip(mark.tip)
   const shared = { className: `rr-pm rr-${mark.state}`, tip: plain, content: richTip(mark.tip), label: plain.replace('\n', '. ').replaceAll('\n', ', ') }
   const face = <><RrLogo code={mark.code} /><i /></>
@@ -41,7 +44,7 @@ export function PlatformSaleMark({ mark, onSale }: { mark: PlatformMark; onSale:
   const unknown = facts.some(fact => 'label' in fact && fact.label === 'Satış Durumu' && fact.value.includes('bilinmiyor'))
   const can = sale.open || sale.close
   return <RrAnchor className="rr-sale-anchor" trigger={(open, toggle) => <RowTip {...shared} menuOpen={open} onPress={toggle}>{face}</RowTip>}>
-    {() => <div className="rr-menu rr-sale-menu" role="menu" aria-label={`${mark.name} satış durumu`}>
+    {() => { const wait = mark.lost && retryWait ? retryWait(mark.code) : 0; return <div className="rr-menu rr-sale-menu" role="menu" aria-label={`${mark.name} satış durumu`}>
       <div className="rr-sale-head">
         <RrLogo code={mark.code} />
         <span className="rr-sale-name">{head.name}</span>
@@ -52,8 +55,13 @@ export function PlatformSaleMark({ mark, onSale }: { mark: PlatformMark; onSale:
         : <div key={fact.note} className="rr-sale-why">{fact.note}</div>)}
       {unknown && <div className="rr-sale-why">Bilinmiyor: {mark.name} bu varyantların satış durumunu henüz bildirmedi; panel tahmin etmez.</div>}
       <hr />
+      {Boolean(mark.lost) && <>
+        <button type="button" role="menuitem" disabled={wait > 0} onClick={() => onLink(mark.code, 'retry')}><RrIcon name="search" />Eşleştirmeyi Dene{wait > 0 && ` (${wait} dk Sonra)`}</button>
+        <button type="button" role="menuitem" className="rr-danger" onClick={() => onLink(mark.code, 'unlink')}><RrIcon name="ban" />Bağlantıyı Kopar</button>
+      </>}
+      {Boolean(mark.unlinked) && <button type="button" role="menuitem" onClick={() => onLink(mark.code, 'relink')}><RrIcon name="on" />Bağlantıyı Geri Al</button>}
       <button type="button" role="menuitem" disabled={!can} onClick={() => onSale(mark.code)}><RrIcon name="refresh" />{saleUpdateLabel}</button>
       {sale.reason && <div className="rr-sale-why">{sale.reason}</div>}
-    </div>}
+    </div> }}
   </RrAnchor>
 }
