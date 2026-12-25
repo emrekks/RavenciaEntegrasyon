@@ -46,7 +46,8 @@ uygulama kodu burada yeniden geçmez, yenisi beklenir.
   diğer oturumlar kapanır ve o oturumların telefonları silinir.
 - **Kapat**: girişte yalnız parola sorulur. Kurtarma kodları geçersiz olur, diğer oturumlar kapanır ve o oturumların telefonları silinir. Hesap,
   zorunluluğun açık olduğu herhangi bir çalışma alanında Sahip ya da Yönetici ise düğme görünmez, sunucu da reddeder (409
-  `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`).
+  `MFA_DISABLE_NOT_ALLOWED`; `TenantSecurityPolicy.cs` › `RequiresMfaOfUserAsync`). Doğrulama açık değilse de reddeder (409 `MFA_NOT_ENABLED`), oturum
+  kapatmaz.
 - **Kurtarma Kodlarını Yenile**: 10 yeni kod verilir, eskilerin hepsi geçersiz olur. Oturumlar açık kalır.
 
 Yanlış parola ve yanlış kod, hatalı giriş gibi sayılır (`PasswordCheck.cs` › `RegisterFailureAsync`): art arda 5 yanlışta o ağdan giriş bir süre

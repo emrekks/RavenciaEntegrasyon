@@ -370,6 +370,22 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         await ApiSecurityEndToEndTests.ConfirmAsync(user.Here.Http, user.Here.Csrf, next);
     }
 
+    // Nothing to turn off (a repeat, or an account that never had one): refused, no session ended and no "turned off" in the audit trail. The
+    // password is still checked first.
+    [PostgreSqlFact]
+    public async Task TurningOffWhatIsNotOn_IsRefused_AndEndsNothing()
+    {
+        var user = await WithAuthenticator();
+        await Status(HttpStatusCode.NoContent, await Post(user.Here, Disable, new { password = Password, code = Code(user.Secret) }));
+        var other = await SignIn(user.Account, recoveryCode: null);
+        var phone = await Phone(other);
+        await Refused("REAUTHENTICATION_FAILED", 401, await Post(user.Here, Disable, new { password = "Yanlis-Parola#2026" }));
+        await Refused("MFA_NOT_ENABLED", 409, await Post(user.Here, Disable, new { password = Password }));
+        await Status(HttpStatusCode.OK, await other.Http.GetAsync("/api/v1/auth/me"));
+        Assert.True(await Registered(phone));
+        Assert.Single(await Audit(user.Account), x => x.Action == AuthAudit.MfaDisabled);
+    }
+
     // The authenticator is the person's own: the role in the workspace does not matter.
     [PostgreSqlFact]
     public async Task AReadOnlyUser_ManagesTheirOwnAuthenticator()

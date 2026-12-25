@@ -34,7 +34,7 @@ public static class AuthEndpoints
         group.MapPost("/mfa/setup", MfaSetupAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("each call issues a new authenticator secret").Produces<MfaSetupView>();
         group.MapPost("/mfa/confirm", MfaConfirmAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("issues new one-time recovery codes; a one-time code is accepted once").Produces<RecoveryCodesView>();
         group.MapPost("/mfa/challenge", MfaChallengeAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("a one-time code is accepted once; each attempt counts toward the lockout").Produces<SessionStateView>();
-        group.MapPost("/mfa/disable", MfaDisableAsync).RequireRateLimiting(StepRateLimit).Idempotent("turns the second factor off; a repeat finds it off").Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/mfa/disable", MfaDisableAsync).RequireRateLimiting(StepRateLimit).Idempotent("turns the second factor off; a repeat is refused (409) and changes nothing").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/recovery-codes/regenerate", RecoveryRegenerateAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("each call replaces the recovery codes with new ones").Produces<RecoveryCodesView>();
         group.MapPost("/sessions/{id:guid}/revoke", RevokeSessionAsync).Idempotent("ends the named session; a repeat finds it ended").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/sessions/revoke-others", RevokeOthersAsync).Idempotent("ends the other sessions; a repeat ends none").Produces(StatusCodes.Status204NoContent);
@@ -401,7 +401,8 @@ public static class AuthEndpoints
             return Problem("MFA_DISABLE_NOT_ALLOWED", "Bu hesap için iki adımlı doğrulama zorunlu; kapatılamaz.", 409);
         var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null || !await PasswordCheck.VerifyAsync(context, users, user, request.Password)) return await PasswordRecheckFailedAsync(session, user, users, db, context, time);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
-        if (security.TotpState == TotpState.Enabled && !await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
+        if (security.TotpState != TotpState.Enabled) return Problem("MFA_NOT_ENABLED", "İki adımlı doğrulama açık değil.", 409);
+        if (!await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
             return await SecondFactorFailedAsync(session, user, users, db, context, time, SecondFactorMethod(request));
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
