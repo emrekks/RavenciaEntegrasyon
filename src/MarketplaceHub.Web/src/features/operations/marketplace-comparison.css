@@ -68,7 +68,7 @@
    cramp the figures, one on a phone; every card of a row the same height (the footer sits at the bottom). */
 .app-shell.stitch-shell main .jobs-reference-page .mpc { container: mpc / inline-size; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; color: var(--rv-color-ink); background: var(--rv-color-surface);
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card { container: mpc-card / inline-size; position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; color: var(--rv-color-ink); background: var(--rv-color-surface);
   border: 1px solid var(--rv-color-border); border-radius: 14px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-head,
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -149,10 +149,21 @@
 }
 }
 
-/* Tablets (K9): a card 332 px wide at 1024 px held Sonucu Aç, Excel'e Aktar and Geçmiş (2) in 335 px, so only the cards with a history wrapped to a
-   second row and their feet sat at different heights. Tighter gap and padding keep the three on one row. */
-@media (min-width: 481px) and (max-width: 1024px) {
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { gap: 6px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > button,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .rv-button { padding-inline: 10px; }
+/* A card's three buttons stay on one row whatever the count in Geçmiş (171): a second row put that card's foot lower than its
+   neighbours' (K6, K9). By the card's own content width: tighter gap and padding first, then the export's short label (its full
+   name stays in its title). Phones have their own equal thirds above. */
+@media (min-width: 481px) {
+  @container mpc-card (max-width: 360px) {
+    .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { gap: 6px; }
+    .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > button,
+    .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .rv-button { padding-inline: 10px; }
+  }
+}
+@layer features {
+  @media (min-width: 481px) {
+    @container mpc-card (max-width: 335px) {
+      .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-long { display: none; }
+      .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-short { display: inline; }
+    }
+  }
 }
