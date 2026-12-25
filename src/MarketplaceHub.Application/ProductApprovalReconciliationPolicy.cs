@@ -4,12 +4,20 @@ public static class ProductApprovalReconciliationPolicy
 {
     public const string SplitApprovedContentsCode = "PRODUCT_APPROVAL_CONTENT_SPLIT";
 
+    // Which key a marketplace's approval check asks by (PlatformProfile.ApprovalChecksByStockCode), the code in any case.
+    public static bool KeyedByStockCode(string? platformCode) => PlatformProfile.TryOfIgnoreCase(platformCode)?.ApprovalChecksByStockCode ?? false;
+
     // The check window ran out while the marketplace kept the product pending or did not list it at all (Pazarama,
-    // n11 and PTT AVM answer a just-sent product as not found while it waits); the card says how long it waited.
-    public static string DeadlineExpiredMessage(string marketplaceName, DateTimeOffset startedAt, DateTimeOffset deadlineAt)
+    // n11 and PTT AVM answer a just-sent product as not found while it waits); the card says how long it waited. It names the
+    // connection's own marketplace, never another one's: an unknown code reads "Pazaryeri".
+    public static string DeadlineExpiredMessage(string? platformCode, DateTimeOffset startedAt, DateTimeOffset deadlineAt)
     {
         var days = Math.Max(1, (int)Math.Round((deadlineAt - startedAt).TotalDays, MidpointRounding.AwayFromZero));
-        return $"{marketplaceName} ürün onayı {days} gün içinde sonuçlanmadı; ürün bu sürede onaylanmadı ya da {marketplaceName} listelerinde bulunamadı. Barkodu {marketplaceName} satıcı panelinden kontrol edip yayın durumunu yeniden sorgulayın.";
+        var profile = PlatformProfile.TryOfIgnoreCase(platformCode);
+        var name = profile?.DisplayName ?? "Pazaryeri";
+        var key = KeyedByStockCode(platformCode) ? "Stok kodunu" : "Barkodu";
+        var place = profile?.ApprovalLookupScreen ?? $"{name} satıcı panelinden";
+        return $"{name} ürün onayı {days} gün içinde sonuçlanmadı; ürün bu sürede onaylanmadı ya da {name} listelerinde bulunamadı. {key} {place} kontrol edip yayın durumunu yeniden sorgulayın.";
     }
 
     public static bool ShouldResetMissingPublication(int expectedVariantCount, IReadOnlyCollection<RemotePublicationStatus> statuses) =>

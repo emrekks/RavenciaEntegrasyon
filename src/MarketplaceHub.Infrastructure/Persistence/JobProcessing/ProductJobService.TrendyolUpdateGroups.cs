@@ -127,7 +127,7 @@ internal sealed partial class ProductJobService
             if (cardProfile is not null) { cardProfile.ActualStatus = submittedStatus; cardProfile.BumpVersion(); }
         }
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(false, false), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
+        return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(PlatformCodes.Trendyol), ProductUpdatePollDelay(operation.SubmittedAt), operation.ExternalOperationId);
     }
 
     // A card that went in a shared request: the sending card polls the batch id once for all; a card whose sender is no
@@ -174,7 +174,7 @@ internal sealed partial class ProductJobService
         }
         var status = operationResult.Value!;
         if (string.Equals(status.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase))
-            return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(false, false), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
+            return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(PlatformCodes.Trendyol), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
         if (!string.Equals(status.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
             return await StopAll("MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme servisi tanınmayan durum döndürdü.", payload.ExternalOperationId));
         var part = TrendyolUpdateGroups.Part(phase);

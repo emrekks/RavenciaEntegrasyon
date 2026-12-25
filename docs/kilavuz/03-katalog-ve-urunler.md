@@ -989,6 +989,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
+  Süre dolunca yazılan ileti mağazanın kendi adını ve aranacak anahtarı söyler (`ProductApprovalReconciliationPolicy.cs` ›
+  `DeadlineExpiredMessage`): Trendyol, Pazarama ve PttAVM'de barkod, Hepsiburada, N11 ve Shopify'da stok kodu; Hepsiburada'da bakılacak yer
+  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla kaydedilmiş eski ileti Sorunlar'da ve iş
+  ekranlarında Hepsiburada'nın iletisi olarak gösterilir; kayıt değiştirilmez (`OperationalIssueShownText.cs` › `ForMarketplace`).
 - **Aynı içerikle yeniden Yayınla**: önceki başarılı gönderim hâlâ geçerliyse yeni iş açılmaz. Pazaryeri kartı sonradan reddettiyse, kart
   arada başka içerikle gönderildiyse ya da varyantı pazaryerinde bulunamıyorsa yeniden gönderilir (`PublicationResend.cs` ›
   `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.
