@@ -93,7 +93,7 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
   takes `{companyId, documentUuid, documentType: EARCHIVE | EINVOICE, fileExtension: pdf}` and answers `text/plain`, a
   bare URL string (404 = document not found). The docs say nothing about the URL's host, shape, validity or whether it
   can change; `getTemporaryDocumentDownloadUrl` (`:3422`) is the short-lived variant and is not used.
-- Shape seen on live (Hepsiburada package of invoice DAP2026000000448, 1 Nov 2026, kept in
+- Shape seen on live (Hepsiburada package of invoice DAP2026000000005, 1 Nov 2026, kept in
   `InvoiceStuckDeliveryFixTests.K5Link`): `https://apigateway.trendyolecozum.com/api/invoice/documents/download/<number>`,
   the production API gateway host, no file extension, no query.
 - It opens without authentication: `SafeRemoteDocumentDownloader.DownloadPdfAsync` fetches it with a bare GET (only

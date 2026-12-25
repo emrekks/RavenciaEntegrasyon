@@ -27,7 +27,7 @@ describe('the Hakediş answers as the tab reads them', () => {
   it('reads the record lines with their region and status narrowed', () => {
     const line = { externalId: '1', connectionId: 'c', platformCode: 'TRENDYOL', transactionType: null, category: 'SALE', transactionDate: '2026-10-20T10:00:00Z', dueDay: null,
       orderNumber: null, invoiceNumber: null, country: null, region: 'EUROPE', gross: 10, commission: null, net: 8, status: 'PAID', paymentOrderId: null, barcode: null, currency: 'TRY' }
-    const read = readPayoutLines({ items: [line, { ...line, region: 'X', status: 'Y' }], totalCount: 2, page: 0, pageSize: 100, net: 16, nextCursor: null, hasMore: false })
+    const read = readPayoutLines({ items: [line, { ...line, region: 'X', status: 'Y' }], totalCount: 2, page: 0, pageSize: 100, net: 16, collected: null, nextCursor: null, hasMore: false })
     expect(read.items.map(item => [item.region, item.status, item.net])).toEqual([['EUROPE', 'PAID', 8], ['UNKNOWN', 'EXPECTED', 8]])
   })
 })

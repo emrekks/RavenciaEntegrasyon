@@ -68,14 +68,14 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         return true;
     }
 
-    // The one-time delivery (a request naming one fixed order, which bypassed the write switches) is gone (L16-8): a job left from
-    // it is refused like a request that is no JSON, never sent as an ordinary delivery.
+    // A request that is no JSON is refused; one that is JSON but not an object throws (InvalidOperationException), as pinned.
     private static bool ReadableRequest(string payloadJson)
     {
         try
         {
             using var document = JsonDocument.Parse(payloadJson);
-            return !document.RootElement.TryGetProperty("oneTimeInvoiceDelivery", out _);
+            document.RootElement.EnumerateObject();
+            return true;
         }
         catch (JsonException)
         {

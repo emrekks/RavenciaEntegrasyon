@@ -488,8 +488,6 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         await w.StepAsync("not-an-object", "[]", Ports(), expectThrow: true);
         await w.StepAsync("no-invoice-id", "{}", Ports());
         await w.StepAsync("invoice-id-not-an-id", "{\"invoiceId\":\"seven\"}", Ports());
-        // A job left from the removed one-time delivery (L16-8) sends nothing, whatever it names.
-        await w.StepAsync("one-time-request-is-gone", $"{{\"invoiceId\":\"{invoice}\",\"oneTimeInvoiceDelivery\":{{\"orderNumber\":\"1\",\"sourceJobId\":\"{invoice}\"}}}}", Ports());
         await w.StepAsync("package-id-not-an-id-takes-the-order-s-packages", $"{{\"invoiceId\":\"{invoice}\",\"packageId\":\"seven\"}}", SendOnce());
         await w.StepAsync("no-live-package", w.PayloadWithoutPackage("q2"), Ports(), setup: () => w.EditAsync(async db =>
             await db.ShipmentPackages.Where(x => x.TenantId == w.TenantId && x.Id == w.Cases["q2"].PackageIds[0]).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, ShipmentPackageStatus.Cancelled))));

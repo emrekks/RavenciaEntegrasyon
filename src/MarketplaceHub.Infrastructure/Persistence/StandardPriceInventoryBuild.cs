@@ -178,7 +178,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         // The merchant SKU is the panel SKU unless Hepsiburada itself reported it (an import read it back).
         if (isHepsiburada && (string.IsNullOrWhiteSpace(row.MerchantSku) || !row.MarketplaceCodes && !string.Equals(row.MerchantSku, row.Variant.Sku, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(row.HepsiburadaSku)))
         {
-            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused)
+            if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış Hepsiburada SKU ve satıcı stok kodu eşleştirmesi gerekir.", 409) is { } refused)
                 return BuildStep.Stop(refused);
             return BuildStep.Skip;
         }
