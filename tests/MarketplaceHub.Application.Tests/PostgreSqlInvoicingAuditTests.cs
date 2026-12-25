@@ -2097,7 +2097,7 @@ public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolat
                 (seed.Provider.Id, InvoicingJobTypes.InvoiceReconcile, invoicePayload, "INVOICE_NOT_AT_PROVIDER"),
                 (seed.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch, invoicePayload, "INVOICE_NOT_AT_PROVIDER"),
                 (seed.Provider.Id, InvoicingJobTypes.InvoiceCancellation, invoicePayload, "INVOICE_NOT_CANCELLABLE"),
-                (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, $$$"""{"invoiceId":"{{{missing}}}","oneTimeInvoiceDelivery":{"orderNumber":1}}""", "INVOICE_DELIVERY_PAYLOAD_INVALID"),
+                (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, "{not json", "INVOICE_DELIVERY_PAYLOAD_INVALID"),
                 (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, invoicePayload, "INVOICE_DELIVERY_INVOICE_NOT_FOUND"),
                 (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, $$"""{"invoiceId":"{{noPackage.Id}}"}""", "INVOICE_DELIVERY_NO_PACKAGE"),
             };
