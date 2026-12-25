@@ -70,7 +70,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var second = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
         var issue = (await OpenDiffIssueAsync(seed))!;
         Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReconcileOpenDiff, seed.Run.Connection.Id, 1, 1), (issue.Status, issue.Kind, issue.ConnectionId, issue.OccurrenceCount, issue.OpenCount));
-        Assert.Equal("Son gece kontrolünde 1 teklifin farkı kapanmadı.", issue.Summary);
+        Assert.Equal($"Son gece kontrolünde 1 teklifin farkı kapanmadı: {Model}.", issue.Summary);
         await using (var db = fixture.CreateContext())
         {
             Assert.Equal(1, await OperationalProblems.Counted(db, seed.Run.Tenant.Id).CountAsync(x => x.Kind == OperationalIssueKinds.ReconcileOpenDiff));

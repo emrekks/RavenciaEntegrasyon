@@ -952,6 +952,9 @@ _Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; onay 
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
+"önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir
+(`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify

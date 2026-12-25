@@ -35609,6 +35609,18 @@
               "null",
               "string"
             ]
+          },
+          "closedFrequency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedCycleMode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
