@@ -37,7 +37,7 @@ it('keeps the new recovery codes on the screen while the account cannot be read,
   type(document.querySelector<HTMLInputElement>('.ss-modal input[name="factor"]')!, '123456')
   server.failing = true
   const before = statusReads()
-  act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-password')!.requestSubmit() })
+  act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-form')!.requestSubmit() })
   await waitFor(() => document.querySelector('.ss-codes'))
   expect(statusReads()).toBe(before)
   // Any other read of it: the window gets the focus again, another part of the page asks.

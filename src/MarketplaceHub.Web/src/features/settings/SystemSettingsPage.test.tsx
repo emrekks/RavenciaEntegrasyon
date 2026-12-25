@@ -220,8 +220,8 @@ describe('SystemSettingsPage', () => {
   it('sets up the authenticator with the password in the setup call, shows the base32 key and keeps the codes open on Escape (W31)', async () => {
     await renderPage()
     click(button('Authenticator’ı Etkinleştir'))
-    input(await waitFor(() => document.querySelector<HTMLInputElement>('#ss-mfa-password input[name="password"]')), 'gizli-parola')
-    act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-password')!.requestSubmit() })
+    input(await waitFor(() => document.querySelector<HTMLInputElement>('#ss-mfa-form input[name="password"]')), 'gizli-parola')
+    act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-form')!.requestSubmit() })
     await settle()
     const setup = apiState.calls.find(call => call.path === '/mfa/setup')
     expect(JSON.parse(setup?.body ?? '{}')).toEqual({ password: 'gizli-parola' })
@@ -230,7 +230,7 @@ describe('SystemSettingsPage', () => {
 
     const digits = Array.from(document.querySelectorAll<HTMLInputElement>('.ss-otp input'))
     digits.forEach((digit, index) => input(digit, String(index + 1)))
-    act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-verify')!.requestSubmit() })
+    act(() => { document.querySelector<HTMLFormElement>('#ss-mfa-form')!.requestSubmit() })
     await settle()
     expect(document.querySelector('.ss-codes')?.textContent).toContain('ABCD-EFGH-JKMN')
 

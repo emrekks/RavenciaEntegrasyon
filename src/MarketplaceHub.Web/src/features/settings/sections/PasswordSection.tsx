@@ -10,7 +10,7 @@ import { refreshPush } from '../../../shared/native-push'
 import { dropPushConfirmation } from '../../../shared/native-push-device'
 import { offerToSavePassword } from '../../../shared/save-password'
 import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotifications'
-import { outcomeUnknown, SettingsGlyph, SettingsIcon, SettingsPaneHead } from '../settings-ui'
+import { outcomeUnknown, SettingsIcon, SettingsPaneHead, SettingsError, SettingsCard } from '../settings-ui'
 
 const formId = 'ss-password-form'
 
@@ -22,16 +22,9 @@ export function PasswordSection() {
     {notice && <SettingsNotice notice={notice} />}
     <SettingsPaneHead section="password" />
     <div className="ss-body">
-      <div className="ss-auth">
-        <span className="ss-tile is-lg"><SettingsIcon name="lock" /></span>
-        <div className="ss-auth-main">
-          <h3>Hesap Parolası</h3>
-          <p className="ss-auth-copy">Değiştirdiğinizde diğer cihazlardaki oturumlarınız kapanır.</p>
-        </div>
-        <div className="ss-auth-side">
-          <button type="button" className="ss-btn is-primary" onClick={() => { setNotice(null); setOpen(true) }}><SettingsIcon name="lock" />Parolayı Değiştir</button>
-        </div>
-      </div>
+      <SettingsCard icon="lock" title="Hesap Parolası" copy="Değiştirdiğinizde diğer cihazlardaki oturumlarınız kapanır.">
+        <button type="button" className="ss-btn is-primary" onClick={() => { setNotice(null); setOpen(true) }}><SettingsIcon name="lock" />Parolayı Değiştir</button>
+      </SettingsCard>
     </div>
     {open && <PasswordWindow onClose={() => setOpen(false)}
       onChanged={() => { setOpen(false); setNotice({ kind: 'success', message: 'Parolanız değiştirildi. Diğer cihazlardaki oturumlar kapatıldı.' }) }} />}
@@ -113,7 +106,7 @@ function PasswordWindow({ onClose, onChanged }: { onClose: () => void; onChanged
       <PasswordField name="current" label="Geçerli Parola" autoComplete="current-password" readOnly={busy} first />
       <PasswordField name="next" label="Yeni Parola" autoComplete="new-password" readOnly={busy} hint="15-64 karakter; büyük ve küçük harf, rakam, simge." />
       <PasswordField name="confirm" label="Yeni Parola (Tekrar)" autoComplete="new-password" readOnly={busy} />
-      {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
+      <SettingsError>{error}</SettingsError>
     </form>
   </Modal>
 }
