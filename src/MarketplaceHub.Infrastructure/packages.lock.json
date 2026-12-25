@@ -4,21 +4,21 @@
     "net10.0": {
       "Anthropic": {
         "type": "Direct",
-        "requested": "[13.23.0, )",
-        "resolved": "13.23.0",
-        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
+        "requested": "[13.24.0, )",
+        "resolved": "13.24.0",
+        "contentHash": "vcfzilBXjGd5WtvYywosX3X/DlJO5kMsyEzxjhCZQKOtuoQKBu+sVLVsP/hYD8XFwyo3RUikXnaVNzJWB1YTlA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "HtmlSanitizer": {
         "type": "Direct",
-        "requested": "[11.0.90, )",
-        "resolved": "11.0.90",
-        "contentHash": "B/fuFnakkOnrlpbfkr9Q3HmSYH5mfu6cjXAVJRj0u22iQT6w+FQkwRlagECha/Jdxe5y0lEG532/XAaYBb9Zkg==",
+        "requested": "[11.0.103, )",
+        "resolved": "11.0.103",
+        "contentHash": "b1fY7I03XOSLI20MF9cCl52DSV6iKOOT50VECQvr5pZLh4jPt23i8+k8ndd83aRuwmr7lXwYyRCWjuXD1DDxwg==",
         "dependencies": {
-          "AngleSharp": "1.11.1",
-          "AngleSharp.Css": "1.6.0"
+          "AngleSharp": "1.11.3",
+          "AngleSharp.Css": "1.6.1"
         }
       },
       "Microsoft.AspNetCore.Identity.EntityFrameworkCore": {
@@ -81,13 +81,13 @@
       },
       "AngleSharp": {
         "type": "Transitive",
-        "resolved": "1.11.1",
-        "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
+        "resolved": "1.11.3",
+        "contentHash": "VTXXf7DLTrve51pM1oXc6FyzDc+vR5mQdbQnbDV5KWiO/QzwbdwSrCSdm6TajLH4eSvIb9ss86i/tbBEH9aZcw=="
       },
       "AngleSharp.Css": {
         "type": "Transitive",
-        "resolved": "1.6.0",
-        "contentHash": "/pRwfOYGTSsKrRvoKWvATYQeEwW7gvREqzXQe/wYM2wm3Il4t2U2H9KNAyOIgxNlDbUKpAJUStlMcCDnpmGoZw==",
+        "resolved": "1.6.1",
+        "contentHash": "Msu5W/zry7dwI/otmGvyCm+h+Ol/K9Etyjkf9XFxqyFs8wgvaJ9spF0SvlvPsLC3fLWDVpte3+LLhZUmD6XaCA==",
         "dependencies": {
           "AngleSharp": "[1.11.0, 2.0.0)"
         }
