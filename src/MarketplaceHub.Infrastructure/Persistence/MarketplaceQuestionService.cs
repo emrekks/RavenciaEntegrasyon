@@ -157,6 +157,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             var historyBatches = profile.HistoryBatches;
             var pageSize = profile.PageSize;
             updated += await ReconcilePendingAnswerSubmissionsAsync(tenantId, connectionId, now, cancellationToken);
+            if (!initial && profile.RechecksWaiting)
+                updated += await QuestionWaitingRecheck.RunAsync(db, port, logger, tenantId, connectionId, now, remote => UpsertAsync(tenantId, connectionId, remote, now, cancellationToken), cancellationToken);
             if (initial)
             {
                 foreach (var questionKind in kinds)

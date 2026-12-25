@@ -188,7 +188,7 @@ public sealed record PlatformProfile
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
-                PageSize = 50, LiveBatches = 6, HistoryBatches = 3, WindowDays = 14
+                PageSize = 50, LiveBatches = 6, HistoryBatches = 3, WindowDays = 14, RechecksWaiting = true
             }
         },
         new()
@@ -304,4 +304,10 @@ public sealed record QuestionReadProfile
 
     /// <summary>The longest range one history or catch-up request spans, in days; null: one range from the start to now.</summary>
     public required int? WindowDays { get; init; }
+
+    /// <summary>
+    /// A waiting question the lists stopped bringing is read by its own number (QuestionWaitingRecheck): Trendyol, whose expired
+    /// questions are in none of the lists read.
+    /// </summary>
+    public bool RechecksWaiting { get; init; }
 }
