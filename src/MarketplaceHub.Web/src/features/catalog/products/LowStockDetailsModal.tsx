@@ -14,6 +14,7 @@ import { Product, Variant, formatCatalogOptionLabel, isColorOptionName, isVarian
 import { groupByFamily } from './product-family-key'
 import { productGroupImage } from './product-group-image'
 import { variantAxisParts } from './ProductQuickEditModal'
+import { useHeldHead } from './use-held-head'
 
 type LowStockGroup = { id: string; primary: Product; products: Product[]; variants: Array<{ product: Product; variant: Variant }> }
 type ImageClick = (url: string, title: string, modelCode?: string, color?: string) => void
@@ -254,19 +255,17 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
   const catalogRecordCount = filteredGroups.reduce((sum, entry) => sum + entry.group.products.length, 0)
   // Model cards start closed and sit two to a row.
   // One model and one colour are open at a time (an accordion): opening another closes the one that was open; the open
-  // model takes a full row of the grid and scrolls into view.
+  // model takes a full row of the grid and opens where it is (use-held-head.ts).
   const [openFamily, setOpenFamily] = useState<string | null>(null)
   const [openColor, setOpenColor] = useState<string | null>(null)
+  const { gridRef, hold, release } = useHeldHead(openFamily)
   const toggleFamily = useCallback((id: string) => {
-    setOpenFamily(current => {
-      if (current === id) return null
-      window.requestAnimationFrame(() => document.querySelector(`[data-low-model="${id}"]`)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
-      return id
-    })
-  }, [])
+    hold(id)
+    setOpenFamily(current => current === id ? null : id)
+  }, [hold])
   const toggleColor = useCallback((id: string) => setOpenColor(current => current === id ? null : id), [])
   // A new search, category, sort or tab closes the open model (in the same render as the change, not one after it).
-  const closeOpen = () => { setOpenFamily(null); setOpenColor(null) }
+  const closeOpen = () => { release(); setOpenFamily(null); setOpenColor(null) }
   const setSearch = (value: string) => { setSearchValue(value); closeOpen() }
   const setCategoryFilter = (value: string) => { setCategoryValue(value); closeOpen() }
   const setSort = (value: LowStockSort) => { setSortValue(value); closeOpen() }
@@ -339,7 +338,7 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
       </div>
       <p className="rr-lead">{filteredGroups.length} model, {catalogRecordCount} katalog kaydı, {lowVariantCount} eksik varyant</p>
       {!filteredGroups.length && <p className="rr-lead">Arama veya filtreye uyan ürün bulunamadı.</p>}
-      <div className="rr-lowgrid">
+      <div className="rr-lowgrid" ref={gridRef}>
         {
           filteredGroups.map(entry => {
             const open = openFamily === entry.group.id;

@@ -76,6 +76,46 @@ describe('Düşük Stok model cards are an accordion', () => {
     expect(cards().some(item => item.classList.contains('rr-lowf-full'))).toBe(false)
   })
 
+  it('the pressed model stays where it is on screen: opened, swapped and closed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    root = createRoot(container)
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}>
+        <MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter>
+      </QueryClientProvider>)
+    })
+    // jsdom lays nothing out: a head stands 50 px under the one before it, an open model above adds 300 px, and the body scrolls from 0.
+    const body = document.querySelector<HTMLElement>('.rr-m-body')!
+    let scrolled = 0
+    Object.defineProperty(body, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = Math.max(0, value) } })
+    const spacer = () => parseFloat(document.querySelector<HTMLElement>('.rr-lowgrid')!.style.marginTop || '0')
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const index = cards().indexOf(this.parentElement as HTMLElement)
+      const top = index < 0 ? 0 : 100 + index * 50 + (cards().slice(0, index).some(item => item.classList.contains('rr-open')) ? 300 : 0) + spacer() - scrolled
+      return { top, bottom: index < 0 ? 900 : top + 40 } as DOMRect
+    })
+    const top = (index: number) => cards()[index].querySelector('.rr-lowf-h')!.getBoundingClientRect().top
+    const press = async (index: number) => { const before = top(index); act(() => head(index).click()); await settle(); return [before, top(index)] }
+    try {
+      await press(0)
+      scrolled = 400
+      // The open model above closes and the pressed one is pulled up by 300 px: the body scrolls back by as much.
+      expect(await press(2)).toEqual([100, 100])
+      expect(scrolled).toBe(100)
+      scrolled = 0
+      await press(0)
+      // Nothing to scroll back: the list keeps the room the closed model leaves.
+      expect(await press(2)).toEqual([500, 500])
+      expect(spacer()).toBe(300)
+      // Closing it, too, leaves it where it is.
+      expect(await press(2)).toEqual([500, 500])
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('an open model closes when the search changes', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
