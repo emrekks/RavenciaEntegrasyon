@@ -25,7 +25,7 @@ const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
 // What a new link sends by itself. On N11 and Pazarama the 15-minute pass sends the stock and holds a first price (HoldFirstPrices), PttAVM
 // takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers), so the next change is the first send.
 const zeroToo = 'Panelde stoğu 0 olan pazaryerinde de 0 olur.'
-const stockAlone = `. Bağlananlara paneldeki stok kendiliğinden gider, fiyat ise sonraki stok ya da fiyat değişikliğinde. ${zeroToo}`
+const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider. ${zeroToo}`
 const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
 
 export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink'
@@ -121,7 +121,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       const again = nextAt ? ` Yeniden deneyebileceğin saat: ${formatDate(nextAt)} ${formatIstanbul(nextAt, { hour: '2-digit', minute: '2-digit' })}.` : ''
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
     }
-    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', unmatched.length ? `${model}: aranabilecek bağlı olmayan varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`
+    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', unmatched.length ? `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`
       : `${model}: ${name} için gönderimi süren varyantlar şimdi aranmaz; gönderim bitince yeniden dene.`)
     stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor. Sonuç gelince bildirilecek.`, durationMs: 6000 })
     const details = new Map<string, FollowedJobDetail>()
@@ -159,24 +159,20 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
 
   async function match() {
     const [lost, connections] = await Promise.all([lostStores(), openConnections()])
-    if (!connections.length) return failed('Eşleştirme Denenemedi', new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`))
+    if (!connections.length) throw new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`)
     if (!await confirm({
       title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
       message: <>
-        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar model kodu, barkod ve stok koduyla aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
+        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
         <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? ' ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.'}</p>
-        <p>Paneldeki ürün, stok ve fiyat değişmez.</p>
       </>
     })) return
     await retry(lost, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))
   }
 
   async function run() {
-    if (action === 'match') {
-      try { await match() } catch (error) { failed('Eşleştirme Denenemedi', error) }
-      return onDone()
-    }
     try {
+      if (action === 'match') { await match(); return onDone() }
       const stores = await lostStores()
       const lost = stores.reduce((sum, store) => sum + store.variantIds.length, 0)
       if (!lost) {
@@ -195,7 +191,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
         </>
       })) await change(stores, false)
     } catch (error) {
-      failed({ retry: 'Eşleştirme Denenemedi', unlink: 'Bağlantı Koparılamadı', relink: 'Bağlantı Geri Alınamadı' }[action], error)
+      failed(action === 'unlink' ? 'Bağlantı Koparılamadı' : action === 'relink' ? 'Bağlantı Geri Alınamadı' : 'Eşleştirme Denenemedi', error)
     }
     onDone()
   }

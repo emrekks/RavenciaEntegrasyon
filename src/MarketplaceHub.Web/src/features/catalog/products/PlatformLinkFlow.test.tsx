@@ -151,7 +151,7 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
   it('says by the marketplace what a new link sends by itself', async () => {
     const said = async (code: string) => { press('match', code); await waitFor(dialog); const text = dialog()!.textContent!; cleanup(); return text }
     expect(await said('PTTAVM')).toContain('bağlanır. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. Panelde stoğu 0 olan pazaryerinde de 0 olur.')
-    expect(await said('N11')).toContain('Bağlananlara paneldeki stok kendiliğinden gider, fiyat ise sonraki stok ya da fiyat değişikliğinde.')
+    expect(await said('N11')).toContain('bağlanır. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider.')
     for (const code of ['HEPSIBURADA', 'SHOPIFY']) expect(await said(code)).toContain('bağlanır ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.')
   })
 
@@ -167,7 +167,7 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
     press('match')
     await yes()
     await waitFor(() => toast('Aranacak Varyant Yok'))
-    expect(toast('Aranacak Varyant Yok')!.message).toBe('MZ036YNC: aranabilecek bağlı olmayan varyant yok. Taslak ürünler ve Trendyol gönderimi süren varyantlar aranmaz.')
+    expect(toast('Aranacak Varyant Yok')!.message).toBe('MZ036YNC: aranabilecek varyant yok. Taslak ürünler ve Trendyol gönderimi süren varyantlar aranmaz.')
   })
 })
 
