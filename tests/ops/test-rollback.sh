@@ -54,6 +54,10 @@ case "$1 ${2:-}" in
       *.Image*) awk -v s="$4" '$1 == s { print $3 }' "$WORK/running" ;;
     esac ;;
   "compose "*) [[ "$*" != *" up "* ]] || echo "up app=$MARKETPLACEHUB_APP_IMAGE edge=$MARKETPLACEHUB_EDGE_IMAGE$([[ "$*" != *--force-recreate* ]] || echo " recreate") ${*: -3}" >> "$WORK/calls" ;;
+  "build "*)
+    while [[ "$1" != -t ]]; do shift; done
+    echo "build $2" >> "$WORK/calls"; echo "$2 sha256:built" >> "$WORK/images" ;;
+  "tag "*) echo "$3 $(docker image inspect "$2")" >> "$WORK/images" ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
 esac
 EOF
@@ -99,6 +103,29 @@ for service in api worker; do
     "$status:$(paste -sd'|' "$work/calls")" "an unhealthy $service is recreated although its image stays the same"
   assert_not_contains "$output" "only caddy changes" "and the output does not claim otherwise"
 done
+
+# Images of an older release are gone (only the last three are kept): --build makes only what is missing, and an app image the web
+# releases in between left unchanged is the serving one, never a new build that would recreate api and worker.
+mkdir -p -- "$checkout/src/MarketplaceHub.Web"
+echo d > "$checkout/src/MarketplaceHub.Web/app.ts"; rev_d="$(commit c)"
+echo e > "$checkout/src/MarketplaceHub.Web/app.ts"; rev_e="$(commit c)"
+cp -- "$work/images" "$work/images.before"
+printf '%s\n' "marketplacehub-app:$(tag "$rev_c") sha256:2" "marketplacehub-app:$(tag "$rev_e") sha256:2" "marketplacehub-edge:$(tag "$rev_e") sha256:e5" > "$work/images"
+serving "$rev_c" sha256:2 "$rev_e"
+status=0; output="$(rollback "$rev_d" --skip-backup)" || status=$?
+assert_eq "1:" "$status:$(cat "$work/calls")" "a missing edge image is not built without --build"
+for target in "$rev_c" "$rev_d"; do # c has its app image (the api names it), d has none
+  serving "$rev_c" sha256:2 "$rev_e"
+  status=0; output="$(rollback "$target" --build --skip-backup)" || status=$?
+  assert_eq "0:build marketplacehub-edge:$(tag "$target")|up app=marketplacehub-app:$(tag "$rev_c") edge=marketplacehub-edge:$(tag "$target") api worker caddy|verify" \
+    "$status:$(paste -sd'|' "$work/calls")" "--build over web releases builds the edge image alone, api and worker keep their tag"
+done
+grep -v "$(tag "$rev_b")" "$work/images" > "$work/images.new"; mv -- "$work/images.new" "$work/images"
+serving "$rev_c" sha256:2 "$rev_e"
+status=0; output="$(rollback "$rev_b" --build --skip-backup)" || status=$?
+assert_eq "0:build marketplacehub-app:$(tag "$rev_b")|build marketplacehub-edge:$(tag "$rev_b")|up app=marketplacehub-app:$(tag "$rev_b") edge=marketplacehub-edge:$(tag "$rev_b") api worker caddy|verify" \
+  "$status:$(paste -sd'|' "$work/calls")" "over a change outside the web app both images are built"
+mv -- "$work/images.before" "$work/images"
 
 # --- the deploy lock ------------------------------------------------------
 serving "$rev_a" sha256:1 "$rev_c"

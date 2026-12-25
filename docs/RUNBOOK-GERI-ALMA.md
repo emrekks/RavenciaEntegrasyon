@@ -64,8 +64,8 @@ sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket gün
    yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
    imajı tutulur (çalışan, bir önceki ve ondan önceki; `fast-deploy.sh`, `lib.sh` `recent_release_images`, denetim
-   OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
-   ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
+   OPS-007); daha eskisi için `--build` (yalnız eksik imajı o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; ikisi birden 2 vCPU'da
+   ~10 dk). Aradaki sürümler yalnız web ise uygulama imajı derlenmez, çalışan imaj o sürümün etiketini de alır. Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
 5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`). Aradaki sürümler
    yalnız web ise (api ve worker zaten o imajı çalıştırıyorsa) yalnız `caddy` değişir, api ve worker durmaz;

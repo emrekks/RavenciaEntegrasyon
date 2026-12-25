@@ -8,7 +8,7 @@ set -Eeuo pipefail
 #
 # Usage: deploy/scripts/rollback.sh <revision> [--build] [--skip-backup] [--allow-schema-drift]
 #   <revision>            commit SHA (12+ hex characters) to run again
-#   --build               build the images from that revision when its manual-* tags are gone
+#   --build               build the image (app or edge) of that revision whose manual-* tag is gone
 #   --skip-backup         do not take the fresh verified backup first (only when the database is down)
 #   --allow-schema-drift  proceed although migrations were added after <revision>
 
@@ -84,15 +84,31 @@ elif ! git diff --quiet "$full_target" "$current_head" -- "${repair_paths[@]}"; 
 fi
 
 image_exists() { "${sudo_cmd[@]}" docker image inspect "$1" >/dev/null 2>&1; }
-if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
+# When only web releases lie between the target and the serving release, both are the same app build: the serving image gets the
+# target's tag (as fast-deploy.sh does), because an image built anew has another ID and would recreate api and worker.
+app_image_source=""
+if ! image_exists "$app_image"; then
+  app_image_source=build
+  serving_release="$(running_release_revision)"
+  if [[ -n "$serving_release" ]] && serving_full="$(git rev-parse --verify --quiet "$serving_release^{commit}")" \
+    && web_only_change "$full_target" "$serving_full"; then
+    app_image_source="marketplacehub-app:manual-$serving_release"
+  fi
+fi
+if [[ "$app_image_source" == build ]] || ! image_exists "$edge_image"; then
   [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the last three releases are kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
   build_root="$(mktemp -d)"
   trap 'rm -rf -- "$build_root"' EXIT
   # Build from an exported tree so the checkout (and the CI fast-forward path) stays untouched.
   git archive "$full_target" | tar -x -C "$build_root"
-  "${sudo_cmd[@]}" docker build --pull=false -t "$app_image" -f "$build_root/Dockerfile" "$build_root"
-  "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
+  if [[ "$app_image_source" == build ]]; then
+    "${sudo_cmd[@]}" docker build --pull=false -t "$app_image" -f "$build_root/Dockerfile" "$build_root"
+  fi
+  if ! image_exists "$edge_image"; then
+    "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
+  fi
 fi
+[[ "$app_image_source" != marketplacehub-app:* ]] || "${sudo_cmd[@]}" docker tag "$app_image_source" "$app_image"
 
 external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
