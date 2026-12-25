@@ -391,11 +391,17 @@ public static class NightlySummaryText
         return string.Join(", ", parts);
     }
 
-    // unanswered: differences earlier nights left open that this night could not read.
-    public static string IssueSummary(int count, int unanswered = 0) =>
-        unanswered == 0 ? $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı."
-        : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı;")
+    // unanswered: differences earlier nights left open that this night could not read. models: the model codes of the night's own
+    // open lines (count), the first three named (C-01); empty: none is known.
+    public static string IssueSummary(int count, int unanswered = 0, IReadOnlyCollection<string>? models = null) =>
+        unanswered == 0 ? $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı{Named(models)}."
+        : (count == 0 ? "Son gece kontrolünde" : $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmadı{Named(models)};")
             + $" önceki gecelerden kalan {Tr(unanswered)} fark okunamadı, kapandığı bilinmiyor.";
+
+    private const int NamedModels = 3;
+
+    private static string Named(IReadOnlyCollection<string>? models) => models is not { Count: > 0 } ? ""
+        : ": " + string.Join(", ", models.Take(NamedModels)) + (models.Count > NamedModels ? $" ve {Tr(models.Count - NamedModels)} model daha" : "");
 
     // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time;
     // unread: the offers it could not read, notListed: those without a listing there; none of them left open by a night.
