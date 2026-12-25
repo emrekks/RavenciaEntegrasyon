@@ -1,6 +1,6 @@
 Kategori: Faturalar
 Tür: Düzeltme
-Başlık: e-Fatura Listesinde Olmayan Alıcıya e-Arşiv
+Başlık: E-Fatura Listesinde Olmayan Alıcıya E-Arşiv
 
 e-Fatura listesinde kaydı çıkmayan kurumsal alıcının faturası durmaz, e-Arşiv olur.
 
