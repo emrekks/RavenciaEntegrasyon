@@ -24,8 +24,13 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // sighting: without the row "not found" would count as proof again and a second invoice could be issued. It is neither closed nor deleted.
     // "Fatura Düzeltme Gerekli" and "İade Belgesi Gerekli" are work that waits for the owner (24 Dec 2026): the invoice scan writes them
     // once and does not see them again, so their age says nothing. They close when the work is done or no longer needed
-    // (InvoiceAdjustmentTracking) or when the owner marks them handled.
-    private static readonly string[] OwnerWorkCodes = [InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode];
+    // (InvoiceAdjustmentTracking) or when the owner marks them handled. An exchange's invoice that could not be sent again waits the
+    // same way (25 Dec 2026); it closes when it is sent (HepsiburadaExchangeInvoiceResend).
+    private static readonly string[] OwnerWorkCodes =
+    [
+        InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode,
+        ExchangeInvoiceResendPolicy.FailedCode, ExchangeInvoiceResendPolicy.PackageUnknownCode, ExchangeInvoiceResendPolicy.DeliveryDisabledCode
+    ];
 
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)
     {

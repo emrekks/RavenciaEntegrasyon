@@ -126,7 +126,6 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (!string.Equals(platformCode, PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase)) return false;
         var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId).Select(x => new { x.OrderNumber, x.StoreFrontCode }).SingleOrDefaultAsync(cancellationToken);
-        var issueKey = ExchangeInvoiceResendPolicy.IssueKey(claim.Id);
         var facts = $"sipariş {order?.OrderNumber}, fatura {invoice.InvoiceNumber}, paket {package.ExternalPackageId}";
 
         var panelApprovedWith = claim.ResolvedWith is null
@@ -159,8 +158,8 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
                 configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites")))
         {
             var message = $"Değişim onaylandı ancak pazaryerine fatura iletme kapalı; mevcut fatura Hepsiburada'ya yeniden gönderilmedi ({facts}).";
-            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, tenantId, issueKey, ExchangeInvoiceResendPolicy.DeliveryDisabledCode, message, now, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.DeliveryDisabledCode, message, now, cancellationToken);
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, cancellationToken, invoice.Id);
             throw new JobProcessingException(JobExecutionResult.Blocked(ExchangeInvoiceResendPolicy.DeliveryDisabledCode, message));
         }
 
@@ -192,23 +191,23 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
         catch (Exception exception) when (exception is not JobProcessingException)
         {
             var message = $"Değişim için fatura Hepsiburada'ya yeniden gönderilirken sonuç alınamadı; otomatik tekrar gönderilmedi ({facts}).";
-            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, tenantId, issueKey, ExchangeInvoiceResendPolicy.FailedCode, message, timeProvider.GetUtcNow(), CancellationToken.None);
-            await db.SaveChangesAsync(CancellationToken.None);
+            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.FailedCode, message, timeProvider.GetUtcNow(), CancellationToken.None);
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, CancellationToken.None, invoice.Id);
             throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", message));
         }
 
         if (!result.IsSuccess)
         {
             var error = result.Error!;
-            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, tenantId, issueKey, ExchangeInvoiceResendPolicy.FailedCode,
+            await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.FailedCode,
                 $"Değişim onaylandı ancak mevcut fatura Hepsiburada'ya yeniden gönderilemedi ({facts}): {error.SafeMessage}", timeProvider.GetUtcNow(), CancellationToken.None);
-            await db.SaveChangesAsync(CancellationToken.None);
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, CancellationToken.None, invoice.Id, JobExecutionResult.FromAdapterError(error));
             throw JobProcessingException.FromAdapter(error);
         }
 
         var done = $"Değişim onaylandı; mevcut fatura Hepsiburada'ya yeniden gönderildi ({facts}).";
         var doneAt = timeProvider.GetUtcNow();
-        await HepsiburadaExchangeInvoiceResend.NoteAsync(db, tenantId, issueKey, ExchangeInvoiceResendPolicy.ResentCode, done, doneAt, cancellationToken, resolved: true);
+        await HepsiburadaExchangeInvoiceResend.NoteAsync(db, claim, order?.OrderNumber, ExchangeInvoiceResendPolicy.ResentCode, done, doneAt, cancellationToken, resolved: true);
         db.AuditLogs.Add(new AuditLog
         {
             TenantId = tenantId,
@@ -219,7 +218,7 @@ internal sealed class MarketplaceInvoiceDelivery(AppDbContext db, IInvoiceMarket
             CorrelationId = correlationId,
             CreatedAt = doneAt
         });
-        await db.SaveChangesAsync(cancellationToken);
+        await ExchangeInvoiceResendNotices.SaveAsync(db, claim, cancellationToken, invoice.Id);
         return Finished(ExchangeInvoiceResendPolicy.ResentCode, done);
     }
 

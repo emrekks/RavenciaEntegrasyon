@@ -359,21 +359,21 @@
 +          "AcknowledgedStateAt": null,
 +          "AcknowledgedStateCode": null,
 +          "Code": "HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED",
-+          "ConnectionId": null,
++          "ConnectionId": "connection",
 +          "DedupeKey": "hb-exchange-invoice:claim-x3",
 +          "FirstSeenAt": "T+00:00:15",
 +          "Id": "id1",
-+          "Kind": null,
++          "Kind": "INVOICE_RESEND_FAILED",
 +          "LastJobId": null,
 +          "LastSeenAt": "T+00:00:15",
-+          "NotifiedOpenCount": 0,
++          "NotifiedOpenCount": 1,
 +          "OccurrenceCount": 1,
 +          "OpenCount": 1,
 +          "ReopenedAt": null,
 +          "ResolutionKind": null,
 +          "ResolvedAt": null,
 +          "Status": "Open",
-+          "Subject": null,
++          "Subject": "x3",
 +          "Summary": "<message:HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED>",
 +          "TenantId": "tenant"
 +        },
@@ -383,10 +383,11 @@
 ~          "Id": "id2",
 =2
 ~          "LastSeenAt": "T+00:00:19",
-=8
+~          "NotifiedOpenCount": 0,
+=7
 ~          "Summary": "<message:HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED#2>",
 =2
-@ 831-855 "x4"→"x5"  Tables[OperationalIssue].Rows[2]
+@ 806-830 "x3"→"x5"  Tables[OperationalIssue].Rows[2]
 =9
 ~          "FirstSeenAt": "T+00:00:23",
 ~          "Id": "id3",
@@ -404,17 +405,20 @@
 =8
 ~          "Summary": "<message:HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED#4>",
 =2
-@ 881-905 "HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED"→"HEPSIBURADA_EXCHANGE_INVOICE_RESENT"  Tables[OperationalIssue].Rows[4]
-=8
+@ 831-855 "HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED"→"HEPSIBURADA_EXCHANGE_INVOICE_RESENT"  Tables[OperationalIssue].Rows[4]
+=7
+~          "ConnectionId": null,
 ~          "DedupeKey": "hb-exchange-invoice:claim-x1",
 ~          "FirstSeenAt": "T+00:00:03",
 ~          "Id": "id5",
-=2
+~          "Kind": null,
+=1
 ~          "LastSeenAt": "T+00:00:03",
-=5
+=4
+~          "ResolutionKind": "AUTO",
 ~          "ResolvedAt": "T+00:00:03",
 ~          "Status": "Resolved",
-=1
+~          "Subject": null,
 ~          "Summary": "Değişim onaylandı; mevcut fatura Hepsiburada'ya yeniden gönderildi (sipariş x1, fatura DAP2030000000001, paket PKG-x1).",
 =2
 @ 906-930 "x1"→"x2"  Tables[OperationalIssue].Rows[5]
@@ -514,6 +518,46 @@
 +      ]
 +    },
 +    {
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Faturaya Git",
++          "Category": "INVOICE",
++          "ClientKey": "invoice-problem:invoice-x3:exchange-resend:claim-x3:1",
++          "Count": 1,
++          "CreatedAt": "<now>",
++          "DismissedAt": null,
++          "Href": "/invoices?tab=ALL&q=x3",
++          "Id": "id14",
++          "Message": "İade değişimle kapandı ama mevcut fatura Hepsiburada'ya yeniden gönderilemedi. Neden Sorunlar'da yazar; iş İşlem Takibi'nden Manuel Yeniden Dene ile yeniden gönderilebilir, yeni fatura kesilmez.",
++          "Payload": "{\"id\":\"invoice-problem:invoice-x3:exchange-resend:claim-x3:\",\"message\":\"\\u0130ade de\\u011Fi\\u015Fimle kapand\\u0131 ama mevcut fatura Hepsiburada\\u0027ya yeniden g\\u00F6nderilemedi. Neden Sorunlar\\u0027da yazar; i\\u015F \\u0130\\u015Flem Takibi\\u0027nden Manuel Yeniden Dene ile yeniden g\\u00F6nderilebilir, yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"De\\u011Fi\\u015Fim Faturas\\u0131 Yeniden G\\u00F6nderilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=x3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-x3\",\"label\":\"#x3\",\"href\":\"/invoices?tab=ALL\\u0026q=x3\"},\"groupKey\":\"invoice-problem:invoice-x3:exchange-resend:claim-x3:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED\"}",
++          "PlatformCode": "HEPSIBURADA",
++          "ReadAt": null,
++          "Severity": "ERROR",
++          "StoreName": "HEPSIBURADA",
++          "TenantId": "tenant",
++          "Title": "Değişim Faturası Yeniden Gönderilemedi",
++          "UpdatedAt": "<now>",
++          "UserId": null
++        },
+@ 1162-1181 "x3:exchange-resend:claim-x3"→"x5:exchange-resend:claim-x5"  Tables[PanelNotification].Rows[1]
+=7
+~          "Href": "/invoices?tab=ALL&q=x5",
+~          "Id": "id15",
+=1
+~          "Payload": "{\"id\":\"invoice-problem:invoice-x5:exchange-resend:claim-x5:\",\"message\":\"\\u0130ade de\\u011Fi\\u015Fimle kapand\\u0131 ama mevcut fatura Hepsiburada\\u0027ya yeniden g\\u00F6nderilemedi. Neden Sorunlar\\u0027da yazar; i\\u015F \\u0130\\u015Flem Takibi\\u0027nden Manuel Yeniden Dene ile yeniden g\\u00F6nderilebilir, yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"De\\u011Fi\\u015Fim Faturas\\u0131 Yeniden G\\u00F6nderilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=x5\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-x5\",\"label\":\"#x5\",\"href\":\"/invoices?tab=ALL\\u0026q=x5\"},\"groupKey\":\"invoice-problem:invoice-x5:exchange-resend:claim-x5:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED\"}",
+=9
+@ 1182-1201 "x5:exchange-resend:claim-x5"→"x6:exchange-resend:claim-x6"  Tables[PanelNotification].Rows[2]
+=7
+~          "Href": "/invoices?tab=ALL&q=x6",
+~          "Id": "id16",
+=1
+~          "Payload": "{\"id\":\"invoice-problem:invoice-x6:exchange-resend:claim-x6:\",\"message\":\"\\u0130ade de\\u011Fi\\u015Fimle kapand\\u0131 ama mevcut fatura Hepsiburada\\u0027ya yeniden g\\u00F6nderilemedi. Neden Sorunlar\\u0027da yazar; i\\u015F \\u0130\\u015Flem Takibi\\u0027nden Manuel Yeniden Dene ile yeniden g\\u00F6nderilebilir, yeni fatura kesilmez.\",\"kind\":\"error\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"De\\u011Fi\\u015Fim Faturas\\u0131 Yeniden G\\u00F6nderilemedi\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=x6\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"HEPSIBURADA\",\"storeName\":\"HEPSIBURADA\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-x6\",\"label\":\"#x6\",\"href\":\"/invoices?tab=ALL\\u0026q=x6\"},\"groupKey\":\"invoice-problem:invoice-x6:exchange-resend:claim-x6:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"HEPSIBURADA_EXCHANGE_INVOICE_RESEND_FAILED\"}",
+=8
+~        }
++      ]
++    },
++    {
 +      "Table": "PlatformConnection",
 +      "Rows": [
 +        {
@@ -534,7 +578,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1162-1179 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1227-1244 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "HEPSIBURADA",
 =1
@@ -586,19 +630,19 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 1203-1238 "x1"→"x2"  Tables[ReturnClaim].Rows[1]
+@ 1268-1303 "x1"→"x2"  Tables[ReturnClaim].Rows[1]
 =28
 ~          "ResolvedWith": null,
 =7
-@ 1203-1238 "x1"→"x3"  Tables[ReturnClaim].Rows[2]
+@ 1268-1303 "x1"→"x3"  Tables[ReturnClaim].Rows[2]
 =36
-@ 1275-1310 "x3"→"x4"  Tables[ReturnClaim].Rows[3]
+@ 1340-1375 "x3"→"x4"  Tables[ReturnClaim].Rows[3]
 =36
-@ 1311-1346 "x4"→"x5"  Tables[ReturnClaim].Rows[4]
+@ 1376-1411 "x4"→"x5"  Tables[ReturnClaim].Rows[4]
 =36
-@ 1347-1382 "x5"→"x6"  Tables[ReturnClaim].Rows[5]
+@ 1412-1447 "x5"→"x6"  Tables[ReturnClaim].Rows[5]
 =36
-@ 1383-1418 "x6"→"x7"  Tables[ReturnClaim].Rows[6]
+@ 1448-1483 "x6"→"x7"  Tables[ReturnClaim].Rows[6]
 =35
 ~        }
 +      ]
@@ -608,7 +652,7 @@
 +      "Rows": [
 +        {
 +          "Action": "APPROVE",
-+          "ActorUserId": "id14",
++          "ActorUserId": "id17",
 +          "ClaimId": "claim-x2",
 +          "CompletedAt": null,
 +          "CreatedAt": "T-01:00:00",
@@ -660,17 +704,17 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1484-1513 "x1"→"x2"  Tables[ShipmentPackage].Rows[1]
+@ 1549-1578 "x1"→"x2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 1514-1543 "x2"→"x3"  Tables[ShipmentPackage].Rows[2]
+@ 1579-1608 "x2"→"x3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1544-1573 "x3"→"x4"  Tables[ShipmentPackage].Rows[3]
+@ 1609-1638 "x3"→"x4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1574-1603 "x4"→"x5"  Tables[ShipmentPackage].Rows[4]
+@ 1639-1668 "x4"→"x5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1604-1633 "x5"→"x6"  Tables[ShipmentPackage].Rows[5]
+@ 1669-1698 "x5"→"x6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1634-1663 "x6"→"x7"  Tables[ShipmentPackage].Rows[6]
+@ 1699-1728 "x6"→"x7"  Tables[ShipmentPackage].Rows[6]
 =29
 ~        }
 +      ]

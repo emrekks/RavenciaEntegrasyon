@@ -407,6 +407,150 @@ public sealed class HepsiburadaExchangeInvoiceResendPostgreSqlTests(PostgreSqlTe
         }
     }
 
+    // Owner, 25 Dec 2026: a re-send that could not be made is a counted problem of its own kind and rings the bell once, whatever is seen
+    // again (the owner's failed retry, the job alerts, the 30-day pass, the bell's row cleaned up); the delivered retry closes both.
+    [PostgreSqlFact]
+    public async Task AFailedResendIsACountedProblemThatRingsOnceAndClosesWhenItIsSent()
+    {
+        var seed = NewSeed("exch-ring", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            var refused = new AdapterError(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_CONFLICT", "Hepsiburada isteği reddetti.", 409, null, null);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = refused }, CancellationToken.None);
+
+            var problem = Assert.Single((await ProblemsAsync(seed)).Items);
+            Assert.Equal(("INVOICE_RESEND_FAILED", seed.Marketplace.Id, seed.Order.OrderNumber), (problem.Kind, problem.ConnectionId, problem.Subject));
+            Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+            var notice = Assert.Single(await NoticesAsync(seed));
+            Assert.StartsWith($"invoice-problem:{seed.Invoice.Id:N}:exchange-resend:{seed.Claim.Id:N}:", notice.ClientKey, StringComparison.Ordinal);
+            Assert.Equal((PanelNotificationSeverities.Error, "Değişim Faturası Yeniden Gönderilemedi"), (notice.Severity, notice.Title));
+            Assert.True(PushKinds.Qualifies(PushKinds.Of(notice.ClientKey)!, notice.Severity, notice.ClientKey));
+
+            for (var again = 0; again < 2; again++)
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(seed.Tenant.Id, jobId, CancellationToken.None)).Succeeded);
+                    // The second time the bell's row is gone (kept for a week): the record is still the one that rang.
+                    if (again == 1) await db.PanelNotifications.Where(x => x.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
+                }
+                await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = refused }, CancellationToken.None);
+                Assert.Equal(again == 0 ? [notice.ClientKey] : [], (await NoticesAsync(seed)).Select(x => x.ClientKey));
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                db.PanelNotifications.Add(Copy(notice));
+                await db.OperationalIssues.Where(x => x.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSeenAt, fixture.Now.AddDays(-90)));
+                await db.SaveChangesAsync();
+                await new OperationalIssueRetentionService(db, fixture.TimeProvider).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+            }
+            Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+
+            await using (var db = fixture.CreateContext())
+                Assert.True((await new JobOperationsService(db, fixture.TimeProvider).RetryAsync(seed.Tenant.Id, jobId, CancellationToken.None)).Succeeded);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace(), CancellationToken.None);
+            Assert.Equal((0, 1), ((await ProblemsAsync(seed)).Counts.Open, (await ProblemsAsync(seed)).Counts.History));
+            var closed = Assert.Single(await NoticesAsync(seed));
+            Assert.Equal((notice.ClientKey, PanelNotificationSeverities.Success, "Fatura Sorunu Çözüldü"), (closed.ClientKey, closed.Severity, closed.Title));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A lost answer the job retries by itself is no news for the bell (InvoiceProblemNoticePolicy); the last attempt's failure is.
+    [PostgreSqlFact]
+    public async Task AResendTheJobRetriesByItselfRingsOnlyWhenItsAttemptsAreUsedUp()
+    {
+        var seed = NewSeed("exch-last", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            var jobId = await QueueResendAsync(seed);
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.MaxAttempts, 2));
+            var lost = new AdapterError(AdapterErrorClass.Remote5xx, "HEPSIBURADA_REMOTE_ERROR", "Hepsiburada 500", 500, null, null);
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = lost }, CancellationToken.None);
+            Assert.Empty(await NoticesAsync(seed));
+
+            await RunLikeTheWorkerAsync(seed, jobId, new FakeMarketplace { Error = lost }, CancellationToken.None);
+            Assert.Equal(JobStatus.Dead, (await StoredAsync(seed, jobId)).Job.Status);
+            Assert.Single(await NoticesAsync(seed));
+            // The job alert of the same stop does not ring beside it.
+            await using (var db = fixture.CreateContext())
+                await JobFailureAlerts.RaiseAsync(db, fixture.TimeProvider.GetUtcNow().AddMinutes(5), TimeSpan.FromDays(2), CancellationToken.None);
+            Assert.Single(await NoticesAsync(seed));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The claim read that sends nothing rings once too, as a warning (nothing was refused); the read that queues the re-send closes it.
+    [PostgreSqlFact]
+    public async Task AReadThatSendsNothingRingsOnceAndClosesWhenTheResendIsQueued()
+    {
+        var seed = NewSeed("exch-switch", ReturnClaimStatus.Approved, "Accepted", ReturnCustomerRequestPolicy.Change);
+        await SeedAsync(seed);
+        try
+        {
+            for (var read = 0; read < 2; read++)
+            {
+                await ReadClaimAsync(seed, deliveryWrites: false);
+                var warning = Assert.Single(await NoticesAsync(seed));
+                Assert.Equal(PanelNotificationSeverities.Warning, warning.Severity);
+                Assert.False(PushKinds.Qualifies(PushKinds.Of(warning.ClientKey)!, warning.Severity, warning.ClientKey));
+                Assert.Equal(1, (await ProblemsAsync(seed)).Counts.Open);
+            }
+            await ReadClaimAsync(seed, deliveryWrites: true);
+            Assert.Equal(PanelNotificationSeverities.Info, Assert.Single(await NoticesAsync(seed)).Severity);
+            Assert.Equal(0, (await ProblemsAsync(seed)).Counts.Open);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // What the claim's read does (ReturnIngestionService.SettleClaimReadAsync).
+    private async Task ReadClaimAsync(Seed seed, bool deliveryWrites)
+    {
+        await using var db = fixture.CreateContext();
+        var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.Claim.Id);
+        if (await HepsiburadaExchangeInvoiceResend.QueueAsync(db, seed.Tenant.Id, claim, true, deliveryWrites, fixture.Now, CancellationToken.None))
+            await ExchangeInvoiceResendNotices.SaveAsync(db, claim, CancellationToken.None);
+    }
+
+    private async Task<OperationalProblemsView> ProblemsAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return await new OperationalProblemService(db).ListAsync(seed.Tenant.Id, new OperationalProblemQuery("open", null, null, null, 1, 50), CancellationToken.None);
+    }
+
+    private async Task<List<PanelNotification>> NoticesAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.CreatedAt).ToListAsync();
+    }
+
+    private static PanelNotification Copy(PanelNotification row) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = row.TenantId,
+        ClientKey = row.ClientKey,
+        Severity = row.Severity,
+        Category = row.Category,
+        Title = row.Title,
+        Message = row.Message,
+        Count = row.Count,
+        CreatedAt = row.CreatedAt,
+        UpdatedAt = row.UpdatedAt
+    };
+
     // Only the re-send is left out: a stopped delivery job of the same invoice and package, whatever its key, closes as before.
     [PostgreSqlTheory]
     [InlineData("INVOICE_MARKETPLACE_DELIVERY:{0}:{1}:recovery:3:1", JobStatus.Blocked)]

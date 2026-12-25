@@ -236,6 +236,9 @@ describe('one problem count', () => {
     // The invoice check's unreadable orders: one counted record per store, with a Turkish name (no raw code).
     expect(problemSubject({ kind: 'INVOICE_READ_FAILING', subject: 'ORDER_INVOICE_RECONCILIATION', productTitle: null, variantLabel: null, sku: null })).toBe('Sipariş Fatura Kontrolü')
     expect(problemKindName('INVOICE_READ_FAILING')).toBe('Okunamayan Fatura Durumu')
+    expect(PROBLEM_KINDS).toContain('INVOICE_RESEND_FAILED')
+    expect(problemKindName('INVOICE_RESEND_FAILED')).toBe('Yeniden Gönderilemeyen Fatura')
+    expect(problemSubject({ kind: 'INVOICE_RESEND_FAILED', subject: '4012', productTitle: null, variantLabel: null, sku: null })).toBe('4012')
     expect(problemKindName('RECONCILE_OPEN_DIFF')).toBe('Gece Kontrolünde Kapanmayan Fark')
     expect(problemSubject({ kind: 'RECONCILE_OPEN_DIFF', subject: 'r1', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
     expect(PROBLEM_KINDS).toContain('RECONCILE_OPEN_DIFF')
