@@ -23,6 +23,9 @@ public sealed class OwnerAcceptsInvoiceLeftovers : Migration
     //   dc53da38-…, PDF stored), then cancelled and replaced by DAP2026000000003 (Completed). The three jobs are closed as
     //   SUCCEEDED with OWNER_ACCEPTED and the note; no invoice, attempt or document row is touched.
     //
+    // The order and invoice numbers in this comment are made-up examples. The numbers in the SQL below are those of the real
+    // records; the migration was applied and is not changed.
+    //
     // Each row changes only while it still has the state seen on 9 Nov (status and code in the WHERE), so a second run, or a
     // row changed meanwhile, is a no-op. Each changed row is written to ops.audit_logs.
     internal const string Accept = """
