@@ -719,6 +719,9 @@ describe('full stock nightly way', () => {
     expect(hourly.endsWith('Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz. Okuma başarısız olursa hiçbir şey göndermeden durur.')).toBe(true)
     expect(fullStockHint('TRENDYOL', 'SHADOW', 'SHADOW').startsWith('Günlük tur paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.')).toBe(true)
     expect(fullStockHint('PTTAVM', 'SHADOW')).toContain('PttAVM’ye fiyat stokla birlikte')
+    // A store whose check sends a product whole (PTT AVM) keeps sending a size its list lacks; every other one leaves it out.
+    const leavesOut = (code: string) => fullStockHint(code, 'SHADOW').includes('iki gece üst üste bulunamayan seçeneğe göndermez')
+    expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'SHOPIFY', 'PTTAVM'].filter(leavesOut)).toEqual(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'SHOPIFY'])
   })
 
   it('resumes a run paused while reading without a summary of 0 offers', async () => {
