@@ -525,6 +525,12 @@ MaxRetentionSec=30day
   Caddyfile.production yorumunda.
 - HTTP/3 0-RTT kapalı (`servers { 0rtt off }`): `remote_ip` eşleyicisi TLS el sıkışması bitmemiş (early data)
   isteğe `425 Too Early` döndürüyordu (günde ~300, tarayıcı yeniden gönderiyordu).
+- İstek sırları Caddy'nin hiçbir günlük satırına yazılmaz: sunucunun iç anahtarı (`X-Ravencia-Host-Token`,
+  `alert-settings-sync.sh` gönderir), CSRF belirteci ve yineleme anahtarları düşürülür, sorgu dizgisi kesilir, webhook ve
+  herkese açık fatura bağlantısı yolundaki jeton `***` olur (API günlüğündeki `SecretPathEnricher` kuralı). Erişim
+  günlüğünde sitenin `log` bloğu, hata günlüğünde (`http.log.error`, API kapalıyken dönen 502'ler) genel ayarlardaki
+  `log` bloğu aynı alanları süzer. `tests/ops/test-caddy-proxy.sh` metni, Validate'in `image-edge` işi
+  (`tests/ops/edge-log-secrets.sh`) derlenmiş imajın günlüğünü sınar.
 - Caddyfile her imaj derlemesinde `caddy adapt` ile doğrulanır (CI `image-edge` işi dahil).
 - **IPv6 ziyaretçiler (G3):** `edge` ağı yalnız IPv4 olduğundan, sunucuya IPv6 ile gelen bağlantıyı
   Docker'ın `docker-proxy` süreci (userland-proxy) karşılar ve Caddy'ye köprü ağ geçidinin özel IPv4
