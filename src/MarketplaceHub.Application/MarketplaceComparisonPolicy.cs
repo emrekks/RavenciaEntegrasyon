@@ -363,7 +363,12 @@ public sealed record MarketplaceComparisonRunView(
     int RetentionRowsKept = 0,
     // An hourly check's read keeps no "same" rows (PRF-011; every other result stays listed): they are counted
     // (Same) but not listed, and a group's stock totals would miss them.
-    bool SameRowsDropped = false);
+    bool SameRowsDropped = false,
+    // On the list only: how many older results the connection's history holds (MarketplaceComparisonRunPage).
+    int? HistoryCount = null);
+
+// One page of a connection's older results, newest first: the owner's own and the stock and price check's reads of the last days.
+public sealed record MarketplaceComparisonRunPage(IReadOnlyList<MarketplaceComparisonRunView> Items, int Page, int PageSize, int TotalCount);
 
 public sealed record MarketplaceComparisonPreviousRun(Guid Id, DateTimeOffset CreatedAt, int Same, int Different, int Skipped, int Unmatched, int? Missing, int Unreadable, int PassiveOffer, int SecondListing, int NotApproved);
 
@@ -421,6 +426,7 @@ public interface IMarketplaceComparisonService
     Task<IReadOnlyList<MarketplaceComparisonConnectionOption>> OptionsAsync(Guid tenantId, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonStarted>> StartAsync(Guid tenantId, Guid? userId, StartMarketplaceComparisonCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<IReadOnlyList<MarketplaceComparisonRunView>> RunsAsync(Guid tenantId, CancellationToken cancellationToken);
+    Task<MarketplaceComparisonRunPage> HistoryAsync(Guid tenantId, Guid connectionId, int page, int pageSize, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonRunView>> RunAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonRunView>> CancelAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonRowPage>> RowsAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, int page, int pageSize, CancellationToken cancellationToken);

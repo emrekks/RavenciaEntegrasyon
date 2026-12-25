@@ -257,11 +257,15 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
         Assert.All(kept.Skip(2), run => Assert.Equal(1, run.Same));
         var withRows = await db.MarketplaceComparisonRows.Where(x => kept.Select(run => run.Id).Contains(x.RunId)).Select(x => x.RunId).Distinct().ToListAsync();
         Assert.Equal(kept.Take(2).Select(x => x.Id).Order().ToArray(), withRows.Order().ToArray());
-        var views = await new MarketplaceComparisonService(db, clock).RunsAsync(seed.Tenant.Id, CancellationToken.None);
+        var views = await ListAndHistoryAsync(new MarketplaceComparisonService(db, clock), seed);
         Assert.Equal((true, 5, 2), (views[^1].RowsPurged, views[0].RetentionRunsKept, views[0].RetentionRowsKept));
         // The newest run's change figures come from the previous run of the same fields.
         Assert.Equal(kept[1].Id, views[0].Previous!.Id);
     }
+
+    // The connection's newest run and its history, newest first.
+    private static async Task<List<MarketplaceComparisonRunView>> ListAndHistoryAsync(MarketplaceComparisonService service, Seeded seed) =>
+        [.. await service.RunsAsync(seed.Tenant.Id, CancellationToken.None), .. (await service.HistoryAsync(seed.Tenant.Id, seed.Connection.Id, 1, 25, CancellationToken.None)).Items];
 
     [PostgreSqlFact]
     public async Task The_change_figures_compare_only_with_a_previous_run_of_the_same_scope_and_fields()
@@ -280,7 +284,7 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenan
         var stockAgain = await Complete("b", [MarketplaceComparisonFields.Stock]);
         var withPrice = await Complete("c", [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice]);
         await using var check = fixture.CreateContext();
-        var views = (await new MarketplaceComparisonService(check, clock).RunsAsync(seed.Tenant.Id, CancellationToken.None)).ToDictionary(x => x.Id);
+        var views = (await ListAndHistoryAsync(new MarketplaceComparisonService(check, clock), seed)).ToDictionary(x => x.Id);
         Assert.Null(views[stockOnly].Previous);
         Assert.Equal(stockOnly, views[stockAgain].Previous!.Id);
         // Other fields: no comparable previous run, no change figures.

@@ -17,10 +17,17 @@ public static class MarketplaceComparisonEndpoints
         api.MapGet("/options", async (HttpContext http, IMarketplaceComparisonService service) =>
             Tenant(http) is { } tenant ? Results.Ok(await service.OptionsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
             .Produces<IReadOnlyList<MarketplaceComparisonConnectionOption>>();
-        // The latest runs, newest first, with their progress and totals.
+        // Each connection's newest run, newest first, with its progress and totals and how many older ones there are.
         api.MapGet("", async (HttpContext http, IMarketplaceComparisonService service) =>
             Tenant(http) is { } tenant ? Results.Ok(await service.RunsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
             .Produces<IReadOnlyList<MarketplaceComparisonRunView>>();
+        // A connection's older results, newest first, a page at a time.
+        api.MapGet("/history", async (HttpContext http, IMarketplaceComparisonService service, Guid connectionId, int? page, int? pageSize) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var request = NumberedPageRequest.From(page, pageSize);
+            return Results.Ok(await service.HistoryAsync(tenant.TenantId, connectionId, request.Page, request.PageSize, http.RequestAborted));
+        }).Produces<MarketplaceComparisonRunPage>();
         api.MapPost("", async (StartMarketplaceComparisonCommand command, HttpContext http, IMarketplaceComparisonService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null
                 ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(),

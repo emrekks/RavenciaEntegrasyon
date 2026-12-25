@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazyPage } from '../../shared/lazy-page'
 import { createPortal } from 'react-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { Button, EmptyState, UiIcon } from '../../shared/components'
@@ -10,10 +10,10 @@ import { newIdempotencyKey, sendWindowRequest } from '../../shared/idempotency'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { RrError, RrModal } from '../../shared/ui/rr-components'
 import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-support'
-import { ExcelExportButton } from './job-list-paging'
+import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-paging'
 import {
-  figureSlots, latestPerConnection, retentionText, rowsPurgedText, shareBar, fieldsText, scopeText, countText, deltaText, isOpen, progressText, runTime, startFields, startableConnections,
-  type ComparisonOption, type ComparisonRun, type ComparisonStarted
+  figureSlots, historyText, retentionText, rowsPurgedText, shareBar, fieldsText, scopeText, countText, deltaText, isOpen, progressText, runTime, startFields, startableConnections,
+  type ComparisonOption, type ComparisonRun, type ComparisonRunPage, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
 
@@ -29,14 +29,23 @@ const ComparisonResult = lazyPage(() => import('./MarketplaceComparisonResult'))
 // null (not mounted yet) shows no button.
 export function MarketplaceComparison({ headSlot = null }: { headSlot?: HTMLElement | null } = {}) {
   const [starting, setStarting] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<ComparisonRun | null>(null)
   const runs = useQuery({
     queryKey: queryKeys.marketplaceComparison('runs'),
     queryFn: ({ signal }) => hubPoll<ComparisonRun[]>('/marketplace-comparisons', { signal }),
     refetchInterval: query => (query.state.data ?? []).some(isOpen) ? pollMs : 60_000
   })
   const list = runs.data ?? []
-  const current = list.find(run => run.id === selected) ?? null
+  const listed = list.find(run => run.id === selected?.id)
+  // The list holds each marketplace's newest run only: an older one opened from Geçmiş, or one a newer read has replaced
+  // while it is open, is followed by its id.
+  const opened = useQuery({
+    queryKey: queryKeys.marketplaceComparison('runs', selected?.id ?? ''),
+    queryFn: ({ signal }) => hubPoll<ComparisonRun>(`/marketplace-comparisons/${selected?.id}`, { signal }),
+    enabled: selected != null && !listed,
+    refetchInterval: query => query.state.data && isOpen(query.state.data) ? pollMs : false
+  })
+  const current = selected && (listed ?? opened.data ?? selected)
   const startButton = <Button aria-label="Karşılaştırma Başlat"
     onClick={
     () => setStarting(true)
@@ -51,17 +60,17 @@ export function MarketplaceComparison({ headSlot = null }: { headSlot?: HTMLElem
     {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : runs.isError && list.length === 0 ? <RrError error={runs.error} onRetry={() => void runs.refetch()} /> : list.length === 0
       ? <EmptyState title="Henüz Karşılaştırma Yok">Karşılaştırma Başlat ile bir pazaryerinin ilanlarını panelle karşılaştırın.</EmptyState>
       : <>
-        <div className="mpc-runs">{latestPerConnection(list).map(({ run, history }) => <RunCard key={run.id} run={run} history={history} onOpen={setSelected} />)}</div>
+        <div className="mpc-runs">{list.map(run => <RunCard key={run.connectionId} run={run} onOpen={setSelected} />)}</div>
         {retentionText(list[0]) && <small className="mpc-retention">{retentionText(list[0])}</small>}
       </>}
-    {starting && <StartComparisonDialog onClose={() => setStarting(false)} onStarted={started => { setStarting(false); if (started.runs[0]) setSelected(started.runs[0].id) }} />}
+    {starting && <StartComparisonDialog onClose={() => setStarting(false)} onStarted={started => { setStarting(false); if (started.runs[0]) setSelected(started.runs[0]) }} />}
   </div>
 }
 
 // A marketplace's current state: its newest run (owner, 2 Dec 2026: "prof dursun"). Fixed figure slots in a fixed order,
 // the change against the previous comparable run beside each figure, a share bar, one line for the run's state (a warning
 // or the read's progress), and the actions in a footer. The whole card opens the result; its buttons do their own thing.
-function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: ComparisonRun[]; onOpen: (runId: string) => void }) {
+function RunCard({ run, onOpen }: { run: ComparisonRun; onOpen: (run: ComparisonRun) => void }) {
   const [showHistory, setShowHistory] = useState(false)
   const name = run.connectionName || marketplacePlatformLabel(run.platformCode)
   const meta = `${runTime(run.createdAt)}, ${scopeText(run)}, ${fieldsText(run.fields)}`
@@ -91,14 +100,29 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
       <dd><b>{countText(slot.value)}</b>{slot.delta != null && <small className={`is-${slot.deltaTone}`}>{deltaText(slot.delta)}</small>}</dd>
     </div>)}</dl>
     <footer className="mpc-card-foot">
-      <button type="button" className="mpc-card-open" onClick={() => onOpen(run.id)} aria-label={`${name} sonucunu aç`}>Sonucu Aç</button>
+      <button type="button" className="mpc-card-open" onClick={() => onOpen(run)} aria-label={`${name} sonucunu aç`}>Sonucu Aç</button>
       <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={{}} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={running || run.rowsPurged} />
-      {history.length > 0 && <button type="button" className="mpc-card-history" onClick={() => setShowHistory(true)}>Geçmiş ({history.length.toLocaleString('tr-TR')})</button>}
+      {(run.historyCount ?? 0) > 0 && <button type="button" className="mpc-card-history" onClick={() => setShowHistory(true)}>Geçmiş ({run.historyCount?.toLocaleString('tr-TR')})</button>}
     </footer>
   </article>
-    {showHistory && <RrModal crumb={name} title="Önceki Sonuçlar" size="lg" modalClass="mpc-history-modal" onClose={() => setShowHistory(false)}>
-      <ul className="mpc-history">{history.map(entry => <li key={entry.id}>
-        <button type="button" onClick={() => { setShowHistory(false); onOpen(entry.id) }}>
+    {showHistory && <HistoryWindow connectionId={run.connectionId} name={name} onClose={() => setShowHistory(false)} onOpen={entry => { setShowHistory(false); onOpen(entry) }} />}
+  </>
+}
+
+// A marketplace's older results, a page at a time (owner, 25 Dec 2026: the checks of the last seven days).
+function HistoryWindow({ connectionId, name, onClose, onOpen }: { connectionId: string; name: string; onClose: () => void; onOpen: (run: ComparisonRun) => void }) {
+  const [page, setPage] = useState(1)
+  const history = useQuery({
+    queryKey: queryKeys.marketplaceComparison('history', connectionId, page),
+    queryFn: ({ signal }) => hubApi<ComparisonRunPage>(`/marketplace-comparisons/history?connectionId=${connectionId}&page=${page}&pageSize=${jobListPageSize}`, { signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 0
+  })
+  const shown = history.data
+  return <RrModal crumb={name} title="Önceki Sonuçlar" desc={historyText} size="lg" modalClass="mpc-history-modal" onClose={onClose}>
+    {!shown ? history.isError ? <RrError error={history.error} onRetry={() => void history.refetch()} /> : <Busy text="Önceki sonuçlar yükleniyor…" /> : <>
+      <ul className="mpc-history">{shown.items.map(entry => <li key={entry.id}>
+        <button type="button" onClick={() => onOpen(entry)}>
           <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)}, {fieldsText(entry.fields)}</small></span>
           <span className="mpc-history-figures">
             <span className="is-danger"><small>Farklı</small><b>{countText(entry.different)}</b></span>
@@ -108,10 +132,11 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
           <span className={`mpc-status is-${entry.status.toLowerCase()}`}>{entry.rowsPurged ? 'Özet' : entry.statusLabel}</span>
         </button>
       </li>)}</ul>
-    </RrModal>}
-  </>
+      {history.isError && <RrError error={history.error} onRetry={() => void history.refetch()} />}
+      <JobListPager page={page} total={shown.totalCount} shown={shown.items.length} onPage={setPage} />
+    </>}
+  </RrModal>
 }
-
 
 /** The start window. productIds: Ürünler › Pazaryeriyle Karşılaştır, the chosen products (their models are compared). */
 export function StartComparisonDialog({ onClose, onStarted, productIds }: { onClose: () => void; onStarted: (started: ComparisonStarted) => void; productIds?: string[] }) {

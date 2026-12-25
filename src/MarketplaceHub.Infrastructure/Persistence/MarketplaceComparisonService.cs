@@ -101,23 +101,44 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, runs, cancellationToken)));
     }
 
-    // What the list holds of each marketplace connection: the runs the owner started, and the newest reads of the stock and price
-    // check. Taken per connection and kind: one list of the newest sixty was only the hourly checks' reads after half a day, and
-    // the owner's own results and a marketplace read once a day (PTT AVM) left the screen. Of the owner's finished runs the retention
-    // keeps fewer than are listed (MarketplaceComparisonRetention: the newest 5, none past 30 days but the newest); sixty is only the
-    // ceiling above its largest setting (50) and the runs still under way.
-    private const int ListedOwnRuns = 60;
-    private const int ListedCheckReads = 10;
+    // The history a connection shows beside its newest run (owner, 25 Dec 2026: "Son 7 Gün"): every run of the owner's own the
+    // retention keeps, and the reads of the stock and price check (the night's read and its proof, an hourly cycle's read) of the last
+    // seven days; the retention keeps their summaries for 30. Paged, because hourly checks make some 170 in that time.
+    public static readonly TimeSpan CheckHistory = TimeSpan.FromDays(7);
 
+    private IQueryable<MarketplaceComparisonRun> History(Guid tenantId, Guid connectionId, Guid newestId)
+    {
+        var since = (timeProvider.GetUtcNow() - CheckHistory).ToUniversalTime();
+        return db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id != newestId
+            && (x.CreatedAt >= since || x.Purpose == null || x.Purpose != MarketplaceComparisonPurposes.NightlyRead && x.Purpose != MarketplaceComparisonPurposes.NightlyVerify));
+    }
+
+    private Task<MarketplaceComparisonRun?> NewestAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+
+    // The list: each connection's newest run, whatever its age, with how many older ones its history holds.
     public async Task<IReadOnlyList<MarketplaceComparisonRunView>> RunsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        var stored = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId)
-            .Select(x => new { x.Id, x.ConnectionId, x.Purpose, x.CreatedAt }).ToListAsync(cancellationToken);
-        var listed = stored.GroupBy(x => (x.ConnectionId, Own: MarketplaceComparisonPurposes.Group(x.Purpose) == MarketplaceComparisonPurposes.Manual))
-            .SelectMany(group => group.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(group.Key.Own ? ListedOwnRuns : ListedCheckReads))
-            .Select(x => x.Id).ToArray();
-        var runs = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && listed.Contains(x.Id)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
-        return await ViewsAsync(tenantId, runs, cancellationToken);
+        var runs = new List<MarketplaceComparisonRun>();
+        var older = new Dictionary<Guid, int>();
+        foreach (var connectionId in await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync(cancellationToken))
+        {
+            if (await NewestAsync(tenantId, connectionId, cancellationToken) is not { } newest) continue;
+            runs.Add(newest);
+            older[newest.Id] = await History(tenantId, connectionId, newest.Id).CountAsync(cancellationToken);
+        }
+        var views = await ViewsAsync(tenantId, [.. runs.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)], cancellationToken);
+        return [.. views.Select(view => view with { HistoryCount = older[view.Id] })];
+    }
+
+    public async Task<MarketplaceComparisonRunPage> HistoryAsync(Guid tenantId, Guid connectionId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (await NewestAsync(tenantId, connectionId, cancellationToken) is not { } newest) return new([], page, pageSize, 0);
+        var history = History(tenantId, connectionId, newest.Id);
+        var total = await history.CountAsync(cancellationToken);
+        var runs = await history.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return new(await ViewsAsync(tenantId, runs, cancellationToken), page, pageSize, total);
     }
 
     public async Task<ServiceResult<MarketplaceComparisonRunView>> RunAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
