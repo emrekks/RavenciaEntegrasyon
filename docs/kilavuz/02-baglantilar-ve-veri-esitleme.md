@@ -625,7 +625,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
   bu mağazada bağlı ilanı yok) okunamayanlardan (**Okunamadı**: ilan var ya da olabilir, değeri okunamadı) ayrı sayılır; ikisi de saatlik turda
   gönderilmez. Okunan ilan sayısı son güvenilir okumaya göre çok düştüğü için duran turda görülmeyen bağlı ilan İlanı Yok değil
-  Okunamadı sayılır. Bu ayrımdan önceki turlarda İlanı Yok "—" görünür, Okunamadı ikisinin toplamıdır (`HourlyNotListed.cs` › `UnlinkedAsync`;
+  Okunamadı sayılır; liste okuma sırasında kaydıysa ya da pazaryerinin bir sayfası eksik geldiyse de öyle (`MarketplaceComparisonJob.cs`).
+  Panelde gönderimi, onayı ya da reddi süren bağlı ilan görülmezse saatlik tur onu yine İlanı Yok sayar (gece turu saymaz). Bu ayrımdan önceki turlarda İlanı Yok "—" görünür, Okunamadı ikisinin toplamıdır (`HourlyNotListed.cs` › `UnlinkedAsync`;
   `HourlyReconcilePolicy.cs` › `Decide`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da fark sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını

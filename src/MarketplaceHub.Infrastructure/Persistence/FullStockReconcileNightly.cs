@@ -369,7 +369,8 @@ internal static class FullStockReconcileNightly
                 NightlyReadKinds.MissingConfirmed when notListed.Contains(variantId) => (NightlyReconcileOutcomes.NotSentNotListed, choice.Note),
                 NightlyReadKinds.Skipped => (NightlyReconcileOutcomes.SkippedBySend, choice.Note),
                 // The plan's composer left it out (a refused link, an invalid offer, PTT AVM's draft sibling): it cannot go.
-                _ when (NightlyReadKinds.Sends(choice.Kind) || choice.Kind == NightlyReadKinds.MissingConfirmed) && !planned.Contains(variantId) => (NightlyReconcileOutcomes.NotSentExcluded, (string?)"Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil)."),
+                _ when (NightlyReadKinds.Sends(choice.Kind) || choice.Kind == NightlyReadKinds.MissingConfirmed) && !planned.Contains(variantId) =>
+                    (NightlyReconcileOutcomes.NotSentExcluded, (string?)"Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil)."),
                 _ => ((string?)null, choice.Note)
             };
             db.FullStockReconcileLines.Add(new FullStockReconcileLine
