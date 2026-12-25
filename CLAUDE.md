@@ -31,6 +31,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Locally run only what the change touches: `npm run typecheck`, `npx vitest run <changed dirs>`, `npx eslint <changed
   files>`; backend: build plus the affected tests. Validate runs the full build, bundle check, lint and test suites;
   run those locally only when the change touches build config, `package*.json`, shared test setup or many areas.
+- A raised or new number in a ratchet baseline (`.claude/scripts/baseline-raise-rules.mjs` lists the files) needs its reason in a
+  file of its own under `.claude/scripts/baseline-raises/`; Validate's `baseline-raise-gate.sh` fails the branch without it.
 
 ## Shipping (`/ship`)
 - Ship a finished change yourself; do not wait for the user to type `/ship`. One path: commit on a `codex/<topic>`
@@ -58,7 +60,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   three short Turkish lines for the owner and, required for a note dated 26 Dec 2026 or later, `Kategori`, `Tür`, `Başlık` and `Ayrıntı`; rules in its
   README.md); the "Sürüm Notları" window shows every note in full; the "Yeni Sürüm Hazır" line only offers Yenile.
   Validate's `check:release-note` fails a `codex/*` branch that changes web source the owner sees without a new note; the escape for
-  internal refactors is a `Release note: none` line in a commit message.
+  internal refactors is a `Release note: none` line in the message of the commit that makes the change: it frees only the files
+  of that commit, never the branch or the train. For a commit already pushed without it, a later commit says
+  `Release note: none <sha>`; an empty commit with a bare `Release note: none` frees nothing.
 - The host runs around the clock (no nightly stop since 27 October 2026) and a validated push deploys at any hour. If the
   host was stopped by hand, ship what was pushed meanwhile with `gh workflow run deploy.yml --ref main` once it is up.
 - Several sessions commit in this checkout and on `main` at once. Work in a worktree under `.claude/worktrees/` and
