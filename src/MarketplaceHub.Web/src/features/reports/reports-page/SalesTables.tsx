@@ -620,7 +620,7 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
     { label: 'Hesap Kesimi Olan Sipariş', value: `${formatCount(finance.settledOrders)} / ${formatCount(finance.financeOrders)}`, hint: 'Trendyol siparişlerinden hesap kesimi gelenler.' },
     {
       label: 'Trendyol Kargo',
-      value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0)),
+      value: formatTl(cargo.combined - (cargo.platformEstimated ?? 0) - (cargo.platformReal ?? 0)),
       hint: `Trendyol siparişlerinin kargosu: ${[`${formatCount(cargo.billedOrders)} sipariş faturalı`, cargo.unbilledOrders > 0 ? `${formatCount(cargo.unbilledOrders)} sipariş tahmini` : '',
       (cargo.unbilledReturns ?? 0) > 0 ? `${formatCount(cargo.unbilledReturns ?? 0)} iade dönüşü tahmini` : '',
       (cargo.unestimatedOrders ?? 0) > 0 ? `${formatCount(cargo.unestimatedOrders ?? 0)} sipariş tahmin edilemedi` : ''].filter(Boolean).join(', ')}.` },

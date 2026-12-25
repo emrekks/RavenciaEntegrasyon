@@ -259,7 +259,7 @@ function guessedDeductions(finance: ReportCosts | null, commissionKnown: boolean
   const { commission, cargo } = finance
   return [
     ...commission && commission.estimatedForUnsettled !== 0 ? ['Komisyon'] : [],
-    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) > 0) ? ['Kargo'] : [],
+    ...cargo && ((cargo.estimated ?? 0) !== 0 || (cargo.platformOrders ?? 0) > (cargo.platformBilledOrders ?? 0)) ? ['Kargo'] : [],
     ...feeCategories.filter(fee => finance.lines.some(line => line.category === fee.category && (line.estimated ?? 0) !== 0)).map(fee => fee.label)
   ]
 }
@@ -659,7 +659,10 @@ function commissionNote(costs: ReportCosts) {
 }
 
 function cargoNote(cargo: NonNullable<ReportCosts['cargo']>) {
-  const platforms = cargo.platformOrders ? ` Diğer platformların ${formatCount(cargo.platformOrders)} siparişi kargo firması ve desiye göre 2026 tarifelerinden: ${formatTl(cargo.platformEstimated ?? 0)}.${desiSourcesNote(cargo.desiSources)}` : ''
+  const recorded = cargo.platformBilledOrders ?? 0
+  const priced = (cargo.platformOrders ?? 0) - recorded
+  const platforms = (recorded > 0 ? ` Diğer platformların ${formatCount(recorded)} siparişi pazaryeri kaydından: ${formatTl(cargo.platformReal ?? 0)}.` : '')
+    + (priced > 0 ? ` Diğer platformların ${formatCount(priced)} siparişi 2026 tarifelerinden tahmini: ${formatTl(cargo.platformEstimated ?? 0)}.${desiSourcesNote(cargo.desiSources)}` : '')
   const returns = cargo.unbilledReturns ?? 0
   const unestimated = cargo.unestimatedOrders ?? 0
   if (cargo.billedOrders === 0 && cargo.unbilledOrders === 0 && returns === 0) return platforms.trim()
@@ -699,7 +702,7 @@ export function profitSteps(data: ReportSales): ProfitSteps {
   const finance = financeCosts(data)
   const unread = unreadFeePlatforms(data)
   const description = finance
-    ? `${trendyolRead(data) ? 'Trendyol\'da komisyon ve kargo gerçek tutarla, henüz kesinleşmeyenler tahmini; hizmet bedeli ve stopaj ödeme günü faturasından siparişlerine paylaştırılır, faturası gelmeyenlerde tahmini. Siparişe bağlı değil: reklam, ceza ve henüz paylaştırılamayan faturalar Net Kâr\'dan Reklam ve Diğer Kesintiler satırıyla düşülür.' : 'Komisyon siparişteki orandan tahmini.'} Diğer platformların kargo ve kesintileri 2026 tarifelerinden tahmini.${unread.length ? ` ${unread.join(', ')} kargo ve hizmet bedeli düşülmedi.` : ''}`
+    ? `${trendyolRead(data) ? 'Trendyol\'da komisyon ve kargo gerçek tutarla, henüz kesinleşmeyenler tahmini; hizmet bedeli ve stopaj ödeme günü faturasından siparişlerine paylaştırılır, faturası gelmeyenlerde tahmini. Siparişe bağlı değil: reklam, ceza ve henüz paylaştırılamayan faturalar Net Kâr\'dan Reklam ve Diğer Kesintiler satırıyla düşülür.' : 'Komisyon siparişteki orandan tahmini.'} Diğer platformların kargo ve kesintileri pazaryeri kaydından, kaydı olmayanda 2026 tarifelerinden tahmini.${unread.length ? ` ${unread.join(', ')} kargo ve hizmet bedeli düşülmedi.` : ''}`
     : 'Yalnız okunabilen kalemlerle; kargo, hizmet bedeli, stopaj, reklam ve ceza düşülmedi.'
   if (now.ordersWithAmount === 0) return { steps: null, description }
   const hasCommission = commission.coveredRevenue > 0
@@ -718,7 +721,7 @@ export function profitSteps(data: ReportSales): ProfitSteps {
         note: `${commissionNote(finance)}${partialCommission ? ' Komisyon oranı bilinmeyen satışlardan komisyon düşülmedi.' : ''}` },
       { key: 'cargo', label: 'Kargo', value: finance.cargo.combined, kind: 'minus', note: cargoNote(finance.cargo) },
       { key: 'fees', label: 'Kesintiler', value: feeTotal, kind: 'minus',
-        note: fees.length ? `${fees.map(fee => fee.label).join(', ')}\ndönemin siparişlerinin, Trendyol cari hesabından ya da tahmini` : 'Bu dönemde kesinti yok' },
+        note: fees.length ? `${fees.map(fee => fee.label).join(', ')}\ndönemin siparişlerinin, pazaryeri kaydından ya da tahmini` : 'Bu dönemde kesinti yok' },
       { key: 'payout', label: 'Masraflar Düşülmüş', value: now.netRevenue - charged, kind: 'total',
         note: cargoPartial(finance.cargo) ? 'Tahmin edilemeyen kargo eksik; ürün maliyeti hariç'
           : (finance.commission.missingOrders ?? 0) > 0 ? 'Bilinmeyen komisyon eksik; ürün maliyeti hariç' : 'Gerçek ve tahmini kalemlerle; ürün maliyeti hariç' }

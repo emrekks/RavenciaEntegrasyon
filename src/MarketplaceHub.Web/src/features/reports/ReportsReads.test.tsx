@@ -77,7 +77,7 @@ describe('Raporlar when something could not be read or is missing', () => {
     expect(row('Maliyetsiz')).toContain('—₺700,00—')
   })
 
-  it('names the estimate that is taken off for the units without a cost, and the VAT that is not (L53-3, VG4-2)', async () => {
+  it('names the estimate that is taken off for the units without a cost, and the VAT of the advertising (L53-3, L22-3)', async () => {
     answer<ReportSales>('/reports/sales', report => { report.cost = { ...report.cost, keptQuantity: 100, costedQuantity: 97, coverage: 0.97 }; report.costs = { ...report.costs, netVat: { salesVat: 1000, productCostVat: 100, expenseVat: 200, net: 700 } } })
     const page = await open()
     await waitFor(() => page.querySelector('.reports-bridge'))
@@ -87,6 +87,6 @@ describe('Raporlar when something could not be read or is missing', () => {
     cleanup()
     const again = await open()
     await waitFor(() => again.querySelector('.reports-bridge'))
-    expect(openRow(again, 'Net KDV')).toContain('Siparişe bağlı olmayan reklamın KDV\'si düşülmez.')
+    expect(openRow(again, 'Net KDV')).toContain('Komisyon, kargo, hizmet bedeli ve reklamın KDV\'si; düşülür.')
   })
 })

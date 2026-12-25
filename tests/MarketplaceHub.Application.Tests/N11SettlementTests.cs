@@ -72,12 +72,16 @@ public sealed class N11SettlementTests
     }
 
     [Theory]
-    // A word that says paid or waiting decides; any other goes by the remittance day (today 4 Nov 2026).
+    // Only a word that says paid or sent makes it paid; past its day any other is unknown (L19-2; today 4 Nov 2026).
     [InlineData("ODENDI", "2026-11-06", PayoutBuilder.Paid)]
-    [InlineData("ODEME_BEKLENIYOR", "2026-11-01", PayoutBuilder.Expected)]
-    [InlineData("TAMAM", "2026-11-01", PayoutBuilder.Paid)]
+    [InlineData("ODEME_BEKLENIYOR", "2026-11-01", PayoutBuilder.Unknown)]
+    [InlineData("ODEME_BEKLENIYOR", "2026-11-06", PayoutBuilder.Expected)]
+    [InlineData("Success", "2026-11-01", PayoutBuilder.Paid)]
+    [InlineData("Success", "2026-11-06", PayoutBuilder.Expected)]
+    [InlineData("Wait_Remittance", "2026-10-28", PayoutBuilder.Unknown)]
+    [InlineData("TAMAM", "2026-11-01", PayoutBuilder.Unknown)]
     [InlineData("TAMAM", "2026-11-06", PayoutBuilder.Expected)]
-    public void An_n11_line_is_paid_by_its_word_or_its_remittance_day(string status, string remitted, string expected)
+    public void An_n11_line_is_paid_only_once_n11_says_so(string status, string remitted, string expected)
     {
         var row = new PayoutRow
         {

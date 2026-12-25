@@ -2,8 +2,8 @@ using MarketplaceHub.Application;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// What a sale costs on a platform whose statement the panel does not read (Hepsiburada, n11, Pazarama, PTT AVM,
-// Shopify): the cargo from the platform's contracted tariff for the parcel's desi and carrier (or its low-basket
+// What a sale costs on Hepsiburada, n11, Pazarama, PTT AVM and Shopify while no finance record says it
+// (ReportPlatformOrderCost): the cargo from the platform's contracted tariff for the parcel's desi and carrier (or its low-basket
 // "barem" price), the platform's service fees, the own store's card payment fees and the e-commerce withholding tax.
 // Amounts include VAT. Sources and dates: docs/KARGO-TARIFELERI-2026.md.
 internal static class ReportPlatformCosts
@@ -23,9 +23,9 @@ internal static class ReportPlatformCosts
 
     public static bool Covers(string platformCode) => platformCode is PlatformCodes.Hepsiburada or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.PttAvm or PlatformCodes.Shopify;
 
-    // The costs of one order: amount is what the customer paid, keptVatFree the kept sale without its VAT, desi the
+    // The costs of one order: amount is the order's (paid: without the marketplace's own discount, when it gave one), keptVatFree the kept sale without its VAT, desi the
     // parcel's (null when no line has one entered), carrier the package's carrier name.
-    public static Estimate For(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier)
+    public static Estimate For(string platformCode, decimal amount, decimal keptVatFree, bool returned, decimal? desi, string? carrier, decimal? paid = null)
     {
         var parcel = desi is > 0 ? desi.Value : DefaultDesi;
         switch (platformCode)
@@ -37,13 +37,17 @@ internal static class ReportPlatformCosts
                     // C-10 (25 Nov 2026): Kolay Gelsin, DHL and Yurtiçi have their own tables; a carrier not known (or not
                     // named) takes no barem, only the hepsiJET table (the barem is hepsiJET's and Sürat's alone); a parcel
                     // over 30 desi takes at least the PDF's 31 desi price.
+                    // The barem goes by what the customer paid, without Hepsiburada's own discount: live, an order of 298.86
+                    // paid and 226.14 discounted was billed 91.19 = 75.99 + VAT, the 200 to 400 TL price.
+                    var basket = paid ?? amount;
                     var company = HepsiburadaCarrier(carrier);
                     var baremable = company is "HEPSIJET" or "SURAT" && parcel < 10m;
                     var table = HepsiburadaTable[company == Unknown ? "HEPSIJET" : company];
-                    var cargo = baremable && amount < 200m ? 43.99m : baremable && amount < 400m ? 75.99m
+                    var cargo = baremable && basket < 200m ? 43.99m : baremable && basket < 400m ? 75.99m
                         : parcel > 30m && HepsiburadaOver30.TryGetValue(company == Unknown ? "HEPSIJET" : company, out var over30) ? over30
                         : Desi(table, parcel);
-                    return new(Shipping(cargo * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m);
+                    return new(Shipping(cargo * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m,
+                        company == Unknown || parcel <= 30m || (parcel <= 31m && HepsiburadaOver30.ContainsKey(company)));
                 }
             case PlatformCodes.N11:
                 {
@@ -51,8 +55,9 @@ internal static class ReportPlatformCosts
                     // fee; the pazarlama (1 %) and pazaryeri (0.67 %) service fees of the sale, plus VAT.
                     var company = N11Carrier(carrier);
                     var (low, high) = N11Barem[company];
-                    var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : Desi(N11Table[company], parcel);
-                    return new(Shipping(cargo * PostFee * Vat, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m);
+                    var (price, stated) = Desi(N11Table[company], ReportHeavyParcelTariff.N11[company], parcel);
+                    var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : price;
+                    return new(Shipping(cargo * PostFee * Vat, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m, stated);
                 }
             case PlatformCodes.Pazarama:
                 {
@@ -60,12 +65,16 @@ internal static class ReportPlatformCosts
                     // desi table, plus the post fee; a 6.90 + VAT integration fee an order (live payouts of Oct 2026: 8.28).
                     var company = PazaramaCarrier(carrier);
                     var (low, high) = PazaramaBarem[company];
-                    var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : Desi(PazaramaTable[company], parcel);
-                    return new(Shipping(cargo * PostFee * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m);
+                    var (price, stated) = Desi(PazaramaTable[company], ReportHeavyParcelTariff.Pazarama[company], parcel);
+                    var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : price;
+                    return new(Shipping(cargo * PostFee * Vat, returned), ServiceFee(platformCode).PerOrder, Stoppage(keptVatFree), 0m, stated);
                 }
             case PlatformCodes.PttAvm:
-                // PTT Kargo at the contract's table (27 Mar 2026, VAT included); a 1.5 % infrastructure fee of the sale.
-                return new(Shipping(PttAvm(parcel), returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m);
+                {
+                    // PTT Kargo at the contract's table (27 Mar 2026, VAT included); a 1.5 % infrastructure fee of the sale.
+                    var (price, stated) = PttAvm(parcel);
+                    return new(Shipping(price, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m, stated);
+                }
             case PlatformCodes.Shopify:
                 // The own store: no marketplace, so no withholding tax; the customer pays a return's cargo.
                 return new(ShopifyCargo, 0m, 0m, amount > 0 ? amount * (IyzicoRate + ShopifyFeeRate) + IyzicoFixed : 0m);
@@ -93,8 +102,12 @@ internal static class ReportPlatformCosts
 
     private static decimal Desi(decimal[] table, decimal desi) => table[Math.Clamp((int)Math.Ceiling(desi) - 1, 0, table.Length - 1)];
 
-    private static decimal PttAvm(decimal desi) =>
-        desi <= 0.5m ? 77.50m : desi <= 1m ? 78.75m : PttAvmTable[Math.Clamp((int)Math.Ceiling(desi) - 2, 0, PttAvmTable.Length - 1)];
+    private static (decimal Price, bool Stated) Desi(decimal[] table, (decimal[] Table, decimal? PerDesi) heavy, decimal desi) =>
+        desi > 30m ? ReportHeavyParcelTariff.Of(heavy.Table, heavy.PerDesi, desi) : (Desi(table, desi), true);
+
+    private static (decimal Price, bool Stated) PttAvm(decimal desi) =>
+        desi > 30m ? ReportHeavyParcelTariff.Of(ReportHeavyParcelTariff.PttAvm.Table, ReportHeavyParcelTariff.PttAvm.PerDesi, desi)
+        : (desi <= 0.5m ? 77.50m : desi <= 1m ? 78.75m : PttAvmTable[Math.Clamp((int)Math.Ceiling(desi) - 2, 0, PttAvmTable.Length - 1)], true);
 
     private static string Fold(string? carrier) =>
         (carrier ?? "").ToUpperInvariant().Replace('İ', 'I').Replace('Ü', 'U').Replace('Ç', 'C').Replace('Ş', 'S').Replace('Ö', 'O').Replace('Ğ', 'G');
@@ -108,13 +121,9 @@ internal static class ReportPlatformCosts
     // C-10: a Hepsiburada parcel over 30 desi whose price docs/KARGO-TARIFELERI-2026.md does not state. The source gives the
     // 31 desi price (not Kolay Gelsin's) and a per-desi charge above 100 desi without the 100 desi price it adds to, so
     // nothing over 31 desi (over 30 for Kolay Gelsin) has a stated price: For() keeps the last stated price as a floor and
-    // the report and the order profit say that cargo is an assumption, as for an unknown carrier.
-    internal static bool UnstatedDesi(string platformCode, decimal? desi, string? carrier)
-    {
-        var parcel = desi is > 0 ? desi.Value : DefaultDesi;
-        var company = HepsiburadaCarrier(carrier);
-        return platformCode == PlatformCodes.Hepsiburada && company != Unknown && parcel > 30m && (parcel > 31m || !HepsiburadaOver30.ContainsKey(company));
-    }
+    // the report and the order profit say that cargo is an assumption, as for an unknown carrier. So does a parcel over
+    // 100 desi on PTT AVM or with Pazarama's PTT, whose lists add no per-desi charge.
+    internal static bool UnstatedDesi(string platformCode, decimal? desi, string? carrier) => !For(platformCode, 0m, 0m, false, desi, carrier).CargoStated;
 
     internal static string HepsiburadaCarrier(string? carrier) => Fold(carrier) switch
     {
@@ -151,8 +160,8 @@ internal static class ReportPlatformCosts
 
     private static string PazaramaCarrier(string? carrier) => Fold(carrier).Contains("PTT") ? "PTT" : "ARAS";
 
-    // TL without VAT, desi 1 to 30 (a parcel up to one desi takes the first); a heavier parcel takes the 30 desi price
-    // (Hepsiburada: HepsiburadaOver30 where the source has it).
+    // TL without VAT, desi 1 to 30 (a parcel up to one desi takes the first); a heavier parcel is priced from
+    // ReportHeavyParcelTariff (Hepsiburada: HepsiburadaOver30 where the source has it, else the 30 desi price).
     private static readonly Dictionary<string, decimal[]> HepsiburadaTable = new()
     {
         ["HEPSIJET"] = [81.99m, 81.99m, 99.99m, 107.99m, 115.99m, 124.99m, 133.99m, 141.99m, 149.99m, 159.99m, 166.99m, 174.99m, 189.99m, 194.99m, 201.99m,
@@ -206,7 +215,7 @@ internal static class ReportPlatformCosts
         ["ARAS"] = (80.83m, 86.24m)
     };
 
-    // VAT included: index 0 is 1 to 2 desi, up to 29 to 30 desi (up to one desi is priced apart).
+    // VAT included: index 0 is 1 to 2 desi, up to 30 to 31 desi (up to one desi is priced apart).
     private static readonly decimal[] PttAvmTable =
     [
         81.25m, 82.50m, 85.00m, 86.25m, 90.00m, 103.75m, 125.00m, 131.25m, 138.75m, 143.75m, 153.75m, 158.75m, 165.00m, 153.75m, 156.25m,
@@ -215,5 +224,6 @@ internal static class ReportPlatformCosts
 
     // One order's costs, VAT included: Cargo (out, and back for a return), ServiceFee (the platform's fees), Stoppage,
     // PaymentFee (the own store's card payment fees: BSMV, no VAT to deduct).
-    internal sealed record Estimate(decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal PaymentFee);
+    // CargoStated: false where the tariff has no price for the parcel's desi (UnstatedDesi).
+    internal sealed record Estimate(decimal Cargo, decimal ServiceFee, decimal Stoppage, decimal PaymentFee, bool CargoStated = true);
 }

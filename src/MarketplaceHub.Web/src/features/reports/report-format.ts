@@ -101,6 +101,8 @@ export type ReportCosts = {
     combined: number;
     platformOrders?: number;
     platformEstimated?: number;
+    // The other platforms' cargo from their own finance records, and the orders it covers (part of combined, not of real).
+    platformReal?: number; platformBilledOrders?: number
     desiSources?: ReportDesiSources | null
     // unbilledReturns: returned orders whose return cargo is estimated; unestimatedOrders: orders whose cargo could not be
     // estimated (store without a tariff), so estimated and combined are short of them.

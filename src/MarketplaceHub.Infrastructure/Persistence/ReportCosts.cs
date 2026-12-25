@@ -317,33 +317,40 @@ internal static class ReportCosts
             var unbilledCount = unbilledByStore.Values.Sum();
             decimal? cargoEstimate = unbilledCount == 0 ? 0m : estimatedCargo.Count > 0 ? estimatedCargo.Values.Sum() : null;
 
-            // The orders of the platforms whose statement is not read, costed from their tariffs (ReportPlatformCosts).
+            // The other platforms' orders: what their finance records charged, else their tariffs (ReportPlatformOrderCost).
             var carriers = Carriers(input);
-            decimal platformCargo = 0m, platformFees = 0m, platformVatFees = 0m;
-            var desiInput = input.Desi ?? ReportDesiInput.None;
+            decimal platformCargo = 0m, platformReal = 0m, platformVatFees = 0m;
+            var platformBilled = 0;
             var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var order in platformOrders)
             {
-                var (desi, desiSource) = ReportParcelDesi.ForOrder(
-                    desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
-                    order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)),
-                    desiInput.Learned);
-                desiSources[desiSource] = desiSources.GetValueOrDefault(desiSource) + 1;
                 var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
-                var cost = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, order.Back > 0 && order.Kept == 0m, desi, carriers.GetValueOrDefault(order.Order.Id));
+                var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
+                var (cost, chargedReal) = (costed.Cost, costed.Real);
                 // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct. The VAT base is the unrounded
                 // fee, as the order profit's is.
                 if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
                 cost = new(MoneyRounding.Round(cost.Cargo), MoneyRounding.Round(cost.ServiceFee), MoneyRounding.Round(cost.Stoppage), MoneyRounding.Round(cost.PaymentFee));
                 var store = order.Order.ConnectionId;
-                Line(MarketplaceFinanceCategories.ServiceFee).Estimate(cost.ServiceFee);
-                Line(MarketplaceFinanceCategories.Stoppage).Estimate(cost.Stoppage);
+                void Count(string category, decimal amount, bool isReal) { if (isReal) Line(category).Add(amount); else Line(category).Estimate(amount); }
+                Count(MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee, chargedReal.ServiceFee is not null);
+                Count(MarketplaceFinanceCategories.Stoppage, cost.Stoppage, chargedReal.Stoppage is not null);
                 Line(MarketplaceFinanceCategories.PaymentFee).Estimate(cost.PaymentFee);
                 foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
                     if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
-                estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
-                platformCargo += cost.Cargo;
-                platformFees += cost.ServiceFee;
+                if (chargedReal.Cargo is not null)
+                {
+                    Line(MarketplaceFinanceCategories.Cargo).Add(cost.Cargo);
+                    channelCosts[(store, MarketplaceFinanceCategories.Cargo)] = channelCosts.GetValueOrDefault((store, MarketplaceFinanceCategories.Cargo)) + cost.Cargo;
+                    platformReal += cost.Cargo;
+                    platformBilled++;
+                }
+                else
+                {
+                    desiSources[costed.DesiSource] = desiSources.GetValueOrDefault(costed.DesiSource) + 1;
+                    estimatedCargo[store] = estimatedCargo.GetValueOrDefault(store) + cost.Cargo;
+                    platformCargo += cost.Cargo;
+                }
                 financeStores.Add(store);
             }
             foreach (var category in new[] { MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage, MarketplaceFinanceCategories.PaymentFee })
@@ -353,12 +360,12 @@ internal static class ReportCosts
             var allEstimated = (cargoEstimate ?? 0m) + platformCargo;
             var cargoView = new ReportCargoCostView(realCargo, financeOrders.Count(order => billed.Contains(order.Order.Id)), unbilledShipments.Count,
                 sampleOrders > 0 ? MoneyRounding.Round(samples.Sum(sample => sample.Amount) / sampleOrders) : null, sampleOrders,
-                cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + allEstimated, platformOrders.Count, platformCargo,
-                platformOrders.Count == 0 ? null : new ReportDesiSourcesView(
+                cargoEstimate is null && platformOrders.Count == 0 ? null : allEstimated, realCargo + platformReal + allEstimated, platformOrders.Count, platformCargo,
+                platformOrders.Count == platformBilled ? null : new ReportDesiSourcesView(
                     desiSources.GetValueOrDefault(ReportParcelDesi.Marketplace), desiSources.GetValueOrDefault(ReportParcelDesi.Manual),
-                    desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), desiInput.Learned.Parcels),
+                    desiSources.GetValueOrDefault(ReportParcelDesi.Measured), desiSources.GetValueOrDefault(ReportParcelDesi.Default), (input.Desi ?? ReportDesiInput.None).Learned.Parcels),
                 unbilledReturns.Count, unestimatedOrders,
-                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords);
+                MoneyRounding.Round(returnCargo), financeOrders.Count(order => returnBilled.Contains(order.Order.Id)), MoneyRounding.Round(returnOperationFees), returnOperationRecords, platformReal, platformBilled);
             return (cargoView, estimatedCargo, platformVatFees);
         }
 
@@ -437,10 +444,11 @@ internal static class ReportCosts
 
             // The net VAT of the Trendyol orders: the VAT in the domestic sales, less the VAT in their product cost and in
             // Trendyol's VAT-inclusive charges (the international service fee and the withholding tax carry none) on the
-            // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs.
+            // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs, but advertising does:
+            // it is entered with its VAT (owner, 23 Dec 2026), names no order and is taken off the profit in full.
             var trendyolCommission = trendyolReal + MoneyRounding.Round(financeOrders.Where(order => !settled.Contains(order.Order.Id)).Sum(Estimated));
             var trendyolFees = linkedDomesticFees + financeOrders.Where(order => !linkedFees.Contains((order.Order.Id, MarketplaceFinanceCategories.ServiceFee))).Sum(TrendyolVatFee);
-            var advertising = lines.TryGetValue(MarketplaceFinanceCategories.Advertising, out var adLine) ? adLine.Amount : 0m;
+            var advertising = (lines.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m) + (unlinked.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m);
             var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();
             var platformCommission = MoneyRounding.Round(platformOrders.Concat(unreadOrders).Sum(Estimated));
             var salesVat = vatOrders.Where(order => order.Country == ReportBuckets.Turkey).SelectMany(order => order.Lines).Sum(line => Vat(line.KeptAmount, line.Row.VatRate));
@@ -466,25 +474,18 @@ internal static class ReportCosts
         if (orders is not null && UnstatedDesiNote(input, orders) is { } unstatedDesi) yield return unstatedDesi;
     }
 
-    // C-10: the Hepsiburada orders whose parcel is over the desi the tariff source prices (ReportPlatformCosts.UnstatedDesi)
+    // The orders costed from a tariff whose parcel is over the desi its source prices (ReportPlatformCosts.UnstatedDesi)
     // take the last stated price as a floor; the note says that cargo is an assumption.
     private static string? UnstatedDesiNote(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders)
     {
         var carriers = Carriers(input);
-        var desiInput = input.Desi ?? ReportDesiInput.None;
-        var count = orders.Count(order =>
-        {
-            if (order.PlatformCode != PlatformCodes.Hepsiburada || order.Currency != "TRY" || order.Amount <= 0) return false;
-            var (desi, _) = ReportParcelDesi.ForOrder(
-                desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
-                order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)),
-                desiInput.Learned);
-            return ReportPlatformCosts.UnstatedDesi(order.PlatformCode, desi, carriers.GetValueOrDefault(order.Order.Id));
-        });
-        return count > 0
-            ? $"Eksik: kargo fiyatı. {count.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} Hepsiburada siparişinin desisi kargo tarifesinde fiyatı verilen desinin üstünde; kargosu tarifedeki son fiyattan varsayıldı, gerçek tutar daha yüksek olabilir."
+        var platforms = orders.Where(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers, 0m).UnstatedDesi).Select(order => order.PlatformCode).ToList();
+        return platforms.Count > 0
+            ? $"Eksik: kargo fiyatı. {platforms.Count.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} {string.Join(", ", platforms.Distinct().Select(code => PlatformProfile.TryOf(code)?.DisplayName ?? code))} siparişinin desisi kargo tarifesinde fiyatı verilen desinin üstünde; kargosu tarifedeki son fiyattan varsayıldı, gerçek tutar daha yüksek olabilir."
             : null;
     }
+
+    private static bool Costed(ReportBuilder.OrderFact order) => order.Currency == "TRY" && order.Amount > 0 && ReportPlatformCosts.Covers(order.PlatformCode);
 
     // Each package's carrier by order (the first named).
     internal static Dictionary<Guid, string?> Carriers(ReportInput input) =>
@@ -496,7 +497,7 @@ internal static class ReportCosts
     private static string? UnknownCarrierNote(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders)
     {
         var carriers = Carriers(input);
-        var unknown = orders.Count(order => order.Currency == "TRY" && order.Amount > 0 && ReportPlatformCosts.UnknownCarrier(order.PlatformCode, carriers.GetValueOrDefault(order.Order.Id)));
+        var unknown = orders.Count(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers, 0m).UnknownCarrier);
         return unknown > 0
             ? $"Eksik: kargo firması. {unknown.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} Hepsiburada siparişinin kargo firması bilinmiyor; kargosu hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı, gerçek tutar farklı olabilir."
             : null;
@@ -567,10 +568,10 @@ internal static class ReportCosts
         yield return "Kargo ve hizmet bedelleri ürünlere paylaştırılmaz.";
     }
 
-    // What the platforms costed from their tariffs (ReportPlatformCosts) rest on.
+    // What the other platforms' cargo and fees rest on.
     private static string? PlatformNote(ReportCostsView costs, CultureInfo tr) =>
         costs.Cargo is { PlatformOrders: > 0 } cargo
-            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {cargo.PlatformOrders.ToString("N0", tr)} siparişinin kargosu ({cargo.PlatformEstimated.ToString("N2", tr)} ₺), hizmet bedelleri ve stopajı pazaryerlerinin 2026 tarifelerinden tahmin edildi: kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır. Shopify'da sipariş başına 120 ₺ kargo ve kartlı ödeme (iyzico %4,29 + 0,25 ₺, Shopify %2) varsayıldı."
+            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {cargo.PlatformOrders.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır. Shopify'da sipariş başına 120 ₺ kargo ve kartlı ödeme (iyzico %4,29 + 0,25 ₺, Shopify %2) varsayıldı."
             : null;
 
     // The orders whose commission the marketplace's own record gave (Trendyol's settlement, Hepsiburada's commission

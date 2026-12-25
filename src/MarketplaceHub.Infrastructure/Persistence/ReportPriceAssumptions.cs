@@ -109,10 +109,8 @@ internal static class ReportPriceAssumptions
     // One parcel of the order out (no return), as the reports cost it from the platform's tariff (ReportOrderProfit).
     private static decimal OneWayCargo(ReportBuilder.OrderFact order, IReadOnlyDictionary<Guid, string?> carriers, ReportDesiInput desiInput)
     {
-        var (desi, _) = ReportParcelDesi.ForOrder(
-            desiInput.DeclaredByOrder.TryGetValue(order.Order.Id, out var declared) ? declared : null,
-            order.Lines.Select(line => (line.Row.Desi, line.Row.ProductId, line.Row.CategoryId, line.Active)), desiInput.Learned);
-        return ReportPlatformCosts.For(order.PlatformCode, order.Amount, 0m, false, desi, carriers.GetValueOrDefault(order.Order.Id)).Cargo;
+        var (desi, _) = ReportPlatformOrderCost.Desi(desiInput, order);
+        return ReportPlatformCosts.For(order.PlatformCode, order.Amount, 0m, false, desi, carriers.GetValueOrDefault(order.Order.Id), ReportPlatformOrderCost.Paid(order)).Cargo;
     }
 
     // The amount most orders were costed at (ties to the dearer), as Trendyol's tariff is read; null without orders.

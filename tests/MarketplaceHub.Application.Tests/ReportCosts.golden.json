@@ -38,7 +38,9 @@
     "ReturnBilled": 10,
     "ReturnBilledOrders": 1,
     "ReturnOperationFees": 0,
-    "ReturnOperationRecords": 0
+    "ReturnOperationRecords": 0,
+    "PlatformReal": 0,
+    "PlatformBilledOrders": 0
   },
   "Lines": [
     {
@@ -177,8 +179,8 @@
   "NetVat": {
     "SalesVat": 35.15,
     "ProductCostVat": 13.18,
-    "ExpenseVat": 57.87,
-    "Net": -35.90
+    "ExpenseVat": 99.53,
+    "Net": -77.56
   },
   "Unlinked": [
     {
@@ -275,7 +277,9 @@
     "ReturnBilled": 0,
     "ReturnBilledOrders": 0,
     "ReturnOperationFees": 0,
-    "ReturnOperationRecords": 0
+    "ReturnOperationRecords": 0,
+    "PlatformReal": 0,
+    "PlatformBilledOrders": 0
   },
   "Lines": [
     {

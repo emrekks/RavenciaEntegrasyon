@@ -252,8 +252,11 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   `CustomerSatisfaction` (150.00), `TotalPayment` (the week's payout, equal to its records to the kuruş).
 - Service charges per order (live read-only SQL, 6 Nov 2026, the 27 billed clothing orders of 8 Sep-6 Nov): 206.08 TL
   of `PaymentServiceCostReflection` (net of refunds) and `ProcessingFeeExpense` = 7.63 TL an order (0.86 % of the
-  sale); `ProcessingFeeExpense` (13.19) was on 2 of them only. The reports still cost 10.99 + VAT on every order
-  (`ReportPlatformCosts`); Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
+  sale); `ProcessingFeeExpense` (13.19) was on 2 of them only. The reports take the order's own cargo, service
+  and `Stoppage` records (`ReportMarketplaceCharges`) and cost 10.99 + VAT (`ReportPlatformCosts`) only without them; Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
+- What the cargo is billed by (live, Oct-Dec 2026): not the order's `totalDeci` (all 14 unreturned hepsiJET orders above
+  2 desi were billed the 0-2 desi price, 98.39), and the barem by the price paid, without Hepsiburada's own discount (one
+  order: 298.86 paid, 226.14 discount, billed 91.19 = 75.99 + VAT).
 - Money objects carry `"currency": "TRY"` (e.g. `hepsiburada-api-son.md:8371`, `:12479`). Since 5 Nov 2026 an order
   with another, unknown currency value is refused with an issue and read again; a read without any currency is lira.
   The paid-order list (one item per line) no longer fails the page on one unreadable line: that order is read by

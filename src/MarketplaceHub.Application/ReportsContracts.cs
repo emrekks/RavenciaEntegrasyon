@@ -292,7 +292,8 @@ public sealed record ReportUnlinkedCostView(string Category, string Label, bool 
 // The VAT the seller pays over the period's Trendyol orders, estimated: the VAT inside the domestic sales (a micro-export
 // sale carries none) less the VAT inside the product cost (the entered cost taken as VAT-inclusive at the line's rate)
 // and inside Trendyol's commission, cargo and platform service fee of the period's orders (20 %; the international
-// service fee is VAT-free); the records tied to no order (Unlinked) are left out. Net is what is left to pay; below zero
+// service fee is VAT-free) and inside the period's advertising, entered with its VAT; the other records tied to no order
+// (Unlinked) are left out. Net is what is left to pay; below zero
 // it is VAT carried forward.
 public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, decimal ExpenseVat, decimal Net);
 
@@ -319,10 +320,11 @@ public sealed record ReportRealCommissionView(decimal Real, int RealOrders, deci
 // the period's returned Trendyol orders without a return cargo line, whose return cargo is estimated at the same tariff
 // (as the order profit has it). UnestimatedOrders: the orders of those whose cargo could not be estimated (their store
 // has no tariff): the estimate is short of them, so Estimated and Combined are partial while it is above 0. Estimated is
-// null when no store has such a sample; Combined = Real + Estimated.
-// PlatformOrders / PlatformEstimated: the orders of the platforms whose statement is not read (Hepsiburada, n11,
-// Pazarama, PTT AVM, Shopify) and their cargo from the platforms' tariffs; part of Estimated and Combined.
-// DesiSources: of those orders, how many had their parcel's desi from the marketplace's order (MARKETPLACE), the
+// null when no store has such a sample; Combined = Real + PlatformReal + Estimated.
+// PlatformOrders: the orders of the other platforms (Hepsiburada, n11, Pazarama, PTT AVM, Shopify). PlatformReal: the
+// cargo the marketplace's own finance records charged PlatformBilledOrders of them (part of Combined, not of Real);
+// PlatformEstimated: the rest's, from the platforms' tariffs (part of Estimated and Combined).
+// DesiSources: of the orders costed from a tariff, how many had their parcel's desi from the marketplace's order (MARKETPLACE), the
 // products' entered desi (MANUAL), the desi measured on billed Trendyol parcels (MEASURED) or a store-wide default
 // (DEFAULT); MeasuredParcels: the billed parcels the measured desi was learned from.
 // ReturnBilled / ReturnBilledOrders: the return cargo ("İade Kargo Bedeli") invoice lines of the period's Trendyol orders
@@ -331,7 +333,8 @@ public sealed record ReportRealCommissionView(decimal Real, int RealOrders, deci
 // among the deductions tied to no order, never by an order's period.
 public sealed record ReportCargoCostView(decimal Real, int BilledOrders, int UnbilledOrders, decimal? AveragePerOrder, int SampleOrders, decimal? Estimated, decimal Combined,
     int PlatformOrders = 0, decimal PlatformEstimated = 0m, ReportDesiSourcesView? DesiSources = null, int UnbilledReturns = 0, int UnestimatedOrders = 0,
-    decimal ReturnBilled = 0m, int ReturnBilledOrders = 0, decimal ReturnOperationFees = 0m, int ReturnOperationRecords = 0);
+    decimal ReturnBilled = 0m, int ReturnBilledOrders = 0, decimal ReturnOperationFees = 0m, int ReturnOperationRecords = 0,
+    decimal PlatformReal = 0m, int PlatformBilledOrders = 0);
 
 public sealed record ReportDesiSourcesView(int Marketplace, int Manual, int Measured, int Default, int MeasuredParcels);
 

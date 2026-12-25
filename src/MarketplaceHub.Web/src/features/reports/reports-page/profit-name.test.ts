@@ -38,6 +38,8 @@ describe('the profit is named by what its figures are', () => {
     // Trendyol's cargo not billed yet, and the other marketplaces' cargo, always from their tariffs.
     expect(named({ cargo: { unbilledOrders: 1, estimated: 25, combined: 55 } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Kargo.'])
     expect(named({ cargo: { platformOrders: 2, platformEstimated: 50, estimated: 50, combined: 80 } })).toEqual(['Tahmini Net Kâr', 'Tahmin: Kargo.'])
+    // Every order of the other platforms charged by its marketplace's own record: nothing is an estimate.
+    expect(named({ cargo: { platformOrders: 2, platformBilledOrders: 2, platformReal: 50, combined: 80 } })).toEqual(named({}))
     const several = { commission: { estimatedForUnsettled: 5, combined: 45 }, costs: { lines: [{ category: 'STOPPAGE', label: 'Stopaj', isCost: true, amount: 1, records: 0, orderLinked: 0, estimated: 1 }] } }
     expect(named(several)).toEqual(['Tahmini Net Kâr', 'Tahmin: Komisyon, Stopaj.'])
     expect(profitSentence(account(several))).toContain('kalan tahmini kâr.')

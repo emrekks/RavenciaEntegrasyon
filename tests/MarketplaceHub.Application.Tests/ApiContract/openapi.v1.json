@@ -52096,7 +52096,9 @@
           "returnBilled",
           "returnBilledOrders",
           "returnOperationFees",
-          "returnOperationRecords"
+          "returnOperationRecords",
+          "platformReal",
+          "platformBilledOrders"
         ],
         "type": "object",
         "properties": {
@@ -52180,6 +52182,16 @@
             "default": 0
           },
           "returnOperationRecords": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "platformReal": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "platformBilledOrders": {
             "type": "integer",
             "format": "int32",
             "default": 0

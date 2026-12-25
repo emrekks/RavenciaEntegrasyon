@@ -29,7 +29,10 @@ internal sealed record ReportInput(
     // (ReportMarketplaceCommissions); an order not here keeps its estimate.
     IReadOnlyDictionary<Guid, decimal>? OrderCommissions = null,
     // The parcels' desi for the platforms costed from their cargo tariffs (ReportParcelDesi).
-    ReportDesiInput? Desi = null);
+    ReportDesiInput? Desi = null,
+    // By Hepsiburada, n11 or Pazarama order: the cargo, service fee and withholding tax those same records charged
+    // (ReportMarketplaceCharges); what is not here keeps its tariff estimate.
+    IReadOnlyDictionary<Guid, ReportOrderCharges>? OrderCharges = null);
 
 internal sealed class ReportOrderRow
 {
@@ -72,6 +75,8 @@ internal sealed class ReportOrderExtra
     public string? ShippingTown { get; init; }
     public string? CustomerKey { get; init; }
     public string? CountryCode { get; init; }
+    // The country as Shopify writes it on the address: its English name, or a code from the order file.
+    public string? CountryName { get; init; }
     // The order was built from a return claim and no full order read has completed it yet (the RETURN_CLAIM mark,
     // TrendyolJsonMapper.IsReturnClaimReadModelSnapshot).
     public bool ClaimBuilt { get; init; }
@@ -206,6 +211,27 @@ public static class ReportBuckets
 
     public static string Country(string platformCode, string? storeFrontCode, string? addressCountryCode, bool claimBuilt) =>
         platformCode == PlatformCodes.Trendyol && string.IsNullOrWhiteSpace(storeFrontCode) && claimBuilt ? UnknownCountry : Country(storeFrontCode, addressCountryCode);
+
+    // A Shopify address carries the country's name ("Germany") or its code (the order file): Turkey when it gives none, as
+    // on the other stores; one that names no country the panel knows is unknown, never Turkey.
+    public static string NamedCountry(string? country)
+    {
+        var name = country?.Trim();
+        if (name is null or "") return Turkey;
+        return name.Length == 2 ? Country(null, name) : CountryCodes.Value.GetValueOrDefault(name, UnknownCountry);
+    }
+
+    // The country codes by their English names and the panel's Turkish ones.
+    private static readonly Lazy<Dictionary<string, string>> CountryCodes = new(ReadCountryCodes);
+
+    private static Dictionary<string, string> ReadCountryCodes()
+    {
+        var codes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Turkey"] = Turkey, ["Turkiye"] = Turkey };
+        foreach (var (code, name) in CountryNames) codes.TryAdd(name, code);
+        foreach (var region in CultureInfo.GetCultures(CultureTypes.SpecificCultures).Select(culture => new RegionInfo(culture.Name)).Where(region => region.TwoLetterISORegionName.All(char.IsAsciiLetterUpper)))
+            codes.TryAdd(region.EnglishName, region.TwoLetterISORegionName);
+        return codes;
+    }
 
     // An order that went to another country; an unknown country is neither Turkey nor abroad.
     public static bool Abroad(string country) => country != Turkey && country != UnknownCountry;
@@ -485,7 +511,8 @@ internal static class ReportBuilder
                 }).ToList();
             }
             var extras = input.OrderExtras.GetValueOrDefault(order.Id);
-            var country = ReportBuckets.Country(platform, order.StoreFrontCode, extras?.CountryCode, extras?.ClaimBuilt == true);
+            var country = PlatformProfile.TryOf(platform)?.AddressNamesCountry == true && string.IsNullOrWhiteSpace(extras?.CountryCode) ? ReportBuckets.NamedCountry(extras?.CountryName)
+                : ReportBuckets.Country(platform, order.StoreFrontCode, extras?.CountryCode, extras?.ClaimBuilt == true);
             var domestic = country == ReportBuckets.Turkey;
             var city = extras is null || !domestic ? null : ReportBuckets.Province(extras.CityName, extras.City, extras.ShippingCity, extras.Province);
             var district = extras is null || city is null ? null : ReportBuckets.District(extras.DistrictName, extras.District, extras.ShippingDistrict, extras.Town, extras.ShippingTown);
@@ -852,7 +879,7 @@ internal static class ReportBuilder
         }
         if (orders.Where(x => ReportBuckets.Abroad(x.Country)).GroupBy(x => x.Country).OrderByDescending(x => x.Count()).Select(x => $"{ReportBuckets.CountryName(x.Key)} {Count(x.Count())}").ToList() is { Count: > 0 } abroad)
             notes.Add($"{Count(orders.Count(x => ReportBuckets.Abroad(x.Country)))} sipariş yurt dışına gitti ({string.Join(", ", abroad)}); Trendyol yurt dışı vitrin siparişlerinin adresi İstanbul'daki ihracat deposu olduğundan il dağılımına girmez, Dünya haritasında ülkesinde gösterilir.");
-        if (orders.Count(x => x.Country == ReportBuckets.UnknownCountry) is var unknownCountry and > 0)
+        if (orders.Count(x => x.Country == ReportBuckets.UnknownCountry && input.OrderExtras.GetValueOrDefault(x.Order.Id)?.ClaimBuilt == true) is var unknownCountry and > 0)
             notes.Add($"{Count(unknownCountry)} Trendyol siparişi iade kaydından kuruldu ve vitrini henüz okunamadı; ülkesi bilinmediği için il dağılımına ve yurt dışı siparişlere girmez, ülke tablosunda \"Bilinmiyor\" altında.");
         if (orders.Where(x => x.Order.UnreadableLines > 0).GroupBy(x => x.PlatformCode).OrderByDescending(x => x.Count())
                 .Select(x => $"{x.Key} {Count(x.Count())}").ToList() is { Count: > 0 } unreadable)

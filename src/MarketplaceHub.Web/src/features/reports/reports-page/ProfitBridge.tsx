@@ -206,7 +206,8 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
       { key: 'billed', label: 'Faturalı Gönderim Kargosu', value: cargo.real - returnBilled, note: `${formatCount(cargo.billedOrders)} siparişin kargo faturası geldi.` },
       { key: 'returnBilled', label: 'Faturalı İade Kargosu', value: returnBilled, note: `${formatCount(cargo.returnBilledOrders ?? 0)} iadenin dönüş kargo faturası geldi.` },
       { key: 'estimated', label: 'Faturası Gelmeyen, Tahmini', value: (cargo.estimated ?? 0) - platformEstimated, note: 'Trendyol\'da faturası henüz gelmeyen gönderim ve iadeler, mağazanın kargo ortalamasıyla.' },
-      { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated, note: `${formatCount(cargo.platformOrders ?? 0)} sipariş, kargo firması ve desiye göre 2026 tarifelerinden.` },
+      { key: 'platformReal', label: 'Diğer Platformlar, Kayıttan', value: cargo.platformReal ?? 0, note: `${formatCount(cargo.platformBilledOrders ?? 0)} sipariş, pazaryerinin kestiği tutar.` },
+      { key: 'platform', label: 'Diğer Platformlar, Tarifeden', value: platformEstimated, note: `${formatCount((cargo.platformOrders ?? 0) - (cargo.platformBilledOrders ?? 0))} sipariş, 2026 tarifelerinden tahmini.` },
       { key: 'cargoApart', label: 'Siparişe Bağlanamayan Kargo', value: apart(['CARGO']), note: unlinkedMeaning.CARGO }
     ]
     const platforms = byPlatform(channelSum(data, channel => channel.estimatedCargo + channelAmount(channel, ['CARGO'])), apart(['CARGO']), total)
@@ -215,8 +216,8 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
   if (key === 'stoppage' && finance) {
     const line = finance.lines.find(item => item.category === 'STOPPAGE')
     const items = [
-      { key: 'linked', label: 'Ödeme Kayıtlarından', value: line?.orderLinked ?? 0, note: 'Siparişlerin ödeme günü faturasından payına düşen stopaj.' },
-      { key: 'estimated', label: 'Tahmini', value: line?.estimated ?? 0, note: 'Faturası henüz paylaştırılmayan siparişlerde satışın %1\'i.' },
+      { key: 'linked', label: 'Ödeme Kayıtlarından', value: line?.orderLinked ?? 0, note: 'Pazaryeri kaydından; Trendyol\'da ödeme günü faturasından düşen pay.' },
+      { key: 'estimated', label: 'Tahmini', value: line?.estimated ?? 0, note: 'Kaydı olmayan siparişlerde satışın %1\'i.' },
       { key: 'stoppageApart', label: 'Siparişe Bağlı Olmayan', value: apart(['STOPPAGE']), note: unlinkedMeaning.STOPPAGE }
     ]
     const covered = coveredNote(data, 'STOPPAGE')
@@ -227,7 +228,7 @@ function bridgeDetail(data: ReportSales, key: string, total: number): BridgeDeta
     return { groups: groups(kinds([
       { key: 'sales', label: 'Satışların KDV\'si', value: vat.salesVat, note: 'Yurt içi satışların, iadeler düşülmüş KDV\'si.' },
       { key: 'cost', label: 'Ürün Maliyetinin KDV\'si', value: -vat.productCostVat, note: 'Maliyeti girili satılan ürünlerin alış KDV\'si, maliyet KDV dahil kabul edilerek; düşülür.' },
-      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo ve hizmet bedelinin KDV\'si; düşülür. Siparişe bağlı olmayan reklamın KDV\'si düşülmez.' }
+      { key: 'expense', label: 'Masrafların KDV\'si', value: -vat.expenseVat, note: 'Komisyon, kargo, hizmet bedeli ve reklamın KDV\'si; düşülür.' }
     ])), facts: [] }
   }
   if (key === 'cost') {
