@@ -348,6 +348,7 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
     İade detayında stok kabulü açılır, sipariş **Yeniden Gönderimler**'e **Değişim** etiketiyle girer (4.2).
   - **İşareti Kaldır** talebi Trendyol'un bildirdiği hâle döndürür. Trendyol talebi sonradan reddedilmiş göstermezse okuma işareti kendisi
     kaldırır ve `RETURN_EXCHANGE_MARK_LAPSED` sorununu açar (`ReturnIngestionService.ReturnIngestion.cs` › `ApplyReadToStoredClaimAsync`).
+    Trendyol iadeyi kendi kontrolüne aldıysa (Askıda İadeler) işaretler durur; ne olacağına Trendyol'un sonucu gelince bakılır.
     Trendyol değişim paketini bildirmemişse iki yolda da elle konmuş **Kargoya Verildi** işareti birlikte kalkar.
   - Denetim kaydı: `RETURN_EXCHANGE_MARKED_APPROVED` / `RETURN_EXCHANGE_MARK_REMOVED`
     (`ReturnDecisionService.ExchangeMark.cs` › `MarkExchangeApprovedAsync`; `ReturnExchangeMarkDialog.tsx` › `ReturnExchangeMarkDialog`).

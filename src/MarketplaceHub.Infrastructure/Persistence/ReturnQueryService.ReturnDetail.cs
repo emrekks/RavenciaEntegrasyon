@@ -143,7 +143,7 @@ internal sealed partial class ReturnQueryService
                 IsEstimatedReturnDueAt(platformCode, claim),
             ReturnMarketplaceAmounts.Total(lines.Select(line => line.ReturnAmounts).ToList()), claim.CustomerRequest,
             ReturnDecisionScope.IsWholeClaim(platformCode), IsN11(platformCode),
-            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith),
+            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith, claim.Status),
             ExchangeMarkAvailable: ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed(platformCode, claim.CustomerRequest, claim.Status, claim.ResolvedWith),
             ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource, UnresolvedDecision: await ReturnDecisionService.UnresolvedDecisionAsync(db, claim, waitingLineIds, cancellationToken)));
     }

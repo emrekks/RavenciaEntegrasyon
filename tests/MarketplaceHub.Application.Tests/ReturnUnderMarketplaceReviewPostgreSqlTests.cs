@@ -53,6 +53,50 @@ public sealed class ReturnUnderMarketplaceReviewPostgreSqlTests(PostgreSqlTenant
         }
     }
 
+    // The owner's "Değişim Onaylandı" and "Kargoya Verildi" marks wait for Trendyol's outcome: its check alone takes neither away.
+    // Meanwhile the return reads as under check, not as an exchange made; accepted after all, the marks lapse and the owner is told.
+    [PostgreSqlTheory]
+    [InlineData("InAnalysis", "Rejected", true)]
+    [InlineData("WaitingFraudCheck", "Rejected", true)]
+    [InlineData("InAnalysis", "Accepted", false)]
+    public async Task The_owners_exchange_marks_stand_through_the_check(string reviewWord, string decidedWord, bool kept)
+    {
+        var seed = await SeedAsync(ReturnClaimStatus.Rejected, "Rejected");
+        try
+        {
+            var shippedAt = Now.AddHours(-3);
+            await using (var db = fixture.CreateContext())
+            {
+                var claim = await db.ReturnClaims.SingleAsync(x => x.Id == seed.ClaimId);
+                (claim.CustomerRequest, claim.ResolvedWith, claim.ResolvedWithSource) = (ReturnCustomerRequestPolicy.Change, ReturnCustomerRequestPolicy.Change, ReturnCustomerRequestPolicy.ManualSource);
+                (claim.ReplacementShippedAt, claim.ReplacementShippedSource) = (shippedAt, ReturnCustomerRequestPolicy.ManualSource);
+                await db.SaveChangesAsync();
+            }
+
+            await ReadAsync(seed, reviewWord, Now);
+            Assert.Equal(("SUSPENDED", "MANUAL", (DateTimeOffset?)shippedAt, 0), await MarksAsync(seed));
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.False(Assert.Single((await Sales(db).ReturnsAsync(seed.TenantId, 50, null, new ReturnListQuery(Status: "SUSPENDED"), false, CancellationToken.None)).Items).ExchangeApproved);
+                Assert.False((await Sales(db).ReturnAsync(seed.TenantId, seed.ClaimId, CancellationToken.None)).Value!.ExchangeApproved);
+            }
+
+            await ReadAsync(seed, decidedWord, Now.AddHours(1));
+            Assert.Equal(kept ? ("APPROVED", "MANUAL", (DateTimeOffset?)shippedAt, 0) : ("APPROVED", null, null, 1), await MarksAsync(seed));
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
+    private async Task<(string? Tab, string? MarkSource, DateTimeOffset? ShippedAt, int Issues)> MarksAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var claim = await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.Id == seed.ClaimId);
+        return (claim.TabGroup, claim.ResolvedWithSource, claim.ReplacementShippedAt, await db.OperationalIssues.CountAsync(x => x.TenantId == seed.TenantId));
+    }
+
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid ClaimId, string OrderNumber);
 
     private static MarketplaceSalesService Sales(AppDbContext db) =>

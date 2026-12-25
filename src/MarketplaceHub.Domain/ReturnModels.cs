@@ -291,7 +291,8 @@ public static class ReturnCustomerRequestPolicy
         ApprovalBlocked(platformCode, customerRequest) && status == ReturnClaimStatus.Rejected && resolvedWith is null;
 
     // The owner's mark stands only on a rejected claim: one Trendyol reopens or accepts loses it (the read reports it).
-    public static bool ManualMarkLapses(string? source, ReturnClaimStatus status) => source == ManualSource && status != ReturnClaimStatus.Rejected;
+    // Under Trendyol's own check (Suspended) it waits for the outcome.
+    public static bool ManualMarkLapses(string? source, ReturnClaimStatus status) => source == ManualSource && status is not (ReturnClaimStatus.Rejected or ReturnClaimStatus.Suspended);
 
     public static bool ShowsAsExchangeApproved(ReturnClaimStatus status, bool exchangeMade) => exchangeMade && status == ReturnClaimStatus.Rejected;
 
@@ -301,8 +302,9 @@ public static class ReturnCustomerRequestPolicy
     public static bool StockDispositionAllowed(ReturnClaimStatus claimStatus, string? lineRawStatus, bool exchangeMade) =>
         ShowsAsExchangeApproved(claimStatus, exchangeMade) || ReturnDecisionLinePolicy.StockDispositionAllowed(claimStatus, lineRawStatus);
 
-    public static bool IsTrendyolExchangeMade(string? platformCode, string? customerRequest, string? resolvedWith) =>
-        ApprovalBlocked(platformCode, customerRequest) && resolvedWith == Change;
+    // Not while Trendyol checks the claim: a kept mark is no outcome until it decides.
+    public static bool IsTrendyolExchangeMade(string? platformCode, string? customerRequest, string? resolvedWith, ReturnClaimStatus status) =>
+        ApprovalBlocked(platformCode, customerRequest) && resolvedWith == Change && status != ReturnClaimStatus.Suspended;
 
     // What the Trendyol customer asked for: the live exchange reason code only. A replacement package may cover one item of
     // the claim, so it does not make the whole claim an exchange (review, 18 Nov 2026); anything else is unknown (null).
