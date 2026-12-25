@@ -206,6 +206,11 @@ describe('ProductQuickEditModal variant selection', () => {
     expect(document.body.querySelector('.rr-qe-thumb')).toBeNull()
     await act(async () => root.unmount())
     await render([{ ...product, primaryImageUrl: 'https://img.test/a.jpg' }])
+    // The picture is 2:3 and the head low (owner, 25 Dec 2026).
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
+    const css = fs.readFileSync('src/features/catalog/products/quick-edit-matrix.css', 'utf8')
+    expect(css).toMatch(/\.rr-qe-thumb \{ flex: none; width: 32px; height: 48px;/)
+    expect(css).toMatch(/\.rr-qe-modal \.rr-m-head \{ align-items: center; padding: 8px 16px; \}/)
     const thumb = document.body.querySelector<HTMLButtonElement>('.rr-qe-thumb')!
     expect(thumb.getAttribute('aria-label')).toBe('Ürün görselini büyüt')
     expect(thumb.querySelector('img')?.getAttribute('src')).toBe('https://img.test/a.jpg')
