@@ -2,12 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const server = vi.hoisted(() => ({ refuse: true, posts: [] as Array<Record<string, unknown>> }))
+const server = vi.hoisted(() => ({ refuse: true, posts: [] as Array<Record<string, unknown>>, items: [] as Array<Record<string, unknown>> }))
 vi.mock('../../../shared/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../shared/api')>()
   const hubApi = vi.fn(async (path: string, init?: RequestInit) => {
     if (path !== '/settings/users') throw new Error(`Test API fixture does not handle ${path}`)
-    if (init?.method !== 'POST') return { currentRole: 'OWNER', items: [], invitations: [] }
+    if (init?.method !== 'POST') return { currentRole: 'OWNER', items: server.items, invitations: [] }
     server.posts.push(JSON.parse(String(init.body)) as Record<string, unknown>)
     if (server.refuse) throw new actual.ApiRequestError('Bu kişi zaten bu çalışma alanında.', 409, 'USER_EXISTS')
     return { temporaryPassword: 'fake-temp-123' }
@@ -20,7 +20,7 @@ vi.mock('../../../shared/copy-text', () => ({ copyText: copy }))
 import { byText, cleanup, click, render, settleWhileBusy, type } from '../../../test/render'
 import { UserManagementSection } from './UserManagementSection'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); server.items = [] })
 
 const field = (selector: string) => document.querySelector<HTMLInputElement>(`#ss-user-add ${selector}`)!
 const code = () => field('input[autocomplete="one-time-code"]')
@@ -60,5 +60,39 @@ describe('Kullanıcı Ekle', () => {
     expect(toasts()).toBe(0)
     await copyPassword()
     expect(toasts()).toBe(1)
+  })
+})
+
+describe('Yönet', () => {
+  const phones = 'Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
+  const openWindow = async (role: string) => {
+    server.items = [{ id: 'u1', displayName: 'Deneme Kişi', email: 'deneme@example.test', role, active: true, lockedOut: false, passwordChangePending: false, mfaEnabled: true, openSessions: 2, lastLoginAt: null, self: false }]
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><main><UserManagementSection mfa={false} /></main></QueryClientProvider>)
+    await settleWhileBusy(client, 3, 5)
+    click(byText(document, 'button', 'Yönet'))
+  }
+  const choose = (label: string) => click(Array.from(document.querySelectorAll<HTMLElement>('.ss-users-action')).find(item => item.querySelector('b')?.textContent === label)!)
+  const warning = () => document.querySelector('#ss-user-action .ss-callout.is-warn')?.textContent ?? ''
+
+  it('says of every change that ends sessions that their phones get no notifications either', async () => {
+    await openWindow('OPERATIONS')
+    for (const label of ['Oturumları Kapat', 'Pasife Al', 'Şifre Sıfırla', 'İki Adımlı Doğrulamayı Sıfırla']) {
+      choose(label)
+      expect(warning(), label).toContain(phones)
+      click(byText(document, 'button', 'Geri'))
+    }
+    // This role's change keeps the sessions, so nothing is said of them.
+    choose('Rol Değiştir')
+    expect(warning()).toBe('')
+  })
+
+  it('warns when the new role takes an administrator role away, not before one is chosen', async () => {
+    await openWindow('ADMINISTRATOR')
+    choose('Rol Değiştir')
+    expect(warning()).toBe('')
+    click(document.querySelector<HTMLElement>('#ss-user-action [aria-label^="Yeni Rol"]')!)
+    click(Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.includes('Salt Okunur'))!)
+    expect(warning()).toContain(phones)
   })
 })

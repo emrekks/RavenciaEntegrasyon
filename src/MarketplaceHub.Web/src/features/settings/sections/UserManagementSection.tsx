@@ -15,6 +15,7 @@ import {
   invitationSentMessage,
   isEmailAddress,
   reauthBody,
+  roleChangeEndsSessions,
   userLockReason,
   userRoleHints,
   userRoleLabel,
@@ -40,7 +41,7 @@ const userActionCopy: Record<UserAction, { label: string; hint: string; icon: Se
     icon: 'lock',
     confirm: 'Şifreyi Sıfırla',
     danger: true,
-    warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Yeni parola yalnız bir kez gösterilir.'
+    warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Yeni parola yalnız bir kez gösterilir.'
   },
   'mfa-reset': {
     label: 'İki Adımlı Doğrulamayı Sıfırla',
@@ -48,19 +49,28 @@ const userActionCopy: Record<UserAction, { label: string; hint: string; icon: Se
     icon: 'shield',
     confirm: 'Doğrulamayı Sıfırla',
     danger: true,
-    warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Kullanıcı girişten sonra yeniden kurabilir.'
+    warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Kullanıcı girişten sonra yeniden kurabilir.'
   },
-  sessions: { label: 'Oturumları Kapat', hint: 'Bu çalışma alanındaki açık oturumlarını sonlandırır.', icon: 'logout', confirm: 'Oturumları Kapat', danger: true, warning: 'Kullanıcının açık oturumları kapanır; yeniden giriş yapması gerekir.' },
+  sessions: {
+    label: 'Oturumları Kapat',
+    hint: 'Bu çalışma alanındaki açık oturumlarını sonlandırır.',
+    icon: 'logout',
+    confirm: 'Oturumları Kapat',
+    danger: true,
+    warning: 'Kullanıcının açık oturumları kapanır; yeniden giriş yapması gerekir. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
+  },
   disable: {
     label: 'Pasife Al',
     hint: 'Bu çalışma alanına girişini durdurur.',
     icon: 'logout',
     confirm: 'Pasife Al',
     danger: true,
-    warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.'
+    warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.'
   },
   enable: { label: 'Etkinleştir', hint: 'Bu çalışma alanına yeniden girebilir.', icon: 'reset', confirm: 'Etkinleştir' }
 }
+
+const roleSessionsWarning = 'Rolü değişince bu çalışma alanındaki açık oturumları kapanır; yeniden giriş yapması gerekir. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
 
 const managedDesc = (user: ManagedUser) => [user.email, userRoleLabel(user.role)].filter(Boolean).join(', ')
 
@@ -186,6 +196,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
   }
 
   const actionCopy = step ? userActionCopy[step] : null
+  const actionWarning = step === 'role' && managed && roleChangeEndsSessions(managed.role, role) ? roleSessionsWarning : actionCopy?.warning
   const lockReason = managed ? userLockReason(managed, actorRole) : null
   const actions = managed ? availableUserActions(managed, actorRole) : []
   const activeCount = list?.items.filter(user => user.active).length ?? 0
@@ -335,7 +346,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
             <span className="ss-help">{userRoleHints[role]}</span>
           </div>
         }
-        {actionCopy.warning && <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span>{actionCopy.warning}</span></div>}
+        {actionWarning && <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span>{actionWarning}</span></div>}
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
         {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
       </form>}

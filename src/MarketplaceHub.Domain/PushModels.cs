@@ -3,7 +3,7 @@ namespace MarketplaceHub.Domain;
 // One phone (an app installation) that receives push notifications, registered by the panel session open in the app. The token
 // names the phone, so (DeviceToken, Environment) is unique: another user or tenant registering the same phone replaces the row
 // (PushDeviceStore), and the previous owner's waiting deliveries go with it. Signing out on the phone, a password change, a disabled
-// membership and ending its session by hand remove it; an expired session does not. DeviceToken is a secret column: never logged,
+// membership and ending its session by hand, by its user or by an administrator, remove it; an expired session does not. DeviceToken is a secret column: never logged,
 // never returned, hidden from the read-only database role.
 public sealed class PushDevice
 {
