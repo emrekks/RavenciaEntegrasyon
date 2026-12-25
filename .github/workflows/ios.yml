@@ -9,7 +9,8 @@ name: iOS
 #     TestFlight. It does not wait for the other two on purpose, and they do not run beside it: GitHub is short of xcode-27 runners.
 on:
   push:
-    branches: ["codex/ios-*"]
+    # Dependabot's branches for mobile/ too: Validate builds no iOS app, so its proposals would be merged without one build.
+    branches: ["codex/ios-*", "dependabot/npm_and_yarn/mobile/**"]
     paths:
       - mobile/**
       - .github/workflows/ios.yml

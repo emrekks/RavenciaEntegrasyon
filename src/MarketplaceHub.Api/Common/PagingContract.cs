@@ -56,7 +56,6 @@ public static class PagingContract
 {
     public const string Cursor = "cursor";
     public const string CursorWithPage = "cursor+page";
-    public const string PageLimit = "page+limit";
     public const string PageNumberPageSize = "pageNumber+pageSize";
     public const string PageOnly = "page";
     // Format 3 that also takes the cursor (unified paging, the additive half).

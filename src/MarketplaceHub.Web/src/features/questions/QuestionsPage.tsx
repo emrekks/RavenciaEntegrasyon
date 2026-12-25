@@ -65,7 +65,7 @@ type QuestionStatus = 'WAITING' | 'ANSWERED' | 'EXPIRED' | 'OTHER' | 'ALL'
 // Hepsiburada has its own order questions; Pazarama marks a question that names an order. Trendyol and N11 only ask about products.
 const ORDER_QUESTION_PLATFORMS = ['HEPSIBURADA', 'PAZARAMA']
 
-type WorkspaceTab = 'PRODUCT' | 'ORDER' | 'TEMPLATES'
+type WorkspaceTab = 'PRODUCT' | 'ORDER'
 
 type Glyph = 'done' | 'partial' | 'none' | 'bad' | 'running'
 const statusFilters: Array<{ value: QuestionStatus; label: string; glyph: Glyph }> = [
@@ -225,9 +225,8 @@ export function QuestionsPage() {
   const [templateText, setTemplateText] = useState('')
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null)
   const requestedSync = useRef(false)
-  const kind = tab === 'ORDER' ? 'ORDER' : 'PRODUCT'
   const connections = useQuery({ ...connectionQueries.list<Connection>(), select: questionConnections, staleTime: 60_000 })
-  const filters = new URLSearchParams({ kind, status })
+  const filters = new URLSearchParams({ kind: tab, status })
   if (platform !== 'ALL') filters.set('platforms', platform)
   if (connectionId !== 'ALL') filters.set('connectionId', connectionId)
   if (dateFrom) filters.set('dateFrom', istanbulDayBoundary(dateFrom))
@@ -239,7 +238,7 @@ export function QuestionsPage() {
   if (sort === 'UPDATED') { filters.set('page', String(page)); filters.set('pageSize', '50') } else cursorPageParams(filters, page - 1, 50)
   // Questions arrive from the marketplaces every few minutes, so the inbox and its counts read the local copy every two
   // minutes (sync states every minute) instead of keeping the server busy.
-  const questions = useQuery({ queryKey: queryKeys.questions(kind, status, platform, connectionId, dateFrom, dateTo, search, sort, page), queryFn: ({ signal }) => hubPoll<QuestionListPage>(`/questions?${filters.toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 120_000, staleTime: 10_000 })
+  const questions = useQuery({ queryKey: queryKeys.questions(tab, status, platform, connectionId, dateFrom, dateTo, search, sort, page), queryFn: ({ signal }) => hubPoll<QuestionListPage>(`/questions?${filters.toString()}`, { signal }), placeholderData: keepPreviousData, refetchInterval: 120_000, staleTime: 10_000 })
   // A count is keyed by the exact request it makes, so the tab's waiting count and the unfiltered status count (the same
   // request when no filter is set) share one cache entry and one request instead of two.
   const countPath = (countKind: string, countStatus: QuestionStatus, scoped: boolean) => {
@@ -254,13 +253,13 @@ export function QuestionsPage() {
     return `/questions?${params.toString()}`
   }
   const countQuery = (path: string) => ({ queryKey: queryKeys.questions('count', path), queryFn: ({ signal }: { signal: AbortSignal }) => hubPoll<QuestionListPage>(path, { signal }).then(result => result.totalCount), refetchInterval: 120_000, staleTime: 10_000 })
-  const statusCounts = useQueries({ queries: statusFilters.map(item => ({ ...countQuery(countPath(kind, item.value, true)), enabled: tab !== 'TEMPLATES' })) })
+  const statusCounts = useQueries({ queries: statusFilters.map(item => countQuery(countPath(tab, item.value, true))) })
   const waitingCounts = useQueries({ queries: (['PRODUCT', 'ORDER'] as const).map(countKind => countQuery(countPath(countKind, 'WAITING', false))) })
   // The list and the chosen status's count ask the same question but were polled two minutes apart, so a question that
   // arrived or was answered in between showed "Cevap Bekleyenler 1" over an empty list. The list's total is the newer
   // answer: it becomes the count (the picker, its menu and, unfiltered, the tab share that cache entry), and a count
   // that moves on first makes the list read again.
-  const shownCountPath = countPath(kind, status, true)
+  const shownCountPath = countPath(tab, status, true)
   const shownCountIndex = statusFilters.findIndex(item => item.value === status)
   const listTotal = questions.isSuccess && !questions.isPlaceholderData ? questions.data.totalCount : undefined
   const listUpdatedAt = questions.dataUpdatedAt
@@ -312,10 +311,10 @@ export function QuestionsPage() {
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
   // Opening the page asks for fresh questions only when a store has not been read for a while.
   useEffect(() => {
-    if (!canAnswer || tab === 'TEMPLATES' || requestedSync.current || !connections.isSuccess || !syncStates.isSuccess) return
+    if (!canAnswer || requestedSync.current || !connections.isSuccess || !syncStates.isSuccess) return
     requestedSync.current = true
     if (questionSyncIsStale(syncStates.data, Date.now())) startSync({ kind: 'ALL' })
-  }, [canAnswer, tab, kind, connections.isSuccess, syncStates.isSuccess, syncStates.data, startSync])
+  }, [canAnswer, connections.isSuccess, syncStates.isSuccess, syncStates.data, startSync])
 
   useDismissable(statusOpen, [statusRef], () => setStatusOpen(false))
   useMenuFlip(statusOpen, statusRef, '.qi-status-menu')
@@ -414,7 +413,7 @@ export function QuestionsPage() {
 
   return <section className="content rv-questions-page qi-page">
     <UnsavedChangesGuard when={unsentAnswer} title="Gönderilmemiş Cevap" message="Yazdığınız cevap henüz gönderilmedi. Bu sekme açık kaldıkça taslak saklanır; soruya dönünce kaldığınız yerden devam edersiniz, sekmeyi kapatırsanız kaybolur." />
-    <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button>{canAnswer && <Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button>}</div></header>
+    <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button>{canAnswer && <Button variant="secondary" onClick={() => sync.mutate({ kind: tab })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button>}</div></header>
     <section className="rv-questions-sync qi-sync" aria-label="Soru aktarım durumu" ref={syncHeight.ref} style={syncHeight.style}>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards can read the sync details */}
       {(syncStates.data ?? []).filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => { const summary = syncSummary(item, tab); return <div className="rv-questions-sync-item" tabIndex={0} data-platform={item.platformCode.toLowerCase()} key={item.connectionId} data-detail={[`${summary.records} kayıt`, summary.state, item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError, item.historyStartedAt ? `Aktarım başlangıcı ${formatShortDate(item.historyStartedAt)}` : null].filter(Boolean).join(', ')}><img className={`rv-question-platform-logo ${platformLogoClass(item.platformCode)}`} src={platformLogoSource(item.platformCode) ?? undefined} alt="" aria-hidden="true" /><div><b><span className="qi-sync-name" title={item.storeName}>{item.storeName}</span> <em>{summary.records}<span className="qi-sync-unit"> kayıt</span></em></b><small className={`qi-sync-state is-${summary.glyph}`}><StateGlyph state={summary.glyph} /><span>{summary.state}</span></small><small className="qi-sync-time" title={item.lastSuccessAt ? `Son aktarım ${formatDate(item.lastSuccessAt)}` : item.lastError ?? undefined}>{item.lastSuccessAt ? `Son aktarım ${formatShortDate(item.lastSuccessAt)}` : item.lastError ?? ''}</small></div></div> })}

@@ -42,7 +42,7 @@ internal static class InvoiceDeliveryJobHygiene
         return null;
     }
 
-    // Owner decision 7 Nov 2026 (live: eleven delivery jobs of invoice DAP2026000000436, stopped for review on 13 Oct with
+    // Owner decision 7 Nov 2026 (live: eleven delivery jobs of invoice DAP2026000000002, stopped for review on 13 Oct with
     // DELIVERY_RETRY_PAYLOAD_CHANGED, still open long after the invoice was cancelled). A delivery job stopped for review,
     // blocked or dead has nothing left to do once its invoice is cancelled for good: cancelled at the provider, a local
     // draft cancelled or replaced, or refused by the provider (all states InvoiceBlocksDelivery holds, none leading back

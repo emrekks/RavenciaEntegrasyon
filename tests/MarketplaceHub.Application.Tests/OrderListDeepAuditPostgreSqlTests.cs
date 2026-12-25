@@ -156,7 +156,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
-    // Hepsiburada 4240894023 (26 Nov 2026): the customer cancelled the line, the order turned CANCELLED, and its package
+    // Hepsiburada 4200000001 (26 Nov 2026): the customer cancelled the line, the order turned CANCELLED, and its package
     // still read Open (ReadyToShip) until Hepsiburada unpacked it minutes later. Meanwhile İşleme Alınanlar (and Yeni,
     // for a package still new) must not list or count it; İptal does.
     [PostgreSqlFact]

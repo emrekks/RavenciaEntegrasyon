@@ -511,7 +511,7 @@ export const backOffice = [
     { id: 'template-a4', name: 'A4 Depo', savedAt: '2026-10-18T09:00:00Z', settings: shippingLabelSettings.settings },
     { id: 'template-sticker', name: 'Sticker 100x150', savedAt: '2026-10-19T09:00:00Z', settings: { ...shippingLabelSettings.settings, defaultFormat: 'sticker' } },
   ] }, version: 2 }],
-  ['GET /auth/security-status', { totpState: 'ENABLED', recoveryCodesRemaining: 7 }],
+  ['GET /auth/security-status', { totpState: 'ENABLED', recoveryCodesRemaining: 7, mfaRequired: false }],
   // Sahip ve Yöneticiler İçin Zorunlu (Ayarlar › Güvenlik › Authenticator): off, as on a fresh workspace.
   ['GET /settings/security-policy', { requireMfaForElevatedRoles: false, enforcedByServer: false, version: 0 }],
   ['GET /auth/sessions', securitySessions],

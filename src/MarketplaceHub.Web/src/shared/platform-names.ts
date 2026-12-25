@@ -29,6 +29,19 @@ export function takesSaleStatus(code: string | null | undefined): code is Market
   return (saleStatusPlatformCodes as readonly string[]).includes(code ?? '')
 }
 
+/**
+ * The marketplaces, Trendyol's statement apart, whose finance records the reports read, as the API’s platform table has them
+ * (PlatformProfile.OrderCommissionSource), each with its name in the genitive.
+ */
+const financeRecordOwners: Record<string, string> = { HEPSIBURADA: 'Hepsiburada\'nın', N11: 'N11\'in', PAZARAMA: 'Pazarama\'nın' }
+
+/** "Hepsiburada'nın" for a marketplace whose finance records the reports read; null for another. */
+export const financeRecordOwner = (code: string): string | null => financeRecordOwners[code] ?? null
+
+/** The marketplaces whose finance records name no payout amount, so a paid day's amount is only its records' sum. */
+const withoutPayoutAmount: ReadonlySet<string> = new Set(['PAZARAMA'])
+export const reportsNoPayoutAmount = (code: string): boolean => withoutPayoutAmount.has(code)
+
 export const platformDisplayNames: Record<MarketplaceCode | typeof TRENDYOL_EFATURAM_CODE, string> = {
   TRENDYOL: 'Trendyol',
   HEPSIBURADA: 'Hepsiburada',

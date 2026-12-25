@@ -32,14 +32,10 @@
 =12
 @ 29-46 "3. no-invoice"→"4. invoice-id-not-an"  Runs[4. invoice-id-not-an-id]
 =18
-@ 3-20 "1. not-json"→"5. one-time-request-is-gone"  Runs[5. one-time-request-is-gone]
-=16
-~      "ClockReads": 1
-=1
 +    {
-+      "Step": "6. package-id-not-an-id-takes-the-order-s-packages",
++      "Step": "5. package-id-not-an-id-takes-the-order-s-packages",
 +      "Result": {
-=11  Runs[6. package-id-not-an-id-takes-the-order-s-packages].Calls
+=11  Runs[5. package-id-not-an-id-takes-the-order-s-packages].Calls
 ~      "Calls": [
 ~        "invoices.QueryDelivery key=delivery-precheck:invoice-q1:package-q1 op=Automatic {\"ExternalReference\":\"PKG-q1\",\"OrderNumber\":\"q1\",\"ExternalOrderId\":null,\"InvoiceNumber\":null,\"InvoiceLink\":null,\"Lookup\":{\"StatusOccurredAt\":\"2029-12-31T09:00:00+00:00\",\"Order\":{\"OrderedAt\":\"2029-12-29T09:00:00+00:00\",\"LastModifiedAt\":\"2029-12-29T09:00:00+00:00\",\"StoreFrontCode\":null},\"InvoiceOnly\":true}}",
 ~        "invoices.Deliver key=delivery:invoice-q1:package-q1 op=Automatic autoInvoiceDelivery {\"ExternalPackageId\":\"PKG-q1\",\"DeliveryType\":\"LINK\",\"PayloadJson\":\"{\\\"shipmentPackageId\\\":\\\"PKG-q1\\\",\\\"invoiceLink\\\":\\\"https://efaturam.example.test/documents/q1/invoice\\\",\\\"invoiceDateTime\\\":1893481200000,\\\"invoiceNumber\\\":\\\"DAP2030000000001\\\",\\\"micro\\\":true}\",\"RequestHash\":\"<sha256>\",\"StoreFrontCode\":null}",
@@ -52,15 +48,15 @@
 +        "no-transaction: Added IntegrationOutboxEvent x2, Added MarketplaceDelivery x1, Modified Invoice x1, Modified MarketplaceDeliveryState x1, Modified ShipmentPackage x1"
 +      ],
 +      "ClockReads": 11
-=2  Runs[7. no-live-package].Step
-~      "Step": "7. no-live-package",
-=1  Runs[7. no-live-package].Result.Kind
+=2  Runs[6. no-live-package].Step
+~      "Step": "6. no-live-package",
+=1  Runs[6. no-live-package].Result.Kind
 ~        "Kind": "Blocked",
 ~        "ErrorCode": "INVOICE_DELIVERY_NO_PACKAGE",
 ~        "ErrorSummary": "Faturanın gönderileceği paket bulunamadı; pazaryerine gönderilmedi.",
-=13  Runs[8. package-of-another-connection].Step
-~      "Step": "8. package-of-another-connection",
-=1  Runs[8. package-of-another-connection].Result.Kind
+=13  Runs[7. package-of-another-connection].Step
+~      "Step": "7. package-of-another-connection",
+=1  Runs[7. package-of-another-connection].Result.Kind
 ~        "Kind": "Blocked",
 ~        "ErrorCode": "F4_JOB_REJECTED",
 ~        "ErrorSummary": "<message:F4_JOB_REJECTED>",
@@ -83,7 +79,7 @@
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-q1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:00:11",
+~          "UpdatedAt": "T+00:00:10",
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-q2",
@@ -119,7 +115,7 @@
 =43  Tables[MarketplaceDelivery].Table
 ~      "Table": "MarketplaceDelivery",
 =5  Tables[MarketplaceDelivery].Rows[0].CreatedAt
-~          "CreatedAt": "T+00:00:04",
+~          "CreatedAt": "T+00:00:03",
 =2  Tables[MarketplaceDelivery].Rows[0].ExternalIdempotencyKey
 ~          "ExternalIdempotencyKey": "delivery:invoice-q1:package-q1",
 ~          "ExternalReference": null,
@@ -134,9 +130,9 @@
 -          "Version": 1
 =2  Tables[MarketplaceDelivery].Rows[1].AttemptNumber
 ~          "AttemptNumber": 2,
-~          "CompletedAt": "T+00:00:06",
+~          "CompletedAt": "T+00:00:05",
 =1  Tables[MarketplaceDelivery].Rows[1].CreatedAt
-~          "CreatedAt": "T+00:00:06",
+~          "CreatedAt": "T+00:00:05",
 =2  Tables[MarketplaceDelivery].Rows[1].ExternalIdempotencyKey
 ~          "ExternalIdempotencyKey": "delivery:invoice-q1:package-q1",
 ~          "ExternalReference": "PKG-q1",
@@ -150,9 +146,9 @@
 +        },
 +        {
 +          "AttemptNumber": 3,
-+          "CompletedAt": "T+00:00:10",
++          "CompletedAt": "T+00:00:09",
 +          "ConnectionId": "connection",
-+          "CreatedAt": "T+00:00:10",
++          "CreatedAt": "T+00:00:09",
 +          "DeliveryType": "LINK",
 +          "ErrorCode": null,
 +          "ExternalIdempotencyKey": "delivery:invoice-q1:package-q1",
@@ -172,9 +168,9 @@
 +      "Rows": [
 +        {
 +          "AttemptNumber": 3,
-+          "CompletedAt": "T+00:00:10",
++          "CompletedAt": "T+00:00:09",
 +          "ConnectionId": "connection",
-+          "CreatedAt": "T+00:00:04",
++          "CreatedAt": "T+00:00:03",
 +          "DeliveryType": "LINK",
 +          "ErrorCode": null,
 +          "ExternalIdempotencyKey": "delivery:invoice-q1:package-q1",
@@ -186,7 +182,7 @@
 +          "RequestHash": "<hash>",
 +          "Status": "CONFIRMED",
 =1  Tables[MarketplaceDeliveryState].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:00:10",
+~          "UpdatedAt": "T+00:00:09",
 ~          "Version": 4
 =12  Tables[Order].Rows[0].CustomerSearchStamp
 ~          "CustomerSearchStamp": "id5",
@@ -218,7 +214,7 @@
 ~          "Id": "package-q1",
 =1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceNumber
 ~          "MarketplaceInvoiceNumber": "DAP2030000000001",
-~          "MarketplaceInvoiceObservedAt": "T+00:00:09",
+~          "MarketplaceInvoiceObservedAt": "T+00:00:08",
 ~          "MarketplaceInvoiceRawStatus": "INVOICED",
 =1  Tables[ShipmentPackage].Rows[0].MarketplaceInvoiceStatus
 ~          "MarketplaceInvoiceStatus": "Invoiced",
@@ -226,7 +222,7 @@
 =1  Tables[ShipmentPackage].Rows[0].OrderId
 ~          "OrderId": "order-q1",
 =7  Tables[ShipmentPackage].Rows[0].UpdatedAt
-~          "UpdatedAt": "T+00:00:09",
+~          "UpdatedAt": "T+00:00:08",
 ~          "Version": 3
 =9  Tables[ShipmentPackage].Rows[1].ExternalPackageId
 ~          "ExternalPackageId": "PKG-q2",
