@@ -1,3 +1,4 @@
+Saat: 26.12 00:59
 Kategori: Genel
 Tür: Düzeltme
 Başlık: Ekranın Kendiliğinden Baştan Çizilmesi

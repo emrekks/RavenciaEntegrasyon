@@ -20,13 +20,14 @@ export GIT_CONFIG_NOSYSTEM=1
 repo="$work/repo"
 git init --quiet --initial-branch=main "$repo"
 mkdir -p -- "$repo/deploy/scripts" "$repo/deploy/compose" "$repo/deploy/caddy" "$repo/src/MarketplaceHub.Web/src" \
-  "$repo/src/MarketplaceHub.Api" "$repo/docs" "$repo/mobile/ios" "$repo/.github/workflows"
-cp -- "$repository_root"/deploy/scripts/{fast-deploy.sh,lib.sh,release-scope.sh,api-rollover.sh} "$repo/deploy/scripts/"
+  "$repo/src/MarketplaceHub.Api" "$repo/src/MarketplaceHub.Web/release-notes" "$repo/docs" "$repo/mobile/ios" "$repo/.github/workflows"
+cp -- "$repository_root"/deploy/scripts/{fast-deploy.sh,lib.sh,release-scope.sh,api-rollover.sh,release-note-times.sh} "$repo/deploy/scripts/"
 : > "$repo/deploy/compose/compose.yaml"
 : > "$repo/deploy/compose/compose.production.yaml"
 echo web > "$repo/src/MarketplaceHub.Web/src/app.ts"
 echo api > "$repo/src/MarketplaceHub.Api/Program.cs"
-echo deploy/secrets/ > "$repo/.gitignore"
+printf '%s\n' deploy/secrets/ src/MarketplaceHub.Web/release-notes/.times.json'*' > "$repo/.gitignore"
+echo note > "$repo/src/MarketplaceHub.Web/release-notes/2026-12-25-eski.md"
 commit() {
   git -C "$repo" add --all
   git -C "$repo" commit --quiet -m "$1"
@@ -211,6 +212,8 @@ case "$1" in
     tag="" file=""
     while (($#)); do case "$1" in -t) tag="$2"; shift 2 ;; -f) file="$2"; shift 2 ;; *) shift ;; esac; done
     [[ "$file" != Dockerfile || -z "${FAKE_FAIL_APP_BUILD:-}" ]] || { echo "app build stopped by the test"; exit 99; }
+    # What the edge image build finds of the server's record of release note times.
+    [[ "$file" != deploy/caddy/* ]] || cp src/MarketplaceHub.Web/release-notes/.times.json "$s/times-at-build" 2>/dev/null || true
     set_tag "$tag" "sha256:built-${tag##*:}" ;;
   builder) ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
@@ -289,6 +292,15 @@ assert_contains "$result" "exit=0" "a third web-only release finishes"
 assert_contains "$tags" "marketplacehub-edge:manual-${rev_two:0:12}" "keeps the previous release's edge tag (N-1)"
 assert_contains "$tags" "marketplacehub-edge:manual-${rev_one:0:12}" "keeps the release before it (N-2)"
 assert_not_contains "$tags" "marketplacehub-edge:manual-${rev_base:0:12}" "still prunes the release before N-2"
+
+echo "fast-deploy release note times"
+assert_contains "$(cat "$state/times-at-build")" '"2026-12-25-eski": ""' "the times are recorded before the edge image is built"
+mkdir -- "$repo/src/MarketplaceHub.Web/release-notes/.times.json.partial"
+rev_times="$(change src/MarketplaceHub.Web/src/app.ts times)"
+result="$(run_deploy "$rev_times")"
+assert_contains "$result" "Release note times: not recorded." "a failing time record is one line in the log"
+assert_contains "$result" "exit=0" "and never stops the deploy"
+rmdir -- "$repo/src/MarketplaceHub.Web/release-notes/.times.json.partial"
 
 echo "fast-deploy cgroup parent (owner opt-in)"
 rev_cg="$(change src/MarketplaceHub.Web/src/app.ts cgroup)"

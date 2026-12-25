@@ -30,6 +30,10 @@ Eşzamanlı çalışmalar `production-deploy` concurrency grubu ve sunucudaki `f
 
 ### Yalnız-web sürüm (15 Kasım 2026)
 
+Edge imajı derlenmeden önce `fast-deploy.sh`, `release-note-times.sh`’ı çalıştırır: sunucunun ilk kez derlediği sürüm notuna o deploy’un
+saatini yazar (sunucu kopyasındaki, git’e girmeyen `release-notes/.times.json`; "Sürüm Notları" penceresi her notun yanında gösterir).
+Kayıt yoksa (ilk çalışma, yeni sunucu) eldeki notlar saatsiz kaydedilir. Betik deploy’u hiçbir koşulda durdurmaz.
+
 Çalışan sürümden bu yana yalnız `src/MarketplaceHub.Web/`, `deploy/caddy/`, `.claude/`, `docs/`, `mobile/`,
 `.github/workflows/ios.yml` ya da kökteki `*.md` değiştiyse (`deploy/scripts/release-scope.sh`) `fast-deploy.sh` yalnız edge imajını derler ve yalnız caddy'yi
 yeniden oluşturur (`--no-deps caddy`). api ve worker yeniden başlamaz; taze yedek, `install-backup-timer.sh`, migration
