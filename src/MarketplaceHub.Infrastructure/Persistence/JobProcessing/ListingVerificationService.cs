@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.PttAvm;
@@ -80,7 +81,8 @@ internal sealed class ListingVerificationService(
         int NotFound = 0,
         int Unknown = 0,
         string? RunSummary = null,
-        IReadOnlyList<Guid>? AskedVariantIds = null);
+        // Written for the owner's press only: the automatic lookups' stored payload has no such field.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null);
 
     // The variants one press of "Eşleştirmeyi Dene" named; VariantIds shrinks while the job runs, this list stays.
     internal static IReadOnlyList<Guid> AskedByThePress(string payloadJson)

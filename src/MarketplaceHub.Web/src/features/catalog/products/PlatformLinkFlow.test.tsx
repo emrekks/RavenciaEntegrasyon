@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -31,7 +31,7 @@ const refresh = vi.fn()
 function Harness({ link }: { link: 'retry' | 'unlink' }) {
   const [intent, setIntent] = useState<SaleIntent | null>(null)
   return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: 'TRENDYOL' } })}>bas</button>
-    {intent && <ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} />}</>
+    {intent && <Suspense fallback={null}><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></Suspense>}</>
 }
 const press = (link: 'retry' | 'unlink') => {
   const { host } = render(<QueryClientProvider client={new QueryClient()}>

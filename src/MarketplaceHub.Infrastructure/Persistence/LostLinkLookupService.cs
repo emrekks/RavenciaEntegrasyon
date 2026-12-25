@@ -20,10 +20,10 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         if (ids.Length == 0) return Fail("VARIANTS_REQUIRED", "En az bir varyant seçin.", 422);
         if (ids.Length > ListingVerificationPolicy.MaxLookupsPerRun)
             return Fail("TOO_MANY_VARIANTS", $"Bir seferde en çok {ListingVerificationPolicy.MaxLookupsPerRun} varyant aranabilir.", 422);
-        var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED")
+        var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != ConnectionStatus.Deleted)
             .Select(x => new { x.PlatformCode, x.Status, x.DisplayName }).SingleOrDefaultAsync(cancellationToken);
         if (connection is null || !ListingVerificationPolicy.Supports(connection.PlatformCode)) return Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
-        if (connection.Status is not ("ACTIVE" or "VERIFIED"))
+        if (!ConnectionStatus.IsOperational(connection.Status))
             return Fail("ACTIVE_CONNECTION_REQUIRED", $"{connection.DisplayName} bağlantısı etkin değil; pazaryerine sorulamadı.", 409);
 
         var now = timeProvider.GetUtcNow();
