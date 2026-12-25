@@ -132,6 +132,19 @@ describe('signing in', () => {
     expect(JSON.parse(challenge?.body ?? '{}')).toEqual({ code: '123456', recoveryCode: null })
   })
 
+  it('keeps one frame from the password to the code, with the code field focused', async () => {
+    server.me = [{ status: 401 }, { status: 200, body: { ...active, state: 'MFA_CHALLENGE' } }]
+    const { host } = mount()
+    const password = await waitFor(() => host.querySelector<HTMLInputElement>('#login-password'))
+    const frame = ['.rv-auth-page', '.auth-signal-scene', '.auth-notification-center', '.rv-auth-card'].map(selector => host.querySelector(selector)!)
+    password.value = 'gizli-parola'
+    submit(host.querySelector<HTMLFormElement>('form.rv-auth-form')!)
+    const code = await waitFor(() => host.querySelector<HTMLInputElement>('#mfa-code'))
+    expect(frame.every(node => node.isConnected)).toBe(true)
+    expect(document.activeElement).toBe(code)
+    expect(host.querySelector('.rv-auth-progress-step-3')).not.toBeNull()
+  })
+
   it('lists the workspaces only after the code and sends the chosen one without a code (G8)', async () => {
     server.me = [{ status: 200, body: { ...active, state: 'MFA_CHALLENGE', tenantId: null } }, { status: 200, body: active }]
     const { host } = mount()

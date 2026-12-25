@@ -346,6 +346,22 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
+  **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; modelin satıştaki kartlarında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o
+  modelin bağı olmayan varyantları aranır ve bulunan Ürün Eşleme'nin kuralıyla bağlanır (`LostLinkLookupService.cs` › `RequestMatchAsync`,
+  `ModelMatchJob.cs` › `RunAsync`; aynı iş türü). Bağlı ve koparılmış varyanta, taslak ya da satışa kapalı karta, gönderimi süren varyanta
+  dokunulmaz; panelde ürün, stok ve fiyat yazılmaz, pazaryerine bir şey gönderilmez, Sorunlar'a kayıt açılmaz.
+  Gönderim teklif satırından başlar: N11, Pazarama ve PttAVM'de eşleme teklifi de açar (N11 ve Pazarama'da 15 dakikalık geçiş farklı stoğu gönderir, ilk fiyatı tutar;
+  PttAVM'de ürün fiyatıyla bütün gider); Trendyol, Hepsiburada ve Shopify'da bu düğme, bağla aynı işlemde, yalnız bağladığı varyantlar için
+  Eksik Teklifleri Aç'ın yaptığını yapar (sahip kararı, 25 Ara 2026; `PanelPriceOffers.cs` › `OpenAsync`): teklif panel fiyatıyla açılır ve "gönderilmiş" sayılır, var olan teklife dokunulmaz.
+  Böyle açılan teklifi 15 dakikalık geçiş göndermez; Stok ve Fiyat Kontrolü açıksa farklı stoğu değişiklik beklemeden gönderir (saatlik tur pazaryerindeki stok panelden yüksekse ilk
+  güvenilir okumada, gece turu iki yönde), yani panelde stoğu 0 olan beden orada da 0 olur. Fiyatı kontroller tutar; panel fiyatı ilk anlık stok ya da fiyat değişikliğiyle (bir sipariş dahil) gider.
+  Panel fiyatı ya da KDV'si eksikse bağ kalır, sonuç varyantı ve nedenini yazar (`UnmatchedVariants.cs` › `Summary`).
+  Düğme arşivdeki, kapalı, onaydaki ya da taslak ilanı bağlamaz ve nedenini yazar; arşivdekileri Ürün Eşleme'de Arşiv Ürünlerini Dahil Et ile bağlarsın (N11 ve Pazarama'da
+  onaydaki ilan bağlanır). Yalnız PttAVM'de satışa kapalı ürün bağlanır, teklifi kapalı açılır (`PlatformProfile.cs` › `TakesArchived`). Kodu birebir tutan ilan önce işlenir (`ModelMatchJob.cs` › `OwnCodesFirst`).
+  Bütün liste okunmaz (`ModelListingReader.cs`): Trendyol model kodu, sonra 50'şer barkod; n11 model kodu, sonra stok kodu; Pazarama barkod ve stok kodu; Hepsiburada
+  stok kodu; Shopify stok kodu olarak model kodu, barkod ve stok kodu; PttAVM ürün kodu, varyant listesinin o barkodlar için verdiği ürünler ve barkod. Sonuç kaç
+  varyantın bağlandığını, kaçının bulunamadığını, kaçının neden bağlanmadığını yazar. Hepsiburada her bedeni ayrı ürün verir: bu düğme orada
+  her varyantı yalnız kendi stok kodu ya da barkoduyla bağlar, ürün bağı kurmaz ve var olana dokunmaz (`LinksByOwnCodeOnly`); toplu Ürün Eşleme değişmez. Bekleme 15 dakikadır; bağlantı kapalıyken ve taslakta düğme nedenini yazarak kapalı durur.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
@@ -960,6 +976,9 @@ _Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; onay 
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
+"önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir
+(`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify

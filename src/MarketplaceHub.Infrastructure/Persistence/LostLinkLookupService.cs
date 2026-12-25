@@ -13,9 +13,22 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the automatic lookups' stamp on the link (LastLookupAt) is neither moved nor waited for, so their six hours run on as if nobody pressed.
 public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProvider) : ILostLinkLookupService
 {
-    public async Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
-        string correlationId, CancellationToken cancellationToken)
+    internal const string MatchKey = ":match:";
+
+    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds,
+        string correlationId, CancellationToken cancellationToken) =>
+        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupPanelSource, correlationId, cancellationToken);
+
+    // The same press on the variants the marketplace mark counts as "eşleşmedi" (UnmatchedVariants): the job looks for them by the panel's
+    // own codes and links what Ürün Eşleme's rules link. Its spacing is its own, read from its own jobs.
+    public Task<ServiceResult<PriceStockLostLinksLookupView>> RequestMatchAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds,
+        string correlationId, CancellationToken cancellationToken) =>
+        QueueAsync(tenantId, connectionId, variantIds, ListingVerificationService.ListingLookupMatchSource, correlationId, cancellationToken, userId);
+
+    private async Task<ServiceResult<PriceStockLostLinksLookupView>> QueueAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string source,
+        string correlationId, CancellationToken cancellationToken, Guid? userId = null)
     {
+        var matching = source == ListingVerificationService.ListingLookupMatchSource;
         var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().Order().ToArray();
         if (ids.Length == 0) return Fail("VARIANTS_REQUIRED", "En az bir varyant seçin.", 422);
         if (ids.Length > ListingVerificationPolicy.MaxLookupsPerRun)
@@ -27,7 +40,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
             return Fail("ACTIVE_CONNECTION_REQUIRED", $"{connection.DisplayName} bağlantısı etkin değil; pazaryerine sorulamadı.", 409);
 
         var now = timeProvider.GetUtcNow();
-        var prefix = $"listing-lookup:{connectionId:N}:panel:";
+        var prefix = $"listing-lookup:{connectionId:N}{(matching ? MatchKey : ":panel:")}";
         var dedup = $"{prefix}{TextValues.Sha256Hex(string.Join('|', ids))}";
         // A closed press keeps the prefix (its key is only retired); the day bounds the read, far above the spacing.
         var since = now.AddDays(-1);
@@ -40,7 +53,9 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         if (presses.FirstOrDefault(x => x.JobDedupKey == dedup && Open(x.Status)) is { } running)
             return Ok(new(running.Id, ids.Length, 0, 0, running.CreatedAt + ListingVerificationPolicy.ManualLookupSpacing));
 
-        var broken = await new ListingVerificationRules(db).JudgeableVariantLinks(tenantId, connectionId).AsNoTracking()
+        var broken = matching ? await UnmatchedVariants.Of(db, tenantId, connectionId).Where(x => ids.Contains(x.Id))
+                .Select(x => new { VariantId = x.Id, LastLookupAt = (DateTimeOffset?)null }).ToListAsync(cancellationToken)
+            : await new ListingVerificationRules(db).JudgeableVariantLinks(tenantId, connectionId).AsNoTracking()
             .Where(x => ids.Contains(x.VariantId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected))
             .Select(x => new { x.VariantId, x.LastLookupAt }).ToListAsync(cancellationToken);
         // Variant → its last press. One still running counts as answered now.
@@ -60,7 +75,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         DateTimeOffset? nextAt = recent > 0 ? waiting.Min() : due.Count > 0 ? now + ListingVerificationPolicy.ManualLookupSpacing : null;
         if (due.Count == 0) return Ok(new(null, 0, recent, ids.Length - broken.Count, nextAt));
 
-        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, ListingVerificationService.ListingLookupPanelSource, AskedVariantIds: due);
+        var payload = new ListingVerificationService.ListingLookupJobPayload(connectionId, due, source, AskedVariantIds: due, UserId: userId);
         try
         {
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ListingLookup, JsonSerializer.Serialize(payload), dedup, correlationId, now)

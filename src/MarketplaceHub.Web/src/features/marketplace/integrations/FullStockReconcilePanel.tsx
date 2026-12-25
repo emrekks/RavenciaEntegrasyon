@@ -13,7 +13,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, keepClosedSchedule, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, reopenedSchedule, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
+  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, reopenedSchedule, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -67,8 +67,8 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   // Yöntem (plan of 2 Dec 2026, §6.1): how the nightly run works; owner and administrators only (this window's role rule).
   const [mode, setMode] = useState(allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'))
   // Saatlik Tur Yöntemi (plan of 5 Dec 2026, S1): the hourly cycles' own method; the deep run keeps Yöntem.
-  // A closed schedule has none on the server: the one it was closed with (reopenedSchedule).
-  const reopened = schedule && reopenedSchedule(connectionId, schedule)
+  // A closed schedule has none: the one it was closed with (reopenedSchedule).
+  const reopened = schedule && reopenedSchedule(schedule)
   const storedCycleMode = reopened?.cycleMode ?? defaultCycleMode
   const [cycleMode, setCycleMode] = useState(storedCycleMode)
   const [gateWarning, setGateWarning] = useState(false)
@@ -78,7 +78,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(storedCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode, ...(subDaily(frequency) ? { cycleMode } : {}) }) }),
-    onSuccess: saved => { if (schedule) keepClosedSchedule(connectionId, schedule, saved); void refresh(); onClose() }
+    onSuccess: () => { void refresh(); onClose() }
   })
   const formId = useId()
   if (overview.isLoading) return <FullStockWindow onClose={onClose}><RrLoading text="Okunuyor…" /></FullStockWindow>
