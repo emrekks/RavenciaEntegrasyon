@@ -141,7 +141,7 @@ internal static class TenantFilterShadowKnownPaths
         ["PushDevice@PushDeviceStore.PurgeAsync"] = (AllTenants, "Retention removes the phones of every tenant that were not seen for 180 days."),
         ["PushDevice@PushDeviceStore.RemoveByTokenAsync"] = (BeforeTenant, "Signing out on a phone removes it by its own token, with or without a live session."),
         ["PushDevice@PushSender.RunPassAsync"] = (AllTenants, "The push sender lists the tenants that have a phone; every other read of a pass carries the tenant."),
-        ["PushDevice@PushDeviceStore.RemoveForSessionsAsync"] = (BeforeTenant, "Ending one's sessions by hand removes the phones they registered, in every workspace (filtered by the user and the sessions)."),
+        ["PushDevice@PushDeviceStore.RemoveForSessionsAsync"] = (BeforeTenant, "Ending a user's sessions, by the user or by an administrator, removes the phones those sessions registered (filtered by the user and the sessions)."),
         ["PushDevice@PushDeviceStore.RemoveForUserAsync"] = (BeforeTenant, "A changed password removes the user's own phones in every workspace (filtered by the user, not by a tenant); a disabled membership names its tenant."),
         ["ReturnClaim@ReturnCardColumns.RefreshAsync"] = (AllTenants, "A maintenance backfill over every tenant's return claims."),
         ["ReturnClaim@ReturnCardColumns.StaleTenantsAsync"] = (AllTenants, "A maintenance pass lists the tenants that have return claims, then reads each tenant's lines with its condition."),

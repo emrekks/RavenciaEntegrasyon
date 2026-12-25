@@ -223,8 +223,8 @@ public static class UserManagementEndpoints
         var now = time.GetUtcNow();
         var previous = membership.Role;
         membership.Role = role; membership.UpdatedAt = now; membership.BumpVersion();
-        var revoked = UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, previous, role) ? await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted) : 0;
-        Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}; sessions-revoked={revoked}", now);
+        var revoked = UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, previous, role) ? await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted) : default;
+        Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}; {revoked}", now);
         // Security review 16 Nov 2026: invitations the user can no longer give stop with the demotion. Below the elevated
         // roles all of them; an owner made administrator, those to the owner role.
         if (role is not (MembershipRole.Owner or MembershipRole.Administrator))
@@ -253,12 +253,12 @@ public static class UserManagementEndpoints
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         var now = time.GetUtcNow();
         membership.Status = target; membership.UpdatedAt = now; membership.BumpVersion();
-        var revoked = request.Active ? 0 : await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
-        Audit(db, http, tenant, request.Active ? Enabled : Disabled, membership.UserId, request.Active ? "membership-active" : $"membership-disabled; sessions-revoked={revoked}", now);
+        var revoked = request.Active ? default : await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
+        // And so do the push notifications of this workspace on all the user's phones, one of an unknown session included.
+        if (!request.Active) revoked = revoked with { Phones = revoked.Phones + await PushDeviceStore.RemoveForUserAsync(db, membership.UserId, tenant.TenantId, http.RequestAborted) };
+        Audit(db, http, tenant, request.Active ? Enabled : Disabled, membership.UserId, request.Active ? "membership-active" : $"membership-disabled; {revoked}", now);
         // Security review 16 Nov 2026: a deactivated user's outstanding invitations stop with them.
         if (!request.Active) await WithdrawInvitationsOfAsync(db, http, tenant, membership.UserId, ownerOnly: false, "inviter-disabled", now);
-        // And so do the push notifications of this workspace on the user's phones.
-        if (!request.Active) await PushDeviceStore.RemoveForUserAsync(db, membership.UserId, tenant.TenantId, http.RequestAborted);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.NoContent();
@@ -287,9 +287,9 @@ public static class UserManagementEndpoints
         await db.Entry(user).ReloadAsync(http.RequestAborted);
         user.ForcePasswordChange = true; user.SessionVersion++; user.UpdatedAt = now;
         var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
-        // The user's phones stop with the old password, in every workspace.
-        await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, http.RequestAborted);
-        Audit(db, http, tenant, PasswordReset, user.Id, $"one-time-password; sessions-revoked={revoked}", now);
+        // All the user's phones stop with the old password, in every workspace, one of an unknown session included.
+        revoked = revoked with { Phones = revoked.Phones + await PushDeviceStore.RemoveForUserAsync(db, user.Id, null, http.RequestAborted) };
+        Audit(db, http, tenant, PasswordReset, user.Id, $"one-time-password; {revoked}", now);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.Ok(new { temporaryPassword = temporary });
@@ -317,7 +317,7 @@ public static class UserManagementEndpoints
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), http.RequestAborted);
         user.SessionVersion++; user.UpdatedAt = now;
         var revoked = await RevokeAllSessionsAsync(user.Id, db, now, http.RequestAborted);
-        Audit(db, http, tenant, MfaReset, user.Id, $"authenticator-and-recovery-codes-removed; sessions-revoked={revoked}", now);
+        Audit(db, http, tenant, MfaReset, user.Id, $"authenticator-and-recovery-codes-removed; {revoked}", now);
         await db.SaveChangesAsync(http.RequestAborted);
         await transaction.CommitAsync(http.RequestAborted);
         return Results.NoContent();
@@ -332,10 +332,12 @@ public static class UserManagementEndpoints
         if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.RevokeSessions, time) is { } refused) return refused;
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         var revoked = await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
-        Audit(db, http, tenant, SessionsRevoked, membership.UserId, $"sessions-revoked={revoked}", now);
+        Audit(db, http, tenant, SessionsRevoked, membership.UserId, revoked.ToString(), now);
         await db.SaveChangesAsync(http.RequestAborted);
-        return Results.Ok(new { revoked });
+        await transaction.CommitAsync(http.RequestAborted);
+        return Results.Ok(new { revoked = revoked.Sessions });
     }
 
     // Removes the inviter's outstanding (not declined) invitations of this workspace, each audited as withdrawn. Declined
@@ -385,14 +387,13 @@ public static class UserManagementEndpoints
     private static Task<bool> SharedAccountAsync(TenantMembership membership, AppDbContext db, HttpContext http) =>
         db.TenantMemberships.AcrossTenants("TenantMembership@UserManagementEndpoints.SharedAccountAsync").AnyAsync(x => x.UserId == membership.UserId && x.TenantId != membership.TenantId && x.Status == RecordStatus.Active, http.RequestAborted);
 
-    // Sessions in this workspace, and those still before a workspace was chosen.
-    private static Task<int> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.UserSessions.Where(x => x.UserId == userId && (x.TenantId == tenantId || x.TenantId == null) && x.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+    // Sessions in this workspace, and those still before a workspace was chosen, with the phones they registered. A session keeps its
+    // workspace for life, so the user's sessions and phones in another workspace stay.
+    private static Task<SessionEnd> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SessionEnd.ApplyAsync(db, userId, db.UserSessions.Where(x => x.UserId == userId && (x.TenantId == tenantId || x.TenantId == null)), now, cancellationToken);
 
-    private static Task<int> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId && x.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+    private static Task<SessionEnd> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SessionEnd.ApplyAsync(db, userId, db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId), now, cancellationToken);
 
     private static Task<IResult?> ReauthAsync(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
         AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, protection, totp, hasher, time);

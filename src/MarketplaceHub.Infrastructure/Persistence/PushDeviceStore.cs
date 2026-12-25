@@ -63,12 +63,17 @@ public static class PushDeviceStore
     public static Task<int> RemoveForUserAsync(AppDbContext db, Guid userId, Guid? tenantId, CancellationToken cancellationToken) =>
         db.PushDevices.AcrossTenants("PushDevice@PushDeviceStore.RemoveForUserAsync").Where(x => x.UserId == userId && (tenantId == null || x.TenantId == tenantId)).ExecuteDeleteAsync(cancellationToken);
 
-    // "Oturumu Sonlandır" and "Diğer Tüm Oturumları Kapat": the phones these sessions registered. The caller has already ended them in
-    // the same transaction (PushSettingsService.RegisterDeviceAsync). A phone without a known session stays.
+    // "Oturumu Sonlandır", "Diğer Tüm Oturumları Kapat" and an administrator ending them (SessionEnd): the phones these sessions
+    // registered. The caller has already ended them in the same transaction (PushSettingsService.RegisterDeviceAsync). A phone without a
+    // known session stays.
     public static Task<int> RemoveForSessionsAsync(AppDbContext db, Guid userId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
         db.PushDevices.AcrossTenants("PushDevice@PushDeviceStore.RemoveForSessionsAsync")
             .Where(x => x.UserId == userId && x.SessionId != null && sessionIds.Contains(x.SessionId.Value))
             .ExecuteDeleteAsync(cancellationToken);
+
+    // "Paneli Tamamen Sıfırla": the phones of the workspace's ended sessions, whoever they belong to; the same order and transaction.
+    public static Task<int> RemoveForTenantSessionsAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken) =>
+        db.PushDevices.Where(x => x.TenantId == tenantId && x.SessionId != null && sessionIds.Contains(x.SessionId.Value)).ExecuteDeleteAsync(cancellationToken);
 
     // The hourly retention pass, every tenant.
     public static Task<int> PurgeAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)

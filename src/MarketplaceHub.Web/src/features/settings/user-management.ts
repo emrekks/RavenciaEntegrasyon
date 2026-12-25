@@ -73,6 +73,11 @@ export function userLockReason(user: ManagedUser, actorRole: string): string | n
   return null
 }
 
+// Taking an owner's or administrator's role away ends their sessions here (UserManagementPolicy.EndsSessions); other changes keep them.
+export function roleChangeEndsSessions(from: UserRole, to: UserRole) {
+  return (from === 'OWNER' || from === 'ADMINISTRATOR') && to !== from
+}
+
 // The actions offered for a user, in the order the window lists them.
 export function availableUserActions(user: ManagedUser, actorRole: string): UserAction[] {
   if (userLockReason(user, actorRole)) return []
