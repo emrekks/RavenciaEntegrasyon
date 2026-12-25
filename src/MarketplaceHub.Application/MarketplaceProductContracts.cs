@@ -27,8 +27,8 @@ public sealed record AdapterContext(
     // Owner decision (6 Nov 2026, ExchangeInvoiceResendPolicy): the same, already delivered invoice link is sent again after a
     // Hepsiburada exchange, so the package is expected to hold an invoice already.
     bool IsExchangeInvoiceResend = false,
-    // A gathered price and stock send (PriceSendGathering): a request refused whole is split until the refused line stands alone, so
-    // one bad line does not hold back the lines gathered with it.
+    // A price and stock send of many variants that waited (PriceSendGathering.Isolates; only Pazarama reads it): a request refused whole is split until the refused line stands alone, so
+    // one bad line does not hold back the lines beside it.
     bool IsolatesRefusedLines = false);
 public sealed record AdapterError(AdapterErrorClass Class, string Code, string SafeMessage, int? HttpStatus, TimeSpan? RetryAfter, string? RemoteRequestId);
 public sealed record RateLimitMetadata(int? Remaining, DateTimeOffset? ResetAt, TimeSpan? RetryAfter, int? Limit = null);

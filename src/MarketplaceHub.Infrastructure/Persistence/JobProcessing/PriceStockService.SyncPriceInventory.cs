@@ -324,7 +324,7 @@ internal sealed partial class PriceStockService
             return inventoryPrice.PushPriceAndInventoryAsync(Context(tenantId, connectionId, correlationId, job.EffectIdempotencyKey) with
             {
                 Operation = hepsiburadaStageManual ? IntegrationOperation.Manual : IntegrationOperation.Automatic,
-                IsolatesRefusedLines = payload.GatheredVariantIds is not null
+                IsolatesRefusedLines = PriceSendGathering.Isolates(payload, sync.Connection.PlatformCode)
             },
                 payload.PayloadJson, cancellationToken);
         }, cancellationToken);
