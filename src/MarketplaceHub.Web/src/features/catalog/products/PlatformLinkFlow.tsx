@@ -1,0 +1,158 @@
+// Ürünler › a mark's menu on a product the marketplace no longer finds (owner, 25 Dec 2026): "Eşleştirmeyi Dene" asks the marketplace
+// once more by the links' own codes (a read, the LISTING_LOOKUP job), "Bağlantıyı Kopar" removes the lost links in the panel
+// (lost-links/unlink, the same as Sorunlar › Eşleştirmeyi Kaldır) after a question, with Geri Al in its toast. Neither writes to the
+// marketplace. Both act on the product's links that are lost now, as the server lists them, never on a healthy one.
+import { useEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { hubApi, hubPoll } from '../../../shared/api'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { connectionQueries } from '../../../shared/api/query-keys'
+import { useConfirmDialog } from '../../../shared/components'
+import { useToastStack } from '../../../shared/components/toast-stack-context'
+import { formatDate, formatIstanbul } from '../../../shared/format-date'
+import { newIdempotencyKey } from '../../../shared/idempotency'
+import { followJobOutcomes, isSettledOutcome, locative, type FollowOptions, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from '../../../shared/job-outcome'
+import { jobOutcomeNotification, jobOutcomeToast } from '../../../shared/job-outcome-notice'
+import { appendNotification, notificationError } from '../../../shared/notifications'
+import { platformDisplayName } from '../../../shared/platform-names'
+
+export type LinkAction = 'retry' | 'unlink'
+type Store = { connectionId: string; displayName: string; variantIds: string[] }
+
+const count = (value: number) => value.toLocaleString('tr-TR')
+const pageSize = 200
+// What one request may name (ListingVerificationPolicy.MaxLookupsPerRun, the smaller of the two limits).
+const perRequest = 300
+const parts = <T,>(items: readonly T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size))
+const path = (connectionId: string, action: string) => `/price-stock-monitor/${connectionId}/lost-links/${action}`
+
+async function readLost(connectionId: string, productIds: readonly string[]) {
+  const found: string[] = []
+  for (const cards of parts(productIds, 40)) {
+    for (let page = 1; ; page += 1) {
+      const query = new URLSearchParams({ productIds: cards.join(','), page: String(page), pageSize: String(pageSize) })
+      const answer = await hubApi<ApiAnswer<'getPriceStockMonitorByConnectionIdLostLinks'>>(`/price-stock-monitor/${connectionId}/lost-links?${query}`)
+      found.push(...answer.items.map(item => item.variantId))
+      if (page * pageSize >= answer.totalCount) break
+    }
+  }
+  return [...new Set(found)]
+}
+
+const post = <T,>(url: string, variantIds: readonly string[], scope: string) =>
+  hubApi<T>(url, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(scope) }, body: JSON.stringify({ variantIds }) })
+
+type Outcomes = Parameters<NonNullable<FollowOptions['summarize']>>[0]
+
+/** What the owner reads once the lookups ended: the job's own count, or why the marketplace could not be asked. */
+function lookupFeedback(jobs: readonly FollowedJob[], details: ReadonlyMap<string, FollowedJobDetail>, outcomes: Outcomes): JobOutcomeFeedback {
+  const settled = outcomes.every(isSettledOutcome)
+  const lines = outcomes.map((outcome, index) => {
+    const who = `${jobs[index].platformName}, ${jobs[index].label}`
+    const said = details.get(jobs[index].jobId)?.job.lastErrorSummary?.trim().replace(/^Eşleştirme denendi: /u, '')
+    if (outcome.state === 'unknown') return `${who}: sonuç okunamadı; İşlem Takibi’nden kontrol et.`
+    return isSettledOutcome(outcome) ? `${who}: ${said || 'sonuç yazılmadı; İşlem Takibi’nden kontrol et.'}` : `${who}: arama sürüyor; sonuç gelince bildirilecek.`
+  })
+  if (!settled) return { title: 'Eşleştirme Aranıyor', kind: 'info', lines, settled }
+  return outcomes.every(outcome => outcome.state === 'succeeded') ? { title: 'Eşleştirme Denendi', kind: 'info', lines, settled } : { title: 'Eşleştirme Denenemedi', kind: 'error', lines, settled }
+}
+
+export function PlatformLinkFlow({ productIds, model, platformCode, action, onDone, refresh }: {
+  productIds: string[]; model: string; platformCode: string; action: LinkAction; onDone: () => void; refresh: () => unknown
+}) {
+  const client = useQueryClient()
+  const [confirm, confirmDialog] = useConfirmDialog()
+  const stack = useToastStack()
+  const started = useRef(false)
+  const name = platformDisplayName(platformCode)
+
+  const tell = (kind: 'success' | 'error' | 'info', title: string, message: string, undo?: () => void) => {
+    appendNotification({ operation: 'Pazaryeri Bağlantısı', platformCode, title, message, kind, record: kind === 'info' ? undefined : true })
+    stack.show({ kind, title, message, durationMs: kind === 'error' ? undefined : undo ? 15_000 : 6000, action: undo && { label: 'Geri Al', run: undo } })
+  }
+  const failed = (title: string, error: unknown) => tell('error', title, notificationError(error, 'İstek gönderilemedi.').message)
+
+  async function lostStores(): Promise<Store[]> {
+    const connections = (await client.fetchQuery(connectionQueries.list())).items
+      .filter(item => item.platformCode === platformCode && (item.status === 'ACTIVE' || item.status === 'VERIFIED'))
+    const stores = await Promise.all(connections.map(async item => ({ connectionId: item.id, displayName: item.displayName, variantIds: await readLost(item.id, productIds) })))
+    return stores.filter(store => store.variantIds.length > 0)
+  }
+
+  async function retry(stores: readonly Store[]) {
+    const jobs: FollowedJob[] = []
+    let recent = 0
+    let nextAt: string | null = null
+    for (const store of stores) for (const variantIds of parts(store.variantIds, perRequest)) {
+      const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(path(store.connectionId, 'lookup'), variantIds, 'lost-link-lookup')
+      if (answer.jobId) jobs.push({ jobId: answer.jobId, platformName: store.displayName, what: 'eşleştirme araması', label: model })
+      recent += answer.askedRecently
+      nextAt = answer.nextAt ?? nextAt
+    }
+    if (recent) {
+      const again = nextAt ? ` Yeniden deneyebileceğin saat: ${formatDate(nextAt)} ${formatIstanbul(nextAt, { hour: '2-digit', minute: '2-digit' })}.` : ''
+      tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
+    }
+    if (!jobs.length) return recent ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: ${name} için gönderimi süren varyantlar şimdi aranmaz; gönderim bitince yeniden dene.`)
+    stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor. Sonuç gelince bildirilecek.`, durationMs: 6000 })
+    const details = new Map<string, FollowedJobDetail>()
+    void followJobOutcomes(jobs, '', (feedback, interim) => {
+      if (interim) return
+      appendNotification({ ...jobOutcomeNotification(feedback, interim, jobs, { operation: 'Pazaryeri Bağlantısı', platformCode }), record: true })
+      stack.show(jobOutcomeToast(feedback, interim))
+      void refresh()
+    }, {
+      readJob: async jobId => { const detail = await hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${jobId}`); details.set(jobId, detail); return detail },
+      summarize: outcomes => lookupFeedback(jobs, details, outcomes)
+    })
+  }
+
+  async function change(stores: readonly Store[], undo: boolean) {
+    const done: Store[] = []
+    let changed = 0
+    try {
+      for (const store of stores) for (const variantIds of parts(store.variantIds, perRequest)) {
+        changed += (await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksUnlink'>>(path(store.connectionId, undo ? 'unlink/undo' : 'unlink'), variantIds, undo ? 'lost-link-relink' : 'lost-link-unlink')).removed
+        done.push({ ...store, variantIds })
+      }
+    } catch (error) {
+      failed(undo ? 'Bağlantı Geri Alınamadı' : 'Bağlantı Koparılamadı', error)
+    }
+    if (!done.length) return
+    void refresh()
+    if (!changed) tell('info', 'Değişen Bir Şey Yok', `${model}: varyantların ${name} bağlantısı bu arada değişmiş.`)
+    else if (undo) tell('success', 'Bağlantı Geri Alındı', `${model}: ${count(changed)} varyantın ${name} bağlantısı eski durumuna döndü.`)
+    else tell('success', 'Bağlantı Koparıldı', `${model}: ${count(changed)} varyantın ${name} bağlantısı koparıldı.`, () => { void change(done, true) })
+  }
+
+  async function run() {
+    try {
+      const stores = await lostStores()
+      const lost = stores.reduce((sum, store) => sum + store.variantIds.length, 0)
+      if (!lost) {
+        tell('info', 'Değişen Bir Şey Yok', `${model}: ${locative(name)} bulunamayan varyant kalmamış.`)
+        void refresh()
+      } else if (action === 'retry') await retry(stores)
+      else if (await confirm({
+        title: `${name} Bağlantısı Koparılsın mı?`, confirmLabel: 'Bağlantıyı Kopar', destructive: true,
+        message: <>
+          <p>{`${model}: ${locative(name)} bulunamayan ${count(lost)} varyantın bağlantısı koparılır.`}</p>
+          <p>Bu varyantlara {locative(name)} artık stok ve fiyat gönderilmez; gece kontrolü de onları kendiliğinden yeniden bağlamaz.</p>
+          <p>Pazaryerindeki ilana dokunulmaz; ürün, varyantlar, stok ve fiyatlar panelde aynen kalır.</p>
+          <p>Bildirimdeki Geri Al ile hemen, sonra da ürün düzenlemedeki Pazaryeri Kodları penceresinden kodu yeniden kaydederek geri bağlayabilirsin.</p>
+        </>
+      })) await change(stores, false)
+    } catch (error) {
+      failed(action === 'retry' ? 'Eşleştirme Denenemedi' : 'Bağlantı Koparılamadı', error)
+    }
+    onDone()
+  }
+  // Once per press, also when React mounts twice (StrictMode).
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void run()
+  })
+
+  return confirmDialog
+}

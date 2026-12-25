@@ -337,6 +337,18 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   **Satış Durumunu Güncelle** (pazaryeri ve yön pencerede seçilir). Yalnız Sahip ve Yönetici; her istek onay ister.
   Pazarama bağlantısındaki barkodlu satış durumu paneli aynı servisi ve aynı işi kullanır; o da yalnız Sahip ve Yönetici'nindir,
   diğer rollerde düğmeleri kapalıdır ve nedenini yazar (`PlatformSendPanels.tsx` › `PazaramaSaleStatusPanel`).
+- **Bulunamayan ürünün iki işlemi** (sahip isteği, 25 Ara 2026; aynı kartta, Satış Durumunu Güncelle'nin üstünde, yalnız o pazaryerinde bulunamayan
+  varyant varken ve altı pazaryerinde; yalnız Sahip ve Yönetici; `PlatformLinkFlow.tsx` › `PlatformLinkFlow`): ikisi de modelin o an kopuk (Bulunamadı ya
+  da reddedilmiş) bağlarına uygulanır, sağlıklı bağa dokunmaz, pazaryerine bir şey yazmaz.
+  **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
+  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner, bulunamayan ya da net yanıt gelmeyen olduğu gibi
+  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Son 6 saatte sorulan kod (gece sorgusu dahil) yeniden sorulmaz, ne zaman
+  denenebileceği söylenir; süren aramaya ikinci basış aynı işi döner.
+  **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
+  UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
+  değişmez. Bildirimdeki **Geri Al** eski durumu getirir; sonradan ürün düzenlemedeki Pazaryeri Kodları'nda kodu yeniden kaydetmek de bağlar.
+- **Kaldırılan bağ** listede, süzgeçte ve ürün düzenlemede bağlı değil okunur: arkasında yayında kaydı olsa da eşleşmiş ya da bulunamadı sayılmaz
+  (`ProductListingHealth.cs` › `NotRemoved`, `Status`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü
   değiştirir; pazaryerindeki ilanı kapatmaz. Panelde satışta olmayan ürün pazaryerinde de açılamaz.
 - **PttAVM bir modelin bütün renklerini birlikte** açar ya da kapatır (orada hepsi tek üründür); pencere birlikte değişecek renk kartı

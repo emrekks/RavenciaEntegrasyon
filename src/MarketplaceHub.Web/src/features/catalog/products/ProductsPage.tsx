@@ -141,7 +141,7 @@ type ProductRowActions = {
   resendStock: (group: ProductGroup) => void
   update: (group: ProductGroup) => void
   /** One marketplace from a mark's menu, or (no platform) the window that lists every marketplace for the row's model. */
-  sale: (group: ProductGroup, platformCode?: string, close?: boolean) => void
+  sale: (group: ProductGroup, platformCode?: string, close?: boolean, link?: SaleIntent['link']) => void
   /** A stock saved in the row's variant table: the lists are read again, and the result is told as a quick edit's is. */
   stockSaved: () => Promise<unknown>
   toast: (title: string, message: string, kind: 'success', context?: NotificationContext) => void
@@ -190,7 +190,8 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
     const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
-    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone, counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero } }
+    return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
+      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -209,7 +210,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale }
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -229,7 +230,8 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     <td className="rr-mid" data-l="Varyant"><ProductVariantCell title={product.title} productId={product.id} variants={group.variants.map(item => item.variant)} modelCode={modelCode} onSaved={actions.stockSaved} onResult={actions.toast} /></td>
     <ProductPriceCell products={group.products} variants={group.variants.map(item => item.variant)} title={product.title} currency={product.currency} onQuickEdit={() => onQuickEdit('price')} />
     <td className="rr-mid" data-l="Stok"><button type="button" className={`rr-qbtn${totalStock === 0 ? ' rr-zero' : ''}`} title="Stoğu hızlı düzenle" aria-label={`${product.title}: stoğu düzenle`} onClick={() => onQuickEdit('stock')}><b className="rr-num">{totalStock}</b><small>{totalStock === 0 ? 'Stoksuz' : 'adet'}</small></button></td>
-    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark => <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} />)}</div></td>
+    <td className="rr-mid" data-l="Platform Durumu"><div className="rr-pmarks">{platformMarks.map(mark =>
+      <PlatformSaleMark key={mark.code} mark={mark} onSale={code => actions.sale(group, code)} onLink={(code, link) => actions.sale(group, code, undefined, link)} />)}</div></td>
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} disabled={entry[4]} title={entry[4] ? (entry[5] ?? (entry[0] === 'trash' ? 'Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.' : 'Yalnız hesap sahibi ve yöneticiler gönderebilir.')) : undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>
@@ -427,7 +429,7 @@ export function ProductsPage() {
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
     update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
-    sale: (group, code, close) => setSaleIntent({ productIds: group.products.map(product => product.id), close, mark: code === undefined ? undefined :
+    sale: (group, code, close, link) => setSaleIntent({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.

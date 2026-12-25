@@ -358,10 +358,10 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
             .Select(connection => connection.Id);
         var links = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && connectionIds.Contains(link.ConnectionId) && variantIds.Contains(link.VariantId))
-            .KnownOnMarketplace(db, tenantId)
+            .KnownOnMarketplace(db, tenantId).NotRemoved()
             .Select(link => new { link.VariantId, link.ConnectionId, link.HealthStatus, link.SaleState, link.SaleStateReason })
             .ToListAsync(cancellationToken);
-        var listings = await (from listing in db.ChannelListingVariants.AsNoTracking()
+        var listings = await (from listing in db.ChannelListingVariants.AsNoTracking().NotRemoved(db, tenantId)
                               join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
                               where listing.TenantId == tenantId && profile.Enabled && connectionIds.Contains(profile.ConnectionId) && variantIds.Contains(listing.VariantId)
                               select new { listing.VariantId, profile.ConnectionId, listing.ActualStatus }).Distinct().ToListAsync(cancellationToken);
@@ -653,7 +653,7 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
     private IQueryable<Guid> PlatformStateFamilies(Guid tenantId, IQueryable<CatalogCard> query, string platformCode, string platformState)
     {
         var connectionIds = PlatformActiveConnectionIds(tenantId, platformCode);
-        var listings = from listing in db.ChannelListingVariants.AsNoTracking()
+        var listings = from listing in db.ChannelListingVariants.AsNoTracking().NotRemoved(db, tenantId)
                        join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
                        where listing.TenantId == tenantId && profile.Enabled && connectionIds.Contains(profile.ConnectionId)
                        select new PlatformListingRow { VariantId = listing.VariantId, ConnectionId = profile.ConnectionId, ActualStatus = listing.ActualStatus };
@@ -661,7 +661,7 @@ internal sealed class CatalogProductQueryService(AppDbContext db, CursorCodec cu
         var held = listings.Where(PolicyExpressions.On<PlatformListingRow, string?>(ImportedApprovalStates.IsHeldListingRule, row => row.ActualStatus));
         var links = db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && connectionIds.Contains(link.ConnectionId))
-            .KnownOnMarketplace(db, tenantId)
+            .KnownOnMarketplace(db, tenantId).NotRemoved()
             .Where(link => !held.Any(row => row.VariantId == link.VariantId && row.ConnectionId == link.ConnectionId))
             .Select(link => new PlatformLinkRow { LinkId = link.Id, VariantId = link.VariantId, ConnectionId = link.ConnectionId, HealthStatus = link.HealthStatus, SaleState = link.SaleState, SaleStateReason = link.SaleStateReason });
         var heldFreeListings = listings.Where(listing => !held.Any(row => row.VariantId == listing.VariantId && row.ConnectionId == listing.ConnectionId));

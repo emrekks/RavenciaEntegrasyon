@@ -33,7 +33,7 @@ const listPage = (after: string | null) => ({
     ...(fixture.highestPrice != null ? { highestPrice: fixture.highestPrice } : {}), currency: 'TRY', modelCode: 'RYP001', activePlatforms: fixture.plain ? [] : ['Trendyol'],
     platformStatuses: fixture.plain ? [
       ] : [
-      { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
+      { platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: fixture.missing ?? 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }
     ],
     categoryPath: 'Giyim > Kazak', hasCustomMediaOrder: false
   }],
@@ -41,7 +41,7 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean; connections: unknown[] } = {
+const fixture: { totalCount: number; missing?: number; startingPrice: number | null; highestPrice: number | null; status: string; plain: boolean; connections: unknown[] } = {
   totalCount: 2, startingPrice: 450, highestPrice: null, status: 'ACTIVE', plain: false, connections: []
 }
 
@@ -144,6 +144,22 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => root.unmount())
     await render('OPERATIONS')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
+  })
+
+  it('offers the two link actions on the mark whose variants are lost, and on no other', async () => {
+    fixture.missing = 2
+    try {
+      await render('OWNER')
+      const items = (name: string) => {
+        act(() => Array.from(container.querySelectorAll<HTMLElement>('tbody .rr-pm')).find(mark => mark.getAttribute('aria-label')?.startsWith(name))!.click())
+        return Array.from(container.querySelectorAll('tbody .rr-sale-menu [role="menuitem"]'), item => item.textContent)
+      }
+      expect(items('Trendyol')).toEqual(['Eşleştirmeyi Dene', 'Bağlantıyı Kopar', 'Satış Durumunu Güncelle'])
+      act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      expect(items('Hepsiburada')).toEqual(['Satış Durumunu Güncelle'])
+    } finally {
+      fixture.missing = undefined
+    }
   })
 
   // The row's İşlemler menu opens the window that lists every marketplace for the model (owner, 17 Dec 2026).

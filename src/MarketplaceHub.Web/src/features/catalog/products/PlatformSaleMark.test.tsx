@@ -9,9 +9,10 @@ const closedMark: PlatformMark = { code: 'PTTAVM', name: 'PttAVM', state: 'off',
 const mount = (mark: PlatformMark) => {
   const onSale = vi.fn()
   const onRow = vi.fn()
-  const { host } = render(<PlatformSaleMark mark={mark} onSale={onSale} />)
+  const onLink = vi.fn()
+  const { host } = render(<PlatformSaleMark mark={mark} onSale={onSale} onLink={onLink} />)
   host.parentElement!.addEventListener('click', onRow, { once: true })
-  return { host, onSale, onRow, logo: host.querySelector<HTMLElement>('.rr-pm')!, menu: () => host.querySelector<HTMLElement>('[role="menu"]'), tip: () => document.body.querySelector<HTMLElement>(':scope > [role="tooltip"]')! }
+  return { host, onSale, onLink, onRow, logo: host.querySelector<HTMLElement>('.rr-pm')!, menu: () => host.querySelector<HTMLElement>('[role="menu"]'), tip: () => document.body.querySelector<HTMLElement>(':scope > [role="tooltip"]')! }
 }
 const hover = (element: HTMLElement) => act(() => { element.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })) })
 
@@ -41,6 +42,24 @@ describe('a platform mark that takes a sale request', () => {
     click(items[0])
     expect(onSale.mock.calls).toEqual([['PTTAVM']])
     expect(menu()).toBeNull()
+  })
+
+  // Owner, 25 Dec 2026: a product the marketplace no longer finds is asked about again, or its link is cut, from the mark itself.
+  it('offers Eşleştirmeyi Dene and Bağlantıyı Kopar only while variants are lost there', () => {
+    const lost = mount({ ...closedMark, lost: 24, sale: { open: false, close: false, reason: 'Trendyol bulamadı.' } })
+    click(lost.logo)
+    const items = () => Array.from(lost.menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items().map(item => [item.textContent, item.disabled])).toEqual([['Eşleştirmeyi Dene', false], ['Bağlantıyı Kopar', false], ['Satış Durumunu Güncelle', true]])
+    click(items()[0])
+    click(lost.logo)
+    click(items()[1])
+    expect(lost.onLink.mock.calls).toEqual([['PTTAVM', 'retry'], ['PTTAVM', 'unlink']])
+    expect(lost.menu()).toBeNull()
+    cleanup()
+    const healthy = mount({ ...closedMark, lost: 0 })
+    click(healthy.logo)
+    expect(healthy.menu()!.textContent).not.toContain('Eşleştirmeyi Dene')
+    expect(healthy.menu()!.textContent).not.toContain('Bağlantıyı Kopar')
   })
 
   it('keeps the action disabled with its reason when nothing could change, and says what an unknown sale state means', () => {

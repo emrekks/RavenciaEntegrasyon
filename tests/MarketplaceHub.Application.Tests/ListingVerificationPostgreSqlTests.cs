@@ -322,6 +322,55 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Null(link.ExternalBarcode);
     }
 
+    // "Eşleştirmeyi Dene" (owner, 25 Dec 2026): the broken links are asked once by the lookup that exists. A code the marketplace
+    // holds heals; a refused one it does not hold stays as it was, with no new notice. A healthy link is never asked.
+    [PostgreSqlFact]
+    public async Task The_owners_lookup_asks_the_broken_links_once_and_only_heals()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, fixture.Now.AddDays(-2)));
+        async Task<ServiceResult<PriceStockLostLinksLookupView>> Ask(Guid tenantId)
+        {
+            await using var db = fixture.CreateContext();
+            return await new LostLinkLookupService(db, fixture.TimeProvider).RequestAsync(tenantId, seed.Connection.Id, [seed.Missed.Id, seed.Seen.Id], "test", CancellationToken.None);
+        }
+
+        Assert.Equal(404, (await Ask(Guid.CreateVersion7())).Error!.Status);
+        var asked = (await Ask(seed.Tenant.Id)).Value!;
+        Assert.Equal((1, 0, 1, null), (asked.Asked, asked.AskedRecently, asked.NotAskable, asked.NextAt));
+        // The same press again while it waits: the same job.
+        Assert.Equal(asked.JobId, (await Ask(seed.Tenant.Id)).Value!.JobId);
+
+        var missing = new ScriptedProductPort();
+        var notHeld = await RunLookupJob(seed, missing);
+        Assert.True(notHeld.Succeeded, notHeld.ErrorSummary);
+        Assert.Contains("0 varyant bulundu, 1 varyant bulunamadı", notHeld.ErrorSummary);
+        Assert.All(missing.LookupFilters, filter => Assert.Equal("869100000002", filter.Barcode));
+        await using (var db = fixture.CreateContext())
+        {
+            var link = await Link(db, seed.Connection.Id, seed.Missed.Id);
+            Assert.Equal((MarketplaceVariantLinkHealth.Rejected, MarketplaceListingLookupOutcome.NotFound), (link.HealthStatus, link.LastLookupOutcome));
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
+        }
+        // Within the lookup spacing nothing is asked again, and the answer says when it may be.
+        var early = (await Ask(seed.Tenant.Id)).Value!;
+        Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
+        Assert.NotNull(early.NextAt);
+
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastLookupAt, fixture.Now.AddHours(-7)));
+        var second = (await Ask(seed.Tenant.Id)).Value!;
+        Assert.Equal(1, second.Asked);
+        Assert.NotEqual(asked.JobId, second.JobId);
+        var held = await RunLookupJob(seed, new ScriptedProductPort { LookupAnswer = [Remote("Ürün", "869100000002")] });
+        Assert.Contains("1 varyant bulundu, 0 varyant bulunamadı", held.ErrorSummary);
+        await using (var db = fixture.CreateContext())
+            Assert.Null((await Link(db, seed.Connection.Id, seed.Missed.Id)).HealthStatus);
+    }
+
     [PostgreSqlFact]
     public async Task A_suspect_code_missed_again_after_an_undecided_lookup_breaks_on_the_second_scan()
     {

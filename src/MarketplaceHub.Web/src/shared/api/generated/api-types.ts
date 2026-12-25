@@ -3608,6 +3608,14 @@ export type PriceStockLostLinksCommand = {
   variantIds: string[]
 }
 
+export type PriceStockLostLinksLookupView = {
+  jobId: null | string
+  asked: number
+  askedRecently: number
+  notAskable: number
+  nextAt: null | string
+}
+
 export type PriceStockLostLinksUnlinkView = {
   removed: number
   notBroken: number
@@ -8524,6 +8532,7 @@ export interface ApiOperations {
       page?: number | string
       /** 1-200; outside it the request is refused (400). Default 50. */
       pageSize?: number | string
+      productIds?: string
     }
     headers: Record<string, never>
     body: never
@@ -11620,6 +11629,24 @@ export interface ApiOperations {
     body: PriceStockLostLinksCommand
     status: 200
     response: PriceStockLostLinksAcknowledgeView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postPriceStockMonitorByConnectionIdLostLinksLookup: {
+    method: "POST"
+    path: "/api/v1/price-stock-monitor/{connectionId}/lost-links/lookup"
+    pathParams: {
+      connectionId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: PriceStockLostLinksCommand
+    status: 200
+    response: PriceStockLostLinksLookupView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
   postPriceStockMonitorByConnectionIdLostLinksUnlink: {

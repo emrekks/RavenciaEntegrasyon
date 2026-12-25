@@ -66,6 +66,8 @@ internal sealed class ListingVerificationService(
     private const int ListingLookupsPerSlice = 20;
     internal const string ListingLookupScanSource = "SCAN";
     internal const string ListingLookupPushSource = "PUSH";
+    // "Eşleştirmeyi Dene" on a product (LostLinkLookupService): codes already broken, asked once by the owner.
+    internal const string ListingLookupPanelSource = "PANEL";
 
     internal sealed record ListingLookupJobPayload(
         Guid ConnectionId,
@@ -424,9 +426,10 @@ internal sealed class ListingVerificationService(
                     missing++;
                     // PTT AVM's "not held" must come on two separate nights: the first makes the code suspect only.
                     var secondNight = previousOutcome == MarketplaceListingLookupOutcome.NotFound && previousLookupAt is { } previous && now - previous >= ListingVerificationPolicy.NotFoundRelookupSpacing;
-                    // The nightly re-ask of a REJECTED code only heals: a "not held" answer leaves it as it was (it is already
+                    // The re-ask of a REJECTED code, nightly or by the owner, only heals: a "not held" answer leaves it as it was (it is already
                     // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
-                    var nightlyRejected = payload.Source == ListingLookupScanSource && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
+                    var askedAgain = payload.Source is ListingLookupScanSource or ListingLookupPanelSource;
+                    var nightlyRejected = askedAgain && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
                     if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && !nightlyRejected)
                         breakTo = platform != PlatformCodes.PttAvm || secondNight
                             ? MarketplaceVariantLinkHealth.NotFound
@@ -460,6 +463,9 @@ internal sealed class ListingVerificationService(
             return JobExecutionResult.Continue($"Tekil ürün sorgusu sürüyor: {TurkishNumber.Count(found + missing + unknown)} kod soruldu, {TurkishNumber.Count(remaining.Count)} kod kaldı.");
 
         var lookupSummary = $"Tekil sorgu: {TurkishNumber.Count(found)} kod bulundu, {TurkishNumber.Count(missing)} kod bulunamadı, {TurkishNumber.Count(unknown)} kod belirsiz kaldı.";
+        // The owner's own question is answered in the panel's words, without what he did not ask about.
+        if (payload.Source == ListingLookupPanelSource)
+            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", LostLinkLookupService.Summary(found, missing, unknown));
         if (payload.ObserveOnly)
         {
             await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE",

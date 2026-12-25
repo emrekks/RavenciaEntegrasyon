@@ -15,15 +15,23 @@ import { readSalePreview, requestSale, type QueuedSale } from './sale-api'
 import { saleChanges, saleConfirmation, saleNothingText, saleOutcomeFeedback } from './sale-flow-text'
 import { SaleStatusDialog } from './SaleStatusDialog'
 import type { BulkScope } from './bulk-actions'
+import { PlatformLinkFlow, type LinkAction } from './PlatformLinkFlow'
 
 /**
  * What was pressed: one model on one marketplace with a direction (asked here), or a selection or a row's model in the window, which
  * picks the marketplaces. close: the direction; left out (the row's İşlemler menu, a mark's Satış Durumunu Güncelle), the window lets
- * the owner choose it, on the mark's marketplace alone when a mark asked.
+ * the owner choose it, on the mark's marketplace alone when a mark asked. link: the mark's Eşleştirmeyi Dene or Bağlantıyı Kopar instead.
  */
-export type SaleIntent = { productIds: string[]; close?: boolean; mark?: { model: string; platformCode: string }; scope?: BulkScope }
+export type SaleIntent = { productIds: string[]; close?: boolean; link?: LinkAction; mark?: { model: string; platformCode: string }; scope?: BulkScope }
 
-export function ProductSaleFlow({ intent, onDone, refresh }: { intent: SaleIntent; onDone: () => void; refresh: () => unknown }) {
+type FlowProps = { intent: SaleIntent; onDone: () => void; refresh: () => unknown }
+
+export function ProductSaleFlow(props: FlowProps) {
+  const { link, mark, productIds } = props.intent
+  return link && mark ? <PlatformLinkFlow {...mark} productIds={productIds} action={link} onDone={props.onDone} refresh={props.refresh} /> : <SaleFlow {...props} />
+}
+
+function SaleFlow({ intent, onDone, refresh }: FlowProps) {
   const { productIds, mark } = intent
   const [confirm, confirmDialog] = useConfirmDialog()
   // A mark without a direction (its card's Satış Durumunu Güncelle) opens the window on its marketplace.
