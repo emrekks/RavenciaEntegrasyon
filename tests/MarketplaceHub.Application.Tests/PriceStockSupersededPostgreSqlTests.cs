@@ -1352,6 +1352,36 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // L05-4 (live: a Shopify record of 19 Dec stayed open though Shopify held the panel's stock). What kept such a record open: the
+    // confirmed value stood only on the offer's model row, not on LastSent*; the record carried no offer id; its price was owed
+    // although it only says the stock did not go; its offer was gone.
+    [PostgreSqlTheory]
+    [InlineData("model-row")]
+    [InlineData("no-offer-id")]
+    [InlineData("price-written")]
+    [InlineData("offer-gone")]
+    public async Task Shopify_ANotSentRecordWithNothingLeftToSend_Closes(string why)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        // As the panel runs: the offer's model row is kept with every send.
+        using var kept = PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true });
+        var (seed, marketplace, _) = await CutOffSendAsync(why == "price-written" ? PriceOnlyLine : NotSentLine);
+        if (why != "offer-gone") await SetSafetyStockAsync(seed, 0m);
+        await using (var db = fixture.CreateContext())
+        {
+            if (why == "model-row") await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSentQuantity, (decimal?)null));
+            if (why == "no-offer-id") await db.OperationalIssues.Where(x => x.TenantId == seed.Run.Tenant.Id && x.Code == PriceStockService.NotSentRowCode).ExecuteUpdateAsync(u => u.SetProperty(x => x.Subject, (string?)null));
+            if (why == "offer-gone") await db.OperationalIssues.Where(x => x.TenantId == seed.Run.Tenant.Id && x.Code == PriceStockService.NotSentRowCode).ExecuteUpdateAsync(u => u.SetProperty(x => x.Subject, Guid.CreateVersion7().ToString("D")));
+            if (why == "price-written")
+            {
+                await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(u => u.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+                await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+            }
+        }
+        await CatchUpAsync(seed, marketplace, why);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
     // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the
     // offer out), or the build itself failed and says nothing of the offers: the "not sent" record stays.
     [PostgreSqlTheory]

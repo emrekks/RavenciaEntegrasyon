@@ -46,34 +46,50 @@ internal static class PriceStockLineIssues
         Close(open.Where(issue => keys.Contains(issue.DedupeKey) || issue.Subject is { } offer && carried.TryGetValue(offer, out var sentKeys) && !sentKeys.Contains(issue.DedupeKey)).ToList(), clock);
     }
 
+    // What a cut whose price was written says; its record is about the stock alone.
+    internal const string PriceWrittenText = "fiyat yazıldı, stok gönderilmedi";
+
     // The 15-minute pass, once its build ended well: a cut send whose values went back to the ones the marketplace last
     // confirmed for the code has nothing left to send, so no answer would ever close its record. Stock and price in force are
     // both compared here, not by the build's lines: an offer the build left out (held, invalid, past the batch limit) may still
-    // owe its price. A price that cannot be sent leaves the record open. Saves what it closes.
+    // owe its price. A price that cannot be sent leaves the record open; a record that says the price was written waits for its
+    // stock alone. What the marketplace confirmed is read where the send's own decision reads it: the offer's model row, its
+    // LastSent* only without one (OfferConfirmed). A record without its offer's id is matched by the code the offer was
+    // confirmed at; one whose offer is gone has nothing left to send. Saves what it closes.
     public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var prefix = ConnectionPrefix(connectionId);
         var open = await db.OperationalIssues
-            .Where(x => x.TenantId == tenantId && x.Code == PriceStockService.NotSentRowCode && x.Status != IssueStatus.Resolved && x.Subject != null && x.DedupeKey.StartsWith(prefix))
+            .Where(x => x.TenantId == tenantId && x.Code == PriceStockService.NotSentRowCode && x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith(prefix))
             .ToListAsync(cancellationToken);
+        if (open.Count == 0) return;
         var offerIds = open.Select(issue => Guid.TryParse(issue.Subject, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToArray();
-        if (offerIds.Length == 0) return;
-        var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var codes = open.Where(issue => issue.Subject is null).Select(issue => issue.DedupeKey[prefix.Length..issue.DedupeKey.LastIndexOf(':')]).ToArray();
+        var offers = await db.ChannelOffers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (offerIds.Contains(x.Id) || x.LastSentCode != null && codes.Contains(x.LastSentCode)))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var rows = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Keys, cancellationToken);
         var variantIds = offers.Values.Select(x => x.VariantId).ToArray();
         var available = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .ToDictionaryAsync(x => x.VariantId, x => x.Available, cancellationToken);
         var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
         var cards = await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, variants.Values.Select(x => x.ProductId), cancellationToken);
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleAsync(cancellationToken);
-        bool Equal(OperationalIssue issue)
+        bool Settled(OperationalIssue issue)
         {
-            if (!Guid.TryParse(issue.Subject, out var offerId) || !offers.TryGetValue(offerId, out var offer) || offer.LastSentCode is null
-                || issue.DedupeKey != PriceStockService.NotSentIssueKey(connectionId, offer.LastSentCode) || !available.TryGetValue(offer.VariantId, out var units) || !variants.TryGetValue(offer.VariantId, out var variant)) return false;
+            var code = issue.DedupeKey[prefix.Length..issue.DedupeKey.LastIndexOf(':')];
+            ChannelOffer? offer;
+            if (issue.Subject is null) offer = offers.Values.Where(x => string.Equals(x.LastSentCode, code, StringComparison.Ordinal)).ToList() is [var single] ? single : null;
+            else if (!Guid.TryParse(issue.Subject, out var offerId)) return false;
+            else if (!offers.TryGetValue(offerId, out offer)) return true;
+            if (offer is null || !available.TryGetValue(offer.VariantId, out var units) || !variants.TryGetValue(offer.VariantId, out var variant)) return false;
+            var confirmed = OfferConfirmed.Of(rows.GetValueOrDefault(offer.Id), offer);
+            if (confirmed.InFlight || confirmed.QuantityAt(code) != PanelStockExpectation.Quantity(platformCode.ToUpperInvariant(), units, offer.SafetyStock)) return false;
+            if (issue.Summary.Contains(PriceWrittenText, StringComparison.Ordinal)) return true;
             var (list, sale, known) = PriceInventoryComposer.OutboundInForce(platformCode, offer, variant, cards, PriceInventoryComposer.OutboundListPrice(offer), PriceInventoryComposer.OutboundSalePrice(offer));
-            return offer.LastSentQuantity == PanelStockExpectation.Quantity(platformCode.ToUpperInvariant(), units, offer.SafetyStock)
-                && known && offer.LastSentSalePrice == sale && offer.LastSentListPrice == list;
+            return known && confirmed.SaleAt(code) == sale && confirmed.ListAt(code) == list;
         }
-        if (Close(open.Where(Equal).ToList(), clock)) await db.SaveChangesAsync(cancellationToken);
+        if (Close(open.Where(Settled).ToList(), clock)) await db.SaveChangesAsync(cancellationToken);
     }
 
     // The clock is read only when a record closes (a golden run's clock moves on every read).
