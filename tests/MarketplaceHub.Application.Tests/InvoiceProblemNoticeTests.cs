@@ -97,6 +97,16 @@ public sealed class InvoiceProblemNoticeTests
         var adjustment = InvoiceReviewReasonTexts.Help("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false)!;
         Assert.Contains("E-Arşiv İptal İsteği Gönder ile panelden iptal edin", adjustment, StringComparison.Ordinal);
         Assert.Contains("E-Faturam portalında", adjustment, StringComparison.Ordinal);
+        // L51-7: by the document's type, the same way out as the invoice's own page (invoice-failure-reasons.ts adjustmentRequiredText).
+        string Adjustment(string type) => InvoiceReviewReasonTexts.Help("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false, invoiceType: type)!;
+        Assert.DoesNotContain("e-Fatura", Adjustment("EARSIVFATURA"), StringComparison.Ordinal);
+        Assert.Contains("E-Arşiv İptal İsteği Gönder ile panelden iptal edin", Adjustment("EARSIVFATURA"), StringComparison.Ordinal);
+        foreach (var type in new[] { "TEMELFATURA", "TICARIFATURA" })
+        {
+            Assert.Contains("e-Fatura panelden iptal edilmez; mevzuata uygun itiraz/iptal sürecini elle yürütün", Adjustment(type), StringComparison.Ordinal);
+            Assert.DoesNotContain("E-Arşiv İptal İsteği", Adjustment(type), StringComparison.Ordinal);
+            Assert.DoesNotContain("portalında faturayı iptal edin", Adjustment(type), StringComparison.Ordinal);
+        }
         // Shopify "İncelenecek": unknown stays unknown, and the two ways out the row offers.
         var shopify = InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false)!;
         Assert.Contains("faturalanıp faturalanmadığını bilemiyor", shopify, StringComparison.Ordinal);
