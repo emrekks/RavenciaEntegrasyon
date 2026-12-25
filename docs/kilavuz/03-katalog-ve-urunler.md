@@ -977,7 +977,7 @@ seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi a�
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
 Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
-"önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir
+"önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
 (`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,

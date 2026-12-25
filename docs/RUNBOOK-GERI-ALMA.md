@@ -44,7 +44,8 @@ bash deploy/scripts/rollback.sh <önceki-sürümün-SHA'sı>     # 12+ karakter,
 
 Betik önce yayın kilidini alır (`~/deploy-logs/.lock`): süren bir deploy ya da aylık bakım varsa bunu yazıp bitmesini bekler
 (en çok 1 saat, `RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS`; dolarsa hiçbir şey değiştirmeden çıkış 75), o sırada gelen deploy da onu
-bekler. Deploy gerçekten asılı kaldıysa (en yeni `~/deploy-logs/deploy-*.log` ilerlemiyor) betik kilidi zorla almaz, süre
+bekler. Elle çalıştırılan `fast-deploy.sh` ve `deploy.sh` de aynı kilidi alır (`lib.sh` `take_deploy_lock`). Betiği `sudo`'suz, `ubuntu` olarak
+çalıştırın: `sudo` ile başka bir kilit ve başka bir `.hold` kullanılırdı, bu yüzden betik durur (çıkış 2). Deploy gerçekten asılı kaldıysa (en yeni `~/deploy-logs/deploy-*.log` ilerlemiyor) betik kilidi zorla almaz, süre
 dolunca 75 ile çıkar; beklemeden ilerlemek için kilidi tutan süreçleri bulun (`sudo fuser -v ~/deploy-logs/.lock`; `fuser` kurulu değilse
 `sudo find /proc/[0-9]*/fd -lname '*/deploy-logs/.lock' 2>/dev/null`, yoldaki sayı süreç numarasıdır; kilit,
 `fast-deploy.sh` ve başlattığı komutların hepsi bitince bırakılır), log'da migration'ın sürmediğini görün, o süreçleri `kill` ile
@@ -63,8 +64,8 @@ sonlandırıp betiği yeniden çalıştırın. Tutan aylık bakımsa (paket gün
    yanlışsa ileri düzelt ya da bölüm 3. Aynısı otomatik geri almada da geçerlidir.
 3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
    imajı tutulur (çalışan, bir önceki ve ondan önceki; `fast-deploy.sh`, `lib.sh` `recent_release_images`, denetim
-   OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
-   ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
+   OPS-007); daha eskisi için `--build` (yalnız eksik imajı o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; ikisi birden 2 vCPU'da
+   ~10 dk). Aradaki sürümler yalnız web ise uygulama imajı derlenmez, çalışan imaj o sürümün etiketini de alır. Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
 5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`). Aradaki sürümler
    yalnız web ise (api ve worker zaten o imajı çalıştırıyorsa) yalnız `caddy` değişir, api ve worker durmaz;

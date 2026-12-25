@@ -169,6 +169,32 @@ GitHub hesabı ya da deploy anahtarı şüpheliyse sunucu da şüphelidir (GitHu
    öncesine ait** yedek setle geri yükleyin (bölüm 4). Tüm sırlar (bölüm 2.3–2.6, Postgres şifresi,
    alarm adresi, rclone yetkisi) yenilenir; eski sunucu kapatılır.
 
+### 2.8 Alarm eşitleme belirteci
+
+`deploy/secrets/alert_sync_token.txt`, sunucunun alarm e-postası ayarını panelden okuduğu belirteçtir (`X-Ravencia-Host-Token`;
+`alert-settings-sync.sh`, API'de `Alerts:HostSyncToken`). API onu yalnız sunucunun kendi ağından kabul eder, ama okuyabilen kişi alarm
+e-postasının uygulama şifresini de alabilir. Caddy erişim günlüğüne yazılmaz. Günlükte görünüp görünmediği (yalnız satır zamanlarını
+yazar, belirteci yazmaz):
+
+```bash
+sudo journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since -35d -o short-iso --no-pager | grep -F 'X-Ravencia-Host-Token' | cut -c1-25 | sed -n '1p;$p'
+```
+
+Belirteç bir günlükte ya da başka yerde göründüyse yenileyin; eskisi o anda geçersiz olur ve eski satırların değeri kalmaz (satırlar
+journald saklamasıyla en çok 30 günde silinir, bütün günlüğü silmeyin: olay kanıtıdır). Süren bir deploy yokken:
+
+```bash
+cd ~/RavenciaEntegrasyon
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/alert_sync_token.txt
+sudo docker restart $(sudo docker ps -q --filter label=com.docker.compose.project=marketplacehub --filter label=com.docker.compose.service=api)
+# API sağlıklı olunca (~1 dk); "The panel did not answer" satırı ÇIKMAMALI:
+sudo bash deploy/scripts/alert-settings-sync.sh
+```
+
+Panel API açılana kadar kısa süre yanıt vermez. Arada çıkan bir alarm sunucudaki kopyayla gider. Belirteç sır emanetinde değildir,
+emaneti yenilemek gerekmez. Uygulama şifresinin de okunduğundan şüpheleniyorsanız onu Google hesabında iptal edip yenisini panelde
+Alarm Bildirimleri'ne yazın.
+
 ## 3. Kanıt saklama
 
 Kanıtlar sunucuda tek bir klasörde toplanır, sonra **şifreli** olarak sunucu dışına alınır. Kişisel veri
