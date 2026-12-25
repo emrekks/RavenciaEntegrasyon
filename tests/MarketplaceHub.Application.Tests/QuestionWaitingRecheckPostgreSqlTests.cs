@@ -27,11 +27,18 @@ public sealed class QuestionWaitingRecheckPostgreSqlTests(PostgreSqlTenantIsolat
             await using (var db = fixture.CreateContext())
                 Assert.Equal("1", Assert.Single((await Service(db, port, Now).ListAsync(tenantId, new QuestionListQuery("PRODUCT", "EXPIRED", null, null, null, null, null), CancellationToken.None)).Items).ExternalQuestionId);
 
-            // Within ten minutes nothing is asked; after it only the one that could not be read is due.
+            // The one Trendyol does not have (404) is asked again a day later, not on every run; its row is not touched.
             await SyncAsync(tenantId, connectionId, port, Now.AddMinutes(2));
-            Assert.Equal(4, port.Reads.Count);
             await SyncAsync(tenantId, connectionId, port, Now.AddMinutes(11));
-            Assert.Equal(["1", "2", "3", "4", "2"], port.Reads);
+            Assert.Equal(["1", "2", "3", "4"], port.Reads);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(Now.AddDays(-1), (await db.MarketplaceQuestions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.ExternalQuestionId == "2")).LastSyncedAt);
+            port.Reads.Clear();
+            await SyncAsync(tenantId, connectionId, port, Now.AddHours(7));
+            Assert.Equal(["5", "3", "4"], port.Reads);
+            port.Reads.Clear();
+            await SyncAsync(tenantId, connectionId, port, Now.AddHours(25));
+            Assert.Equal(["2", "3", "4"], port.Reads);
         }
         finally
         {
@@ -50,7 +57,7 @@ public sealed class QuestionWaitingRecheckPostgreSqlTests(PostgreSqlTenantIsolat
             await SyncAsync(trendyol.TenantId, trendyol.ConnectionId, port, Now);
             Assert.Equal(["1", "2", "3", "4", "5"], port.Reads);
             await SyncAsync(trendyol.TenantId, trendyol.ConnectionId, port, Now.AddMinutes(11));
-            Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "1", "2", "3"], port.Reads);
+            Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], port.Reads);
 
             var other = new DetailPort([]);
             await SyncAsync(pazarama.TenantId, pazarama.ConnectionId, other, Now);
@@ -60,6 +67,26 @@ public sealed class QuestionWaitingRecheckPostgreSqlTests(PostgreSqlTenantIsolat
         {
             await CleanupAsync(trendyol.TenantId);
             await CleanupAsync(pazarama.TenantId);
+        }
+    }
+
+    // Any failure but "not found" (an outage, a refused key) speaks for the marketplace, not for the question: the run asks no more.
+    [PostgreSqlFact]
+    public async Task AFailureOtherThanNotFound_EndsTheRunsReads()
+    {
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL", ("1", Now.AddDays(-1)), ("2", Now.AddDays(-1)), ("3", Now.AddDays(-1)));
+        try
+        {
+            var port = new DetailPort(new() { ["1"] = "WAITING_FOR_ANSWER", ["2"] = "5XX", ["3"] = "UNANSWERED" });
+            Assert.Null((await SyncAsync(tenantId, connectionId, port, Now)).Error);
+            Assert.Equal(["1", "2"], port.Reads);
+            await SyncAsync(tenantId, connectionId, port, Now.AddMinutes(11));
+            Assert.Equal(["1", "2", "3", "2"], port.Reads);
+            Assert.Equal(["WAITING_FOR_ANSWER", "WAITING_FOR_ANSWER", "UNANSWERED"], await StatusesAsync(tenantId));
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
         }
     }
 
@@ -108,7 +135,7 @@ public sealed class QuestionWaitingRecheckPostgreSqlTests(PostgreSqlTenantIsolat
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    // The lists bring nothing; the detail read answers the given statuses and 404 for any other question.
+    // The lists bring nothing; the detail read answers the given statuses (5XX: an outage) and 404 for any other question.
     private sealed class DetailPort(Dictionary<string, string> statuses) : IQuestionPort
     {
         public List<string> Reads { get; } = [];
@@ -119,7 +146,9 @@ public sealed class QuestionWaitingRecheckPostgreSqlTests(PostgreSqlTenantIsolat
         public Task<AdapterResult<RemoteMarketplaceQuestion>> GetQuestionAsync(AdapterContext context, string questionId, string kind, CancellationToken cancellationToken)
         {
             Reads.Add(questionId);
-            return Task.FromResult(statuses.TryGetValue(questionId, out var status)
+            return Task.FromResult(statuses.GetValueOrDefault(questionId) == "5XX"
+                ? AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.Remote5xx, "TRENDYOL_REMOTE_5XX", "Trendyol yanıt vermedi.", 503, null, null))
+                : statuses.TryGetValue(questionId, out var status)
                 ? AdapterResult<RemoteMarketplaceQuestion>.Success(new(questionId, kind, status, "Soru", null, null, null, null, null, null, null, Now.AddDays(-20), null, Now.AddDays(-20), []))
                 : AdapterResult<RemoteMarketplaceQuestion>.Failure(new(AdapterErrorClass.NotFound, "TRENDYOL_NOT_FOUND", "Soru bulunamadı.", 404, null, null)));
         }

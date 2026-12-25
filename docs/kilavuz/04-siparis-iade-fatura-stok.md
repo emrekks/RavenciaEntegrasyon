@@ -771,7 +771,8 @@ _Son doğrulama: 9 Aralık 2026._
   yazarak incelemeye düşer ve sonraki çalışma öteki listeyle sürer (`MarketplaceQuestionLiveCursorPolicy.cs` › `Capped`).
 - Trendyol süresi dolan soruyu panelin okuduğu listelerde göstermez. Cevap bekleyen (ya da cevabı reddedilmiş) bir Trendyol sorusu 6 saattir
   hiçbir listede gelmediyse panel onu kendi numarasıyla yeniden okur (10 dakikada en çok 5 soru, yalnız okuma) ve Trendyol'un verdiği durumu
-  yazar. Trendyol cevap vermezse ya da durum göndermezse soru olduğu gibi kalır (`QuestionWaitingRecheck.cs` › `RunAsync`).
+  yazar. Trendyol cevap vermezse ya da durum göndermezse soru olduğu gibi kalır; Trendyol'un bulamadığı soru günde bir kez
+  yeniden denenir (`QuestionWaitingRecheck.cs` › `RunAsync`).
 - Durum etiketleri: Cevap Bekliyor · Cevap Gönderildi · Doğrulanıyor · Cevap Onay Bekliyor · Cevaplandı · Süresi Doldu ·
   Reddedildi · İnceleniyor · Bilinmiyor (`QuestionsPage.tsx` › `questionStatus`).
 - Uyarılar: N11'de bir soruya yalnız bir kez cevap verilir ve sonradan değiştirilemez; Pazarama'da cevap önce Pazarama
