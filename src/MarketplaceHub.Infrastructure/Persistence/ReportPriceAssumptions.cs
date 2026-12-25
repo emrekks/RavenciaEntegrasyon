@@ -32,8 +32,9 @@ internal static class ReportPriceAssumptions
     }
 
     // Hepsiburada's service charges in its accounting records (live, Sep-Nov 2026): PaymentServiceCostReflection on every
-    // payment (~0.86 % of it) and its refund, and ProcessingFeeExpense (13.19 TL) on a few orders only. The reports cost
-    // a 13.19 TL fee on every order (ReportPlatformCosts); the hint shows what the records charged.
+    // payment (~0.86 % of it) and its refund, and ProcessingFeeExpense (13.19 TL) on a few orders only. The reports take
+    // an order's own records (ReportMarketplaceCharges) and estimate 13.19 TL only without them; the hint shows what the
+    // records charged.
     internal static readonly IReadOnlySet<string> HepsiburadaServiceFeeTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "ProcessingFeeExpense", "ProcessingFeeExpenseRefund", "PaymentServiceCostReflection", "PaymentServiceCostReflectionRefund"

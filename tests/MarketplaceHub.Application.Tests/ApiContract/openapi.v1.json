@@ -52430,6 +52430,16 @@
             "type": "number",
             "format": "double",
             "default": 0
+          },
+          "trendyol": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportCostShareView"
+              }
+            ]
           }
         }
       },
@@ -52476,6 +52486,33 @@
           "records": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ReportCostShareView": {
+        "required": [
+          "amount",
+          "records",
+          "orderLinked",
+          "estimated"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderLinked": {
+            "type": "number",
+            "format": "double"
+          },
+          "estimated": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -53113,7 +53150,8 @@
           "salesVat",
           "productCostVat",
           "expenseVat",
-          "net"
+          "net",
+          "unknownCountryOrders"
         ],
         "type": "object",
         "properties": {
@@ -53132,6 +53170,11 @@
           "net": {
             "type": "number",
             "format": "double"
+          },
+          "unknownCountryOrders": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

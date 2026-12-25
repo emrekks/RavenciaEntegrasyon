@@ -24,16 +24,19 @@ public sealed class ReportMarketplaceChargesTests
     public void Hepsiburada_nets_each_kind_of_charge_and_leaves_an_incomplete_one_unknown()
     {
         var sale = Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 98.39m), Hb("b", "PaymentServiceCostReflection", 6.87m), Hb("c", "ProcessingFeeExpense", 13.19m), Hb("d", "Stoppage", 7.26m), Hb("e", "Commission", 162m)], 1, "P1");
-        Assert.Equal(new ReportOrderCharges(98.39m, 20.06m, 7.26m, false), sale);
+        Assert.Equal(new ReportOrderCharges(98.39m, 20.06m, 7.26m), sale);
 
         // A return: the cargo twice, the payment fee and the tax given back.
-        var returned = Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 98.39m), Hb("b", "ShipmentCostSharingExpense", 98.39m), Hb("c", "PaymentServiceCostReflection", 6.87m),
+        var returned = Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 98.39m), Hb("b", "ShipmentCostSharingExpense", 98.39m, package: "R1"), Hb("c", "PaymentServiceCostReflection", 6.87m),
             Hb("d", "PaymentServiceCostReflectionRefund", 0m, 6.87m), Hb("e", "Stoppage", 7.26m), Hb("f", "StoppageRefund", 0m, 7.26m)], 1, "P1");
-        Assert.Equal(new ReportOrderCharges(196.78m, 0m, 0m, true), returned);
-        Assert.Equal(196.78m, returned.CargoOf(true));
-        // Only the way out billed: the record is short of a fully returned order.
-        Assert.Null(sale.CargoOf(true));
-        Assert.Equal(98.39m, sale.CargoOf(false));
+        Assert.Equal(new ReportOrderCharges(196.78m, 0m, 0m, true, true, true), returned);
+        Assert.Equal(returned, returned.WithReturn());
+        // Only the way out billed and nothing given back yet: the records are short of a returned order.
+        Assert.Equal(ReportOrderCharges.None, sale.WithReturn());
+        // Hepsiburada writes a parcel's cargo once per order line: three records of one parcel are no way back.
+        var lines = Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 40m), Hb("b", "ShipmentCostSharingExpense", 30m), Hb("c", "ShipmentCostSharingExpense", 28.39m)], 3, "P1");
+        Assert.Equal((98.39m, false), (lines.Cargo, lines.ReturnCargo));
+        Assert.Null(lines.WithReturn().Cargo);
 
         // One of two packages billed, and an amount in another currency: unknown.
         Assert.Equal(ReportOrderCharges.None, Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 98.39m)], 1, "P1", "P2"));
@@ -42,10 +45,10 @@ public sealed class ReportMarketplaceChargesTests
         Assert.Null(Of("HEPSIBURADA", [Hb("a", "ShipmentCostSharingExpense", 98.39m)], 1, "P1").ServiceFee);
     }
 
-    private static ReportMarketplaceCommissions.Record N11(string item, decimal cargo, decimal settled, bool back = false, decimal deducted = 185.76m, decimal paid = 799m)
+    private static ReportMarketplaceCommissions.Record N11(string item, decimal cargo, decimal settled, bool back = false, decimal deducted = 185.76m, decimal paid = 799m, params (string Name, string Value)[] more)
     {
         string Text(decimal value) => value.ToString(CultureInfo.InvariantCulture);
-        var raw = JsonSerializer.Serialize(new Dictionary<string, string>
+        var fields = new Dictionary<string, string>
         {
             ["paymentAmount"] = Text(paid),
             ["deductionAmount"] = Text(deducted),
@@ -55,21 +58,46 @@ public sealed class ReportMarketplaceChargesTests
             ["serviceFeeVat"] = "1.06",
             ["adFee"] = "7.99",
             ["adFeeVat"] = "1.60"
-        });
+        };
+        foreach (var (name, value) in more) fields[name] = value;
+        var raw = JsonSerializer.Serialize(fields);
         return new(Store, N11SettlementSyncJobHandler.Source, $"{item}:20261101", "Success", back ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale, "O-1", null, 0m, paid, 162.52m, 20.34m, raw);
     }
 
     [Fact]
     public void N11_takes_the_cargo_its_settlement_proves_and_the_fees_of_a_sale()
     {
-        Assert.Equal(new ReportOrderCharges(222.30m, 15.98m, null, false), Of("N11", [N11("1", 222.30m, 390.94m)]));
-        // 0 is n11 not naming the cargo, and a line whose settlement does not add up proves none.
+        Assert.Equal(new ReportOrderCharges(222.30m, 15.98m, null), Of("N11", [N11("1", 222.30m, 390.94m)]));
+        // n11 writes a two-line order's cargo on one line only; 0 on every line is n11 not naming it, and a line whose
+        // settlement does not add up proves none.
+        Assert.Equal(222.30m, Of("N11", [N11("1", 222.30m, 390.94m), N11("2", 0m, 613.24m)], 2).Cargo);
         Assert.Null(Of("N11", [N11("1", 0m, 613.24m)]).Cargo);
         Assert.Null(Of("N11", [N11("1", 222.30m, 613.24m)]).Cargo);
         // One of two items settled so far.
         Assert.Equal(ReportOrderCharges.None, Of("N11", [N11("1", 222.30m, 390.94m)], 2));
         // A return line's fees are of an unknown sign: the estimate stays.
         Assert.Null(Of("N11", [N11("1", 111.15m, 502.09m), N11("1", 0m, -613.24m, true, -185.76m, -799m)]).ServiceFee);
+        // So does it beside an export fee, whose meaning is not known.
+        Assert.Null(Of("N11", [N11("1", 222.30m, 390.94m, more: ("exportSalesFee", "12.50"))]).ServiceFee);
+        Assert.Null(Of("N11", [N11("1", 222.30m, 390.94m, more: ("exportSalesFeeVat", "2.50"))]).ServiceFee);
+    }
+
+    // 799 x 20.34 % + 15.98 of fees + the tax = 185.76, the tax 1 % of the VAT-free 726.36, whose VAT is 72.64.
+    [Fact]
+    public void N11_takes_the_withholding_tax_that_closes_the_deduction()
+    {
+        decimal? Tax(string vat, string rate, string discount = "0", string coupon = "0") =>
+            Of("N11", [N11("1", 222.30m, 390.94m, more: [("taxDeduction", vat), ("taxDeductionRate", rate), ("sellerDiscount", discount), ("sellerCouponDiscount", coupon)])]).Stoppage;
+        Assert.Equal(7.26m, Tax("72.64", "10"));
+        // Missing, 0 or not adding up: the estimate stays.
+        Assert.Null(Tax("0", "10"));
+        Assert.Null(Tax("72.64", "0"));
+        Assert.Null(Tax("72.64", "20"));
+        Assert.Null(Tax("72.64", "10", coupon: "5"));
+        Assert.Null(Of("N11", [N11("1", 222.30m, 390.94m)]).Stoppage);
+        // A return: neither the tax nor the fees are known to have come back.
+        var sold = Of("N11", [N11("1", 222.30m, 390.94m, more: [("taxDeduction", "72.64"), ("taxDeductionRate", "10"), ("sellerDiscount", "0"), ("sellerCouponDiscount", "0")])]);
+        Assert.Equal(ReportOrderCharges.None, sold.WithReturn());
     }
 
     private static ReportMarketplaceCommissions.Record Pz(string code, decimal amount, decimal commission, decimal allowance, decimal fee, decimal cargo, decimal stoppage, bool listed = true) =>
@@ -80,24 +108,25 @@ public sealed class ReportMarketplaceChargesTests
     public void Pazarama_takes_the_amounts_that_add_up_to_the_allowance()
     {
         var sale = Pz("1", 799m, 115.05m, 556.08m, 8.28m, 112.33m, 7.26m);
-        Assert.Equal(new ReportOrderCharges(112.33m, 8.28m, 7.26m, false), Of("PAZARAMA", [sale]));
+        Assert.Equal(new ReportOrderCharges(112.33m, 8.28m, 7.26m, ReturnFee: true), Of("PAZARAMA", [sale]));
         // A refund names its cargo debt without the ways it covers: the cargo stays an estimate, the tax comes back.
-        Assert.Equal(new ReportOrderCharges(null, 8.28m, 0m, false), Of("PAZARAMA", [sale, Pz("1:RETURN", -799m, -115.05m, -676.69m, 0m, 224.66m, 7.26m)]));
+        Assert.Equal(new ReportOrderCharges(null, 8.28m, 0m, ReturnFee: true, ReturnTax: true), Of("PAZARAMA", [sale, Pz("1:RETURN", -799m, -115.05m, -676.69m, 0m, 224.66m, 7.26m)]));
         Assert.Equal(ReportOrderCharges.None, Of("PAZARAMA", [Pz("1", 799m, 115.05m, 600m, 8.28m, 112.33m, 7.26m)]));
         Assert.Equal(ReportOrderCharges.None, Of("PAZARAMA", [Pz("1", 799m, 115.05m, 556.08m, 8.28m, 112.33m, 7.26m, listed: false)]));
     }
 
     private static ReportInput Input(string platform, string? carrier, IReadOnlyDictionary<Guid, ReportOrderCharges>? charges, decimal paid, decimal discount = 0m, int orders = 1, ReportFinance? finance = null,
-        IReadOnlyDictionary<Guid, ReportOrderExtra>? extras = null)
+        IReadOnlyDictionary<Guid, ReportOrderExtra>? extras = null, decimal units = 1m, decimal returned = 0m, Guid? otherStore = null)
     {
+        var store = otherStore ?? Store;
         var day = new DateOnly(2026, 11, 10);
         var start = new DateTimeOffset(2026, 11, 9, 21, 0, 0, TimeSpan.Zero);
-        var ids = Enumerable.Range(0, orders).Select(index => index == 0 ? Id : Guid.NewGuid()).ToList();
+        var ids = Enumerable.Range(0, orders).Select(index => index == 0 && otherStore is null ? Id : Guid.NewGuid()).ToList();
         return new(new ReportPeriod(day, day, start, start.AddDays(1)), ReportBuckets.Day, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul"),
-            new Dictionary<Guid, ReportChannelView> { [Store] = new(Store, platform, platform, false) },
-            [.. ids.Select((id, index) => new ReportOrderRow { Id = id, ConnectionId = Store, OrderNumber = $"O-{index + 1}", DerivedStatus = "DELIVERED", Amount = paid + discount, LineValue = paid + discount, RealAt = start.AddHours(12), OrderedAt = start.AddHours(12) })],
+            new Dictionary<Guid, ReportChannelView> { [store] = new(store, platform, platform, false) },
+            [.. ids.Select((id, index) => new ReportOrderRow { Id = id, ConnectionId = store, OrderNumber = $"O-{index + 1}", DerivedStatus = "DELIVERED", Amount = paid + discount, LineValue = paid + discount, LineBack = (paid + discount) * returned / units, RealAt = start.AddHours(12), OrderedAt = start.AddHours(12) })],
             extras ?? new Dictionary<Guid, ReportOrderExtra>(),
-            [.. ids.Select(id => new ReportLineRow { Id = Guid.NewGuid(), OrderId = id, Title = "Bluz", Sku = "B", UnitPrice = paid, PlatformDiscount = discount, OrderedQuantity = 1m, VatRate = 10m, CostPrice = 100m })],
+            [.. ids.Select(id => new ReportLineRow { Id = Guid.NewGuid(), OrderId = id, Title = "Bluz", Sku = "B", UnitPrice = paid / units, PlatformDiscount = discount / units, OrderedQuantity = units, ReturnedQuantity = returned, VatRate = 10m, CostPrice = 100m })],
             new Dictionary<Guid, ReportLineExtra>(), [], [.. ids.Select(id => new ReportPackageRow { Id = Guid.NewGuid(), OrderId = id, CargoProvider = carrier })],
             new ReportCatalogNames(new Dictionary<Guid, string>(), new Dictionary<Guid, string>()), false, finance, OrderCharges: charges);
     }
@@ -106,7 +135,7 @@ public sealed class ReportMarketplaceChargesTests
     [Fact]
     public void The_report_takes_the_recorded_charges_and_estimates_only_the_other_order()
     {
-        var input = Input("HEPSIBURADA", "hepsiJET", new Dictionary<Guid, ReportOrderCharges> { [Id] = new(98.40m, 6.87m, 7.26m, false) }, 880m, orders: 2);
+        var input = Input("HEPSIBURADA", "hepsiJET", new Dictionary<Guid, ReportOrderCharges> { [Id] = new(98.40m, 6.87m, 7.26m) }, 880m, orders: 2);
         var orders = ReportBuilder.Facts(input).Orders;
 
         var costs = ReportCosts.Build(input, orders);
@@ -174,6 +203,60 @@ public sealed class ReportMarketplaceChargesTests
         var input = Input("SHOPIFY", null, null, 1100m, extras: new Dictionary<Guid, ReportOrderExtra> { [Id] = new() { Id = Id, CountryName = country } });
         var orders = ReportBuilder.Facts(input).Orders;
         Assert.Equal(expected, Assert.Single(orders).Country);
-        Assert.Equal(expected == "TR" ? 100m : 0m, ReportCosts.Build(input, orders).NetVat!.SalesVat);
+        // An unknown country's sale carries VAT as in Turkey (never 0 %), as an estimate.
+        var unknown = expected == ReportBuckets.UnknownCountry;
+        var netVat = ReportCosts.Build(input, orders).NetVat!;
+        Assert.Equal((expected == "TR" || unknown ? 100m : 0m, unknown ? 1 : 0), (netVat.SalesVat, netVat.UnknownCountryOrders));
+        var profit = Assert.Single(ReportOrderProfit.Build(input, orders)).Costs.Single(cost => cost.Key == "netVat");
+        Assert.Equal((netVat.Net, unknown), (profit.Amount, profit.Estimated));
+        var notes = ReportBuilder.Build(input, input with { Orders = [] }, new Dictionary<Guid, decimal>()).DataNotes;
+        Assert.Equal(unknown, notes.Any(note => note.StartsWith("1 siparişin ülkesi okunamadı", StringComparison.Ordinal)));
+    }
+
+    // One of two units came back and only the way out is billed: the cargo and what was not given back stay estimates.
+    [Fact]
+    public void A_partial_return_without_its_own_records_keeps_the_estimate()
+    {
+        var charges = new ReportOrderCharges(98.40m, 6.87m, 14.52m);
+        foreach (var (charged, real) in new[] { (charges, false), (charges with { ReturnCargo = true, ReturnFee = true, ReturnTax = true }, true) })
+        {
+            var input = Input("HEPSIBURADA", "hepsiJET", new Dictionary<Guid, ReportOrderCharges> { [Id] = charged }, 880m, units: 2m, returned: 1m);
+            var orders = ReportBuilder.Facts(input).Orders;
+            Assert.True(orders[0].Back > 0m && orders[0].Kept > 0m);
+            var cargo = ReportCosts.Build(input, orders).Cargo!;
+            Assert.Equal(real ? (98.40m, 1, 0m) : (0m, 0, 98.39m), (cargo.PlatformReal, cargo.PlatformBilledOrders, cargo.PlatformEstimated));
+            foreach (var cost in Assert.Single(ReportOrderProfit.Build(input, orders)).Costs.Where(cost => cost.Key is "cargo" or "serviceFee" or "stoppage"))
+                Assert.Equal(!real, cost.Estimated);
+        }
+    }
+
+    // Trendyol's statement table reads its own part of a line: another marketplace's order, recorded or estimated, changes
+    // the report's line but not that part.
+    [Fact]
+    public void Another_marketplaces_order_leaves_trendyols_statement_as_it_was()
+    {
+        var trendyol = Input("TRENDYOL", null, null, 1100m, finance: new ReportFinance(
+            [new() { ConnectionId = Store, Source = "OTHER_FINANCIALS", ExternalId = "1", RequestedType = "DeductionInvoices", TransactionType = "Ceza", Category = MarketplaceFinanceCategories.ServiceFee, Debt = 13.19m, OrderNumber = "O-1" }],
+            [new() { ConnectionId = Store, OrderNumber = "O-1", Amount = 98.34m }], new HashSet<(Guid, string)>(),
+            new Dictionary<Guid, MarketplaceFinanceSyncState?> { [Store] = new() { ConnectionId = Store, CoveredThrough = DateTimeOffset.UnixEpoch } }));
+        var hepsiburada = Input("HEPSIBURADA", "hepsiJET", null, 880m, orders: 2, otherStore: Guid.NewGuid());
+        var both = trendyol with
+        {
+            Channels = trendyol.Channels.Concat(hepsiburada.Channels).ToDictionary(),
+            Orders = [.. trendyol.Orders, .. hepsiburada.Orders],
+            Lines = [.. trendyol.Lines, .. hepsiburada.Lines],
+            Packages = [.. trendyol.Packages, .. hepsiburada.Packages],
+            OrderCharges = new Dictionary<Guid, ReportOrderCharges> { [hepsiburada.Orders[0].Id] = new(98.40m, 6.87m, 7.26m) }
+        };
+        var before = ReportCosts.Build(trendyol, ReportBuilder.Facts(trendyol).Orders).Lines;
+        var after = ReportCosts.Build(both, ReportBuilder.Facts(both).Orders).Lines;
+        Assert.All(before, line => Assert.Null(line.Trendyol));
+        foreach (var category in new[] { MarketplaceFinanceCategories.Cargo, MarketplaceFinanceCategories.ServiceFee, MarketplaceFinanceCategories.Stoppage })
+        {
+            var alone = before.Single(line => line.Category == category);
+            var line = after.Single(line => line.Category == category);
+            Assert.True(line.Amount > alone.Amount);
+            Assert.Equal(new ReportCostShareView(alone.Amount, alone.Records, alone.OrderLinked, alone.Estimated), line.Trendyol);
+        }
     }
 }

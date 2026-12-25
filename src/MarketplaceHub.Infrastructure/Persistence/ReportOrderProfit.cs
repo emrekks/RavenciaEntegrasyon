@@ -70,12 +70,12 @@ internal static class ReportOrderProfit
         {
             var id = order.Order.Id;
             var store = order.Order.ConnectionId;
-            var domestic = order.Country == ReportBuckets.Turkey;
-            // An order whose country is unknown (ReportBuckets.UnknownCountry) is neither: no domestic VAT or withholding, no
-            // international fee.
+            // An order whose country is unknown (ReportBuckets.UnknownCountry) carries VAT and withholding as one in Turkey,
+            // as an estimate: an unknown VAT is never 0 (owner, 23 Dec 2026). It pays no international fee.
             var abroad = ReportBuckets.Abroad(order.Country);
+            var unknownCountry = order.Country == ReportBuckets.UnknownCountry;
             var trendyol = order.PlatformCode == PlatformCodes.Trendyol;
-            var keptVatFree = domestic ? order.Lines.Sum(ReportCosts.VatFree) : 0m;
+            var keptVatFree = abroad ? 0m : order.Lines.Sum(ReportCosts.VatFree);
             var costs = new List<ReportOrderProfitCostView>();
 
             // The product cost of the kept units; unknown when a kept line has none, or when the order holds a line the
@@ -144,7 +144,7 @@ internal static class ReportOrderProfit
                 vatFees = order.PlatformCode == PlatformCodes.Shopify ? 0m : estimate.ServiceFee;
                 costs.Add(new("cargo", "Kargo", orderCargo, costed.Real.Cargo is null, costed.Real.Cargo is not null ? record
                     : costed.UnknownCarrier ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
-                    : costed.UnstatedDesi ? "Bu desinin fiyatı tarifede yok; tarifedeki son fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
+                    : costed.UnstatedDesi ? "Bu desi için tarifede kesin fiyat yok; en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
                     : "Platformun 2026 kargo tarifesinden"));
                 costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is null ? "Platformun 2026 tarifesinden" : record));
                 costs.Add(new("stoppage", "Stopaj", stoppage, costed.Real.Stoppage is null, costed.Real.Stoppage is null ? "KDV hariç satışın %1'i" : record));
@@ -155,7 +155,7 @@ internal static class ReportOrderProfit
             if (other != 0m) costs.Add(new("other", "Diğer Kesinti", other, false, "Trendyol cari hesabından"));
 
             // Net VAT: the VAT in the kept domestic sale, less the VAT in the product cost and in the platform's charges.
-            var salesVat = domestic ? order.Lines.Sum(line => ReportCosts.Vat(line.KeptAmount, line.Row.VatRate)) : 0m;
+            var salesVat = abroad ? 0m : order.Lines.Sum(line => ReportCosts.Vat(line.KeptAmount, line.Row.VatRate));
             var costVat = keptLines.Where(line => line.Row.CostPrice is > 0).Sum(line => ReportCosts.Vat(line.Row.CostPrice!.Value * line.KeptUnits, line.Row.VatRate));
             // Each VAT rounded to kuruş on its own, as the invoices carry it (25 Oct 2026: 42.36 − 14.55 − 16.00 − 16.39 − 2.20).
             // An unknown cargo or commission leaves its VAT, and so the net VAT, unknown.
@@ -163,7 +163,8 @@ internal static class ReportOrderProfit
                 ? MoneyRounding.Round(salesVat) - MoneyRounding.Round(costVat) - MoneyRounding.Round(ReportCosts.Vat(knownCommission, ReportCosts.ExpenseVatRate))
                     - MoneyRounding.Round(ReportCosts.Vat(knownCargo, ReportCosts.ExpenseVatRate)) - MoneyRounding.Round(ReportCosts.Vat(vatFees, ReportCosts.ExpenseVatRate))
                 : null;
-            costs.Add(new("netVat", "Net KDV", netVat, false, netVat is not null ? "Satış KDV'si − maliyet, komisyon, kargo ve hizmet bedeli KDV'si"
+            costs.Add(new("netVat", "Net KDV", netVat, unknownCountry, netVat is not null && unknownCountry ? "Siparişin ülkesi okunamadı; satış KDV'si Türkiye'deki gibi sayıldı"
+                : netVat is not null ? "Satış KDV'si − maliyet, komisyon, kargo ve hizmet bedeli KDV'si"
                 : orderCargo is null ? "Kargo bilinmediği için hesaplanamadı" : "Komisyon bilinmediği için hesaplanamadı"));
 
             var amount = MoneyRounding.Round(order.Kept);

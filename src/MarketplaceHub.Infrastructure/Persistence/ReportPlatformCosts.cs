@@ -57,7 +57,9 @@ internal static class ReportPlatformCosts
                     var (low, high) = N11Barem[company];
                     var (price, stated) = Desi(N11Table[company], ReportHeavyParcelTariff.N11[company], parcel);
                     var cargo = parcel <= 10m && amount < 150m ? low : parcel <= 10m && amount < 300m ? high : price;
-                    return new(Shipping(cargo * PostFee * Vat, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m, stated);
+                    return new(Shipping(cargo * PostFee * Vat, returned), amount * ServiceFee(platformCode).OfSale, Stoppage(keptVatFree), 0m,
+                        // n11's heavy parcel charge starts at 100 desi, not above it (ReportHeavyParcelTariff).
+                        stated && Math.Ceiling(parcel) < 100m);
                 }
             case PlatformCodes.Pazarama:
                 {
@@ -122,7 +124,7 @@ internal static class ReportPlatformCosts
     // 31 desi price (not Kolay Gelsin's) and a per-desi charge above 100 desi without the 100 desi price it adds to, so
     // nothing over 31 desi (over 30 for Kolay Gelsin) has a stated price: For() keeps the last stated price as a floor and
     // the report and the order profit say that cargo is an assumption, as for an unknown carrier. So does a parcel over
-    // 100 desi on PTT AVM or with Pazarama's PTT, whose lists add no per-desi charge.
+    // 100 desi on n11 (from 100), Pazarama and PTT AVM (ReportHeavyParcelTariff.Of).
     internal static bool UnstatedDesi(string platformCode, decimal? desi, string? carrier) => !For(platformCode, 0m, 0m, false, desi, carrier).CargoStated;
 
     internal static string HepsiburadaCarrier(string? carrier) => Fold(carrier) switch

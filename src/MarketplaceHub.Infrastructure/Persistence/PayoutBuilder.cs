@@ -268,15 +268,16 @@ internal static class PayoutBuilder
             // A "Satış" or "İade" row names no state: its due day still to come is expected (as n11); past and unpaid stays unknown.
             return row.PaymentDate is { } pazaramaDue && Day(pazaramaDue) >= today ? Expected : Unknown;
         }
-        // n11 names a day's state in a word its WSDL does not list. Only one that says paid or sent (live: Success) makes it
-        // paid; any other (live: Wait_Remittance) is expected until its due day and unknown once past it: n11 has not said
+        // n11 names a day's state in a word its WSDL does not list. Only a whole word that says paid or sent (live: Success)
+        // makes it paid ("unpaid", "Başarısız" do not); any other (live: Wait_Remittance) is expected until its due day and unknown once past it: n11 has not said
         // the money went.
         if (row.Source == N11SettlementSyncJobHandler.Source)
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);
-            if (text.Contains("odendi", StringComparison.Ordinal) || text.Contains("odeme yapildi", StringComparison.Ordinal) || text.Contains("paid", StringComparison.Ordinal)) return Paid;
+            var word = text.Replace('_', ' ').Trim();
+            if (word is "odendi" or "odeme yapildi" or "paid") return Paid;
             if (DueDay(row) is not { } n11Due || n11Due >= today) return Expected;
-            return text.Contains("success", StringComparison.Ordinal) || text.Contains("basari", StringComparison.Ordinal) ? Paid : Unknown;
+            return word is "success" or "basarili" ? Paid : Unknown;
         }
         // Hepsiburada says it: Paid, or WillBePaid (expected until its due day, then overdue).
         if (row.Source == HepsiburadaFinanceSyncJobHandler.Source && string.Equals(row.TransactionSubType, "Paid", StringComparison.OrdinalIgnoreCase)) return Paid;

@@ -4833,6 +4833,7 @@ export type ReportCostLineView = {
   records: number
   orderLinked: number
   estimated: number
+  trendyol?: null | ReportCostShareView
 }
 
 export type ReportCostProductView = {
@@ -4844,6 +4845,13 @@ export type ReportCostProductView = {
   discount: number
   coupon: number
   records: number
+}
+
+export type ReportCostShareView = {
+  amount: number
+  records: number
+  orderLinked: number
+  estimated: number
 }
 
 export type ReportCostsView = {
@@ -4978,6 +4986,7 @@ export type ReportNetVatView = {
   productCostVat: number
   expenseVat: number
   net: number
+  unknownCountryOrders: number
 }
 
 export type ReportOrderProfitCostView = {

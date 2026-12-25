@@ -12,7 +12,8 @@ internal sealed record ReportPlatformOrderCost(ReportPlatformCosts.Estimate Cost
         var returned = order.Back > 0 && order.Kept == 0m;
         var estimate = ReportPlatformCosts.For(order.PlatformCode, order.Amount, keptVatFree, returned, desi, carrier, Paid(order));
         var charged = input.OrderCharges?.GetValueOrDefault(order.Order.Id) ?? ReportOrderCharges.None;
-        var real = charged with { Cargo = charged.CargoOf(returned) };
+        // Any return, a partial one too, has its own way back and its own refunds: a record without them is short.
+        var real = order.Back > 0 ? charged.WithReturn() : charged;
         return new(estimate with { Cargo = real.Cargo ?? estimate.Cargo, ServiceFee = real.ServiceFee ?? estimate.ServiceFee, Stoppage = real.Stoppage ?? estimate.Stoppage }, real,
             real.Cargo is null && ReportPlatformCosts.UnknownCarrier(order.PlatformCode, carrier), real.Cargo is null && !estimate.CargoStated, source);
     }

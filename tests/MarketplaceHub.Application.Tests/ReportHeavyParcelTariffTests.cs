@@ -32,10 +32,14 @@ public sealed class ReportHeavyParcelTariffTests
 
     [Theory]
     [InlineData("N11", 50, "Aras Kargo", 635.98, false)]
-    [InlineData("N11", 110, "Aras Kargo", 1390.18, false)]
+    [InlineData("N11", 99, "Aras Kargo", 1251.91, false)]
+    // From 100 desi on n11, above it on Pazarama, a heavy parcel charge comes on top: an assumption.
+    [InlineData("N11", 100, "Aras Kargo", 1264.48, true)]
+    [InlineData("N11", 110, "Aras Kargo", 1390.18, true)]
+    [InlineData("PAZARAMA", 100, "Aras Kargo", 1165.84, false)]
     [InlineData("PAZARAMA", 31, "PTT Kargo", 605.89, false)]
     [InlineData("PAZARAMA", 101, "PTT Kargo", 2196.76, true)]
-    [InlineData("PAZARAMA", 101, "Aras Kargo", 1176.85, false)]
+    [InlineData("PAZARAMA", 101, "Aras Kargo", 1176.85, true)]
     public void A_parcel_over_30_desi_takes_its_own_price(string platform, int desi, string carrier, decimal price, bool assumed)
     {
         Assert.Equal(price * 1.0235m * 1.2m, ReportPlatformCosts.For(platform, 900m, 0m, false, desi, carrier).Cargo);

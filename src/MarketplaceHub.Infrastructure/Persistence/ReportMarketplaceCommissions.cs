@@ -96,11 +96,13 @@ internal static class ReportMarketplaceCommissions
         if (lines.Count == 0 || lines.All(record => (Rate(record) ?? 0m) == 0m)) return null;
         if (!N11Settled(lines, activeLines)) return null;
         var commissions = lines.Where(record => (Rate(record) ?? 0m) != 0m)
-            .Select(record => N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category,
-                N11SettlementSyncJobHandler.SellerDiscount(record.RawJson)))
+            .Select(record => N11Commission(record, N11SettlementSyncJobHandler.SellerDiscount(record.RawJson)))
             .ToList();
         return commissions.Any(commission => commission is null) ? null : commissions.Sum(commission => commission!.Value);
     }
+
+    internal static decimal? N11Commission(Record record, decimal? sellerDiscount) =>
+        N11SettlementSyncJobHandler.Commission(record.CommissionRate, record.CommissionRate is null ? record.CommissionAmount : null, record.Credit, record.Category, sellerDiscount);
 
     // Whether n11 settled at least as many items as the order has lines.
     internal static bool N11Settled(IReadOnlyList<Record> lines, int activeLines) =>

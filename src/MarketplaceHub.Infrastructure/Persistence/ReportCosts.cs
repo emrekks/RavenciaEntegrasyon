@@ -174,6 +174,9 @@ internal static class ReportCosts
         // The costs of the period's orders: their own records and, where there is none, the estimates.
         private readonly Dictionary<string, LineTotal> lines = new(StringComparer.Ordinal);
         private LineTotal Line(string category) => lines.TryGetValue(category, out var total) ? total : lines[category] = new();
+        // The other platforms' part of those lines: Trendyol's statement table leaves it out.
+        private readonly Dictionary<string, LineTotal> platformLines = new(StringComparer.Ordinal);
+        private LineTotal PlatformLine(string category) => platformLines.TryGetValue(category, out var total) ? total : platformLines[category] = new();
         // The records of the period's dates tied to no order of the period (advertising, a penalty, a record of an order
         // never imported): kept apart from the period's orders' costs (5 Nov 2026 they turned the day's +4,922 TL order profit
         // into a 633 TL loss); the panel takes their total off the net profit in a line of its own after the product cost
@@ -324,7 +327,7 @@ internal static class ReportCosts
             var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var order in platformOrders)
             {
-                var keptVatFree = order.Country == ReportBuckets.Turkey ? order.Lines.Sum(VatFree) : 0m;
+                var keptVatFree = ReportBuckets.Abroad(order.Country) ? 0m : order.Lines.Sum(VatFree);
                 var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
                 var (cost, chargedReal) = (costed.Cost, costed.Real);
                 // Shopify's own fees (iyzico's BSMV, Shopify's dollar invoice) carry no VAT to deduct. The VAT base is the unrounded
@@ -332,15 +335,19 @@ internal static class ReportCosts
                 if (order.PlatformCode != PlatformCodes.Shopify) platformVatFees += cost.ServiceFee;
                 cost = new(MoneyRounding.Round(cost.Cargo), MoneyRounding.Round(cost.ServiceFee), MoneyRounding.Round(cost.Stoppage), MoneyRounding.Round(cost.PaymentFee));
                 var store = order.Order.ConnectionId;
-                void Count(string category, decimal amount, bool isReal) { if (isReal) Line(category).Add(amount); else Line(category).Estimate(amount); }
+                void Count(string category, decimal amount, bool isReal)
+                {
+                    foreach (var line in new[] { Line(category), PlatformLine(category) })
+                        if (isReal) line.Add(amount); else line.Estimate(amount);
+                }
                 Count(MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee, chargedReal.ServiceFee is not null);
                 Count(MarketplaceFinanceCategories.Stoppage, cost.Stoppage, chargedReal.Stoppage is not null);
-                Line(MarketplaceFinanceCategories.PaymentFee).Estimate(cost.PaymentFee);
+                Count(MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee, false);
                 foreach (var (category, amount) in new[] { (MarketplaceFinanceCategories.ServiceFee, cost.ServiceFee), (MarketplaceFinanceCategories.Stoppage, cost.Stoppage), (MarketplaceFinanceCategories.PaymentFee, cost.PaymentFee) })
                     if (amount != 0m) channelCosts[(store, category)] = channelCosts.GetValueOrDefault((store, category)) + amount;
                 if (chargedReal.Cargo is not null)
                 {
-                    Line(MarketplaceFinanceCategories.Cargo).Add(cost.Cargo);
+                    Count(MarketplaceFinanceCategories.Cargo, cost.Cargo, true);
                     channelCosts[(store, MarketplaceFinanceCategories.Cargo)] = channelCosts.GetValueOrDefault((store, MarketplaceFinanceCategories.Cargo)) + cost.Cargo;
                     platformReal += cost.Cargo;
                     platformBilled++;
@@ -389,6 +396,14 @@ internal static class ReportCosts
             }
         }
 
+        // Null when the whole line is Trendyol's.
+        private ReportCostShareView? TrendyolPart(string category)
+        {
+            if (!platformLines.TryGetValue(category, out var others) || (others.Amount == 0m && others.Records == 0)) return null;
+            var line = lines[category];
+            return new(MoneyRounding.Round(line.Amount - others.Amount), line.Records - others.Records, MoneyRounding.Round(line.Linked - others.Linked), MoneyRounding.Round(line.Estimated - others.Estimated));
+        }
+
         public ReportCostsView View(ReportCargoCostView cargoView, Dictionary<Guid, decimal> estimatedCargo, decimal platformVatFees, bool read,
             DateTimeOffset? lastSynced, DateTimeOffset? coveredFrom, DateTimeOffset? coveredThrough)
         {
@@ -409,7 +424,7 @@ internal static class ReportCosts
 
             var lineViews = MarketplaceFinanceCategories.All.Where(lines.ContainsKey)
                 .Select(category => new ReportCostLineView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(lines[category].Amount), lines[category].Records,
-                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated)))
+                    MoneyRounding.Round(lines[category].Linked), MoneyRounding.Round(lines[category].Estimated), TrendyolPart(category)))
                 .ToList();
             var unlinkedViews = MarketplaceFinanceCategories.All.Where(category => unlinked.TryGetValue(category, out var line) && MoneyRounding.Round(line.Amount) != 0m)
                 .Select(category => new ReportUnlinkedCostView(category, Labels.GetValueOrDefault(category, category), TrendyolFinanceCategorizer.IsCost(category), MoneyRounding.Round(unlinked[category].Amount), unlinked[category].Records))
@@ -442,7 +457,8 @@ internal static class ReportCosts
                 .ToList();
             var total = MoneyRounding.Round(lineViews.Where(line => line.IsCost).Sum(line => line.Amount));
 
-            // The net VAT of the Trendyol orders: the VAT in the domestic sales, less the VAT in their product cost and in
+            // The net VAT of the orders: the VAT in the sales not known to have gone abroad (an unknown country counts as Turkey,
+            // owner 23 Dec 2026: an unknown VAT is never 0), less the VAT in their product cost and in
             // Trendyol's VAT-inclusive charges (the international service fee and the withholding tax carry none) on the
             // period's orders; a record tied to no order of the period (Unlinked) carries no VAT of theirs, but advertising does:
             // it is entered with its VAT (owner, 23 Dec 2026), names no order and is taken off the profit in full.
@@ -451,10 +467,11 @@ internal static class ReportCosts
             var advertising = (lines.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m) + (unlinked.GetValueOrDefault(MarketplaceFinanceCategories.Advertising)?.Amount ?? 0m);
             var vatOrders = financeOrders.Concat(unreadOrders).Concat(platformOrders).ToList();
             var platformCommission = MoneyRounding.Round(platformOrders.Concat(unreadOrders).Sum(Estimated));
-            var salesVat = vatOrders.Where(order => order.Country == ReportBuckets.Turkey).SelectMany(order => order.Lines).Sum(line => Vat(line.KeptAmount, line.Row.VatRate));
+            var salesVat = vatOrders.Where(order => !ReportBuckets.Abroad(order.Country)).SelectMany(order => order.Lines).Sum(line => Vat(line.KeptAmount, line.Row.VatRate));
             var costVat = vatOrders.SelectMany(order => order.Lines).Where(line => line.Row.CostPrice is > 0).Sum(line => Vat(line.Row.CostPrice!.Value * line.KeptUnits, line.Row.VatRate));
             var expenseVat = Vat(trendyolCommission + platformCommission + cargoView.Combined + trendyolFees + platformVatFees + advertising, ExpenseVatRate);
-            var netVat = new ReportNetVatView(MoneyRounding.Round(salesVat), MoneyRounding.Round(costVat), MoneyRounding.Round(expenseVat), MoneyRounding.Round(salesVat - costVat - expenseVat));
+            var netVat = new ReportNetVatView(MoneyRounding.Round(salesVat), MoneyRounding.Round(costVat), MoneyRounding.Round(expenseVat), MoneyRounding.Round(salesVat - costVat - expenseVat),
+                vatOrders.Count(order => order.Country == ReportBuckets.UnknownCountry && order.Kept > 0m));
             return new(read ? FinanceSource : EstimateSource, lastSynced, coveredFrom, coveredThrough, financeOrders.Count, settledFinanceOrders,
                 financeOrders.Count > 0 ? PercentRounding.Rate((decimal)settledFinanceOrders / financeOrders.Count) : null,
                 total, commissionView, cargoView, lineViews, channels, productViews, netVat, unlinkedViews, unlinkedTotal, coveredViews);
@@ -481,7 +498,7 @@ internal static class ReportCosts
         var carriers = Carriers(input);
         var platforms = orders.Where(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers, 0m).UnstatedDesi).Select(order => order.PlatformCode).ToList();
         return platforms.Count > 0
-            ? $"Eksik: kargo fiyatı. {platforms.Count.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} {string.Join(", ", platforms.Distinct().Select(code => PlatformProfile.TryOf(code)?.DisplayName ?? code))} siparişinin desisi kargo tarifesinde fiyatı verilen desinin üstünde; kargosu tarifedeki son fiyattan varsayıldı, gerçek tutar daha yüksek olabilir."
+            ? $"Eksik: kargo fiyatı. {platforms.Count.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} {string.Join(", ", platforms.Distinct().Select(code => PlatformProfile.TryOf(code)?.DisplayName ?? code))} siparişinin desisi için tarifede kesin fiyat yok; kargosu tarifedeki en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir."
             : null;
     }
 

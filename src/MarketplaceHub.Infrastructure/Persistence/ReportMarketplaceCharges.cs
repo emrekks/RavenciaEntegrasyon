@@ -8,13 +8,14 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // What a marketplace's own finance records charged one order, net and VAT included, as a cost to the seller. Null: the
 // records do not say it (missing, incomplete or not provable), so the tariff's estimate stays, labelled as one.
-// ReturnCargo: the cargo covers the way back too.
-internal sealed record ReportOrderCharges(decimal? Cargo, decimal? ServiceFee, decimal? Stoppage, bool ReturnCargo)
+// ReturnCargo, ReturnFee, ReturnTax: the amount already covers a return (the way back billed, the refund given), as far
+// as the records say.
+internal sealed record ReportOrderCharges(decimal? Cargo, decimal? ServiceFee, decimal? Stoppage, bool ReturnCargo = false, bool ReturnFee = false, bool ReturnTax = false)
 {
-    public static readonly ReportOrderCharges None = new(null, null, null, false);
+    public static readonly ReportOrderCharges None = new(null, null, null);
 
-    // A fully returned order pays its cargo both ways: with only the way out billed the record is short of it.
-    public decimal? CargoOf(bool fullyReturned) => fullyReturned && !ReturnCargo ? null : Cargo;
+    // The charges of an order with a return: an amount that does not cover it yet is unknown.
+    public ReportOrderCharges WithReturn() => this with { Cargo = ReturnCargo ? Cargo : null, ServiceFee = ReturnFee ? ServiceFee : null, Stoppage = ReturnTax ? Stoppage : null };
 }
 
 // The real cargo, service fee and withholding tax of the Hepsiburada, n11 and Pazarama orders, from the same finance
@@ -22,10 +23,12 @@ internal sealed record ReportOrderCharges(decimal? Cargo, decimal? ServiceFee, d
 internal static class ReportMarketplaceCharges
 {
     private const string HepsiburadaPaymentFee = "PaymentServiceCostReflection";
+    private const string HepsiburadaPaymentFeeRefund = "PaymentServiceCostReflectionRefund";
     private const string HepsiburadaStoppage = "Stoppage";
+    private const string HepsiburadaStoppageRefund = "StoppageRefund";
     private static readonly HashSet<string> HepsiburadaCargoCharges = new(StringComparer.OrdinalIgnoreCase) { "ShipmentCostSharingExpense", "DropShipmentCostSharingExpense" };
     // The service fee types the finance read files under OTHER.
-    private static readonly HashSet<string> HepsiburadaOtherFees = new(StringComparer.OrdinalIgnoreCase) { HepsiburadaPaymentFee, "PaymentServiceCostReflectionRefund", "ReturnProcessingFeeExpense" };
+    private static readonly HashSet<string> HepsiburadaOtherFees = new(StringComparer.OrdinalIgnoreCase) { HepsiburadaPaymentFee, HepsiburadaPaymentFeeRefund, "ReturnProcessingFeeExpense" };
 
     public static string SourceLabel(string platformCode) => $"{PlatformProfile.TryOf(platformCode)?.DisplayName ?? "Pazaryeri"} finans kaydından";
 
@@ -42,7 +45,8 @@ internal static class ReportMarketplaceCharges
     }
 
     // Hepsiburada: each kind net of its refunds (an expense is debt, an income credit), once every current package has the
-    // kind's own charge. A return's cargo is billed as a second shipment charge or under a type of its own.
+    // kind's own charge. A return's cargo is billed as a second parcel or under a type of its own: the parcels are counted,
+    // not the records, as Hepsiburada writes a parcel's cargo once per order line (live, 25 Dec 2026).
     private static ReportOrderCharges Hepsiburada(IReadOnlyList<ReportMarketplaceCommissions.Record> own, IReadOnlyCollection<string> packages)
     {
         var records = own.Where(record => record.Source == HepsiburadaFinanceSyncJobHandler.Source && record.TransactionType is not null).DistinctBy(record => record.ExternalId).ToList();
@@ -57,24 +61,26 @@ internal static class ReportMarketplaceCharges
             return MoneyRounding.Round(of.Sum(record => record.Debt - record.Credit));
         }
         bool Is(ReportMarketplaceCommissions.Record record, string category) => HepsiburadaFinanceSyncJobHandler.Category(record.TransactionType) == category;
-        var shipments = records.Count(record => HepsiburadaCargoCharges.Contains(record.TransactionType!));
+        bool Has(string type) => records.Any(record => Same(record.TransactionType!, type));
+        var parcels = records.Where(record => HepsiburadaCargoCharges.Contains(record.TransactionType!)).Select(record => record.PackageNumber).Distinct(StringComparer.Ordinal).Count();
         return new(
             Net(record => Is(record, MarketplaceFinanceCategories.Cargo), HepsiburadaCargoCharges.Contains),
             Net(record => Is(record, MarketplaceFinanceCategories.ServiceFee) || HepsiburadaOtherFees.Contains(record.TransactionType!), type => Same(type, HepsiburadaPaymentFee)),
-            Net(record => Is(record, MarketplaceFinanceCategories.Stoppage) || Same(record.TransactionType!, "StoppageRefund"), type => Same(type, HepsiburadaStoppage)),
-            shipments > Math.Max(1, packages.Count) || records.Any(record => Same(record.TransactionType!, "ReturnShipmentCostSharingExpense")));
+            Net(record => Is(record, MarketplaceFinanceCategories.Stoppage) || Same(record.TransactionType!, HepsiburadaStoppageRefund), type => Same(type, HepsiburadaStoppage)),
+            parcels > Math.Max(1, packages.Count) || Has("ReturnShipmentCostSharingExpense"), Has(HepsiburadaPaymentFeeRefund), Has(HepsiburadaStoppageRefund));
     }
 
     // n11: the settlement lines' own fields, once n11 settled every item of the order. The cargo is taken only when each
-    // line proves it (settlementAmount = paymentAmount - deductionAmount - cargoPrice): 0 is n11 not saying it, never a
-    // free parcel. The fees (serviceFee and adFee, the pazaryeri and pazarlama fees, with their VAT) are taken only
-    // without a return line, whose signs are not known. n11 names no withholding amount: it stays estimated.
+    // line proves it (settlementAmount = paymentAmount - deductionAmount - cargoPrice). n11 writes an order's cargo on one
+    // line and 0 on the others (live, 25 Dec 2026); 0 on all of them is n11 not saying it, never a free parcel. The fees
+    // (serviceFee and adFee, the pazaryeri and pazarlama fees, with their VAT) are taken only without a return line, whose
+    // signs are not known, and without an exportSalesFee, which no order has shown yet; the withholding tax the same.
     private static ReportOrderCharges N11(IReadOnlyList<ReportMarketplaceCommissions.Record> own, int activeLines)
     {
         var lines = own.Where(record => record.Source == N11SettlementSyncJobHandler.Source).ToList();
         if (lines.Count == 0 || !ReportMarketplaceCommissions.N11Settled(lines, activeLines)) return ReportOrderCharges.None;
-        decimal cargo = 0m, fees = 0m;
-        bool cargoKnown = true, feesKnown = true, returnCargo = false;
+        decimal cargo = 0m, fees = 0m, tax = 0m;
+        bool cargoKnown = true, feesKnown = true, taxKnown = true, returnCargo = false;
         foreach (var line in lines)
         {
             var fields = Fields(line.RawJson);
@@ -86,11 +92,29 @@ internal static class ReportMarketplaceCharges
                 returnCargo |= back && price > 0m;
             }
             else cargoKnown = false;
-            if (!back && Read(fields, "serviceFee") is { } service && Read(fields, "serviceFeeVat") is { } serviceVat)
-                fees += service + serviceVat + (Read(fields, "adFee") ?? 0m) + (Read(fields, "adFeeVat") ?? 0m);
-            else feesKnown = false;
+            var exported = (Read(fields, "exportSalesFee") ?? 0m) != 0m || (Read(fields, "exportSalesFeeVat") ?? 0m) != 0m;
+            if (!back && !exported && Read(fields, "serviceFee") is { } service && Read(fields, "serviceFeeVat") is { } serviceVat)
+            {
+                var fee = service + serviceVat + (Read(fields, "adFee") ?? 0m) + (Read(fields, "adFeeVat") ?? 0m);
+                fees += fee;
+                if (N11Stoppage(line, fields, fee) is { } withheld) tax += withheld; else taxKnown = false;
+            }
+            else feesKnown = taxKnown = false;
         }
-        return new(cargoKnown && cargo > 0m ? MoneyRounding.Round(cargo) : null, feesKnown && fees > 0m ? MoneyRounding.Round(fees) : null, null, returnCargo);
+        return new(cargoKnown && cargo > 0m ? MoneyRounding.Round(cargo) : null, feesKnown && fees > 0m ? MoneyRounding.Round(fees) : null,
+            taxKnown && tax > 0m ? MoneyRounding.Round(tax) : null, returnCargo);
+    }
+
+    // A sale line's withholding tax: 1 % of its VAT-free amount, which its VAT (taxDeduction) and VAT rate
+    // (taxDeductionRate) give: 65.91 / 10 % x 1 % = 6.59. Taken only when it closes the line's deductionAmount beside the
+    // commission, the fees and the seller's discount.
+    private static decimal? N11Stoppage(ReportMarketplaceCommissions.Record line, Dictionary<string, string?> fields, decimal fee)
+    {
+        if (Read(fields, "taxDeduction") is not { } vat || vat <= 0m || Read(fields, "taxDeductionRate") is not { } rate || rate <= 0m || Read(fields, "deductionAmount") is not { } deducted) return null;
+        var discount = N11SettlementSyncJobHandler.SellerDiscount(line.RawJson);
+        if (ReportMarketplaceCommissions.N11Commission(line, discount) is not { } commission) return null;
+        var withheld = MoneyRounding.Round(vat / rate);
+        return Math.Abs(commission + fee + discount!.Value + withheld - deducted) <= 0.02m ? withheld : null;
     }
 
     // Pazarama: the sale movements' own amounts, taken only when each adds up to its allowance (799 - 115.05 - 8.28 - 7.26
@@ -119,7 +143,7 @@ internal static class ReportMarketplaceCharges
             fee += Math.Abs(movement.IntegrationAmount);
             stoppage += Math.Abs(movement.Stoppage);
         }
-        return sold ? new(refunded ? null : MoneyRounding.Round(cargo), MoneyRounding.Round(fee), MoneyRounding.Round(stoppage), false) : ReportOrderCharges.None;
+        return sold ? new(refunded ? null : MoneyRounding.Round(cargo), MoneyRounding.Round(fee), MoneyRounding.Round(stoppage), ReturnFee: true, ReturnTax: refunded) : ReportOrderCharges.None;
     }
 
     private static bool Same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

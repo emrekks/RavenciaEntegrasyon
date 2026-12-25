@@ -233,7 +233,8 @@ public static class ReportBuckets
         return codes;
     }
 
-    // An order that went to another country; an unknown country is neither Turkey nor abroad.
+    // An order that went to another country; an unknown country is neither Turkey nor abroad, and its sale carries VAT as
+    // in Turkey.
     public static bool Abroad(string country) => country != Turkey && country != UnknownCountry;
 
     private static readonly Dictionary<string, string> CountryNames = new(StringComparer.Ordinal)
@@ -853,6 +854,8 @@ internal static class ReportBuilder
 
     private static string Fold(string? district) => district is null ? Unknown : district.ToUpper(CultureInfo.GetCultureInfo("tr-TR"));
 
+    private const string UnknownCountryVat = "Satış KDV'si Türkiye'deki gibi sayıldı, Net KDV tahminidir.";
+
     private static List<string> Notes(ReportSummaryView summary, ReportCommissionView commission, ReportCostView cost, IReadOnlyList<OrderFact> orders,
         IReadOnlyList<CancelledFact> cancelled, ReportInput input)
     {
@@ -880,7 +883,9 @@ internal static class ReportBuilder
         if (orders.Where(x => ReportBuckets.Abroad(x.Country)).GroupBy(x => x.Country).OrderByDescending(x => x.Count()).Select(x => $"{ReportBuckets.CountryName(x.Key)} {Count(x.Count())}").ToList() is { Count: > 0 } abroad)
             notes.Add($"{Count(orders.Count(x => ReportBuckets.Abroad(x.Country)))} sipariş yurt dışına gitti ({string.Join(", ", abroad)}); Trendyol yurt dışı vitrin siparişlerinin adresi İstanbul'daki ihracat deposu olduğundan il dağılımına girmez, Dünya haritasında ülkesinde gösterilir.");
         if (orders.Count(x => x.Country == ReportBuckets.UnknownCountry && input.OrderExtras.GetValueOrDefault(x.Order.Id)?.ClaimBuilt == true) is var unknownCountry and > 0)
-            notes.Add($"{Count(unknownCountry)} Trendyol siparişi iade kaydından kuruldu ve vitrini henüz okunamadı; ülkesi bilinmediği için il dağılımına ve yurt dışı siparişlere girmez, ülke tablosunda \"Bilinmiyor\" altında.");
+            notes.Add($"{Count(unknownCountry)} Trendyol siparişi iade kaydından kuruldu ve vitrini henüz okunamadı; ülkesi bilinmediği için il dağılımına ve yurt dışı siparişlere girmez, ülke tablosunda \"Bilinmiyor\" altında. {UnknownCountryVat}");
+        if (orders.Where(x => x.Country == ReportBuckets.UnknownCountry && input.OrderExtras.GetValueOrDefault(x.Order.Id)?.ClaimBuilt != true).ToList() is { Count: > 0 } unnamed)
+            notes.Add($"{Count(unnamed.Count)} siparişin ülkesi okunamadı ({string.Join(", ", unnamed.Select(x => x.PlatformCode).Distinct())}); ülke tablosunda \"Bilinmiyor\" altında. {UnknownCountryVat}");
         if (orders.Where(x => x.Order.UnreadableLines > 0).GroupBy(x => x.PlatformCode).OrderByDescending(x => x.Count())
                 .Select(x => $"{x.Key} {Count(x.Count())}").ToList() is { Count: > 0 } unreadable)
             notes.Add($"{Count(orders.Count(x => x.Order.UnreadableLines > 0))} siparişte okunamayan ürün satırı var ({string.Join(", ", unreadable)}); "

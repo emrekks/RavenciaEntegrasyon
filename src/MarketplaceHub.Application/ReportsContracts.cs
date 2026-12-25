@@ -294,8 +294,9 @@ public sealed record ReportUnlinkedCostView(string Category, string Label, bool 
 // and inside Trendyol's commission, cargo and platform service fee of the period's orders (20 %; the international
 // service fee is VAT-free) and inside the period's advertising, entered with its VAT; the other records tied to no order
 // (Unlinked) are left out. Net is what is left to pay; below zero
-// it is VAT carried forward.
-public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, decimal ExpenseVat, decimal Net);
+// it is VAT carried forward. UnknownCountryOrders: the orders whose country could not be read; their sales carry VAT as
+// in Turkey (an unknown VAT is never 0), so the net VAT is an estimate while there are any.
+public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, decimal ExpenseVat, decimal Net, int UnknownCountryOrders = 0);
 
 // One category (SALE, RETURN, DISCOUNT, COUPON, COMMISSION, CARGO, SERVICE_FEE, STOPPAGE, PENALTY, EARLY_PAYMENT,
 // ADVERTISING, OTHER). IsCost: added to RealCostTotal (OTHER is not: an unrecognised record may go either way).
@@ -303,8 +304,11 @@ public sealed record ReportNetVatView(decimal SalesVat, decimal ProductCostVat, 
 // bills that same commission and is not added again); CARGO the lines of the cargo invoices. Amount = OrderLinked +
 // Estimated. OrderLinked: the records tied to an order of the period (Records counts them); Estimated: what was
 // estimated for the period's orders that have no record of the category (Trendyol's service fee and withholding tax,
-// which its statement never ties to an order; the other platforms' tariffs).
-public sealed record ReportCostLineView(string Category, string Label, bool IsCost, decimal Amount, int Records, decimal OrderLinked, decimal Estimated = 0m);
+// which its statement never ties to an order; the other platforms' tariffs). Trendyol: its own part of the line, given
+// only when another platform's orders are in it too (Trendyol's statement table shows that part alone).
+public sealed record ReportCostLineView(string Category, string Label, bool IsCost, decimal Amount, int Records, decimal OrderLinked, decimal Estimated = 0m,
+    ReportCostShareView? Trendyol = null);
+public sealed record ReportCostShareView(decimal Amount, int Records, decimal OrderLinked, decimal Estimated);
 
 // The commission of the period's orders, real where Trendyol settled it: Real over the orders with settlement records
 // (RealOrders), what the estimate said for those same orders, the estimate for every other order (all platforms), and

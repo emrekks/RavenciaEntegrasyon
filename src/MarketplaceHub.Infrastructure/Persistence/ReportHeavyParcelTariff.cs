@@ -7,13 +7,14 @@ internal static class ReportHeavyParcelTariff
     private const int First = 31;
     private const int Last = 100;
 
-    // The price of a parcel over 30 desi (its next whole desi). Stated is false where the list has no price for it (over
-    // 100 desi without a per-desi charge): Price is then the 100 desi one, the least it costs.
+    // The price of a parcel over 30 desi (its next whole desi), with the per-desi charge above 100. Stated is false above
+    // 100 desi: n11 and Pazarama add a heavy parcel charge there (4,250 TL with Aras) that the panel does not know to be
+    // billed, and PTT's lists give no per-desi charge. Price is then the least it costs.
     public static (decimal Price, bool Stated) Of(decimal[] table, decimal? perDesi, decimal desi)
     {
         var whole = (int)Math.Ceiling(Math.Min(desi, 100_000m));
         if (whole <= Last) return (table[whole - First], true);
-        return perDesi is { } more ? (table[^1] + (whole - Last) * more, true) : (table[^1], false);
+        return (table[^1] + (whole - Last) * (perDesi ?? 0m), false);
     }
 
     // TL without VAT and the post fee; PTT is priced per piece.
