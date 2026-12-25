@@ -471,7 +471,7 @@ public sealed class OffsiteBackupCopier(
         if (!sendAlert) return;
         // The same key the bell gives the background notice (AttentionNoticeService), so the center keeps one row.
         await NotifyAsync(context.TenantId, AttentionNoticePolicy.OffsiteBackupClientKey(failingSince), PanelNotificationSeverities.Error, AttentionNoticePolicy.OffsiteBackupTitle, $"Google Drive yedeği gönderilemiyor: {message}");
-        await EmailAsync(context.TenantId, $"Ravencia: Google Drive yedeği durdu — {message} Sistem Ayarları › Google Drive Yedeği.");
+        await EmailAsync(context.TenantId, OffsiteBackupFailureMail.Text(message));
     }
 
     private async Task NotifyAsync(Guid tenantId, string key, string severity, string title, string message)

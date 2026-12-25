@@ -16,6 +16,18 @@ if ! declare -p sudo_cmd >/dev/null 2>&1; then
   if (( EUID == 0 )); then sudo_cmd=(); else sudo_cmd=(sudo -n); fi
 fi
 
+# alert_text "<fallback>" <function of alert-texts.sh> <arguments...>: the owner's Turkish text of an alert. It is read in a shell of
+# its own and only when an alert is sent: a missing or broken text file never stops a deploy, a rollback or the alert itself,
+# which then carries the fallback.
+alert_texts_file="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/alert-texts.sh"
+alert_text() {
+  local fallback="$1" text
+  shift
+  # shellcheck source=deploy/scripts/alert-texts.sh
+  text="$(source "$alert_texts_file" && "$@")" || text=""
+  printf '%s' "${text:-$fallback}"
+}
+
 # Every production script needs these files; callers may pass extra names.
 lib_required_secret_files=(postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env)
 
@@ -185,15 +197,16 @@ run_verified_backup() {
   # backup.sh's disk guard reports a nearly full disk on this line; it becomes an operator alert.
   disk_warning="$(printf '%s\n' "$backup_output" | grep -m 1 '^DISK_GUARD_WARNING:' || true)"
   if [[ -n "$disk_warning" ]]; then
-    "$repository_root/deploy/scripts/send-alert.sh" "${disk_warning#DISK_GUARD_WARNING: }" || echo "Disk warning alert could not be sent." >&2
+    "$repository_root/deploy/scripts/send-alert.sh" "$(alert_text "${disk_warning#DISK_GUARD_WARNING: }" disk_warning_text "${disk_warning#DISK_GUARD_WARNING: }")" || echo "Disk warning alert could not be sent." >&2
   fi
   # The picture archive's problems (a picture not stored, a damaged store copy, a list that could not be trusted) never fail
   # the backup; they reach the operator the same way, one alert per backup with the count and the first line.
-  local media_warnings media_count
+  local media_warnings media_count media_first
   media_warnings="$(printf '%s\n' "$backup_output" | grep '^MEDIA_ARCHIVE_WARNING:' || true)"
   if [[ -n "$media_warnings" ]]; then
     media_count="$(printf '%s\n' "$media_warnings" | wc -l | tr -d ' ')"
-    "$repository_root/deploy/scripts/send-alert.sh" "Picture archive backup: $media_count warning(s); first: $(printf '%s\n' "$media_warnings" | head -n 1 | sed 's/^MEDIA_ARCHIVE_WARNING: //')" \
+    media_first="$(printf '%s\n' "$media_warnings" | head -n 1 | sed 's/^MEDIA_ARCHIVE_WARNING: //')"
+    "$repository_root/deploy/scripts/send-alert.sh" "$(alert_text "$media_first" media_alert_text "$media_count" "$media_first")" \
       || echo "Media archive alert could not be sent." >&2
   fi
   (( backup_status == 0 )) || { echo "Backup job failed with exit code $backup_status." >&2; return "$backup_status"; }

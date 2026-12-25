@@ -19,36 +19,46 @@ public static class AlertEmailContent
     private static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     private static readonly string Template = Encoding.UTF8.GetString(Resource("alert-email/template.html") ?? []).Replace("\r", string.Empty, StringComparison.Ordinal);
 
+    // False when the build carries no usable template: the e-mails then go as plain text (GmailSmtpAlertSender logs it).
+    public static bool HasTemplate => IsUsable(Template);
+
     // Null when the build carries none: the message then goes with the name in text.
     public static byte[]? Logo { get; } = Resource("alert-email/logo.png");
 
     // The MIME headers and parts, from Content-Type to the end. Every part is base64, so no line is long, none starts with a dot and
     // none can look like a boundary.
-    public static string MimeBody(string text, string message, string source, DateTimeOffset now, byte[]? logo)
+    // Without a usable template there is no HTML part at all, so the reader never shows an empty page instead of the text.
+    public static string MimeBody(string text, string message, string source, DateTimeOffset now, byte[]? logo, string? template = null)
     {
-        var html = Html(message, source, now, logo is { Length: > 0 });
+        template ??= Template;
+        var html = IsUsable(template) ? Html(message, source, now, logo is { Length: > 0 }, template) : null;
         var builder = new StringBuilder();
         builder.Append("Content-Type: multipart/alternative; boundary=\"").Append(Alternative).Append("\"\r\n\r\n");
         Part(builder, Alternative, "text/plain; charset=UTF-8", TextBytes(text));
-        if (logo is { Length: > 0 })
+        if (html is not null && logo is { Length: > 0 })
         {
             builder.Append("--").Append(Alternative).Append("\r\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"").Append(Related).Append("\"\r\n\r\n");
             Part(builder, Related, "text/html; charset=UTF-8", TextBytes(html));
             Part(builder, Related, "image/png; name=\"ravencia.png\"", logo, $"Content-ID: <{LogoContentId}>\r\nContent-Disposition: inline; filename=\"ravencia.png\"\r\n");
             builder.Append("--").Append(Related).Append("--\r\n");
         }
-        else
+        else if (html is not null)
         {
             Part(builder, Alternative, "text/html; charset=UTF-8", TextBytes(html));
         }
         return builder.Append("--").Append(Alternative).Append("--\r\n").ToString();
     }
 
-    public static string Html(string message, string source, DateTimeOffset now, bool withLogo)
+    public static string Html(string message, string source, DateTimeOffset now, bool withLogo) => Html(message, source, now, withLogo, Template);
+
+    private static bool IsUsable(string template) =>
+        template.Contains("{{TITLE}}", StringComparison.Ordinal) && template.Contains("{{BODY}}", StringComparison.Ordinal);
+
+    private static string Html(string message, string source, DateTimeOffset now, bool withLogo, string template)
     {
         var (title, body) = Split(message);
         // The variable texts have no "{" left (Escape), so none of them can stand for another placeholder.
-        return Template
+        return template
             .Replace("{{LOGO}}", withLogo ? LogoImage : LogoText, StringComparison.Ordinal)
             .Replace("{{SOURCE}}", Escape(source), StringComparison.Ordinal)
             .Replace("{{TIME}}", TimeZoneInfo.ConvertTime(now, Istanbul).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), StringComparison.Ordinal)
