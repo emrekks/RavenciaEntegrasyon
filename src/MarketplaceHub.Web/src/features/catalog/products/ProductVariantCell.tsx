@@ -189,7 +189,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
         <div className="rr-vt-bar">
           {modelCode !== '—' && <span className="rr-vt-model">Model Kodu: <b>{modelCode}</b></span>}
           <button type="button" className="rr-btn rr-primary rr-vt-save" disabled={saving || invalid || !stock.count} onClick={() => setAsk('save')}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
-          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" disabled={saving} onClick={event => { if (stock.count) setAsk('leave'); else close(event.detail === 0) }}><UiIcon name="close" /></button>
+          <button type="button" className="rr-btn rr-vt-close" aria-label="Kapat" disabled={saving} onClick={event => { if (stock.count) setAsk('leave'); else close(event.detail === 0) }}><UiIcon name="close" size={16} /></button>
         </div>
         {asked === 'save' ? <div className="rr-vt-ask" role="alert"><span>{stock.count} stok kaydedilsin mi? {autoSendNote}</span>
           <button type="button" className="rr-btn rr-primary" disabled={invalid} onClick={() => void save()}>Kaydet</button>
