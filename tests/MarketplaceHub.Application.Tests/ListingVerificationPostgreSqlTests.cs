@@ -366,6 +366,21 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var early = (await Ask(seed.Tenant.Id)).Value!;
         Assert.Equal((null, 0, 1), (early.JobId, early.Asked, early.AskedRecently));
         InAQuarterOfAnHour(early.NextAt);
+        // A press that ended before it asked anything (its codes still wait in the payload) holds nobody back.
+        await using (var db = fixture.CreateContext())
+        {
+            var job = await db.IntegrationJobs.SingleAsync(x => x.Id == asked.JobId);
+            var payload = job.PayloadJson;
+            job.PayloadJson = System.Text.Json.JsonSerializer.Serialize(new ListingVerificationService.ListingLookupJobPayload(seed.Connection.Id, [seed.Missed.Id], "PANEL", AskedVariantIds: [seed.Missed.Id]));
+            job.Status = JobStatus.Dead;
+            await db.SaveChangesAsync();
+            Assert.Empty(ListingVerificationService.AskedByThePress(job.PayloadJson, closed: true));
+            Assert.Equal([seed.Missed.Id], ListingVerificationService.AskedByThePress(job.PayloadJson, closed: false));
+            Assert.Equal([seed.Missed.Id], ListingVerificationService.AskedByThePress(payload, closed: true));
+            job.PayloadJson = payload;
+            job.Status = JobStatus.Succeeded;
+            await db.SaveChangesAsync();
+        }
 
         await using (var db = fixture.CreateContext())
             await db.IntegrationJobs.Where(x => x.Id == asked.JobId)

@@ -359,6 +359,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         // A variant the marketplace no longer knows, or whose link the owner removed, is not matched there, even with a LIVE listing behind it.
         var removedVariantCount = card.GoneLinks.Count(x => x.ConnectionId == connectionId && !missingLinks.Contains(x));
         linkedVariantIds.RemoveWhere(variantId => card.GoneLinks.Contains((variantId, connectionId)) && !missingLinks.Contains((variantId, connectionId)));
+        var unlinkedVariantCount = card.GoneLinks.Count(x => x.ConnectionId == connectionId && !missingLinks.Contains(x) && productVariantIds.Contains(x.VariantId));
         var missingVariantCount = linkedVariantIds.RemoveWhere(variantId => missingLinks.Contains((variantId, connectionId)));
         // A variant whose listing waits for a person (MANUAL_REVIEW: the marketplace's answer could not be
         // settled, e.g. Trendyol's approval check found another product id) is not counted live there: the
@@ -391,6 +392,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             UpdatingVariantCount = updating ? matchedVariantCount : 0,
             ReviewVariantCount = reviewVariantCount,
             ListedActiveVariantCount = saleLinks.Count(x => x.SaleState == null && x.SaleStateReason == ListingSaleState.ListedActive) is > 0 and var listedActive ? listedActive : null,
+            UnlinkedVariantCount = unlinkedVariantCount > 0 ? unlinkedVariantCount : null,
             SaleRequest = OpenSaleRequest(connection.PlatformCode, saleLinks)
         };
     }

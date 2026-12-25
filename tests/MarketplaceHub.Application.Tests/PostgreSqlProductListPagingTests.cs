@@ -528,6 +528,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                 Assert.Equal(listed, card is not null);
                 if (card is null) continue;
                 var mark = card.PlatformStatuses!.Single(status => status.Platform == trendyol.DisplayName);
+                Assert.Equal(2, mark.UnlinkedVariantCount);
                 Assert.Equal(("UNLINKED", 0, 0, 2), (mark.Status, mark.MatchedVariantCount, mark.MissingVariantCount, mark.VariantCount));
             }
         // The seed is not trivial: the states split the models differently on each marketplace that has a connection.

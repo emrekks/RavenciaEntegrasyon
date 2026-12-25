@@ -84,11 +84,15 @@ internal sealed class ListingVerificationService(
         // Written for the owner's press only: the automatic lookups' stored payload has no such field.
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null);
 
-    // The variants one press of "Eşleştirmeyi Dene" named; VariantIds shrinks while the job runs, this list stays.
-    internal static IReadOnlyList<Guid> AskedByThePress(string payloadJson)
+    // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
+    // closed job still holds there was never asked (a press that failed at once holds nobody back).
+    internal static IEnumerable<Guid> AskedByThePress(string payloadJson, bool closed)
     {
-        try { return JsonSerializer.Deserialize<ListingLookupJobPayload>(payloadJson, JsonOptions)?.AskedVariantIds ?? []; }
+        ListingLookupJobPayload? payload;
+        try { payload = JsonSerializer.Deserialize<ListingLookupJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return []; }
+        var asked = payload?.AskedVariantIds ?? [];
+        return closed ? asked.Except(payload?.VariantIds ?? []) : asked;
     }
 
     // One slice of the scan: up to 25 pages or four minutes, then the job continues from the saved page. Every code on a

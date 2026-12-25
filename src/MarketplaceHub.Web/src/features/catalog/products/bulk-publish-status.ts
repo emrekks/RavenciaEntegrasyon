@@ -6,7 +6,8 @@ import type { MarketplaceConnection, Product, ProductPlatformStatus } from '../s
 // Where one catalog record stands on one connection, read from the list's product.platformStatuses. A record without
 // a matching entry, or with an UNKNOWN status, stays unknown: a missing field is never read as "not published".
 // notFound: every variant once matched or published there is one the marketplace no longer knows (server NOT_FOUND).
-export type BulkPublishStatusBucket = 'live' | 'partial' | 'processing' | 'error' | 'notFound' | 'linked' | 'archived' | 'notPublished' | 'other' | 'unknown'
+// cut: the owner cut the link of every variant there (Bağlantıyı Kopar); no send opens it, only Bağlantıyı Geri Al.
+export type BulkPublishStatusBucket = 'live' | 'partial' | 'processing' | 'error' | 'notFound' | 'cut' | 'linked' | 'archived' | 'notPublished' | 'other' | 'unknown'
 export type BulkPublishStatusTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'
 export type BulkPublishStatusSummary = {
   total: number
@@ -18,13 +19,14 @@ export type BulkPublishStatusSummary = {
   allLive: boolean
 }
 
-const bucketOrder: BulkPublishStatusBucket[] = ['live', 'partial', 'processing', 'error', 'notFound', 'linked', 'archived', 'notPublished', 'other', 'unknown']
+const bucketOrder: BulkPublishStatusBucket[] = ['live', 'partial', 'processing', 'error', 'notFound', 'cut', 'linked', 'archived', 'notPublished', 'other', 'unknown']
 const bucketCountLabels: Record<BulkPublishStatusBucket, string> = {
   live: 'yayında',
   partial: 'kısmen yayında',
   processing: 'işlemde',
   error: 'hatalı veya incelemede',
   notFound: 'pazaryerinde bulunamadı',
+  cut: 'bağlantısı koparıldı',
   linked: 'eşleşmiş, yayını doğrulanmadı',
   archived: 'arşivde',
   notPublished: 'yayında değil',
@@ -37,6 +39,7 @@ const singleBucketLabels: Record<BulkPublishStatusBucket, string> = {
   processing: 'İşlemde',
   error: 'Hatalı veya incelemede',
   notFound: 'Bulunamadı',
+  cut: 'Bağlantısı Koparıldı',
   linked: 'Eşleşmiş, yayını doğrulanmadı',
   archived: 'Arşivde',
   notPublished: 'Yayında değil',
@@ -49,6 +52,7 @@ const singleBucketTones: Record<BulkPublishStatusBucket, BulkPublishStatusTone> 
   processing: 'info',
   error: 'danger',
   notFound: 'danger',
+  cut: 'neutral',
   linked: 'info',
   archived: 'neutral',
   notPublished: 'neutral',
@@ -75,8 +79,9 @@ export function bulkPublishStatusBucket(entry: ProductPlatformStatus | null): Bu
   if (entry.isChecking) return 'processing'
   const status = entry.status?.trim().toUpperCase() ?? ''
   const matched = entry.matchedVariantCount ?? 0
+  if (entry.unlinkedVariantCount && entry.unlinkedVariantCount >= (entry.variantCount ?? 0)) return 'cut'
   if (!status || status === 'UNKNOWN') return matched > 0 ? 'linked' : 'unknown'
-  // The server writes UNLINKED only when it found no publication record and no matched variant for this connection.
+  // UNLINKED: no variant is matched there. Never published, or some variants cut by the owner while the rest never went: the rest can go.
   if (status === 'UNLINKED') return 'notPublished'
   if (status === 'ARCHIVED') return 'archived'
   const state = productPlatformDisplayState([status], false, matched)

@@ -36,7 +36,8 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
                 && x.JobDedupKey.StartsWith(prefix) && x.CreatedAt > since)
             .Select(x => new { x.Id, x.JobDedupKey, x.Status, x.CreatedAt, x.CompletedAt, x.PayloadJson })
             .ToListAsync(cancellationToken);
-        if (presses.FirstOrDefault(x => x.JobDedupKey == dedup && x.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled) is { } running)
+        static bool Open(string status) => status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled;
+        if (presses.FirstOrDefault(x => x.JobDedupKey == dedup && Open(x.Status)) is { } running)
             return Ok(new(running.Id, ids.Length, 0, 0, running.CreatedAt + ListingVerificationPolicy.ManualLookupSpacing));
 
         var broken = await new ListingVerificationRules(db).JudgeableVariantLinks(tenantId, connectionId).AsNoTracking()
@@ -45,7 +46,7 @@ public sealed class LostLinkLookupService(AppDbContext db, TimeProvider timeProv
         // Variant → its last press. One still running counts as answered now.
         var pressed = new Dictionary<Guid, (DateTimeOffset RequestedAt, DateTimeOffset AnsweredAt)>();
         foreach (var press in presses.OrderBy(x => x.CreatedAt))
-            foreach (var id in ListingVerificationService.AskedByThePress(press.PayloadJson))
+            foreach (var id in ListingVerificationService.AskedByThePress(press.PayloadJson, closed: !Open(press.Status)))
                 pressed[id] = (press.CreatedAt, press.CompletedAt ?? now);
         var waiting = new List<DateTimeOffset>();
         var due = new List<Guid>();

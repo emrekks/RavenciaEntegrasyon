@@ -136,6 +136,41 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
         Assert.Single(await JobsAsync(seeded.Tenant.Id, MarketplaceJobTypes.ProductCreate));
     }
 
+    // Owner decision, 25 Dec 2026: a card whose links the owner cut is never opened again by Yayınla, on any marketplace; the refusal
+    // says who cut it. n11 leaves out a cut variant of a card whose others can go.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", "Trendyol")]
+    [InlineData("HEPSIBURADA", "Hepsiburada")]
+    [InlineData("N11", "N11")]
+    [InlineData("PAZARAMA", "Pazarama")]
+    [InlineData("PTTAVM", "PttAVM")]
+    [InlineData("SHOPIFY", "Shopify")]
+    public async Task APublicationOfACutCard_IsRefusedWithWhoCutIt_AndQueuesNothing(string platform, string name)
+    {
+        var (seeded, connection) = await SeedAsync(platform);
+        var card = seeded.Cards[0];
+        await MakeDraftListingsAsync(seeded.Tenant.Id, connection.Id);
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ProductVariants.Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).Select(x => x.Id).ToListAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seeded.Tenant.Id && x.ConnectionId == connection.Id && variantIds.Contains(x.VariantId)).ExecuteDeleteAsync();
+            db.MarketplaceVariantLinks.AddRange(variantIds.Select(id => new MarketplaceVariantLink
+            {
+                Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, VariantId = id, ExternalId = $"cut-{id:N}",
+                HealthStatus = MarketplaceVariantLinkHealth.Unlinked, HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var refused = await Catalog(db).EnqueuePublicationAsync(seeded.Tenant.Id, card.Id, connection.Id, IdempotencyKey, "golden", CancellationToken.None);
+            Assert.Equal(("PRODUCT_ALREADY_LIVE", 409, $"Bu ürünün {name} bağlantısını sen kopardın. Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan."),
+                (refused.Error!.Code, refused.Error.Status, refused.Error.Message));
+        }
+        Assert.Empty(await JobsAsync(seeded.Tenant.Id));
+    }
+
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", false, true)]
     [InlineData("TRENDYOL", true, false)]

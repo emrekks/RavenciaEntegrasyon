@@ -2,7 +2,7 @@
 // opens a small card: the marketplace and its state, the facts the hover tip lists as label and value rows, and one action,
 // "Satış Durumunu Güncelle", which opens the Satış Durumunu Güncelle window on this marketplace (owner, 19 Dec 2026: one action, the
 // direction is chosen there). While the marketplace no longer finds some of its variants, two more stand above it (owner, 25 Dec 2026):
-// "Eşleştirmeyi Dene" and "Bağlantıyı Kopar" (PlatformLinkFlow). The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
+// "Eşleştirmeyi Dene" and "Bağlantıyı Kopar" (PlatformLinkFlow); while some are cut, "Bağlantıyı Geri Al". The hover tip stays as it was and gives way while the card is open. Every other mark is the plain tip.
 import { RowTip } from '../../../shared/components/RowTip'
 import { plainTip, richTip } from './platform-tip-rich'
 import { RrAnchor, RrIcon, RrLogo } from '../../../shared/ui/rr-components'
@@ -10,7 +10,7 @@ import type { LinkAction } from './PlatformLinkFlow'
 import type { SaleChoices } from './sale-request'
 import './sale-status.css'
 
-export type PlatformMark = { code: string; name: string; state: string; tip: string; sale?: SaleChoices; /** Variants the marketplace no longer finds. */ lost?: number }
+export type PlatformMark = { code: string; name: string; state: string; tip: string; sale?: SaleChoices; /** Variants the marketplace no longer finds. */ lost?: number; /** Variants whose link the owner cut there. */ unlinked?: number }
 
 export const saleUpdateLabel = 'Satış Durumunu Güncelle'
 
@@ -59,6 +59,7 @@ export function PlatformSaleMark({ mark, onSale, onLink, retryWait }: { mark: Pl
         <button type="button" role="menuitem" disabled={wait > 0} onClick={() => onLink(mark.code, 'retry')}><RrIcon name="search" />Eşleştirmeyi Dene{wait > 0 && ` (${wait} dk Sonra)`}</button>
         <button type="button" role="menuitem" className="rr-danger" onClick={() => onLink(mark.code, 'unlink')}><RrIcon name="ban" />Bağlantıyı Kopar</button>
       </>}
+      {Boolean(mark.unlinked) && <button type="button" role="menuitem" onClick={() => onLink(mark.code, 'relink')}><RrIcon name="on" />Bağlantıyı Geri Al</button>}
       <button type="button" role="menuitem" disabled={!can} onClick={() => onSale(mark.code)}><RrIcon name="refresh" />{saleUpdateLabel}</button>
       {sale.reason && <div className="rr-sale-why">{sale.reason}</div>}
     </div> }}

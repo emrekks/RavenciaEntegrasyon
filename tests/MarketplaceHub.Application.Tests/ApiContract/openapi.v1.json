@@ -47999,6 +47999,13 @@
             ],
             "format": "int32"
           },
+          "unlinkedVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
           "saleRequest": {
             "oneOf": [
               {

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Row = { variantId: string }
 const calls: Array<{ path: string; body: unknown }> = []
+// Answers (or refusals) taken one by one before the server's standing answer, by the end of the path.
+const next: Array<{ end: string; answer: unknown }> = []
 const server = { lost: [] as Row[], lookup: { jobId: 'j1' as string | null, asked: 2, askedRecently: 0, notAskable: 0, nextAt: null as string | null }, removed: 2, job: { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, 1 varyant bulunamadı.' as string | null } }
 
 vi.mock('../../../shared/api', async importOriginal => ({
@@ -14,6 +16,8 @@ vi.mock('../../../shared/api', async importOriginal => ({
   hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
     calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
     if (path.includes('/lost-links?')) return { items: server.lost, page: 1, pageSize: 200, totalCount: server.lost.length, unseenCount: 0 }
+    const at = next.findIndex(item => path.endsWith(item.end))
+    if (at >= 0) { const { answer } = next.splice(at, 1)[0]; if (answer instanceof Error) throw answer; return answer }
     if (path.endsWith('/lookup')) return server.lookup
     return { removed: server.removed, notBroken: 0 }
   }),
@@ -24,17 +28,20 @@ import { ToastStackContext } from '../../../shared/components/toast-stack-contex
 import type { ToastInput } from '../../../shared/toast-stack'
 import { byText, cleanup, click, render, waitFor } from '../../../test/render'
 import { linkWaitMinutes } from './link-wait'
+import type { LinkAction } from './PlatformLinkFlow'
 import { ProductSaleFlow, type SaleIntent } from './ProductSaleFlow'
 
 const shown: ToastInput[] = []
 const refresh = vi.fn()
-function Harness({ link }: { link: 'retry' | 'unlink' }) {
+function Harness({ link }: { link: LinkAction }) {
   const [intent, setIntent] = useState<SaleIntent | null>(null)
   return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: 'TRENDYOL' } })}>bas</button>
     {intent && <Suspense fallback={null}><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></Suspense>}</>
 }
-const press = (link: 'retry' | 'unlink') => {
-  const { host } = render(<QueryClientProvider client={new QueryClient()}>
+let client = new QueryClient()
+const press = (link: LinkAction) => {
+  client = new QueryClient()
+  const { host } = render(<QueryClientProvider client={client}>
     <ToastStackContext.Provider value={{ show: (toast: ToastInput) => { shown.push(toast) }, dismiss: () => undefined } as never}><Harness link={link} /></ToastStackContext.Provider>
   </QueryClientProvider>)
   click(byText(host, 'button', 'bas'))
@@ -44,7 +51,7 @@ const writes = () => calls.filter(call => !call.path.includes('/lost-links?'))
 const toast = (title: string) => shown.find(item => item.title === title)
 
 beforeEach(() => {
-  calls.length = 0; shown.length = 0; refresh.mockClear()
+  calls.length = 0; shown.length = 0; next.length = 0; refresh.mockClear()
   Object.assign(server, { lost: [{ variantId: 'v1' }, { variantId: 'v2' }], lookup: { jobId: 'j1', asked: 2, askedRecently: 0, notAskable: 0, nextAt: null }, removed: 2 })
   server.job = { status: 'SUCCEEDED', lastErrorSummary: 'Eşleştirme denendi: 1 varyant bulundu, 1 varyant bulunamadı.' }
 })
@@ -77,6 +84,31 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     expect(linkWaitMinutes(['p2', 'p1'], 'HEPSIBURADA')).toBe(0)
   })
 
+  it('follows the parts that were queued when another part is refused, and holds nothing back', async () => {
+    server.lost = Array.from({ length: 301 }, (_, index) => ({ variantId: `v${index}` }))
+    next.push({ end: '/lookup', answer: { jobId: 'j1', asked: 300, askedRecently: 0, notAskable: 0, nextAt: new Date(Date.now() + 900_000).toISOString() } }, { end: '/lookup', answer: new Error('Çok sık denendi; biraz sonra yeniden deneyin.') })
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(toast('Bazı Varyantlar Aranamadı')).toMatchObject({ kind: 'error', message: 'Çok sık denendi; biraz sonra yeniden deneyin.' })
+    expect(writes()).toHaveLength(2)
+  })
+
+  it.each([['429', 'Çok sık denendi.'], ['409', 'Trendyol bağlantısı etkin değil.'], ['403', 'Bu işlem için yetkin yok.']])('says why when the request itself is refused (%s)', async (_, reason) => {
+    next.push({ end: '/lookup', answer: new Error(reason) })
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(toast('Eşleştirme Denenemedi')!.message).toBe(reason)
+    expect(shown).toHaveLength(1)
+  })
+
+  it('gives the button back after a lookup that failed', async () => {
+    server.lookup = { ...server.lookup, nextAt: new Date(Date.now() + 900_000).toISOString() }
+    server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
+    press('retry')
+    await waitFor(() => toast('Eşleştirme Denenemedi'))
+    expect(linkWaitMinutes(['p1', 'p2'], 'TRENDYOL')).toBe(0)
+  })
+
   it('tells a lookup that could not be made with its reason, never as not found', async () => {
     server.job = { status: 'DEAD', lastErrorSummary: 'Trendyol yanıt vermedi.' }
     press('retry')
@@ -92,15 +124,40 @@ describe('Bağlantıyı Kopar on one marketplace', () => {
     expect(dialog()!.textContent).toContain('Trendyol Bağlantısı Koparılsın mı?')
     expect(dialog()!.textContent).toContain('MZ036YNC: Trendyol’da bulunamayan 2 varyantın bağlantısı koparılır.')
     expect(dialog()!.textContent).toContain('Pazaryerindeki ilana dokunulmaz')
+    expect(dialog()!.textContent).toContain('sonra da aynı menüdeki Bağlantıyı Geri Al ile geri bağlayabilirsin.')
+    const invalidated = vi.spyOn(client, 'invalidateQueries')
     expect(writes()).toEqual([])
     click(byText(dialog()!, 'button', 'Bağlantıyı Kopar'))
     await waitFor(() => toast('Bağlantı Koparıldı'))
     expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/unlink', body: { variantIds: ['v1', 'v2'] } }])
     expect(toast('Bağlantı Koparıldı')!.action!.label).toBe('Geri Al')
+    // Sorunlar and its counters are read again with the list.
+    expect(invalidated.mock.calls.map(call => call[0]!.queryKey![0])).toEqual(expect.arrayContaining(['operational-issues', 'price-stock-monitor']))
     toast('Bağlantı Koparıldı')!.action!.run()
     await waitFor(() => toast('Bağlantı Geri Alındı'))
     expect(writes()[1]).toEqual({ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } })
     expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers Geri Al again when the taking back itself failed', async () => {
+    press('unlink')
+    await waitFor(dialog)
+    click(byText(dialog()!, 'button', 'Bağlantıyı Kopar'))
+    await waitFor(() => toast('Bağlantı Koparıldı'))
+    next.push({ end: '/undo', answer: new TypeError('Failed to fetch') })
+    toast('Bağlantı Koparıldı')!.action!.run()
+    await waitFor(() => toast('Bağlantı Geri Alınamadı'))
+    expect(toast('Bağlantı Geri Alınamadı')).toMatchObject({ kind: 'error', action: { label: 'Geri Al' } })
+    toast('Bağlantı Geri Alınamadı')!.action!.run()
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+  })
+
+  it('gives the cut links back later from the menu, without a question', async () => {
+    press('relink')
+    await waitFor(() => toast('Bağlantı Geri Alındı'))
+    expect(calls[0].path).toBe('/price-stock-monitor/c-ty/lost-links?productIds=p1%2Cp2&page=1&pageSize=200&health=UNLINKED')
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/lost-links/unlink/undo', body: { variantIds: ['v1', 'v2'] } }])
+    expect(dialog()).toBeNull()
   })
 
   it('changes nothing on Vazgeç, and says so when no variant is lost any more', async () => {

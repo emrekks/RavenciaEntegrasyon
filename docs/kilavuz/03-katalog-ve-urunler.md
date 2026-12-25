@@ -347,9 +347,11 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
-  değişmez. Bildirimdeki **Geri Al** eski durumu getirir; sonradan ürün düzenlemedeki Pazaryeri Kodları'nda kodu yeniden kaydetmek de bağlar.
-  **Yayınla geri açmaz**: koparılan varyantı orada var sayar, göndermez; kartın bütün varyantları koparılmışsa tekil yayın "Kartın bütün varyantları
-  … zaten var; gönderilecek yeni varyant yok." diye reddedilir, toplu yayın ürünü atlar (`PublicationUnsentVariants.cs` › `PresenceAsync`).
+  değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
+  (`RelinkLostLinksAsync`; süre sınırı yok): bağ koparılmadan önceki durumuna döner (Bulunamadı ya da reddedilmiş), pazaryerine bir şey gönderilmez.
+  **Yayınla geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" diye reddedilir
+  (`PublicationUnsentVariants.cs` › `CutRefusalAsync`); toplu yayın penceresinde kart **Bağlantısı Koparıldı** görünür, mağaza yalnız böyle kartlar
+  için seçilemez. Trendyol, Hepsiburada, n11 ve Pazarama'da kartın bir bölümü koparılmışsa yalnız öteki yeni varyantlar gider.
 - **Kaldırılan bağ** listede, süzgeçte ve ürün düzenlemede bağlı değil okunur: arkasında yayında kaydı olsa da eşleşmiş ya da bulunamadı sayılmaz
   (`ProductListingHealth.cs` › `NotRemoved`, `Status`).
 - **Neyi değiştirmez**: diğer pazaryerlerini ve ürünün paneldeki satış durumunu. Durum › Satışa Aç / Satışa Kapat ise paneldeki ürünü

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { UiIcon } from '../../../shared/components'
 import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import type { MarketplaceConnection } from '../shared'
-import { allRecordsBlocked, type BulkConnectionReadiness } from './bulk-publish-readiness'
+import { allRecordsBlocked, nothingToSend, type BulkConnectionReadiness } from './bulk-publish-readiness'
 import { bulkPublishPlatformName, type BulkPublishModelTooltip, type BulkPublishStatusSummary } from './bulk-publish-status'
 import { MissingValueMappingDialog } from '../MissingValueMappingDialog'
 import { PublishIssueBadge } from '../PublishIssueBadge'
@@ -54,10 +54,12 @@ function warningRows(readiness: BulkConnectionReadiness | null) {
 // Only a store with neither a field window nor value lists is sent to the mappings page.
 const mappingsPage = '/mappings/categories'
 
-function cardSubtitle({ settling, allLive, allBlocked, someBlocked, selected }: Record<'settling' | 'allLive' | 'allBlocked' | 'someBlocked' | 'selected', boolean>) {
+function cardSubtitle({ settling, allLive, allBlocked, allCut, nothing, someBlocked, selected }: Record<'settling' | 'allLive' | 'allBlocked' | 'allCut' | 'nothing' | 'someBlocked' | 'selected', boolean>) {
   if (settling) return 'Yayın hazırlığı kontrol ediliyor'
   if (allLive) return 'Seçili kayıtların tümü zaten yayında'
   if (allBlocked) return 'Zorunlu eksikler giderilmeden seçilemez'
+  if (allCut) return 'Bağlantısını sen kopardın, gönderilmez'
+  if (nothing) return 'Gönderilecek yeni varyant yok'
   if (someBlocked) return selected ? 'Yayın için seçildi, yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir'
   return selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'
 }
@@ -84,6 +86,10 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const checkedCount = (readiness?.entries.length ?? 0) - (readiness?.skippedCount ?? 0)
   const allBlocked = allRecordsBlocked(readiness)
   const allLive = Boolean(summary?.allLive) && !selected
+  const nothing = nothingToSend(readiness)
+  const cutCount = readiness?.entries.filter(entry => entry.cut).length ?? 0
+  const allCut = cutCount > 0 && cutCount === readiness?.entries.length
+  const there = (readiness?.skippedCount ?? 0) - cutCount
   const statusId = `bulk-publish-status-${connection.id}`
   const [fixScope, setFixScope] = useState<string | null>(null)
   const warnings = warningRows(readiness)
@@ -97,7 +103,7 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const state = settling ? 'settling' : allBlocked ? 'error' : bulkPublishCardState(summary)
   const format = (value: number) => value.toLocaleString('tr-TR')
   const readinessDetail = blocked.length ? [
-    `${format(readiness?.readyCount ?? 0)} hazır`, `${format(blocked.length)} eksik`, ...(readiness?.skippedCount ? [`${format(readiness.skippedCount)} zaten yayında`] : [])
+    `${format(readiness?.readyCount ?? 0)} hazır`, `${format(blocked.length)} eksik`, ...(there ? [`${format(there)} zaten yayında`] : []), ...(cutCount ? [`${format(cutCount)} bağlantısı koparıldı`] : [])
   ].join(', ') : null
   const detail = readinessDetail ?? summary?.detail
   const gapLabel = `${format(blocked.length)}/${format(checkedCount)} Üründe Zorunlu Eksik`
@@ -111,12 +117,13 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
     optionalHeading={warnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${warnings.length} isteğe bağlı özellik uyarısı`}
     optionalRows={warnings.map(({ fixable, scope, ...row }) => ({ ...row, ...(openWarning(row.title) ?? (fixable && scope ? { onRun: () => setFixScope(scope) } : { href: mappingsPage })) }))} />
   return <article className={`publish-platform-card is-state-${state}${selected && !settling ? ' selected' : ''}${settling ? ' is-settling' : ''}`} aria-busy={settling || undefined}>
-    <button type="button" className="publish-platform-card-head" onClick={onToggle} aria-pressed={selected} aria-describedby={statusId} disabled={locked || settling || allLive || allBlocked}
-      title={allLive ? 'Seçili kayıtlar bu platformda zaten yayında.' : allBlocked ? 'Seçili ürünlerin hepsinde zorunlu eksik var.' : undefined}>
+    <button type="button" className="publish-platform-card-head" onClick={onToggle} aria-pressed={selected} aria-describedby={statusId} disabled={locked || settling || allLive || nothing}
+      title={allLive ? 'Seçili kayıtlar bu platformda zaten yayında.' : allBlocked && !there && !cutCount ? 'Seçili ürünlerin hepsinde zorunlu eksik var.'
+        : nothing ? `Gönderilecek kayıt yok.${cutCount ? ' Koparılan ürün için: Platform menüsünden Bağlantıyı Geri Al.' : ''}` : undefined}>
       <span className={`publish-platform-mark ${connection.platformCode.trim().toLocaleLowerCase('tr-TR')}`}>{logo
         ? <img className={`publish-platform-logo ${platformLogoClass(connection.platformCode)}`} src={logo} alt="" aria-hidden="true" />
         : <b aria-hidden="true">{storeName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'R'}</b>}</span>
-      <span><strong>{storeName}</strong><small>{cardSubtitle({ settling, allLive, allBlocked, someBlocked: blocked.length > 0 && !allBlocked, selected })}</small></span>
+      <span><strong>{storeName}</strong><small>{cardSubtitle({ settling, allLive, allBlocked, allCut, nothing, someBlocked: blocked.length > 0 && !allBlocked, selected })}</small></span>
       <i className={`publish-platform-toggle${selected && !settling ? ' on' : ''}`} aria-hidden="true"><b /></i>
     </button>
     <dl className="publish-platform-facts">

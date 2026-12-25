@@ -192,13 +192,15 @@ public static partial class MarketplaceEndpoints
         }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("restores the named removed links; a repeat finds none removed and changes nothing");
     }
 
-    // The cards a lost-links read is narrowed to, comma separated; an id that is not one is refused (400).
+    // The cards a lost-links read is narrowed to, comma separated; an id that is not one, or more cards than the read takes, is refused (400).
+    private const int LostLinkProductLimit = 200;
     private static Guid[]? LostLinkProducts(string? productIds)
     {
         if (string.IsNullOrWhiteSpace(productIds)) return null;
-        return productIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        var ids = productIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(id => Guid.TryParse(id, out var value) ? value : throw new RequestArgumentException("productIds ürün kimliklerinden oluşmalıdır."))
             .Distinct().ToArray();
+        return ids.Length <= LostLinkProductLimit ? ids : throw new RequestArgumentException($"productIds en çok {LostLinkProductLimit} ürün alır.");
     }
 
     private static void MapOperationalIssueEndpoints(RouteGroupBuilder api)

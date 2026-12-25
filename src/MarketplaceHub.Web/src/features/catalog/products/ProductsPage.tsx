@@ -45,6 +45,7 @@ import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
 import { linkWaitMinutes } from './link-wait'
+import { useSaleIntent } from './use-sale-intent'
 import { useStableHandlers } from '../../../shared/use-stable-handlers'
 import { bulkSelectionContext } from './bulk-selection'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
@@ -153,7 +154,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   const navigate = useNavigate()
   const product = group.primary
   const platformStatuses = group.products.flatMap(item => item.platformStatuses ?? [])
-  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number }>()
+  const platformStatusAggregates = new Map<string, { platform: string; platformCode: string; statuses: string[]; matchedVariantCount: number; variantCount: number; isChecking: boolean; onSale: number; offSale: number; offSaleStockZero: number; reasons: Record<string, number>; rejectionReason: string | null; missing: number; rejected: number; pending: number; resubmitted: number; updating: number; review: number; listedActive: number; unlinked: number }>()
   for (const item of platformStatuses) {
     const platform = item.platform?.trim() || 'Platform'
     const upperName = platform.toUpperCase()
@@ -177,8 +178,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
       current.updating += item.updatingVariantCount ?? 0
       current.review += item.reviewVariantCount ?? 0
       current.listedActive += item.listedActiveVariantCount ?? 0
+      current.unlinked += item.unlinkedVariantCount ?? 0
     } else {
-      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0 })
+      platformStatusAggregates.set(key, { platform, platformCode, statuses: [item.status], matchedVariantCount: item.matchedVariantCount ?? 0, variantCount: item.variantCount ?? 0, isChecking: Boolean(item.isChecking), onSale: item.onSaleVariantCount ?? 0, offSale: item.offSaleVariantCount ?? 0, offSaleStockZero: item.offSaleStockZeroVariantCount ?? 0, reasons: { ...item.offSaleReasonCounts }, rejectionReason: item.rejectionReason?.trim() || null, missing: item.missingVariantCount ?? 0, rejected: item.rejectedVariantCount ?? 0, pending: item.pendingVariantCount ?? 0, resubmitted: item.resubmittedVariantCount ?? 0, updating: item.updatingVariantCount ?? 0, review: item.reviewVariantCount ?? 0, listedActive: item.listedActiveVariantCount ?? 0, unlinked: item.unlinkedVariantCount ?? 0 })
     }
   }
   const platformCards = [...platformStatusAggregates.entries()].map(([, item]) => {
@@ -187,12 +189,14 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const publicationState = withProductPlatformWork(productPlatformDisplayState(item.statuses, item.isChecking, item.matchedVariantCount, item.variantCount), item)
     const publicationLabel = productPlatformDisplayLabel(item.platform, item.statuses, item.matchedVariantCount, item.variantCount, publicationState, item.rejectionReason, item.pending)
     // The sale state goes over the publication state (a stock of 0 is never a closure; see withProductPlatformSaleState).
-    const { state, label } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
+    // Cut by the owner and nothing else there: said as such, not as a product that was never matched.
+    const { state, label: saleLabel } = withProductPlatformSaleState(item.platform, publicationState, publicationLabel, { matched: item.matchedVariantCount, variantCount: item.variantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, reasons: item.reasons })
+    const label = item.unlinked > 0 && state === 'inactive' && item.matchedVariantCount === 0 ? `${item.platform}: Bağlantısı Koparıldı` : saleLabel
     // The tooltip breaks the group's variants down by state (owner, 14 Nov 2026); the dot keeps the state's colour.
-    const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive }
+    const breakdown = { variantCount: item.variantCount, matched: item.matchedVariantCount, missing: item.missing, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, rejected: item.rejected, pending: item.pending, resubmitted: item.resubmitted, updating: item.updating, review: item.review, listedActive: item.listedActive, unlinked: item.unlinked }
     const tone = productPlatformMarkTone(state, productPlatformWaits(item.statuses, item.pending), item.matchedVariantCount, item.variantCount)
     return { platformCode: item.platformCode, label, breakdown, reason: item.rejectionReason, tone,
-      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing } }
+      counts: { matched: item.matchedVariantCount, onSale: item.onSale, offSale: item.offSale, offSaleStockZero: item.offSaleStockZero, missing: item.missing, unlinked: item.unlinked } }
   })
   const totalStock = group.products.reduce((sum, item) => sum + item.totalStock, 0)
   const statuses = new Set(group.products.map(item => item.status))
@@ -211,7 +215,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing }
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -413,7 +417,7 @@ export function ProductsPage() {
   const allVisibleSelected = pageProductGroups.length > 0 && pageProductGroups.every(group => group.products.every(product => selectedProductIds.includes(product.id)))
   const hasMoreProductsToSelect = totalCount > pageProductGroups.length
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.products() })
-  const [saleIntent, setSaleIntent] = useState<SaleIntent | null>(null)
+  const { saleIntent, openSale, closeSale } = useSaleIntent()
   // A row's window keeps its cards in the cache as it opens (the effect above does the same one render later, which would
   // draw the whole page and the window's matrix a second time before the first answer).
   function openQuickEdit(cards: Product[], mode: QuickEditMode) {
@@ -431,7 +435,7 @@ export function ProductsPage() {
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
     update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
-    sale: (group, code, close, link) => setSaleIntent({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
+    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
@@ -726,12 +730,12 @@ export function ProductsPage() {
     editPrice: () => target.scope === 'filter' ? setFilterEdit({ target, mode: 'price' }) : setQuickEdit({ productIds: target.ids, mode: 'price' }),
     editStock: () => target.scope === 'filter' ? setFilterEdit({ target, mode: 'stock' }) : setQuickEdit({ productIds: target.ids, mode: 'stock' }), assignField: () => setBulkFieldTarget(target),
     activate: () => requestBulkStatus(target, 'ACTIVE'), archive: () => requestBulkStatus(target, 'ARCHIVED'), remove: () => { if (target.scope === 'selection') bulkDeleteProducts() },
-    updateSale: () => setSaleIntent({ productIds: target.ids, scope: target.scope }) })
+    updateSale: () => openSale({ productIds: target.ids, scope: target.scope }) })
   const selectionTarget: BulkTarget = { scope: 'selection', ids: selectedProductIds, cardCount: selectedProductCardCount, records: Object.values(selectedProductCache) }
   // The selection bar's actions (bulk-actions.ts, ProductSelectionBar.tsx) read the selection and call the old Toplu İşlemler menu's handlers.
   const bulkContext = bulkSelectionContext({ ids: selectedProductIds, cardCount: selectedProductCardCount, elevatedDenied: lacksElevatedRole, deleteDenied: bulkDeleteDenied,
     records: selectionTarget.records, connections: connectionsQuery.data?.items ?? [], activate: bulkActivatePlan, archive: bulkArchivePlan }, openFor(selectionTarget))
-  return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow intent={saleIntent} refresh={refresh} onDone={() => setSaleIntent(null)} /></Suspense>}
+  return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow key={saleIntent.press} intent={saleIntent} refresh={refresh} onDone={() => closeSale(saleIntent)} /></Suspense>}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
     <div className="rr-metrics rr-metrics-6"><article title="Katalogdaki renk kartı sayısı"><CardBackgroundIcon name="products" /><small>Toplam Ürün</small><strong><CountUp value={metric(summaryQuery.data?.totalCount)} /></strong></article><article title="Tüm varyantların stok toplamı"><CardBackgroundIcon name="layers" /><small>Stok Adeti</small><strong><CountUp value={metric(summaryQuery.data?.totalUnits)} /></strong></article><article title="Satışa açık renk kartı sayısı"><CardBackgroundIcon name="circleCheck" /><small>Aktif Ürün</small><strong><CountUp value={metric(summaryQuery.data?.activeCount)} /></strong></article><article title="Taslak kartı olan model sayısı"><CardBackgroundIcon name="packagePen" /><small>Taslak Ürün</small><strong><CountUp value={metric(draftCountQuery.data?.totalCount ?? undefined, draftCountQuery)} /></strong></article><article className={outOfStock > 0 ? 'rr-bad' : undefined} title="Tüm varyantları tükenen renk kartı sayısı"><CardBackgroundIcon name="shirtX" tone={toneAbove(outOfStock, 'bad')} /><small>Stoksuz Ürün</small><strong><CountUp value={metric(summaryQuery.data?.outOfStockCount)} /></strong></article><button type="button" className={lowStock > 0 ? 'rr-metric-btn rr-warn' : 'rr-metric-btn'} onClick={() => setLowStockOpen(true)} aria-haspopup="dialog" title="Stoğu azalan renk kartı sayısı"><CardBackgroundIcon name="alertTriangle" tone={toneAbove(lowStock, 'warn')} /><small>Düşük Stok</small><strong><CountUp value={metric(summaryQuery.data?.lowStockCount)} /></strong></button></div>
     <div className="rr-fshell">

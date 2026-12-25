@@ -62,6 +62,15 @@ describe('a platform mark that takes a sale request', () => {
     expect(healthy.menu()!.textContent).not.toContain('Bağlantıyı Kopar')
   })
 
+  it('offers Bağlantıyı Geri Al while variants are cut there, and nothing else about the link', () => {
+    const cut = mount({ ...closedMark, lost: 0, unlinked: 24, sale: { open: false, close: false, reason: 'Bu ürünün PttAVM bağlantısını sen kopardın.' } })
+    click(cut.logo)
+    const items = Array.from(cut.menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items.map(item => [item.textContent, item.disabled])).toEqual([['Bağlantıyı Geri Al', false], ['Satış Durumunu Güncelle', true]])
+    click(items[0])
+    expect(cut.onLink.mock.calls).toEqual([['PTTAVM', 'relink']])
+  })
+
   it('holds Eşleştirmeyi Dene back while its wait runs and writes the minutes left, read each time the card opens', () => {
     let wait = 12
     const { host } = render(<PlatformSaleMark mark={{ ...closedMark, lost: 2 }} onSale={() => undefined} onLink={() => undefined} retryWait={() => wait} />)
