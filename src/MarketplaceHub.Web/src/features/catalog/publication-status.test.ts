@@ -159,3 +159,18 @@ describe('approval wait job', () => {
     expect(isApprovalWaitJob(null)).toBe(false)
   })
 })
+
+describe('an expired approval check names its own marketplace and key', () => {
+  it.each([
+    ['HEPSIBURADA', "Hepsiburada onayı", "stok kodlarını Merchant Panel > Aksiyon Bekleyen Ürünler'den"],
+    ['TRENDYOL', 'Trendyol onayı', 'barkodları Trendyol satıcı panelinden'],
+    ['N11', 'N11 onayı', 'stok kodlarını N11 satıcı panelinden'],
+    ['SHOPIFY', 'Shopify onayı', 'stok kodlarını Shopify satıcı panelinden'],
+    ['PAZARAMA', 'Pazarama onayı', 'barkodları Pazarama satıcı panelinden'],
+    [undefined, 'Pazaryeri onayı', 'barkodları Pazaryeri satıcı panelinden']
+  ])('%s', (platform, name, where) => {
+    const note = publicationStatusNote('PRODUCT_APPROVAL_DEADLINE_EXPIRED', platform)
+    expect(note?.startsWith(name)).toBe(true)
+    expect(note).toContain(where)
+  })
+})

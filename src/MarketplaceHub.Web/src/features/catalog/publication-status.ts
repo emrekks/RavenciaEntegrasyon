@@ -161,9 +161,23 @@ export function isApprovalDeadlineExpired(actualStatus?: string | null, statusCo
 
 export const approvalDeadlineExpiredLabel = 'Onay Sonucu Bilinmiyor'
 
+// Where an expired approval is looked up: the marketplace's own name, the key its check asks by (the server's
+// KeyedByStockCode) and the screen. A code not listed gets no other marketplace's name.
+const approvalLookups: Record<string, string> = {
+  TRENDYOL: 'barkodları Trendyol satıcı panelinden',
+  HEPSIBURADA: "stok kodlarını Merchant Panel > Aksiyon Bekleyen Ürünler'den",
+  N11: 'stok kodlarını N11 satıcı panelinden',
+  PAZARAMA: 'barkodları Pazarama satıcı panelinden',
+  PTTAVM: 'barkodları PttAVM satıcı panelinden',
+  SHOPIFY: 'stok kodlarını Shopify satıcı panelinden'
+}
+const unknownApprovalLookup = 'barkodları Pazaryeri satıcı panelinden'
+const approvalNames: Record<string, string> = { TRENDYOL: 'Trendyol' }
+
 export function approvalDeadlineExpiredNote(platformCode?: string | null) {
-  const name = platformNames[platformCode?.trim().toUpperCase() ?? '']?.name ?? 'Trendyol'
-  return `${name} onayı kontrol süresi içinde sonuçlanmadı ve onaylandığı ya da reddedildiği bilinmiyor; barkodları ${name} satıcı panelinden kontrol edip yayın durumunu yeniden sorgulayın.`
+  const code = platformCode?.trim().toUpperCase() ?? ''
+  const name = platformNames[code]?.name ?? approvalNames[code] ?? 'Pazaryeri'
+  return `${name} onayı kontrol süresi içinde sonuçlanmadı ve onaylandığı ya da reddedildiği bilinmiyor; ${approvalLookups[code] ?? unknownApprovalLookup} kontrol edip yayın durumunu yeniden sorgulayın.`
 }
 
 export function publicationStatusNote(statusCode?: string | null, platformCode?: string | null) {

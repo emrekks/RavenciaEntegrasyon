@@ -569,7 +569,8 @@ describe('full stock nightly way', () => {
     waitingConfirmation: null,
     inFlight: null,
     damped: null,
-    unreadableHeld: null
+    unreadableHeld: null,
+    notListed: null
     }
   const run = {
     id: 'r1',

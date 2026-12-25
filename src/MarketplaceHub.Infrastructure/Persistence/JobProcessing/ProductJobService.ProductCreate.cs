@@ -277,7 +277,7 @@ internal sealed partial class ProductJobService
         var keyedBySku = isHepsiburada || isShopify || isN11;
         var lines = operationStatus.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
         var remoteKeyLabel = isN11 ? "stok kodu" : isShopify || isHepsiburada ? "merchantSku" : "barkod";
-        var marketplaceName = MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Trendyol");
+        var marketplaceName = MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Pazaryeri");
         // No lines at all is a result not written yet: it waits below like any unlisted item, then the approval check
         // settles it (Shopify included, which used to go to review at once).
         if (lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase)
@@ -496,16 +496,17 @@ internal sealed partial class ProductJobService
                       select result.Id).AnyAsync(cancellationToken);
     }
 
-    // The waiting approval checks of a publication Trendyol confirmed missing are closed. J6 (15 Nov 2026): they were closed
+    // The waiting approval checks of a publication its marketplace confirmed missing are closed. J6 (15 Nov 2026): they were closed
     // without a "jobs" event, so an İşlemler screen open in another tab kept showing them queued; one bulk event for all of
     // them (K2) is saved with the reset's own changes.
-    internal static int CloseApprovalChecksOfMissingPublication(AppDbContext db, Guid tenantId, IEnumerable<IntegrationJob> relatedJobs, Guid currentJobId, DateTimeOffset now)
+    internal static int CloseApprovalChecksOfMissingPublication(AppDbContext db, Guid tenantId, IEnumerable<IntegrationJob> relatedJobs, Guid currentJobId, DateTimeOffset now, string? platformCode)
     {
         var closed = 0;
+        var marketplaceName = MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
         foreach (var oldCheck in relatedJobs.Where(job => job.JobType == MarketplaceJobTypes.ProductApprovalReconcile && job.Id != currentJobId
             && job.Status is JobStatus.Pending or JobStatus.RetryScheduled))
         {
-            Jobs.JobStateMachine.Cancel(db, oldCheck, now, "PRODUCT_MISSING_RESET", "Trendyol ilanının bulunmadığı doğrulandığı için eski durum kontrolü kapatıldı.", Jobs.JobEvent.None);
+            Jobs.JobStateMachine.Cancel(db, oldCheck, now, "PRODUCT_MISSING_RESET", $"{marketplaceName} ilanının bulunmadığı doğrulandığı için eski durum kontrolü kapatıldı.", Jobs.JobEvent.None);
             closed++;
         }
         Jobs.JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Cancelled, closed);
@@ -547,7 +548,7 @@ internal sealed partial class ProductJobService
             return JobExecutionResult.Retry("PRODUCT_APPROVAL_CHECK_IN_PROGRESS", "Başka bir durum kontrolü sürüyor; ürünün bulunmadığı doğrulaması yeniden denenecek.", TimeSpan.FromMinutes(1));
 
         var now = timeProvider.GetUtcNow();
-        CloseApprovalChecksOfMissingPublication(db, tenantId, relatedJobs, currentJobId, now);
+        CloseApprovalChecksOfMissingPublication(db, tenantId, relatedJobs, currentJobId, now, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken));
         var previousCreate = relatedJobs.SingleOrDefault(job => job.JobType == MarketplaceJobTypes.ProductCreate && job.JobDedupKey == productCreateDedup);
         if (previousCreate is not null)
         {

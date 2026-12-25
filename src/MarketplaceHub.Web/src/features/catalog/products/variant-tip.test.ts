@@ -159,6 +159,27 @@ describe('variant stock table height', () => {
     toggleVariantTip(a.anchor)
     expect(a.tip.style.maxHeight).toBe(`${Math.min(360, window.innerHeight - 16)}px`)
   })
+  it('never opens over the bar pinned to the top: without room above it, it opens below', () => {
+    const bar = document.createElement('div')
+    bar.className = 'rv-topbar'
+    bar.style.position = 'fixed'
+    bar.getBoundingClientRect = () => ({ top: 0, bottom: 64, height: 64, left: 0, right: 1000, width: 1000, x: 0, y: 0, toJSON: () => ({}) })
+    document.body.append(bar)
+    const height = window.innerHeight
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 400 })
+    try {
+      // Above its row there are 186 px to the window's top, but only 124 to the bar; below 150.
+      const a = row()
+      a.anchor.getBoundingClientRect = () => ({ top: 200, bottom: 236, height: 36, left: 40, right: 120, width: 80, x: 40, y: 200, toJSON: () => ({}) })
+      Object.defineProperty(a.tip, 'scrollHeight', { configurable: true, value: 260 })
+      toggleVariantTip(a.anchor)
+      expect(a.anchor.hasAttribute('data-up')).toBe(false)
+      expect(parseFloat(a.tip.style.top)).toBeGreaterThanOrEqual(70)
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
+    }
+  })
+
   it('keeps the 96 px minimum', () => {
     const a = row()
     content(a.tip, 40)

@@ -146,12 +146,11 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head .rr-crumb { display: none; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head h2 { overflow: hidden; font-size: 15px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head p { margin: 0; font-size: 12px; }
-  :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 40px; height: 40px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-body { padding: 8px 12px 12px; gap: 8px; }
   :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-step { gap: 8px; }
   /* A phone's footer is the same in every state (K15): the status line has its own 24 px row above Kapat and Kaydet in every state (drawn only for a result or a refusal), so nothing moves and nothing overlaps; the change count goes into Kaydet: "Kaydet (3)". */
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot { order: -1; flex: 0 0 100%; display: block; min-height: 0; height: 24px; overflow: hidden; line-height: 24px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn) { visibility: hidden; }
+  :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot > .rv-draftbar-text-foot:not(.rv-draftbar-ok, .rv-draftbar-warn, :has(.rv-draftbar-alone)) { visibility: hidden; }
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) > .rr-m-foot .rv-draftbar-save[data-count]::after { content: " (" attr(data-count) ")"; }
   /* The sheet from the very top of the screen to its bottom (the grab handle stays); the footer is one row, Kapat and Kaydet. */
   :root body .rr-modal.rr-qe-modal[aria-modal="true"]:not(#sheet):not(#qe) { top: 0; height: 100dvh; max-height: 100dvh; padding-top: var(--m-safe-top, env(safe-area-inset-top, 0px)); border-radius: 14px 14px 0 0; }
@@ -164,10 +163,17 @@
 /* The head's picture (owner, 17 Dec 2026): the product's main picture left of the crumb, title and model code, pressed to enlarge. */
 :is(main .rr.rr-products, .rr-layer) .rr-qe-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-head > div { flex: 1; min-width: 0; }
-:is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { flex: none; width: 60px; height: 60px; min-height: 0; padding: 0; overflow: hidden; background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 12px; cursor: zoom-in; }
+:is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { flex: none; width: 32px; height: 48px; min-height: 0; padding: 0; overflow: hidden; background: var(--rr-soft); border: 1px solid var(--rr-line); border-radius: 7px; cursor: zoom-in; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } :is(main .rr.rr-products, .rr-layer) .rr-qe-thumb { width: 44px; height: 44px; border-radius: 12px; } }
+@media (max-width: 760px) { :is(main .rr.rr-products, .rr-layer) .rr-qe-head { gap: 10px; } }
+/* A low head from 761 px (owner, 25 Dec 2026: it took too much room): three tight one-line texts beside the 2:3 picture, about 64 px in all. */
+@media (min-width: 761px) {
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head { align-items: center; padding: 8px 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head .rr-crumb { line-height: 14px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head h2 { overflow: hidden; font-size: 16px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-m-head p { margin: 0; font-size: 12px; line-height: 14px; }
+}
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { margin: 0; color: var(--rr-ok); font-size: 13px; font-weight: 600; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied:empty { height: 0; margin-top: -8px; }
 :is(main .rr.rr-products, .rr-layer) .rr-qe-applied { display: grid; gap: 1px; }
@@ -203,5 +209,17 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 6; }
 }
 
-/* Fewer than two variants selected: the apply row keeps its place, dimmed, so the window does not change size when a selection starts or ends. */
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar.is-idle { opacity: .5; pointer-events: none; user-select: none; }
+/* From 761 px the apply row is one tight line, "Liste Fiyatına da Uygula" at its end; a window too narrow for it wraps (owner, 25 Dec 2026). The
+   window hangs from the top, so the row that comes with a selection grows it downwards and no table row moves. */
+@media (min-width: 761px) {
+  .rr-overlay:has(> .rr-qe-modal) { align-items: start; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal > .rr-m-foot { padding: 14px 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding-bottom: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > * { flex: 1 0 100%; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-applyrow { flex: 1 1 560px; gap: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-mirror { flex: none; min-height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-applied:has(> span:empty) { position: absolute; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { min-width: 100px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 170px; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f120, :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f140 { width: 110px; }
+}

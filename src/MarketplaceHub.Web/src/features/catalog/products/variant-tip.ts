@@ -1,5 +1,5 @@
 import { scrollbarAt } from '../../../shared/scrollbar-visibility'
-import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepScroll, keepTouchTip, mayClose, swallowClick, typingInside, unfitTip } from '../../../shared/touch-tips'
+import { HELD_ATTR, TIP_CLOSE_EVENT, fitTip, isTouchOnly, keepScroll, keepTouchTip, mayClose, stickyTopEdge, swallowClick, typingInside, unfitTip } from '../../../shared/touch-tips'
 
 // The variant stock table of a product row ("7 seçenek / 28 varyant").
 //
@@ -64,16 +64,19 @@ function put(anchor: HTMLElement, tip: HTMLElement) {
   const cs = getComputedStyle(tip)
   const borders = cs.boxSizing === 'border-box' ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0) : 0
   const needed = (tip.scrollHeight || 260) + borders
+  // Never over the bars pinned to the top of the window.
+  const bar = stickyTopEdge()
+  const ceiling = bar ? bar + offset : edge
   const below = window.innerHeight - own.bottom - offset - edge
-  const above = own.top - offset - edge
+  const above = own.top - offset - ceiling
   const up = below < needed && above > below
   // Whole content height (no inner scroll) up to MAX_HEIGHT and what the window can hold; a longer list scrolls.
-  const height = Math.max(96, Math.min(needed, MAX_HEIGHT, window.innerHeight - 2 * edge))
+  const height = Math.max(96, Math.min(needed, MAX_HEIGHT, window.innerHeight - edge - ceiling))
   anchor.toggleAttribute('data-up', up)
   tip.style.maxHeight = `${height}px`
   // Beside its row on the side with room; a table taller than both sides is slid over the row so it still stays inside the window.
   const beside = up ? own.top - offset - height : own.bottom + offset
-  tip.style.top = `${Math.max(edge, Math.min(beside, window.innerHeight - edge - height))}px`
+  tip.style.top = `${Math.max(ceiling, Math.min(beside, window.innerHeight - edge - height))}px`
   tip.style.left = `${Math.max(edge, Math.min(own.left, window.innerWidth - tip.offsetWidth - edge))}px`
 }
 

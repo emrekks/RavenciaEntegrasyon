@@ -230,7 +230,7 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.True(MarketplaceComparisonNotes.ListShifted.Length <= 512);
 
         // Unknown instead of "Pazaryerinde Yok": the deep run still sends it (as it sent the missing one), the hourly cycle
-        // still holds it, both counted with the unknowns.
+        // still holds it, counted as unread and no longer as one without a listing.
         var variant = Guid.NewGuid();
         var missing = NightlyDiffPolicy.Choose(new NightlyReadRow(variant, MarketplaceComparisonOutcomes.Missing, [], MarketplaceComparisonNotes.NotListed));
         var shifted = NightlyDiffPolicy.Choose(new NightlyReadRow(variant, MarketplaceComparisonOutcomes.Unreadable, [], MarketplaceComparisonNotes.ListShifted));
@@ -239,7 +239,7 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Equal((missing.DiffFields, missing.StockDiff, missing.PriceDiff), (shifted.DiffFields, shifted.StockDiff, shifted.PriceDiff));
         Assert.Equal((false, false), (NightlyGatePolicy.OutsideDiff(missing.Kind), NightlyGatePolicy.OutsideDiff(shifted.Kind)));
         var facts = new HourlyFacts(InFlight: false, NotReflectedStreak: 0, OrderSyncFresh: true, OrderActivity: false, SeenBefore: true);
-        Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(missing, 4, null, facts));
+        Assert.Equal(HourlyDecisions.NotListed, HourlyReconcilePolicy.Decide(missing, 4, null, facts));
         Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(shifted, 4, null, facts));
     }
 }

@@ -11,27 +11,31 @@ internal static class ExternalEffectNotAppliedNotice
     public const string KeyPrefix = JobFailureAlertPolicy.KeyPrefix + "effect:";
     public const string Title = "İşlem Uygulanmamış Görünüyor";
 
-    public static string Message(string? action)
+    public static string What(string? action) => action switch
     {
-        var what = action switch
-        {
-            "PICKING" => "Siparişi işleme alma isteği",
-            "CHANGE_CARGO_PROVIDER" => "Kargo firması değişikliği",
-            "CREATE_PACKAGE" => "Paket oluşturma isteği",
-            "RETURN_APPROVE" => "İade onayı",
-            "RETURN_REJECT" => "İade reddi",
-            _ => "Gönderilen işlem"
-        };
-        return $"{what} yanıtsız kalmıştı; pazaryerinden yapılan okumada uygulanmamış görünüyor. Panelden yeniden deneyebilirsiniz.";
-    }
+        "PICKING" => "Siparişi işleme alma isteği",
+        "CHANGE_CARGO_PROVIDER" => "Kargo firması değişikliği",
+        "CREATE_PACKAGE" => "Paket oluşturma isteği",
+        "RETURN_APPROVE" => "İade onayı",
+        "RETURN_REJECT" => "İade reddi",
+        _ => "Gönderilen işlem"
+    };
 
-    public static async Task RaiseAsync(AppDbContext db, ExternalEffectRecord effect, DateTimeOffset now, CancellationToken cancellationToken)
+    public static string Message(string? action) =>
+        $"{What(action)} yanıtsız kalmıştı; pazaryerinden yapılan okumada uygulanmamış görünüyor. Panelden yeniden deneyebilirsiniz.";
+
+    public static Task RaiseAsync(AppDbContext db, ExternalEffectRecord effect, DateTimeOffset now, CancellationToken cancellationToken) =>
+        WriteAsync(db, effect, Title, Message(effect.Action), now, cancellationToken);
+
+    // The one notice of an action whose check ended without "applied" (ExternalEffectUnresolvedNotice too): a warning, so it
+    // never goes to a phone (PushKinds.Qualifies).
+    internal static async Task WriteAsync(AppDbContext db, ExternalEffectRecord effect, string title, string message, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (effect.IdempotencyKey.StartsWith("return-bulk:", StringComparison.Ordinal)) return;
         var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == effect.TenantId && x.Id == effect.ConnectionId)
             .Select(x => new { x.PlatformCode, x.DisplayName }).SingleOrDefaultAsync(cancellationToken);
         await ServerNotices.WriteAsync(db, new ServerNotices.Notice(effect.TenantId, $"{KeyPrefix}{effect.Id:N}", PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category,
-            Title, Message(effect.Action), OperationalIssueAlerts.ProblemsHref, "Sorunlara Git", connection?.PlatformCode.ToUpperInvariant(), connection?.DisplayName, At: now),
+            title, message, OperationalIssueAlerts.ProblemsHref, "Sorunlara Git", connection?.PlatformCode.ToUpperInvariant(), connection?.DisplayName, At: now),
             ServerNotices.Repeat.Keep, cancellationToken);
     }
 }

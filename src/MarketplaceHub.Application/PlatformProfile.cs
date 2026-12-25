@@ -162,6 +162,15 @@ public sealed record PlatformProfile
     /// </summary>
     public bool SalePriceReadMayShowDiscount { get; init; }
 
+    /// <summary>
+    /// Whether the product approval check asks by stock code (the listing SKU), and so which key the owner looks the product up
+    /// with; false: by barcode.
+    /// </summary>
+    public bool ApprovalChecksByStockCode { get; init; }
+
+    /// <summary>The screen where the owner looks an unsettled product up ("…'den"); null: the marketplace's seller panel.</summary>
+    public string? ApprovalLookupScreen { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -185,6 +194,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
             ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true,
+            ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             Questions = new()
             {
@@ -198,6 +208,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,
+            ApprovalChecksByStockCode = true,
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
@@ -228,7 +239,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true
         }
     ];
 

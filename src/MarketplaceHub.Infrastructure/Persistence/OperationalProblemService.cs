@@ -133,7 +133,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
             var (headline, nextStep) = Text(issue, code, refusals.GetValueOrDefault(issue.Id));
             return new OperationalProblemView(
-                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, headline, issue.Status.ToString(),
+                issue.Id, connection?.Id ?? issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject,
+                OperationalIssueShownText.ForMarketplace(headline, connection?.PlatformCode)!, issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
                 issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue),

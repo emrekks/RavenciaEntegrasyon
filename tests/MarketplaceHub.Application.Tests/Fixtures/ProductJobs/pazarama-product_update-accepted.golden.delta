@@ -16,14 +16,16 @@
 +      "JobType": "PRODUCT_UPDATE",
 +      "Result": {
 +        "Kind": "Retry",
-=10  Runs[update-1].Calls[0]
+=1  Runs[update-1].Result.ErrorSummary
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#5>",
+=8  Runs[update-1].Calls[0]
 ~        "products.UpdateApprovedVariants key=product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>:SUBMIT_VARIANTS {\"ProductId\":\"card-0\",\"Mode\":\"APPROVED\",\"PayloadHash\":\"<sha256>\",\"UnapprovedPayloadJson\":\"{}\",\"ApprovedContentPayloadJson\":\"{\\\"items\\\":[]}\",\"ApprovedVariantPayloadJson\":\"{\\\"items\\\":[{\\\"productCode\\\":\\\"869000000011\\\",\\\"vatRate\\\":10},{\\\"productCode\\\":\\\"869000000111\\\",\\\"vatRate\\\":10}]}\",\"ApprovedDeliveryPayloadJson\":\"{\\\"items\\\":[]}\"}"
 =3  Runs[update-2].Run
 ~      "Run": "update-2",
 =2  Runs[update-2].Result.Kind
 ~        "Kind": "Retry",
 ~        "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-~        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#3>",
+~        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#5>",
 ~        "RetryAfter": "00:00:01",
 =7  Runs[update-2].Calls[0]
 ~        "products.GetOperation key=product-update:connection-PAZARAMA:card-0:<sha256>:<sha256>:POLL_VARIANTS:poll \"product-op-1\""

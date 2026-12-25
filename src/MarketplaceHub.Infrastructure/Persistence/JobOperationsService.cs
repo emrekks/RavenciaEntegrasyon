@@ -432,7 +432,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
 
     internal static JobSummaryView Summary(IntegrationJob x, (string? Code, string? Summary) error, FailureTime? failure, int batchCount, DateTimeOffset? lastAttemptStartedAt, string? platformCode) => new(
         x.Id, x.ConnectionId, x.JobType, Wire(x.Status), x.AttemptCount, x.MaxAttempts,
-        x.AvailableAt, error.Code, error.Summary, x.CorrelationId,
+        x.AvailableAt, error.Code, OperationalIssueShownText.ForMarketplace(error.Summary, platformCode), x.CorrelationId,
         x.CreatedAt, x.StartedAt, x.CompletedAt, Marketplace(x.JobType, platformCode), ExternalId(x.PayloadJson),
         failure?.FirstFailedAt, failure?.LastFailedAt,
         x.Status is JobStatus.Pending or JobStatus.RetryScheduled ? x.AvailableAt : null,

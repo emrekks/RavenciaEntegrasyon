@@ -12,7 +12,7 @@ const nightly = (extra: Record<string, unknown> = {}) => ({
   phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
   unreadableSent: null, unreadableNotSendable: 0, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
   line: '3.930 okundu, 3.900 aynı, 4 fark (3 stok / 1 fiyat), gönderilirdi 2 (gölge, gönderilmedi), 1 doğrulama bekliyor', proven: true,
-  cycle: 'HOURLY', breaker: null, breakerLabel: null, awaitingApproval: false, waitingConfirmation: 1, inFlight: 1, damped: 0, unreadableHeld: 2, ...extra
+  cycle: 'HOURLY', breaker: null, breakerLabel: null, awaitingApproval: false, waitingConfirmation: 1, inFlight: 1, damped: 0, unreadableHeld: 2, notListed: 3, ...extra
 })
 const run = (mode = 'SHADOW', extra: Record<string, unknown> = {}) => ({
   id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 0, zero: 0, neverSent: 0, units: 0, processed: 0, sent: 0, applied: 0, rejected: 0, unknown: 0, skipped: 0,
@@ -67,6 +67,7 @@ describe('hourly schedule text', () => {
       'Doğrulama Bekliyor=1',
       'Yolda=1',
       'Pazaryeri Farklı Gösteriyor=0',
+      'İlanı Yok=3',
       'Okunamadı=2'
     ])
     expect(hourlyFigures({ ...run('DIFF'), sent: 2 }, nightly())[3]).toEqual({ label: 'Gönderilen', value: '2' })

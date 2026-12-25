@@ -47,4 +47,44 @@ public sealed class PublicationLeftOutHistoryPostgreSqlTests(PostgreSqlTenantIso
         Assert.Contains("10", history.HeldFieldIds);
         Assert.Equal(counts, history.HeldFieldIds.Contains("635"));
     }
+
+    // An approved product's update keeps the whole card beside the requests it sends: only the content request's list went out.
+    // Mode null: a kept job that does not say which request it sent; what it may have carried counts, but proves no delivery.
+    [PostgreSqlTheory]
+    [InlineData("APPROVED", Pictures, true, true, false)]
+    [InlineData("APPROVED", Pictures, false, false, false)]
+    [InlineData("APPROVED", Attributes, false, true, true)]
+    [InlineData("UNAPPROVED", Nothing, false, true, true)]
+    [InlineData(null, Pictures, false, false, true)]
+    public async Task AnUpdateCountsOnlyForTheListItSent(string? mode, string content, bool created, bool known, bool held)
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"left-out-{Guid.NewGuid():N}", DisplayName = "left-out", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var product = Guid.CreateVersion7();
+        IntegrationJob Sent(string jobType, string prefix, object payload)
+        {
+            var key = $"{prefix}:{connection.Id:N}:{product:N}:hash";
+            return new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, JobType = jobType, PayloadJson = JsonSerializer.Serialize(payload), PayloadVersion = 1, PayloadHash = "hash", JobDedupKey = key, EffectIdempotencyKey = key, Priority = 10, Status = JobStatus.Succeeded, AttemptCount = 1, AvailableAt = now, MaxAttempts = 10, CorrelationId = "left-out", CreatedAt = now.AddDays(-1), Version = 1 }.Stamped();
+        }
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            if (created)
+                seed.IntegrationJobs.Add(Sent(MarketplaceJobTypes.ProductCreate, "product-create", new ProductPublicationJobPayload(Guid.NewGuid(), product, Guid.NewGuid(), "SUBMIT", "hash", Attributes.Replace("635", "10", StringComparison.Ordinal), null, null)));
+            seed.IntegrationJobs.Add(Sent(MarketplaceJobTypes.ProductUpdate, "product-update", new ProductUpdateJobPayload(Guid.NewGuid(), product, Guid.NewGuid(), "POLL_CONTENT", mode!, "hash", Attributes, content, Nothing, Nothing, null, null)));
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var history = await PublicationLeftOutHistory.ReadAsync(db, tenant.Id, connection.Id, product, now, CancellationToken.None);
+        await db.IntegrationJobs.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+
+        Assert.Equal((known, held), (history.Known, history.HeldFieldIds.Contains("635")));
+    }
+
+    private const string Nothing = """{"items":[]}""";
+    private const string Pictures = """{"items":[{"barcode":"1","images":[{"url":"https://example.test/1.jpg"}]}]}""";
+    private const string Attributes = """{"items":[{"barcode":"1","attributes":[{"attributeId":635,"attributeValueId":1}]}]}""";
 }
