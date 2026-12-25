@@ -79,11 +79,10 @@ const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitations
 // hint (shared/boot.ts) a sign-in is the likely answer, so their download starts with the page, alongside the session check.
 const loadAuthScreens = () => import('./AuthScreens')
 const authWaiting = <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
-const Login = lazyPage(() => loadAuthScreens().then(module => ({ default: module.Login })), { waiting: authWaiting })
-const ChangePassword = lazyPage(() => loadAuthScreens().then(module => ({ default: module.ChangePassword })), { waiting: authWaiting })
-const MfaChallenge = lazyPage(() => loadAuthScreens().then(module => ({ default: module.MfaChallenge })), { waiting: authWaiting })
-if (!hasSessionHint()) void Login.preload()
-const signIn = (screen: ReactNode) => <Suspense fallback={authWaiting}>{screen}</Suspense>
+const AuthFlow = lazyPage(() => loadAuthScreens().then(module => ({ default: module.AuthFlow })), { waiting: authWaiting })
+if (!hasSessionHint()) void AuthFlow.preload()
+// Every sign-in step is this one tree, returned from App's root: the frame stays mounted from one step to the next.
+const signIn = (step: 'login' | 'password' | 'mfa', notice?: string) => <Suspense fallback={authWaiting}><AuthFlow step={step} notice={notice} /></Suspense>
 
 // The open page, kept apart from the shell's own state: opening the bell, the mobile menu or Hızlı Arama, hovering the
 // collapsed menu or the header hiding on scroll re-rendered the whole page under it (an İşlem Takibi or Genel Bakış page
@@ -448,8 +447,8 @@ export function App() {
     return () => document.removeEventListener('wheel', blurNumberInputOnWheel, { capture: true })
   }, [])
   const authPreview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('authPreview') : null
-  if (authPreview === 'password') return signIn(<ChangePassword />)
-  if (authPreview === 'mfa') return signIn(<MfaChallenge />)
+  if (authPreview === 'password') return signIn('password')
+  if (authPreview === 'mfa') return signIn('mfa')
   // A browser that holds a session asked for this check before its scripts loaded (shared/boot.ts): the shell's frame and the
   // page's blocks stand where they will be while it answers (a splash that gave way to the shell a moment later was a jump).
   if (me.isLoading) return hasSessionHint() ? <ShellSkeleton pathname={window.location.pathname} /> : <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
@@ -461,13 +460,13 @@ export function App() {
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
   if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook(); takeSignOutFailure() }
-  if (me.isError) return isSignedOut(me.error) ? signIn(<Routes><Route path="*" element={<Login />} /></Routes>) : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
+  if (me.isError) return isSignedOut(me.error) ? signIn('login') : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
   setStorageScope(me.data.tenantId, me.data.id)
-  if (me.data.state === 'REVOKED') return signIn(<Routes><Route path="*" element={<Login notice={sessionExpiredNotice} />} /></Routes>)
-  if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn(<ChangePassword />)
-  if (me.data.state === 'MFA_CHALLENGE') return signIn(<MfaChallenge />)
+  if (me.data.state === 'REVOKED') return signIn('login', sessionExpiredNotice)
+  if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')
+  if (me.data.state === 'MFA_CHALLENGE') return signIn('mfa')
   if (me.data.state !== 'ACTIVE') return <LockedSession />
   return workspace(me.data, false)
 }

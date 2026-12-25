@@ -75,7 +75,12 @@ public sealed partial class SharedReferenceStorePostgreSqlTests
         Assert.StartsWith("«Elbise» kategorisindeki «Renk» özelliğinin değer listesi 200 kayıttan 20 kayda düştü", (await ListShrinkIssueAsync(db, connection, "ATTRIBUTE_VALUES", "11/renk"))!.Summary, StringComparison.Ordinal);
         Assert.Equal(200, (await CurrentAsync(db, connection, "ATTRIBUTE_VALUES", "11/renk")).ItemCount);
 
-        // An empty answer never empties a field list; a short list may lose a few entries (the rule's floor of 50).
+        // 30 fewer of 200 is within a fifth, so it is taken; then 125 of 170 (45 fewer, under the brand list's floor of 50) is not.
+        Assert.True((await ReadAsync(db, connection, values, colours.Take(170).ToList(), StoreOnly)).Succeeded);
+        Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, connection, values, colours.Take(125).ToList(), StoreOnly)).ErrorCode);
+        Assert.Equal(170, (await CurrentAsync(db, connection, "ATTRIBUTE_VALUES", "11/renk")).ItemCount);
+
+        // An empty answer never empties a field list; a short list may lose a few entries (the rule's floor of 5).
         Assert.Equal(ReferenceListShrink.Code, (await ReadAsync(db, connection, fields, [], StoreOnly)).ErrorCode);
         Assert.StartsWith("«Elbise» kategorisinin özellik listesi 3 kayıttan 0 kayda düştü", (await ListShrinkIssueAsync(db, connection, "CATEGORY_ATTRIBUTES", "11"))!.Summary, StringComparison.Ordinal);
         Assert.Equal(2, (await new ReferenceDataService(db, fixture.TimeProvider).ListShrinksAsync(tenant.Id, connection.Id, CancellationToken.None)).Value!.Count);

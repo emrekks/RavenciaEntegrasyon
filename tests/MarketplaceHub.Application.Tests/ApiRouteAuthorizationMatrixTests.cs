@@ -265,6 +265,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/lookup Elevated",
         "POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/unlink Elevated",
         "POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/unlink/undo Elevated",
+        "POST   /api/v1/price-stock-monitor/{connectionId:guid}/unmatched-variants/lookup Elevated",
         "GET    /api/v1/connections/{connectionId:guid}/issues SignedIn",
         "GET    /api/v1/operational-issues SignedIn",
         "GET    /api/v1/operational-issues/counts SignedIn",

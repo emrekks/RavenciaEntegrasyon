@@ -1,7 +1,8 @@
 // Ürünler › a mark's menu on a product the marketplace no longer finds (owner, 25 Dec 2026): "Eşleştirmeyi Dene" asks the marketplace
 // once more by the links' own codes (a read, the LISTING_LOOKUP job), "Bağlantıyı Kopar" removes the lost links in the panel
 // (lost-links/unlink, the same as Sorunlar › Eşleştirmeyi Kaldır) after a question, with Geri Al in its toast. "Bağlantıyı Geri Al" gives
-// the cut links back the state they had (lost-links/unlink/undo), whenever that was. None writes to the marketplace. Each acts on the
+// the cut links back the state they had (lost-links/unlink/undo), whenever that was. Where variants were never matched, Eşleştirmeyi Dene
+// ('match') asks first, then looks for them by the panel's codes and links what Ürün Eşleme's rules link (unmatched-variants/lookup). None writes to the marketplace. Each acts on the
 // product's links that are lost, or cut, now, as the server lists them, never on a healthy one.
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -21,7 +22,15 @@ import { dropLinkWait, keepLinkWait } from './link-wait'
 // A publication there carries the whole model, a cut variant with it (owner's warning before cutting).
 const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
 
-export type LinkAction = 'retry' | 'unlink' | 'relink'
+// What a new link sends by itself. On N11 and Pazarama the 15-minute pass sends the stock and holds a first price (HoldFirstPrices), PttAVM
+// takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers): the next
+// change sends it, and Stok ve Fiyat Kontrolü sends a differing stock before that (never a first price: ScheduledPriceHolds).
+const zeroToo = 'Panelde stoğu 0 olan pazaryerinde de 0 olur.'
+const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider. ${zeroToo}`
+const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
+const countedAsSent = ` ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo} Fiyat, sonraki stok ya da fiyat değişikliğinde gider.`
+
+export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
 
 const count = (value: number) => value.toLocaleString('tr-TR')
@@ -62,8 +71,8 @@ function lookupFeedback(jobs: readonly FollowedJob[], details: ReadonlyMap<strin
   return outcomes.every(outcome => outcome.state === 'succeeded') ? { title: 'Eşleştirme Denendi', kind: 'info', lines, settled } : { title: 'Eşleştirme Denenemedi', kind: 'error', lines, settled }
 }
 
-export function PlatformLinkFlow({ productIds, model, platformCode, action, onDone, refresh: refreshList }: {
-  productIds: string[]; model: string; platformCode: string; action: LinkAction; onDone: () => void; refresh: () => unknown
+export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, platformCode, action, onDone, refresh: refreshList }: {
+  productIds: string[]; variantIds?: string[]; model: string; platformCode: string; action: LinkAction; onDone: () => void; refresh: () => unknown
 }) {
   const client = useQueryClient()
   const [confirm, confirmDialog] = useConfirmDialog()
@@ -83,21 +92,25 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
     return refreshList()
   }
 
+  const openConnections = async () => (await client.fetchQuery(connectionQueries.list())).items
+    .filter(item => item.platformCode === platformCode && (item.status === 'ACTIVE' || item.status === 'VERIFIED'))
+
   async function lostStores(): Promise<Store[]> {
-    const connections = (await client.fetchQuery(connectionQueries.list())).items
-      .filter(item => item.platformCode === platformCode && (item.status === 'ACTIVE' || item.status === 'VERIFIED'))
+    const connections = await openConnections()
     const stores = await Promise.all(connections.map(async item => ({ connectionId: item.id, displayName: item.displayName, variantIds: await readLost(item.id, productIds, action === 'relink') })))
     return stores.filter(store => store.variantIds.length > 0)
   }
 
-  async function retry(stores: readonly Store[]) {
+  // unmatched: the stores whose variants without a link are looked for (the server leaves out the linked, cut and draft ones).
+  async function retry(stores: readonly Store[], unmatched: readonly Store[] = []) {
     const jobs: FollowedJob[] = []
     let recent = 0
     let nextAt: string | null = null
     // One refused part does not leave the parts already queued unfollowed.
     let refused: unknown = null
-    for (const store of stores) for (const variantIds of parts(store.variantIds, perRequest)) {
-      const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(path(store.connectionId, 'lookup'), variantIds, 'lost-link-lookup')
+    const asks = [...stores.map(store => ({ ...store, url: path(store.connectionId, 'lookup') })), ...unmatched.map(store => ({ ...store, url: `/price-stock-monitor/${store.connectionId}/unmatched-variants/lookup` }))]
+    for (const store of asks) for (const variantIds of parts(store.variantIds, perRequest)) {
+      const answer = await post<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksLookup'>>(store.url, variantIds, 'lost-link-lookup')
         .catch((error: unknown) => { refused = error; return null })
       if (!answer) continue
       if (answer.jobId) jobs.push({ jobId: answer.jobId, platformName: store.displayName, what: 'eşleştirme araması', label: model })
@@ -110,7 +123,7 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
       const again = nextAt ? ` Yeniden deneyebileceğin saat: ${formatDate(nextAt)} ${formatIstanbul(nextAt, { hour: '2-digit', minute: '2-digit' })}.` : ''
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
     }
-    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: ${name} için gönderimi süren varyantlar şimdi aranmaz; gönderim bitince yeniden dene.`)
+    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`)
     stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor. Sonuç gelince bildirilecek.`, durationMs: 6000 })
     const details = new Map<string, FollowedJobDetail>()
     void followJobOutcomes(jobs, '', (feedback, interim) => {
@@ -145,8 +158,22 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
     else tell('success', 'Bağlantı Koparıldı', `${model}: ${count(changed)} varyantın ${name} bağlantısı koparıldı.`, () => { void change(done, true) })
   }
 
+  async function match() {
+    const [lost, connections] = await Promise.all([lostStores(), openConnections()])
+    if (!connections.length) throw new Error(`${name} bağlantısı kapalı ya da doğrulanmamış.`)
+    if (!await confirm({
+      title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
+      message: <>
+        <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
+        <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? countedAsSent}</p>
+      </>
+    })) return
+    await retry(lost, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))
+  }
+
   async function run() {
     try {
+      if (action === 'match') { await match(); return onDone() }
       const stores = await lostStores()
       const lost = stores.reduce((sum, store) => sum + store.variantIds.length, 0)
       if (!lost) {
@@ -165,7 +192,7 @@ export function PlatformLinkFlow({ productIds, model, platformCode, action, onDo
         </>
       })) await change(stores, false)
     } catch (error) {
-      failed({ retry: 'Eşleştirme Denenemedi', unlink: 'Bağlantı Koparılamadı', relink: 'Bağlantı Geri Alınamadı' }[action], error)
+      failed(action === 'unlink' ? 'Bağlantı Koparılamadı' : action === 'relink' ? 'Bağlantı Geri Alınamadı' : 'Eşleştirme Denenemedi', error)
     }
     onDone()
   }

@@ -232,6 +232,10 @@ public sealed class NightlyReconcilePolicyTests
             NightlySummaryText.IssueSummary(2));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı; önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(2, 27));
         Assert.Equal("Son gece kontrolünde önceki gecelerden kalan 27 fark okunamadı, kapandığı bilinmiyor.", NightlySummaryText.IssueSummary(0, 27));
+        // C-01: the first three models of the open lines are named, the rest counted.
+        Assert.Equal("Son gece kontrolünde 29 teklifin farkı kapanmadı: MZ1, MZ2.", NightlySummaryText.IssueSummary(29, 0, ["MZ1", "MZ2"]));
+        Assert.Equal("Son gece kontrolünde 29 teklifin farkı kapanmadı: MZ1, MZ2, MZ3 ve 2 model daha; önceki gecelerden kalan 1 fark okunamadı, kapandığı bilinmiyor.",
+            NightlySummaryText.IssueSummary(29, 1, ["MZ1", "MZ2", "MZ3", "MZ4", "MZ5"]));
     }
 
     // Scan of 22 Dec 2026, VG2-1 and B13-1: a read stock difference the send could not take is open; a line without a read value

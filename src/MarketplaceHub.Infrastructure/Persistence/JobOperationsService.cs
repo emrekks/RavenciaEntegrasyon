@@ -546,10 +546,14 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private static string? JobResource(IntegrationJob job) =>
         job.JobType == MarketplaceJobTypes.StockReconciliation && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal)
             ? FullStockRoundResource
+            : job.JobType == MarketplaceJobTypes.ListingLookup && job.JobDedupKey.Contains(LostLinkLookupService.MatchKey, StringComparison.Ordinal) ? ModelMatchResource
             : PayloadResource(job.PayloadJson);
 
     // Ürün Eşleme as a summary (PRODUCT_SYNC, "Yalnız Eşleme Özeti"): it links nothing, so it is not shown as a product pull.
     internal const string MappingPreviewResource = "MAPPING_PREVIEW";
+
+    // "Eşleştirmeyi Dene" on a product without a link: a LISTING_LOOKUP that links what it finds.
+    internal const string ModelMatchResource = "MODEL_MATCH";
 
     // The list the job works on (a reference sync reads CATEGORIES, BRANDS or CATEGORY_ATTRIBUTES), which tells two jobs of one type apart.
     internal static string? PayloadResource(string payloadJson)

@@ -5,7 +5,7 @@
 
 import { saveFile, saveText } from '../../shared/save-file'
 
-const loadAge = () => import('age-encryption')
+const loadAge = () => import('./age')
 
 export const backupKeyFileName = 'ravencia-yedek-anahtari.txt'
 
