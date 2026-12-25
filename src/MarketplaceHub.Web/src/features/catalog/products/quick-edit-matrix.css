@@ -209,5 +209,16 @@
   :is(main .rr.rr-products, .rr-layer) .rr-qe-bar .rr-qe-applyrow .rr-qe-clear { order: 6; }
 }
 
-/* Fewer than two variants selected: the apply row keeps its place, dimmed, so the window does not change size when a selection starts or ends. */
-:is(main .rr.rr-products, .rr-layer) .rr-qe-bar.is-idle { opacity: .5; pointer-events: none; user-select: none; }
+/* From 761 px the apply row is one tight line, "Liste Fiyatına da Uygula" at its end; a window too narrow for it wraps (owner, 25 Dec 2026). The
+   window hangs from the top, so the row that comes with a selection grows it downwards and no table row moves. */
+@media (min-width: 761px) {
+  .rr-overlay:has(> .rr-qe-modal) { align-items: start; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal > .rr-m-foot { padding: 14px 16px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding-bottom: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > * { flex: 1 0 100%; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-applyrow { flex: 1 1 560px; gap: 8px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar > .rr-qe-mirror { flex: none; min-height: 36px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-scope { min-width: 100px; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f200 { flex: 0 0 150px; min-width: 0; }
+  :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f120, :is(main .rr.rr-products, .rr-layer) .rr-qe-modal .rr-qe-bar .rr-qe-applyrow .rr-qe-f140 { width: 110px; }
+}
