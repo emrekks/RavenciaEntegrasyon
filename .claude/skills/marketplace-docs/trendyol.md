@@ -4,7 +4,7 @@ Docs: https://developers.trendyol.com (`/docs/1-servis-limitleri`, `/v2.0/docs/a
 `/v2.0/docs/getshipmentpackagesstream`, `/v2.0/docs/getshipmentpackages`, `/v2.0/docs/getting-returned-orders-getclaims`,
 `/v2.0/docs/current-account-statement-integration.md`).
 
-Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClient.*.cs` partials: Catalog, Connection, Diagnostics, Invoices, Orders, Packages, ProductWrites, Returns, Transport, Webhooks), `TrendyolFinance.cs`, `TrendyolQuestions.cs`,
+Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClient.*.cs` partials: Catalog, Connection, Invoices, Orders, Packages, ProductWrites, Returns, Transport, Webhooks), `TrendyolFinance.cs`, `TrendyolQuestions.cs`,
 `TrendyolAuthenticationHandler.cs`, `TrendyolResilienceHandler.cs`, `TrendyolOrderTier.cs`, `TrendyolOptions.cs`,
 `TrendyolStockRules.cs`, `Mapping/TrendyolJsonMapper.cs` (+ `.Orders.cs`, `.Products.cs`, `.References.cs`, `.Returns.cs`).
 
@@ -702,8 +702,8 @@ packages only, no claim events.
   too, so the bump alone does not identify a resend.
 - No Trendyol package with `createdBy` other than order-creation/cancel was ever stored (live
   `sales.shipment_packages`, 11 Nov 2026); the panel's Yeniden Gönderim card (`ShipmentPackageClassification.IsResend`)
-  cannot count Trendyol resends from the order API. Source: one-time diagnostic read (resolved operational issue
-  TRENDYOL_RESEND_DIAGNOSTIC, `OrderReadService.ResendDiagnostic.cs`), 11 Nov 2026 16:10Z and 17:10Z.
+  cannot count Trendyol resends from the order API. Source: a one-time diagnostic read, 11 Nov 2026 16:10Z and 17:10Z
+  (its code is removed; the cursor `TRENDYOL_RESEND_DIAGNOSTIC_2` in `integration.sync_cursors` is what is left of it).
 
 ## Model link (Model Kaydı Faz 2, 14 Nov 2026)
 - `catalog.marketplace_model_links.ExternalId` = the `productMainId` of the import's rows (one content per colour, the
@@ -785,18 +785,12 @@ packages only, no claim events.
   exchange claim read ("replacementOutboundpackageinfo present=…, package id=…", no content).
 - Exchange package as an order package (18 Nov 2026): the 11 Nov diagnostic asked v2 `shipmentPackageIds=<resend>,<first>`
   with a date window and got only the first package; whether an exchange package (1000000001 → 2000000001) comes back
-  is **unverified**. After a Trendyol recovery read each exchange package is read once read-only
-  (`OrderReadService.RunExchangePackageDiagnosticOnce`, same queries as the 11 Nov one) and an Information line says per
-  query whether the answer holds the package id ("Exchange package … diagnostic: …=200:package/none"); answers, buyer
-  fields removed, are kept as a resolved TRENDYOL_EXCHANGE_PACKAGE_DIAGNOSTIC issue. Nothing is written to orders or
-  packages; until it is known, the Yeniden Gönderimler row shows the claim's package data (no label print, no invoice
-  actions on it).
-- Diagnostic result (ran 18 Nov 2026 22:47Z, read 23 Nov 2026 from the resolved TRENDYOL_EXCHANGE_PACKAGE_DIAGNOSTIC issue
-  and cursor `TRENDYOL_EXCHANGE_PACKAGE_DIAGNOSTIC:2000000001`): v2 `orderNumber` with and without dates, v1
+  was asked by a second read-only diagnostic with the same queries. The Yeniden Gönderimler row shows the claim's
+  package data (no label print, no invoice actions on it).
+- Diagnostic result (ran 18 Nov 2026 22:47Z, read 23 Nov 2026 from its resolved operational issue; the code of both
+  diagnostics is removed, their `TRENDYOL_…_DIAGNOSTIC…` cursors in `integration.sync_cursors` stay): v2 `orderNumber` with and without dates, v1
   `orderNumber`, v2 `shipmentPackageIds` with dates and the stream page all answered 200 **without** package 2000000001;
   only getClaims `orderNumber` held it. So **the order API does not return an exchange package**; only the claim names it.
-  Its "Exchange package … diagnostic" log line is not in `docker logs` because each deploy recreates the worker
-  container (logs start at the container's start), not because it did not run.
 - The live claim's block is spelt `replacementOutboundPackageInfo` (capital P) and holds only `items`, `packageId`,
   `cargoProviderName` and `cargoTrackingNumber` (a JSON number): **no `cargoTrackingLink` and no status** (same answer).
   The tracking number is there before the parcel leaves, so neither it nor the missing link says whether it was shipped.

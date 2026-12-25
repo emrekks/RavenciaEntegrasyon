@@ -90,11 +90,9 @@ src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceCompariso
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceJobProcessor.Dispatch.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderIngestion.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.PackageEvents.cs|1
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.ExchangePackageDiagnostic.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderLifecycle.cs|4
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderReconciliation.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.OrderSync.cs|6
-src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderReadService.ResendDiagnostic.cs|1
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.SyncPriceInventory.cs|7
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/PriceStockService.cs|2
 src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductApprovalReconciler.cs|7
