@@ -22,7 +22,7 @@ public sealed partial class JobOperationsService
             where attempt.TenantId == tenantId && job.TenantId == tenantId && job.JobType == type
                 && attempt.StartedAt >= since && attempt.CompletedAt != null && !attempt.Succeeded
                 && (attempt.ErrorCode == null || !waitingCodes.Contains(attempt.ErrorCode))
-            select new { Attempt = attempt, job.Status, job.ConnectionId };
+            select new { Attempt = attempt, job.Status, job.LastErrorCode, job.ConnectionId };
         if (codes.Length > 0)
             failed = failed.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection =>
                 connection.TenantId == tenantId && connection.Id == x.ConnectionId && codes.Contains(connection.PlatformCode)));
@@ -53,13 +53,13 @@ public sealed partial class JobOperationsService
         var rows = await failed
             .OrderByDescending(x => x.Attempt.StartedAt).ThenByDescending(x => x.Attempt.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new { x.Attempt.Id, x.Attempt.JobId, x.Attempt.StartedAt, x.Attempt.AttemptNumber, x.Attempt.ErrorCode, x.Attempt.ErrorSummary, x.Status, x.ConnectionId })
+            .Select(x => new { x.Attempt.Id, x.Attempt.JobId, x.Attempt.StartedAt, x.Attempt.AttemptNumber, x.Attempt.ErrorCode, x.Attempt.ErrorSummary, x.Status, x.LastErrorCode, x.ConnectionId })
             .ToListAsync(cancellationToken);
         var items = rows.Select(row =>
         {
             var connection = Connection(row.ConnectionId);
             return new JobTypeFailureView(row.JobId, row.Id, row.StartedAt, row.AttemptNumber, connection?.DisplayName, connection?.PlatformCode, row.ErrorCode,
-                Reason(row.ConnectionId, row.ErrorCode, row.ErrorSummary), JobStatusText(row.Status), ConnectionRetestPolicy.IsTransient(row.ErrorCode));
+                Reason(row.ConnectionId, row.ErrorCode, row.ErrorSummary), JobStatusText(ReplacedJobs.Shown(row.Status, row.LastErrorCode)), ConnectionRetestPolicy.IsTransient(row.ErrorCode));
         }).ToList();
         return new(type, total, groups.Count, [.. groups.Take(JobTypeFailuresView.MaximumGroups)], items, page, pageSize);
     }
