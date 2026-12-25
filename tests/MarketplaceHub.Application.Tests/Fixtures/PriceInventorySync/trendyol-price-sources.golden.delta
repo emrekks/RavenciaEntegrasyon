@@ -105,10 +105,10 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant-PS-4",
 +          "Version": 1
-=49  Tables[MarketplaceVariantLink].Rows[1]
+=51  Tables[MarketplaceVariantLink].Rows[1]
 +        },
-@ 468-489 "869200000002"→"869200000003"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 469-491 "869200000002"→"869200000003"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "PS-3",
 =4
 ~          "Id": "link-PS-3",
@@ -119,6 +119,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "869200000004",
 +          "ExternalId": "869200000004",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "PS-4",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -186,7 +187,7 @@
 ~          "DefaultSalePrice": 250.0000,
 =15  Tables[ProductVariant].Rows[1]
 +        },
-@ 722-744 "869200000002"→"869200000003"  Tables[ProductVariant].Rows[2]
+@ 726-748 "869200000002"→"869200000003"  Tables[ProductVariant].Rows[2]
 =5
 ~          "DefaultListPrice": 70.0000,
 ~          "DefaultSalePrice": 60.0000,

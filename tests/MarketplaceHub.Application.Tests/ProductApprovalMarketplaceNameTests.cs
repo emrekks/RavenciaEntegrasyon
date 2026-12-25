@@ -57,6 +57,28 @@ public sealed class ProductApprovalMarketplaceNameTests
         Assert.Equal(StoredTrendyolText, OperationalIssueShownText.ForMarketplace(StoredTrendyolText, platformCode));
 
     [Theory]
+    [InlineData("N11", "N11")]
+    [InlineData("SHOPIFY", "Shopify")]
+    public void A_stored_barcode_sentence_of_a_stock_code_marketplace_is_shown_with_the_stock_code(string platformCode, string name)
+    {
+        var shown = OperationalIssueShownText.ForMarketplace(StoredBarcodeText(name), platformCode);
+
+        Assert.Contains($"{name} ürün onayı", shown, StringComparison.Ordinal);
+        Assert.Contains("Stok kodunu", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Barkod", shown, StringComparison.Ordinal);
+        Assert.Equal(ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(platformCode, Started, Started.AddDays(7)), shown);
+    }
+
+    [Theory]
+    [InlineData("TRENDYOL", "Trendyol")]
+    [InlineData("PAZARAMA", "Pazarama")]
+    [InlineData("PTTAVM", "PttAVM")]
+    public void A_stored_sentence_of_a_barcode_marketplace_is_shown_as_it_is(string platformCode, string name) =>
+        Assert.Equal(StoredBarcodeText(name), OperationalIssueShownText.ForMarketplace(StoredBarcodeText(name), platformCode));
+
+    private static string StoredBarcodeText(string name) => StoredTrendyolText.Replace("Trendyol", name, StringComparison.Ordinal);
+
+    [Theory]
     [InlineData("PAZARAMA", "Pazarama ürün güncelleme sonucu bekleniyor.")]
     [InlineData("TRENDYOL", "Trendyol ürün güncelleme sonucu bekleniyor.")]
     [InlineData("HEPSIBURADA", "Hepsiburada ürün güncelleme sonucu bekleniyor.")]

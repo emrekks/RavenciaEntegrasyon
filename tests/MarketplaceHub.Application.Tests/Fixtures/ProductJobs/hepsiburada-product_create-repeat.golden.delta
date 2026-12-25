@@ -592,6 +592,7 @@
 =8  Tables[MarketplaceVariantLink].Rows[0].ExternalBarcode
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "HBCV0000GOLDEN0",
+=1  Tables[MarketplaceVariantLink].Rows[0].ExternalSku
 ~          "ExternalSku": null,
 =1  Tables[MarketplaceVariantLink].Rows[0].HealthChangedAt
 ~          "HealthChangedAt": "T+00:12:19",
@@ -608,6 +609,7 @@
 -          "ConnectionId": "connection-HEPSIBURADA",
 -          "ExternalBarcode": "869000000111",
 -          "ExternalId": "HB869000000111",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-0L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -626,6 +628,7 @@
 =5  Tables[MarketplaceVariantLink].Rows[1].ExternalBarcode
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "HBCV0000GOLDEN1",
+=1  Tables[MarketplaceVariantLink].Rows[1].ExternalSku
 ~          "ExternalSku": null,
 =1  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": "T+00:12:18",
@@ -640,6 +643,7 @@
 -          "ConnectionId": "connection-HEPSIBURADA",
 -          "ExternalBarcode": "869000001111",
 -          "ExternalId": "HB869000001111",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-1L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -662,6 +666,7 @@
 -          "ConnectionId": "connection-HEPSIBURADA",
 -          "ExternalBarcode": "869000002011",
 -          "ExternalId": "HB869000002011",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2M",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -684,6 +689,7 @@
 -          "ConnectionId": "connection-HEPSIBURADA",
 -          "ExternalBarcode": "869000002111",
 -          "ExternalId": "HB869000002111",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "MZ300-2L",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,
@@ -703,7 +709,7 @@
 -          "Version": 1
 -        },
 -        {
-=134  Tables[PlatformCapability].Table
+=140  Tables[PlatformCapability].Table
 +      "Table": "PlatformCapability",
 +      "Rows": [
 +        {
@@ -724,7 +730,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2678-2695 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2686-2703 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

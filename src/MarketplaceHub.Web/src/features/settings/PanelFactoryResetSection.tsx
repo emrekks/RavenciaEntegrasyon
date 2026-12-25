@@ -185,7 +185,7 @@ export function PanelFactoryResetSection({ ownerOnlyLocked = false }: { ownerOnl
     <div className="ss-callout ss-fr-note">
       <AlertGlyph />
       <p>
-        <b>Geri alınamaz.</b> Silinen kayıtlar geri getirilemez; pazaryerlerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez, diğer cihazlardaki oturumlar kapanır. Açık bağlantılar sıfırlamadan sonra pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker; hiç veri gelmesin istiyorsanız önce bağlantıları kapatın.</p>
+        <b>Geri alınamaz.</b> Silinen kayıtlar geri getirilemez; pazaryerlerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez, diğer cihazlardaki oturumlar kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Açık bağlantılar sıfırlamadan sonra pazaryerinin izin verdiği tarih aralığındaki siparişleri yeniden çeker; hiç veri gelmesin istiyorsanız önce bağlantıları kapatın.</p>
     </div>
     {showProgress && job && <div className={`ss-fr-progress${finished ? ' is-done' : ''}${failed ? ' is-failed' : ''}`} role="status" aria-live="polite">
       <div className="ss-fr-bar" aria-hidden="true"><i style={{ width: `${percent}%` }} /></div>

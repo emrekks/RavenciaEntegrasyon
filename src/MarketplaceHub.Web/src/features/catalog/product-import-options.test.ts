@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { statusLookupMessage } from './status-lookup-message'
-import { updateExistingHint, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
+import { mappingStart, mappingStartWords, updateExistingHint, productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility, productImportOverwriteConfirmation, productImportStartedMessage } from './product-import-options'
 
 describe('product import price and stock choices', () => {
   it('writes the started toast as sentences, never a chain of fragments', () => {
@@ -74,6 +74,7 @@ describe('product import options', () => {
       readOnlyNotes: [],
       showArchived: true,
       showPendingApproval: false,
+      showMappingPreview: false,
       showOptionsSection: true
     })
     expect(visibility('BULK', 'MAPPING_ONLY', ['TRENDYOL'], true))
@@ -143,6 +144,25 @@ describe('product import options', () => {
       showPendingApproval: false,
       showOptionsSection: false
     })
+  })
+})
+
+describe('Yalnız Eşleme Özeti', () => {
+  it('is offered for Ürün Eşleme alone, where one of the selected platforms has a summary', () => {
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(true)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM', 'N11'], supportsPendingApproval: false }).showMappingPreview).toBe(true)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: ['N11', 'TRENDYOL'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'MAPPING_ONLY', platformCodes: [], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'BULK', mode: 'FULL', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+    expect(productImportOptionVisibility({ method: 'SINGLE', mode: 'MAPPING_ONLY', platformCodes: ['PTTAVM'], supportsPendingApproval: false }).showMappingPreview).toBe(false)
+  })
+
+  it('says what the start button will do, and both results of a mixed selection', () => {
+    expect([mappingStart(true, true, ['PTTAVM']), mappingStart(true, true, ['PTTAVM', 'N11']), mappingStart(true, false, ['PTTAVM', 'N11']), mappingStart(false, true, ['N11'])]).toEqual(['summary', 'mixed', 'mapping', null])
+    expect([mappingStartWords.summary.button, mappingStartWords.mapping.button]).toEqual(['Özeti Al', 'Eşlemeyi Başlat'])
+    const started = (scope: 'mappingPreview' | 'mappingMixed') => productImportStartedMessage({ connectionCount: 2, scope, includeArchived: true, includeDrafts: false, includePendingApproval: false, contentChoice: null, priceStock: null })
+    expect(started('mappingPreview')).toMatch(/hiçbir şey bağlanmaz/)
+    expect(started('mappingMixed')).toBe('PttAVM için yalnız özet çıkıyor: hiçbir şey bağlanmaz, sonucu İşlem Takibi’ndeki işin ayrıntısında görürsün. Seçtiğin öteki pazaryerlerinde ürünler eşleniyor.')
   })
 })
 

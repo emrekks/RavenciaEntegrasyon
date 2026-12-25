@@ -33,7 +33,8 @@ public static class HourlyDecisions
     // K6: read as unknown: never sent hourly (the deep run sends it as before).
     public const string UnreadableHeld = "HOURLY_UNREADABLE_HELD";
     // K6 too, counted apart (B13-3): the marketplace has no listing of it, so there was nothing to read. A linked variant the whole
-    // list did not show (NightlyReadKinds.Missing) or one without a link on the connection (HourlyNotListed).
+    // list did not show (NightlyReadKinds.Missing) or one without a link on the connection (HourlyNotListed). The night has its own
+    // rule for the linked one: sent on a first miss, not once two trusted nights in a row did not list it (FullStockReconcileNotListed).
     public const string NotListed = "HOURLY_NOT_LISTED";
     // Saatlik Gölge: what a DIFF cycle would have sent.
     public const string WouldSend = "HOURLY_WOULD_SEND";

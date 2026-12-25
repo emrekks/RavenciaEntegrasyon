@@ -29,6 +29,8 @@ public static class NightlyReconcileOutcomes
     // §3.2: read as unknown where the send cannot change it (no panel stock record, Shopify's locations, a listing whose
     // stock Hepsiburada keeps, no panel price): never sent, counted with its reason.
     public const string NotSendable = "NOT_SENDABLE";
+    // Two trusted nights in a row did not list the variant on the marketplace (owner, 25 Dec 2026): the night sends it nothing.
+    public const string NotSentNotListed = "NOT_SENT_NOT_LISTED";
     // The tally keys of SHADOW's gate (OutcomeJson, A3): planned offers outside the difference set whose value the full send
     // changed (must be 0), and how many planned offers were outside the difference set at all.
     public const string MissedByDiffKey = "MISSED_BY_DIFF";
@@ -36,6 +38,8 @@ public static class NightlyReconcileOutcomes
     // The run's problem count (CountsAsProblem, the record's count) and whether its proof judged it (1) or not (0).
     public const string ProblemCountKey = "OPEN_PROBLEM";
     public const string ProvenKey = "PROVEN";
+    // How many variants the night found missing for the second time (NightlyReadKinds.MissingConfirmed), sent or not.
+    public const string MissingConfirmedKey = "MISSING_CONFIRMED_TOTAL";
 
     // A line that really did not close (phase A4): the marketplace still shows another value, refused it, answered unclear,
     // its batch never went, or the send could not take the offer (scan of 22 Dec 2026, VG2-1: two PTT AVM sizes stayed off all
@@ -53,7 +57,7 @@ public static class NightlyReconcileOutcomes
     // without the read having seen what the marketplace holds. A night of such lines never closes a difference an earlier
     // night left open. A PTT AVM sibling that rode along was read as the same, so it is no unknown.
     public static bool SaysNothing(string? outcome, string? readOutcome, decimal? marketStockAtRead) =>
-        outcome is not null && (NotProvenCodes.Contains(outcome)
+        outcome is not null && (NotProvenCodes.Contains(outcome) || outcome == NotSentNotListed
             || RealOpenCodes.Contains(outcome) && readOutcome != NightlyReadKinds.Unit && !CountsAsProblem(outcome, readOutcome, marketStockAtRead));
 
     public static readonly IReadOnlyList<string> ClosedCodes = [Closed, ClosedPanelMoved];
@@ -68,6 +72,7 @@ public static class NightlyReconcileOutcomes
         : NotProvenCodes.Contains(code) ? "NOT_PROVEN"
         : code == TransientOrder ? "TRANSIENT"
         : code == NotSendable ? "NOT_SENDABLE"
+        : code == NotSentNotListed ? "NOT_LISTED"
         : "OTHER";
 
     public static string Label(string code) => code switch
@@ -89,6 +94,7 @@ public static class NightlyReconcileOutcomes
         NotProvenEnded => "Kanıtlanamadı: çalışma bitirildi",
         NotProvenReadFailed => "Kanıtlanamadı: kanıt okuması başarısız",
         NotSendable => "Okunamadı, gönderilemez",
+        NotSentNotListed => "Gönderilmedi: pazaryerinde bulunamadı",
         _ => code
     };
 }
@@ -102,15 +108,18 @@ public static class NightlyReadKinds
     public const string UnreadableNotSendable = "UNREADABLE_NOT_SENDABLE";
     // A planned offer the read gave no row of its own (an ambiguous listing, a link the read could not tie): it goes.
     public const string NoRow = "NO_ROW";
-    // A linked offer the complete read did not list ("Pazaryerinde Yok"): FULL sends its stock, so DIFF sends it too and it
-    // counts with the unknowns (the low-match guard has already made a read with many of them fall back).
+    // A linked offer the complete read did not list ("Pazaryerinde Yok"; a list that moved under the read or came incomplete
+    // gives an unknown instead). The night judges it further (FullStockReconcileNotListed): an unknown, a first miss (sent) or
+    // a confirmed one, missing in two trusted nights in a row, which is told and gets nothing (owner, 25 Dec 2026).
     public const string Missing = "MISSING";
+    public const string MissingFirst = "MISSING_FIRST";
+    public const string MissingConfirmed = "MISSING_CONFIRMED";
     // A difference on a listing the send skips (a refused link, an archived or closed listing, an unverified Hepsiburada pair).
     public const string Skipped = "SKIPPED";
     // A PTT AVM product's sibling that rides along with a different variant of its product (the unit goes whole).
     public const string Unit = "UNIT";
 
-    public static bool Sends(string kind) => kind is Different or UnreadableSent or NoRow or Missing;
+    public static bool Sends(string kind) => kind is Different or UnreadableSent or NoRow or Missing or MissingFirst;
 }
 
 // One compared field of a read row, numbers parsed (null: the side is unknown).
@@ -130,6 +139,11 @@ public sealed record NightlyDiffSelection(IReadOnlyList<NightlyDiffChoice> Choic
 {
     public IReadOnlyList<Guid> Send => Choices.Where(choice => NightlyReadKinds.Sends(choice.Kind)).Select(choice => choice.VariantId).ToList();
     public int Count(string kind) => Choices.Count(choice => choice.Kind == kind);
+    public IReadOnlyList<Guid> Of(string kind) => Choices.Where(choice => choice.Kind == kind).Select(choice => choice.VariantId).ToList();
+
+    // The variants the read did not list, each as the night judged it.
+    public NightlyDiffSelection JudgeMissing(Func<Guid, (string Kind, string Note)> judge) =>
+        new([.. Choices.Select(choice => choice.Kind == NightlyReadKinds.Missing && judge(choice.VariantId) is var (kind, note) ? choice with { Kind = kind, Note = note } : choice)]);
 }
 
 public static class NightlyDiffPolicy
@@ -160,9 +174,9 @@ public static class NightlyDiffPolicy
     private static readonly string[] NotSent = [MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
 
     // The difference set of a complete read (§1.1, §3.2), over the candidates (the connection's active offers on a non-draft
-    // card): Different rows; unknowns the send can change; candidates the read gave no row or did not list (Missing). Same, a skipped listing's
-    // difference, a passive offer, a second listing and a listing awaiting approval
-    // are not sent. Rows of variants that are not candidates are left out.
+    // card): Different rows; unknowns the send can change; candidates the read gave no row or did not list (Missing). Same, a candidate two nights
+    // in a row did not list (MissingConfirmed), a skipped listing's difference, a passive offer, a second listing and a listing
+    // awaiting approval are not sent. Rows of variants that are not candidates are left out.
     public static NightlyDiffSelection Select(IEnumerable<NightlyReadRow> rows, IReadOnlyCollection<Guid> candidates)
     {
         var candidateSet = candidates as IReadOnlySet<Guid> ?? candidates.ToHashSet();
@@ -306,7 +320,7 @@ public static class NightlyGatePolicy
     // "the same": an unknown the send cannot change, a skipped listing, a result DIFF leaves out) whose value the full send
     // changed: for some field the proof read shows the panel's value and the first read showed another value or none. An
     // order moving the stock and a panel value that moved between the reads do not count. Unknown in the proof: not counted.
-    public static bool OutsideDiff(string kind) => !NightlyReadKinds.Sends(kind) && kind != NightlyReadKinds.Same;
+    public static bool OutsideDiff(string kind) => !NightlyReadKinds.Sends(kind) && kind is not (NightlyReadKinds.Same or NightlyReadKinds.MissingConfirmed);
 
     public static bool ChangedByFullSend(NightlyReadRow? read, NightlyReadRow proof, bool orderActivity) =>
         proof.Cells.Any(after => ChangedByFullSend(read?.Cells.FirstOrDefault(cell => cell.Field == after.Field), after, orderActivity));
@@ -347,6 +361,11 @@ public static class NightlySummaryText
 {
     private static string Tr(int value) => TurkishNumber.Count(value);
 
+    public const string ShortListNote = "Okunan liste öncekilerden kısa; ürünün pazaryerinde olup olmadığı bilinmiyor.";
+    public const string WaitingListingNote = "Panelde onay bekleyen ya da reddedilmiş görünüyor; pazaryerinin listesinde olmaması silindiğini göstermez.";
+    public const string FirstMissNote = "Pazaryerinin listesinde ilk kez görülmedi; bir sonraki gece de görülmezse bulunamadı sayılır.";
+    public const string NotListedNote = "Pazaryerinin listesinde iki gece üst üste yok.";
+
     // "3.012 okundu, 41 fark (30 stok / 14 fiyat), 3.012 gönderildi, 39 kapandı, 2 kapanmadı, …". Unknown counts are
     // left out (never written as 0); a run that fell back says so with its reason.
     public static string Line(string mode, int sent, FullStockReconcileNightlyView nightly)
@@ -360,7 +379,11 @@ public static class NightlySummaryText
         if ((nightly.ProblemCount ?? nightly.OpenDiff) is { } open) parts.Add($"{Tr(open)} kapanmadı");
         var notListed = nightly.Outcomes.Where(outcome => outcome.Code == NightlyReconcileOutcomes.NotProvenNotListed).Sum(outcome => outcome.Count);
         if (nightly.NotProven is > 0) parts.Add($"{Tr(nightly.NotProven.Value)} kanıtlanamadı{(notListed > 0 ? $" ({Tr(notListed)} tanesi pazaryeri listesinde yok)" : "")}");
-        var unreadable = (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0);
+        var withheld = nightly.Outcomes.Where(outcome => outcome.Code == NightlyReconcileOutcomes.NotSentNotListed).Sum(outcome => outcome.Count);
+        var absent = nightly.MissingConfirmed ?? 0;
+        if (absent > 0) parts.Add(withheld > 0 ? $"pazaryerinde bulunamayan {Tr(absent)} seçeneğe gönderilmedi" : $"pazaryerinde bulunamayan {Tr(absent)} seçenek");
+        // They are counted with the unknowns (sent on PTT AVM, else not); the line names them apart.
+        var unreadable = Math.Max(0, (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0) - absent);
         if (nightly.UnreadableSent is not null || nightly.UnreadableNotSendable is not null) parts.Add($"{Tr(unreadable)} okunamadı");
         if (nightly.HeldPriceDiff is > 0) parts.Add($"{Tr(nightly.HeldPriceDiff.Value)} fiyat onay bekliyor");
         if (mode == FullStockReconcileModes.Shadow && nightly.MissedByDiff is { } missed) parts.Add($"fark dışında {Tr(nightly.OutsideDiff ?? 0)} (kaçak {Tr(missed)})");

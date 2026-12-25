@@ -367,12 +367,13 @@
 +      ]
 +    },
 +    {
-=265  Tables[MarketplaceVariantLink].Rows[11]
+=277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2666-2687 "N11"→"TRENDYOL"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2672-2694 "N11"→"TRENDYOL"  Tables[MarketplaceVariantLink].Rows[12]
 =2
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-869000000011",
+=1
 ~          "ExternalSku": null,
 =4
 ~          "Id": "id48",
@@ -383,6 +384,7 @@
 +          "ConnectionId": "connection-TRENDYOL",
 +          "ExternalBarcode": null,
 +          "ExternalId": "remote-869000000111",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": null,
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,

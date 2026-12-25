@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests;
 // A list read by position that moves under the read (live, Hepsiburada, 8 Dec 2026: HBCV00007J4128 read twice in one read
 // while its neighbour was never read, so a linked variant showed "Pazaryerinde Yok"). The listing read again is dropped,
 // the run notes the move, and a linked variant it did not see is unknown, never missing; what the plans decide for it does
-// not change (the deep run sends it as it sent the missing one, the hourly cycle holds it).
+// not change (the deep run sends it as it sends a first miss, the hourly cycle holds it).
 public sealed partial class MarketplaceComparisonPostgreSqlTests
 {
     [PostgreSqlFact]

@@ -340,7 +340,7 @@ internal static class InvoiceProblemNotices
     private const string NeedsInvoiceSeen = "Sipariş yeniden fatura gerektiriyor.";
     private const string NoInvoiceDueSeen = "Siparişin bütün ürünleri iptal ya da iade edildi. Fatura gerekmiyor.";
 
-    private static async Task GuardedAsync(AppDbContext db, Func<Task> write)
+    internal static async Task GuardedAsync(AppDbContext db, Func<Task> write)
     {
         var transaction = db.Database.CurrentTransaction;
         try
@@ -388,13 +388,7 @@ internal static class InvoiceProblemNotices
 
     private static async Task RecordOneAsync(AppDbContext db, Change change)
     {
-        var subject = (await db.Database.SqlQuery<SubjectRow>($"""
-            SELECT o."OrderNumber", c."PlatformCode", c."DisplayName", now() AS "Now"
-            FROM sales.orders o
-            LEFT JOIN integration.platform_connections c ON c."TenantId" = o."TenantId" AND c."Id" = o."ConnectionId"
-            WHERE o."TenantId" = {change.TenantId} AND o."Id" = {change.OrderId}
-            """).ToListAsync(CancellationToken.None)).SingleOrDefault();
-        if (subject is null) return;
+        if (await SubjectAsync(db, change.TenantId, change.OrderId) is not { } subject) return;
         var now = subject.Now.ToUniversalTime();
         var platformCode = subject.PlatformCode?.Trim().ToUpperInvariant();
         var platformName = platformCode is null ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platformCode);
@@ -427,18 +421,26 @@ internal static class InvoiceProblemNotices
             InvoiceProblemNoticePolicy.ActionLabel, platformCode, storeName, 1, cardPayload, now), open, CancellationToken.None);
     }
 
+    // The order a notice is about, with its store and the database's time.
+    internal static async Task<SubjectRow?> SubjectAsync(AppDbContext db, Guid tenantId, Guid orderId) => (await db.Database.SqlQuery<SubjectRow>($"""
+            SELECT o."OrderNumber", c."PlatformCode", c."DisplayName", now() AS "Now"
+            FROM sales.orders o
+            LEFT JOIN integration.platform_connections c ON c."TenantId" = o."TenantId" AND c."Id" = o."ConnectionId"
+            WHERE o."TenantId" = {tenantId} AND o."Id" = {orderId}
+            """).ToListAsync(CancellationToken.None)).SingleOrDefault();
+
     // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike. Its id is the
     // stem: the browser takes the row's own key as the id.
-    private static string? Payload(string stem, string message, string kind, DateTimeOffset now, string title, string href, string? platformCode, string? storeName, NoticeSubject subject, string? code)
+    internal static string? Payload(string stem, string message, string kind, DateTimeOffset now, string title, string href, string? platformCode, string? storeName, NoticeSubject subject, string? code)
     {
         var payload = JsonSerializer.Serialize(new NoticeCard(stem, message, kind, now, false, title, InvoiceProblemNoticePolicy.Operation, href, InvoiceProblemNoticePolicy.ActionLabel,
             platformCode, storeName, subject, stem, true, "Otomatik", code), PayloadJson);
         return payload.Length > PanelNotificationPolicy.MaximumPayloadLength ? null : payload;
     }
 
-    private sealed record SubjectRow(string OrderNumber, string? PlatformCode, string? DisplayName, DateTimeOffset Now);
+    internal sealed record SubjectRow(string OrderNumber, string? PlatformCode, string? DisplayName, DateTimeOffset Now);
 
-    private sealed record NoticeSubject(string Kind, string Id, string Label, string Href);
+    internal sealed record NoticeSubject(string Kind, string Id, string Label, string Href);
 
     private sealed record NoticeCard(string Id, string Message, string Kind, DateTimeOffset CreatedAt, bool Read, string Title, string Operation, string Href, string ActionLabel,
         string? PlatformCode, string? StoreName, NoticeSubject Subject, string GroupKey, bool Recorded, string Source, string? Code);

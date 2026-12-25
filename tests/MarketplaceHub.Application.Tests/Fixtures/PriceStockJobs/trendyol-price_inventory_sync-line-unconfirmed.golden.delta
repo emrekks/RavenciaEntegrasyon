@@ -63,7 +63,7 @@
 =59  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": "batch-golden-1",
 ~            "SubmittedAt": "2030-01-01T09:01:00+00:00",
-=112  Tables[OperationalIssue].Table
+=114  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {
@@ -122,7 +122,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 413-437 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 415-439 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "PRICE_INVENTORY_LINE_UNCONFIRMED",
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_UNCONFIRMED>",

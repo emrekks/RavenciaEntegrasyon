@@ -105,7 +105,7 @@
 =4  Tables[InventoryItem].Rows[0].OnHand
 ~          "OnHand": 3.0000,
 ~          "ProjectionVersion": 2,
-=101  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=103  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:40",
 =4  Tables[PriceStockSendLog].Rows[0].ErrorMessage
 ~          "ErrorMessage": "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.",

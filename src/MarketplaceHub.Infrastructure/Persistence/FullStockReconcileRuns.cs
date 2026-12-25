@@ -153,6 +153,7 @@ internal static class FullStockReconcileRuns
         "HEPSIBURADA_LISTING_LINK_REQUIRED" => "Hepsiburada SKU eşleşmesi eksik.",
         "PAZARAMA_BARCODE_INVALID" => "Pazarama barkodu boş ya da çok uzun.",
         PriceStockOfferIssueCodes.PttAvmProductCodeMissing => "PttAVM ürün kodu panelde kayıtlı değil.",
+        PriceStockOfferIssueCodes.PttAvmVariantNameRepeated => "PttAVM'de iki seçeneğin renk ve beden adı aynı.",
         _ => code
     };
 
@@ -160,7 +161,9 @@ internal static class FullStockReconcileRuns
     // bypassed, price held where the marketplace takes stock alone, a PTT AVM product whole and never with a draft card).
     // only: the remaining units of a paused run (Devam Et's summary); null plans every offer.
     // fulfilledPrice: a nightly DIFF plan (K-1): a listing whose stock Hepsiburada keeps gets its price-only line.
-    internal static async Task<Plan> PlanAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null, bool fulfilledPrice = false)
+    // notListed: the variants two nights in a row did not find on the marketplace; they are no candidates of the plan.
+    internal static async Task<Plan> PlanAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null, bool fulfilledPrice = false,
+        IReadOnlyCollection<Guid>? notListed = null)
     {
         var offers = await (from offer in db.ChannelOffers.AsNoTracking()
                             join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
@@ -170,7 +173,8 @@ internal static class FullStockReconcileRuns
             .ToListAsync(cancellationToken);
         var byVariant = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var onlySet = only?.ToHashSet();
-        var candidates = byVariant.Values.Where(x => !x.Draft && (onlySet == null || onlySet.Contains(x.VariantId))).Select(x => x.VariantId).Order().ToList();
+        var absent = notListed?.ToHashSet() ?? [];
+        var candidates = byVariant.Values.Where(x => !x.Draft && !absent.Contains(x.VariantId) && (onlySet == null || onlySet.Contains(x.VariantId))).Select(x => x.VariantId).Order().ToList();
         var candidateSet = candidates.ToHashSet();
         var lines = new Dictionary<Guid, PriceInventoryPushLine>();
         var invalid = new Dictionary<Guid, InvalidPriceInventoryOffer>();
@@ -952,10 +956,12 @@ internal static class FullStockReconcileRuns
     }
 
     // One shared bell notice ("job-alert:" key, listed with the job alerts), written once per key.
-    internal static Task NotifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now, CancellationToken cancellationToken) =>
-        NotifyAsync(db, run.TenantId, run.ConnectionId, connection, key, severity, title, message, now, cancellationToken);
+    internal static Task NotifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now,
+        CancellationToken cancellationToken, ServerNotices.Repeat repeat = ServerNotices.Repeat.Keep) =>
+        NotifyAsync(db, run.TenantId, run.ConnectionId, connection, key, severity, title, message, now, cancellationToken, repeat);
 
-    internal static Task NotifyAsync(AppDbContext db, Guid tenantId, Guid connectionId, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static Task NotifyAsync(AppDbContext db, Guid tenantId, Guid connectionId, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now,
+        CancellationToken cancellationToken, ServerNotices.Repeat repeat = ServerNotices.Repeat.Keep)
     {
         var platformCode = connection?.PlatformCode.ToUpperInvariant();
         var store = connection?.DisplayName;
@@ -979,6 +985,6 @@ internal static class FullStockReconcileRuns
             source = "Otomatik"
         }, NoticeJson);
         return ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, key, severity, JobFailureAlertPolicy.Category, title, message,
-            href, "Bağlantıya Git", platformCode, store, Payload: payload, At: now), ServerNotices.Repeat.Keep, cancellationToken);
+            href, "Bağlantıya Git", platformCode, store, Payload: payload, At: now), repeat, cancellationToken);
     }
 }

@@ -840,6 +840,7 @@
 +          "ConnectionId": "connection-HEPSIBURADA",
 +          "ExternalBarcode": "869000000011",
 +          "ExternalId": "HB869000000011",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "MZ300-0M",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -858,70 +859,70 @@
 +          "VariantId": "variant-MZ300-0M",
 +          "Version": 1
 +        },
-@ 2432-2453 "869000000011"→"869000000111"  Tables[MarketplaceVariantLink].Rows[1]
-=4
+@ 2432-2454 "869000000011"→"869000000111"  Tables[MarketplaceVariantLink].Rows[1]
+=5
 ~          "ExternalSku": "MZ300-0L",
 =4
 ~          "Id": "link-connection-HEPSIBURADA-variant-MZ300-0L",
 =9
 ~          "VariantId": "variant-MZ300-0L",
 =2
-@ 2454-2475 "869000000111"→"869000001011"  Tables[MarketplaceVariantLink].Rows[2]
-=4
+@ 2455-2477 "869000000111"→"869000001011"  Tables[MarketplaceVariantLink].Rows[2]
+=5
 ~          "ExternalSku": "MZ300-1M",
 =4
 ~          "Id": "link-connection-HEPSIBURADA-variant-MZ300-1M",
 =9
 ~          "VariantId": "variant-MZ300-1M",
 =2
-@ 2476-2497 "869000001011"→"869000001111"  Tables[MarketplaceVariantLink].Rows[3]
-=4
+@ 2478-2500 "869000001011"→"869000001111"  Tables[MarketplaceVariantLink].Rows[3]
+=5
 ~          "ExternalSku": "MZ300-1L",
 =4
 ~          "Id": "link-connection-HEPSIBURADA-variant-MZ300-1L",
 =9
 ~          "VariantId": "variant-MZ300-1L",
 =2
-@ 2498-2519 "869000001111"→"869000002011"  Tables[MarketplaceVariantLink].Rows[4]
-=4
+@ 2501-2523 "869000001111"→"869000002011"  Tables[MarketplaceVariantLink].Rows[4]
+=5
 ~          "ExternalSku": "MZ300-2M",
 =4
 ~          "Id": "link-connection-HEPSIBURADA-variant-MZ300-2M",
 =9
 ~          "VariantId": "variant-MZ300-2M",
 =2
-@ 2520-2541 "869000002011"→"869000002111"  Tables[MarketplaceVariantLink].Rows[5]
-=4
+@ 2524-2546 "869000002011"→"869000002111"  Tables[MarketplaceVariantLink].Rows[5]
+=5
 ~          "ExternalSku": "MZ300-2L",
 =4
 ~          "Id": "link-connection-HEPSIBURADA-variant-MZ300-2L",
 =9
 ~          "VariantId": "variant-MZ300-2L",
 =2
-@ 2432-2453 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[6]
+@ 2432-2454 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[6]
 =3
 ~          "ExternalId": "MZ300-0M",
-=18
-@ 2454-2475 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[7]
+=19
+@ 2455-2477 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[7]
 =3
 ~          "ExternalId": "MZ300-0L",
-=18
-@ 2476-2497 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[8]
+=19
+@ 2478-2500 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[8]
 =3
 ~          "ExternalId": "MZ300-1M",
-=18
-@ 2498-2519 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[9]
+=19
+@ 2501-2523 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[9]
 =3
 ~          "ExternalId": "MZ300-1L",
-=18
-@ 2520-2541 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[10]
+=19
+@ 2524-2546 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[10]
 =3
 ~          "ExternalId": "MZ300-2M",
-=18
-@ 2542-2563 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[11]
+=19
+@ 2547-2569 "HEPSIBURADA"→"N11"  Tables[MarketplaceVariantLink].Rows[11]
 =3
 ~          "ExternalId": "MZ300-2L",
-=17
+=18
 ~        }
 +      ]
 +    },
@@ -946,7 +947,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 2701-2718 "HEPSIBURADA"→"N11"  Tables[PlatformConnection].Rows[1]
+@ 2713-2730 "HEPSIBURADA"→"N11"  Tables[PlatformConnection].Rows[1]
 =5
 ~          "ExternalStoreId": "store-id48",
 =7
@@ -954,19 +955,19 @@
 +            "N11ShipmentTemplate": "Standart"
 +          },
 =4
-@ 2701-2718 "HEPSIBURADA"→"PAZARAMA"  Tables[PlatformConnection].Rows[2]
+@ 2713-2730 "HEPSIBURADA"→"PAZARAMA"  Tables[PlatformConnection].Rows[2]
 =5
 ~          "ExternalStoreId": "store-id49",
 =12
-@ 2739-2756 "PAZARAMA"→"PTTAVM"  Tables[PlatformConnection].Rows[3]
+@ 2751-2768 "PAZARAMA"→"PTTAVM"  Tables[PlatformConnection].Rows[3]
 =5
 ~          "ExternalStoreId": "store-id50",
 =12
-@ 2757-2774 "PTTAVM"→"SHOPIFY"  Tables[PlatformConnection].Rows[4]
+@ 2769-2786 "PTTAVM"→"SHOPIFY"  Tables[PlatformConnection].Rows[4]
 =5
 ~          "ExternalStoreId": "store-id51",
 =12
-@ 2719-2738 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[5]
+@ 2731-2750 "N11"→"TRENDYOL"  Tables[PlatformConnection].Rows[5]
 =5
 ~          "ExternalStoreId": "store-id52",
 =8
@@ -1002,13 +1003,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 24
 +        },
-@ 2818-2841  Tables[Product].Rows[1]
+@ 2830-2853  Tables[Product].Rows[1]
 =11
 ~          "Id": "card-1",
 =3
 ~          "Title": "Kadın Bordo Triko Bluz",
 =8
-@ 2842-2865  Tables[Product].Rows[2]
+@ 2854-2877  Tables[Product].Rows[2]
 =11
 ~          "Id": "card-2",
 =3
@@ -1033,11 +1034,11 @@
 +          "VariantId": null,
 +          "Version": 1
 +        },
-@ 2895-2907 "id54"→"id55"  Tables[ProductAttributeAssignment].Rows[1]
+@ 2907-2919 "id54"→"id55"  Tables[ProductAttributeAssignment].Rows[1]
 =5
 ~          "ProductId": "card-1",
 =7
-@ 2908-2920 "id55"→"id56"  Tables[ProductAttributeAssignment].Rows[2]
+@ 2920-2932 "id55"→"id56"  Tables[ProductAttributeAssignment].Rows[2]
 =5
 ~          "ProductId": "card-2",
 =6
@@ -1059,13 +1060,13 @@
 +          "TenantId": "tenant",
 +          "VariantId": null
 +        },
-@ 2939-2950 "id32"→"id33"  Tables[ProductMedia].Rows[1]
+@ 2951-2962 "id32"→"id33"  Tables[ProductMedia].Rows[1]
 =4
 ~          "Id": "id58",
 =1
 ~          "ProductId": "card-1",
 =5
-@ 2951-2962 "id33"→"id34"  Tables[ProductMedia].Rows[2]
+@ 2963-2974 "id33"→"id34"  Tables[ProductMedia].Rows[2]
 =4
 ~          "Id": "id59",
 =1
@@ -1138,7 +1139,7 @@
 +    {
 +      "Table": "ProductSizeChart",
 +      "Rows": [
-@ 3022-3041 "id61"→"id62"  Tables[ProductSizeChart].Rows[0]
+@ 3034-3053 "id61"→"id62"  Tables[ProductSizeChart].Rows[0]
 =3
 +          "LastGeneratedAssetId": null,
 =13
@@ -1147,11 +1148,11 @@
 ~          "UpdatedAt": "<now>",
 ~          "UpdatedByUserId": null
 +        },
-@ 3047-3068 "id62"→"id63"  Tables[ProductSizeChart].Rows[1]
+@ 3059-3080 "id62"→"id63"  Tables[ProductSizeChart].Rows[1]
 =17
 ~          "ProductId": "card-1",
 =4
-@ 3069-3090 "id63"→"id64"  Tables[ProductSizeChart].Rows[2]
+@ 3081-3102 "id63"→"id64"  Tables[ProductSizeChart].Rows[2]
 =17
 ~          "ProductId": "card-2",
 =3
@@ -1184,7 +1185,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 3118-3140 "869000000011"→"869000000111"  Tables[ProductVariant].Rows[1]
+@ 3130-3152 "869000000011"→"869000000111"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-MZ300-0L",
 =2
@@ -1194,7 +1195,7 @@
 ~          "SkuNormalized": "MZ300-0L",
 ~          "SortOrder": 1,
 =7
-@ 3118-3140 "869000000011"→"869000001011"  Tables[ProductVariant].Rows[2]
+@ 3130-3152 "869000000011"→"869000001011"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-MZ300-1M",
 =2
@@ -1203,7 +1204,7 @@
 ~          "Sku": "MZ300-1M",
 ~          "SkuNormalized": "MZ300-1M",
 =8
-@ 3141-3163 "869000000111"→"869000001111"  Tables[ProductVariant].Rows[3]
+@ 3153-3175 "869000000111"→"869000001111"  Tables[ProductVariant].Rows[3]
 =8
 ~          "Id": "variant-MZ300-1L",
 =2
@@ -1212,7 +1213,7 @@
 ~          "Sku": "MZ300-1L",
 ~          "SkuNormalized": "MZ300-1L",
 =8
-@ 3164-3186 "869000001011"→"869000002011"  Tables[ProductVariant].Rows[4]
+@ 3176-3198 "869000001011"→"869000002011"  Tables[ProductVariant].Rows[4]
 =8
 ~          "Id": "variant-MZ300-2M",
 =2
@@ -1221,7 +1222,7 @@
 ~          "Sku": "MZ300-2M",
 ~          "SkuNormalized": "MZ300-2M",
 =8
-@ 3187-3209 "869000001111"→"869000002111"  Tables[ProductVariant].Rows[5]
+@ 3199-3221 "869000001111"→"869000002111"  Tables[ProductVariant].Rows[5]
 =8
 ~          "Id": "variant-MZ300-2L",
 =2
@@ -1256,7 +1257,7 @@
 +          "SortOrder": null,
 +          "TenantId": "tenant"
 +        },
-@ 3261-3280 "123"→"456"  Tables[ReferenceItem].Rows[1]
+@ 3273-3292 "123"→"456"  Tables[ReferenceItem].Rows[1]
 =6
 ~          "Id": "id66",
 =3
@@ -1268,63 +1269,63 @@
 ~          "ResourceType": "BRANDS",
 ~          "SnapshotId": "id5",
 =3
-@ 3261-3280 "HEPSIBURADA"→"N11"  Tables[ReferenceItem].Rows[2]
+@ 3273-3292 "HEPSIBURADA"→"N11"  Tables[ReferenceItem].Rows[2]
 =6
 ~          "Id": "id67",
 =9
 ~          "SnapshotId": "id21",
 =3
-@ 3281-3300 "HEPSIBURADA"→"N11"  Tables[ReferenceItem].Rows[3]
+@ 3293-3312 "HEPSIBURADA"→"N11"  Tables[ReferenceItem].Rows[3]
 =6
 ~          "Id": "id68",
 =9
 ~          "SnapshotId": "id7",
 =3
-@ 3301-3320 "N11"→"PAZARAMA"  Tables[ReferenceItem].Rows[4]
+@ 3313-3332 "N11"→"PAZARAMA"  Tables[ReferenceItem].Rows[4]
 =5
 ~          "ExternalId": "id22",
 ~          "Id": "id69",
 =9
 ~          "SnapshotId": "id24",
 =3
-@ 3321-3340 "N11"→"PAZARAMA"  Tables[ReferenceItem].Rows[5]
+@ 3333-3352 "N11"→"PAZARAMA"  Tables[ReferenceItem].Rows[5]
 =5
 ~          "ExternalId": "id8",
 ~          "Id": "id70",
 =9
 ~          "SnapshotId": "id10",
 =3
-@ 3301-3320 "N11"→"PTTAVM"  Tables[ReferenceItem].Rows[6]
+@ 3313-3332 "N11"→"PTTAVM"  Tables[ReferenceItem].Rows[6]
 =6
 ~          "Id": "id71",
 =9
 ~          "SnapshotId": "id26",
 =3
-@ 3321-3340 "N11"→"PTTAVM"  Tables[ReferenceItem].Rows[7]
+@ 3333-3352 "N11"→"PTTAVM"  Tables[ReferenceItem].Rows[7]
 =6
 ~          "Id": "id72",
 =9
 ~          "SnapshotId": "id12",
 =3
-@ 3381-3400 "PTTAVM"→"SHOPIFY"  Tables[ReferenceItem].Rows[8]
+@ 3393-3412 "PTTAVM"→"SHOPIFY"  Tables[ReferenceItem].Rows[8]
 =6
 ~          "Id": "id73",
 =9
 ~          "SnapshotId": "id28",
 =3
-@ 3401-3420 "PTTAVM"→"SHOPIFY"  Tables[ReferenceItem].Rows[9]
+@ 3413-3432 "PTTAVM"→"SHOPIFY"  Tables[ReferenceItem].Rows[9]
 =6
 ~          "Id": "id74",
 =9
 ~          "SnapshotId": "id14",
 =3
-@ 3421-3440 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceItem].Rows[10]
+@ 3433-3452 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceItem].Rows[10]
 =6
 ~          "Id": "id75",
 =9
 ~          "SnapshotId": "id30",
 =3
-@ 3441-3460 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceItem].Rows[11]
+@ 3453-3472 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceItem].Rows[11]
 =6
 ~          "Id": "id76",
 =9
@@ -1349,77 +1350,77 @@
 +          "SourceVersion": "BRANDS",
 +          "TenantId": "tenant"
 +        },
-@ 3506-3518 "id5"→"id19"  Tables[ReferenceSnapshot].Rows[1]
+@ 3518-3530 "id5"→"id19"  Tables[ReferenceSnapshot].Rows[1]
 =8
 ~          "ResourceType": "CATEGORIES",
 =1
 ~          "SourceVersion": "CATEGORIES",
 =2
-@ 3519-3531 "id19"→"id77"  Tables[ReferenceSnapshot].Rows[2]
+@ 3531-3543 "id19"→"id77"  Tables[ReferenceSnapshot].Rows[2]
 =8
 ~          "ResourceType": "CATEGORY_ATTRIBUTES",
 ~          "ScopeExternalId": "123",
 ~          "SourceVersion": "CATEGORY_ATTRIBUTES",
 =2
-@ 3506-3518 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[3]
+@ 3518-3530 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[3]
 =5
 ~          "Id": "id7",
 =7
-@ 3519-3531 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[4]
+@ 3531-3543 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[4]
 =5
 ~          "Id": "id21",
 =7
-@ 3532-3544 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[5]
+@ 3544-3556 "HEPSIBURADA"→"N11"  Tables[ReferenceSnapshot].Rows[5]
 =5
 ~          "Id": "id78",
 =7
-@ 3545-3557 "N11"→"PAZARAMA"  Tables[ReferenceSnapshot].Rows[6]
+@ 3557-3569 "N11"→"PAZARAMA"  Tables[ReferenceSnapshot].Rows[6]
 =5
 ~          "Id": "id10",
 =7
-@ 3558-3570 "N11"→"PAZARAMA"  Tables[ReferenceSnapshot].Rows[7]
+@ 3570-3582 "N11"→"PAZARAMA"  Tables[ReferenceSnapshot].Rows[7]
 =5
 ~          "Id": "id24",
 =7
-@ 3597-3609 "id24"→"id79"  Tables[ReferenceSnapshot].Rows[8]
+@ 3609-3621 "id24"→"id79"  Tables[ReferenceSnapshot].Rows[8]
 =8
 ~          "ResourceType": "CATEGORY_ATTRIBUTES",
 ~          "ScopeExternalId": "id22",
 ~          "SourceVersion": "CATEGORY_ATTRIBUTES",
 =2
-@ 3584-3596 "PAZARAMA"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[9]
+@ 3596-3608 "PAZARAMA"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[9]
 =5
 ~          "Id": "id12",
 =7
-@ 3597-3609 "PAZARAMA"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[10]
+@ 3609-3621 "PAZARAMA"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[10]
 =5
 ~          "Id": "id26",
 =7
-@ 3571-3583 "N11"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[11]
+@ 3583-3595 "N11"→"PTTAVM"  Tables[ReferenceSnapshot].Rows[11]
 =5
 ~          "Id": "id80",
 =7
-@ 3623-3635 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[12]
+@ 3635-3647 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[12]
 =5
 ~          "Id": "id14",
 =7
-@ 3636-3648 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[13]
+@ 3648-3660 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[13]
 =5
 ~          "Id": "id28",
 =7
-@ 3649-3661 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[14]
+@ 3661-3673 "PTTAVM"→"SHOPIFY"  Tables[ReferenceSnapshot].Rows[14]
 =5
 ~          "Id": "id81",
 =7
-@ 3662-3674 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[15]
+@ 3674-3686 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[15]
 =5
 ~          "Id": "id16",
 =7
-@ 3675-3687 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[16]
+@ 3687-3699 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[16]
 =5
 ~          "Id": "id30",
 =7
-@ 3688-3700 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[17]
+@ 3700-3712 "SHOPIFY"→"TRENDYOL"  Tables[ReferenceSnapshot].Rows[17]
 =5
 ~          "Id": "id82",
 =6

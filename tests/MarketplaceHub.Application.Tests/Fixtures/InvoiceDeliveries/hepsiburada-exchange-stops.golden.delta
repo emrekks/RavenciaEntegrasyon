@@ -317,7 +317,7 @@
 +          "AcknowledgedStateAt": null,
 +          "AcknowledgedStateCode": null,
 +          "Code": "HEPSIBURADA_EXCHANGE_INVOICE_DELIVERY_DISABLED",
-+          "ConnectionId": null,
++          "ConnectionId": "connection",
 +          "DedupeKey": "hb-exchange-invoice:claim-y1",
 +          "FirstSeenAt": "T+00:00:13",
 +          "Id": "id1",
@@ -331,7 +331,7 @@
 +          "ResolutionKind": null,
 +          "ResolvedAt": null,
 +          "Status": "Open",
-+          "Subject": null,
++          "Subject": "y1",
 +          "Summary": "Değişim onaylandı ancak pazaryerine fatura iletme kapalı; mevcut fatura Hepsiburada'ya yeniden gönderilmedi (sipariş y1, fatura DAP2030000000001, paket PKG-y1).",
 +          "TenantId": "tenant"
 +        }

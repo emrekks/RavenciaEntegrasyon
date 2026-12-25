@@ -128,9 +128,10 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
         var wanted = string.IsNullOrWhiteSpace(attemptClass) ? null
             : ApiHealthSignalPolicy.Classes.FirstOrDefault(x => string.Equals(x, attemptClass.Trim(), StringComparison.OrdinalIgnoreCase))
               ?? throw new RequestArgumentException($"class {string.Join(", ", ApiHealthSignalPolicy.Classes)} değerlerinden biri olmalıdır.");
-        var shown = await db.PlatformConnections.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode), cancellationToken);
-        if (!shown) return ServiceResult<ApiHealthAttemptsView>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
+        var platformCode = await db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode))
+            .Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        if (platformCode is null) return ServiceResult<ApiHealthAttemptsView>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var dayAgo = timeProvider.GetUtcNow().AddHours(-24).ToUniversalTime();
         var rows = FinishedAttempts(db, tenantId, [connectionId], dayAgo);
         var all = await rows.Select(x => new { x.Attempt.Succeeded, x.Attempt.ErrorCode }).ToListAsync(cancellationToken);
@@ -146,7 +147,8 @@ public sealed class ApiHealthSignalsService(AppDbContext db, TimeProvider timePr
             .OrderByDescending(x => x.Row.StartedAt).ThenBy(x => x.Row.Id)
             .ToList();
         var items = matching.Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new ApiHealthAttemptView(x.Row.JobId, x.Row.JobType, x.Row.StartedAt, x.Class, x.Row.ErrorCode, JobErrorMessages.Display(x.Row.ErrorCode, x.Row.ErrorSummary)))
+            .Select(x => new ApiHealthAttemptView(x.Row.JobId, x.Row.JobType, x.Row.StartedAt, x.Class, x.Row.ErrorCode,
+                OperationalIssueShownText.ForMarketplace(JobErrorMessages.Display(x.Row.ErrorCode, x.Row.ErrorSummary), platformCode)))
             .ToList();
         return ServiceResult<ApiHealthAttemptsView>.Ok(new(totals, items, page, pageSize, matching.Count, ApiHealthSignalPolicy.Classes));
     }

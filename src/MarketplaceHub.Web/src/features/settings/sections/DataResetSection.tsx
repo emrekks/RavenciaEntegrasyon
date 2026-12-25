@@ -192,7 +192,8 @@ export function SettingsDataReset({
           fullReset && <p className="is-warn"
             role="alert">
             <SettingsIcon name="alert" />
-            <span><b>Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla demektir.</b> Bu oturum dışındaki bütün oturumlar kapanır, panelde saklanan bütün dosyalar silinir. Onay için <b>{resetConfirmWord}</b> yazın.</span>
+            <span><b>Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla demektir.</b>{' '}
+              Bu oturum dışındaki bütün oturumlar kapanır, panelde saklanan bütün dosyalar silinir. Kapanan oturumlardan kayıtlı telefonlara bildirim de gitmez. Onay için <b>{resetConfirmWord}</b> yazın.</span>
           </p>
         }
       </div>

@@ -265,7 +265,7 @@
 +          "TriggerType": "scheduled",
 +          "Version": 1,
 +          "WaitingChecks": 0
-=111  Tables[Product].Table
+=113  Tables[Product].Table
 -      "Table": "PriceStockSendLog",
 -      "Rows": [
 -        {

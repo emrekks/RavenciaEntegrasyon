@@ -430,7 +430,7 @@
 ~          "Id": "id44",
 =4  Tables[MarketplaceListingState].Rows[1].Version
 ~          "Version": 2
-=280  Tables[PlatformConnection].Rows[0].ExternalStoreId
+=292  Tables[PlatformConnection].Rows[0].ExternalStoreId
 ~          "ExternalStoreId": "store-id45",
 =17  Tables[PlatformConnection].Rows[1].ExternalStoreId
 ~          "ExternalStoreId": "store-id46",

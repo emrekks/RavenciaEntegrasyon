@@ -118,7 +118,7 @@
 +          "TriggerType": "scheduled",
 +          "Version": 1,
 +          "WaitingChecks": 0
-=67  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+=69  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": "T+00:01:16",
 ~          "HealthReason": "Ürün bulunamadı",
 ~          "HealthStatus": "SUSPECT",
@@ -181,7 +181,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 467-491 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 469-493 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "TRENDYOL_BARCODE_NOT_FOUND",
 ~          "ErrorMessage": "<message:TRENDYOL_BARCODE_NOT_FOUND#2>",

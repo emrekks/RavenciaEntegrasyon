@@ -22,7 +22,7 @@
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.HoldStock
 ~            "HoldStock": false,
 +            "HoldFirstPrices": true
-=143  Tables[PriceStockSendLog].Rows[0].NewListPrice
+=145  Tables[PriceStockSendLog].Rows[0].NewListPrice
 ~          "NewListPrice": null,
 =1  Tables[PriceStockSendLog].Rows[0].NewSalePrice
 ~          "NewSalePrice": null,

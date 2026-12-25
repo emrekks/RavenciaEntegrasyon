@@ -75,7 +75,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
     }
 
     // One PTT AVM row: the offer, its variant and MAIN stock row (if any), and its link's code and health.
-    private sealed record PttAvmRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Code, string? Health);
+    private sealed record PttAvmRow(ChannelOffer Offer, ProductVariant Variant, InventoryItem? Inventory, string Code, string? Health, string? OwnOptions);
 
     private sealed record PttAvmRows(List<PttAvmRow> Rows, List<string> MissingInventory);
 
@@ -161,7 +161,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
                           where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
                                && (scope == null || scope.Contains(variant.ProductId))
                           orderby variant.ProductId, variant.SortOrder, variant.Id
-                          select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus))
+                          select new PttAvmRow(offer, variant, inventory, remoteLink.ExternalId, remoteLink.HealthStatus, remoteLink.ExternalOptionSignature))
             .ToListAsync(cancellationToken);
         // A code PTT AVM no longer knows is left out; one twice refused stays out of product and bulk sends.
         if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return StageOutcome.Stop(NoChanges([]));
@@ -326,9 +326,25 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice && confirmed.SaleAt(code) == salePrice;
             priced.Add(new(new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory!.ProjectionVersion,
                 row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock),
-                vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
+                vatRate, priceChanged, changed, row.OwnOptions ?? row.Variant.OptionSignature, priceConfirmed, sameCode ? confirmed.QuantityAt(code) : null));
         }
         return StageOutcome.Continue(new PttAvmPricedProduct(priced, productRefused, refusedSkus));
+    }
+
+    // Two variants that would go under one colour and size: PTT AVM's request rules refuse the whole request for it, so only this
+    // product stays out, whole (never without one of the two: PTT AVM takes a product as a whole), and says which two. A resend
+    // answers every variant it selected. Null: every variant has a name of its own.
+    private static BuildStep? RepeatedVariantName(PttAvmContext context, IGrouping<string, PttAvmRow> group, IEnumerable<PttAvmPricedVariant> sent, List<PttAvmPricedVariant> priced, string productCode)
+    {
+        var named = sent.Select(x => (x.Line, Attributes: PttAvmVariantAttributes(x.OptionSignature))).Where(x => x.Attributes.Count > 0);
+        if (named.GroupBy(x => PttAvmPriceInventoryRules.NameKey(x.Attributes), StringComparer.Ordinal).FirstOrDefault(same => same.Count() > 1) is not { } twice) return null;
+        string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
+        var holder = twice.First().Line;
+        var message = PttAvmRepeatedNameRefusal(productCode, [.. twice.Select(x => (Sku(x.Line), group.First(row => row.Offer.Id == x.Line.OfferId).OwnOptions is not null))], twice.First().Attributes);
+        if (!context.Automatic) return BuildStep.Stop(ServiceResult<PriceInventoryDraft>.Fail(PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, 422));
+        foreach (var line in context.Resend is null ? [holder] : priced.Select(x => x.Line))
+            context.Invalid.Add(new(line.VariantId, Sku(line), PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, message, holder.VariantId));
+        return BuildStep.Skip;
     }
 
     // A PTT AVM product with variants, by its PTT AVM barcode: partially (only its changed variants, without prices) when the
@@ -354,6 +370,7 @@ internal sealed class PttAvmPriceInventoryBuild(PriceInventoryComposer composer,
             partial = false;
             mixedPrices.Add(productCode);
         }
+        if (RepeatedVariantName(context, group, partial ? priced.Where(x => x.Changed) : priced, priced, productCode) is { } repeated) return repeated;
         var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0; int? sentPreviousQuantity = 0;
         var sentVariantIds = new List<Guid>();
         var sentCodes = new List<string>();

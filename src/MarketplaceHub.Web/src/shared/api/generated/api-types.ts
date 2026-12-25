@@ -1183,6 +1183,7 @@ export type FullStockReconcileNightlyView = {
   damped?: null | number
   unreadableHeld?: null | number
   notListed?: null | number
+  missingConfirmed?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {
@@ -10325,6 +10326,7 @@ export interface ApiOperations {
       updateStock?: boolean
       updateExistingPricesAndStock?: boolean
       lookup?: string
+      mappingPreview?: boolean
     }
     headers: {
       /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */

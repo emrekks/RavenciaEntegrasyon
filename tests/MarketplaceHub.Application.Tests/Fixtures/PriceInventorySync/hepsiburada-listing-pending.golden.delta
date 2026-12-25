@@ -66,9 +66,9 @@
 ~                "QuantityOmitted": false,
 =76  Tables[MarketplaceVariantLink].Rows[0].ExternalId
 ~          "ExternalId": "HBV00001GOLDEN",
-=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+=22  Tables[MarketplaceVariantLink].Rows[1].ExternalId
 ~          "ExternalId": "HBV00002GOLDEN",
-=21  Tables[OperationalIssue].Table
+=22  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {

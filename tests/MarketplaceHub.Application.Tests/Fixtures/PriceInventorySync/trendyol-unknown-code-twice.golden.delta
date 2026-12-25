@@ -203,7 +203,7 @@
 +          "TriggerType": "user",
 +          "Version": 1,
 +          "WaitingChecks": 0
-=67  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+=69  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": "T+00:01:26",
 ~          "HealthReason": "Ürün bulunamadı",
 ~          "HealthStatus": "REJECTED",
@@ -235,7 +235,7 @@
 +          "Summary": "<message:TRENDYOL_BARCODE_NOT_FOUND#1>",
 +          "TenantId": "tenant"
 +        },
-@ 578-602 "TRENDYOL_BARCODE_NOT_FOUND"→"VARIANT_LINK_REJECTED"  Tables[OperationalIssue].Rows[1]
+@ 580-604 "TRENDYOL_BARCODE_NOT_FOUND"→"VARIANT_LINK_REJECTED"  Tables[OperationalIssue].Rows[1]
 =8
 ~          "DedupeKey": "variant-link-rejected:connection",
 ~          "FirstSeenAt": "T+00:01:27",

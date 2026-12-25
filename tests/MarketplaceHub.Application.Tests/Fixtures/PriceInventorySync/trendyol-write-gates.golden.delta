@@ -161,7 +161,7 @@
 +          "PayloadJson": {
 +            "JobId": "job-2",
 +            "ConnectionId": "connection",
-=202  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=204  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:22",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:13",

@@ -88,6 +88,26 @@ vi.mock('../../../shared/api', async importOriginal => {
         sentSale: 500,
         verifySale: 500,
         problem: false
+      },
+      {
+        variantId: 'v3',
+        sku: 'KZK-01-XL',
+        modelCode: 'KZK-01',
+        readOutcome: 'MISSING_CONFIRMED',
+        diffFields: [],
+        outcome: 'NOT_SENT_NOT_LISTED',
+        outcomeLabel: 'Gönderilmedi: pazaryerinde bulunamadı',
+        outcomeKind: 'NOT_LISTED',
+        note: null,
+        panelStock: null,
+        marketStock: null,
+        sentQuantity: null,
+        verifyStock: null,
+        panelSale: null,
+        marketSale: null,
+        sentSale: null,
+        verifySale: null,
+        problem: false
       }
     ]
     if (path.endsWith('/resume-preview') && state.holdResumePreview) await state.holdResumePreview
@@ -548,7 +568,7 @@ describe('FullStockReconcilePanel', () => {
 // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §6.1, A3): Yöntem, the run's phase and summary,
 // and the gate's warning before DIFF. Made-up numbers.
 describe('full stock nightly way', () => {
-  const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6,
+  const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6, missingConfirmed: null,
     wouldSend: 66,
     closed: 39,
     openDiff: 2,
@@ -626,6 +646,11 @@ describe('full stock nightly way', () => {
     expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0', '4 / 0'])
+    // Withheld variants are their own figure, not among the unread ones.
+    expect(nightlyFigures(run, { ...nightly, unreadableNotSendable: 33, missingConfirmed: 27, outcomes: [{ code: 'NOT_SENT_NOT_LISTED', label: '', kind: 'NOT_LISTED', count: 27 }] }).slice(7, 9)).toEqual([
+      { label: 'Okunamadı (Giden / Gidemeyen)', value: '25 / 6' }, { label: 'Pazaryerinde Bulunamayan', value: '27', tone: 'warn' }])
+    // PTT AVM: they went with their product, so they leave the "giden" side.
+    expect(nightlyFigures(run, { ...nightly, unreadableSent: 52, missingConfirmed: 27 })[7].value).toBe('25 / 6')
     expect(gateText(gate)).toBe('Gölge geceleri: 1, yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0, okunamayan: %1, tam gönderime dönen: 0')
     expect(gateStatus(gate, 'TRENDYOL')).toMatchObject({ text: 'Fark Moduna Geçiş: 1 / 3 Gece', warn: false })
     expect(gateStatus({ ...gate, nights: 4, ready: true, reasons: [] }, 'TRENDYOL').text).toBe('Fark Moduna Geçiş: Hazır (3 / 3 Gece)')
@@ -666,6 +691,8 @@ describe('full stock nightly way', () => {
     // The lines the proof could not judge are apart, closed by default.
     expect(document.querySelector('details.fsr-excluded summary')?.textContent).toBe('Kanıtlanamayan Teklifler (1)')
     expect(document.querySelector('details.fsr-excluded')?.hasAttribute('open')).toBe(false)
+    // Those the marketplace's list did not hold (owner, 25 Dec 2026): sent nothing, listed by name.
+    expect(document.querySelectorAll('details.fsr-excluded')[1]?.textContent).toBe('Pazaryerinde Bulunamayan Seçenekler (1)KZK-01-XLGönderilmedi: pazaryerinde bulunamadı')
     // The window's hint tells what the chosen way sends.
     const hint = () => document.getElementById(document.querySelector('.fsr-window .title-hint')!.getAttribute('aria-describedby')!)!.textContent
     expect(hint()).toContain('bütün bağlı tekliflere yeniden yazar')
@@ -692,6 +719,9 @@ describe('full stock nightly way', () => {
     expect(hourly.endsWith('Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz. Okuma başarısız olursa hiçbir şey göndermeden durur.')).toBe(true)
     expect(fullStockHint('TRENDYOL', 'SHADOW', 'SHADOW').startsWith('Günlük tur paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.')).toBe(true)
     expect(fullStockHint('PTTAVM', 'SHADOW')).toContain('PttAVM’ye fiyat stokla birlikte')
+    // A store whose check sends a product whole (PTT AVM) keeps sending a size its list lacks; every other one leaves it out.
+    const leavesOut = (code: string) => fullStockHint(code, 'SHADOW').includes('iki gece üst üste bulunamayan seçeneğe göndermez')
+    expect(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'SHOPIFY', 'PTTAVM'].filter(leavesOut)).toEqual(['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'SHOPIFY'])
   })
 
   it('resumes a run paused while reading without a summary of 0 offers', async () => {
