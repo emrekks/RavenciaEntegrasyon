@@ -3399,6 +3399,7 @@ export type PayoutLinesPage = {
   page: number
   pageSize: number
   net: number
+  collected?: null | number
   nextCursor?: null | string
   hasMore: boolean
 }

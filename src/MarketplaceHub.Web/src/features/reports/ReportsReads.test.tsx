@@ -2,6 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PayoutGroup, PayoutLines, Payouts } from './payouts'
 import type { ReportInventory, ReportSales } from './report-format'
 
 // What the report says when a read behind it fails or a cost is missing, on the preview's report (tests/visual/fixtures).
@@ -146,5 +147,30 @@ describe('Raporlar when something could not be read or is missing', () => {
       report.costs = { ...report.costs!, lines: [...lines, { category: 'PAYMENT_FEE', label: 'Ödeme komisyonu', isCost: true, amount: 9, records: 0, orderLinked: 0, estimated: 9, trendyol: { amount: 0, records: 0, orderLinked: 0, estimated: 0 } }] }
     })
     expect(await statement()).toEqual(alone)
+  })
+
+  it('marks a paid Pazarama day as an estimate and lists the collected refund outside its total', async () => {
+    const paid = (template: PayoutGroup): PayoutGroup => ({ ...template, key: 'paid:pz', kind: 'PAID_DAY', connectionId: 's-PAZARAMA', platformCode: 'PAZARAMA', storeName: 'Pazarama',
+      region: 'NONE', regionName: null, day: '2026-10-14', amount: 488.6, linesAmount: 488.6, records: 1, status: 'PAID' })
+    answer<Payouts>('/reports/payouts', payouts => { payouts.past = [paid(payouts.past[0])]; payouts.lastPaid = payouts.past[0] })
+    answer<PayoutLines>('/reports/payouts/lines', lines => {
+      const [sale, refund] = lines.items
+      Object.assign(sale, { platformCode: 'PAZARAMA', transactionType: 'Ödeme Yapıldı', net: 488.6, status: 'PAID' })
+      Object.assign(refund, { platformCode: 'PAZARAMA', transactionType: 'İade - Tahsil edildi', category: 'RETURN', net: -614.01, status: 'PAID' })
+      Object.assign(lines, { net: 488.6, collected: -614.01 })
+    })
+    const page = await open('?view=payouts&hs=PAID')
+    const row = await waitFor(() => page.querySelector<HTMLButtonElement>('.reports-payout-row'))
+    expect(page.querySelector('.reports-payout-day > header')?.textContent).toContain('Ödendi₺488,60')
+    expect(row.querySelector('.reports-payout-state')?.textContent).toBe('Tahmini')
+    const last = [...page.querySelectorAll('.reports-kpis > div')].find(item => item.textContent?.includes('Son Ödeme'))
+    expect(last?.textContent).toContain('Pazarama ödeme tutarını bildirmiyor')
+    expect(last?.textContent).not.toContain('kendi bildirdiği tutarla')
+    click(row)
+    const table = await waitFor(() => page.querySelector('.reports-payout-lines'))
+    expect(page.querySelector('.reports-payout-detail [role="note"]')?.textContent).toContain('hangi ödemeden alındığı bilinmiyor')
+    expect([...table.querySelectorAll('tbody th')].map(cell => cell.textContent)).toEqual(['Ödeme Yapıldı', 'Tahsil Edilen İade'])
+    expect(table.querySelector('tbody tr:last-child td:last-child')?.textContent).toContain('614,01')
+    expect(table.querySelector('tfoot')?.textContent).toBe('2 kayıt, tahsil edilen iade toplama katılmadı₺488,60')
   })
 })

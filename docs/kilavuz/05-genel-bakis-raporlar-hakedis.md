@@ -257,8 +257,8 @@ gelmemiş), **Vadesi Geçti** (ödeme henüz okunmamış olabilir); liste süzge
 - n11: yalnız n11 ödendiğini söylerse Ödendi (kelimenin tamamı "ödendi", "ödeme yapıldı" ya da "paid"; "success" ve "başarılı" ödeme günü geçince). Başka her kelimede ("başarısız", "unpaid" dahil; havale bekleyen
   gün için yazdığı `Wait_Remittance` gibi) ödeme gününe (aşağıdaki tablo) kadar Tahmini, sonra **Vadesi Geçti**; n11 onaylayınca Ödendi olur
   (`PayoutBuilder.cs` › `Status`).
-- Pazarama: "Ödeme Yapıldı" Ödendi, "…bekliyor" Tahmini; "İade - Tahsil edildi" kapanmış iadedir: Ödendi sayılır, bakiyeye girmez,
-  kendi ödeme gününün Geçmiş Ödemeler tutarından düşülür (`PayoutBuilder.cs` › `IsPazaramaCollected`); "Satış" ve "İade" vadesi gelmemişse Tahmini, geçmişse Vadesi Geçti.
+- Pazarama: "Ödeme Yapıldı" Ödendi, "…bekliyor" Tahmini; "İade - Tahsil edildi" kapanmış iadedir: Ödendi sayılır; bakiyeye,
+  günün Geçmiş Ödemeler tutarına ve Son Ödeme'ye girmez, o günün kayıtlarında "Tahsil Edilen İade" satırı olarak toplamın dışında durur (`PayoutBuilder.cs` › `IsPazaramaCollected`); "Satış" ve "İade" vadesi gelmemişse Tahmini, geçmişse Vadesi Geçti.
 
 **Ödeme günü kuralı** (`PayoutBuilder.cs` › `PayDay`; `PayoutBuilder.cs` › `ExpectDay`):
 
@@ -297,8 +297,9 @@ siparişin tahminini korur), tahmin yürütülmez (`N11SettlementSyncJobHandler.
 `ReportMarketplaceCommissions.cs` › `N11`).
 
 **Bilinmeyen**: Pazarama'nın tahmini iade kargo borcu, aynı siparişin satış ödeneğinde zaten düşülen gidiş kargosunu da
-içeriyor olabilir; içeriyorsa panel o ödemeyi olduğundan düşük gösterir. Pazarama ödeme tutarını bildirmediği için geçmiş günün tutarı
-o günün kayıtlarının toplamıdır; iade satışı aşan günde eksi görünür ve aradaki farkın hangi ödemeden alındığı bilinmez.
+içeriyor olabilir; içeriyorsa panel o ödemeyi olduğundan düşük gösterir. Pazarama ödeme tutarını bildirmez: geçmiş günün tutarı
+o günün ödendi denen kayıtlarının toplamıdır ve "Tahmini" işaretiyle durur (`payouts.ts` › `isSummedPayout`). Tahsil edilen iadenin hangi ödemeden
+alındığı bilinmez; o günde başka ödenmiş kayıt yoksa gün listede görünmez, iade sipariş numarasıyla aranınca bulunur.
 
 **5.3.5 Reklam raporu** (Raporlar'da, Promosyon'da değil). Raporlar › Genel Bakış'taki "Reklam · Trendyol" kartı ve "ROAS
 (kampanya)" satırı **Trendyol Reklam Raporu** penceresini açar. Satıcı Trendyol Reklam Yönetimi'nden indirdiği "Ürün

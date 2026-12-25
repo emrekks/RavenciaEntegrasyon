@@ -96,9 +96,53 @@ public sealed class PayoutPazaramaCargoDebtTests
 
         Assert.Equal((7458.80m, 0m), (view.Expected, view.Unknown));
         Assert.DoesNotContain(view.Upcoming, x => x.Kind == "OVERDUE" || x.Amount < 0m);
-        // Each return is a deduction of its own payout day.
-        Assert.Equal((488.60m - 614.01m, 2), Assert.Single(view.Past, x => x.Day == new DateOnly(2026, 12, 14)) is var first ? (first.Amount, first.Records) : default);
-        Assert.Equal((493.41m + 1021.87m + 488.60m - 614.01m, 4), Assert.Single(view.Past, x => x.Day == new DateOnly(2026, 12, 24)) is var second ? (second.Amount, second.Records) : default);
+        // Neither return is in a past day's amount: Pazarama does not say which payout it came off.
+        Assert.Equal((488.60m, 1), Assert.Single(view.Past, x => x.Day == new DateOnly(2026, 12, 14)) is var first ? (first.Amount, first.Records) : default);
+        Assert.Equal((2003.88m, 3), Assert.Single(view.Past, x => x.Day == new DateOnly(2026, 12, 24)) is var second ? (second.Amount, second.Records) : default);
+        Assert.Equal((new DateOnly(2026, 12, 24), 2003.88m), (view.LastPaid!.Day, view.LastPaid.Amount));
+    }
+
+    // The word is the same in capitals, with other spacing or with a dotless ı for i.
+    [Theory]
+    [InlineData("İADE - TAHSİL EDİLDİ")]
+    [InlineData("IADE - TAHSIL EDILDI")]
+    [InlineData("  İade  -  Tahsil   edildi ")]
+    public void The_collected_word_is_read_in_any_case_and_spacing(string word)
+    {
+        var view = Build(December25(word), new(2026, 12, 25));
+
+        Assert.Equal((7458.80m, 0m), (view.Expected, view.Unknown));
+    }
+
+    // A return collected before its payout day leaves the balance and makes no payout of its own, on that day or a past one.
+    [Theory]
+    [InlineData(28)]
+    [InlineData(20)]
+    public void A_collected_return_alone_on_its_day_makes_no_past_payout(int day)
+    {
+        PayoutRow[] rows = [Agreement("R1", "İade - Tahsil edildi", new(2026, 12, 18), -725m, -614.01m, 0m, new(2026, 12, day))];
+
+        var view = Build(rows, new(2026, 12, 25));
+
+        Assert.Empty(view.Past);
+        Assert.Empty(view.Upcoming);
+        Assert.Null(view.LastPaid);
+        Assert.Equal((0m, 0m), (view.Expected, view.Unknown));
+    }
+
+    [Fact]
+    public void A_return_collected_before_its_day_leaves_that_day_s_sale_to_come()
+    {
+        PayoutRow[] rows =
+        [
+            Agreement("R1", "İade - Tahsil edildi", new(2026, 12, 18), -725m, -614.01m, 0m, new(2026, 12, 28)),
+            Agreement("S1", "Satış", new(2026, 11, 14), 1598m, 1227.97m, 112.33m, new(2026, 12, 28))
+        ];
+
+        var view = Build(rows, new(2026, 12, 25));
+
+        Assert.Empty(view.Past);
+        Assert.Equal((new DateOnly(2026, 12, 28), 1227.97m), Assert.Single(view.Upcoming) is var next ? (next.Day, next.Amount) : default);
     }
 
     // Only the whole word closes it.
@@ -107,6 +151,8 @@ public sealed class PayoutPazaramaCargoDebtTests
     [InlineData("İade - Tahsil edilemedi")]
     [InlineData("İade - Tahsil edildi mi")]
     [InlineData("Tahsil edildi")]
+    [InlineData("İade – Tahsil edildi")]
+    [InlineData("İade-Tahsil edildi")]
     public void A_return_in_an_unknown_word_waits_past_its_day_as_before(string word)
     {
         var view = Build(December25(word), new(2026, 12, 25));

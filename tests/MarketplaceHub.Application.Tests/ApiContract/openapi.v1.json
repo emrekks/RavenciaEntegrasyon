@@ -45738,6 +45738,13 @@
             "type": "number",
             "format": "double"
           },
+          "collected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
           "nextCursor": {
             "type": [
               "null",

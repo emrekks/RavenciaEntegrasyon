@@ -258,7 +258,8 @@ internal static class PayoutBuilder
 
     // A Pazarama refund already taken off the seller, "İade - Tahsil edildi" as a whole (another word stays unknown): closed.
     // Pazarama's own panel showed no refund waiting while two such records stood here (25 Dec 2026).
-    private static bool IsPazaramaCollected(PayoutRow row) =>
+    // Which payout it came off is not known, so it stands in no day's amount: the day's records list it apart (LinesAsync).
+    internal static bool IsPazaramaCollected(PayoutRow row) =>
         row.Source == PazaramaFinanceSyncJobHandler.Source && TrendyolFinanceCategorizer.Fold(row.TransactionType) == "iade - tahsil edildi";
 
     // Paid once a payout carries the record (Pazarama: as it says); expected while its due day is to come; unknown
@@ -512,10 +513,10 @@ internal static class PayoutBuilder
                     Day(payout.PayoutDate!.Value), payout.Amount, read?.Net, read?.Count ?? 0, Paid);
             })
             // Pazarama's paid agreements, n11's and Hepsiburada's paid records, a store's day at a time; a Hepsiburada payout shows its
-            // own TotalPayment figure, its records' sum beside it.
+            // own TotalPayment figure, its records' sum beside it. A refund Pazarama collected is no payout: it is in no day's amount.
             .Concat(lines.Where(x =>
                 x.Row.Source is PazaramaFinanceSyncJobHandler.Source or N11SettlementSyncJobHandler.Source or HepsiburadaFinanceSyncJobHandler.Source
-                && x.Line.Status == Paid && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
+                && x.Line.Status == Paid && !IsPazaramaCollected(x.Row) && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
                 .GroupBy(x => (x.Row.ConnectionId, Day: x.Line.DueDay!.Value))
                 .Select(group => Group($"paid:{group.Key.ConnectionId:N}:{group.Key.Day:yyyy-MM-dd}", "PAID_DAY", stores, group.Key.ConnectionId, NoRegion, null, group.Key.Day,
                     totals.TryGetValue((group.Key.ConnectionId, group.Key.Day), out var total) ? total :

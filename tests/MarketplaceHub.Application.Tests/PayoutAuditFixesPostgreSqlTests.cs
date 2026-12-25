@@ -145,6 +145,61 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // A refund Pazarama says it has collected: the paid day keeps its sales' amount, and the day's records list the refund last,
+    // outside their sum. A search adds up everything it finds.
+    [PostgreSqlFact]
+    public async Task A_collected_pazarama_refund_is_listed_on_its_paid_day_outside_the_day_s_amount()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA", "pzr-collected");
+        try
+        {
+            var paidOn = new DateTimeOffset(2026, 12, 2, 21, 0, 0, TimeSpan.Zero);
+            MarketplaceFinanceTransaction Row(string id, string word, decimal amount, decimal allowance, int day) => new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                ConnectionId = connection.Id,
+                PlatformCode = "PAZARAMA",
+                Source = PazaramaFinanceSyncJobHandler.Source,
+                ExternalId = id,
+                RequestedType = PazaramaFinanceSyncJobHandler.RequestedType,
+                TransactionType = word,
+                Category = amount < 0 ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale,
+                OrderNumber = "O-1",
+                TransactionDate = new DateTimeOffset(2026, 11, day, 9, 0, 0, TimeSpan.Zero),
+                PaymentDate = paidOn,
+                Credit = Math.Max(0m, amount),
+                Debt = Math.Max(0m, -amount),
+                SellerRevenue = allowance,
+                RawJson = "{}",
+                FirstSeenAt = Now,
+                UpdatedAt = Now
+            };
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.MarketplaceFinanceTransactions.AddRange(Row("R1", "İade - Tahsil edildi", -725m, -614.01m, 3), Row("S1", "Ödeme Yapıldı", 725m, 488.60m, 10));
+                await seed.SaveChangesAsync();
+            }
+
+            await using var db = fixture.CreateContext();
+            var service = new PayoutsService(db, new FixedClock(Now));
+            var scope = new PayoutQuery([], null, false);
+            var past = Assert.Single((await service.SummaryAsync(tenant.Id, scope, CancellationToken.None)).Value!.Past);
+            Assert.Equal((new DateOnly(2026, 12, 3), 488.60m, 1), (past.Day, past.Amount, past.Records));
+
+            var day = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(connection.Id, null, past.Day, past.Region, null, 0, past.Kind), CancellationToken.None)).Value!;
+            Assert.Equal(["S1", "R1"], day.Items.Select(x => x.ExternalId));
+            Assert.Equal((past.Amount, -614.01m, 2), (day.Net, day.Collected, day.TotalCount));
+
+            var found = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(null, null, null, null, "O-1", 0), CancellationToken.None)).Value!;
+            Assert.Equal((488.60m - 614.01m, null), (found.Net, found.Collected));
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     private static string Answer(params string[] lines) =>
         $$"""{"data":{"transactionList":[{{string.Join(",", lines)}}]},"success":true}""";
 
