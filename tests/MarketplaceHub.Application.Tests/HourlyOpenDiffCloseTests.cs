@@ -41,5 +41,7 @@ public sealed class HourlyOpenDiffCloseTests
         Assert.Equal("Son gece kontrolünde 9 teklifin farkı kapanmamıştı. Saatlik kontrolde (20 Aralık 2026 05:15) tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı.", text);
         Assert.DoesNotContain(" · ", text);
         Assert.EndsWith("kapanmamış fark kalmadı; okunamayan 2 teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.", NightlySummaryText.ClosedByHourly(9, DateTimeOffset.UnixEpoch, 2), StringComparison.Ordinal);
+        Assert.EndsWith("kalmadı; ilanı olmayan 3 teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.", NightlySummaryText.ClosedByHourly(9, DateTimeOffset.UnixEpoch, 0, 3), StringComparison.Ordinal);
+        Assert.EndsWith("kalmadı; okunamayan 2 teklif ve ilanı olmayan 3 teklif gecenin saydığı farklardan değil. Kayıt kapatıldı.", NightlySummaryText.ClosedByHourly(9, DateTimeOffset.UnixEpoch, 2, 3), StringComparison.Ordinal);
     }
 }

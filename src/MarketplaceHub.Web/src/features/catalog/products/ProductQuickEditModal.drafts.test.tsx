@@ -796,7 +796,7 @@ describe('ProductQuickEditModal save and leave dialogs', () => {
 
   it('the foot says one thing at a time: none, unsaved, problem, saving, saved with a tick until the next edit', async () => {
     await render()
-    expect(footLine().textContent).toBe('Değişiklik yok')
+    expect(footLine().textContent).toBe('Değişiklik yok. Toplu uygulamak için en az iki varyant seçin.')
     await type(stockBox('SKU-1'), '9')
     expect(footLine().textContent).toBe('1 değişiklik kaydedilmedi')
     await type(stockBox('SKU-1'), '-2')

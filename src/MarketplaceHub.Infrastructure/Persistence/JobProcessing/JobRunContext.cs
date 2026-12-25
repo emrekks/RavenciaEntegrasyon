@@ -75,6 +75,9 @@ internal sealed class JobRunContext
     // product line that could not be read; the order read hands them to its re-read list.
     public readonly HashSet<string> RereadOrderIds = new(StringComparer.Ordinal);
     public bool OrderRereadRan;
+    // The packages (marketplace numbers) of accepted orders whose own quantities were refused: their stored state is from an
+    // earlier read. The check of an unclear action starts it afresh before its read (ExternalEffectReconcileService).
+    public readonly HashSet<string> RefusedPackageIds = new(StringComparer.Ordinal);
     // Whether this run records what it read (Çekilen Kayıtlar) and under which kind, and why the return being stored
     // was skipped or failed.
     public bool ReadRecordingEnabled;

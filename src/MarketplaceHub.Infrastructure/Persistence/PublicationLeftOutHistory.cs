@@ -77,12 +77,15 @@ internal static class PublicationLeftOutHistory
             // that Trendyol took a list from the panel.
             if (AttributeLists(job.JobType, job.PayloadJson, productId) is not { } lists) continue;
             foreach (var id in lists.SelectMany(FieldIds)) sent.Add(id);
-            if (job.Status == JobStatus.Succeeded && lists.Count > 0) listDelivered = true;
+            if (job.Status == JobStatus.Succeeded && lists.Count > 0 && SaysWhatItSent(job.JobType, job.PayloadJson)) listDelivered = true;
         }
         return new(listDelivered && !imported, [.. sent.Order(StringComparer.Ordinal)]);
     }
 
     // The item lists of a create or update job of this card that carry attributes; null when the payload is not one of this card.
+    // An update counts only for the request it sends: an approved product's job keeps the whole card beside its content request
+    // (ProductUpdateComposer.Split), which never goes, so a picture update carried no attribute (21-6). A job that does not say
+    // which it sent may have carried either.
     internal static IReadOnlyList<string>? AttributeLists(string jobType, string payloadJson, Guid productId)
     {
         try
@@ -91,13 +94,20 @@ internal static class PublicationLeftOutHistory
                 return JsonSerializer.Deserialize<ProductPublicationJobPayload>(payloadJson, JsonOptions) is { } create && create.ProductId == productId
                     ? CarryingAttributes([create.PayloadJson]) : null;
             return JsonSerializer.Deserialize<ProductUpdateJobPayload>(payloadJson, JsonOptions) is { } update && update.ProductId == productId
-                ? CarryingAttributes([update.UnapprovedPayloadJson, update.ApprovedContentPayloadJson]) : null;
+                ? CarryingAttributes([update.Mode == ApprovedMode ? null : update.UnapprovedPayloadJson, update.Mode == UnapprovedMode ? null : update.ApprovedContentPayloadJson]) : null;
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    private const string ApprovedMode = "APPROVED";
+    private const string UnapprovedMode = "UNAPPROVED";
+
+    // Whether a readable job of the card says which of its lists went out: a create has one, an update by its mode.
+    private static bool SaysWhatItSent(string jobType, string payloadJson) => jobType == MarketplaceJobTypes.ProductCreate
+        || JsonSerializer.Deserialize<ProductUpdateJobPayload>(payloadJson, JsonOptions)?.Mode is ApprovedMode or UnapprovedMode;
 
     private static List<string> CarryingAttributes(IEnumerable<string?> payloads) =>
         [.. payloads.OfType<string>().Where(payload => Items(payload).Any(item => Attributes(item) is not null))];

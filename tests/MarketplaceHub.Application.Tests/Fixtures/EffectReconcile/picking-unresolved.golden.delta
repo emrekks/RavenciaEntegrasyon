@@ -1,0 +1,83 @@
+# golden-delta (Contracts/GoldenDelta.cs) base: already-completed.golden.json
+=6  Runs[check].Result.Kind
+~        "Kind": "ManualReview",
+~        "ErrorCode": "EXTERNAL_EFFECT_UNRESOLVED",
+~        "ErrorSummary": "<message:EXTERNAL_EFFECT_UNRESOLVED#2>",
+=4  Runs[check].Result.Succeeded
+~        "Succeeded": false,
+=2  Runs[check].Calls
+~      "Calls": [
++        "orders.GetHinted key=golden-effect:picking:verify \"5001\" {\"OrderedAt\":\"2029-12-31T09:00:00+00:00\",\"LastModifiedAt\":\"2030-01-01T06:00:00+00:00\",\"StoreFrontCode\":null}"
++      ]
+=8  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:00:01",
+=6  Tables[ExternalEffectRecord].Rows[0].LastCheckedAt
+~          "LastCheckedAt": "T+00:00:01",
+~          "Outcome": "UNRESOLVED",
+=3  Tables[ExternalEffectRecord].Rows[0].UnclearChecks
+~          "UnclearChecks": 5,
+~          "VerificationSeconds": 1861
+=4  Tables[OperationalIssue].Table
++      "Table": "OperationalIssue",
++      "Rows": [
++        {
++          "AcknowledgedAt": null,
++          "AcknowledgedByName": null,
++          "AcknowledgedByUserId": null,
++          "AcknowledgedStateAt": null,
++          "AcknowledgedStateCode": null,
++          "Code": "EXTERNAL_EFFECT_UNRESOLVED",
++          "ConnectionId": null,
++          "DedupeKey": "external-effect:effect",
++          "FirstSeenAt": "T+00:00:03",
++          "Id": "id1",
++          "Kind": null,
++          "LastJobId": null,
++          "LastSeenAt": "T+00:00:03",
++          "NotifiedOpenCount": 0,
++          "OccurrenceCount": 1,
++          "OpenCount": 1,
++          "ReopenedAt": null,
++          "ResolutionKind": null,
++          "ResolvedAt": null,
++          "Status": "Open",
++          "Subject": "PICKING:package-P1:",
++          "Summary": "<message:EXTERNAL_EFFECT_UNRESOLVED#2>",
++          "TenantId": "tenant"
++        }
++      ]
++    },
++    {
+=8  Tables[Order].Rows[0].CustomerSearchStamp
+~          "CustomerSearchStamp": "id2",
+=62  Tables[OrderStatusHistory].Rows[0].Id
+~          "Id": "id3",
+=17  Tables[PackageLineAllocation].Rows[0].Id
+~          "Id": "id4",
+=10  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Sorunlara Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:effect:effect",
++          "Count": 1,
++          "CreatedAt": "T+00:00:01",
++          "DismissedAt": null,
++          "Href": "/jobs?sekme=sorunlar",
++          "Id": "id5",
++          "Message": "Siparişi işleme alma isteği yanıtsız kalmıştı; sonucu doğrulanamadı, uygulanıp uygulanmadığı bilinmiyor. Pazaryeri panelinden kontrol edin.",
++          "Payload": null,
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "İşlem Sonucu Doğrulanamadı",
++          "UpdatedAt": "T+00:00:01",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=68

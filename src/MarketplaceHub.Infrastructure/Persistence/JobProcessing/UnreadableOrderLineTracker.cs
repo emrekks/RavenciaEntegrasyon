@@ -47,16 +47,26 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
     // each one is counted on the live package it names (or on the order's first), which stops the invoice; an order without a
     // package carries the issue itself. The order is read again until every line is there; a line the panel already holds is
     // not missing. A read older than the order (orderIsFresh false) lowers the count by at most the lines it settles itself: those
-    // it brought that the order did not have, and those it left out as cancelled. Whether the detail carries its own change time
+    // it brought that the order did not have, and those it left out as cancelled, each cancelled line once however often it is read
+    // (SettledUnreadableLines). Whether the detail carries its own change time
     // is not known, so the read that settles a line is often the older one, and both facts hold however old the read is (a line
     // is never taken off an order, a cancellation is final). A line it does not name proves nothing and stays counted.
     public async Task TrackUnreadableOrderLines(Guid tenantId, Guid connectionId, string? platformCode, RemoteOrder remote, Order order, IReadOnlyDictionary<string, OrderLine> lines,
         IReadOnlyDictionary<string, ShipmentPackage> packagesByExternalId, bool orderIsFresh, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (remote.UnreadableLines is null) return;
-        var missing = Missing(remote, lines);
-        var settled = remote.UnreadableLines.Count(line => line.Cancelled && (line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId)))
-            + lines.Values.Count(line => db.Entry(line).State == EntityState.Added);
+        var unread = Missing(remote, lines);
+        var cancelled = remote.UnreadableLines.Where(line => line.Cancelled && (line.ExternalLineId is null || !lines.ContainsKey(line.ExternalLineId))).ToList();
+        var brought = lines.Values.Where(line => db.Entry(line).State == EntityState.Added).ToList();
+        string[] issueKeys = [UnreadableOrderLines.OrderIssueKey(connectionId, remote.ExternalOrderId),
+            .. packagesByExternalId.Keys.Select(number => UnreadableOrderLines.PackageIssueKey(connectionId, number))];
+        // Read only when the count can depend on it: the read names unreadable lines, or an older one brings lines.
+        var known = remote.UnreadableLines.Count > 0 || !orderIsFresh && brought.Count > 0
+            ? await SettledUnreadableLines.LoadAsync(db, tenantId, issueKeys, cancellationToken)
+            : SettledUnreadableLines.Of([]);
+        // A line already settled as cancelled is not missing in an older read, nor among the missing ones when it is read at last.
+        var missing = orderIsFresh ? unread : unread.Where(line => !known.Holds(line.ExternalLineId)).ToList();
+        var settled = known.NewlySettled(cancelled) + brought.Count(line => !known.Holds(line.ExternalLineId));
         var settledLeft = settled;
         var judgedHere = remote.Packages.Where(package => package.UnreadableLineCount is not null).Select(package => package.ExternalPackageId).ToHashSet(StringComparer.Ordinal);
         var packages = packagesByExternalId.Values
@@ -84,11 +94,12 @@ internal sealed class UnreadableOrderLineTracker(AppDbContext db, IssueRecorder 
         // The issue is the only place that holds the count of an order without a package: an older read lowers it the same way.
         var kept = orderIsFresh ? 0 : await OpenOrderIssueCount(tenantId, orderIssueKey, cancellationToken) - settled;
         var onOrder = Math.Max(kept, packages.Count == 0 ? withoutPackage : 0);
-        if (onOrder > 0 && packages.Count == 0 && (withoutPackage > 0 || settled > 0))
+        if (onOrder > 0 && (settled > 0 || packages.Count == 0 && withoutPackage > 0))
             await RecordIssue(tenantId, orderIssueKey, UnreadableOrderLines.IssueCode, UnreadableOrderLines.OrderIssueSummary(platformCode, order.OrderNumber, onOrder), cancellationToken);
         else if (onOrder <= 0)
             await ResolveIssue(tenantId, orderIssueKey, cancellationToken);
-        if (missing.Count > 0) run.RereadOrderIds.Add(remote.ExternalOrderId);
+        await known.RememberAsync(db, tenantId, issueKeys, cancelled, orderIsFresh ? unread : [], cancellationToken);
+        if (unread.Count > 0) run.RereadOrderIds.Add(remote.ExternalOrderId);
     }
 
     // The lines the order's open issue says are missing; 0 when it has none.

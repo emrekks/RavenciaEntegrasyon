@@ -470,7 +470,7 @@ public sealed class PazaramaProductWriteTests
     public void A_check_window_that_ran_out_says_how_long_it_waited()
     {
         var started = new DateTimeOffset(2026, 10, 28, 13, 48, 0, TimeSpan.Zero);
-        var message = ProductApprovalReconciliationPolicy.DeadlineExpiredMessage("Pazarama", started, started.AddDays(7));
+        var message = ProductApprovalReconciliationPolicy.DeadlineExpiredMessage("PAZARAMA", started, started.AddDays(7));
         Assert.Contains("7 gün", message, StringComparison.Ordinal);
         Assert.Contains("bulunamadı", message, StringComparison.Ordinal);
     }

@@ -37,7 +37,7 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
             Assert.Equal((0, (int?)2, 4), (steady.ListShifts, steady.Missing, steady.ListingsRead));
 
             // What the plans take from both reads is the same: the same variants sent by the deep run (counted with the
-            // unknowns), the same held by the hourly cycle, nothing else changes.
+            // unknowns), the same held by the hourly cycle (unread here, without a listing there), nothing else changes.
             var candidates = await check.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id).Select(x => x.VariantId).ToListAsync();
             var moved = NightlyDiffPolicy.Select(await FullStockReconcileNightly.ReadRowsAsync(check, seed.Tenant.Id, runId, CancellationToken.None), candidates);
             var still = NightlyDiffPolicy.Select(await FullStockReconcileNightly.ReadRowsAsync(check, seed.Tenant.Id, steadyRunId, CancellationToken.None), candidates);
@@ -47,7 +47,7 @@ public sealed partial class MarketplaceComparisonPostgreSqlTests
             Assert.Equal(still.Count(NightlyReadKinds.Missing), moved.Count(NightlyReadKinds.UnreadableSent));
             var facts = new HourlyFacts(InFlight: false, NotReflectedStreak: 0, OrderSyncFresh: true, OrderActivity: false, SeenBefore: true);
             string Decisions(NightlyDiffSelection selection) => string.Join(",", selection.Choices.OrderBy(choice => choice.VariantId).Select(choice => HourlyReconcilePolicy.Decide(choice, null, null, facts)));
-            Assert.Equal(Decisions(still), Decisions(moved));
+            Assert.Equal(Decisions(still), Decisions(moved).Replace(HourlyDecisions.UnreadableHeld, HourlyDecisions.NotListed, StringComparison.Ordinal));
             Assert.Equal(2, moved.Choices.Count(choice => HourlyReconcilePolicy.Decide(choice, null, null, facts) == HourlyDecisions.UnreadableHeld));
             // Nothing a marketplace or the panel's stock would see.
             Assert.Equal(0, await check.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id && x.JobType != MarketplaceJobTypes.MarketplaceComparison));

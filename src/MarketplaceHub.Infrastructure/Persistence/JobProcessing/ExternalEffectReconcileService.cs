@@ -60,7 +60,8 @@ internal sealed class ExternalEffectReconcileService(
             return JobExecutionResult.Blocked("EFFECT_RECONCILE_PAYLOAD_INVALID", "Doğrulanacak işlem kaydı belirtilmemiş.");
         }
         var effect = await db.ExternalEffectRecords.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == effectId, cancellationToken);
-        if (effect is null || effect.CompletedAt is not null) return JobExecutionResult.Success();
+        if (effect is null) return JobExecutionResult.Success();
+        if (effect.CompletedAt is not null) return await ExternalEffectUnresolvedNotice.AgainAsync(db, effect, timeProvider.GetUtcNow(), cancellationToken);
         // The job that wrote the record was queued again or leased after this check was queued: a read now could come
         // before its request goes out. It settles the record itself; the check reads after it.
         if (await ExternalEffectSweep.OwnerJobOpenAsync(db, effect, cancellationToken))
@@ -116,10 +117,11 @@ internal sealed class ExternalEffectReconcileService(
                 // The decision must not stay "in progress" forever: it fails
                 // with a code the next claim read can still upgrade to success.
                 if (decision is not null) { decision.Status = "FAILED"; decision.ErrorCode = "EXTERNAL_EFFECT_UNRESOLVED"; decision.CompletedAt = now; }
-                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode,
-                    "Pazaryerine gönderilen işlemin sonucu tekrarlanan doğrulamada kesinleşmedi; pazaryeri panelinden kontrol edin.", cancellationToken);
+                await RecordEffectIssue(effect, ReturnPendingStockPolicy.UnresolvedCode, ExternalEffectUnresolvedNotice.Summary, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.Success();
+                // Nobody knows whether the action took effect: the check waits for review and the bell tells the owner.
+                await ExternalEffectUnresolvedNotice.RaiseAsync(db, effect, now, cancellationToken);
+                return ExternalEffectUnresolvedNotice.Review();
             default:
                 // The read count and verification time are kept for the next read.
                 await db.SaveChangesAsync(cancellationToken);
@@ -136,16 +138,19 @@ internal sealed class ExternalEffectReconcileService(
             .SingleOrDefaultAsync(cancellationToken);
         if (target is null) return EffectVerdict.Unknown;
         if (await RefreshOrderAsync(tenantId, connectionId, target.OrderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is not { } remote) return EffectVerdict.Unknown;
+        // The read's own package was refused (its quantities break the order's lines): the stored one is from before.
+        if (run.RefusedPackageIds.Contains(target.ExternalPackageId)) return EffectVerdict.Unknown;
         var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == effect.TargetId, cancellationToken);
         var read = remote.Packages.FirstOrDefault(x => string.Equals(x.ExternalPackageId, target.ExternalPackageId, StringComparison.Ordinal));
         return ExternalEffectJudgement.Package(effect.Action, effect.ExpectedValue, read, package.Status, package.CargoProviderExternalId);
     }
 
-    // A package creation shows as more packages on the order than before the request.
+    // A package creation shows as more packages on the order than before the request; with one of the read's packages refused
+    // (it is not stored, and may be the new one) the count says nothing.
     private async Task<EffectVerdict> PackageCreationVerdictAsync(Guid tenantId, Guid connectionId, ExternalEffectRecord effect, string correlationId, CancellationToken cancellationToken)
     {
         if (effect.TargetId is not { } orderId || !int.TryParse(effect.ExpectedValue, out var packagesBefore)) return EffectVerdict.Unknown;
-        if (await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is null) return EffectVerdict.Unknown;
+        if (await RefreshOrderAsync(tenantId, connectionId, orderId, $"{effect.IdempotencyKey}:verify", correlationId, cancellationToken) is null || run.RefusedPackageIds.Count > 0) return EffectVerdict.Unknown;
         var packages = await db.ShipmentPackages.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.OrderId == orderId && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken);
         return packages > packagesBefore ? EffectVerdict.Applied : EffectVerdict.NotApplied;
     }
@@ -185,7 +190,8 @@ internal sealed class ExternalEffectReconcileService(
         return ExternalEffectJudgement.ReturnClaim(stored.Status, stored.RawStatus);
     }
 
-    // The order as this read brought it, stored; null when it could not be read.
+    // The order as this read brought it, stored; null when it could not be read, or when the ingestion refused the read (a line
+    // missing or without a package, an invalid quantity): nothing of it is stored, so the panel's old state judges nothing.
     private async Task<RemoteOrder?> RefreshOrderAsync(Guid tenantId, Guid connectionId, Guid orderId, string purpose, string correlationId, CancellationToken cancellationToken)
     {
         var order = await db.Orders.AsNoTracking()
@@ -197,7 +203,7 @@ internal sealed class ExternalEffectReconcileService(
         var remote = await orders.GetAsync(Context(tenantId, connectionId, correlationId, purpose), order.ExternalOrderId, order.Hint, cancellationToken);
         if (!remote.IsSuccess) { TrackResultFailure(remote.Error); return null; }
         TrackReceived();
-        await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken);
-        return remote.Value;
+        run.RefusedPackageIds.Clear();
+        return await UpsertOrder(tenantId, connectionId, remote.Value!, cancellationToken) ? remote.Value : null;
     }
 }

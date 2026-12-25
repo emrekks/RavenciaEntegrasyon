@@ -1182,6 +1182,7 @@ export type FullStockReconcileNightlyView = {
   inFlight?: null | number
   damped?: null | number
   unreadableHeld?: null | number
+  notListed?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {
@@ -2460,6 +2461,13 @@ export type MarketplaceComparisonRowView = {
   differingFields?: null | string[]
 }
 
+export type MarketplaceComparisonRunPage = {
+  items: MarketplaceComparisonRunView[]
+  page: number
+  pageSize: number
+  totalCount: number
+}
+
 export type MarketplaceComparisonRunView = {
   id: string
   batchId: string
@@ -2494,6 +2502,7 @@ export type MarketplaceComparisonRunView = {
   retentionRunsKept: number
   retentionRowsKept: number
   sameRowsDropped: boolean
+  historyCount?: null | number
 }
 
 export type MarketplaceComparisonStarted = {
@@ -8133,6 +8142,24 @@ export interface ApiOperations {
     status: 200
     response: MarketplaceComparisonRowPage
     errorStatus: 400 | 401 | 403 | 404 | 429 | 500
+    paging: "page+pageSize"
+  }
+  getMarketplaceComparisonsHistory: {
+    method: "GET"
+    path: "/api/v1/marketplace-comparisons/history"
+    pathParams: Record<string, never>
+    query: {
+      connectionId: string
+      /** 1-100000; outside it the request is refused (400). Default 1. */
+      page?: number | string
+      /** 1-200; outside it the request is refused (400). Default 50. */
+      pageSize?: number | string
+    }
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: MarketplaceComparisonRunPage
+    errorStatus: 400 | 401 | 403 | 429 | 500
     paging: "page+pageSize"
   }
   getMarketplaceComparisonsOptions: {

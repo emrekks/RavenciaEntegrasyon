@@ -295,7 +295,8 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
 
 **Hızlı Stok Güncelleme ve Toplu Düzenleme penceresi** (liste satırından ve seçim çubuğundaki Stok Düzenle, Fiyat Düzenle'den açılır; `ProductQuickEditModal.tsx` ›
 `ProductQuickEditModal`):
-yazılan değer Kaydet'e kadar taslaktır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
+yazılan değer Kaydet'e kadar taslaktır. Toplu uygulama satırı (işlem, değer, Uygula, Temizle) yalnız iki ve üzeri varyant seçiliyken
+alt bölümde açılır. **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
 eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
 (`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
@@ -959,7 +960,9 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   kalır ve gönderim gider; alan varsa ya da okumadan sonra (ya da okumadan en çok bir gün önce biten) bir panel gönderimi o alanı
   taşıdıysa kırmızıdır. Okuma yoksa ya da 7 günden eskiyse gönderim geçmişi karar verir: kart içe aktarılmışsa, panelden çıkmış (hiç çalışmadan iptal edilen ya da kapalı bağlantı veya dış yazma yüzünden ilk çalışmasında duran iş sayılmaz) bir
   gönderim o alanı taşımışsa ya da özellik listesini taşıyan başarılı bir gönderimi bilinmiyorsa kırmızı
-  (`PublicationLeftOutHistory.cs`; ürün oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
+  (`PublicationLeftOutHistory.cs`; ürün oluşturma ve güncelleme işleri silinmez, kanıt onların yüküdür). Bir güncelleme yalnız gerçekten
+  gönderdiği özellik listesiyle sayılır: onaylı üründe yalnız Görseller gönderen iş kartın bütün içeriğini yanında saklasa da özellik
+  taşımış sayılmaz; hangi listeyi gönderdiği yazmayan iş özellik listesini ulaştırmış sayılmaz (`AttributeLists`). Onaylı üründe yalnız Görseller gibi özelliksiz bir güncelleme hiçbir değeri silmez, gider.
   Yayındaki karta yeni varyant eklerken de aynı kural geçer. Yayın kartı ve toplu yayın penceresi aynı geçmişi yayın durumundan okur
   (`PublicationStatusView.AttributeHistory`: `known`, `heldFieldIds`, `basis` READ ya da SENDS, `readAt`;
   `blockLeftOutWhenAdding`): ekran ile sunucu aynı değerleri durdurur.
@@ -989,6 +992,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 - Yayın kartı adımları: **Hazırlık → Gönderim → Onay → Yayında**. Pazaryeri onayı 7 gün yoklanır: ilk 1 saat 15 dk, ilk 6 saat
   30 dk, ilk 48 saat 2 saat, sonra 6 saatte bir. Süre dolarsa `PRODUCT_APPROVAL_DEADLINE_EXPIRED` ile elle kontrole düşer
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
+  Süre dolunca yazılan ileti mağazanın kendi adını ve aranacak anahtarı söyler (`ProductApprovalReconciliationPolicy.cs` ›
+  `DeadlineExpiredMessage`): Trendyol, Pazarama ve PttAVM'de barkod, Hepsiburada, N11 ve Shopify'da stok kodu; Hepsiburada'da bakılacak yer
+  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla kaydedilmiş eski ileti Sorunlar'da ve iş
+  ekranlarında Hepsiburada'nın iletisi olarak gösterilir; kayıt değiştirilmez (`OperationalIssueShownText.cs` › `ForMarketplace`).
 - **Aynı içerikle yeniden Yayınla**: önceki başarılı gönderim hâlâ geçerliyse yeni iş açılmaz. Pazaryeri kartı sonradan reddettiyse, kart
   arada başka içerikle gönderildiyse ya da varyantı pazaryerinde bulunamıyorsa yeniden gönderilir (`PublicationResend.cs` ›
   `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.

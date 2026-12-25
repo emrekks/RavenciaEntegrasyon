@@ -129,7 +129,7 @@ const operations = [
   { name: 'ops-comparison-result', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.waitForTimeout(600) } },
   { name: 'ops-notifications-detail', path: jobsPath('bildirimler'), act: async page => { await page.locator('.ncl-btn', { hasText: 'Ayrıntı' }).first().click(); await page.locator('.ncl-detail').first().waitFor() } },
   { name: 'ops-comparison-result-open-all', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-open').first().click(); await page.locator('.mpc-open-all').click(); await page.waitForTimeout(600) } },
-  { name: 'ops-comparison-history-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-history').click(); await page.locator('.mpc-history').first().waitFor() } },
+  { name: 'ops-comparison-history-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.locator('.mpc-card-history').click(); await page.locator('.mpc-history li').first().waitFor() } },
   { name: 'ops-comparison-start-window', path: jobsPath('pazaryeri-karsilastirma'), act: async page => { await page.getByRole('button', { name: /Karşılaştırma Başlat/ }).first().click(); await page.locator('.mpc-start').waitFor() } },
   { name: 'ops-health-offers-window', path: jobsPath('api-saglik'), api: invalidOffersApi, act: async page => {
     await page.locator('.rr-mx-open').nth(1).click(); await page.locator('.md-modal').waitFor()

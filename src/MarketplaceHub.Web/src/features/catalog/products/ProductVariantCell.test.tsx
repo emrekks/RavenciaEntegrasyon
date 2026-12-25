@@ -283,10 +283,26 @@ describe('saving from the variant stock window', () => {
     const spacer = input()!.previousElementSibling!
     expect(spacer.classList).toContain('rr-vt-w')
     expect(spacer.textContent).toBe('3')
+    // One frame inside its cell (no halo), and small buttons on a wider screen.
+    expect([input()!.style.height, input()!.style.boxShadow]).toEqual(['28px', 'none'])
+    expect([tip().querySelector<HTMLElement>('.rr-vt-save')!.style.height, button('Kapat').style.width]).toEqual(['28px', '28px'])
     const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
     const css = fs.readFileSync('src/features/catalog/products-sade.css', 'utf8')
     expect(css).toMatch(/\.rr-vtab \.rr-vt-in \{[^}]*position: absolute;/)
-    expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w \{ width: 52px;/)
+    expect(css).toMatch(/\.rr-vt-n, \.rr-vt-w, \.rr-vt-edit \{ width: 52px;/)
+  })
+
+  it('keeps the finger sizes on a touch screen as wide as a tablet', async () => {
+    const media = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: query === '(pointer: coarse)', media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      await press(cell())
+      await press(number('Bordo L'))
+      expect(input()!.style.height).toBe('36px')
+      expect([tip().querySelector<HTMLElement>('.rr-vt-save')!.style.height, button('Kapat').style.width]).toEqual(['', ''])
+    } finally {
+      window.matchMedia = media
+    }
   })
 
   it('while a save runs nothing is edited and nothing closes the window, and no question is put', async () => {

@@ -10,7 +10,7 @@ import {
   cellText,
   deltaText,
   figureSlots,
-  latestPerConnection,
+  
   retentionText,
   shareBar,
   comparisonFieldLabels,
@@ -32,7 +32,7 @@ import {
   startFields,
   startableConnections,
   valueText,
-  type ComparisonColourGroup, type ComparisonOption, type ComparisonRun
+  type ComparisonColourGroup, type ComparisonOption
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
 
@@ -106,10 +106,7 @@ describe('marketplace comparison', () => {
     expect(startableConnections([option('a', true), option('b', false), option('c', true, true)]).map(x => x.connectionId)).toEqual(['a'])
   })
 
-  it('shows one card per marketplace, its newest run, with the change against the previous comparable run', () => {
-    const run = (id: string, connectionId: string, createdAt: string) => ({ id, connectionId, createdAt }) as ComparisonRun
-    const cards = latestPerConnection([run('a1', 'ty', '2026-12-01T10:00:00Z'), run('b1', 'hb', '2026-12-02T09:00:00Z'), run('a2', 'ty', '2026-12-02T10:00:00Z'), run('a0', 'ty', '2026-11-30T10:00:00Z')])
-    expect(cards.map(card => `${card.run.id}:${card.history.map(entry => entry.id).join('+')}`)).toEqual(['a2:a1+a0', 'b1:'])
+  it('shows the figures of a card with the change against the previous comparable run', () => {
     const figures = { same: 2915, different: 208, skipped: 0, unmatched: 4, missing: 0, unreadable: 0, notApproved: 0, passiveOffer: 0, secondListing: 0 }
     const previous = { id: 'p', createdAt: '2026-12-01T10:00:00Z', ...figures, same: 2869, different: 254 }
     const slots = figureSlots({ ...figures, status: 'COMPLETED', previous })
@@ -121,7 +118,7 @@ describe('marketplace comparison', () => {
     expect(figureSlots({ ...figures, status: 'RUNNING', previous }).every(slot => slot.delta == null)).toBe(true)
     const bar = shareBar(figures)
     expect(Math.round(bar.same + bar.different + bar.other)).toBe(100)
-    expect(retentionText({ retentionRunsKept: 5, retentionRowsKept: 2 })).toBe('Her pazaryeri için son 5 sonuç saklanır, ayrıntılar son 2 sonuçta tutulur.')
+    expect(retentionText({ retentionRunsKept: 5, retentionRowsKept: 2 })).toBe('Başlattığınız karşılaştırmaların her pazaryeri için son 5 sonucu saklanır, ayrıntılar son 2 sonuçta tutulur.')
   })
 
   it('starts with every group closed and opens or closes them all at once', () => {

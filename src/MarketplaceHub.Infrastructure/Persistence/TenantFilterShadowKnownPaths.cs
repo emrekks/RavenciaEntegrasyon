@@ -60,6 +60,7 @@ internal static class TenantFilterShadowKnownPaths
         ["IntegrationJob@ApiHealthSignalsService.AttemptsAsync"] = (IdBound, "Jobs joined to the tenant's own attempts (the attempts carry the tenant condition)."),
         ["IntegrationJob@ApiHealthSignalsService.SignalsAsync"] = (IdBound, "Jobs joined to the tenant's own attempts (the attempts carry the tenant condition)."),
         ["IntegrationJob@BackgroundRunSweep.CloseOrphansAsync"] = (AllTenants, "The background run sweep closes the items of every tenant whose job ended."),
+        ["IntegrationJob@ExternalEffectReviewClosure.CloseAsync"] = (AllTenants, "The effect sweep closes the waiting checks of every tenant whose action's outcome showed later."),
         ["IntegrationJob@ExternalEffectSweep.SweepAsync"] = (AllTenants, "The sweep verifies unfinished external effects of every tenant."),
         ["IntegrationJob@FailedJobSweep.PagesAsync"] = (AllTenants, "The sweep pages the tenants and connections that have failed jobs."),
         ["IntegrationJob@JobFailureAlerts.RaiseAsync"] = (AllTenants, "The failure alert pass reads the stopped jobs of every tenant (OpenJobFailures.QueryAllTenants)."),
