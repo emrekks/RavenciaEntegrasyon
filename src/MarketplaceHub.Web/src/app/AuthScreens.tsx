@@ -17,10 +17,11 @@ import { confirmQuerySnapshotScope, forgetPreviousSession } from '../shared/quer
 import { offerToSavePassword } from '../shared/save-password'
 import { landingPath, touchSessionHint } from '../shared/boot'
 import { isNativeApp } from '../shared/native-app'
+import './auth-steps.css'
 
 // The sign-in screens (Giriş, the first password change, the second factor), loaded only when a sign-in is due: a browser with
 // a session never runs them, so they stay off the first load of the workspace (App.tsx starts this download at once when the
-// browser holds no session hint). Their styles stay in the main stylesheet, unchanged.
+// browser holds no session hint). Their styles stay in the main stylesheet; only the steps' alignment (auth-steps.css) comes with them.
 
 // Callback ref for a PanelSelect wrapper: focuses its trigger once when it appears.
 const focusFirstControl = (element: HTMLElement | null) => focusOnMount(element?.querySelector('button') ?? null)

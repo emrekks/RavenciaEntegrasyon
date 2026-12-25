@@ -1,0 +1,8 @@
+/* The sign-in steps start at one height, so the logo and the card do not move from one step to the next: the stage sits
+   where the tallest card (the password change) would be centred, and grows downward only. Narrower screens already start
+   from the top. */
+@layer features {
+  @media (min-width: 701px) {
+    .rv-auth-single .rv-auth-stage { flex-shrink: 0; margin-block: max(0px, 50dvh - 440px) auto; }
+  }
+}
