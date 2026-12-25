@@ -87,7 +87,7 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
     ),
     onSuccess: (_, { connectionId, variantId, undo }) => { if (!undo) onUnlinked(connectionId, variantId); return refresh() }
   })
-  return { ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error }
+  return { fail: setError, ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error }
 }
 
 const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü: ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
@@ -119,15 +119,14 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     value === 'open' ? scoped?.open ?? 0 : scoped?.seen ?? 0
   ) : value === 'open' ? data.counts.open : data.counts.seen
   const pick = (next: ProblemTab) => { setTab(next); setPage(1) }
-  // The two questions' texts are downloaded with the press: this view has a size budget.
-  const confirmResolve = async (problem: Problem) => {
-    const { resolveQuestion } = await import('./problem-confirms')
-    if (await confirm(resolveQuestion(problemSubject(problem)))) actions.resolve.mutate(problem.id)
-  }
+  // The two questions' texts are downloaded with the press: this view has a size budget. A failed download is said on the line
+  // above the list (a replaced build reloads the page by itself, listenForPreloadErrors).
+  const ask = (name: 'resolveQuestion' | 'unlinkQuestion', problem: Problem) => import('./problem-confirms').then(
+    texts => { actions.fail(null); return confirm(texts[name](problemSubject(problem))) },
+    () => { actions.fail(new Error('Pencere yüklenemedi. Bağlantını kontrol edip yeniden dene.')); return false })
+  const confirmResolve = async (problem: Problem) => { if (await ask('resolveQuestion', problem)) actions.resolve.mutate(problem.id) }
   const confirmUnlink = async (problem: Problem) => {
-    const { unlinkQuestion } = await import('./problem-confirms')
-    const accepted = await confirm(unlinkQuestion(problemSubject(problem)))
-    if (accepted && problem.connectionId && problem.subject) actions.unlink.mutate({ connectionId: problem.connectionId, variantId: problem.subject, undo: false })
+    if (await ask('unlinkQuestion', problem) && problem.connectionId && problem.subject) actions.unlink.mutate({ connectionId: problem.connectionId, variantId: problem.subject, undo: false })
   }
   // The button stays until the undo went through.
   const undoUnlink = () => { if (undo) actions.unlink.mutate({ ...undo, undo: true }, { onSuccess: () => setUndo(null) }) }
