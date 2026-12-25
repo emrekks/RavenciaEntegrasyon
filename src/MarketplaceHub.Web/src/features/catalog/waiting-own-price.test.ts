@@ -31,9 +31,9 @@ describe('the own price a product file left waiting', () => {
     const rows = ['XS', 'S', 'M', 'L', 'XL', '2XL'].map((size, index) => sized(size, 700 + index))
     const { variants } = openedOwnPrices(rows, 'c1')
     const text = (staged: typeof variants) => keptPricesNote(rows, staged, 'c1')?.replaceAll('\u00a0', ' ')
-    expect(text(variants)).toBe('6 varyantın hepsinde dosyadan saklanan fiyat var: XS ₺700,00; S ₺701,00; M ₺702,00; L ₺703,00 +2. Kaydedince bu fiyatlar gider; değiştirmek için Toplu Düzenle’yi aç.')
+    expect(text(variants)).toBe('6 varyantın hepsinde ürün dosyasına yazdığın fiyat duruyor: XS ₺700,00; S ₺701,00; M ₺702,00; L ₺703,00 +2. Kaydedince bu varyantlarda o fiyatlar geçerli olur; değiştirmek için Toplu Düzenle’yi aç.')
     const typed = { ...variants, 'XS:c1': { listPrice: 500, salePrice: 500 } }
-    expect(text(typed)).toContain('6 varyanttan 5 tanesinde dosyadan saklanan fiyat var: S ₺701,00;')
+    expect(text(typed)).toContain('6 varyanttan 5 tanesinde ürün dosyasına yazdığın fiyat duruyor: S ₺701,00;')
     expect(rowsWithoutStagedPrice(rows, typed, 'c1')).toEqual([])
     expect(text({})).toBeUndefined()
     expect(keptPricesNote([{ ...sized('S', 749), options: {} }], { 'S:c1': { listPrice: 749, salePrice: 749 } }, 'c1')).toContain('SKU-S')

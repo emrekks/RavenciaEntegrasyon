@@ -204,8 +204,8 @@ describe('editor dirty state with marketplace prices', () => {
   // The waiting prices are not the marketplace's one price, so its boxes stay empty: the window names them, and a price typed in the boxes
   // counts only the variants it reaches.
   it.each([
-    ['one of two variants', { S: 749, M: null }, '2 varyanttan 1 tanesinde dosyadan saklanan fiyat var: S ₺749,00. Kaydedince o fiyat gider; değiştirmek için Toplu Düzenle’yi aç.', 'Kaydedince Trendyol Mağaza pazaryerindeki 1 varyantın fiyatı ₺600,00 olacak.'],
-    ['two variants with different prices', { S: 749, M: 649 }, '2 varyantın hepsinde dosyadan saklanan fiyat var: S ₺749,00; M ₺649,00. Kaydedince bu fiyatlar gider; değiştirmek için Toplu Düzenle’yi aç.', null]
+    ['one of two variants', { S: 749, M: null }, '2 varyanttan 1 tanesinde ürün dosyasına yazdığın fiyat duruyor: S ₺749,00. Kaydedince bu varyantta o fiyat geçerli olur; değiştirmek için Toplu Düzenle’yi aç.', 'Kaydedince Trendyol Mağaza pazaryerindeki 1 varyantın fiyatı ₺600,00 olacak.'],
+    ['two variants with different prices', { S: 749, M: 649 }, '2 varyantın hepsinde ürün dosyasına yazdığın fiyat duruyor: S ₺749,00; M ₺649,00. Kaydedince bu varyantlarda o fiyatlar geçerli olur; değiştirmek için Toplu Düzenle’yi aç.', null]
   ])('turning Özel Fiyat on says under the boxes which prices wait: %s', async (_, waiting, kept, reached) => {
     fixture.state.waiting = waiting
     try {

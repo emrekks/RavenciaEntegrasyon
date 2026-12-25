@@ -21,5 +21,5 @@ export function keptPricesNote(rows: readonly StagedRow[], staged: StagedPrices,
   const named = kept.slice(0, keptPricesNamed).map(({ row, price }) => `${telling.map(name => row.options[name]).filter(Boolean).join(' / ') || row.sku} ${formatMoney(price.salePrice)}`)
   const more = kept.length > keptPricesNamed ? ` +${kept.length - keptPricesNamed}` : ''
   const where = kept.length === rows.length ? `${rows.length} varyantın hepsinde` : `${rows.length} varyanttan ${kept.length} tanesinde`
-  return `${where} dosyadan saklanan fiyat var: ${named.join('; ')}${more}. Kaydedince ${kept.length === 1 ? 'o fiyat' : 'bu fiyatlar'} gider; değiştirmek için Toplu Düzenle’yi aç.`
+  return `${where} ürün dosyasına yazdığın fiyat duruyor: ${named.join('; ')}${more}. Kaydedince ${kept.length === 1 ? 'bu varyantta o fiyat' : 'bu varyantlarda o fiyatlar'} geçerli olur; değiştirmek için Toplu Düzenle’yi aç.`
 }
