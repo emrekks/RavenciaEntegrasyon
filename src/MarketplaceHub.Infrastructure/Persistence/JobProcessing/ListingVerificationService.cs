@@ -69,6 +69,8 @@ internal sealed class ListingVerificationService(
     internal const string ListingLookupPushSource = "PUSH";
     // "Eşleştirmeyi Dene" on a product (LostLinkLookupService): codes already broken, asked once by the owner.
     internal const string ListingLookupPanelSource = "PANEL";
+    // The same press on a product's variants that have no link there: found ones are linked (ModelMatchJob).
+    internal const string ListingLookupMatchSource = "MATCH";
 
     internal sealed record ListingLookupJobPayload(
         Guid ConnectionId,
@@ -82,7 +84,9 @@ internal sealed class ListingVerificationService(
         int Unknown = 0,
         string? RunSummary = null,
         // Written for the owner's press only: the automatic lookups' stored payload has no such field.
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? AskedVariantIds = null,
+        // Who pressed "Eşleştirmeyi Dene" for unmatched variants: the offers it opens are recorded in their name.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? UserId = null);
 
     // The variants one press of "Eşleştirmeyi Dene" asked about: AskedVariantIds stays while VariantIds shrinks code by code, so what a
     // closed job still holds there was never asked (a press that failed at once holds nobody back).
@@ -406,6 +410,15 @@ internal sealed class ListingVerificationService(
             return JobExecutionResult.Blocked("LISTING_LOOKUP_PAYLOAD_INVALID", "Tekil ürün sorgusu işi payload sözleşmesini sağlamıyor.");
         var platform = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         if (!ListingVerificationPolicy.Supports(platform)) return JobExecutionResult.Blocked("LISTING_VERIFY_UNSUPPORTED", "Bu bağlantıda tekil ürün sorgusu yapılmaz.");
+        if (payload.Source == ListingLookupMatchSource)
+        {
+            var answer = await new ModelMatchJob(db, products, timeProvider, catalogImport, run).RunAsync(tenantId, connectionId, platform!, payload.VariantIds, payload.UserId, correlationId, cancellationToken);
+            // What is left in VariantIds was not answered (AskedByThePress), so a press that failed holds nobody back.
+            job.PayloadJson = JsonSerializer.Serialize(payload with { VariantIds = [] });
+            job.PayloadHash = Hash(job.PayloadJson);
+            await db.SaveChangesAsync(cancellationToken);
+            return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_COMPLETED", answer);
+        }
         var queuedAt = job.CreatedAt;
         var remaining = payload.VariantIds.ToList();
         var notFound = (payload.NotFoundVariantIds ?? []).ToList();

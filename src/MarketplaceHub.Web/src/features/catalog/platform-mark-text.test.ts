@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { platformMarkText } from './platform-mark-text'
+import type { Product } from './shared'
+import { platformMarkText, unmatchedOnSale } from './platform-mark-text'
 
 const base = { variantCount: 0, matched: 0, missing: 0, onSale: 0, offSale: 0, offSaleStockZero: 0, rejected: 0, pending: 0 }
 
@@ -42,5 +43,15 @@ describe('the marketplace logo hover card', () => {
       .toBe("**Shopify** {{none|Ürün Yayında}}\n24 varyant: 24 eşleşti\nSatış Durumu: 24 aktif (Online Store'da yayında değil)")
     expect(platformMarkText('Shopify', 'Shopify: Ürün Yayında (6/6)', { ...base, variantCount: 6, matched: 6, onSale: 2, listedActive: 3 }))
       .toBe("**Shopify** {{none|Ürün Yayında}}\n6 varyant: 6 eşleşti\nSatış Durumu: 2 satışta, 3 aktif (Online Store'da yayında değil), 1 bilinmiyor")
+  })
+})
+
+describe('the variants Eşleştirmeyi Dene looks for', () => {
+  const card = (status: string, matched: number) => ({ status, platformStatuses: [{ platform: 'Trendyol', variantCount: 4, matchedVariantCount: matched }, { platform: 'N11', variantCount: 4, matchedVariantCount: 0 }] }) as unknown as Product
+
+  it('counts the cards on sale alone: a draft colour beside a wholly linked one asks for nothing', () => {
+    expect(unmatchedOnSale([card('ACTIVE', 4), card('DRAFT', 0)], 'Trendyol')).toBe(0)
+    expect(unmatchedOnSale([card('ACTIVE', 1), card('DRAFT', 0)], 'Trendyol')).toBe(3)
+    expect(unmatchedOnSale([card('DRAFT', 0), card('ARCHIVED', 0)], 'Trendyol')).toBeNull()
   })
 })

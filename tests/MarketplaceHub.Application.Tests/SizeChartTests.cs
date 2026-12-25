@@ -547,6 +547,10 @@ public sealed class AiSettingsRoleTests
         // Sonnet 5.5 reads its cache at half the rate of Sonnet 5.
         Assert.Equal(0.1m, ClaudePricing.CostUsd("claude-sonnet-5-5", new ClaudeUsage(0, 0, 1_000_000, null)));
         Assert.Equal(0.2m, ClaudePricing.CostUsd("claude-sonnet-5", new ClaudeUsage(0, 0, 1_000_000, null)));
+        // Haiku 5.5 charges 0.50 / 2.50 instead of 0.10 / 0.50 once the prompt, cache included, is over 100,000 tokens.
+        Assert.Equal(0.015m, ClaudePricing.CostUsd("claude-haiku-5-5", new ClaudeUsage(100_000, 10_000, null, null)));
+        Assert.Equal(0.0105m, ClaudePricing.CostUsd("claude-haiku-5-5", new ClaudeUsage(50_000, 10_000, 50_000, null)));
+        Assert.Equal(0.07563m, ClaudePricing.CostUsd("claude-haiku-5-5", new ClaudeUsage(100_000, 10_000, 1_000, 928)));
         Assert.Null(ClaudePricing.CostUsd("claude-sonnet-5-5", new ClaudeUsage(null, null, null, null)));
     }
 }

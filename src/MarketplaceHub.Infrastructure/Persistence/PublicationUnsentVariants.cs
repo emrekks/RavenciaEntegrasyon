@@ -19,10 +19,11 @@ internal static class PublicationUnsentVariants
         (await PresenceAsync(db, tenantId, connectionId, variantIds, cancellationToken)).Present;
 
     // Present as above; Awaiting: those present only because the marketplace still reviews them (no link it knows, no
-    // LIVE listing), which İşlem Takibi names as waiting for approval (review of 2 Dec 2026, item 5b).
-    internal static async Task<(HashSet<Guid> Present, HashSet<Guid> Awaiting)> PresenceAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
+    // LIVE listing), which İşlem Takibi names as waiting for approval (review of 2 Dec 2026, item 5b). Unanswered: those present
+    // only because their last send ended without an answer (ResultUnknownStatus): not known to wait for an approval (L37-04).
+    internal static async Task<(HashSet<Guid> Present, HashSet<Guid> Awaiting, HashSet<Guid> Unanswered)> PresenceAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
-        if (variantIds.Count == 0) return ([], []);
+        if (variantIds.Count == 0) return ([], [], []);
         var links = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
             .Select(link => new { link.VariantId, link.HealthStatus })
@@ -39,7 +40,10 @@ internal static class PublicationUnsentVariants
         present.UnionWith(liveListings.Where(listing => !broken.Contains(listing.VariantId)).Select(listing => listing.VariantId));
         var live = liveListings.Where(listing => listing.ActualStatus == "LIVE").Select(listing => listing.VariantId).ToHashSet();
         var awaiting = present.Where(variantId => !linked.Contains(variantId) && !live.Contains(variantId)).ToHashSet();
-        return (present, awaiting);
+        var unanswered = liveListings.Where(listing => listing.ActualStatus == ProductBatchResultPolicy.ResultUnknownStatus).Select(listing => listing.VariantId).ToHashSet();
+        unanswered.IntersectWith(awaiting);
+        awaiting.ExceptWith(unanswered);
+        return (present, awaiting, unanswered);
     }
 
     // The card's variants still to send; the whole card when none is there. Null when every variant is there already.

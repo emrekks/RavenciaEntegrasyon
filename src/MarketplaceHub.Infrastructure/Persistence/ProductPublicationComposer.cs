@@ -743,16 +743,22 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var externalIds = current.Select(mapping => mapping.ExternalId).Distinct().ToArray();
         var active = (await db.ReferenceEntriesOf(tenantId)
                 .Where(item => item.TenantId == tenantId && snapshotIds.Contains(item.SnapshotId) && item.ResourceType == "ATTRIBUTE_VALUES" && externalIds.Contains(item.ExternalId) && item.IsActive)
-                .Select(item => new { item.SnapshotId, item.ExternalId })
+                .Select(item => new { item.SnapshotId, item.ExternalId, item.Name })
                 .ToListAsync(cancellationToken))
-            .Select(item => (item.SnapshotId, item.ExternalId))
-            .ToHashSet();
-        return new(all, current.Count, current.Where(mapping => active.Contains((mapping.SnapshotId, mapping.ExternalId))).ToList());
+            .GroupBy(item => (item.SnapshotId, item.ExternalId))
+            .ToDictionary(group => group.Key, group => group.First().Name);
+        IReadOnlyList<AttributeValueMapping> usable = current.Where(mapping => active.ContainsKey((mapping.SnapshotId, mapping.ExternalId))).ToList();
+        if (usable.Count > 1)
+        {
+            var panelValue = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == localValueId).Select(x => x.Value).SingleOrDefaultAsync(cancellationToken);
+            usable = SizeMarks.OwnSize(usable, mapping => active[(mapping.SnapshotId, mapping.ExternalId)], panelValue);
+        }
+        return new(all, current.Count, usable);
     }
 
     // One panel value may be mapped to several Trendyol values in the same scope (for example a
     // value name Trendyol lists twice). Only one can be sent, so the most recently verified mapping
-    // — the user's latest choice — wins; ids are time-ordered (UUIDv7) and break ties. Before, the
+    // — the user's latest choice — wins (among 36 and 36" the panel value's own size, SizeMarks.OwnSize); ids are time-ordered (UUIDv7) and break ties. Before, the
     // single-row lookup threw and the publish job ended in manual review.
     internal static long? ChooseExternalValue(IEnumerable<AttributeValueMapping> mappings) => mappings
         .OrderByDescending(mapping => mapping.VerifiedAt ?? DateTimeOffset.MinValue)

@@ -371,7 +371,9 @@ public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Ba
     // Trendyol only (a sale-status read after an archive): only archived products are asked for (V2 approved list status=archived).
     bool ArchivedOnly = false,
     // Trendyol only (a sale-status read): several barcodes in one read (V2 approved list "barcodes", at most 50).
-    IReadOnlyList<string>? Barcodes = null);
+    IReadOnlyList<string>? Barcodes = null,
+    // Hepsiburada and Shopify only ("Eşleştirmeyi Dene" on an unmatched product): the seller's stock code alone (merchantSkuList; sku).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Sku = null);
 public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string Barcode, decimal Quantity, decimal ListPrice, decimal SalePrice, string Currency, long ProjectionVersion, long PriceVersion, string PriceHash, string? MerchantSku = null, string? HepsiburadaSku = null, string? ExternalVariantId = null,
     // Fields left out of the request: the value equals the one the marketplace confirmed last (Trendyol), or the
     // marketplace keeps the stock itself (n11depom, Hepsiburada fulfilment). Both false is a full line.
