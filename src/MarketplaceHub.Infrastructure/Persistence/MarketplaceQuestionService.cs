@@ -11,7 +11,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
 {
     // How each marketplace's questions are read (kinds, statuses, page and window sizes) is in the platform table
     // (PlatformProfile.Questions); a connection of a marketplace without one is not read.
-    // UNANSWERED is not a documented Trendyol filter value (C27); stored UNANSWERED rows still list as expired.
+    // UNANSWERED is not asked for: Trendyol's guide lists it as a status filter value, its API schema does not (trendyol.md
+    // "Expired questions"); QuestionWaitingRecheck reads such questions by id, and stored UNANSWERED rows list as expired.
     internal static readonly string[] TrendyolStatuses = [.. PlatformProfile.Of(PlatformCodes.Trendyol).Questions!.Statuses];
     private static readonly string[] QuestionPlatforms = PlatformProfile.QuestionPlatformCodes;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
