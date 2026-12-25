@@ -197,7 +197,8 @@ internal static class PayoutBuilder
         foreach (var store in list.Where(row => row.Source == PazaramaFinanceSyncJobHandler.Source && !IsPazaramaNotListed(row)).GroupBy(row => row.ConnectionId).ToList())
         {
             var days = store.Where(row => row.PaymentDate is not null).GroupBy(row => Day(row.PaymentDate!.Value))
-                .Select(group => (Day: group.Key, Paid: group.Any(row => Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();
+                // A refund taken back does not say that its day's payout was made.
+                .Select(group => (Day: group.Key, Paid: group.Any(row => !IsPazaramaCollected(row) && Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();
             foreach (var row in store.Where(row => row.Debt > row.Credit))
             {
                 if (CargoDebt(row.PazaramaRawJson) is not { } debt || debt == 0m) continue;
@@ -255,6 +256,11 @@ internal static class PayoutBuilder
         return row.Credit - row.Debt;
     }
 
+    // A Pazarama refund already taken off the seller, "İade - Tahsil edildi" as a whole (another word stays unknown): closed.
+    // Pazarama's own panel showed no refund waiting while two such records stood here (25 Dec 2026).
+    private static bool IsPazaramaCollected(PayoutRow row) =>
+        row.Source == PazaramaFinanceSyncJobHandler.Source && TrendyolFinanceCategorizer.Fold(row.TransactionType) == "iade - tahsil edildi";
+
     // Paid once a payout carries the record (Pazarama: as it says); expected while its due day is to come; unknown
     // when the day has passed with no payout seen (the payout may not be read yet: never "unpaid").
     public static string Status(PayoutRow row, DateOnly today, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid = null)
@@ -264,6 +270,7 @@ internal static class PayoutBuilder
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);
             if (text.Contains("odeme yapildi", StringComparison.Ordinal)) return Paid;
+            if (IsPazaramaCollected(row)) return Paid;
             if (text.Contains("bekliyor", StringComparison.Ordinal)) return Expected;
             // A "Satış" or "İade" row names no state: its due day still to come is expected (as n11); past and unpaid stays unknown.
             return row.PaymentDate is { } pazaramaDue && Day(pazaramaDue) >= today ? Expected : Unknown;

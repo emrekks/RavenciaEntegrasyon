@@ -96,9 +96,11 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   (`PayoutBuilder.WithPazaramaCargoDebts`; the data only bounds the lag to 14-27 days).
 - Movement `status` words seen live (read-only, 25 Dec 2026, all 17 rows): "Satış" 8 (due day to come), "Ödeme Yapıldı" 7,
   "İade - Tahsil edildi" 2 (−614.01 each). The docs list no words (`pazarama-api-son.md:3666-3716`,
-  the sample shows "Satış" only), so whether "Tahsil edildi" means the refund was already taken off is NOT verified. Both
-  share their sale's `transferredDate` (14 and 24 Dec), and those sales read "Ödeme Yapıldı". The Hakediş does not know the
-  word and lists them as Vadesi Geçti (`PayoutBuilder.Status`).
+  the sample shows "Satış" only). "İade - Tahsil edildi" is a closed refund. Source: the seller panel's waiting allowance
+  screen, 25 Dec 2026: Bekleyen İade Tutarı 0,00, and its total (7,458.80) equal to the Hakediş's payouts to come. Both
+  refunds share their sale's `transferredDate` (14 and 24 Dec), and those sales read "Ödeme Yapıldı". The Hakediş counts
+  the whole word as paid, on that day (`PayoutBuilder.IsPazaramaCollected`); any other word stays unknown. Not known: which
+  payout really took a refund larger than its day's sales (14 Dec: 488.60 − 614.01), as no payout amount is reported.
 - A sale and its refund share one `trxCode` (live 23 Nov-7 Dec 2026: orders 674000002 and 739000001 listed "Satış"
   +725 and "İade" −725 under one code; the docs say nothing on uniqueness, `pazarama-api-son.md:3666-3716`). Until
   7 Dec 2026 the refund was written over the sale (both under the bare code) and the sale's allowance (~493.41 each)
