@@ -258,14 +258,14 @@ export function LowStockDetailsModal({ products: lowProducts, loading: lowLoadin
   // model takes a full row of the grid and opens where it is (use-held-head.ts).
   const [openFamily, setOpenFamily] = useState<string | null>(null)
   const [openColor, setOpenColor] = useState<string | null>(null)
-  const { gridRef, hold, release } = useHeldHead(openFamily)
+  const { gridRef, hold } = useHeldHead(openFamily)
   const toggleFamily = useCallback((id: string) => {
     hold(id)
     setOpenFamily(current => current === id ? null : id)
   }, [hold])
   const toggleColor = useCallback((id: string) => setOpenColor(current => current === id ? null : id), [])
   // A new search, category, sort or tab closes the open model (in the same render as the change, not one after it).
-  const closeOpen = () => { release(); setOpenFamily(null); setOpenColor(null) }
+  const closeOpen = () => { setOpenFamily(null); setOpenColor(null) }
   const setSearch = (value: string) => { setSearchValue(value); closeOpen() }
   const setCategoryFilter = (value: string) => { setCategoryValue(value); closeOpen() }
   const setSort = (value: LowStockSort) => { setSortValue(value); closeOpen() }

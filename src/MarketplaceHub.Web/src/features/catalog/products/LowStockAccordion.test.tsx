@@ -76,7 +76,7 @@ describe('Düşük Stok model cards are an accordion', () => {
     expect(cards().some(item => item.classList.contains('rr-lowf-full'))).toBe(false)
   })
 
-  it('the pressed model stays where it is on screen: opened, swapped and closed', async () => {
+  it('the pressed model stays where it is on screen, as far as the list scrolls', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     busyClient = client
     root = createRoot(container)
@@ -89,10 +89,9 @@ describe('Düşük Stok model cards are an accordion', () => {
     const body = document.querySelector<HTMLElement>('.rr-m-body')!
     let scrolled = 0
     Object.defineProperty(body, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = Math.max(0, value) } })
-    const spacer = () => parseFloat(document.querySelector<HTMLElement>('.rr-lowgrid')!.style.marginTop || '0')
     const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const index = cards().indexOf(this.parentElement as HTMLElement)
-      const top = index < 0 ? 0 : 100 + index * 50 + (cards().slice(0, index).some(item => item.classList.contains('rr-open')) ? 300 : 0) + spacer() - scrolled
+      const top = index < 0 ? 0 : 100 + index * 50 + (cards().slice(0, index).some(item => item.classList.contains('rr-open')) ? 300 : 0) - scrolled
       return { top, bottom: index < 0 ? 900 : top + 40 } as DOMRect
     })
     const top = (index: number) => cards()[index].querySelector('.rr-lowf-h')!.getBoundingClientRect().top
@@ -105,11 +104,10 @@ describe('Düşük Stok model cards are an accordion', () => {
       expect(scrolled).toBe(100)
       scrolled = 0
       await press(0)
-      // Nothing to scroll back: the list keeps the room the closed model leaves.
-      expect(await press(2)).toEqual([500, 500])
-      expect(spacer()).toBe(300)
-      // Closing it, too, leaves it where it is.
-      expect(await press(2)).toEqual([500, 500])
+      // Nothing to scroll back at the list's start: the head moves up with the list and no room is kept for it.
+      expect(await press(2)).toEqual([500, 200])
+      expect(document.querySelector('.rr-lowgrid')!.getAttribute('style')).toBeNull()
+      expect(await press(2)).toEqual([200, 200])
       expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
     } finally {
       spy.mockRestore()
