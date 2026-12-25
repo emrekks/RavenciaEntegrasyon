@@ -34,10 +34,9 @@ const noteLines = text => text.split(/\r?\n/).map(line => line.replace(/^\s*[-*]
 
 const headerLine = /^\s*(Kategori|Tür|Başlık|Saat):(.*)$/
 const detailsLine = /^\s*Ayrıntı:(.*)$/
-// Saat: a time on Istanbul's clock, shown beside the note when the server has no record of its own.
-const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-// The server's record (deploy/scripts/release-note-times.sh): the clock, with "26.12 " before it when the day is not the note's.
-const recordedTime = /^(?:\d{2}\.\d{2} )?(?:[01]\d|2[0-3]):[0-5]\d$/
+// A time on Istanbul's clock, with "26.12 " before it when the day is not the note's: what the server records
+// (deploy/scripts/release-note-times.sh) and what a note's own "Saat:" line, shown when there is no record, may say.
+const shownTime = /^(?:\d{2}\.\d{2} )?(?:[01]\d|2[0-3]):[0-5]\d$/
 const lowerCaseWords = new Set(['ve', 'veya', 'ya', 'ile', 'da', 'de', 'ki', 'mi', 'mı', 'mu', 'mü'])
 // A word starts with a capital or a digit, apart from the small joining words and names written in lower case.
 const wrongTitleWord = title => title.split(/\s+/).map(word => word.replace(/^[^\p{L}\p{N}]+/u, ''))
@@ -85,7 +84,7 @@ export function parseReleaseNote(text) {
 /** What the header and the details of a note break; the parts are required from detailedNotesSince on, and right wherever written. */
 function detailProblems({ category, kind, title, time, details }, required) {
   const problems = []
-  if (time && !clock.test(time)) problems.push(`Saat must be the Istanbul time as HH:MM${time ? ` (found "${time}")` : ''}`)
+  if (time && !shownTime.test(time)) problems.push(`Saat must be the Istanbul time as HH:MM or GG.AA HH:MM${time ? ` (found "${time}")` : ''}`)
   if (category ? !releaseNoteCategories.includes(category) : required) problems.push(`Kategori must be one of: ${releaseNoteCategories.join(', ')}${category ? ` (found "${category}")` : ''}`)
   if (kind ? !releaseNoteKinds.includes(kind) : required) problems.push(`Tür must be one of: ${releaseNoteKinds.join(', ')}${kind ? ` (found "${kind}")` : ''}`)
   if (!title && required) problems.push('Başlık is missing')
@@ -136,7 +135,7 @@ export function collectReleaseHistory(files, times = {}) {
     const match = fileName.exec(name)
     const { category, kind, title, time, lines, details } = parseReleaseNote(text)
     const id = name.slice(0, -3)
-    const shown = recordedTime.test(times[id] ?? '') ? times[id] : clock.test(time ?? '') ? time : undefined
+    const shown = [times[id], time].find(value => shownTime.test(value ?? ''))
     return match && lines.length ? [{
       id, date: match[1],
       category: releaseNoteCategories.includes(category) ? category : 'Genel',

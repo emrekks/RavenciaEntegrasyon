@@ -144,6 +144,9 @@ ve devamı.
     expect(time({ '2026-12-26-a': '18:05' })).toBe('18:05')
     expect(time({ '2026-12-26-a': '27.12 09:00' })).toBe('27.12 09:00')
     for (const record of [{}, { '2026-12-26-a': '' }, { '2026-12-26-a': 'bozuk' }]) expect(time(record)).toBe('14:35')
+    const nextDay = [file('2026-12-26-a.md', detailed.replace('14:35', '27.12 00:59'))]
+    expect(collectReleaseHistory(nextDay)[0].time).toBe('27.12 00:59')
+    expect(releaseNoteProblems(nextDay)).toEqual([])
   })
 
   it('falls back for a short note and for a header that is wrong, and keeps "Sorunlar: …" a short line', () => {
