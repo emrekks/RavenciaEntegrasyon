@@ -43,7 +43,8 @@ internal sealed partial class ReturnQueryService
             // n11 approvals and denials both go through the API (ClaimReturnApprove / ClaimReturnDeny); a denial always
             // carries the shipment back to the buyer or reason 41 (N11ReturnDenyRule) and is never sent on its own.
             ReturnClaimStatus.ActionRequired when !decisionPending => ReturnActions,
-            ReturnClaimStatus.ActionRequired => Array.Empty<string>(),
+            // Suspended: the marketplace checks the return itself, so no decision is offered (L96-1).
+            ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Suspended => Array.Empty<string>(),
             _ => await CapabilityValues(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite, "allowedActions", cancellationToken)
         };
         // A Trendyol exchange request is approved in Trendyol's seller panel only (ReturnCustomerRequestPolicy.ApprovalBlocked).

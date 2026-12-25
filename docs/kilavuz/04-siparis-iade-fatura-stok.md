@@ -216,10 +216,11 @@ _Son doğrulama: 9 Aralık 2026._
 |---|---|---|
 | Requested | NEWREQUEST, takip linki olmayan CREATED | Talep Oluşturuldu |
 | InTransit | takip linki olan CREATED | Taşımada |
-| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, INANALYSIS, WAITINGFRAUDCHECK, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
+| ActionRequired | WAITINGINACTION, AWAITINGACTION, AWAITINGPREAPPROVAL, Shopify REQUESTED, n11 REQUESTED/PENDING/PENDED/APPROVAL_WAITING | Aksiyon Bekliyor |
 | Approved | ACCEPTED/APPROVED, Shopify OPEN | Onaylandı |
 | Rejected | REJECTED, Shopify DECLINED | Reddedildi |
 | Disputed | UNRESOLVED, INDISPUTE | İhtilaflı |
+| Suspended | INANALYSIS, WAITINGFRAUDCHECK (Trendyol iadeyi kendisi inceliyor); Onayla/Reddet çıkmaz | Askıya Alındı |
 | Completed | COMPLETED/REFUNDED, Shopify CLOSED | Tamamlandı |
 | AwaitingShipment | müşteri iadeyi henüz göndermemiş | Kargo Bekliyor (`status-labels.ts` › `AWAITING_SHIPMENT`) |
 | Unknown | tanınmayan her ham durum; Onayla/Reddet çıkmaz, sorun kaydı açılır | Bilinmiyor |
@@ -229,6 +230,12 @@ _Son doğrulama: 9 Aralık 2026._
 Trendyol durumu talebe değil her ürüne verir: talebin durumu, **iptal edilmemiş ilk ürününkidir**. Talepte bir ürün iptal edilip
 diğerleri sürerse iade listede kalır ve kalan ürünler onaylanır ya da reddedilir; talep ancak bütün ürünleri iptalse iptal
 sayılır (`ReturnModels.cs` › `ReturnLineStatusPolicy.ClaimWord`).
+
+**Trendyol'un incelediği iade**: Trendyol bir iadeyi (onaylanmış ya da reddedilmiş olsa da) kendi kontrolüne alınca iade **Askıda
+İadeler**'de düğmesiz durur, "Aksiyon Bekleyen" ve "Bekleyen İadeler" sayılarına girmez. Açık İade Takibi onu okumayı sürdürür;
+Trendyol karar verince kendiliğinden Onaylanan'a ya da Reddedilen'e geçer, kararı sana bırakırsa Aksiyon Bekleyen'e döner. Talebin
+başka bir ürünü senin kararını bekliyorsa talep Aksiyon Bekleyen'de kalır ve düğmeler yalnız o ürün içindir (`ReturnModels.cs` ›
+`ReturnLineStatusPolicy.Resolve`).
 
 **n11 "Talep Geldi"** (9 Ara 2026): n11'in `REQUESTED` ("İade Talebi Geldi") talebi satıcının cevabını bekler (n11 panelinde "Onay Bekleyenler";
 Onayla, Ret Talebi Oluştur, Erteleme Talep Et). Talep **Aksiyon Bekleyen**'dedir
