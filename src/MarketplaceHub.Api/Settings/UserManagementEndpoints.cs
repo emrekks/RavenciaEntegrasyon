@@ -389,11 +389,23 @@ public static class UserManagementEndpoints
 
     // Sessions in this workspace, and those still before a workspace was chosen, with the phones they registered. A session keeps its
     // workspace for life, so the user's sessions and phones in another workspace stay.
-    private static Task<SessionEnd> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        SessionEnd.ApplyAsync(db, userId, db.UserSessions.Where(x => x.UserId == userId && (x.TenantId == tenantId || x.TenantId == null)), now, cancellationToken);
+    private static async Task<SessionEnd> RevokeWorkspaceSessionsAsync(Guid userId, Guid tenantId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var open = db.UserSessions.Where(x => x.UserId == userId && (x.TenantId == tenantId || x.TenantId == null) && x.State != SessionState.Revoked);
+        var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
+        var ended = await open.Where(x => ids.Contains(x.Id))
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+        return await SessionEnd.WithPhonesAsync(db, userId, ids, ended, cancellationToken);
+    }
 
-    private static Task<SessionEnd> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken) =>
-        SessionEnd.ApplyAsync(db, userId, db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId), now, cancellationToken);
+    private static async Task<SessionEnd> RevokeAllSessionsAsync(Guid userId, AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var open = db.UserSessions.AcrossTenants("UserSession@UserManagementEndpoints.RevokeAllSessionsAsync").Where(x => x.UserId == userId && x.State != SessionState.Revoked);
+        var ids = await open.Select(x => x.Id).ToListAsync(cancellationToken);
+        var ended = await open.Where(x => ids.Contains(x.Id))
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
+        return await SessionEnd.WithPhonesAsync(db, userId, ids, ended, cancellationToken);
+    }
 
     private static Task<IResult?> ReauthAsync(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
         AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, protection, totp, hasher, time);

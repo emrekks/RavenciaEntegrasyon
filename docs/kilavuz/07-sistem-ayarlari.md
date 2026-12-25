@@ -82,7 +82,7 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
   cihazın oturumundaki telefon ve oturumu bilinmeyen kayıt (oturum tutulmadan önce kaydolmuş, o günden beri açılmamış) kalır.
   Onay pencereleri bunu söyler; **Diğer Tüm Oturumları Kapat** süresi dolmuş ama listede Aktif duran oturumu da kapatır.
 - **Yönetici başkasının oturumunu kapatınca** da aynı kural işler; oturumlar ve telefonları tek adımda gider, biri yapılamazsa öteki de
-  kalır (`SessionEnd.cs` › `ApplyAsync`). Kullanıcılar'daki **Oturumları Kapat** ve bir Sahip ya da Yönetici'nin rolünü değiştirmek, kişinin
+  kalır (`SessionEnd.cs` › `WithPhonesAsync`). Kullanıcılar'daki **Oturumları Kapat** ve bir Sahip ya da Yönetici'nin rolünü değiştirmek, kişinin
   yalnız bu çalışma alanındaki oturumlarını kapatır: öteki çalışma alanlarındaki oturumları ve telefonları kalır. **İki Adımlı
   Doğrulamayı Sıfırla** (sunucudaki acil sıfırlaması da) bütün oturumlarını kapatır. **Paneli Tamamen Sıfırla** bu çalışma alanının bu
   oturum dışındaki bütün oturumlarını kapatır (`PanelFactoryResetService.cs` › `EndOtherSessionsAsync`). Kullanıcılar'daki işlemlerin denetim
