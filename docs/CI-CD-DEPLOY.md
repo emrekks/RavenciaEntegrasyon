@@ -1611,7 +1611,9 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Üç ön yüz işi de yalnız ön yüz içeriği değiştiyse koşar (`frontend_needed`); yalnız backend/ops/docs değişikliğinde `ui-layout` gibi atlanır
   (`gate` planın istemediği işi başarılı sayar). Yeni rota eklendiğinde dilimler kendiliğinden yeniden dağılır; `design-sweep-allow.mjs` kayıtları rota adıyla
   anahtarlıdır, bu yüzden dilimleme istisna listesini etkilemez.
-- Ön yüz `npm run lint` adımı her zaman çalışır.
+- Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
+  (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
+  `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
   `fast-deploy.sh` testleri yine koşar.
 - Dockerfile yalnızca backend klasörlerini kopyalar, bu yüzden frontend değişikliği .NET katmanlarını

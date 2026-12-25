@@ -475,7 +475,7 @@ describe('ProductsPage link actions on a marketplace mark', () => {
         return Array.from(container.querySelectorAll('tbody .rr-sale-menu [role="menuitem"]'), item => item.textContent)
       }
       expect(items('Trendyol')).toEqual(['Eşleştirmeyi Dene', 'Bağlantıyı Kopar', 'Satış Durumunu Güncelle'])
-      act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
       expect(items('Hepsiburada')).toEqual(['Satış Durumunu Güncelle'])
     } finally {
       fixture.missing = undefined
