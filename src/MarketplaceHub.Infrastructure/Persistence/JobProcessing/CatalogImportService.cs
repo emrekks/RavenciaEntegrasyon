@@ -32,6 +32,8 @@ internal sealed partial class CatalogImportService(
     // What the moved code used from the processor: the same classes and helpers the processor calls.
     private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken)
     {
+        // The owner's own try on one product is answered on the screen (ModelMatchRun), never in Sorunlar.
+        if (run.Match is not null) return Task.CompletedTask;
         foreach (var open in openListingIssueKeys.Values) if (ListingIssuePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))) open.Add(key);
         return issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
     }

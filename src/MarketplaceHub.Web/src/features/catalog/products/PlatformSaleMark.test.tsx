@@ -62,6 +62,37 @@ describe('a platform mark that takes a sale request', () => {
     expect(healthy.menu()!.textContent).not.toContain('Bağlantıyı Kopar')
   })
 
+  // Owner, 25 Dec 2026: also on a product that was never matched there.
+  it('offers Eşleştirmeyi Dene alone while variants are unmatched there, and keeps the reason under Satış Durumunu Güncelle', () => {
+    const none = mount({ ...closedMark, code: 'N11', name: 'N11', lost: 0, unmatched: 24, sale: { open: false, close: false, reason: 'Bu ürün N11’e bağlı değil.' } })
+    click(none.logo)
+    const items = Array.from(none.menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items.map(item => [item.textContent, item.disabled])).toEqual([['Eşleştirmeyi Dene', false], ['Satış Durumunu Güncelle', true]])
+    expect(none.menu()!.textContent).toContain('Bu ürün N11’e bağlı değil.')
+    click(items[0])
+    expect(none.onLink.mock.calls).toEqual([['N11', 'match']])
+  })
+
+  it('is one button where some variants are lost and others unmatched, and says why it is closed', () => {
+    const both = mount({ ...closedMark, lost: 2, unmatched: 3 })
+    click(both.logo)
+    const items = Array.from(both.menu()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    expect(items.map(item => item.textContent)).toEqual(['Eşleştirmeyi Dene', 'Bağlantıyı Kopar', 'Satış Durumunu Güncelle'])
+    click(items[0])
+    expect(both.onLink.mock.calls).toEqual([['PTTAVM', 'match']])
+    cleanup()
+    const blocked = mount({ ...closedMark, unmatched: 3, matchBlocked: 'Taslak ya da satışa kapalı ürün eşleştirilmez.' })
+    click(blocked.logo)
+    expect(blocked.menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!.disabled).toBe(true)
+    expect(blocked.menu()!.textContent).toContain('Taslak ya da satışa kapalı ürün eşleştirilmez.')
+    cleanup()
+    // Lost ones are still asked about when the unmatched ones cannot be.
+    const lostOnly = mount({ ...closedMark, lost: 2, unmatched: 3, matchBlocked: 'Taslak ya da satışa kapalı ürün eşleştirilmez.' })
+    click(lostOnly.logo)
+    click(lostOnly.menu()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!)
+    expect(lostOnly.onLink.mock.calls).toEqual([['PTTAVM', 'retry']])
+  })
+
   it('offers Bağlantıyı Geri Al while variants are cut there, and nothing else about the link', () => {
     const cut = mount({ ...closedMark, lost: 0, unlinked: 24, sale: { open: false, close: false, reason: 'Bu ürünün PttAVM bağlantısını sen kopardın.' } })
     click(cut.logo)

@@ -323,6 +323,7 @@ internal sealed class GoldenMarketplace : IOrderPort, IOrderPackageReadPort, IRe
     public Task<AdapterResult<AdapterPageResult<RemoteReferenceItem>>> ReadAsync(AdapterContext context, ReferenceResource resource, AdapterPageRequest page, CancellationToken cancellationToken) => Call<AdapterPageResult<RemoteReferenceItem>>("references.Read", context, resource, page);
 
     // IListingCodeCheckPort
+    public Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) => Call<IReadOnlyList<string>>("products.ProductsHolding", context, barcodes);
     public Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken) => Call<bool?>("products.HoldsCode", context, code);
 
     // IPrivateFileStorage: the panel's own file store, recorded in the same list (a stored label, read evidence).

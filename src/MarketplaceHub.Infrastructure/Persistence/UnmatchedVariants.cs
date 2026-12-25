@@ -1,0 +1,40 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// The variants "Eşleştirmeyi Dene" may look for on a connection that has no link for them, and what it tells the owner.
+internal static class UnmatchedVariants
+{
+    internal const string NothingLeft = "Aranacak varyant kalmadı; durumları bu arada değişti.";
+
+    // Active variants without a link of any state there (one the owner cut has one, UNLINKED) and with no publication on its way. A
+    // draft card is kept off the marketplaces on purpose, so its variants are never linked.
+    internal static IQueryable<ProductVariant> Of(AppDbContext db, Guid tenantId, Guid connectionId)
+    {
+        var inFlight = MarketplaceVariantLinkHealth.PublicationInFlightStatuses;
+        return db.ProductVariants.AsNoTracking().Where(variant => variant.TenantId == tenantId && variant.Status != ProductStatus.Archived
+            && !db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.VariantId == variant.Id)
+            && db.Products.Any(card => card.TenantId == tenantId && card.Id == variant.ProductId && card.Status != ProductStatus.Draft && card.Status != ProductStatus.Archived)
+            && !db.ChannelListingVariants.Any(listing => listing.TenantId == tenantId && listing.VariantId == variant.Id
+                && db.ChannelListingProfiles.Any(profile => profile.TenantId == tenantId && profile.Id == listing.ProfileId && profile.ConnectionId == connectionId
+                    && (inFlight.Contains(listing.ActualStatus) || inFlight.Contains(profile.ActualStatus)))));
+    }
+
+    internal static string Summary(string platform, IReadOnlyList<ProductVariant> asked, ModelMatchRun match)
+    {
+        var there = NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform));
+        var left = asked.Where(variant => !match.Linked.Contains(variant.Id) && match.Left.ContainsKey(variant.Id)).ToList();
+        var missing = asked.Count - match.Linked.Count - left.Count;
+        if (missing == asked.Count) return $"Eşleştirme denendi: {there} bu ürün bulunamadı.";
+        var parts = new List<string> { $"{TurkishNumber.Count(match.Linked.Count)} varyant bağlandı" };
+        if (missing > 0) parts.Add($"{TurkishNumber.Count(missing)} varyant {there} bulunamadı");
+        if (left.Count > 0) parts.Add($"{TurkishNumber.Count(left.Count)} varyant belirsiz, bağlanmadı");
+        var paused = match.Paused.Count == 0 ? "" : $" {TurkishNumber.Count(match.Paused.Count)} varyant {there} satışa kapalı; stok ve fiyatı kendiliğinden gönderilmez.";
+        // Each reason once, with the first stock codes it holds for.
+        var reasons = left.GroupBy(variant => match.Left[variant.Id]).OrderByDescending(group => group.Count()).Take(3)
+            .Select(group => $"{string.Join(", ", group.Take(3).Select(variant => variant.Sku))}{(group.Count() > 3 ? $" ve {TurkishNumber.Count(group.Count() - 3)} varyant daha" : "")}: {group.Key}");
+        return CatalogImportService.Short($"Eşleştirme denendi: {string.Join(", ", parts)}.{(left.Count > 0 ? $" Nedeni: {string.Join("; ", reasons)}." : "")}{paused}", 1000);
+    }
+}

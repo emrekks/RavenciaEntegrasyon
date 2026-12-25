@@ -1057,6 +1057,8 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         // PTT AVM's BarkodKontrol answer: true held, false not held (nil), null unclear.
         public bool? Held { get; init; }
 
+        public Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<IReadOnlyList<string>>.Success([]));
         public Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<bool?>.Success(Held));
 

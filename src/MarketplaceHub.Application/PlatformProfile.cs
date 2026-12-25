@@ -174,6 +174,18 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme can be run as a summary that writes nothing (PTT AVM: PttAvmProductMapping).</summary>
     public bool PreviewsMapping { get; init; }
 
+    /// <summary>
+    /// Whether Ürün Eşleme takes the listings as a flat list: a stock code may be the other side's barcode, a listing without a panel
+    /// variant is reported, and a new link opens its offer.
+    /// </summary>
+    public bool FlatCatalog { get; init; }
+
+    /// <summary>Whether Ürün Eşleme takes the barcode first and a stock code that is a model code (Shopify, whose products name no model).</summary>
+    public bool MapsByBarcodeFirst { get; init; }
+
+    /// <summary>How "Eşleştirmeyi Dene" asks for one unmatched panel model without reading the catalog (ModelListingReader).</summary>
+    public required ModelLookupProfile ModelLookup { get; init; }
+
     /// <summary>The six marketplaces in the order the panel lists them.</summary>
     public static IReadOnlyList<PlatformProfile> All { get; } =
     [
@@ -185,6 +197,7 @@ public sealed record PlatformProfile
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
             SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
             SendsOnlyConfirmedLinks = true,
+            ModelLookup = new() { ModelCode = ProductLookupSlot.Model, RetriesModelInUpperCase = true, BarcodesPerRead = SaleStatusPlatforms.TrendyolReadBatch },
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REPORTED", "REJECTED", "WAITING_FOR_APPROVE"], LiveDays = 14, FirstPage = 0,
@@ -199,6 +212,7 @@ public sealed record PlatformProfile
             ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true,
             ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
+            ModelLookup = new() { ModelCode = ProductLookupSlot.StockCode, AsksBarcode = false, StockCode = ProductLookupSlot.StockCode },
             Questions = new()
             {
                 Kinds = ["PRODUCT", "ORDER"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED", "EXPIRED"], LiveDays = 7, FirstPage = 1,
@@ -211,7 +225,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,
-            ApprovalChecksByStockCode = true,
+            ApprovalChecksByStockCode = true, FlatCatalog = true, ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode },
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
@@ -223,7 +237,8 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true,
+            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, FlatCatalog = true,
+            ModelLookup = new() { StockCode = ProductLookupSlot.Barcode, IncludesPending = true },
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED", "REJECTED"], LiveDays = 14, FirstPage = 1,
@@ -235,14 +250,16 @@ public sealed record PlatformProfile
             Code = PlatformCodes.PttAvm, DisplayName = "PttAVM", ReconcileBatchSize = 200, ReconcileMinGapSeconds = 120,
             ReconcileMaxBatchesPerHour = 30, ReconcileStartHour = 2, ReconcileStartMinute = 10, ReadsStockPerVariant = false, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = false, PreviewsMapping = true
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = false, PreviewsMapping = true, FlatCatalog = true,
+            ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode, NamesProductsHoldingABarcode = true }
         },
         new()
         {
             Code = PlatformCodes.Shopify, DisplayName = "Shopify", ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
-            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true
+            LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true,
+            ModelLookup = new() { ModelCode = ProductLookupSlot.StockCode, StockCode = ProductLookupSlot.StockCode }
         }
     ];
 
@@ -271,6 +288,33 @@ public sealed record PlatformProfile
     /// <summary>The profile of an exact stored code; an unknown code stops loudly instead of taking another platform's behaviour.</summary>
     public static PlatformProfile Of(string? platformCode) =>
         TryOf(platformCode) ?? throw new InvalidOperationException($"'{platformCode}' is not a marketplace platform code.");
+}
+
+/// <summary>The ProductReadFilter field a code goes in.</summary>
+public enum ProductLookupSlot { Model, Barcode, StockCode }
+
+/// <summary>The questions one panel model is looked for by on a marketplace, in this order: model code, barcode, stock code.</summary>
+public sealed record ModelLookupProfile
+{
+    /// <summary>The field the model code is asked in; null: no such question (Pazarama).</summary>
+    public ProductLookupSlot? ModelCode { get; init; }
+
+    /// <summary>The model code is compared letter by letter there: asked again in upper case when nothing answers.</summary>
+    public bool RetriesModelInUpperCase { get; init; }
+
+    public bool AsksBarcode { get; init; } = true;
+
+    /// <summary>Barcodes one read takes.</summary>
+    public int BarcodesPerRead { get; init; } = 1;
+
+    /// <summary>The field a stock code is asked in (n11's Barcode field is its stockCode query); null: not asked.</summary>
+    public ProductLookupSlot? StockCode { get; init; }
+
+    /// <summary>Whether a question also asks the list of products waiting for approval.</summary>
+    public bool IncludesPending { get; init; }
+
+    /// <summary>PTT AVM: its variant list names every product that holds a barcode, so a barcode listed twice is told (IListingCodeCheckPort).</summary>
+    public bool NamesProductsHoldingABarcode { get; init; }
 }
 
 /// <summary>

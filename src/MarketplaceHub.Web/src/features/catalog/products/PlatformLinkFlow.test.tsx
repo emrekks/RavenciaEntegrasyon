@@ -36,7 +36,7 @@ const shown: ToastInput[] = []
 const refresh = vi.fn()
 function Harness({ link, code }: { link: LinkAction; code: string }) {
   const [intent, setIntent] = useState<SaleIntent | null>(null)
-  return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], link, mark: { model: 'MZ036YNC', platformCode: code } })}>bas</button>
+  return <><button type="button" onClick={() => setIntent({ productIds: ['p1', 'p2'], variantIds: ['v1', 'v2', 'v3'], link, mark: { model: 'MZ036YNC', platformCode: code } })}>bas</button>
     {intent && <Suspense fallback={null}><ProductSaleFlow intent={intent} refresh={refresh} onDone={() => setIntent(null)} /></Suspense>}</>
 }
 let client = new QueryClient()
@@ -115,6 +115,49 @@ describe('Eşleştirmeyi Dene on one marketplace', () => {
     press('retry')
     await waitFor(() => toast('Eşleştirme Denenemedi'))
     expect(toast('Eşleştirme Denenemedi')).toMatchObject({ kind: 'error', message: 'Trendyol, MZ036YNC: Trendyol yanıt vermedi.' })
+  })
+})
+
+describe('Eşleştirmeyi Dene on a product without a link there', () => {
+  const answered = 'Eşleştirme denendi: 2 varyant bağlandı, 1 varyant Trendyol\'da bulunamadı.'
+  const yes = async () => { await waitFor(dialog); click(byText(dialog()!, 'button', 'Eşleştirmeyi Dene')) }
+
+  it('says what follows a link, asks only after the yes, and tells what was linked', async () => {
+    server.lost = []
+    server.job = { status: 'SUCCEEDED', lastErrorSummary: answered }
+    press('match')
+    await waitFor(dialog)
+    expect(dialog()!.textContent).toContain('Trendyol Eşleştirmesi Denensin mi?')
+    expect(dialog()!.textContent).toContain('yalnız Trendyol’da bağlı olmayan varyantlar')
+    expect(dialog()!.textContent).toContain('Bulunan seçenekler bağlanır; bağlanan seçeneklere paneldeki stok ve fiyat olağan gönderimle gider. Panelde stoğu 0 olan seçenek pazaryerinde de 0 olur.')
+    expect(calls).toEqual([])
+    await yes()
+    await waitFor(() => toast('Eşleştirme Denendi'))
+    expect(writes()).toEqual([{ path: '/price-stock-monitor/c-ty/unmatched-variants/lookup', body: { variantIds: ['v1', 'v2', 'v3'] } }])
+    expect(toast('Eşleştirme Denendi')!.message).toBe('Trendyol, MZ036YNC: 2 varyant bağlandı, 1 varyant Trendyol\'da bulunamadı.')
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about the lost variants in the same press', async () => {
+    press('match')
+    await yes()
+    await waitFor(() => toast('Eşleştirme Denendi') ?? toast('Eşleştirme Denenemedi'))
+    expect(writes().map(call => call.path)).toEqual(['/price-stock-monitor/c-ty/lost-links/lookup', '/price-stock-monitor/c-ty/unmatched-variants/lookup'])
+  })
+
+  it('asks nothing on Vazgeç, and says so when nothing can be looked for', async () => {
+    press('match')
+    await waitFor(dialog)
+    click(byText(dialog()!, 'button', 'Vazgeç'))
+    await waitFor(() => !dialog())
+    expect(calls).toEqual([])
+    cleanup()
+    server.lost = []
+    server.lookup = { jobId: null, asked: 0, askedRecently: 0, notAskable: 3, nextAt: null }
+    press('match')
+    await yes()
+    await waitFor(() => toast('Aranacak Varyant Yok'))
+    expect(toast('Aranacak Varyant Yok')!.message).toBe('MZ036YNC: aranabilecek bağlı olmayan varyant yok. Taslak ürünler ve Trendyol gönderimi süren varyantlar aranmaz.')
   })
 })
 

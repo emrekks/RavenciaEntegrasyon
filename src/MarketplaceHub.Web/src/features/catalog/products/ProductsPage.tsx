@@ -17,7 +17,7 @@ import { productStatusLabel } from '../../../shared/status-labels'
 import { RrAnchor, RrColumnPop, RrError, RrFilterCard, RrHeadCell, RrIcon, RrLoading, RrLogo, RrModal, RrPageSize, RrRing, RrThumb, titleTr, type RingTone } from '../../../shared/ui/rr-components'
 import { appendNotification, noticeRecord, notificationError, productNotificationSubject, type NotificationContext } from '../../../shared/notifications'
 import { productPlatformMarkTone, productPlatformWaits } from '../product-platform-status'
-import { platformMarkText } from '../platform-mark-text'
+import { platformMarkText, unmatchedVariants } from '../platform-mark-text'
 import { productPlatformDisplayLabel, productPlatformDisplayState, withProductPlatformSaleState, withProductPlatformWork } from '../product-platform-status'
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
@@ -217,7 +217,9 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
     const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
-    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked }
+    return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked, unmatched: card ? unmatchedVariants(card.breakdown) : group.variants.length,
+      // Only an open, verified connection has a card.
+      matchBlocked: !card ? `${name} bağlantısı kapalı ya da doğrulanmamış.` : group.products.some(item => item.status === 'ACTIVE') ? undefined : 'Taslak ya da satışa kapalı ürün eşleştirilmez.' }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)
@@ -438,7 +440,7 @@ export function ProductsPage() {
     publish: productId => setPublishProductId(productId),
     resendStock: group => setStockResendIds(group.products.map(product => product.id)),
     update: group => setRowUpdateIds(group.products.map(product => product.id)), stockSaved: () => refreshQuickEdit({ throwOnError: true }), toast: (...told) => showProductToast(...told),
-    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), close, link, mark: code === undefined ? undefined :
+    sale: (group, code, close, link) => openSale({ productIds: group.products.map(product => product.id), variantIds: group.variants.map(item => item.variant.id), close, link, mark: code === undefined ? undefined :
       { model: group.products.map(product => product.modelCode?.trim()).find(Boolean) ?? group.primary.title, platformCode: code } })
   })
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.

@@ -52,6 +52,8 @@ public interface IProductVisualLookupPort
 public interface IListingCodeCheckPort
 {
     Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken);
+    // The codes of the products whose variant list holds one of the barcodes (GetProductsWithVariants, the list a product read uses).
+    Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken);
 }
 
 // A marketplace that keeps a model family as one product under the parent barcode (PTT AVM) answers its variants'

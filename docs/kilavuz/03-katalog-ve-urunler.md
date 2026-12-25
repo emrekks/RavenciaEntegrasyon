@@ -346,6 +346,14 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
+  **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; işaretin altında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o
+  modelin bağı olmayan varyantları aranır ve bulunan Ürün Eşleme'nin kuralıyla bağlanır (`LostLinkLookupService.cs` › `RequestMatchAsync`,
+  `ModelMatchJob.cs` › `RunAsync`; aynı iş türü). Bağlı ve koparılmış varyanta, taslak ya da satışa kapalı karta, gönderimi süren varyanta
+  dokunulmaz; panelde ürün, stok ve fiyat yazılmaz, pazaryerine bir şey gönderilmez, Sorunlar'a kayıt açılmaz. Bağlanan varyant olağan stok ve fiyat gönderimine girer.
+  Bütün liste okunmaz (`ModelListingReader.cs`): Trendyol model kodu, sonra 50'şer barkod; n11 model kodu, sonra stok kodu; Pazarama barkod ve stok kodu; Hepsiburada
+  model kodu ve stok kodu; Shopify stok kodu olarak model kodu, barkod ve stok kodu; PttAVM ürün kodu, varyant listesinin o barkodlar için verdiği ürünler ve barkod. Sonuç kaç
+  varyantın bağlandığını, kaçının bulunamadığını, kaçının neden belirsiz kaldığını yazar. Hepsiburada her bedeni ayrı ürün verir, Ürün Eşleme de bir karta tek ürün bağı kurar:
+  bir kartın ikinci bedeni belirsiz kalır. Bekleme 15 dakikadır; bağlantı kapalıyken ve taslakta düğme nedenini yazarak kapalı durur.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar

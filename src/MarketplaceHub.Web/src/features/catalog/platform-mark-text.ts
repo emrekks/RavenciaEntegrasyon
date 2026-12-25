@@ -21,10 +21,14 @@ export function platformStateWord(platform: string, label: string, rejectionReas
 
 const pieces = (parts: Array<[number, string]>) => parts.filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`).join(', ')
 
+/** The variants with no link and no other state there ("eşleşmedi"). */
+export const unmatchedVariants = (counts: ProductPlatformBreakdownCounts) =>
+  Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - (counts.resubmitted ?? 0) - (counts.review ?? 0) - (counts.unlinked ?? 0))
+
 /** Line 2: how the variants stand on the marketplace. Matched ones include those on sale, closed or of unknown sale state (line 3 splits those). */
 export function platformVariantsLine(counts: ProductPlatformBreakdownCounts, rejectionReason?: string | null, waitingUncounted = false) {
   const resubmitted = counts.resubmitted ?? 0; const review = counts.review ?? 0; const unlinked = counts.unlinked ?? 0
-  const passive = Math.max(0, counts.variantCount - counts.matched - counts.missing - counts.rejected - counts.pending - resubmitted - review - unlinked)
+  const passive = unmatchedVariants(counts)
   const reason = rejectionReason?.trim()
   const parts = pieces([
     [counts.matched, 'eşleşti'], [counts.updating ?? 0, 'güncelleniyor'], [counts.pending, 'onay bekliyor'], [resubmitted, 'yeniden onaya gönderildi'],

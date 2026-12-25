@@ -183,7 +183,7 @@ public sealed partial class PttAvmHttpClient : IProductFamilyStatusPort
                         if (!check.IsSuccess && check.Error!.Code == "PTTAVM_REQUEST_REJECTED") continue;
                         if (!check.IsSuccess) return AdapterResult<IReadOnlyList<RemotePublicationStatus>>.Failure(check.Error!, check.RateLimit);
                         rate = check.RateLimit ?? rate;
-                        if (CodeCheckProduct(spelling, check.Value!) is { } found) { owner = new(spelling, found); break; }
+                        if (PttAvmProductMapper.CodeCheckProduct(spelling, check.Value!) is { } found) { owner = new(spelling, found); break; }
                     }
                 status = PttAvmProductPayloadRules.CodeCheckStatus(code, product, owner?.Code, owner?.Product);
                 if (owner is not null) source = "code-check";

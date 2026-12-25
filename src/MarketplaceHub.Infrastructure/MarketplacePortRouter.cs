@@ -107,6 +107,8 @@ public sealed class MarketplacePortRouter(
         Route(context, (IProductVisualLookupPort port) => port.FindByBarcodeAsync(context, barcode, cancellationToken), cancellationToken);
     public Task<AdapterResult<bool?>> HoldsCodeAsync(AdapterContext context, string code, CancellationToken cancellationToken) =>
         Route(context, (IListingCodeCheckPort port) => port.HoldsCodeAsync(context, code, cancellationToken), cancellationToken);
+    public Task<AdapterResult<IReadOnlyList<string>>> ProductsHoldingAsync(AdapterContext context, IReadOnlyList<string> barcodes, CancellationToken cancellationToken) =>
+        Route(context, (IListingCodeCheckPort port) => port.ProductsHoldingAsync(context, barcodes, cancellationToken), cancellationToken);
     public Task<AdapterResult<IReadOnlyList<PttAvmProductStockResult>>> ReadProductStocksAsync(AdapterContext context,
         IReadOnlyList<string> productBarcodes, CancellationToken cancellationToken) =>
         Route(context, (IPttAvmProductStockPort port) => port.ReadProductStocksAsync(context, productBarcodes, cancellationToken), cancellationToken);

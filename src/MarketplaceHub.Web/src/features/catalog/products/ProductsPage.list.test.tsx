@@ -140,8 +140,9 @@ describe('ProductsPage on the slim list answer', () => {
     act(() => marks().find(mark => mark.getAttribute('aria-label')?.startsWith('PttAVM'))!.click())
     const menu = container.querySelector('tbody .rr-sale-menu')!
     expect(menu.textContent).toContain('Bu ürün PttAVM’ye bağlı değil.')
-    // The one action stays in its place, disabled while there is nothing it could change.
-    expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Satış Durumunu Güncelle', true]])
+    // No open connection there: Eşleştirmeyi Dene says so, and Satış Durumunu Güncelle has nothing it could change.
+    expect(menu.textContent).toContain('PttAVM bağlantısı kapalı ya da doğrulanmamış.')
+    expect(Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'), item => [item.textContent, item.disabled])).toEqual([['Eşleştirmeyi Dene', true], ['Satış Durumunu Güncelle', true]])
     act(() => root.unmount())
     await render('OPERATIONS')
     expect(marks().some(mark => mark.hasAttribute('aria-haspopup'))).toBe(false)
@@ -466,7 +467,7 @@ describe('ProductsPage search on a touch keyboard', () => {
 })
 
 describe('ProductsPage link actions on a marketplace mark', () => {
-  it('offers the two link actions on the mark whose variants are lost, and on no other', async () => {
+  it('offers Bağlantıyı Kopar only on the mark whose variants are lost', async () => {
     fixture.missing = 2
     try {
       await render('OWNER')
@@ -476,7 +477,7 @@ describe('ProductsPage link actions on a marketplace mark', () => {
       }
       expect(items('Trendyol')).toEqual(['Eşleştirmeyi Dene', 'Bağlantıyı Kopar', 'Satış Durumunu Güncelle'])
       act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-      expect(items('Hepsiburada')).toEqual(['Satış Durumunu Güncelle'])
+      expect(items('Hepsiburada')).toEqual(['Eşleştirmeyi Dene', 'Satış Durumunu Güncelle'])
     } finally {
       fixture.missing = undefined
     }
