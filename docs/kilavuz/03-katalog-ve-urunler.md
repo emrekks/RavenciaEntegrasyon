@@ -840,7 +840,9 @@ eşler; Shopify dışındaki her pazaryerinde):
     kartta biri zaten varsa öteki de ona bağlanır ve onun adıyla görünür (`CatalogImportService.ProductImportOptions.cs` › `UpsertCatalogOptions`). Kelime arasındaki + beden işareti sayılmaz
     ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
     değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
-    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir.
+    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir. Trendyol'a gönderimde panel değeri
+    hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; öteki durumlarda en son yapılan eşleme gider
+    (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):

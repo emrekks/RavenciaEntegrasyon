@@ -194,6 +194,21 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal(601, ProductPublicationComposer.ChooseExternalValue(mappings));
     }
 
+    // 25-2: the panel's 36 mapped to 36 and later to 36" too goes as 36; a differently named choice stays the one sent.
+    [Theory]
+    [InlineData("36", "36", "36\"", 1)]
+    [InlineData("36\"", "36\"", "36", 1)]
+    [InlineData("36 inç", "36", "36\"", 1)]
+    [InlineData("Lacivert", "Lacivert", "Navy", 2)]
+    [InlineData("90", "XL", "90+", 2)]
+    public void TwoMappingsOfOnePanelValue_SendItsOwnSize_ElseTheNewest(string panel, string older, string newer, long sent)
+    {
+        static AttributeValueMapping Mapped(string id, int minute) =>
+            new() { Id = Guid.CreateVersion7(), ExternalId = id, Status = "VERIFIED", VerifiedAt = new DateTimeOffset(2030, 1, 1, 0, minute, 0, TimeSpan.Zero) };
+        var chosen = SizeMarks.OwnSize([Mapped("1", 1), Mapped("2", 2)], mapping => mapping.ExternalId == "1" ? older : newer, panel);
+        Assert.Equal(sent, ProductPublicationComposer.ChooseExternalValue(chosen));
+    }
+
     [Theory]
     [InlineData("36", "36\"", false)]
     [InlineData("36", "36''", false)]

@@ -1,5 +1,6 @@
 using System.Text;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -30,6 +31,18 @@ internal static class SizeMarks
     }
 
     public static bool Same(string? left, string? right) => string.Equals(Of(left), Of(right), StringComparison.Ordinal);
+
+    // The mappings of one panel value the send chooses from (25-2). The newest is the owner's choice; when the list holds the same name
+    // with other marks and the panel value's own size is mapped too (36 and 36" for the panel's 36), only that size is left. Another
+    // name (Lacivert sent as Navy) is a choice of its own and stays.
+    public static IReadOnlyList<AttributeValueMapping> OwnSize(IReadOnlyList<AttributeValueMapping> usable, Func<AttributeValueMapping, string> name, string? panelValue)
+    {
+        var newest = usable.OrderByDescending(mapping => mapping.VerifiedAt ?? DateTimeOffset.MinValue).ThenByDescending(mapping => mapping.Id).FirstOrDefault();
+        if (newest is null || panelValue is null || Same(name(newest), panelValue)) return usable;
+        var key = CatalogKeyNormalizer.Key(name(newest), 320);
+        var own = usable.Where(mapping => CatalogKeyNormalizer.Key(name(mapping), 320) == key && Same(name(mapping), panelValue)).ToList();
+        return own.Count > 0 ? own : usable;
+    }
 
     // A listing's value without the quotes around it; the inch mark of a size (36") closes no quote and stays.
     public static string Unquoted(string? value)
