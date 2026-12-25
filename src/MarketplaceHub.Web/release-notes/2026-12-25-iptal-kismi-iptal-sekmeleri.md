@@ -10,4 +10,5 @@ Bir kısmı iptal edilip kalanı süren siparişler İptal sekmesinde de çıkı
 - İçeriği okunamayan bir paketi iptal edilen sipariş, kalanı sürüyorsa Kısmi İptal'de görünür. Hangi ürünün iptal edildiği bilinmediği için yazılmaz.
 - Bölünen ya da bozulan paket iptal sayılmaz.
 - Kısmi İptal sekmesinde satırda "Kısmi İptal" rozeti yazar.
-- Ürün İptali süzgecindeki Kısmi İptali Olanlar seçeneği de aynı siparişleri gösterir.
+- Ürün İptali süzgecindeki Kısmi İptali Olanlar seçeneği de aynı kurala uyar; İptal sekmesinde sunulmaz.
+- Genel Bakış'taki İptal kartı yalnız kısmi iptal varsa Kısmi İptal'i açar. Karttaki "Kısmi İptal" yazısına basınca da Kısmi İptal açılır.

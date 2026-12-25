@@ -62,6 +62,18 @@ describe('a link opened while Siparişler is on screen', () => {
     expect(page.address()).toBe('?search=1001')
   })
 
+  // No order of the İptal tab is partly cancelled, so that choice is neither offered nor kept there.
+  it('drops the Kısmi İptali Olanlar filter in the İptal tab and does not offer it', async () => {
+    const page = await open('/orders?cancelPart=PARTIAL')
+    const offered = () => page.host.querySelector('button[aria-label="Bilgiler filtresini aç"]')
+    expect(page.list()).toMatchObject({ partialCancel: 'true' })
+    expect(offered()).not.toBeNull()
+    click(byText(page.host, '.order-tabs [role="tab"]', 'İptal'))
+    await page.settle()
+    expect(page.list()).toEqual({ limit: '50', status: 'CANCELLED', sort: 'DATE_DESC' })
+    expect(offered()).toBeNull()
+  })
+
   it('does not take the list\'s own address for a link: a typed search stays while tabs change', async () => {
     const page = await open('/orders')
     type(page.search(), 'yarım')

@@ -103,6 +103,12 @@ _Son doğrulama: 9 Aralık 2026._
 
 Bir sipariş İptal ve Kısmi İptal'in ikisinde birden olmaz; sekme sayıları, listeler ve "Kısmi İptali Olanlar" süzgeci aynı kuralı okur.
 Kısmi İptal sekmesinde ve bu süzgeçte satır, pazaryeri adının yanında "Kısmi İptal" rozeti taşır (`OrdersPage.tsx` › `partlyCancelledRows`).
+Süzgeç İptal sekmesinde sunulmaz, o sekmeye geçince kalkar (`order-date-filters.ts` › `tabFilters`). İki istisna:
+
+- Durumu panelde elle verilmiş Shopify siparişi yalnız o durumun sekmesindedir: iptal adedi varsa "Kısmi İptali Olanlar" süzgecinde
+  çıkar, Kısmi İptal sekmesinde çıkmaz (`OrderQueryService.OrderList.cs` › `ApplyStatusFilter`).
+- İptal Tarihi süzgeci satırda iptal adedi ister: iptal edilen paketinin içeriği okunamayan, satırında iptal adedi olmayan sipariş tarih seçilince
+  listeden düşer (`OrderQueryService.OrderList.cs` › `ApplyDateFilters`).
 
 **İade Edildi, İadede, Ödeme Bekleniyor ve Doğrulanmadı sekmeleri yoktur** (sahip kararı, 13 Kas 2026): ödeme bekleyen
 (Trendyol) ve iadedeki siparişler ve sayıları **Tümü**'nde kalır; sunucu `RETURNED`, `RETURN_IN_TRANSIT`, `PAYMENT_PENDING`,

@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { backgroundPollHeaders, hubApi, hubPoll } from '../../shared/api'
 import { resentPendingParams } from '../marketplace/orders/daily-cards'
@@ -35,7 +35,7 @@ import { nearestPayout, payoutDayShort, payoutDayText, type NearestPayout } from
 // GET /dashboard/cancellations: one store's cancellations of the day (DashboardCancellationRowView).
 type CancellationRow = { connectionId: string; cancelledOrders: number; partialOrders: number; cancelledUnits: number; unknownTimeOrders: number; unknownTimeUnits: number }
 // total: a summary line without a logo (Günün Toplamı).
-type BreakdownRow = { key: string; code: string; name: string; value: string; total?: boolean }
+type BreakdownRow = { key: string; code: string; name: string; value: ReactNode; to?: string; total?: boolean }
 
 const PERIODS: Array<[Range, string]> = [...presetOrder.map(key => [key, presetLabels[key]] as [Range, string]), ['custom', 'Özel Tarih']]
 const periodLabel = (range: Range) => PERIODS.find(([value]) => value === range)?.[1] ?? ''
@@ -91,7 +91,7 @@ const placeOnHover = { onMouseEnter: placeTip, onFocus: placeTip }
 
 // One breakdown per store, shown when the card is hovered.
 function Breakdown({ rows, id }: { rows: BreakdownRow[]; id?: string }) {
-  return rows.length ? <div id={id} className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className={`rr-bd-r${row.total ? ' rr-bd-total' : ''}`} key={row.key}>{row.code ? <RrLogo code={row.code} /> : <i aria-hidden="true" />}<span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
+  return rows.length ? <div id={id} className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className={`rr-bd-r${row.total ? ' rr-bd-total' : ''}`} key={row.key} data-to={row.to}>{row.code ? <RrLogo code={row.code} /> : <i aria-hidden="true" />}<span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
 }
 
 // Daily revenue: area and line for this period, dashed line for the previous one. The day tooltip follows the
@@ -177,6 +177,7 @@ function dailyStats(values: number[], format: (value: number) => string, average
 }
 
 export function DashboardPage() {
+  const navigate = useNavigate()
   // Periods are Istanbul calendar days, whatever the browser's clock says.
   const today = istanbulDateKey()
   // The panel opens on today (owner's call, 1 Nov 2026): hour by hour, against yesterday up to the same hour.
@@ -303,15 +304,25 @@ export function DashboardPage() {
   // A store's row says how many orders were cancelled whole and how many in part, the part that is 0 left out; the
   // cancelled units are not shown (owner, 9 Nov 2026: the orders matter, not their products).
   const partialCancels = cancelTotal(row => row.partialOrders)
+  // Whole cancellations open the İptal tab, partial ones Kısmi İptal: neither tab lists the other's.
+  const partialLink = (platform?: string) => dayCancellationsLink(today, true, platform)
   // The card title stays "İptal"; the partial cancellations sit beside the number (owner, 9 Nov 2026).
   const cancelRows: BreakdownRow[] = (cancelled ?? []).flatMap(row => {
     const name = store(row.connectionId)?.displayName ?? 'Kaldırılmış mağaza', code = store(row.connectionId)?.platformCode ?? ''
     const known = row.cancelledOrders + row.partialOrders
     return [
-      ...(known ? [{ key: row.connectionId, code, name, value: [...(row.cancelledOrders ? [`${count(row.cancelledOrders)} sipariş`] : []), ...(row.partialOrders ? [`${count(row.partialOrders)} kısmi`] : [])].join(', ') }] : []),
+      ...(known ? [{ key: row.connectionId, code, name, to: dayCancellationsLink(today, !row.cancelledOrders, code), value: <>{row.cancelledOrders ? `${count(row.cancelledOrders)} sipariş` : ''}{row.cancelledOrders && row.partialOrders ? ', ' : ''}{row.partialOrders ? <span data-to={partialLink(code)}>{count(row.partialOrders)} kısmi</span> : null}</> }] : []),
       ...(row.unknownTimeOrders ? [{ key: `${row.connectionId}-unknown`, code, name: `${name} (Zamanı Bilinmiyor)`, value: `${count(row.unknownTimeOrders)} sipariş` }] : []),
     ]
   })
+  // A figure inside a card with a list of its own (data-to) opens that one: a link cannot hold another link.
+  const openPart = (event: ReactMouseEvent | ReactKeyboardEvent) => {
+    const to = (event.target as Element).closest<HTMLElement>('[data-to]')?.dataset.to
+    if (!to || ('key' in event && event.key !== 'Enter')) return
+    event.preventDefault()
+    if (event.ctrlKey || event.metaKey) window.open(to)
+    else void navigate(to)
+  }
   const dueSoon = knownCount(invoiceSummary.isLoading, invoiceSummary.data?.dueSoonCount)
   const opsRead: Array<[CardIconName, string, number | null, 'warn' | 'bad' | '', string, Record<string, number> | BreakdownRow[] | undefined, ReactNode?]> = [
     // "N Paket | M Adet Ürün": the units are left out while they are not known (an older API), never shown as 0.
@@ -323,7 +334,7 @@ export function DashboardPage() {
     // left out while it is not known, never shown as 0. The card opens the pending list; the due list is a tab there.
     ['invoicePending', 'Faturalar', knownCount(invoiceSummary.isLoading, invoiceSummary.data?.uninvoicedCount), '', dashboardOperationalLinks.pendingInvoices, undefined, <><span className="rr-op-x-part"><span className="rr-op-x-word rr-op-unit">Bekleyen</span>{dueSoon !== null && <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span></span>}</span>{dueSoon !== null && <span className="rr-op-2nd">{' '}<span className="rr-op-x-part">{count(dueSoon)} Yaklaşan</span></span>}</>],
     // Today's cancellations; the section is about today, so the label does not repeat it.
-    ['packageX', 'İptal', knownCount(cancellations.isLoading, cancelled ? cancelTotal(row => row.cancelledOrders + row.partialOrders) : undefined), 'bad', dayCancellationsLink(today), cancelRows, cancelled ? <><span className="rr-op-unit">Sipariş</span>{partialCancels ? <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-partial">{count(partialCancels)} Kısmi İptal</span></span> : null}</> : undefined],
+    ['packageX', 'İptal', knownCount(cancellations.isLoading, cancelled ? cancelTotal(row => row.cancelledOrders + row.partialOrders) : undefined), 'bad', dayCancellationsLink(today, partialCancels > 0 && !cancelTotal(row => row.cancelledOrders)), cancelRows, cancelled ? <><span className="rr-op-unit">Sipariş</span>{partialCancels ? <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-partial" role="link" tabIndex={0} data-to={partialLink()}>{count(partialCancels)} Kısmi İptal</span></span> : null}</> : undefined],
     // Resends waiting for the carrier (exchanges included): the Siparişler card's count; it opens the Yeniden Gönderimler tab and turns orange while any wait.
     ['refresh', 'Yeniden Gönderim', knownCount(resentSummary.isPending, resentWaiting), (resentWaiting ?? 0) > 0 ? 'warn' : '', dashboardOperationalLinks.resentOrders, undefined, <span className="rr-op-unit">Paket</span>],
   ]
@@ -355,7 +366,7 @@ export function DashboardPage() {
       const className = `rr-opcard${tone && value ? ` rr-${tone}` : ''}${kind === 'packageX' && !partialCancels ? ' rr-nodot' : ''}${breakdownOpen === kind ? ' rr-bd-open' : ''}`
       // A narrow four-column grid leaves the second figure out (dashboard-sade.css); Faturalar keeps both under the pointer.
       const title = kind === 'invoicePending' && value != null && dueSoon !== null ? `${count(value)} Bekleyen | ${count(dueSoon)} Yaklaşan` : undefined
-      return <Link key={kind} className={className} to={to} title={title} {...placeOnHover}>{body}</Link>
+      return <Link key={kind} className={className} to={to} title={title} onClick={openPart} onKeyDown={openPart} {...placeOnHover}>{body}</Link>
     })}{(() => {
       // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
       const label = payout.state === 'known' && payout.todayDay ? 'Bugünkü Hakediş' : 'Gelecek Hakediş'
