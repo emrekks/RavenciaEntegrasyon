@@ -1,4 +1,4 @@
-Saat: 15:47
+Saat: 19:16
 Kategori: Raporlar ve Hakediş
 Tür: Düzeltme
 Başlık: Raporlarda Pazaryerinin Gerçek Kesintisi

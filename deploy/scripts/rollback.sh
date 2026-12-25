@@ -105,6 +105,8 @@ if [[ "$app_image_source" == build ]] || ! image_exists "$edge_image"; then
     "${sudo_cmd[@]}" docker build --pull=false -t "$app_image" -f "$build_root/Dockerfile" "$build_root"
   fi
   if ! image_exists "$edge_image"; then
+    # The times beside the release notes are the server's own record (release-note-times.sh), not part of the exported tree.
+    cp -- "$repository_root/src/MarketplaceHub.Web/release-notes/.times.json" "$build_root/src/MarketplaceHub.Web/release-notes/" 2>/dev/null || true
     "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
   fi
 fi

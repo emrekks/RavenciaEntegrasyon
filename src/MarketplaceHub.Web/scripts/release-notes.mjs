@@ -34,8 +34,10 @@ const noteLines = text => text.split(/\r?\n/).map(line => line.replace(/^\s*[-*]
 
 const headerLine = /^\s*(Kategori|Tür|Başlık|Saat):(.*)$/
 const detailsLine = /^\s*Ayrıntı:(.*)$/
-// Saat: when the change was written down, on Istanbul's clock. The window shows it beside the note.
+// Saat: a time on Istanbul's clock, shown beside the note when the server has no record of its own.
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+// The server's record (deploy/scripts/release-note-times.sh): the clock, with "26.12 " before it when the day is not the note's.
+const recordedTime = /^(?:\d{2}\.\d{2} )?(?:[01]\d|2[0-3]):[0-5]\d$/
 const lowerCaseWords = new Set(['ve', 'veya', 'ya', 'ile', 'da', 'de', 'ki', 'mi', 'mı', 'mu', 'mü'])
 // A word starts with a capital or a digit, apart from the small joining words and names written in lower case.
 const wrongTitleWord = title => title.split(/\s+/).map(word => word.replace(/^[^\p{L}\p{N}]+/u, ''))
@@ -83,7 +85,7 @@ export function parseReleaseNote(text) {
 /** What the header and the details of a note break; the parts are required from detailedNotesSince on, and right wherever written. */
 function detailProblems({ category, kind, title, time, details }, required) {
   const problems = []
-  if (time ? !clock.test(time) : required) problems.push(`Saat must be the Istanbul time as HH:MM${time ? ` (found "${time}")` : ''}`)
+  if (time && !clock.test(time)) problems.push(`Saat must be the Istanbul time as HH:MM${time ? ` (found "${time}")` : ''}`)
   if (category ? !releaseNoteCategories.includes(category) : required) problems.push(`Kategori must be one of: ${releaseNoteCategories.join(', ')}${category ? ` (found "${category}")` : ''}`)
   if (kind ? !releaseNoteKinds.includes(kind) : required) problems.push(`Tür must be one of: ${releaseNoteKinds.join(', ')}${kind ? ` (found "${kind}")` : ''}`)
   if (!title && required) problems.push('Başlık is missing')
@@ -123,20 +125,24 @@ export function releaseNoteProblems(files) {
 /**
  * Every note of the given files for the window, newest first (by the date in the name, then by name). It never stops: a file whose name
  * is not a note's, or that holds no short line, is left out. What a file does not say, or says wrongly, falls back: category Genel, kind
- * İyileştirme, the first short line as the title and the short lines as the details. A note without a right Saat has no time.
+ * İyileştirme, the first short line as the title and the short lines as the details. The time of a note is the server's record of it,
+ * else its own right Saat, else none.
  * @param {{ name: string, text: string }[]} files
+ * @param {Record<string, string>} [times] by note id
  * @returns {{ id: string, date: string, category: string, kind: string, title: string, time?: string, lines: string[], details: string[] }[]}
  */
-export function collectReleaseHistory(files) {
+export function collectReleaseHistory(files, times = {}) {
   const notes = files.filter(isNote).flatMap(({ name, text }) => {
     const match = fileName.exec(name)
     const { category, kind, title, time, lines, details } = parseReleaseNote(text)
+    const id = name.slice(0, -3)
+    const shown = recordedTime.test(times[id] ?? '') ? times[id] : clock.test(time ?? '') ? time : undefined
     return match && lines.length ? [{
-      id: name.slice(0, -3), date: match[1],
+      id, date: match[1],
       category: releaseNoteCategories.includes(category) ? category : 'Genel',
       kind: releaseNoteKinds.includes(kind) ? kind : 'İyileştirme',
       title: title ?? lines[0], lines, details: details.length ? details : lines,
-      ...(clock.test(time ?? '') && { time }),
+      ...(shown && { time: shown }),
     }] : []
   })
   return notes.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
@@ -160,6 +166,15 @@ export function readReleaseNoteFiles(folder = defaultFolder()) {
 }
 
 /**
+ * The server's record of the times, {} when there is none or it cannot be read.
+ * @param {string} [folder]
+ * @returns {Record<string, string>}
+ */
+export function readReleaseNoteTimes(folder = defaultFolder()) {
+  try { return JSON.parse(readFileSync(`${folder.replace(/[\\/]$/, '')}/.times.json`, 'utf8')) ?? {} } catch { return {} }
+}
+
+/**
  * The Vite plugin: the ids go into the bundle as __RV_RELEASE_NOTE_IDS__, the whole history into
  * dist/release-notes-all.json (the development server answers it too). A broken note is only a warning here; check:release-note fails on it.
  * @param {string} [folder]
@@ -172,7 +187,7 @@ export function releaseNotesPlugin(folder) {
     config() {
       const files = readReleaseNoteFiles(folder)
       for (const problem of releaseNoteProblems(files)) console.warn(`release notes (check:release-note fails on it): ${problem}`)
-      history = collectReleaseHistory(files)
+      history = collectReleaseHistory(files, readReleaseNoteTimes(folder))
       return { define: { __RV_RELEASE_NOTE_IDS__: JSON.stringify(newestReleaseNoteIds(files)) } }
     },
     configureServer(server) {

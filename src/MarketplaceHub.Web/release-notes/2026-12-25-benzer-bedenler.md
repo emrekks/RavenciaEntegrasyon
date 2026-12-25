@@ -1,4 +1,4 @@
-Saat: 16:01
+Saat: 18:23
 Kategori: Entegrasyonlar ve Eşleştirmeler
 Tür: Düzeltme
 Başlık: 36 Beden Trendyol'a 36 İnç Olarak Gitmez

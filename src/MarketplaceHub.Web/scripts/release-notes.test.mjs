@@ -128,12 +128,22 @@ ve devamı.
     const timed = detailed.replace('14:35', '20:56')
     expect(collectReleaseHistory([file('2026-12-26-a.md', timed)])[0].time).toBe('20:56')
     expect(releaseNoteProblems([file('2026-12-26-a.md', timed)])).toEqual([])
-    for (const wrong of ['', 'Saat: 24:00\n', 'Saat: 9:5\n']) {
+    for (const wrong of ['Saat: 24:00\n', 'Saat: 9:5\n']) {
       const text = detailed.replace('Saat: 14:35\n', wrong)
       expect(collectReleaseHistory([file('2026-12-26-a.md', text)])[0]).not.toHaveProperty('time')
       expect(releaseNoteProblems([file('2026-12-26-a.md', text)]).join()).toContain('Saat must be')
     }
-    expect(releaseNoteProblems([file('2026-12-25-a.md', 'Kısa satır\n')])).toEqual([])
+    const none = detailed.replace('Saat: 14:35\n', '')
+    expect(releaseNoteProblems([file('2026-12-26-a.md', none)])).toEqual([])
+    expect(collectReleaseHistory([file('2026-12-26-a.md', none)])[0]).not.toHaveProperty('time')
+  })
+
+  it('shows the server\'s recorded time before the note\'s own, and the note\'s own where the record has none', () => {
+    const notes = [file('2026-12-26-a.md', detailed)]
+    const time = times => collectReleaseHistory(notes, times)[0].time
+    expect(time({ '2026-12-26-a': '18:05' })).toBe('18:05')
+    expect(time({ '2026-12-26-a': '27.12 09:00' })).toBe('27.12 09:00')
+    for (const record of [{}, { '2026-12-26-a': '' }, { '2026-12-26-a': 'bozuk' }]) expect(time(record)).toBe('14:35')
   })
 
   it('falls back for a short note and for a header that is wrong, and keeps "Sorunlar: …" a short line', () => {

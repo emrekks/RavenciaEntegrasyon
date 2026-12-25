@@ -1,4 +1,4 @@
-Saat: 03:05
+Saat: 03:30
 Kategori: Ayarlar ve Güvenlik
 Tür: İyileştirme
 Başlık: Uyarı E-postaları Logolu ve Düzenli

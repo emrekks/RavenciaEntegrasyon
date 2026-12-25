@@ -1,4 +1,4 @@
-Saat: 12:24
+Saat: 15:26
 Kategori: Faturalar
 Tür: İyileştirme
 Başlık: Yeniden Gönderilemeyen Değişim Faturası Haber Verir
