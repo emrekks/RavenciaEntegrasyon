@@ -250,7 +250,7 @@ describe('SystemSettingsPage', () => {
     await renderPage('/settings?tab=sessions')
     expect(container.textContent).toContain('Bu Cihaz')
     click(button('Diğer Tüm Oturumları Kapat'))
-    expect(document.querySelector('.ss-modal h2')?.textContent).toBe('Diğer Oturumları Kapat')
+    expect([document.querySelector('.ss-modal h2')?.textContent, document.querySelector('.ss-modal')?.textContent?.includes('Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.')]).toEqual(['Diğer Oturumları Kapat', true])
     click(button('Oturumları Kapat'))
     await settle()
     expect(apiState.calls.some(call => call.path === '/sessions/revoke-others' && call.method === 'POST')).toBe(true)

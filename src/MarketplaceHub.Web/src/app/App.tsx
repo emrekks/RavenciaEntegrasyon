@@ -93,7 +93,7 @@ const ShellPages = memo(function ShellPages({ me }: { me: Me }) {
   return <ToastStackProvider><NewBuildNotice /><ReleaseNotesHost /><BackgroundRunEndToast /><NativeFailureToast /><ErrorBoundary resetKey={location.pathname}><Suspense fallback={<DelayedStatus title="Ekran Hazırlanıyor" />}><Routes><Route path="/dashboard" element={<Dashboard />} /><Route path="/products" element={<ProductsPage />} /><Route path="/products/new" element={<NewProductPage />} /><Route path="/products/:id" element={<ProductDetailPage />} /><Route path="/catalog/categories" element={<Navigate to="/mappings/categories" replace />} /><Route path="/catalog/brands" element={<Navigate to="/mappings/categories?view=brands" replace />} /><Route path="/catalog/attributes" element={<Navigate to="/mappings/categories" replace />} /><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /><Route path="/mappings/categories" element={<MappingPage />} /><Route path="/mappings/attributes" element={<Navigate to={{ pathname: '/mappings/categories', search: location.search }} replace />} /><Route path="/mappings/product-matches" element={<Navigate to="/mappings/categories" replace />} /><Route path="/questions" element={<QuestionsPage />} /><Route path="/orders" element={<OrdersPage />} /><Route path="/orders/unreadable" element={<UnreadableOrdersPage />} /><Route path="/orders/:id" element={<Navigate to="/orders" replace />} /><Route path="/returns" element={<ReturnsPage />} /><Route path="/returns/unreadable" element={<UnreadableReturnsPage />} /><Route path="/returns/:id" element={<ReturnDetailPage />} /><Route path="/shipments" element={<Navigate to="/orders?status=SHIPPED" replace />} /><Route path="/shipments/:id" element={<ShipmentDetailPage />} /><Route path="/invoices" element={<InvoicesPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/promotions" element={<PromotionsPage />} /><Route path="/invoices/:id" element={<InvoiceDetailPage />} /><Route path="/jobs" element={<JobsPage me={me} />} /><Route path="/settings/security" element={<Navigate to="/settings?tab=auth" replace />} /><Route path="/settings/appearance" element={<Navigate to="/settings?tab=read" replace />} /><Route path="/settings" element={<SystemSettingsPage />} /><Route path="/settings/google-drive-callback" element={<GoogleDriveCallbackPage />} /><Route path="*" element={<Navigate to={landingPath} replace />} /></Routes></Suspense></ErrorBoundary></ToastStackProvider>
 })
 
-function Shell({ me }: { me: Me }) {
+function Shell({ me, held }: { me: Me; held: boolean }) {
   const appearanceSettings = useAppearanceSettings()
   const queryClient = useQueryClient()
   // A notification that names only its connection gets the store name from the connections already loaded.
@@ -110,8 +110,9 @@ function Shell({ me }: { me: Me }) {
   // Every notification the bell shows is kept a week in the notification center (İşlem Takibi › Bildirimler); a
   // read-only role only reads, so its bell stays in this browser.
   useEffect(() => me.role?.toUpperCase() === 'READONLY' ? undefined : startNotificationCenterSink(), [me.tenantId, me.id, me.role])
-  // The iOS app: this phone's notifications and the badge on its icon follow the signed-in person (shared/native-push.ts).
-  useEffect(() => withPush(push => push.keepPushCurrent()), [me.tenantId, me.id])
+  // The iOS app: this phone's notifications and the badge on its icon follow the signed-in person (shared/native-push.ts). Signing
+  // in again behind the Oturum Doldu window (held) registers the phone anew: the server knows it by the session.
+  useEffect(() => held ? undefined : withPush(push => push.keepPushCurrent()), [me.tenantId, me.id, held])
   // Invitations of other workspaces (API-GUVENLIK-6), read when the workspace opens. "Sonra Karar Ver" hides the window in
   // this tab until sign-out (sessionStorage, cleared by clearPersonalStorage); a new tab or a new sign-in asks again.
   const invitations = useQuery({ queryKey: queryKeys.myInvitations(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthInvitations'>>('/auth/invitations', { signal }), staleTime: Infinity, refetchOnWindowFocus: false, retry: false })
@@ -455,7 +456,7 @@ export function App() {
   // The session ended under an open workspace (a request, or the session read itself, heard 401): it stays, with the window.
   const resumeMe = expiredMe ?? (sessionReadSignedOut ? me.data ?? null : null)
   // One tree shape with and without the window, so the workspace (and every form in it) is never mounted afresh.
-  const workspace = (current: Me, expired: boolean) => <><Shell me={current} />{expired && <SessionExpiredDialog me={current} onResumed={resumeWorkspace} />}</>
+  const workspace = (current: Me, expired: boolean) => <><Shell me={current} held={expired} />{expired && <SessionExpiredDialog me={current} onResumed={resumeWorkspace} />}</>
   if (resumeMe) return workspace(resumeMe, true)
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.

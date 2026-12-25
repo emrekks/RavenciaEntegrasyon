@@ -435,19 +435,30 @@ public static class AuthEndpoints
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
         var target = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeSessionAsync")
             .SingleOrDefaultAsync(x => x.Id == id && x.UserId == current.UserId, context.RequestAborted); if (target is null) return ApiProblems.NotFound(context, "Oturum bulunamadı.");
+        // The session ends first, then the phone it registered loses its notifications (PushSettingsService.RegisterDeviceAsync).
+        await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
         target.State = SessionState.Revoked; target.RevokedAt = time.GetUtcNow();
         AuthAudit.Record(db, context, AuthAudit.SessionRevoked, current.UserId, current.TenantId, target.Id == current.Id ? "current-session" : "by-user", target.RevokedAt.Value, target.Id);
-        await db.SaveChangesAsync(context.RequestAborted); return Results.NoContent();
+        await db.SaveChangesAsync(context.RequestAborted);
+        await PushDeviceStore.RemoveForSessionsAsync(db, current.UserId, [target.Id], context.RequestAborted);
+        await transaction.CommitAsync(context.RequestAborted);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> RevokeOthersAsync(HttpContext context, AppDbContext db, TimeProvider time)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync").Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked)
+        // The ids name the phones that go: a session opened meanwhile keeps its own, one already closed otherwise is not ended here.
+        await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
+        var others = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync")
+            .Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked).Select(x => x.Id).ToListAsync(context.RequestAborted);
+        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync").Where(x => others.Contains(x.Id) && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
                 context.RequestAborted);
+        await PushDeviceStore.RemoveForSessionsAsync(db, current.UserId, others, context.RequestAborted);
         AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked}", time.GetUtcNow(), current.Id);
         await db.SaveChangesAsync(context.RequestAborted);
+        await transaction.CommitAsync(context.RequestAborted);
         return Results.NoContent();
     }
 
