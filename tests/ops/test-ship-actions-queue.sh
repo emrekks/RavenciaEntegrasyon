@@ -339,6 +339,39 @@ assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship th
 echo "  GitHub calls in an hour: a waiting ship $second, another $third, the one that holds the lock $holder"
 if ((second <= 140 && third <= 140)); then pass "a waiting ship asks GitHub at most 140 times an hour"; else fail "a waiting ship asks GitHub at most 140 times an hour ($second, $third)"; fi
 total=$((second + third + holder))
-if ((total <= 650)); then pass "three ships together ask at most 650 times an hour"; else fail "three ships together ask at most 650 times an hour ($total)"; fi
+if ((total <= 500)); then pass "three ships together ask at most 500 times an hour"; else fail "three ships together ask at most 500 times an hour ($total)"; fi
+
+# Ten together: the calls of an hour must stay under the 1,000 the workflow's token has for the whole repository.
+for n in 4 5 6 7 8 9 10; do
+  run "180$n" "in_progress 1 Ship t$n"
+  run "189$n" "in_progress 1 Validate"
+  printf '{"workflow_runs":[{"id":189%s,"name":"Validate"}]}\n' "$n" \
+    > "$FAKE_GH_STATE/answers/GET_actions_runs_branch_codex_t${n}_head_sha_${sha}_per_page_10.1"
+  q "180$n" enter "$main" >/dev/null
+done
+tickets=("$FAKE_GH_STATE"/refs/heads/ship-queue/*)
+tickets=("${tickets[@]##*/}")
+total=0 each=""
+for n in 2 3 4 5 6 7 8 9 10; do
+  calls="$(waiter "$n")"
+  each+=" $calls"
+  total=$((total + calls))
+done
+assert_contains "$(cat "$work/out-wait-10")" "not pushed: waited 60 min for the ship lock" "the last of ten waits no longer than its deadline"
+cat > "$work/hold.sh" <<EOF
+source "$train"
+ship_sha=$sha ship_branch=codex/t1 own_ticket=${tickets[0]} train_vid=1891
+m_ticket=(${tickets[*]:1}) included=(0 1 2 3 4 5 6 7 8)
+for n in 2 3 4 5 6 7 8 9 10; do m_sha+=($sha) m_branch+=("codex/t\$n"); done
+SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=120 watch_train $sha codex/train-x
+EOF
+for n in "${!tickets[@]}"; do
+  mkdir -p "$FAKE_GH_STATE/refs/heads/ship-train/${tickets[$n]}/want/$sha"
+  echo "$main" > "$FAKE_GH_STATE/refs/heads/ship-train/${tickets[$n]}/want/$sha/t$((n + 1))"
+done
+holder="$(hour_calls hold env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/hold.sh")"
+assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship that holds the lock watched a train of ten for an hour"
+echo "  GitHub calls in an hour, ten ships: waiting$each, the one that holds the lock $holder, together $((total + holder))"
+if ((total + holder < 1000)); then pass "ten ships together ask less than 1000 times an hour"; else fail "ten ships together ask less than 1000 times an hour ($((total + holder)))"; fi
 
 finish "ship actions queue"

@@ -8,7 +8,7 @@
 #   train.sh drop                  after `queue.sh leave`: a wait that was cut short (a cancelled run) leaves its train branch and
 #                                  Validate behind; removes and cancels them. Nothing to do after a wait that ended itself.
 # While it waits a ship offers itself (the mark ship-train/<ticket>/want/<sha>/<topic>) and watches two things every
-# SHIP_TRAIN_CHECK_SECONDS (60), at most once per look at the queue (queue.sh, 120): its own branch Validate (red: it stops,
+# SHIP_TRAIN_CHECK_SECONDS (60), at most once per look at the queue (queue.sh, 120 to 480): its own branch Validate (red: it stops,
 # so it never rides in a train; it does not wait for a green one, the train validates it) and its marks
 # (pushed/<sha>: a train took it to main; solo/<reason>: a train disbanded, it ships alone and is never taken along again).
 # The ship that gets the lock takes the other waiting ships along (oldest first, at most SHIP_TRAIN_MAX, 10): those that
@@ -271,7 +271,9 @@ watch_members() {
 
 # watch_train <sha> <branch>: the train's Validate. 0 green, 4 red, 3 this ship's own Validate red, 2 a ship dropped, 1 unknown.
 watch_train() {
-  local n conclusion last=0 now status find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-180}" found=0
+  local n conclusion last=0 now status every find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-180}" found=0
+  # Each check reads every ship on board, so a long train is checked less often (queue.sh, spread); the train's own Validate is not.
+  every=$((check_every * $(spread "${#included[@]}")))
   for ((n = 0; n < find + wait; n++)); do
     if [[ -z "$train_vid" ]]; then
       if train_vid="$(validate_run_id "$1" "$2")"; then echo "validate run: $train_vid"; found="$n"
@@ -285,7 +287,7 @@ watch_train() {
     fi
     ((n - found < wait)) || break
     now="$(date +%s)"
-    if ((now - last >= check_every)); then
+    if ((now - last >= every)); then
       last="$now"
       watch_members
       status=$?

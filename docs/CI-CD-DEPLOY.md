@@ -1255,9 +1255,11 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kalanı kilitten sonraki Validate, Deploy ve canlı denetim içindir) `not pushed: waited N min for the ship lock; ship again` ile
    biter; süre dolmuş olsa da bekleme kuyruğa bir kez bakar ve kimi beklediğini yazar. GitHub'ın `concurrency` grubu kullanılmaz: bir grupta yalnız bir bekleyen çalışma tutar, eskisini iptal eder; yani yayın
    kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
-   Bekleyen bir yayın GitHub'a saatte yaklaşık 135, kilidi tutup iki yayını trene alan yaklaşık 365 istek gönderir (üçü birlikte
-   yaklaşık 635): depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını paylaşır. İstek sayısını
-   `tests/ops/test-ship-actions-queue.sh` sabitler.
+   Önünde 2, 4 ya da 6 bilet olan yayın yalnız 2, 3 ya da 4 aralıkta bir bakar (en çok 8 dakika); kilidi tutan yayın da trenindeki
+   yayın sayısına göre onları aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
+   bilet olan yayın 135, en arkadaki 45, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 450, on
+   yayın birlikte 870. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
+   sayısını `tests/ops/test-ship-actions-queue.sh` sabitler.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da

@@ -31,8 +31,9 @@
 # removed. Its ticket and lock ref are stale once its newest heartbeat is older than SHIP_QUEUE_BEAT_STALE_SECONDS (600) or
 # it has none; when its heartbeats cannot be listed it counts as alive.
 # How often a waiting ship looks: every SHIP_QUEUE_POLL_SECONDS (120), so it learns that its turn came at most that much later.
-# Each look costs up to four API calls, and every run of the repository shares one hourly limit of the workflow's token:
-# test-ship-actions-queue.sh pins the calls of an hour for three ships that wait together.
+# Each look costs up to four API calls, and every run of the repository shares one hourly limit of the workflow's token (1,000),
+# so a ship far back looks less often: with 2, 4 or 6 older tickets ahead every 2nd, 3rd or 4th interval (at most the 4th).
+# test-ship-actions-queue.sh pins the calls of an hour for three and for ten ships that wait together.
 # JSON is read with `gh api --jq` (gh's own jq), so the script needs no jq binary: the owner's computer has none.
 # Needs GH_TOKEN (or gh's own login) with contents: write (the refs) and, in a workflow, GITHUB_RUN_ID / GITHUB_RUN_ATTEMPT.
 set -u
@@ -249,6 +250,20 @@ blocker() {
   [[ -z "$locks" ]] || echo "lock $(head -1 <<<"$locks")"
 }
 
+# spread <count>: how many intervals pass between two looks when that many ships are ahead (queue) or on board (train.sh).
+spread() { echo $(($1 < 6 ? 1 + $1 / 2 : 4)); }
+
+# far_pause <own ticket> <the tickets, as names lists them>: the pause of a ship behind others, never past its deadline (the
+# caller's) by more than one interval. It changes only when the ship looks again, never the order.
+far_pause() {
+  local n turns
+  turns="$(spread "$(awk -v own="$1" '$0 == own { print NR - 1 }' <<<"$2")")"
+  for ((n = 0; n < turns; n++)); do
+    ((n > 0)) && (($(date +%s) >= deadline)) && return 0
+    sleep "$poll"
+  done
+}
+
 wait_turn() {
   local ticket sha start deadline waited ahead tickets locks other clear_since="" said="" said_at=0 back_off announced="" passes=0
   read -r ticket sha < "$ticket_file" || { say "not pushed: no ship ticket"; return 1; }
@@ -289,7 +304,7 @@ wait_turn() {
         say "waiting for ship lock: $(label "$ahead")"
         said="$ahead"; said_at="$(date +%s)"
       fi
-      sleep "$poll"; continue
+      far_pause "$ticket" "$tickets"; continue
     fi
     # Nobody ahead: once more after a pause, so a ticket or lock ref that was still on its way is seen.
     if [[ -z "$clear_since" ]]; then clear_since="$(date +%s)"; sleep "$confirm"; continue; fi
