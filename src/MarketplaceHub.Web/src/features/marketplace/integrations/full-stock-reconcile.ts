@@ -3,6 +3,7 @@
 // (FullStockReconcileService on the server computes them). Text only.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { formatIstanbul } from '../../../shared/format-date'
+import { connectionScreenFacts } from './connection-screen-facts'
 
 export type FullStockOverview = ApiAnswer<'getConnectionsFullStockReconcile'>[number]
 export type FullStockRun = NonNullable<FullStockOverview['run']>
@@ -25,7 +26,7 @@ export const fullStockHint =
   `${mode === 'DIFF'
     ? `${cycleMode ? 'Günlük tur önce' : 'Önce'} bu mağazadaki bağlı teklifleri okur; paneldeki stoğu ve geçerli fiyatı yalnız farklı ya da okunamayan tekliflere yazar, ` +
       'sonra kanıt okumasıyla denetler. Okuma başarısız olursa bütün bağlı tekliflere yazar.'
-    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`}${platformCode !== 'PTTAVM' && (mode === 'SHADOW' || mode === 'DIFF') ? ' Pazaryerinin listesinde iki gece üst üste bulunamayan seçeneğe göndermez.' : ''} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
+    : `${cycleMode ? 'Günlük tur paneldeki' : 'Paneldeki'} stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar.`}${!connectionScreenFacts(platformCode).stockCheckSendsWholeProduct && (mode === 'SHADOW' || mode === 'DIFF') ? ' Pazaryerinin listesinde iki gece üst üste bulunamayan seçeneğe göndermez.' : ''} Her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.${cycleMode ? ` ${cycleModeHint(cycleMode)}` : ''}`
 export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
