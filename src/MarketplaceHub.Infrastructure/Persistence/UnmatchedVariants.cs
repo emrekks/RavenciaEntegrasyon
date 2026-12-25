@@ -27,9 +27,10 @@ internal static class UnmatchedVariants
         var there = NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform));
         var left = asked.Where(variant => !match.Linked.Contains(variant.Id) && match.Left.ContainsKey(variant.Id)).ToList();
         var missing = asked.Count - match.Linked.Count - left.Count;
-        if (missing == asked.Count) return $"Eşleştirme denendi: {there} bu ürün bulunamadı.";
+        // Hepsiburada is asked by the stock code alone.
+        if (missing == asked.Count) return $"Eşleştirme denendi: {there} bu ürün {(match.OwnCodesOnly ? "stok koduyla " : "")}bulunamadı.";
         var parts = new List<string> { $"{TurkishNumber.Count(match.Linked.Count)} varyant bağlandı" };
-        if (missing > 0) parts.Add($"{TurkishNumber.Count(missing)} varyant {there} bulunamadı");
+        if (missing > 0) parts.Add($"{TurkishNumber.Count(missing)} varyant {there} {(match.OwnCodesOnly ? "bu stok koduyla " : "")}bulunamadı");
         if (left.Count > 0) parts.Add($"{TurkishNumber.Count(left.Count)} varyant bağlanmadı");
         // Every send starts from the offer: without one nothing goes.
         var offers = (withoutOffer.Count == 0 ? "" : $" {TurkishNumber.Count(withoutOffer.Count)} varyantın teklifi açılamadı, stok ve fiyat gitmez: {Reasons(asked, withoutOffer)}."

@@ -129,7 +129,7 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
     await waitFor(dialog)
     expect(dialog()!.textContent).toContain('Trendyol Eşleştirmesi Denensin mi?')
     expect(dialog()!.textContent).toContain('yalnız Trendyol’da bağlı olmayan varyantlar')
-    expect(dialog()!.textContent).toContain('Bulunan varyantlar bağlanır ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.')
+    expect(dialog()!.textContent).toContain('Bulunan varyantlar bağlanır ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. Panelde stoğu 0 olan pazaryerinde de 0 olur. Fiyat, sonraki stok ya da fiyat değişikliğinde gider.')
     expect(dialog()!.textContent).not.toContain('yeniden sorulur')
     expect(writes()).toEqual([])
     await yes()
@@ -152,7 +152,7 @@ describe('Eşleştirmeyi Dene on a product without a link there', () => {
     const said = async (code: string) => { press('match', code); await waitFor(dialog); const text = dialog()!.textContent!; cleanup(); return text }
     expect(await said('PTTAVM')).toContain('bağlanır. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. Panelde stoğu 0 olan pazaryerinde de 0 olur.')
     expect(await said('N11')).toContain('bağlanır. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider.')
-    for (const code of ['HEPSIBURADA', 'SHOPIFY']) expect(await said(code)).toContain('bağlanır ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.')
+    for (const code of ['HEPSIBURADA', 'SHOPIFY']) expect(await said(code)).toContain('Bulunan varyantlar bağlanır ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. Panelde stoğu 0 olan pazaryerinde de 0 olur. Fiyat, sonraki stok ya da fiyat değişikliğinde gider.')
   })
 
   it('asks nothing on Vazgeç, and says so when nothing can be looked for', async () => {

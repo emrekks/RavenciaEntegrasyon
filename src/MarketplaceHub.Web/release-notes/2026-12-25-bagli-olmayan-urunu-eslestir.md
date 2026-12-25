@@ -9,5 +9,5 @@ Ayrıntı:
 
 - Onayından sonra yalnız o modelin bağlı olmayan varyantları aranır, bulunanlar bağlanır. Kaç varyantın bağlandığı, kaçının bulunamadığı ve bağlanamayanların nedeni bildirilir.
 - N11 ve Pazarama'da bağlanan varyanta paneldeki stok kendiliğinden gider, fiyat sonraki stok ya da fiyat değişikliğinde gider. PttAVM'de ürün stok ve fiyatıyla bütün olarak gider. Panelde stoğu 0 olan varyant pazaryerinde de 0 olur.
-- Trendyol, Hepsiburada ve Shopify'da bağlanan varyantın teklifi panel fiyatıyla açılır; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider. Fiyatı ya da KDV oranı eksik olduğu için teklifi açılamayanlar sonuçta nedeniyle yazar.
-- Bağlı varyantlara ve bağlantısını kopardıklarına dokunulmaz. Taslak ya da satışa kapalı ürünler aranmaz; pazaryerinde arşivde duran ilana bağlanmaz.
+- Trendyol, Hepsiburada ve Shopify'da bağlanan varyantın teklifi panel fiyatıyla açılır. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider; panelde stoğu 0 olan varyant pazaryerinde de 0 olur. Fiyat, sonraki stok ya da fiyat değişikliğinde gider. Fiyatı ya da KDV oranı eksik olduğu için teklifi açılamayanlar sonuçta nedeniyle yazar.
+- Bağlı varyantlara ve bağlantısını kopardıklarına dokunulmaz. Taslak ya da satışa kapalı ürünler aranmaz; pazaryerinde arşivde duran ilana PttAVM dışında bağlanmaz. PttAVM'de satışa kapalı ürün bağlanır, teklifi kapalı açılır.

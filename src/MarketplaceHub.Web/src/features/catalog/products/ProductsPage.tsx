@@ -209,6 +209,7 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // there, yellow when incomplete with nothing on its way (partly live, partly closed to sale, some variants unmatched),
   // pulsing blue only while something waits for the marketplace's approval or answer, orange when archived or closed to
   // sale (Satışa Kapalı), red when refused, failed, gone there, blacklisted or locked (productPlatformMarkTone).
+  const onSale = group.products.some(item => item.status === 'ACTIVE')
   const platformMarks = platformDisplayOrder.map(code => {
     const card = platformCards.find(item => item.platformCode === code)
     const name = platformDisplayNames[code]
@@ -216,10 +217,10 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
     const label = !card ? `${name}: Ürün Eşleşmesi Bulunamadı` : card.label.startsWith(card.platform) ? `${name}${card.label.slice(card.platform.length)}` : card.label
     const asked = openSaleRequest(platformStatuses, code)
     const tip = [platformMarkText(name, label, card?.breakdown ?? null, card?.reason, card?.tone), asked && saleRequestLine(name, asked)].filter(Boolean).join('\n')
-    const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, group.products.some(item => item.status === 'ACTIVE')) : undefined
+    const sale = takesSaleStatus(code) && !elevatedDenied ? saleChoices(name, card?.counts ?? { matched: 0, onSale: 0, offSale: 0 }, onSale) : undefined
     return { code, name, state: card?.tone ?? 'none', tip, sale, lost: card?.counts.missing, unlinked: card?.counts.unlinked, unmatched: card ? card.unmatched : group.variants.length,
       // Only an open, verified connection has a card.
-      matchBlocked: !card ? `${name} bağlantısı kapalı ya da doğrulanmamış.` : group.products.some(item => item.status === 'ACTIVE') ? undefined : 'Önce ürünü panelde satışa aç; taslak ya da satışa kapalı ürün eşleştirilmez.' }
+      matchBlocked: !card ? `${name} bağlantısı kapalı ya da doğrulanmamış.` : onSale ? undefined : 'Önce ürünü panelde satışa aç.' }
   })
   const [ringTone, ringProgress] = ({ ACTIVE: ['ok', 1], DRAFT: ['prog', 0.3], ARCHIVED: ['off', 0], MIXED: ['bad', 0.66] } as Record<string, [RingTone, number]>)[status] ?? ['off', 0]
   const statusLabelText = status === 'MIXED' ? 'Hatalı' : titleTr(statusLabel)

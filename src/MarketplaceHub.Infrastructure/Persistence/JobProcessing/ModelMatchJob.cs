@@ -57,7 +57,7 @@ internal sealed class ModelMatchJob(AppDbContext db, IProductPort products, Time
             .Select(offer => new { offer.VariantId, offer.Status }).ToListAsync(cancellationToken);
         var without = linked.Except(offers.Select(offer => offer.VariantId)).ToHashSet();
         var candidates = without.Count == 0 ? [] : await PanelPriceOffers.CandidatesAsync(db, tenantId, connectionId, cancellationToken, without);
-        return UnmatchedVariants.Summary(platform, [.. asked, .. before], match, without.ToDictionary(id => id, id => PanelPriceOffers.WhyNotOpened(platform, candidates.FirstOrDefault(x => x.VariantId == id))),
+        return UnmatchedVariants.Summary(platform, [.. asked, .. before], match, without.ToDictionary(id => id, id => PanelPriceOffers.WhyNotOpened(platform, candidates.FirstOrDefault(x => x.VariantId == id), before.Any(x => x.Id == id))),
             paused: offers.Count(offer => offer.Status != "ACTIVE"));
     }
 

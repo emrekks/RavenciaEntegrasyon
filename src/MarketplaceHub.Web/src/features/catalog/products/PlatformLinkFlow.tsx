@@ -23,10 +23,12 @@ import { dropLinkWait, keepLinkWait } from './link-wait'
 const sendsWholeModel: readonly string[] = ['PTTAVM', 'SHOPIFY']
 
 // What a new link sends by itself. On N11 and Pazarama the 15-minute pass sends the stock and holds a first price (HoldFirstPrices), PttAVM
-// takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers), so the next change is the first send.
+// takes no stock without it; elsewhere the offer opens as already sent (PanelPriceOffers): the next
+// change sends it, and Stok ve Fiyat Kontrolü sends a differing stock before that (never a first price: ScheduledPriceHolds).
 const zeroToo = 'Panelde stoğu 0 olan pazaryerinde de 0 olur.'
 const stockAlone = `. Paneldeki stok kendiliğinden, fiyat sonraki stok ya da fiyat değişikliğinde gider. ${zeroToo}`
 const afterMatch: Record<string, string> = { N11: stockAlone, PAZARAMA: stockAlone, PTTAVM: `. Ürün, paneldeki stok ve fiyatıyla bütün olarak gider. ${zeroToo}` }
+const countedAsSent = ` ve gönderime girer. Stok, sonraki değişiklikte ya da Stok ve Fiyat Kontrolü fark görürse ondan önce gider. ${zeroToo} Fiyat, sonraki stok ya da fiyat değişikliğinde gider.`
 
 export type LinkAction = 'retry' | 'match' | 'unlink' | 'relink'
 type Store = { connectionId: string; displayName: string; variantIds: string[] }
@@ -121,8 +123,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       const again = nextAt ? ` Yeniden deneyebileceğin saat: ${formatDate(nextAt)} ${formatIstanbul(nextAt, { hour: '2-digit', minute: '2-digit' })}.` : ''
       tell('info', 'Kısa Süre Önce Arandı', `${model}: ${count(recent)} varyant ${locative(name)} kısa süre önce arandı.${again}`)
     }
-    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', unmatched.length ? `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`
-      : `${model}: ${name} için gönderimi süren varyantlar şimdi aranmaz; gönderim bitince yeniden dene.`)
+    if (!jobs.length) return recent || refused ? undefined : tell('info', 'Aranacak Varyant Yok', `${model}: aranabilecek varyant yok. Taslak ürünler ve ${name} gönderimi süren varyantlar aranmaz.`)
     stack.show({ kind: 'info', title: 'Eşleştirme Aranıyor', message: `${model}: varyantlar ${locative(name)} aranıyor. Sonuç gelince bildirilecek.`, durationMs: 6000 })
     const details = new Map<string, FollowedJobDetail>()
     void followJobOutcomes(jobs, '', (feedback, interim) => {
@@ -164,7 +165,7 @@ export function PlatformLinkFlow({ productIds, variantIds: ofModel = [], model, 
       title: `${name} Eşleştirmesi Denensin mi?`, confirmLabel: 'Eşleştirmeyi Dene',
       message: <>
         <p>{`${model}: yalnız ${locative(name)} bağlı olmayan varyantlar aranır. ${lost.length ? 'Bulunamayan varyantlar da yeniden sorulur. ' : ''}Bağlı olanlara ve bağlantısını kopardıklarına dokunulmaz.`}</p>
-        <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? ' ve gönderime girer; ilk gönderim sonraki stok ya da fiyat değişikliğinde gider.'}</p>
+        <p>Bulunan varyantlar bağlanır{afterMatch[platformCode] ?? countedAsSent}</p>
       </>
     })) return
     await retry(lost, connections.map(item => ({ connectionId: item.id, displayName: item.displayName, variantIds: ofModel })))

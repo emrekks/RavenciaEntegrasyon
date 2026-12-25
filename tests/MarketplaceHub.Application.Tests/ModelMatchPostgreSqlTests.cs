@@ -148,7 +148,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal((2, 0, 3), (view.Asked, view.AskedRecently, view.NotAskable));
         var result = await RunAsync(store, view.JobId!.Value, market);
 
-        Assert.Equal((JobCompletionKind.Succeeded, $"Eşleştirme denendi: 1 varyant bağlandı, 1 varyant {there} bulunamadı."), (result.Kind, result.ErrorSummary));
+        Assert.Equal((JobCompletionKind.Succeeded, $"Eşleştirme denendi: 1 varyant bağlandı, 1 varyant {there} {(platform == PlatformCodes.Hepsiburada ? "bu stok koduyla " : "")}bulunamadı."), (result.Kind, result.ErrorSummary));
         // The variant linked here has its offer, S (linked before, without one) stays as it was.
         await using (var offers = fixture.CreateContext()) Assert.Equal([store.Id("M")], await offers.ChannelOffers.Where(x => x.TenantId == store.TenantId).Select(x => x.VariantId).ToListAsync());
         var links = await LinksAsync(store);
@@ -177,7 +177,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var store = await SeedAsync(platform);
         var panel = await PanelAsync(store);
-        Assert.Equal($"Eşleştirme denendi: {there} bu ürün bulunamadı.", await TryAsync(store, new Market(platform, [])));
+        Assert.Equal($"Eşleştirme denendi: {there} bu ürün {(platform == PlatformCodes.Hepsiburada ? "stok koduyla " : "")}bulunamadı.", await TryAsync(store, new Market(platform, [])));
         Assert.Equal((2, panel), ((await LinksAsync(store)).Count, await PanelAsync(store)));
     }
 
@@ -315,7 +315,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var store = await SeedAsync(PlatformCodes.Hepsiburada);
         // M's stock code comes with a row of the same product that is L by colour and size but carries a code the panel has not.
         var market = new Market(store.Platform, [Listing("P-1", "P-1", Row(store.Of["M"]), Row(store.Of["L"], "8690000009", "BASKA-KOD"))]);
-        Assert.Equal("Eşleştirme denendi: 1 varyant bağlandı, 1 varyant Hepsiburada'da bulunamadı.", await TryAsync(store, market));
+        Assert.Equal("Eşleştirme denendi: 1 varyant bağlandı, 1 varyant Hepsiburada'da bu stok koduyla bulunamadı.", await TryAsync(store, market));
         Assert.DoesNotContain(store.Id("L"), (await LinksAsync(store)).Keys);
     }
 
@@ -332,7 +332,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var own = Row(store.Of["M"], archived: true);
         var copy = Row(store.Of["M"], "8690000077", "KOPYA-01", archived: true);
         var market = new Market(platform, [Listing("900048", platform == PlatformCodes.Trendyol || platform == PlatformCodes.N11 ? Model : null, copy, own)]);
-        Assert.Equal("Eşleştirme denendi: 0 varyant bağlandı, 1 varyant " + NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform)) + " bulunamadı, 1 varyant bağlanmadı. Nedeni: MZ048-02: pazaryerindeki ilanı arşivde, kapalı ya da taslak.", await TryAsync(store, market));
+        Assert.Equal("Eşleştirme denendi: 0 varyant bağlandı, 1 varyant " + NoticeTurkish.Locative(ListingVerificationPolicy.PlatformName(platform)) + (platform == PlatformCodes.Hepsiburada ? " bu stok koduyla" : "") + " bulunamadı, 1 varyant bağlanmadı. Nedeni: MZ048-02: pazaryerindeki ilanı arşivde, kapalı, onayda ya da taslak.", await TryAsync(store, market));
         Assert.Equal(2, (await LinksAsync(store)).Count);
     }
 
@@ -341,7 +341,7 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var store = await SeedAsync(PlatformCodes.Shopify);
         var answer = await TryAsync(store, new Market(store.Platform, [Listing("900048", null, Row(store.Of["M"])) with { IsDraft = true }]));
-        Assert.Contains("arşivde, kapalı ya da taslak", answer, StringComparison.Ordinal);
+        Assert.Contains("arşivde, kapalı, onayda ya da taslak", answer, StringComparison.Ordinal);
         Assert.Equal(2, (await LinksAsync(store)).Count);
     }
 
@@ -379,6 +379,21 @@ public sealed class ModelMatchPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         }
         var result = await RunAsync(store, view.JobId!.Value, new Market(store.Platform, Listed(store, "M")));
         Assert.StartsWith("Eşleştirme denendi: 2 varyant bağlandı.", result.ErrorSummary, StringComparison.Ordinal);
+    }
+
+    // Linked by another path while the job waited: its offer is not this job's to open, and the answer says so.
+    [PostgreSqlFact]
+    public async Task AVariantLinkedMeanwhile_IsToldAsSuch()
+    {
+        var store = await SeedAsync(PlatformCodes.Trendyol);
+        var view = await PressAsync(store);
+        await using (var db = fixture.CreateContext())
+        {
+            db.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.ConnectionId, VariantId = store.Id("L"), ExternalId = store.Of["L"].Sku, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        var result = await RunAsync(store, view.JobId!.Value, new Market(store.Platform, Listed(store, "M")));
+        Assert.StartsWith("Eşleştirme denendi: 2 varyant bağlandı. 1 varyantın teklifi açılamadı, stok ve fiyat gitmez: MZ048-03: bu sırada başka bir işlemle bağlandı.", result.ErrorSummary, StringComparison.Ordinal);
     }
 
     // The list names a second product under the barcode, but asking for that product answers nothing.

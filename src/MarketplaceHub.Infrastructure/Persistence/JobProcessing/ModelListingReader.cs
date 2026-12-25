@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   each stock code. Pazarama: each barcode or stock code (Code). Hepsiburada: each stock code (merchantSkuList). Shopify: the model code
 //   as a stock code, then each barcode and stock code; a product comes whole. PTT AVM: the products its variant list names for the barcodes,
 //   the model code and each barcode.
-// Draft, unapproved and archived listings are left out as Ürün Eşleme leaves them out by itself (ModelLookupProfile.TakesArchived).
+// Draft, unapproved and archived listings are left out, as Ürün Eşleme leaves them out without "Arşiv Ürünlerini
+// Dahil Et" (its window opens with it ticked); PTT AVM's closed products stay (ModelLookupProfile.TakesArchived).
 // A read that fails ends the job with its reason; an answer that was not read to its end leaves its variants unclear, never missing.
 internal sealed class ModelListingReader(AppDbContext db, IProductPort products, JobRunContext run, Func<string, CancellationToken, AdapterContext> context)
 {
@@ -38,7 +39,7 @@ internal sealed class ModelListingReader(AppDbContext db, IProductPort products,
         // Pazarama answers one barcode a read (n11 one stock code). Which panel product a new group belongs to is decided over all its
         // variants, as a whole run decides it, so a group without a product link is read whole.
         if (PlatformProfile.Of(platform).FlatCatalog && !modelShown) await CompleteGroupsAsync(tenantId, connectionId, asked, models, cancellationToken);
-        match.Leave(asked.Where(variant => !Seen(variant) && hidden.Any(listing => Holds(listing, variant))), "pazaryerindeki ilanı arşivde, kapalı ya da taslak");
+        match.Leave(asked.Where(variant => !Seen(variant) && hidden.Any(listing => Holds(listing, variant))), "pazaryerindeki ilanı arşivde, kapalı, onayda ya da taslak");
         return listings;
     }
 
