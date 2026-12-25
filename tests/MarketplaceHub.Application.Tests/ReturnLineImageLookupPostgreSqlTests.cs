@@ -11,17 +11,16 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class ReturnLineImageLookupPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
+    // n11 and Pazarama cannot be asked for a photo by barcode; the others can.
     [Theory]
-    [InlineData("N11")]
-    [InlineData("PAZARAMA")]
-    [InlineData("PTTAVM")]
-    public void Every_marketplace_store_can_carry_a_return_lines_photo_lookup(string platform)
-    {
-        var (url, _) = OrderSnapshotReader.ReturnDetailLineImageUrls(null, null, "BRK-1", Guid.CreateVersion7());
-        Assert.Contains("connectionId=", url, StringComparison.Ordinal);
-        // n11 and Pazarama cannot be asked for a photo by barcode; PTT AVM can.
-        Assert.Equal(platform == "PTTAVM", MarketplaceSalesService.HasLiveImageLookup(platform));
-    }
+    [InlineData("N11", false)]
+    [InlineData("PAZARAMA", false)]
+    [InlineData("PTTAVM", true)]
+    [InlineData("TRENDYOL", true)]
+    [InlineData("HEPSIBURADA", true)]
+    [InlineData("SHOPIFY", true)]
+    public void Only_a_marketplace_that_answers_by_barcode_is_asked_for_a_photo(string platform, bool asked) =>
+        Assert.Equal(asked, MarketplaceSalesService.HasLiveImageLookup(platform));
 
     [PostgreSqlFact]
     public async Task An_n11_pazarama_or_pttavm_store_finds_the_photo_on_its_order_lines()
@@ -77,7 +76,15 @@ public sealed class ReturnLineImageLookupPostgreSqlTests(PostgreSqlTenantIsolati
         var sales = new MarketplaceSalesService(context, null!, new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
         for (var index = 0; index < connections.Count; index++)
         {
-            var image = await sales.ProductImageAsync(tenant.Id, $"RI-SKU-{index}", "test", CancellationToken.None, connections[index].Id);
+            // The address a return line of this store carries is the one followed: its barcode and its store, nothing else.
+            var (address, fallback) = OrderSnapshotReader.ReturnDetailLineImageUrls(null, null, $"RI-SKU-{index}", connections[index].Id);
+            Assert.Null(fallback);
+            var asked = new Uri(new Uri("https://panel.example.com"), address);
+            Assert.Equal("/api/v1/orders/product-image", asked.AbsolutePath);
+            var query = System.Web.HttpUtility.ParseQueryString(asked.Query);
+            Assert.Equal("barcode,connectionId", string.Join(',', query.AllKeys));
+            Assert.Equal(connections[index].Id, Guid.Parse(query["connectionId"]!));
+            var image = await sales.ProductImageAsync(tenant.Id, query["barcode"]!, "test", CancellationToken.None, Guid.Parse(query["connectionId"]!));
             Assert.True(image.Succeeded, connections[index].PlatformCode);
             Assert.Equal($"https://cdn.example.com/ri-{index}.jpg", image.Value);
         }

@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations;
 // is cleared so OrderBuyerTypes.BackfillAsync (the maintenance pass at worker startup and every hour) recomputes it by the
 // new rule. Only Hepsiburada orders, only the one BuyerType column (no version bump, no snapshot or invoice touched);
 // every other marketplace keeps its stored kind. Live 16 Nov 2026 (read-only): 37 Hepsiburada orders, all Individual; the
-// two with a valid VKN and a tax office (4476971250, 4377390652) become Corporate, the other 35 stay Individual.
+// two with a valid VKN and a tax office (4400000002, 4300000001) become Corporate, the other 35 stay Individual.
 // Rerunning it only clears the same rows again, which the next backfill fills in the same way.
 [DbContext(typeof(AppDbContext))]
 [Migration("20261116180500_RecomputeHepsiburadaBuyerType")]

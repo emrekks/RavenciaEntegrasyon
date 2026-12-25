@@ -38,11 +38,11 @@ public sealed class InvoiceMarketplaceRetryPolicyTests
     public void TheDeliveryIdentityIgnoresThePayloadAndFollowsInvoicePackageAndNumber()
     {
         var invoiceId = Guid.Parse("01a13648-4111-7c7c-ad91-01185461d3f4");
-        var identity = InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-1", "DAP2026000000437");
+        var identity = InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-1", "DAP2026000000003");
 
-        Assert.Equal(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, " PKG-1 ", "DAP2026000000437 "));
-        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-2", "DAP2026000000437"));
-        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-1", "DAP2026000000438"));
-        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(Guid.CreateVersion7(), "PKG-1", "DAP2026000000437"));
+        Assert.Equal(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, " PKG-1 ", "DAP2026000000003 "));
+        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-2", "DAP2026000000003"));
+        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoiceId, "PKG-1", "DAP2026000000004"));
+        Assert.NotEqual(identity, InvoiceMarketplaceRetryPolicy.DeliveryIdentity(Guid.CreateVersion7(), "PKG-1", "DAP2026000000003"));
     }
 }

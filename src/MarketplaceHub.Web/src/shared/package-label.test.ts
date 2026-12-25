@@ -4,8 +4,8 @@ import { formatPackageLabel, isVirtualPackage } from './package-label'
 describe('formatPackageLabel', () => {
   it('hides the virtual order: key: it is the order number already shown', () => {
     expect(formatPackageLabel('order:PTTEM-UTEST0001-181026')).toBeNull()
-    expect(formatPackageLabel('order:739518832')).toBeNull()
-    expect(isVirtualPackage('order:739518832')).toBe(true)
+    expect(formatPackageLabel('order:739000001')).toBeNull()
+    expect(isVirtualPackage('order:739000001')).toBe(true)
   })
 
   it('shows a real package number as it is', () => {
