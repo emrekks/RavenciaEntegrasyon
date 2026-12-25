@@ -252,6 +252,14 @@ public static class FullStockReconcilePolicy
     }
     public static string PttHeldMessage(int variants) =>
         $"{Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi; onaylamak için özeti görüp elle başlatın.";
+    // Variants two trusted nights in a row did not list (owner, 25 Dec 2026): one notice per set (HeldSetKey with this kind).
+    public const string NotListedKeyKind = "not-listed";
+    public const string NotListedTitle = "Pazaryerinde Bulunamayan Seçenekler";
+    // withheld: false on PTT AVM, whose products go whole.
+    public static string NotListedMessage(string store, int count, bool withheld) =>
+        $"{store} mağazasında, pazaryerinin listesinde iki gece üst üste bulunamayan {Tr(count)} seçenek var; "
+        + (withheld ? "gece kontrolü bunlara stok ve fiyat göndermiyor. " : "PttAVM ürünü bütün aldığı için gönderim sürüyor. ")
+        + "Hangileri olduğunu Stok ve Fiyat Kontrolü penceresinde görebilir, ürünlere pazaryerinin kendi panelinde bakabilirsiniz.";
     // First-ever prices held by "Bekleyen Stok ve Fiyat Gönderimi": one notice per unchanged held set (HeldSetKey with this kind).
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
@@ -502,7 +510,9 @@ public sealed record FullStockReconcileNightlyView(
     int? InFlight = null,
     int? Damped = null,
     int? UnreadableHeld = null,
-    int? NotListed = null);
+    int? NotListed = null,
+    // Variants two trusted nights in a row did not list on the marketplace (sent nothing; on PTT AVM their product still goes whole).
+    int? MissingConfirmed = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);

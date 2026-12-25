@@ -30,7 +30,7 @@ export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: N
         <ul>{nightly.outcomes.map(item => <li key={item.code}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.label}</span></li>)}</ul>
       </section>
     }
-    {nightly.phase === 'DONE' && open + notProven > 0 && <RunLines runId={run.id} />}
+    {nightly.phase === 'DONE' && open + notProven + (nightly.missingConfirmed ?? 0) > 0 && <RunLines runId={run.id} />}
   </>
 }
 
@@ -67,7 +67,8 @@ export function GateWarning({ gate, busy, onCancel, onConfirm }: { gate: FullSto
 }
 
 // The offers the night left open: those that really did not close (the problem record "Gece Kontrolünde Kapanmayan Fark"
-// points here; shown only when there are any), and apart, closed by default, those the proof could not judge.
+// points here; shown only when there are any), and apart, closed by default, those the proof could not judge
+// and those the marketplace's list did not hold (the bell notice points here).
 const shownLines = 50
 function RunLines({ runId }: { runId: string }) {
   const lines = useQuery({
@@ -76,10 +77,12 @@ function RunLines({ runId }: { runId: string }) {
     staleTime: 60_000
   })
   const open = (lines.data ?? []).filter(line => line.problem)
-  const notProven = (lines.data ?? []).filter(line => line.outcomeKind === 'NOT_PROVEN')
+  const notProven = (lines.data ?? []).filter(line => line.outcomeKind === 'NOT_PROVEN' && line.readOutcome !== 'MISSING_CONFIRMED')
+  const notListed = (lines.data ?? []).filter(line => line.readOutcome === 'MISSING_CONFIRMED')
   return <>
     {open.length > 0 && <section className="fsr-excluded" aria-label="Kapanmayan teklifler"><h3>{`Kapanmayan Teklifler (${open.length.toLocaleString('tr-TR')})`}</h3><LineList lines={open} /></section>}
     {notProven.length > 0 && <details className="fsr-excluded"><summary>{`Kanıtlanamayan Teklifler (${notProven.length.toLocaleString('tr-TR')})`}</summary><LineList lines={notProven} /></details>}
+    {notListed.length > 0 && <details className="fsr-excluded"><summary>{`Pazaryerinde Bulunamayan Seçenekler (${notListed.length.toLocaleString('tr-TR')})`}</summary><LineList lines={notListed} /></details>}
   </>
 }
 
