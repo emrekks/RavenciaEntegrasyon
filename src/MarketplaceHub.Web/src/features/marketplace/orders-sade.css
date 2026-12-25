@@ -209,8 +209,6 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 @layer features { @media (max-width: 1024px) { :is(main .rr.rr-orders, .rr-layer) .rr-ordercell > div > small:not(:first-of-type) { display: none; } } }
 @media (max-width: 1024px) { /* a late order says so in words on the card, not only with the red order number */
 :is(main .rr.rr-orders, .rr-layer) .rr-ordercell > div > small.rr-due.is-late { display: block; grid-column: 1 / -1; margin-top: 2px; font-size: 12.5px; }
-/* a partly cancelled order keeps its Kısmi İptal line on the card too */
-:is(main .rr.rr-orders, .rr-layer) .rr-ordercell > div > small.rr-order-part { display: flex; grid-column: 1 / -1; }
 :is(main .rr.rr-orders, .rr-layer) .rr-cust b { color: var(--rr-ink); font-size: 12.5px; font-weight: 500; text-align: left; } }
 @layer features { @media (max-width: 1024px) { :is(main .rr.rr-orders, .rr-layer) .rr-cust b::before { content: "Alıcı: "; color: var(--rr-muted); font-weight: 400; } } }
 @media (max-width: 1024px) { :is(main .rr.rr-orders, .rr-layer) .rr-cargocell { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 12px; }
@@ -265,10 +263,7 @@ main .rr.rr-orders .rr-pop.rr-pop-fit .rr-opt .rr-grow { white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer) tr.is-cancelled :is(.rr-on-cut, .rr-ordercell small.rr-num, .rr-cust b, .rr-cargocell small.rr-num, .rr-pline-off > div > b, .rr-pr-off > b, .rr-invcell .rr-m b) { color: var(--rr-muted);
   text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
 :is(main .rr.rr-orders, .rr-layer) .rr-pline .rr-pline-cut { color: var(--rr-bad); }
-/* The rest of a partly cancelled order, under its number and date in the İptal tab (and on the phone card). */
-:is(main .rr.rr-orders, .rr-layer) .rr-order-part { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--rr-muted); }
-:is(main .rr.rr-orders, .rr-layer) .rr-order-part a { color: var(--rr-ink); text-decoration: underline; }
-/* In the İptal tab an order says İptal (or Kısmi İptal) once, beside its platform. */
+/* In the Kısmi İptal tab (and under the Ürün İptali filter) an order says Kısmi İptal once, beside its platform. */
 :is(main .rr.rr-orders, .rr-layer) .rr-wordmark-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 @layer features { /* A long name breaks inside its cell instead of running over the next column (last rule: it wins the table's own). */
 :is(main .rr.rr-orders, .rr-layer) .rr-tbl td[data-l="Alıcı"] .rr-cust b { overflow-wrap: anywhere; min-width: 0; } }

@@ -219,8 +219,8 @@ internal sealed partial class OrderQueryService
         var invoicesByPackage = related.InvoicesByPackage;
         var connections = related.Connections;
         var catalog = related.Catalog;
-        // Every line goes to the list, cancelled ones too: the panel strikes them through, and the İptal tab shows
-        // only those. Counts, the card image and the product total stay with the lines still ordered.
+        // Every line goes to the list, cancelled ones too: the panel strikes them through. Counts,
+        // the card image and the product total stay with the lines still ordered.
         var allLines = linesByOrder.GetValueOrDefault(order.Id) ?? [];
         var orderLines = allLines
             .Where(line => OrderLinePresentationPolicy.ShouldShowInOrderList(order.DerivedStatus, line.OrderedQuantity, line.CancelledQuantity))
@@ -323,7 +323,7 @@ internal sealed partial class OrderQueryService
         query = ApplyStatusFilter(query, options, tenantId, currentPackages);
         query = ApplySearchFilter(query, options);
         query = ApplyPlatformFilter(query, options);
-        query = ApplyListingFilters(query, options, tenantId);
+        query = ApplyListingFilters(query, options, tenantId, currentPackages);
         query = CargoCompanyFilter.Orders(query, options, currentPackages);
         query = ApplyDateFilters(query, options);
     }
@@ -500,24 +500,22 @@ internal sealed partial class OrderQueryService
         var unpackagedOnHold = HepsiburadaUnpackagedOnHoldOrders(tenantId);
         var unpackagedDelivered = HepsiburadaUnpackagedDeliveredOrders(tenantId);
         return status == "CANCELLED"
-            // Orders cancelled whole, and the cancelled products of orders that stay open (a cancelled split
-            // package, or a line with a cancelled quantity): the list shows only their cancelled lines here.
-            ? order => order.DerivedStatus == "CANCELLED"
-                || (!db.PlatformConnections.Any(connection => connection.TenantId == order.TenantId && connection.Id == order.ConnectionId && connection.PlatformCode == PlatformCodes.Shopify)
-                    && currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.Cancelled))
-                || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0)
-            // Every order with some products cancelled but not cancelled whole, delivered ones too (owner's call,
-            // 1 Nov 2026); an open one stays in its own status tab as well.
+            // An order cancelled whole here, one whose rest goes on in Kısmi İptal (delivered ones too, owner's call, 1 Nov 2026;
+            // an open one stays in its own status tab as well), never both.
+            ? OrderCancellationTabs.Whole
             : status == "PARTIALLY_CANCELLED"
-            ? order => order.DerivedStatus != "CANCELLED"
-                && (currentPackages.Any(package => package.TenantId == order.TenantId && package.OrderId == order.Id && package.Status == ShipmentPackageStatus.PartiallyCancelled)
-                    || db.OrderLines.Any(line => line.TenantId == order.TenantId && line.OrderId == order.Id && line.CancelledQuantity > 0))
+            ? PartlyCancelled(tenantId, currentPackages)
             : derivedStatuses is not null
             ? order => derivedStatuses.Contains(order.DerivedStatus)
             : packageStatuses is not null
             ? PackageStatusRule(status, packageStatuses, currentPackages, unpackagedNew, unpackagedOnHold, unpackagedDelivered)
             : OrderStatusRule(status, options, currentPackages);
     }
+
+    // The Kısmi İptal tab, its counter and the Kısmi İptali Olanlar filter.
+    private Expression<Func<Order, bool>> PartlyCancelled(Guid tenantId, IQueryable<ShipmentPackage> currentPackages) =>
+        OrderCancellationTabs.Partial(db, currentPackages, db.PlatformConnections.AsNoTracking()
+            .Where(connection => connection.TenantId == tenantId && connection.PlatformCode == PlatformCodes.Shopify).Select(connection => connection.Id));
 
     // A tab read from the order's current packages (and, for some, from Hepsiburada orders not packaged yet).
     private Expression<Func<Order, bool>> PackageStatusRule(string status, ShipmentPackageStatus[] packageStatuses, IQueryable<ShipmentPackage> currentPackages,
@@ -637,16 +635,16 @@ internal sealed partial class OrderQueryService
     }
 
     // Open or closed orders, micro-export orders and partly cancelled orders, in this order.
-    private IQueryable<Order> ApplyListingFilters(IQueryable<Order> query, OrderListQuery options, Guid tenantId)
+    private IQueryable<Order> ApplyListingFilters(IQueryable<Order> query, OrderListQuery options, Guid tenantId, IQueryable<ShipmentPackage> currentPackages)
     {
         var listing = options.Listing?.Trim().ToUpperInvariant();
         if (listing == "OPEN") query = query.Where(x => x.DerivedStatus != "DELIVERED" && x.DerivedStatus != "CANCELLED" && x.DerivedStatus != "RETURNED");
         // Micro-export orders: the "Mikro İhracat" label's rule (OrderMicroExportRules), as the row flag and the card read it.
         if (options.MicroExport == true)
             query = query.Where(OrderMicroExportRules.InDatabase(db, tenantId));
-        // Orders with some products cancelled that were not cancelled whole, open or closed.
+        // The Kısmi İptal tab's rule, in any tab.
         if (options.PartialCancel == true)
-            query = query.Where(x => x.DerivedStatus != "CANCELLED" && db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id && line.CancelledQuantity > 0));
+            query = query.Where(PartlyCancelled(tenantId, currentPackages));
         if (listing == "CLOSED") query = query.Where(x => x.DerivedStatus == "DELIVERED" || x.DerivedStatus == "CANCELLED" || x.DerivedStatus == "RETURNED");
         return query;
     }

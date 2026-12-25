@@ -19,7 +19,9 @@ internal sealed class JobDetailReader(AppDbContext db)
             .OrderByDescending(x => x.AttemptNumber)
             .Select(x => new JobAttemptDetailView(x.AttemptNumber, x.StartedAt, x.CompletedAt, x.Succeeded, x.ErrorCode, x.ErrorSummary, "FAILED"))
             .ToListAsync(cancellationToken);
-        attempts = attempts.Select(x => x with { Outcome = AttemptOutcome(job, x), ErrorSummary = JobErrorMessages.DisplayWhole(x.ErrorCode, x.ErrorSummary) }).ToList();
+        var platformCode = job.ConnectionId is Guid connectionId
+            ? (await ConnectionPlatformsAsync(job.TenantId, [job], cancellationToken)).GetValueOrDefault(connectionId) : null;
+        attempts = attempts.Select(x => x with { Outcome = AttemptOutcome(job, x), ErrorSummary = OperationalIssueShownText.ForMarketplace(JobErrorMessages.DisplayWhole(x.ErrorCode, x.ErrorSummary), platformCode) }).ToList();
         // A waiting check (the marketplace was still processing) and a run still in progress are not errors.
         var failure = attempts.Where(x => x.Outcome == "FAILED").ToList();
         var failureTimes = new FailureTime(
@@ -44,9 +46,7 @@ internal sealed class JobDetailReader(AppDbContext db)
         }
         var scan = await ScanAsync(job, cancellationToken);
         var failureReasons = await ProductImportFailureReasonsAsync(job, cancellationToken);
-        var summary = Summary(job, failureTimes, relatedCount, attempts.FirstOrDefault()?.StartedAt,
-            (job.ConnectionId is Guid relatedConnectionId
-                ? (await ConnectionPlatformsAsync(job.TenantId, [job], cancellationToken)).GetValueOrDefault(relatedConnectionId) : null));
+        var summary = Summary(job, failureTimes, relatedCount, attempts.FirstOrDefault()?.StartedAt, platformCode);
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit && job.LastErrorCode == "EFATURAM_REQUEST_REJECTED")
         {
             var invoiceId = PayloadGuid(job.PayloadJson, "invoiceId");

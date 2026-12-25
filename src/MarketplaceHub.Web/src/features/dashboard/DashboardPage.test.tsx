@@ -1,13 +1,13 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiState = vi.hoisted(() => ({ failing: new Set<string>() }))
 // GET /reports/payouts (PayoutView), the Hakediş tab's answer; undefined answers with no payout to come.
 const payoutState = vi.hoisted(() => ({ answer: undefined as unknown }))
-const bootstrapOverride = vi.hoisted(() => ({ connections: true, units: undefined as Record<string, number> | null | undefined, due: 3 as number | null }))
+const bootstrapOverride = vi.hoisted(() => ({ connections: true, units: undefined as Record<string, number> | null | undefined, due: 3 as number | null, cancelled: [2, 1] }))
 
 vi.mock('../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../shared/api')>()
@@ -24,7 +24,7 @@ vi.mock('../../shared/api', async importOriginal => {
       channels: [{ connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE' }, { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', status: 'ACTIVE' }]
     }
     if (route === '/dashboard/cancellations') return { stores: [
-      { connectionId: 'ty', cancelledOrders: 2, partialOrders: 1, cancelledUnits: 4, unknownTimeOrders: 0, unknownTimeUnits: 0 },
+      { connectionId: 'ty', cancelledOrders: bootstrapOverride.cancelled[0], partialOrders: bootstrapOverride.cancelled[1], cancelledUnits: 4, unknownTimeOrders: 0, unknownTimeUnits: 0 },
       { connectionId: 'hb', cancelledOrders: 0, partialOrders: 0, cancelledUnits: 0, unknownTimeOrders: 1, unknownTimeUnits: 3 },
     ] }
     if (route === '/invoice-workspace/summary') return { dueSoonCount: bootstrapOverride.due ?? undefined, uninvoicedCount: 7 }
@@ -76,10 +76,11 @@ let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
+function Address() { const { pathname, search } = useLocation(); return <output>{pathname + search}</output> }
 async function render() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><DashboardPage /><Address /></MemoryRouter></QueryClientProvider>) })
   await settleWhileBusy(client, 1, 30)
 }
 
@@ -93,6 +94,7 @@ beforeEach(() => {
   payoutState.answer = undefined
   bootstrapOverride.units = undefined
   bootstrapOverride.due = 3
+  bootstrapOverride.cancelled = [2, 1]
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -212,6 +214,36 @@ describe('DashboardPage', () => {
     expect(cancel.querySelector('.rr-op-partial')?.textContent).toBe('1 Kısmi İptal')
     expect(cancel.getAttribute('href')).toBe('/orders?status=CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01')
     expect(Array.from(cancel.querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol2 sipariş, 1 kısmi', 'Hepsiburada (Zamanı Bilinmiyor)1 sipariş'])
+  })
+
+  // The İptal tab lists whole cancellations only, so every number of the card opens the tab that lists its orders.
+  it.each([
+    ['only whole ones', [2, 0], { card: 'CANCELLED', row: 'CANCELLED' }],
+    ['only partial ones', [0, 4], { card: 'PARTIALLY_CANCELLED', part: 'PARTIALLY_CANCELLED', row: 'PARTIALLY_CANCELLED', rowPart: 'PARTIALLY_CANCELLED' }],
+    ['both', [2, 1], { card: 'CANCELLED', part: 'PARTIALLY_CANCELLED', row: 'CANCELLED', rowPart: 'PARTIALLY_CANCELLED' }],
+  ])('opens the list that holds the counted cancellations: %s', async (_name, [whole, partial], opens) => {
+    bootstrapOverride.cancelled = [whole, partial]
+    await render()
+    const cancel = Array.from(container.querySelectorAll<HTMLAnchorElement>('a.rr-opcard')).find(item => item.querySelector('small')?.textContent?.startsWith('İptal'))!
+    expect(cancel.querySelector('strong')?.firstChild?.textContent).toBe(String(whole + partial))
+    expect(container.querySelector('a a')).toBeNull()
+    const spots = { card: cancel.querySelector('small'), part: cancel.querySelector('.rr-op-partial'), row: cancel.querySelector('.rr-bd-r > span'), rowPart: cancel.querySelector('.rr-bd-r b span') }
+    const listed = { CANCELLED: whole, PARTIALLY_CANCELLED: partial } as Record<string, number>
+    const opened: Record<string, string> = {}
+    for (const [spot, element] of Object.entries(spots)) {
+      if (!element) continue
+      act(() => { element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+      const query = new URLSearchParams(container.querySelector('output')!.textContent!.split('?')[1])
+      opened[spot] = query.get('status')!
+      expect(listed[opened[spot]]).toBeGreaterThan(0)
+      expect([query.get('cancelFrom'), query.get('cancelTo'), query.get('platforms')]).toEqual(['2026-12-01', '2026-12-01', spot.startsWith('row') ? 'TRENDYOL' : null])
+      if (spot.endsWith('art')) expect(element.textContent).toMatch(new RegExp(`^${listed[opened[spot]]} `))
+    }
+    expect(opened).toEqual(opens)
+    if (!spots.part) return
+    act(() => { spots.card!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
+    act(() => { spots.part!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    expect(container.querySelector('output')!.textContent).toContain('status=PARTIALLY_CANCELLED')
   })
 
   it('shows unread cancellations as unknown, not 0', async () => {
