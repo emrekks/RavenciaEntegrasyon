@@ -30,6 +30,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
 {
     // pg_try_advisory_lock key: "RVSCHEDU" as ASCII (the realtime outbox lease uses "RVAVENCI", the Drive copy "OFFSITE1").
     internal const long LockKey = 0x5256534348454455L;
+    private const string LeaderApplicationName = "marketplacehub-scheduler-leader";
     // Checks in a row that may fail on an open connection before the leadership is given up (the last one gives it up).
     internal const int VerifyFailuresToLose = 3;
 
@@ -67,6 +68,8 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
     private long lastUnavailableLog;
     private long leaderSince;
     private long lastHeldWarning;
+    // This worker has said that it stands by behind a live leader (said once, until that changes).
+    private bool standingBy;
     private int verifyFailures;
     private int lossesInARow;
     // The scheduler loop's last pulse (a Stopwatch timestamp); set when the leadership is taken and after its start-up hook.
@@ -101,7 +104,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
             await using var command = TryLockCommand(connection);
             if (await command.ExecuteScalarAsync(cancellationToken) is not true)
             {
-                NoteHeldElsewhere();
+                await NoteHeldElsewhereAsync(connection, cancellationToken);
                 return LeadershipAttempt.HeldElsewhere;
             }
         }
@@ -119,6 +122,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         leaderSince = now;
         Volatile.Write(ref lastProgress, now);
         lastHeldWarning = 0;
+        standingBy = false;
         verifyFailures = 0;
         Volatile.Write(ref heldElsewhereSince, 0);
         leadership = new CancellationTokenSource();
@@ -306,9 +310,10 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         catch (Exception exception) when (exception is AggregateException or ObjectDisposedException) { logger.LogWarning(exception, "A scheduler loop failed while the leadership was cancelled"); }
     }
 
-    // Another session holds the lock. A follower that has been refused for Worker:Leadership:HeldWarnSeconds says so once a
-    // minute: with one worker this is a session left behind (a vanished leader, a stray psql) that keeps the scheduler from running.
-    private void NoteHeldElsewhere()
+    // Another session holds the lock. Refused for Worker:Leadership:HeldWarnMinutes, a worker looks once a minute at who holds it.
+    // A leader that is checking its lock is the normal state of a second worker and is said once. Anyone else (a session left behind:
+    // a vanished leader, a stray psql) keeps the scheduler from running and is a warning every minute, as is a holder it cannot read.
+    private async Task NoteHeldElsewhereAsync(NpgsqlConnection open, CancellationToken cancellationToken)
     {
         var now = Stopwatch.GetTimestamp();
         leaderSeenAt = now;
@@ -317,7 +322,40 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         if (held < settings.HeldWarnAfter) return;
         if (lastHeldWarning != 0 && Stopwatch.GetElapsedTime(lastHeldWarning, now) < TimeSpan.FromMinutes(1)) return;
         lastHeldWarning = now;
+        if (await HeldByLiveLeaderAsync(open, cancellationToken))
+        {
+            if (!standingBy) logger.LogInformation("Another worker leads the scheduler; this worker stands by and only runs jobs");
+            standingBy = true;
+            return;
+        }
+        standingBy = false;
         logger.LogWarning("Scheduler lock held elsewhere for {Minutes} min: another session holds it (another worker, or a session left behind); this worker only runs jobs", Math.Round(held.TotalMinutes, 1));
+    }
+
+    // The leader's connection says something at every check of its lock (Check, at most 30 s apart); one silent for longer than this
+    // belongs to a leader that is gone.
+    private static readonly TimeSpan LeaderSilentAfter = TimeSpan.FromMinutes(2);
+    private const string LiveLeaderSql = """
+        SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+            WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1 AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND ((l.classid::bigint << 32) | l.objid::bigint) = @key AND a.application_name = @leader AND a.state_change > clock_timestamp() - @silent)
+        """;
+
+    private async Task<bool> HeldByLiveLeaderAsync(NpgsqlConnection open, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var command = new NpgsqlCommand(LiveLeaderSql, open) { CommandTimeout = (int)settings.CommandTimeout.TotalSeconds };
+            command.Parameters.AddWithValue("key", LockKey);
+            command.Parameters.AddWithValue("leader", LeaderApplicationName);
+            command.Parameters.AddWithValue("silent", LeaderSilentAfter);
+            return await command.ExecuteScalarAsync(cancellationToken) is true;
+        }
+        catch (NpgsqlException exception)
+        {
+            logger.LogDebug(exception, "The holder of the scheduler lock could not be read");
+            return false;
+        }
     }
 
     // The failure to take the lock is logged at most once a minute; a long leaderless spell is a warning, a short one is not.
@@ -338,7 +376,7 @@ internal sealed class SchedulerLeadership(string connectionString, SchedulerLead
         var builder = new NpgsqlConnectionStringBuilder(connectionString)
         {
             Pooling = false,
-            ApplicationName = "marketplacehub-scheduler-leader",
+            ApplicationName = LeaderApplicationName,
             KeepAlive = 10,
             Timeout = (int)settings.CommandTimeout.TotalSeconds,
             CommandTimeout = (int)settings.CommandTimeout.TotalSeconds

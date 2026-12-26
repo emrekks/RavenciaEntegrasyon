@@ -152,6 +152,27 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
         await run.WaitAsync(Patience);
     }
 
+    // Two workers are the normal state: the one that stands by behind a live leader says so once and warns of nothing.
+    [PostgreSqlFact]
+    public async Task AWorkerStandingByBehindALiveLeader_SaysSoOnceAndDoesNotWarn()
+    {
+        await using var scratch = await ScratchDatabase.CreateAsync();
+        var log = new ListLogger();
+        using var stopping = new CancellationTokenSource();
+        await using var leading = new SchedulerLeadership(scratch.ConnectionString, Settings(), new ListLogger());
+        var first = leading.RunAsync(new Loops(1).Functions, _ => Task.CompletedTask, stopping.Token);
+        await Eventually(() => leading.IsLeader, "the first worker leads");
+        await using var follower = new SchedulerLeadership(scratch.ConnectionString, Settings(heldWarnSeconds: 0.5), log);
+        var second = follower.RunAsync(new Loops(1).Functions, _ => Task.CompletedTask, stopping.Token);
+
+        await Eventually(() => log.Messages.Any(message => message.StartsWith("Another worker leads the scheduler")), "the second worker says it stands by");
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.Single(log.Messages, message => message.StartsWith("Another worker leads the scheduler"));
+        Assert.DoesNotContain(log.Messages, message => message.StartsWith("Scheduler lock held elsewhere for "));
+        await stopping.CancelAsync();
+        await Task.WhenAll(first, second).WaitAsync(Patience);
+    }
+
     [PostgreSqlFact]
     public async Task ALoopThatCannotBeStarted_EndsTheElectionWithAConfigurationErrorAndGivesTheLockBack()
     {
