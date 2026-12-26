@@ -103,6 +103,94 @@ public sealed class OrderLineVariantRematchPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
+    // L52-3 (26 Dec 2026): the sale whose code the panel does not have is a counted problem of its own kind. A new record rings once;
+    // one from before the kind takes it on the next pass without a sound; "Görüldü" holds until the panel gets a newer order with
+    // the code, which counts again but rings nothing; its age closes none; a code that comes back rings again.
+    [PostgreSqlFact]
+    public async Task Rematch_CountsAnUnmatchedSaleUnderItsOwnKindAndRingsOnlyForANewRecord()
+    {
+        var tenant = NewTenant("order-line-unmatched-kind");
+        var shopify = NewConnection(tenant, "SHOPIFY");
+        var order = NewOrder(tenant, shopify, "#R3001", "NEW");
+        var oldKey = $"order-line-variant-unmatched:{shopify.Id:N}:OLD01";
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(shopify);
+            seed.Orders.Add(order);
+            seed.OrderLines.AddRange(NewLine(tenant, order, "OLD01", "OLD01", "{}"), NewLine(tenant, order, "NEW01", "NEW01", "{}"));
+            seed.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = oldKey, Code = OrderIngestionService.UnmatchedOrderLineIssueCode, Summary = "eski", Status = IssueStatus.Open, FirstSeenAt = fixture.Now.AddDays(-42), LastSeenAt = fixture.Now.AddDays(-1), OccurrenceCount = 1 });
+            await seed.SaveChangesAsync();
+        }
+        async Task PassAsync()
+        {
+            await using var db = fixture.CreateContext();
+            await Processor(db).RematchUnmatchedOrderLines(tenant.Id, shopify.Id, CancellationToken.None);
+        }
+        async Task<List<string>> BellAsync()
+        {
+            await using var db = fixture.CreateContext();
+            await OperationalIssueAlerts.RaiseAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+            return await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Message).ToListAsync();
+        }
+        async Task<OperationalIssue> IssueAsync(string code)
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey.EndsWith(code));
+        }
+
+        Assert.Empty(await BellAsync());
+        await PassAsync();
+        var old = await IssueAsync("OLD01");
+        Assert.Equal((OperationalIssueKinds.OrderLineUnmatched, "OLD01", shopify.Id), (old.Kind, old.Subject, old.ConnectionId));
+        Assert.Contains("NEW01", Assert.Single(await BellAsync()), StringComparison.Ordinal);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(2, (await OperationalProblems.CountsAsync(db, tenant.Id, CancellationToken.None)).Open);
+            Assert.Empty(await OperationalProblems.Others(db, tenant.Id).ToListAsync());
+            // Seen, and long not read (a paused store): still open.
+            foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenant.Id).ToListAsync())
+            {
+                SeenMarks.Mark(issue, DateTimeOffset.UtcNow, null, "Sahip");
+                issue.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-60);
+            }
+            await db.SaveChangesAsync();
+            await new OperationalIssueRetentionService(db, TimeProvider.System).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        }
+        await PassAsync();
+        Assert.NotNull((await IssueAsync("OLD01")).AcknowledgedAt);
+
+        // A newer order with one of the codes: that one counts again, without a sound.
+        var newer = NewOrder(tenant, shopify, "#R3002", "NEW");
+        newer.CreatedAt = DateTimeOffset.UtcNow.AddMinutes(1);
+        await using (var db = fixture.CreateContext())
+        {
+            db.Orders.Add(newer);
+            db.OrderLines.Add(NewLine(tenant, newer, "OLD01", "OLD01", "{}"));
+            await db.SaveChangesAsync();
+        }
+        await PassAsync();
+        old = await IssueAsync("OLD01");
+        Assert.Null(old.AcknowledgedAt);
+        Assert.Contains("#R3002", old.Summary, StringComparison.Ordinal);
+        Assert.NotNull((await IssueAsync("NEW01")).AcknowledgedAt);
+        Assert.Single(await BellAsync());
+
+        // Closed (its lines are cancelled) and back again: a new opening, which rings.
+        async Task CancelAsync(decimal quantity)
+        {
+            await using var db = fixture.CreateContext();
+            await db.OrderLines.Where(x => x.TenantId == tenant.Id && x.Sku == "OLD01").ExecuteUpdateAsync(set => set.SetProperty(x => x.CancelledQuantity, quantity));
+        }
+        await CancelAsync(1m);
+        await PassAsync();
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), ((old = await IssueAsync("OLD01")).Status, old.ResolutionKind));
+        await CancelAsync(0m);
+        await PassAsync();
+        Assert.Equal(IssueStatus.Open, (await IssueAsync("OLD01")).Status);
+        Assert.Equal(2, (await BellAsync()).Count);
+    }
+
     // Live 5 Nov 2026: Shopify #R1013's two lines were cancelled in full and still kept two open notices. A fully cancelled
     // line takes no stock whatever it matches: it raises no notice, and the one it raised before is resolved.
     [PostgreSqlFact]

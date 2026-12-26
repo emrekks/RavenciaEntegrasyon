@@ -40,8 +40,9 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         var cutoff = now - staleAfter;
         // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
         // missing listing, a failing sync) closes when its condition clears, however long that takes. An exchange's invoice that could
-        // not be sent again waits for the owner the same way (25 Dec 2026); its uncounted notes (no kind) keep the age rule.
-        string[] derived = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.InvoiceResendFailed];
+        // not be sent again waits for the owner the same way (25 Dec 2026); its uncounted notes (no kind) keep the age rule. So does a
+        // sale whose code the panel does not have (UnmatchedOrderLineNotices): a paused store's reads do not see it again.
+        string[] derived = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.InvoiceResendFailed, OperationalIssueKinds.OrderLineUnmatched];
         return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
             .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
                 && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode && !OwnerWorkCodes.Contains(issue.Code)
