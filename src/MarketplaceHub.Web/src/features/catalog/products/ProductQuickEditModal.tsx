@@ -28,6 +28,7 @@ import { useSubmitLock } from '../../../shared/hooks/useSubmitLock'
 import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
 import { useStockDrafts } from './quick-edit-stock-drafts'
+import { loadApplied, loadDraftApply } from './quick-edit-loaders'
 import { useMatrixSelection } from './quick-edit-selection'
 import { QuickEditHead } from './QuickEditHead'
 import { QuickEditCards, buildMatrix, cardLayout, matrixCellKey, type MatrixLine } from './QuickEditCards'
@@ -124,12 +125,19 @@ function quickEditLayout(products: Product[]) {
 // the stock used to be written without the cost and the prices (39-3).
 const loadCostWriter = () => import('./quick-edit-cost-write').catch(() => null)
 const costWriterGone = 'Başarısız: Hiçbir şey kaydedilmedi. Sayfayı yenileyip yeniden yazın.'
+// False once the window is gone, for work that ends after it.
+function useShownRef() {
+  const shown = useRef(true)
+  useEffect(() => { shown.current = true; return () => { shown.current = false } }, [])
+  return shown
+}
 // The editor window's Varyantlara Uygula: the cells and the values below are checked, then handed to the editor with the
-// switches flipped here. Returns why nothing was applied, or null.
-const loadDraftApply = () => import('./quick-edit-draft-apply').catch(() => null)
-async function handToEditor(draft: QuickEditDraft, values: Record<string, QuickEditDraftValues>, targets: string[], typed: { list: string; sale: string; cost: string; stock: string } | undefined, stockAction: 'SET' | 'ADD' | 'SUBTRACT', customDrafts: Record<string, boolean>, channelChanges: QuickEditChannelChange[]) {
+// switches flipped here. Returns why nothing was applied, or null. A window closed while the code was downloading applies
+// nothing when it arrives.
+async function handToEditor(shown: { readonly current: boolean }, draft: QuickEditDraft, values: Record<string, QuickEditDraftValues>, targets: string[], typed: { list: string; sale: string; cost: string; stock: string } | undefined, stockAction: 'SET' | 'ADD' | 'SUBTRACT', customDrafts: Record<string, boolean>, channelChanges: QuickEditChannelChange[]) {
   const applier = await loadDraftApply()
-  if (!applier) return 'Uygulanamadı. Yeniden deneyin; yine olmazsa sayfayı yenileyin.'
+  if (!shown.current) return null
+  if (!applier) return 'Hiçbir şey uygulanmadı. Yeniden deneyin.'
   const bulk = { listPrice: typed?.list ?? '', salePrice: typed?.sale ?? '', costPrice: typed?.cost ?? '', stockAction, stockAmount: typed?.stock ?? '' }
   const result = applier.applyQuickEditDraft(draft.rows, values, new Set(targets), bulk, row => variantAxisParts(row.optionSignature).map(part => part.value).join(', ') || row.sku || 'Varyant')
   if (!result.ok) return result.message
@@ -171,7 +179,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const followDrafts = useDraftEdits<boolean | 'mixed'>()
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   // What an action needs is fetched as soon as the window is on screen (a small separate file each), so the first press does not wait for it.
-  useEffect(() => { for (const load of [() => import('./quick-price-adjust'), () => import('./quick-edit-applied'), () => import('./quick-edit-report'), loadCostWriter, loadDraftApply]) void load() }, [])
+  useEffect(() => { for (const load of [() => import('./quick-price-adjust'), loadApplied, () => import('./quick-edit-report'), loadCostWriter, loadDraftApply]) void load() }, [])
   useRootMark('data-rv-sheet-full', ''); const [confirmClose, setConfirmClose] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const [applied, setApplied] = useState('')
   useEffect(() => { if (!applied) return; const timer = window.setTimeout(() => setApplied(''), 3200); return () => window.clearTimeout(timer) }, [applied])
   // Read once per product list, not on every tick or keystroke: parsing each variant's option signature to sort, group and
@@ -313,17 +321,18 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     }
     return { ok: true, changes }
   }
-  // One press at a time, the lock held while a press still downloads its code: a second one ran the editor's switches twice.
+  // The editor's window: one press at a time, the lock held while a press still downloads its code (a second one ran the
+  // editor's switches twice). The window can still be closed meanwhile, so only the button is busy, not the window.
+  const [applying, setApplying] = useState(false); const shown = useShownRef()
   async function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (saving || saveOnce.held) return
-    setSaving(Boolean(draft)); await saveOnce.run(applyValues).finally(() => setSaving(false))
-  }
-  async function applyValues() {
+    event.preventDefault(); if (saving) return
     if (draft) {
       // Nothing is saved or sent to a marketplace here; the editor's Kaydet does that.
       const channelResult = collectChannelChanges()
       if (!channelResult.ok) { setNotice(`Başarısız: ${channelResult.message}`); return }
-      const refused = await handToEditor(draft, draftValues, targetIds, bulk.draft, stockAction, customDrafts, channelResult.changes)
+      if (saveOnce.held) return; setApplying(true)
+      const refused = await saveOnce.run(() => handToEditor(shown, draft, draftValues, targetIds, bulk.draft, stockAction, customDrafts, channelResult.changes)).finally(() => setApplying(false))
+      if (!shown.current) return
       if (refused) setNotice(`Başarısız: ${refused}`); else onClose()
       return
     }
@@ -397,7 +406,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     const filled = nextStock.length + nextPrice.length; const defaultedNote = saleDefaulted.length && list != null && !adjusting ? ` Satış fiyatı girilmediği için ${saleDefaulted.length} varyantın satış fiyatı liste fiyatına (${formatMoney(list, saleDefaulted[0].currency)}) eşitlendi; kontrol edin.` : ''
     if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${listPassHint(activeTab?.field, showListPrice, failures)}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
     setNotice(`${filled} hücre taslak oldu; hiçbir şey kaydedilmedi. Kaydetmek için alttaki çubuktaki Kaydet’e basın.${defaultedNote}`)
-    const { appliedAfter, priceLabelOf } = await import('./quick-edit-applied')
+    const { appliedAfter, priceLabelOf } = await loadApplied()
     setApplied(appliedAfter(selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])), changedIds.size, stockRequested && amount != null ? { kind: 'stock', action: stockAction, amount } : { kind: 'price', label: priceLabelOf(valueKind, showListPrice), operation: adjusting?.ok ? adjusting.operation : 'SET', text: salePrice.trim() || listPrice.trim() }))
   }
   // Kaydet (after its confirmation line): the drafts of the table written at once. Stock goes as an absolute value against
@@ -591,7 +600,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const crumbText = !draft && mode === 'stock' ? 'Hızlı Stok Güncelleme' : 'Toplu Düzenleme'; const modelText = contextModelCode ? `Model Kodu: ${contextModelCode}` : undefined
   const headImage = contextProduct?.primaryImageUrl || contextProduct?.mediaUrls?.[0] || null
   return <RrModal head={headImage ? <QuickEditHead image={headImage} crumb={crumbText} title={contextTitle} model={modelText} onEnlarge={() => setPreviewOpen(true)} /> : undefined} crumb={crumbText} title={contextTitle} desc={modelText} size="xl" modalClass={`rr-qe-modal rr-qe-fullscreen${mode === 'stock' ? ' rr-qe-stock' : ''}`} locked={saving} modalStyle={onPhoneScreen() ? undefined : { width: windowWidth, maxWidth: 'calc(100vw - 32px)' }} onClose={onClose} onBeforeClose={() => { if (unsaved) { setConfirmClose(true); return false } return true }} foot={draft
-    ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={saving || !targetIds.length} aria-busy={saving || undefined}>{saving ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
+    ? <><span className="rr-note" role="status">{notice ? <QuickEditResult notice={notice} /> : scopeText}</span><button type="button" className="rr-btn" onClick={requestClose} disabled={saving}>Vazgeç</button><button type="submit" form="product-quick-edit-form" className="rr-btn rr-primary" disabled={applying || !targetIds.length} aria-busy={applying || undefined}>{applying ? 'Uygulanıyor…' : 'Varyantlara Uygula'}</button></>
     : <DraftSaveBar variant="foot" hint={applyHint(activeSelection.length, sortedVariants.length)} count={draftCount} busy={saving} invalid={firstDraftError} kind={saveKind} facts={saveFacts} warnings={jumpLines} notice={costDrafts.count === draftCount ? 'Pazaryerine bir şey gönderilmez.' : autoSendNote} result={notice ? { text: quickEditTone(notice) === 'ok' ? notice.slice(0, -1) : notice, tone: quickEditTone(notice) } : undefined} onSave={() => void saveDrafts()} onDiscard={() => { stockDrafts.revertAll(); priceDrafts.revertAll(); costDrafts.revertAll(); followDrafts.revertAll(); setRowErrors({}); setNotice('') }} onClose={onClose} />}>
     {previewOpen && headImage && <Suspense fallback={null}><ImageLightboxModal image={{ url: headImage, title: contextTitle, modelCode: contextModelCode || null }} onClose={() => setPreviewOpen(false)} /></Suspense>}
     {confirmClose && unsaved && <DraftLeaveDialog count={draft ? undefined : draftCount} onStay={() => setConfirmClose(false)} onLeave={onClose} />}

@@ -1,18 +1,31 @@
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { QuickEditDraftRow } from './quick-edit-draft'
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  return { ...original, hubApi: vi.fn(async (path: string) => { throw new Error(`Test API fixture does not handle ${path}`) }) }
+  return { ...original, hubApi: vi.fn(async () => ({})) }
 })
 
-// The code Varyantlara Uygula downloads, held back or failed by each test (no timers: the test lets it arrive).
-const applyModule = './quick-edit-draft-apply'
-const actualApply = () => vi.importActual<typeof import('./quick-edit-draft-apply')>(applyModule)
+// The window's loaders are replaced: each call, the download at opening and the one of a press, gets the same promise, which
+// the test settles by hand (no timers). So a press can be made while the download at opening is still on its way.
+const gates = vi.hoisted(() => ({ draftApply: vi.fn<() => Promise<unknown>>(), applied: vi.fn<() => Promise<unknown>>() }))
+vi.mock('./quick-edit-loaders', () => ({ loadDraftApply: gates.draftApply, loadApplied: gates.applied }))
+
+import { hubApi } from '../../../shared/api'
+import { testProduct, testVariant } from '../../../test/product'
+import { ProductQuickEditModal } from './ProductQuickEditModal'
+import type { QuickEditDraftRow } from './quick-edit-draft'
+import * as draftApply from './quick-edit-draft-apply'
+import * as appliedText from './quick-edit-applied'
+
+function gate() {
+  let open!: (value: unknown) => void
+  const promise = new Promise<unknown>(resolve => { open = resolve })
+  return { promise, open }
+}
 
 const rows: QuickEditDraftRow[] = [{ key: 'b-s', optionSignature: 'Renk:Bej|Beden:S', options: { Renk: 'Bej', Beden: 'S' }, sku: 'SKU-b-s', barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: null }]
 
@@ -21,7 +34,9 @@ let root: Root
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  vi.resetModules()
+  vi.mocked(hubApi).mockClear()
+  gates.draftApply.mockReset().mockResolvedValue(draftApply)
+  gates.applied.mockReset().mockResolvedValue(appliedText)
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -29,74 +44,116 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root?.unmount())
   container.remove()
-  vi.doUnmock(applyModule)
 })
 
-async function mount() {
-  const { ProductQuickEditModal } = await import('./ProductQuickEditModal')
-  const spies = { onApply: vi.fn(), onToggleCustom: vi.fn(), onClose: vi.fn() }
-  const channels = [{ connectionId: 'c-ty', name: 'Trendyol', platformCode: 'TRENDYOL', takesListPrice: true, custom: false, onToggleCustom: spies.onToggleCustom }]
+async function render(element: React.ReactNode) {
   root = createRoot(container)
-  await act(async () => {
-    root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={spies.onClose} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: spies.onApply, channels, channelPrice: () => ({ list: '180', sale: '150' }) }} /></MemoryRouter></QueryClientProvider>)
-  })
-  return spies
+  await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>) })
 }
-
 const click = (element: HTMLElement) => act(async () => { element.click() })
+const button = (label: string) => Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === label)!
 const applyButton = () => document.body.querySelector<HTMLButtonElement>('button[type="submit"][form="product-quick-edit-form"]')!
 // Each look is its own act, so what React has to draw is drawn before the next one.
 const until = (check: () => void) => vi.waitFor(async () => { await act(async () => undefined); check() })
 
-async function flipTrendyolOwnPrice() {
+// The editor's window; its parent takes it away when it closes, as the product editor does.
+async function openEditorWindow() {
+  const spies = { onApply: vi.fn(), onToggleCustom: vi.fn(), onClose: vi.fn() }
+  const channels = [{ connectionId: 'c-ty', name: 'Trendyol', platformCode: 'TRENDYOL', takesListPrice: true, custom: false, onToggleCustom: spies.onToggleCustom }]
+  function Editor() {
+    const [open, setOpen] = useState(true)
+    return open ? <ProductQuickEditModal onClose={() => { spies.onClose(); setOpen(false) }} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: spies.onApply, channels, channelPrice: () => ({ list: '180', sale: '150' }) }} /> : null
+  }
+  await render(<Editor />)
   await click(document.body.querySelector<HTMLButtonElement>('button[aria-label^="Düzenlenen Değer"]')!)
   await click(Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(item => item.textContent?.startsWith('Trendyol'))!)
   await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Trendyol özel fiyat"]')!)
+  return spies
 }
 
 describe('Varyantlara Uygula while its code is still downloading', () => {
   it('is downloaded when the window opens, before any press', async () => {
-    let arrived = false
-    vi.doMock(applyModule, async () => { const actual = await actualApply(); arrived = true; return actual })
-    await mount()
-    await until(() => expect(arrived).toBe(true))
+    await openEditorWindow()
+    expect(gates.draftApply).toHaveBeenCalledTimes(1)
   })
 
   it('applies once however often it is pressed: the editor switch is flipped once', async () => {
-    let arrive!: () => void
-    const held = new Promise<void>(resolve => { arrive = resolve })
-    // The window's own early download fails here, so the press is the one that waits for the code.
-    let downloads = 0
-    vi.doMock(applyModule, async () => { if (++downloads === 1) throw new Error('Failed to fetch dynamically imported module'); await held; return actualApply() })
-    const spies = await mount()
-    await flipTrendyolOwnPrice()
+    const download = gate()
+    gates.draftApply.mockReturnValue(download.promise)
+    const spies = await openEditorWindow()
     // Twice before anything is drawn (the button is still on), then once more on the drawn, busy button.
     await act(async () => { applyButton().click(); applyButton().click() })
     expect(applyButton().disabled).toBe(true)
     expect(applyButton().getAttribute('aria-busy')).toBe('true')
     await click(applyButton())
     expect(spies.onApply).not.toHaveBeenCalled()
-    arrive()
+    download.open(draftApply)
     await until(() => expect(spies.onClose).toHaveBeenCalled())
     expect(spies.onApply).toHaveBeenCalledTimes(1)
     expect(spies.onToggleCustom).toHaveBeenCalledTimes(1)
     expect(spies.onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('says so when the download fails, and the next press applies', async () => {
-    let offline = true
-    vi.doMock(applyModule, () => { if (offline) throw new Error('Failed to fetch dynamically imported module'); return actualApply() })
-    const spies = await mount()
-    await flipTrendyolOwnPrice()
+  it.each(['Vazgeç', 'Pencereyi Kapat'])('can be closed with %s meanwhile, and the code arriving later applies nothing', async way => {
+    const download = gate()
+    gates.draftApply.mockReturnValue(download.promise)
+    const spies = await openEditorWindow()
     await click(applyButton())
-    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Uygulanamadı'))
+    await click(way === 'Vazgeç' ? button(way) : document.body.querySelector<HTMLButtonElement>(`button[aria-label="${way}"]`)!)
+    await until(() => expect(button('Sil ve Kapat')).toBeTruthy())
+    await click(button('Sil ve Kapat'))
+    expect(document.body.querySelector('.rr-qe-modal')).toBeNull()
+    await act(async () => { download.open(draftApply); await download.promise })
+    expect(spies.onApply).not.toHaveBeenCalled()
+    expect(spies.onToggleCustom).not.toHaveBeenCalled()
+    expect(spies.onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so when the download fails, and the next press applies', async () => {
+    gates.draftApply.mockResolvedValue(null)
+    const spies = await openEditorWindow()
+    await click(applyButton())
+    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Hiçbir şey uygulanmadı'))
     expect(spies.onApply).not.toHaveBeenCalled()
     expect(spies.onToggleCustom).not.toHaveBeenCalled()
     expect(applyButton().disabled).toBe(false)
-    offline = false
+    gates.draftApply.mockResolvedValue(draftApply)
     await click(applyButton())
     await until(() => expect(spies.onClose).toHaveBeenCalled())
     expect(spies.onApply).toHaveBeenCalledTimes(1)
     expect(spies.onToggleCustom).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the loader of that code', () => {
+  it('gives null, never a rejection, when the download fails', async () => {
+    vi.resetModules()
+    vi.doMock('./quick-edit-draft-apply', () => { throw new Error('Failed to fetch dynamically imported module') })
+    const { loadDraftApply } = await vi.importActual<typeof import('./quick-edit-loaders')>('./quick-edit-loaders')
+    await expect(loadDraftApply()).resolves.toBeNull()
+    vi.doUnmock('./quick-edit-draft-apply')
+  })
+})
+
+describe('Kaydet after Uygula in the saved products window', () => {
+  it('starts while the line under the fields is still downloading', async () => {
+    const download = gate()
+    gates.applied.mockReturnValue(download.promise)
+    const variant = (id: string, size: string) => testVariant({ id, sku: `SKU-${id}`, modelCode: 'M1', optionSignature: `Renk:Bej|Beden:${size}`, options: { Renk: 'Bej', Beden: size }, onHand: 3, available: 3, inventoryVersion: 1, currency: 'TRY', platformStatuses: [], defaultListPrice: 500, defaultSalePrice: 450, version: 1 })
+    const product = testProduct({ id: 'p1', title: 'Gömlek', modelCode: 'M1', activePlatforms: [], totalStock: 6, variants: [variant('v1', 'S'), variant('v2', 'XL')] })
+    await render(<ProductQuickEditModal products={[product]} onClose={() => undefined} />)
+    await click(document.body.querySelector<HTMLInputElement>('.rr-pc-chip-all input')!)
+    await until(() => expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull())
+    const amount = document.body.querySelector<HTMLInputElement>('input[aria-label="Miktar (Adet)"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount, '9')
+      amount.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(button('Uygula'))
+    await click(button('Kaydet'))
+    const confirm = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')).find(item => item.textContent === 'Kaydet')!
+    await click(confirm())
+    await until(() => expect(hubApi).toHaveBeenCalled())
+    await act(async () => { download.open(appliedText); await download.promise })
   })
 })
