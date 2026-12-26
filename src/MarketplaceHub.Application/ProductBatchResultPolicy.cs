@@ -21,7 +21,12 @@ public static class ProductBatchResultPolicy
         $"{marketplaceName} sonucu henüz gönderilen {sent} varyantın {listed} tanesini listeliyor; kalanların sonucu bekleniyor.";
 
     public static string MissingReason(string marketplaceName) =>
-        $"{marketplaceName} batch sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor.";
+        $"{marketplaceName} toplu gönderim sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor.";
+
+    // A stored row's reason says the line was not listed: today's sentence, or the one rows were written with before it.
+    public static bool IsMissingReason(string marketplaceName, string? reason) =>
+        string.Equals(reason, MissingReason(marketplaceName), StringComparison.Ordinal)
+        || string.Equals(reason, $"{marketplaceName} batch sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor.", StringComparison.Ordinal);
 
     // Trendyol refuses a create whose barcode the store already holds ("Aynı barkodlu bir ürününüz bulunduğundan yeni ürün
     // oluşturulamaz. Barkod: …"): the product is there, only the panel does not know it (live 5.11.2026: MZ021Y-CD-34..36,

@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -98,6 +98,13 @@ const barButton = (label: string) => Array.from(bar()!.querySelectorAll<HTMLButt
 const dialog = () => document.body.querySelector('[role="alertdialog"]')
 const dialogButton = (label: string) => Array.from(dialog()!.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === label)!
 const footButton = (label: string) => Array.from(document.body.querySelectorAll<HTMLButtonElement>('footer button')).find(button => button.textContent === label)!
+
+// Kaydet and Uygula download these on their first use (ProductQuickEditModal: await import(...)); the window only starts the downloads
+// when it opens. A test that pressed Kaydet before they arrived looked for the request too early, and the late request then fell
+// into the next test. They are here before any test starts, so a press finds them at once.
+beforeAll(async () => {
+  await Promise.all([import('./quick-price-adjust'), import('./quick-edit-applied'), import('./quick-edit-report'), import('./quick-edit-cost-write'), import('./quick-edit-draft-apply')])
+})
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true

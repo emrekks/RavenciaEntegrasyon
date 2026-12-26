@@ -1,3 +1,4 @@
+Saat: 26.12 02:04
 Kategori: Genel
 Tür: İyileştirme
 Başlık: Sürüm Notlarında Saat

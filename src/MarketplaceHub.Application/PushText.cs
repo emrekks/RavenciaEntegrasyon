@@ -66,13 +66,13 @@ public static class PushText
         return store.StartsWith(platform, StringComparison.OrdinalIgnoreCase) ? store : $"{platform} {store}";
     }
 
-    // The error kinds and an unreadable order are fixed words: their notice names no number of its own.
+    // A job error and an unreadable order are fixed words; invoice errors carry a number only when several notices are told as one.
     private static string Subject(string kind, PushCount count) => kind switch
     {
         PushKinds.NewOrders => Numbered(count, "Yeni Sipariş"),
         PushKinds.CancelledOrders => Cancellations(count),
         PushKinds.JobErrors => "İşlem Hatası",
-        PushKinds.InvoiceErrors => "Fatura Hatası",
+        PushKinds.InvoiceErrors => count.Value > 1 ? Numbered(count, "Fatura Hatası") : "Fatura Hatası",
         PushKinds.OrderQuarantine => "Okunamayan Sipariş",
         PushKinds.StockCheckDigest => ReconcileDigestPolicy.Title,
         _ => "Yeni Bildirim"

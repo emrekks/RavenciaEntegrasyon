@@ -290,7 +290,7 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
     <div className="jobs-reference-drawer-header">
       <div>
         <h2 id="job-detail-title">{selected ? jobTitle(selected.jobType, selected.marketplace, selected.resource) : 'İşlem Ayrıntısı'}</h2>
-        <p>{selected ? `${jobSubtitle(selected.jobType, selected.resource)}${selected.batchCount > 1 && !isProductLevelJob(selected.jobType) ? `, Toplu işlem (${selected.batchCount} job)` : ''}` : 'İşlem ayrıntısı yükleniyor'}</p>
+        <p>{selected ? `${jobSubtitle(selected.jobType, selected.resource)}${selected.batchCount > 1 && !isProductLevelJob(selected.jobType) ? `, Toplu İşlem (${selected.batchCount} iş)` : ''}` : 'İşlem ayrıntısı yükleniyor'}</p>
       </div>
       <button type="button" className="jobs-reference-drawer-close" aria-label="Detay panelini kapat" onClick={onClose}><UiIcon name="close" /></button>
     </div>
