@@ -15,6 +15,7 @@ import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { readWaitingPanels, waitForLayerAtRest, waitForStill } from './settle.mjs'
+import { groupsOf, runPool } from './work-pool.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -280,45 +281,52 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   return { at, measured, covered: !pressable, shut, late }
 }
 
-const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => sizes.map(size => [route, size]))
-async function worker() {
-  for (let job = queue.shift(); job; job = queue.shift()) {
-    const [[name, path], [width, height]] = job
-    const { context, page, phone } = await newPage(width, height)
-    try {
-      await load(page, path)
+// A route's openers are found on its first page and pressed in groups, each on a page of its own.
+const openersPerPage = 6
+const jobs = routes.filter(([name]) => !only || only.has(name)).flatMap(route => sizes.map(size => ({ route, size })))
+async function run({ route, size, group }, add) {
+  const [name, path] = route, [width, height] = size
+  const { context, page, phone } = await newPage(width, height)
+  try {
+    await load(page, path)
+    let found = group
+    if (!found) {
       const { selector, openers } = await page.evaluate(findOpeners, { max: perKind, unsafeSource: unsafe.source })
-      let dirty = false
-      for (const opener of openers.flatMap(item => positions.map(at => ({ ...item, at })))) {
-        if (dirty || !page.url().endsWith(path.replace(/^\//, '')) && !page.url().includes(path)) { await load(page, path); dirty = false }
-        const label = `${name}@${width}x${height} "${opener.text || opener.kind}" (${opener.at})`
-        try {
-          let press = await pressOpener(page, { path, phone, selector, opener })
-          if (press.shut || press.late?.length) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
-          const { at, measured } = press
-          if (!at) { failures.push(`${label}: the opener is not on the page any more`); continue }
-          if (press.covered) covered.push(label)
-          if (press.left) { dirty = true; continue }
-          if (press.shut) { failures.push(`${label}: did not open (pressed twice, 3 s each)`); dirty = true; continue }
-          if (press.late.length) { failures.push(`${label}: the page drew parts of itself while it opened, twice (${press.late.slice(0, 3).join(', ')}): not measured`); dirty = true; continue }
-          for (const result of measured.results) {
-            records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, at: opener.at, dockTop: measured.dockTop, anchor: [Math.round(at.top), Math.round(at.bottom)], ...result })
-            for (const problem of result.problems) failures.push(`${label} -> ${result.layer}: ${problem}`)
-          }
-          if (measured.overflow && measured.results.length) failures.push(`${label}: ${measured.overflow}`)
-          // Close: Esc, then a tap on the top bar's empty middle; reload when something is still open.
-          await page.keyboard.press('Escape')
-          await page.waitForTimeout(200)
-          const still = await page.evaluate(measureLayers, { phone })
-          if (still.results.length) dirty = true
-        } catch (error) { failures.push(`${label}: ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
-      }
-    } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
-    await context.close()
-  }
+      const [first, ...rest] = groupsOf(openers, openersPerPage)
+      add(rest.map(openers => ({ route, size, group: { selector, openers } })))
+      found = { selector, openers: first ?? [] }
+    }
+    const { selector, openers } = found
+    let dirty = false
+    for (const opener of openers.flatMap(item => positions.map(at => ({ ...item, at })))) {
+      if (dirty || !page.url().endsWith(path.replace(/^\//, '')) && !page.url().includes(path)) { await load(page, path); dirty = false }
+      const label = `${name}@${width}x${height} "${opener.text || opener.kind}" (${opener.at})`
+      try {
+        let press = await pressOpener(page, { path, phone, selector, opener })
+        if (press.shut || press.late?.length) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+        const { at, measured } = press
+        if (!at) { failures.push(`${label}: the opener is not on the page any more`); continue }
+        if (press.covered) covered.push(label)
+        if (press.left) { dirty = true; continue }
+        if (press.shut) { failures.push(`${label}: did not open (pressed twice, 3 s each)`); dirty = true; continue }
+        if (press.late.length) { failures.push(`${label}: the page drew parts of itself while it opened, twice (${press.late.slice(0, 3).join(', ')}): not measured`); dirty = true; continue }
+        for (const result of measured.results) {
+          records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, at: opener.at, dockTop: measured.dockTop, anchor: [Math.round(at.top), Math.round(at.bottom)], ...result })
+          for (const problem of result.problems) failures.push(`${label} -> ${result.layer}: ${problem}`)
+        }
+        if (measured.overflow && measured.results.length) failures.push(`${label}: ${measured.overflow}`)
+        // Close: Esc, then a tap on the top bar's empty middle; reload when something is still open.
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(200)
+        const still = await page.evaluate(measureLayers, { phone })
+        if (still.results.length) dirty = true
+      } catch (error) { failures.push(`${label}: ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
+    }
+  } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
+  await context.close()
 }
 try {
-  await Promise.all(Array.from({ length: Number(args.workers ?? 4) }, worker))
+  await runPool(jobs, Number(args.workers ?? 8), run)
 } finally { await browser.close(); await server.close() }
 if (args.json) await writeFile(args.json, JSON.stringify(records, null, 1))
 console.log(`${records.length} opened layers measured`)

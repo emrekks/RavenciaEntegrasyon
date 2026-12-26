@@ -14,6 +14,7 @@ import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { readWaitingPanels, waitForLayerAtRest, waitForStill } from './settle.mjs'
 import { checkScrolledLayers } from './phone-scrolled-layers.mjs'
+import { groupsOf, runPool } from './work-pool.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -457,84 +458,94 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   return { at, covered: !pressable, shut }
 }
 
-const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => [route, size]))
-async function worker() {
-  for (let job = queue.shift(); job; job = queue.shift()) {
-    const [[name, path], [width, height]] = job
-    const { context, page, phone } = await newPage(width, height)
-    try {
+// A route's openers are found on its first page and pressed in groups, each on a page of its own. `shared` is what the groups of one
+// route and size have in common: the dock is judged once, and the scrolled check runs after the last group, with the first opener (in page
+// order) that opened a window.
+const openersPerPage = 8
+const jobs = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => ({ route, size })))
+async function run({ route, size, group }, add) {
+  const [name, path] = route, [width, height] = size
+  const { context, page, phone } = await newPage(width, height)
+  try {
+    await load(page, path)
+    if (phone && !group) {
+      const end = await page.evaluate(measurePageEnd)
+      records.push({ route: name, size: `${width}x${height}`, sig: 'page-end', opener: '-', problems: end.problems, end })
+      for (const problem of end.problems) failures.push(`${name}@${width} -> page: ${problem}`)
       await load(page, path)
-      if (phone) {
-        const end = await page.evaluate(measurePageEnd)
-        records.push({ route: name, size: `${width}x${height}`, sig: 'page-end', opener: '-', problems: end.problems, end })
-        for (const problem of end.problems) failures.push(`${name}@${width} -> page: ${problem}`)
-        await load(page, path)
-      }
+    }
+    let part = group
+    if (!part) {
       const { selector, openers } = await page.evaluate(findOpeners, { max: 1, unsafeSource: unsafe.source })
-      let dirty = false
-      let dockChecked = false
-      let windowOpener = null
-      for (const opener of openers) {
-        try {
-          if (dirty) { await load(page, path); dirty = false }
-          let press = await pressOpener(page, { path, phone, selector, opener })
-          if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
-          const { at } = press
-          if (!at) continue
-          const label = `${name}@${width}x${height} "${opener.text || opener.kind}"`
-          if (press.left) { if (press.covered) covered.push(label); dirty = true; continue }
-          if (press.shut) { failures.push(`${name}@${width} "${opener.text || opener.kind}": did not open (pressed twice, 3 s each)`); dirty = true; continue }
-          await waitForLayerAtRest(page, { lock: (await page.evaluate(measureWindows, { phone: false })).length > 0 })
-          const windows = await page.evaluate(measureWindows, { phone })
-          if (windows.length && !windowOpener) windowOpener = { selector, index: opener.index }
-          for (const [i, window_] of windows.entries()) {
-            records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...window_ })
-            for (const problem of window_.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${window_.sig}: ${problem}`)
-            if (shots && !kindsShot.has(window_.sig + '|' + (window_.foot?.rows ?? '')) ) {
-              kindsShot.add(window_.sig + '|' + (window_.foot?.rows ?? ''))
-              await page.screenshot({ path: resolve(shots, `${slug(window_.sig)}-${slug(name)}-${i}.png`) }).catch(() => undefined)
-            }
+      const [first, ...rest] = groupsOf(openers, openersPerPage)
+      const shared = { groupsLeft: 1 + rest.length, dockChecked: false, windowOpener: null }
+      add(rest.map(openers => ({ route, size, group: { selector, openers, shared } })))
+      part = { selector, openers: first ?? [], shared }
+    }
+    const { selector, openers, shared } = part
+    let dirty = false
+    for (const opener of openers) {
+      try {
+        if (dirty) { await load(page, path); dirty = false }
+        let press = await pressOpener(page, { path, phone, selector, opener })
+        if (press.shut) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+        const { at } = press
+        if (!at) continue
+        const label = `${name}@${width}x${height} "${opener.text || opener.kind}"`
+        if (press.left) { if (press.covered) covered.push(label); dirty = true; continue }
+        if (press.shut) { failures.push(`${name}@${width} "${opener.text || opener.kind}": did not open (pressed twice, 3 s each)`); dirty = true; continue }
+        await waitForLayerAtRest(page, { lock: (await page.evaluate(measureWindows, { phone: false })).length > 0 })
+        const windows = await page.evaluate(measureWindows, { phone })
+        if (windows.length && !(shared.windowOpener?.index <= opener.index)) shared.windowOpener = { selector, index: opener.index }
+        for (const [i, window_] of windows.entries()) {
+          records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...window_ })
+          for (const problem of window_.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${window_.sig}: ${problem}`)
+          if (shots && !kindsShot.has(window_.sig + '|' + (window_.foot?.rows ?? '')) ) {
+            kindsShot.add(window_.sig + '|' + (window_.foot?.rows ?? ''))
+            await page.screenshot({ path: resolve(shots, `${slug(window_.sig)}-${slug(name)}-${i}.png`) }).catch(() => undefined)
           }
-          const filterSheets = phone ? await page.evaluate(measureFilterSheets) : []
-          if (press.covered && !windows.length && !filterSheets.length) covered.push(label)
-          for (const sheet of filterSheets) {
-            records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
-            for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
-            if (shots && !kindsShot.has(sheet.sig + name)) { kindsShot.add(sheet.sig + name); await page.screenshot({ path: resolve(shots, `${slug(sheet.sig)}-${slug(name)}.png`) }).catch(() => undefined) }
+        }
+        const filterSheets = phone ? await page.evaluate(measureFilterSheets) : []
+        if (press.covered && !windows.length && !filterSheets.length) covered.push(label)
+        for (const sheet of filterSheets) {
+          records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
+          for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
+          if (shots && !kindsShot.has(sheet.sig + name)) { kindsShot.add(sheet.sig + name); await page.screenshot({ path: resolve(shots, `${slug(sheet.sig)}-${slug(name)}.png`) }).catch(() => undefined) }
+        }
+        if (phone && (windows.length || filterSheets.length)) {
+          await page.touchscreen.tap(Math.round(width / 2), 59 + 20)
+          // the dock's return is judged the moment it starts (a transition is over within a third of a second)
+          const judgeDock = !shared.dockChecked
+          shared.dockChecked = true
+          const dockProblems = judgeDock ? await page.evaluate(dockReturnGuard) : []
+          for (const problem of dockProblems) failures.push(`${name}@${width} -> dock: ${problem}`)
+          await page.waitForTimeout(500)
+          const openWindows = !await within3s(page, async () => !(await page.evaluate(measureWindows, { phone })).length && !(await page.evaluate(measureFilterSheets)).length)
+          for (const family of [...windows, ...filterSheets].slice(0, 1)) {
+            if (openWindows && !family.full) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
+            records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, sig: family.sig, stripClose: !openWindows, problems: [] })
           }
-          if (phone && (windows.length || filterSheets.length)) {
-            await page.touchscreen.tap(Math.round(width / 2), 59 + 20)
-            // the dock's return is judged the moment it starts (a transition is over within a third of a second)
-            const dockProblems = dockChecked ? [] : await page.evaluate(dockReturnGuard)
-            dockChecked = true
-            for (const problem of dockProblems) failures.push(`${name}@${width} -> dock: ${problem}`)
-            await page.waitForTimeout(500)
-            const openWindows = !await within3s(page, async () => !(await page.evaluate(measureWindows, { phone })).length && !(await page.evaluate(measureFilterSheets)).length)
-            for (const family of [...windows, ...filterSheets].slice(0, 1)) {
-              if (openWindows && !family.full) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
-              records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, sig: family.sig, stripClose: !openWindows, problems: [] })
-            }
-            if (!openWindows) {
-              await page.evaluate(markVisible)
-              const again = await page.evaluate(prepare, { selector, index: opener.index })
-              if (again) { await page.touchscreen.tap(again.x, again.y); await page.waitForTimeout(500) }
-            }
+          if (!openWindows) {
+            await page.evaluate(markVisible)
+            const again = await page.evaluate(prepare, { selector, index: opener.index })
+            if (again) { await page.touchscreen.tap(again.x, again.y); await page.waitForTimeout(500) }
           }
-          await page.keyboard.press('Escape')
-          await page.waitForTimeout(200)
-          if (filterSheets.length) {
-            // Escape closes the sheet and focus goes back to the Filtre button.
-            if (!await within3s(page, async () => !(await page.evaluate(measureFilterSheets)).length)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: Escape did not close the sheet`)
-            else if (!await page.evaluate(() => document.activeElement?.matches('.rr-ftoggle, .qf-toggle, .commission-filter-toggle') ?? false)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: focus did not return to the Filtre button`)
-          }
-          // A menu or list that Escape left open would lie over the next openers: they get a fresh page.
-          dirty = windows.length > 0 || filterSheets.length > 0 || await page.evaluate(() => window.__newLayer()) || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
-        } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
-      }
-      if (phone && !flag('no-scrolled')) await checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener, records, failures })
-    } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
-    await context.close()
-  }
+        }
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(200)
+        if (filterSheets.length) {
+          // Escape closes the sheet and focus goes back to the Filtre button.
+          if (!await within3s(page, async () => !(await page.evaluate(measureFilterSheets)).length)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: Escape did not close the sheet`)
+          else if (!await page.evaluate(() => document.activeElement?.matches('.rr-ftoggle, .qf-toggle, .commission-filter-toggle') ?? false)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: focus did not return to the Filtre button`)
+        }
+        // A menu or list that Escape left open would lie over the next openers: they get a fresh page.
+        dirty = windows.length > 0 || filterSheets.length > 0 || await page.evaluate(() => window.__newLayer()) || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
+      } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
+    }
+    shared.groupsLeft -= 1
+    if (phone && !shared.groupsLeft && !flag('no-scrolled')) await checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener: shared.windowOpener, records, failures })
+  } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
+  await context.close()
 }
 // Windows the fixtures cannot reach (they need a selection, a publish flow...) are rebuilt from the real classes and measured in a real
 // page: footers of one to four buttons, short and long labels, with and without a status note. Runs every time, with --only too (CI always passes it): it is the check's own test.
@@ -602,7 +613,7 @@ async function checkDesktopOrderDetail() {
   }
 }
 try {
-  await Promise.all(Array.from({ length: workers }, worker))
+  await runPool(jobs, workers, run)
   await runSynthetic()
   if (flag('synthetic') || !only || only.includes('orders')) await checkDesktopOrderDetail()
 } finally { await browser.close(); await server.close() }

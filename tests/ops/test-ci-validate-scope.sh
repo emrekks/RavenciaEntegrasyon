@@ -135,7 +135,7 @@ assert_contains "$plan" 'base="$BEFORE_SHA"' "a main push is compared with the p
 assert_contains "$plan" 'prior-validate.sh "$GITHUB_SHA"' "a main push reuses only a green run of the very same sha (test-ci-prior-validate.sh)"
 gate="$(awk '/^  gate:/ { inside = 1 } inside { print }' "$ci")"
 assert_contains "$gate" "if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')" "the gate fails on a failed or cancelled job (a skipped one the plan asked for: test-ci-gate.sh)"
-for job in backend-format backend-build backend backend-postgres image-app; do
+for job in backend-format backend-analyze backend-build backend backend-postgres image-app; do
   assert_contains "$(awk -v job="$job" '$0 ~ "^  " job ":$" { inside = 1; next } inside && /^  [a-z-]+:$/ { exit } inside { print }' "$ci")" \
     "if: needs.plan.outputs.backend_needed == 'true'" "$job follows backend_needed"
 done

@@ -9,6 +9,9 @@
 //                                                        new seconds from the TRX files under <dir> (Validate keeps them as
 //                                                        artifacts pg-lane-trx-<lane> and backend-trx-<part>); the largest
 //                                                        value of the runs given counts
+//   node .github/scripts/ci-lanes.mjs --seconds <postgres|backend> <dir>...
+//                                                        one line with the seconds in the TRX files under <dir>; every lane
+//                                                        prints it, so --measure also reads job logs (*.log) with that line
 // Each set is a partition by construction: the explicit lanes name their units (FullyQualifiedName~.<Class>. or, for a class
 // listed in splitClasses, ~.<Class>.<Method>) and one complement lane runs everything the others do not name (the same terms
 // with !~), so a new class lands in the complement and nothing can be left out or run twice. --verify proves it on the
@@ -33,6 +36,7 @@ export function readTable() {
 // A unit is a class ("Name") or, for a split class, one method ("Name.Method").
 const term = unit => `FullyQualifiedName~.${unit}${unit.includes('.') ? '' : '.'}`
 const notTerm = unit => `FullyQualifiedName!~.${unit}${unit.includes('.') ? '' : '.'}`
+const secondsLine = 'ci-lanes seconds '
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 // strategy "lpt" (longest processing time first): heaviest unit first, each to the lane with the least expected time so far;
@@ -41,7 +45,7 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 // keeps the rest (a short explicit list where
 // a few units hold most of the time). "apart" (lpt only) keeps the named pairs in different lanes. Ties go to the lower lane and the unit name, so the result depends on the table only.
 export function balance(set) {
-  const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? set.complementReserveSeconds ?? 0 : 0, units: [] }))
+  const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? (set.complementReserveSeconds ?? 0) + (set.unlistedSeconds ?? 0) : 0, units: [] }))
   const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
   const units = Object.entries(set.seconds).filter(([name]) => !pinned.has(name))
     .sort((a, b) => b[1] - a[1] || byName(a[0], b[0]))
@@ -232,17 +236,12 @@ export function verify(table = readTable(), tests = scanTests()) {
   return problems
 }
 
-// Seconds from TRX files. postgres (one class at a time): from a class's first test start to its last test end. backend
-// (classes in parallel): the sum of the class's test durations. A class in splitClasses is measured per method. The largest
-// value over the runs given counts; a unit with no result keeps its old value; units without a test are dropped. The TRX of
-// a fixed lane (main-1.trx, load.trx) is left out: fixed lanes are not balanced.
-export function measure(kind, dirs, table = readTable()) {
-  const set = Object.values(table.sets).find(candidate => candidate.kind === kind)
-  if (!set) throw new Error(`no set of kind ${kind}`)
+// The measured seconds per unit in the TRX files and job logs under `dirs` (see measure), and how many of them held any.
+function readSeconds(set, dirs) {
   const split = new Set(set.splitClasses ?? [])
   const files = []
   const walk = folder => { for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-    if (entry.isDirectory()) walk(path.join(folder, entry.name)); else if (entry.name.endsWith('.trx')) files.push(path.join(folder, entry.name))
+    if (entry.isDirectory()) walk(path.join(folder, entry.name)); else if (/\.(trx|log)$/.test(entry.name)) files.push(path.join(folder, entry.name))
   } }
   for (const dir of dirs) walk(dir)
   const skip = new Set((set.fixed ?? []).map(lane => `${lane.name}.trx`))
@@ -250,6 +249,15 @@ export function measure(kind, dirs, table = readTable()) {
   let read = 0
   for (const file of files) {
     if (skip.has(path.basename(file))) continue
+    if (file.endsWith('.log')) {
+      for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+        const at = line.indexOf(`${secondsLine}{`)
+        if (at < 0) continue
+        read++
+        for (const [unit, seconds] of Object.entries(JSON.parse(line.slice(at + secondsLine.length)))) measured.set(unit, Math.max(measured.get(unit) ?? 0, seconds))
+      }
+      continue
+    }
     read++
     const xml = fs.readFileSync(file, 'utf8')
     const unitOf = new Map()
@@ -270,17 +278,36 @@ export function measure(kind, dirs, table = readTable()) {
       spans.set(unit, span)
     }
     for (const [unit, span] of spans) {
-      const seconds = kind === 'postgres' ? (span.end - span.start) / 1000 : span.sum
+      const seconds = set.kind === 'postgres' ? (span.end - span.start) / 1000 : span.sum
       measured.set(unit, Math.max(measured.get(unit) ?? 0, seconds))
     }
   }
-  if (!read) throw new Error('no .trx files found')
+  return { measured, read }
+}
+
+// Seconds from TRX files. postgres (one class at a time): from a class's first test start to its last test end. backend
+// (classes in parallel): the sum of the class's test durations. A class in splitClasses is measured per method. The largest
+// value over the runs given counts; a unit with no result keeps its old value; units without a test are dropped. With
+// splitMinimumSeconds the quicker methods of a split class are not listed: the complement runs them, and their sum goes to
+// unlistedSeconds, which counts as its load. The TRX of
+// a fixed lane (main-1.trx, load.trx) is left out: fixed lanes are not balanced.
+export function measure(kind, dirs, table = readTable()) {
+  const set = Object.values(table.sets).find(candidate => candidate.kind === kind)
+  if (!set) throw new Error(`no set of kind ${kind}`)
+  const { measured, read } = readSeconds(set, dirs)
+  if (!read) throw new Error('no .trx file and no log with measured seconds found')
+  const split = new Set(set.splitClasses ?? [])
   const known = new Set(scanTests().flatMap(test => [test.className, `${test.className}.${test.method}`]))
   const next = {}
   for (const unit of [...new Set([...Object.keys(set.seconds), ...measured.keys()])].sort(byName)) {
     if (!known.has(unit) || (split.has(unit.split('.')[0]) !== unit.includes('.'))) continue
     const seconds = measured.get(unit) ?? set.seconds[unit]
     if (seconds !== undefined) next[unit] = Math.max(0.1, Math.round(seconds * 10) / 10)
+  }
+  if (set.splitMinimumSeconds) {
+    const quick = Object.keys(next).filter(unit => unit.includes('.') && next[unit] < set.splitMinimumSeconds)
+    set.unlistedSeconds = Math.round(quick.reduce((sum, unit) => sum + next[unit], 0))
+    for (const unit of quick) delete next[unit]
   }
   set.seconds = next
   return table
@@ -308,6 +335,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const table = measure(kind, dirs)
     fs.writeFileSync(tablePath, `${JSON.stringify(table, null, 2)}\n`)
     console.log(`.github/scripts/ci-lanes.json: ${kind} seconds updated; run --write next`)
+  } else if (mode === '--seconds') {
+    const [kind, ...dirs] = rest
+    const { measured } = readSeconds(Object.values(readTable().sets).find(set => set.kind === kind), dirs)
+    console.log(secondsLine + JSON.stringify(Object.fromEntries([...measured].map(([unit, seconds]) => [unit, Math.round(seconds * 10) / 10]))))
   } else if (!mode) {
     for (const [key, set] of Object.entries(readTable().sets)) {
       console.log(`${key}:`)

@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Bash
 You review EF Core migrations of a .NET 10 / Npgsql / PostgreSQL app before they reach the live database, where they
 run once at deploy and cannot be taken back without another migration. Report findings; do not edit files.
 
-Read the migration (`Up` and `Down`), its `.Designer.cs` and the change to `AppDbContextModelSnapshot.cs`, then check:
+Read the migration (`Up` and `Down`), its `.Designer.cs` (older ones are emptied on purpose, `.claude/scripts/trim-migration-models.mjs`) and the change to `AppDbContextModelSnapshot.cs`, then check:
 
 1. Data changes (`migrationBuilder.Sql`, UPDATE/DELETE, backfills):
    - Is every row it writes proven by data, or is a state inferred from a missing field? A missing invoice link,
