@@ -11,7 +11,7 @@ internal static class HepsiburadaStatuslessOrders
     // The issues of one page of the paid-order list. A listed line the panel already holds is not asked for again: the list repeats
     // it on every read, and the record would open and close each time. An order the panel has short of that line is.
     internal static async Task<IReadOnlyList<AdapterPageIssue>> IssuesAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<RemoteOrder> items,
-        DateTimeOffset anchor, DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset anchor, TimeProvider clock, CancellationToken cancellationToken)
     {
         var listed = Unread(items, anchor).Select(order => order.ExternalOrderId).Distinct(StringComparer.Ordinal).ToArray();
         if (listed.Length == 0) return [];
@@ -25,7 +25,7 @@ internal static class HepsiburadaStatuslessOrders
         // (RefusedOrderRetryInterval), not every half hour.
         var keys = issues.Where(issue => inPanel.ContainsKey(issue.Identity)).Select(issue => Key(connectionId, issue)).ToArray();
         if (keys.Length == 0) return issues;
-        var since = now - OrderIngestionService.RefusedOrderRetryInterval;
+        var since = clock.GetUtcNow() - OrderIngestionService.RefusedOrderRetryInterval;
         var settled = await db.OperationalIssues.AsNoTracking()
             .Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status == IssueStatus.Resolved && x.ResolvedAt > since)
             .ToDictionaryAsync(x => x.DedupeKey, x => x.Summary, StringComparer.Ordinal, cancellationToken);
