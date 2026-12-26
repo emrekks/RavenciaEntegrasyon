@@ -52,9 +52,9 @@ boştur, o worker hep liderdir ve eskisi gibi çalışır.
   lost, released), `marketplacehub.scheduler.leaderless` (lidersiz geçen süre, kilidi devralan worker'ın gördüğü) ve
   `marketplacehub.scheduler.lock_held_elsewhere` (kilidi başka bir oturum tutarken bu worker'ın reddedildiği süre, sn; 0 = reddedilmiyor).
   60 sn'den uzun lidersiz kalan worker `The scheduler has had no leader for N s` uyarısını dakikada en çok bir kez yazar. Kilidi başka
-  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa `Scheduler lock held elsewhere for N min` uyarısı
-  dakikada en çok bir kez yazılır: iki kopyalı canlıda takipçi kopyada sürekli görünmesi normaldir; tek worker'da kilidi tutan
-  hayalet oturumu (kaybolmuş lider, unutulmuş psql) gösterir. Canlıda doğrulama:
+  oturum `Worker:Leadership:HeldWarnMinutes` (varsayılan 2) dakikadır tutuyorsa worker dakikada bir kilidi tutana bakar: çalışan bir
+  liderse (oturumu son 2 dakikada kilidini denetlemiş) bir kez `Another worker leads the scheduler` bilgisini yazar ve susar; değilse
+  (kaybolmuş lider, unutulmuş psql) `Scheduler lock held elsewhere for N min` uyarısını dakikada en çok bir kez yazar. Canlıda doğrulama:
   `SELECT pid, application_name FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = 5933021107547620437` tek satır döner.
 - Kapatma: `Worker:Leadership:Enabled=false` her worker'a döngüleri kilitsiz verir (eski davranış). PostgreSQL olmayan bir veritabanında
   kilit alınamaz, worker döngüleri kilitsiz çalıştırır. İkinci worker'ın compose anahtarı, havuz ve yuva bölüşümü aşağıda
@@ -611,6 +611,8 @@ _Son doğrulama: 9 Aralık 2026._
   (`ExchangeInvoiceResendNoticeTexts.cs` › `ExchangeInvoiceResendNoticeTexts`; `JobFailureAlerts.cs` › `RaiseAsync`).
 - **Stok** (Sorunlar türü): stok yetmediği için siparişi stoktan düşülemeyen model; model başına bir kayıt, sayılır, zilde bir kez çalar (4.5).
   Satırda model kodu ve ne yapılacağı yazar, düğmesi yalnız Görüldü'dür (`StockShortfallNotices.cs` › `OpenByModelAsync`).
+- **Eşleşmeyen Satış** (Sorunlar türü): kodu panelde bulunmadığı için stoktan düşülmeyen satış; mağazanın her kodu için bir kayıt, sayılır (4.5).
+  Düğmesi yalnız Görüldü'dür (`UnmatchedOrderLineNotices.cs` › `RecordAsync`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:

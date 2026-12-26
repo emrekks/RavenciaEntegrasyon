@@ -40,11 +40,18 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         var cutoff = now - staleAfter;
         // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
         // missing listing, a failing sync) closes when its condition clears, however long that takes. An exchange's invoice that could
-        // not be sent again waits for the owner the same way (25 Dec 2026); its uncounted notes (no kind) keep the age rule.
-        string[] derived = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.InvoiceResendFailed];
+        // not be sent again waits for the owner the same way (25 Dec 2026); its uncounted notes (no kind) keep the age rule. So does a
+        // sale whose code the panel does not have (UnmatchedOrderLineNotices): a paused store's reads do not see it again.
+        string[] derived = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.InvoiceResendFailed, OperationalIssueKinds.OrderLineUnmatched];
+        // L18-2 (26 Dec 2026): a product the import could not store and a listing whose codes clash wait too: the next import that stores
+        // the product, or finds its codes on one panel product, closes them, and so does a whole catalog read without the listing
+        // (UnmatchedListingIssues). One that names no listing has none of these ways and keeps the age rule.
+        var noIdSubject = $":{UnmatchedListingIssues.NoIdSubject}";
         return await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.ResolveStaleAsync")
             .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
                 && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode && !OwnerWorkCodes.Contains(issue.Code)
+                && !(issue.Code == OrphanedOperationalIssues.ImportFailedCode && !issue.DedupeKey.Contains(noIdSubject))
+                && !(issue.Code == OrphanedOperationalIssues.BarcodeConflictCode && issue.Summary.Contains(UnmatchedListingIssues.ConflictListingStart))
                 && (issue.Kind == null || !derived.Contains(issue.Kind)))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(issue => issue.Status, IssueStatus.Resolved)

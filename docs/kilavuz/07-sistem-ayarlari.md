@@ -307,7 +307,9 @@ _Son doğrulama: 9 Aralık 2026._
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
    (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
    ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır; eşleşmeyen pazaryeri ürünü, boş kalan
-   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026);
+   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Eşleşmeyen Satış, panele alınamayan ürün
+   ve kodu birden çok panel ürününde bulunan ilan da öyle: ilan yeniden okunup alınınca ya da kodları tek ürüne düşünce kapanır; ilanının kimliğini
+   söylemeyen kayıt yaşla kapanır);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;
    başta `PRODUCT_WEBCOLOR_MAPPING_REQUIRED` 734, `ORDER_LINE_VARIANT_UNMATCHED` 550.) Açık sorun yalnız iki durumda
    kendiliğinden çözülür: **konusu yok** (anahtarındaki panel varyantı ya da pazaryeri bağlantısı silinmiş) ya da **koşul
@@ -319,9 +321,10 @@ _Son doğrulama: 9 Aralık 2026._
    reddedilen varyantı kalmayan mağaza. Bütünüyle reddedilen sipariş okumasının uyarısını kapatmaz: kayıt hangi paketin reddedildiğini tutmaz,
    siparişin sonraki okuması da onu kanıtlamaz. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
    teklif uyarısını 15 dakikalık stok taraması kapatır, gönderilecek değişiklik bulmasa da; stok kaydı uyarısı için okuduğu tekliflerin hepsinin
-   stok kaydı olmalıdır (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
+   stok kaydı olmalıdır; eksik varken tarama uyarıyı her turda yeniler, yaşından kapanmaz (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
-   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
+   `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
+   kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda
    dokunulmaz (kod çakışması, yanlış varyanta bağlı ilan, başarısız aktarım, varyantı duran PttAVM renk uyarısı bunlardan:
    onları bir sonraki aktarım kendisi çözer). Ürün/bağlantı silmede ve günlük bakımda (worker açılışından 15 dk sonra, sonra
    günde bir; `Worker:IssueRetention:ResolveOrphaned=false` kapatır; 500'lük partiler, kural başına geçişte en çok 10 parti)

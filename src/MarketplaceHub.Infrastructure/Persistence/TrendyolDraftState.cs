@@ -3,7 +3,6 @@ using MarketplaceHub.Domain;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed record TrendyolOptionRow(Guid VariantId, string Label, string ValueLabel);
 internal sealed record TrendyolMediaRow(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath);
 
 // What the Trendyol stages of ProductPublicationComposer share. Each stage reads what the stages before it set; Variants, SalesDataIssue, Skipped,
@@ -41,7 +40,7 @@ internal sealed class TrendyolDraftState(Guid tenantId, Guid productId, Guid con
     public IReadOnlySet<Guid> Present { get; set; } = new HashSet<Guid>();
     public bool AddsToListing { get; set; }
     public List<PublicationSkippedVariant> Skipped { get; } = [];
-    public List<TrendyolOptionRow> OptionRows { get; set; } = [];
+    public List<VariantOptionRow> OptionRows { get; set; } = [];
     public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
     public Dictionary<Guid, InventoryItem> Inventories { get; set; } = [];
     public ServiceError? SalesDataIssue { get; set; }

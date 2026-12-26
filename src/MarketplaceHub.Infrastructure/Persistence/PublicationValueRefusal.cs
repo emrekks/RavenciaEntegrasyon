@@ -41,6 +41,13 @@ internal static class PublicationValueRefusal
     public static string OptionOutsideList(string option, string value, string? field = null) =>
         $"{(field is null ? "" : $"'{field}' alanı: ")}'{Label(option, value)}' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin.";
 
+    // A variant's option that cannot go. match: the panel value found for it by the inch mark alone (SizeMarks.Option: 34 for the panel's 34"),
+    // with no mapping of the variant's own size; the panel holds the two under one value, so the mapping is what is fixed, never the list.
+    public static string Option(string platform, VariantOptionRow option, SizeMarks.OptionMatch? match, string? field = null) => match is null
+        ? OptionOutsideList(option.Label, option.ValueLabel, field)
+        : $"{(field is null ? "" : $"'{field}' alanı: ")}'{Label(option.Label, option.ValueLabel)}' için {platform} değer eşlemesi yok; bu beden panelde '{match.Value.Value.Trim()}' değeriyle duruyor. "
+            + $"{WherePrefix} {platform} listesindeki '{option.ValueLabel.Trim()}' değeriyle de eşleyin.";
+
     // The refusal of a send that would delete values Trendyol may hold (PublicationLeftOutHistory): every one named, comma separated
     // (owner, 19 Dec 2026: the second, Koleksiyon, was not shown), and why it stops: the list the send writes replaces Trendyol's.
     public static string WouldDelete(string platform, IReadOnlyList<PublicationLeftOutValue> values)

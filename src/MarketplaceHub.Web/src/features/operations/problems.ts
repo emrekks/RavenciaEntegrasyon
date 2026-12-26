@@ -10,7 +10,8 @@ export type ProblemTab = 'open' | 'seen' | 'history'
 
 export const PROBLEM_KINDS = [
   'JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED',
-  'RECONCILE_STALLED', 'RECONCILE_CAPPED', 'INVOICE_READ_FAILING', 'INVOICE_RESEND_FAILED', 'RECONCILE_OPEN_DIFF', 'STOCK_SHORTFALL'
+  'RECONCILE_STALLED', 'RECONCILE_CAPPED', 'INVOICE_READ_FAILING', 'INVOICE_RESEND_FAILED', 'RECONCILE_OPEN_DIFF', 'STOCK_SHORTFALL',
+  'ORDER_LINE_UNMATCHED'
 ] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
@@ -34,6 +35,8 @@ const KIND_NAMES: Record<string, string> = {
   RECONCILE_OPEN_DIFF: 'Gece Kontrolünde Kapanmayan Fark',
   // An order the panel's stock could not give: one record per model, its subject the model code.
   STOCK_SHORTFALL: 'Stok',
+  // A sale whose code no panel variant answers, so nothing left the stock: one record per code of a store, its subject the code.
+  ORDER_LINE_UNMATCHED: 'Eşleşmeyen Satış',
   OTHER: 'Diğer'
 }
 export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
@@ -75,7 +78,7 @@ export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 
     ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
     : problem.kind === 'RECONCILE_OPEN_DIFF' || problem.kind === 'RECONCILE_CAPPED'
     ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif`
-    : ['LISTING_MISSING', 'OFFER_UNSENDABLE', 'READ_STALLED', 'RECONCILE_STALLED', 'STOCK_SHORTFALL', OTHER_KIND].includes(problem.kind)
+    : ['LISTING_MISSING', 'OFFER_UNSENDABLE', 'READ_STALLED', 'RECONCILE_STALLED', 'STOCK_SHORTFALL', 'ORDER_LINE_UNMATCHED', OTHER_KIND].includes(problem.kind)
     ? null
     : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
   return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(', ')

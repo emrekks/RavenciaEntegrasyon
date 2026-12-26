@@ -45,8 +45,9 @@ düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da paketsiz iptal:** paketlenmeden iptal edilen sipariş, geç gelen eski bir okumayla yeniden Yeni olmaz (`OrderIngestionService.OrderIngestion.cs` › `ProjectOrderStatus`).
 
-**Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan sipariş sessizce atlanmaz; Sorunlar'a yazılır ve
-numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
+**Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan ya da panelin tanımadığı bir durumla
+gelen sipariş sessizce atlanmaz; Sorunlar'a yazılır ve numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
+Panelde zaten bulunan sipariş, liste tanınmayan durumu yinelese de yeniden yazılmaz ve bu yüzden yeniden okunmaz.
 
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).
@@ -359,6 +360,9 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
   bildirim de kapanır. İş yeniden denendiğinde talep değişimle kapanmış görünmüyorsa, fatura iptal sürecindeyse ya da sipariş tümden iptalse
   link gönderilmez, kayıt ve bildirim "Artık Gerekmiyor" diye kapanır (`MarketplaceInvoiceDelivery.cs` › `NoLongerDueAsync`;
   `ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
+- **İade Senkronizasyonu** (sayfanın sağ üstü): her etkin mağaza için iadelerin tam okumasını sıraya alır. Mağazanın zamanlanmış iade okuması
+  sürüyorsa bu tam okuma onun ardına ayrı iş olarak girer; aynı düğmeye yeniden basılırsa sıradaki iş geçerlidir, ikincisi açılmaz
+  (`SalesJobService.Jobs.cs` › `EnqueueReturnSyncAsync`).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
@@ -715,10 +719,16 @@ _Son doğrulama: 9 Aralık 2026._
   amaçlı)." Sorunlar'da ve zilde bu kayıtların yerine **model başına bir kayıt** görünür (sahip kararı, 25 Ara 2026; tür **Stok**, `STOCK_SHORTFALL`):
   "MODEL KODU: stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et." Sayaca girer, zil model başına bir kez çalar;
   Görüldü dedikten sonra aynı modelin yeni bir siparişi düşülemezse yeniden sayılır ve çalar (`OperationalIssueSync.cs` › `SyncStockShortfallsAsync`).
-  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz; model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
+  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz, kendi **Eşleşmeyen Satış** kaydını açar (aşağıda); model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
   Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da modelin herhangi bir rengi ya da bedeninin stoğunun
   **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, modelin bütün uyarılarını kapatır, yaşlandığı için kapanmaz
   (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
+
+- **Eşleşmeyen Satış** (`ORDER_LINE_UNMATCHED`): kodu paneldeki tek bir varyanta uymayan sipariş satırı stoktan düşülmez. Mağazanın her kodu için
+  Sorunlar'da bir kayıt durur; siparişleri, kodu ve ne yapılacağını yazar (bu kodla varyant oluştur ya da ürünü bir varyanta eşle). Sayılır, Görüldü
+  yapılabilir; işaretten sonra aynı kodla yeni bir sipariş gelirse yeniden sayılır. Zil yalnız kayıt açılınca ya da kapandıktan sonra yeniden açılınca
+  çalar. Kod eşleşince, satır iptal edilince ya da mağaza silinince kapanır, yaşlandığı için kapanmaz (`UnmatchedOrderLineNotices.cs` › `RecordAsync`;
+  `OrderIngestionService.OrderLineAllocation.cs` › `RematchUnmatchedOrderLines`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
 stoğa ekleme; yalnız iz bırakanlar — eksik adet, sipariş baz çizgisi, kargo ilerlemesi, rezervasyon bırakma, iade

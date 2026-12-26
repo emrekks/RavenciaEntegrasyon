@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (OFFER_UNSENDABLE) of the tenant, of no connection (a tenant-wide job) or of a connection not deleted. Open: not resolved; it counts while nobody marked it "Görüldü" (owner, 3 Dec 2026).
 public static class OperationalProblems
 {
-    public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff,
+    public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OrderLineUnmatched, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff,
         OperationalIssueKinds.InvoiceResendFailed];
 
     // The kinds that keep one record per variant, the variant's id their subject.

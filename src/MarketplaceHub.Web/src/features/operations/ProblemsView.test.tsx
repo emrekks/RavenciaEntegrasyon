@@ -284,6 +284,10 @@ describe('one problem count', () => {
     expect(PROBLEM_KINDS).toContain('RECONCILE_STALLED')
     expect(problemKindName('RECONCILE_STALLED')).toBe('Duran Stok ve Fiyat Kontrolü')
     // An order the stock could not give: one record per model, named by its code, without a count.
+    expect(PROBLEM_KINDS).toContain('ORDER_LINE_UNMATCHED')
+    expect(problemKindName('ORDER_LINE_UNMATCHED')).toBe('Eşleşmeyen Satış')
+    expect(problemSubject({ kind: 'ORDER_LINE_UNMATCHED', subject: 'KRL44118', productTitle: null, variantLabel: null, sku: null })).toBe('KRL44118')
+    expect(problemSpan({ kind: 'ORDER_LINE_UNMATCHED', occurrenceCount: 2, firstSeenAt: '2026-12-20T21:07:00Z', reopenedAt: null })).not.toContain('kez')
     expect(PROBLEM_KINDS).toContain('STOCK_SHORTFALL')
     expect(problemKindName('STOCK_SHORTFALL')).toBe('Stok')
     expect(problemSubject({ kind: 'STOCK_SHORTFALL', subject: 'MZ035', productTitle: null, variantLabel: null, sku: null })).toBe('MZ035')

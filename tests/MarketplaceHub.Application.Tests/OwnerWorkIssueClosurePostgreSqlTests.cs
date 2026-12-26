@@ -131,6 +131,37 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
         await transaction.RollbackAsync();
     }
 
+    // L18-2 (26 Dec 2026): a product the import could not store and a listing whose codes clash wait for what puts them right, not
+    // for their age; a whole read without the listing closes them too. One that names no listing keeps the age rule.
+    [PostgreSqlFact]
+    public async Task AFailedImportAndACodeClashWaitForTheirListingNotForTheirAge()
+    {
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var world = new World(db);
+        db.Tenants.Add(world.Tenant);
+        var n11 = world.Connection(PlatformCodes.N11);
+        string Failed(string subject) => world.Issue($"product-sync-import:{n11.Id}:{subject}", OrphanedOperationalIssues.ImportFailedCode);
+        string Clash(string code, string text) => world.Issue($"product-sync-barcode-conflict:{n11.Id}:{code}", OrphanedOperationalIssues.BarcodeConflictCode, text);
+        const string Sentence = "N11 ürününün stok kodu veya barkodu birden fazla yerel üründe bulundu; otomatik eşleştirme yapılmadı";
+        var (failedHere, failedGone, failedNameless) = (Failed("main:P"), Failed("main:GONE"), Failed("missing:0123456789ABCDEF"));
+        var (clashHere, clashGone, clashOld) = (Clash("A-1", $"{Sentence} (ilan main:P)."), Clash("A-2", $"{Sentence} (ilan main:GONE)."), Clash("A-3", $"{Sentence}."));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await new OperationalIssueRetentionService(db, TimeProvider.System).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+        var statuses = await StatusesAsync(db, world.Tenant.Id);
+        Assert.Equal([failedNameless, clashOld], statuses.Where(x => x.Value == IssueStatus.Resolved).Select(x => x.Key).Order(StringComparer.Ordinal).Reverse());
+
+        var whole = new UnmatchedListingIssues.Seen();
+        whole.AddPage(1, [Listing("main:P", "V-1")]);
+        Assert.Equal(2, await UnmatchedListingIssues.ResolveGoneAsync(db, world.Tenant.Id, n11.Id, whole, DateTimeOffset.UtcNow, CancellationToken.None));
+        statuses = await StatusesAsync(db, world.Tenant.Id);
+        Assert.Equal((IssueStatus.Resolved, IssueStatus.Resolved), (statuses[failedGone], statuses[clashGone]));
+        Assert.Equal((IssueStatus.Open, IssueStatus.Open), (statuses[failedHere], statuses[clashHere]));
+        await transaction.RollbackAsync();
+    }
+
     [PostgreSqlFact]
     public async Task AnEmptyWebColorsWarningClosesOnceTheColourIsMatchedOnEveryStoreOrChosenOnTheCard()
     {

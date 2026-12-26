@@ -97,7 +97,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
         }
 
         N11ProductPublicationComposer.AttributeContext? attributeContext = null;
-        IReadOnlyList<N11ProductPublicationComposer.OptionRow> optionRows = [];
+        IReadOnlyList<VariantOptionRow> optionRows = [];
         var create = new N11ProductPublicationComposer(db, configuration);
         var gaps = new RequiredAttributeGaps();
         if (picks.Attributes)
@@ -105,7 +105,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
             var loaded = await create.LoadAttributeContextAsync(tenantId, product, connectionId, profile, cancellationToken, gaps: gaps);
             if (!loaded.Succeeded) return N11ProductPublicationComposer.Relay<N11ProductPublicationComposer.AttributeContext, ProductUpdateDraft>(loaded);
             attributeContext = loaded.Value!;
-            optionRows = await create.LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
+            optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
         }
         var title = (profile.TitleOverride ?? product.Title).Trim();
 

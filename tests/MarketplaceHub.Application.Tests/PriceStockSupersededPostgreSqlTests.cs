@@ -1435,6 +1435,12 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(due, await CatchUpAsync(seed, new Marketplace("SHOPIFY"), "notes") is not null);
         await using var check = fixture.CreateContext();
         Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && keys.Contains(x.DedupeKey)).ToListAsync(), issue => Assert.Equal(missing && issue.DedupeKey == keys[1] ? IssueStatus.Open : IssueStatus.Resolved, issue.Status));
+        if (!missing) return;
+        // The pass saw it again though it had nothing to send: 30 days of such passes do not close it by age.
+        var seen = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.DedupeKey == keys[1]);
+        Assert.Equal(("INVENTORY_REQUIRED", 2), (seen.Code, seen.OccurrenceCount));
+        Assert.True(seen.LastSeenAt > Start);
+        Assert.Contains("NO-STOCK", seen.Summary, StringComparison.Ordinal);
     }
 
     // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the

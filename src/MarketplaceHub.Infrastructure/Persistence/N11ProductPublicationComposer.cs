@@ -91,7 +91,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var productMainId = modelCodes.FirstOrDefault() ?? "";
 
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var optionRows = await LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
+        var optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken, shared);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
@@ -184,7 +184,6 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         Guid TenantId,
         Guid ConnectionId);
 
-    internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
     internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken,
         PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null)
@@ -264,18 +263,11 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 assignments, localAttributes, localValues, brand.Name.Trim(), tenantId, connectionId));
     }
 
-    internal async Task<IReadOnlyList<OptionRow>> LoadOptionRowsAsync(Guid tenantId, Guid productId, Guid[] variantIds, CancellationToken cancellationToken) =>
-        await (from option in db.ProductOptions.AsNoTracking()
-               join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-               join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-               where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-               select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(shared, cancellationToken);
-
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
     // marks required must be there; an update given gaps notes the missing ones and decides (RequiredAttributeGaps). A check (`run`) notes
     // every field's own refusal and goes on: the field counts as filled then, so it is not called missing as well.
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title,
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<VariantOptionRow> optionRows, CatalogVariant variant, string title,
         CancellationToken cancellationToken, RequiredAttributeGaps? gaps = null, PublicationDryRun? run = null)
     {
         var tenantId = context.TenantId;
@@ -343,16 +335,20 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                     continue;
                 }
                 var optionAttributeId = long.Parse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture);
-                var localValue = context.LocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
+                var match = SizeMarks.Option(context.LocalValues, localAttribute.Id, option, optionRows);
                 N11SkuAttribute optionAttribute;
-                if (localValue is not null)
+                if (match is not null)
                 {
-                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionRemote, localValue.Id, localValue.Value, cancellationToken);
+                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionRemote, match.Value.Id, match.Name, cancellationToken, match.Takes);
                     if (valueId.Succeeded) optionAttribute = new(optionAttributeId, valueId.Value, null);
-                    else if (UnmappedFreeText(valueId, optionRemote, localValue.Value) is { } freeText) optionAttribute = new(optionAttributeId, null, freeText);
+                    else if (UnmappedFreeText(valueId, optionRemote, match.Name) is { } freeText) optionAttribute = new(optionAttributeId, null, freeText);
                     else
                     {
-                        if (run.StopsVariant(AttributeFieldConflict.ForField<long, IReadOnlyList<N11SkuAttribute>>(valueId, optionRemote.Name, several).On(optionRemote), variant.Sku) is { } refusal) return refusal;
+                        // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
+                        var refused = match.InchOnly && valueId.Error!.Code == PublicationValueRefusal.Code
+                            ? Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.Option(PlatformName, option, match, several ? optionRemote.Name : null)).On(optionRemote, match.Value.Id, option.ValueLabel)
+                            : AttributeFieldConflict.ForField<long, IReadOnlyList<N11SkuAttribute>>(valueId, optionRemote.Name, several).On(optionRemote);
+                        if (run.StopsVariant(refused, variant.Sku) is { } refusal) return refusal;
                         emittedIds.Add(optionAttributeId);
                         continue;
                     }
@@ -498,7 +494,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     private static string PlatformName => ListingVerificationPolicy.PlatformName(PlatformCodes.N11);
 
-    private async Task<ServiceResult<long>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, ReferenceItem remote, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    private async Task<ServiceResult<long>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, ReferenceItem remote, Guid localValueId, string localValue, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         ServiceResult<long> Refused(string message, string code = PublicationValueRefusal.Code) => ServiceResult<long>.Fail(code, message, 422).On(remote, localValueId, localValue);
         var scope = $"{categoryId}/{remote.ExternalId}";
@@ -521,6 +519,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .ToListAsync(shared, cancellationToken);
         if (remoteValues.Count == 0)
             return Refused(PublicationValueRefusal.Stale(PlatformName, remote.Name, localValue));
+        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        if (remoteValues.Count == 0)
+            return Refused(PublicationValueRefusal.Unmapped(PlatformName, remote.Name, localValue));
         return SelectValueId(localValue, remoteValues.Select(item => (item.ExternalId, item.Name)).ToList()) is long selected
             ? ServiceResult<long>.Ok(selected)
             : Refused(PublicationValueRefusal.Ambiguous(PlatformName, remote.Name, localValue), "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS");

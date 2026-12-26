@@ -31,11 +31,11 @@
           "AcknowledgedStateAt": null,
           "AcknowledgedStateCode": null,
           "Code": "ORDER_LINE_VARIANT_UNMATCHED",
-          "ConnectionId": null,
+          "ConnectionId": "connection",
           "DedupeKey": "order-line-variant-unmatched:connection:111111",
           "FirstSeenAt": "T+00:00:11",
           "Id": "id1",
-          "Kind": null,
+          "Kind": "ORDER_LINE_UNMATCHED",
           "LastJobId": null,
           "LastSeenAt": "T+00:00:11",
           "NotifiedOpenCount": 0,
@@ -45,7 +45,7 @@
           "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
-          "Subject": null,
+          "Subject": "111111",
           "Summary": "<message:ORDER_LINE_VARIANT_UNMATCHED#2>",
           "TenantId": "tenant"
         }

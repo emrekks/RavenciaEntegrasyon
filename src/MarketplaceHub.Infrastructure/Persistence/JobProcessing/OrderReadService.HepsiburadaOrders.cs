@@ -118,7 +118,11 @@ internal sealed partial class OrderReadService
             foreach (var _ in page.Value!.Items) TrackReceived();
             // A paid-order line the list could not map stops neither the page nor the job: its order was read by number
             // instead, or is named here and read again later (HepsiburadaHttpClient.PollAsync).
-            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd)).ToList();
+            var unknown = HepsiburadaStatuslessOrders.HepsiburadaOrdersWithUnknownStatus(page.Value.Items, state.AnchorEnd).Select(order => order.ExternalOrderId).ToArray();
+            var inPanel = unknown.Length == 0 ? [] : await db.Orders.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && unknown.Contains(x.ExternalOrderId))
+                .Select(x => x.ExternalOrderId).ToHashSetAsync(cancellationToken);
+            var pageIssues = (page.Value.Issues ?? []).Concat(HepsiburadaStatuslessOrders.HepsiburadaOrdersWithoutStatus(page.Value.Items, state.AnchorEnd, inPanel)).ToList();
             foreach (var issue in pageIssues)
                 await RecordIssue(tenantId, $"order-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
             NoteRefusedOrders(pageIssues);

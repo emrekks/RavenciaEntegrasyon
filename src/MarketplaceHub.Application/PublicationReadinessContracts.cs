@@ -129,6 +129,9 @@ public static class PublicationGapCatalog
         // A field that takes only listed values, holding a typed one: no panel value to map, the product's own form chooses one.
         if (entry.Fix == PublicationGapFixes.ValueMapping && Said(refusal, PublicationRefusalFields.ExternalAttribute, index) is not null && LocalValueOf(refusal, index) is null)
             entry = Entries["ATTRIBUTE_VALUE_INVALID"];
+        // A size the panel holds under its other spelling (34 as 34"): the value is there and mapped, so the field's own window adds the size to it.
+        if (refusal.Code == "OPTION_VALUE_MAPPING_REQUIRED" && LocalValueOf(refusal, index) is not null)
+            entry = Entries["ATTRIBUTE_VALUE_MAPPING_REQUIRED"] with { Fix = PublicationGapFixes.AttributeMapping };
         return new(refusal.Code, PublicationGapSeverities.Block, entry.Scope, entry.Field, entry.Title, refusal.Message, entry.Fix, brandId, categoryId,
             Said(refusal, PublicationRefusalFields.ExternalAttribute, index), Said(refusal, PublicationRefusalFields.AttributeName, index), LocalValueOf(refusal, index), Said(refusal, PublicationRefusalFields.ValueName, index));
     }

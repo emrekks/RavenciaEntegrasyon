@@ -10,6 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // Platformdan Ürün Çek while other product work of the store is open: the import is queued as a job of its own (the lane lock
 // runs them in turn) instead of being answered with the other job's number and never running. Only a second import is refused.
+// The full return read of the İadeler screen follows the same rule beside the scheduled one.
 [Collection("postgres-integration")]
 public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -38,6 +39,34 @@ public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(first.Value, (await ImportAsync(tenantId, connectionId, newOnly: true)).Value);
         var second = await ImportAsync(tenantId, connectionId, newOnly: false);
         Assert.Equal((409, "PRODUCT_SYNC_ALREADY_RUNNING"), (second.Error!.Status, second.Error.Code));
+    }
+
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", MarketplaceJobTypes.ReturnSync, JobStatus.Pending)]
+    [InlineData("TRENDYOL", MarketplaceJobTypes.ReturnStatusSync, JobStatus.Leased)]
+    [InlineData("HEPSIBURADA", MarketplaceJobTypes.HepsiburadaReturnSync, JobStatus.RetryScheduled)]
+    public async Task A_full_return_read_waits_behind_the_scheduled_one_as_its_own_job(string platform, string openType, JobStatus status)
+    {
+        var (tenantId, connectionId) = await SeedAsync(platform);
+        var open = await AddJobAsync(tenantId, connectionId, openType, status);
+        async Task<Guid> SyncAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var queued = await Service(db).EnqueueReturnSyncAsync(tenantId, connectionId, "corr-returns", CancellationToken.None);
+            Assert.True(queued.Succeeded, queued.Error?.Message);
+            return queued.Value;
+        }
+
+        var first = await SyncAsync();
+
+        Assert.NotEqual(open, first);
+        // Pressed again: the one already queued, not a third job.
+        Assert.Equal(first, await SyncAsync());
+        await using var check = fixture.CreateContext();
+        var job = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == first);
+        Assert.Equal((MarketplaceJobTypes.ForPlatform(platform, MarketplaceJobTypes.ReturnSync), JobStatus.Pending), (job.JobType, job.Status));
+        Assert.Contains("\"forceFull\":true", job.PayloadJson);
+        Assert.Equal(2, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenantId));
     }
 
     [PostgreSqlFact]
@@ -89,11 +118,11 @@ public sealed class ProductImportQueuePostgreSqlTests(PostgreSqlTenantIsolationF
         return job.Id;
     }
 
-    private async Task<(Guid TenantId, Guid ConnectionId)> SeedAsync()
+    private async Task<(Guid TenantId, Guid ConnectionId)> SeedAsync(string platform = "TRENDYOL")
     {
         var now = fixture.Now;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"piq-{Guid.NewGuid():N}", DisplayName = "piq", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);

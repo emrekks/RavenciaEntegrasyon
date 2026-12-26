@@ -205,6 +205,29 @@ public sealed class TrendyolReferencePagingTests
         Assert.Empty(TrendyolJsonMapper.References("BRANDS", """{"brands":[]}""", null));
     }
 
+    // A 200 answer without its documented list says nothing: read as empty, a category lost its attributes, and an answer of
+    // ?required=true without the list made every attribute "not required" (26 Dec 2026).
+    [Theory]
+    [InlineData("CATEGORY_ATTRIBUTES", "{}")]
+    [InlineData("CATEGORY_ATTRIBUTES", """{"id":411,"name":"Şalvar","categoryAttributes":null}""")]
+    [InlineData("CATEGORY_ATTRIBUTES", "[]")]
+    [InlineData("CATEGORIES", "{}")]
+    [InlineData("CATEGORIES", """{"categories":{"id":1}}""")]
+    [InlineData("ATTRIBUTE_VALUES", "{}")]
+    [InlineData("ATTRIBUTE_VALUES", """{"content":null}""")]
+    [InlineData("ATTRIBUTE_VALUES", """{"totalElements":3}""")]
+    [InlineData("ATTRIBUTE_VALUES", "[]")]
+    public void ReferenceAnswer_WithoutItsListIsAContractError(string type, string body) =>
+        Assert.Throws<JsonException>(() => TrendyolJsonMapper.References(type, body, "411/21"));
+
+    [Theory]
+    [InlineData("CATEGORY_ATTRIBUTES", """{"id":411,"categoryAttributes":[]}""")]
+    [InlineData("CATEGORIES", """{"categories":[]}""")]
+    [InlineData("ATTRIBUTE_VALUES", """{"totalElements":0,"totalPages":0,"page":0,"size":1000,"content":[]}""")]
+    [InlineData("ATTRIBUTE_VALUES", """{"totalElements":0}""")]
+    public void ReferenceAnswer_WithAnEmptyListIsEmpty(string type, string body) =>
+        Assert.Empty(TrendyolJsonMapper.References(type, body, "411/21"));
+
     [Fact]
     public void ShrinkRetrySummary_TellsTheOwnerNothingWasDeletedAndWhenTheListIsReadAgain()
     {

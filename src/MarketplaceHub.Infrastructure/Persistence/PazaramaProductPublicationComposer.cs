@@ -53,7 +53,6 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue() to go on.")
         : refusal);
 
-    private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
     private sealed record MediaRow(Guid? VariantId, Guid Id, string Classification, string RelativePath);
 
     // What the stages share. Each stage reads what the stages before it set; Attributes and EmittedIds are the product
@@ -79,7 +78,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         public List<CatalogVariant> CardVariants { get; set; } = [];
         public string GroupCode { get; set; } = "";
         public List<CatalogVariant> Variants { get; set; } = [];
-        public List<OptionRow> OptionRows { get; set; } = [];
+        public List<VariantOptionRow> OptionRows { get; set; } = [];
         public List<AttributeDefinition> LocalAttributes { get; set; } = [];
         public List<AttributeValue> LocalValues { get; set; } = [];
         public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
@@ -236,11 +235,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
     {
         var (tenantId, productId, connectionId, mappingsByLocalId, variants, run) = (state.TenantId, state.ProductId, state.ConnectionId, state.MappingsByLocalId, state.Variants, state.Run);
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var optionRows = await (from option in db.ProductOptions.AsNoTracking()
-                                join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-                                join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-                                where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-                                select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(shared, cancellationToken);
+        var optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken, shared);
         var localAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.Id)).ToListAsync(shared, cancellationToken);
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(shared, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -422,15 +417,16 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
                         .On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
                     continue;
                 }
-                var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
-                if (localValue is null)
+                var match = SizeMarks.Option(localValues, localAttribute.Id, option, state.OptionRows);
+                var mapped = match is null ? null : await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionRemote, match.Value.Id, match.Name, cancellationToken, match.Takes);
+                // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
+                if (mapped is null || match!.InchOnly && mapped.Error?.Code == PublicationValueRefusal.Code)
                 {
-                    if (run.StopsVariant(Fail("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.OptionOutsideList(option.Label, option.ValueLabel, several ? optionRemote.Name : null))
-                        .On(optionRemote, value: option.ValueLabel), variant.Sku) is { } refusal) return Stop(refusal);
+                    if (run.StopsVariant(Fail("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.Option("Pazarama", option, match, several ? optionRemote.Name : null))
+                        .On(optionRemote, match?.Value.Id, option.ValueLabel), variant.Sku) is { } refusal) return Stop(refusal);
                     emittedIds.Add(optionMapping.ExternalId);
                     continue;
                 }
-                var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionRemote, localValue.Id, localValue.Value, cancellationToken);
                 if (!mapped.Succeeded)
                 {
                     if (run.StopsVariant(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several).On(optionRemote), variant.Sku) is { } refusal) return Stop(refusal);
@@ -520,7 +516,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         return exact.Count == 1 ? exact[0].ExternalId : exact.Count == 0 && usable.Count == 1 ? usable[0].ExternalId : null;
     }
 
-    private async Task<ServiceResult<string>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, ReferenceItem remote, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    private async Task<ServiceResult<string>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, ReferenceItem remote, Guid localValueId, string localValue, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         ServiceResult<string> Refused(string message, string code = PublicationValueRefusal.Code) => ServiceResult<string>.Fail(code, message, 422).On(remote, localValueId, localValue);
         var scope = $"{categoryId}/{remote.ExternalId}";
@@ -543,6 +541,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             .ToListAsync(shared, cancellationToken);
         if (remoteValues.Count == 0)
             return Refused(PublicationValueRefusal.Stale("Pazarama", remote.Name, localValue));
+        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        if (remoteValues.Count == 0)
+            return Refused(PublicationValueRefusal.Unmapped("Pazarama", remote.Name, localValue));
         return SelectValueId(localValue, remoteValues.Select(item => (item.ExternalId, item.Name)).ToList()) is { } selected
             ? ServiceResult<string>.Ok(selected)
             : Refused(PublicationValueRefusal.Ambiguous("Pazarama", remote.Name, localValue), "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS");
