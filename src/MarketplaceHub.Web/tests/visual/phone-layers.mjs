@@ -330,7 +330,7 @@ async function run({ route, size, group }, add) {
   await context.close()
 }
 try {
-  await runPool(jobs, Number(args.workers ?? 12), run)
+  await runPool(jobs, Number(args.workers ?? 8), run)
 } finally { await browser.close(); await server.close() }
 if (args.json) await writeFile(args.json, JSON.stringify(records, null, 1))
 console.log(`${records.length} opened layers measured`)

@@ -22,7 +22,7 @@ const flag = name => argv.includes(`--${name}`)
 const root = resolve(import.meta.dirname, '../..')
 const only = option('only')?.split(',')
 const sizes = (option('sizes') ?? '402x874').split(',').map(size => size.split('x').map(Number))
-const workers = Number(option('workers') ?? 10)
+const workers = Number(option('workers') ?? 8)
 const shots = option('shots') ? resolve(option('shots')) : null
 if (shots) mkdirSync(shots, { recursive: true })
 // The API is a mock, so a press writes nothing; only what leaves the page, prints or downloads is skipped.
