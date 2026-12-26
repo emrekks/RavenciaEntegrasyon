@@ -1694,9 +1694,11 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   test `src/`'yi diskten okur, yani testler bir kez derlendikten sonra `--no-build` ile yeniden derlemeden saniyeler içinde yanıt verir.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
-  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
+  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/`, `scripts/` ve `tests/visual/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
   `.d.mts` ve üretilen `api-types.ts` hariç); satır 250 karakter, işlev 300 satır, dosya 800 satır; taban `scripts/size-baseline.json`.
-  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
+  Uzun satır iki sayıyla tutulur: dosyadaki sayısı (`longLines`) ve hepsinin 250'yi aşan toplam karakteri (`longLineChars`); uzun bir satırın yerine
+  daha uzununu koymak ya da onu uzatmak ikinci sayıyı artırır ve reddedilir, aynı dosyada başka bir uzun satırı kısaltmak onu dengeler.
+  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları ve `tests/visual/fixtures/` verisi satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
   gerekçesiyle birlikte olur (aşağıdaki kapı).
