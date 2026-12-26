@@ -37,7 +37,8 @@ public sealed class PostgreSqlLaneSplitArchitectureTests
     private static List<(string Lane, string Filter)> MatrixLanes()
     {
         var yaml = File.ReadAllText(Path.Combine(TestRepository.Root(), ".github", "workflows", "ci.yml")).Replace("\r\n", "\n");
-        var lanes = Regex.Matches(yaml, @"^\s*- lane: (?<lane>\S+)\n\s+filter: (?<filter>.+)$", RegexOptions.Multiline)
+        // A job runs one lane, or two side by side (pair, pair_filter): both count as lanes.
+        var lanes = Regex.Matches(yaml, @"^\s*(?:- lane|pair): (?<lane>\S+)\n\s+(?:pair_)?filter: (?<filter>.+)$", RegexOptions.Multiline)
             .Select(match => (match.Groups["lane"].Value, match.Groups["filter"].Value.Trim())).ToList();
         Assert.True(lanes.Count >= 2, "The backend-postgres matrix (lane/filter pairs) was not found in ci.yml.");
         return lanes;

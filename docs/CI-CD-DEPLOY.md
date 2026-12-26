@@ -1412,6 +1412,9 @@ denetler.
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
 
+Bazı GitHub makineleri sunucunun 22. kapısına hiç ulaşamaz. Yalnız bu durumda (`unreachable`) iş yeşil biter ve sıradaki iş
+(`check-retry-1`, `check-retry-2`) yeni bir makineden yeniden dener; başka her hata hemen kırmızıdır.
+
 Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
 eylem) ile çalıştırır.
 
@@ -1518,13 +1521,14 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
   `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
-  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir (dokuz şerit, her biri ~300 sn test; önceki şeritler
-  5,5–10,7 dk sürüyordu). `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
+  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir. Bir şerit makinenin 4 çekirdeğinin ~1,5'ini
+  kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`/`pair_filter`): her birinin kendi
+  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
   düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
   (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
   en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
   yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
-  `pg-lane-trx-<şerit>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
+  `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
   `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`, sonra `--write`. Test adımı 8 dakikayı geçen
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
