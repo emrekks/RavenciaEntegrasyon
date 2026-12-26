@@ -26,8 +26,20 @@ public sealed class ReturnLineStatusTests
     [InlineData("WaitingInAction", true)]
     [InlineData("Accepted", false)]
     [InlineData("Rejected", false)]
+    // L96-1: Trendyol checks the return itself; nothing waits for the seller.
+    [InlineData("WaitingFraudCheck", false)]
+    [InlineData("InAnalysis", false)]
     public void Only_lines_waiting_for_the_seller_are_actionable(string? raw, bool expected) =>
         Assert.Equal(expected, ReturnLineStatusPolicy.IsActionable(raw));
+
+    // L96-1: a line under Trendyol's own check holds the claim (and a decision on it) back unless another line waits for the seller.
+    [Fact]
+    public void A_line_under_the_marketplaces_check_suspends_the_claim_unless_another_waits()
+    {
+        Assert.Equal(ReturnClaimStatus.Suspended, ReturnLineStatusPolicy.Resolve(ReturnClaimStatus.Approved, ["Accepted", "WaitingFraudCheck"]));
+        Assert.Equal(ReturnClaimStatus.ActionRequired, ReturnLineStatusPolicy.Resolve(ReturnClaimStatus.Suspended, ["WaitingFraudCheck", "WaitingInAction"]));
+        Assert.Equal(ReturnClaimStatus.Suspended, ReturnDecisionLinePolicy.Outcome(ReturnClaimStatus.Approved, ["Accepted", "InAnalysis"]));
+    }
 
     [Fact]
     public void Trendyol_claim_lines_carry_their_own_item_status()

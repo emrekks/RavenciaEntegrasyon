@@ -201,6 +201,12 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   question read whose last success is older than its 14-day live window (passive connection, outage) reads from a day
   before that success in 14-day windows, never past PlatformHistoryLimits (3 months, the panel's own cap)
   (`MarketplaceQuestionService.CatchUpStart`, cursor `QUESTIONS_CATCH_UP`).
+- Expired questions: the docs contradict each other on `status=UNANSWERED`: the guide's parameter table names it as a filter
+  value (offline `trendyol-api-son.md`, line 7379: "cevaplama süresi dolmuş"), the API schema
+  does not list it. Not tried on live (**unverified**), so the panel does not ask for it. A waiting or
+  rejected question no list brought for 6 hours is read by id (`GET qna/sellers/{id}/questions/{questionId}`, at most 5 every
+  10 minutes, `QuestionWaitingRecheck`) and takes the status in the answer; a 404 is asked again a day later; what that read answers for an expired one is
+  **unverified** on live.
 - Catalog comparison reads (11 pages, total 1,014 contents, 3,930 variants): every read of 1-8 Dec 2026 named the same
   198 variant codes twice (each an "İkinci İlan" naming its own code), a steady count, so a code is not taken for one
   listing here and nothing is dropped. Why Trendyol answers them twice is **unknown**. A total that changes between
@@ -349,7 +355,8 @@ purpose (`TurkeyTime.cs`).
 ## Statuses
 - Packages: shared mapping. The order uses the top-level package `status`, not `shipmentPackageStatus`.
 - Claims read: Created, WaitingInAction, WaitingFraudCheck (accepted as a request parameter: **unverified**),
-  Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
+  Accepted, Cancelled, Rejected, Unresolved, InAnalysis. WaitingFraudCheck and InAnalysis are Trendyol's own check: the
+  panel lists them under Askıda İadeler (`ReturnClaimStatus.Suspended`) and offers no decision. A claim with no deadline is auto-accepted 48 h after it
   starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
   (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
   (no live claim did, Dec 2026).

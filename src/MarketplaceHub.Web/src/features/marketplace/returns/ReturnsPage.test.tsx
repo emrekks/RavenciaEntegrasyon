@@ -54,6 +54,23 @@ function renderPage(initialEntry = '/returns') {
 }
 
 describe('returns page', () => {
+  it('says on the empty Analiz and Askıda tabs which returns each one lists', async () => {
+    const hubApi = (await import('../../../shared/api')).hubApi as unknown as { getMockImplementation(): ((path: string) => Promise<unknown>) | undefined; mockImplementation(fn: (path: string) => Promise<unknown>): void }
+    const original = hubApi.getMockImplementation()!
+    hubApi.mockImplementation(async (path: string) => path.startsWith('/returns/summary') ? { ...summary, unfilteredCount: 0 }
+      : path.startsWith('/returns?') ? { items: [], nextCursor: null, hasMore: false, totalCount: 0 } : original(path))
+    try {
+      for (const [status, text] of [['REVIEW', 'Panelin tanımadığı bir durumla gelen iadeler'], ['SUSPENDED', 'Trendyol’un incelemeye aldığı iadeler, sonuç gelene kadar']]) {
+        const { host } = renderPage(`/returns?status=${status}`)
+        await waitFor(() => host.textContent?.includes(text))
+        expect(host.textContent).toContain(text)
+        cleanup()
+      }
+    } finally {
+      hubApi.mockImplementation(original)
+    }
+  })
+
   it('reads one page of cards and the tab counts from the server instead of every return', async () => {
     const { host } = renderPage()
     await waitFor(() => host.textContent?.includes('#2'))
