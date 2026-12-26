@@ -387,7 +387,7 @@ _Son doğrulama: 9 Aralık 2026._
 - **İnternet Satış Bilgilerini Doldur** seçeneği, E-Faturam'a ulaşmadan durmuş faturanın yeniden onayında da yeni faturadaki gibi denetlenir: bilgi
   doldurulamıyorsa kapanır ve nedeni yazılır (`InvoiceWorkspaceWorkflow.cs` › `InternetSalesInfoBlockedReason`).
 - Kesim iki düğmeden başlar, ikisi de yalnız Sahip ve Yönetici içindir: önizlemedeki **Onayla ve Faturayı Kes** (çoklu:
-  "Onayla ve Faturayı Kes (n)"; `InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`) ve fatura detayındaki
+  "Onayla ve Faturayı Kes (n)"; onay yalnız kesilmiş faturaları iletecekse düğme **Platforma İletimi Başlat** olur; `InvoiceWorkspacePreviewModal.tsx` › `InvoiceWorkspacePreviewModal`) ve fatura detayındaki
   **E-Faturam'a Gönder** (`invoice-copy.ts` › `invoiceDetailActionLabel`; `submit-jobs` ucu). İkincisi yazma kapıları açıkken
   hazır (Ready) faturada ya da sağlayıcıya ulaşmadan durmuş, yeniden gönderilebilen faturada görünür
   (`InvoiceJobCommands.cs` › `AllowedActions`; `InvoiceDeliveryPolicies.cs` › `CanRetryPreProviderFailure`).
@@ -573,7 +573,9 @@ Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş say
   varsayılan sayılır.
 
 Panel linkinin süresi dolmaz; yalnız iptal edilen faturanın linki kaldırılınca kapanır. Mağazanın pasif olması ya da E-Faturam
-bağlantı testinin geçmemesi alıcıdaki linki kapatmaz (`InvoiceDocumentReadService.cs` › `OpenPublicAsync`). Link bir anahtar gibidir (oturum
+bağlantı testinin geçmemesi alıcıdaki linki kapatmaz (`InvoiceDocumentReadService.cs` › `OpenPublicAsync`). O sırada panelde fatura
+detayı ve belgesi de açılır, ama detay hiçbir işlem sunmaz; verileri gizlenen ya da silinen bağlantının faturası açılmaz
+(`InvoiceReadableConnections.cs` › `OfAsync`). Link bir anahtar gibidir (oturum
 açmadan faturayı gösterir); bu yüzden Salt Okunur role listelerde verilmez (`InvoiceDocumentLink.cs` › `IsWithdrawnAsync`;
 `InvoiceLinkVisibility.cs` › `InvoiceLinkVisibility`).
 

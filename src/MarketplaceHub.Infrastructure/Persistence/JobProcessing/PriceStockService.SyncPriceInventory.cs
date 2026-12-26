@@ -599,7 +599,7 @@ internal sealed partial class PriceStockService
                     offer.BumpVersion();
                 }
                 sendLog.Settle(line, PriceStockSendResults.Failed, PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
-                await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
+                await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için {PriceStockLineIssues.PriceWrittenText}. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
             }
             // Shopify wrote the stock and refused the price (review of 18 Nov 2026: a price never holds the stock back): the

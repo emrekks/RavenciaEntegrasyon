@@ -26,6 +26,7 @@ import {
   type ReportSales
 } from '../report-format'
 import { CountUp, useReveal, type Part } from '../report-visuals'
+import { staleArea } from '../../../shared/stale'
 
 // Whether an active connection (of the chosen platforms) feeds the report's figures: without one every main value is a dash
 // (shared rule, shared/metric-value.ts). Undefined while the connections are not read.
@@ -351,7 +352,7 @@ const kpiIcon = (item: Kpi): CardIconName => item.icon ?? kpiIcons.find(([patter
 // long: a strip whose labels need more room per box than the others' (Hakediş, Kârlılık, Stok, Sipariş Kârlılığı): it
 // goes to rows of three while its box would be too narrow for a label on one line, then two and one, as Genel Bakış's.
 // stack: one box a row on a phone only (a label too long for half a phone's width, Müşteriler).
-export function KpiStrip({ label, items, marks = true, aligned = false, long = false, stack = false }: { label: string; items: Kpi[]; marks?: boolean; aligned?: boolean; long?: boolean; stack?: boolean }) {
+export function KpiStrip({ label, items, marks = true, aligned = false, long = false, stack = false, stale = false }: { label: string; items: Kpi[]; marks?: boolean; aligned?: boolean; long?: boolean; stack?: boolean; stale?: boolean }) {
   const hasSource = useContext(MetricSourceContext)
   const [ref, shown] = useReveal<HTMLDivElement>()
   const tip = useId()
@@ -387,7 +388,7 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
     node.style.top = `${above - (open.top - box.top) >= 72 ? above : Math.max(0, open.top - (box.bottom - window.innerHeight + 12))}px`
   }, [open])
   const current = open ? items.find(item => item.key === open.key) : undefined
-  return <div className="reports-kpis-wrap">
+  return <div {...staleArea(stale, 'reports-kpis-wrap')}>
     <div ref={ref} className={`reports-kpis is-${items.length}${aligned ? ' is-aligned' : ''}${long ? ' is-long' : ''}${stack ? ' is-stack' : ''}`} role="group" aria-label={label}>{items.map(item => {
       const id = `${tip}-${item.key}`
       // Whole counts stay whole while they count up; money shows whole liras (the kuruş rounded) in a strip.

@@ -22,8 +22,9 @@ const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]
 // Windows open on top of each other (a confirmation over an edit window): only the top one answers Escape and Tab.
 const openSurfaces: object[] = []
 
-// Visible for focus purposes; a fixed-position control has no offsetParent but does have a box.
-const isShown = (element: HTMLElement) => element.offsetParent !== null || element.getClientRects().length > 0
+// Visible for focus purposes; a fixed-position control has no offsetParent but does have a box. A control in an inert part
+// takes no focus, so it is no end of the Tab cycle.
+const isShown = (element: HTMLElement) => (element.offsetParent !== null || element.getClientRects().length > 0) && !element.closest('[inert]')
 
 /**
  * Makes an element a modal window: focus moves in (to the element marked `data-autofocus`, else the first control) and

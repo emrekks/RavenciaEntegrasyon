@@ -36,8 +36,7 @@ function describe(key: string, problems: Problem[]): ProblemGroup {
 export function groupProblems(items: readonly Problem[]): Array<Problem | ProblemGroup> {
   const groups = new Map<string, Problem[]>()
   for (const problem of items) {
-    const product = (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') && problem.productId
-    const key = product ? JSON.stringify([problem.connectionId, problem.kind, product, withoutSku(problem), problem.nextStep, problemState(problem).label]) : problem.id
+    const key = problem.productId ? JSON.stringify([problem.connectionId, problem.kind, problem.productId, withoutSku(problem), problem.nextStep, problemState(problem).label]) : problem.id
     groups.set(key, [...groups.get(key) ?? [], problem])
   }
   return [...groups].map(([key, problems]) => problems.length === 1 ? problems[0] : describe(key, problems))

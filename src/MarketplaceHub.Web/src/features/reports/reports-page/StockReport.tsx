@@ -26,6 +26,7 @@ import { Deferred } from './Deferred'
 import { barsEstimate, tableEstimate } from './deferred-estimates'
 import { BestSellerTables } from './SalesTables'
 import { useIsReadOnlyRole } from '../../elevated-role'
+import { staleArea } from '../../../shared/stale'
 
 // The best sellers' stock in the sales period (once Operasyon's Stok sub-tab; owner 7 Nov 2026 moved it to the Stok tab).
 function bestSellerKpis(data: ReportSales): Kpi[] {
@@ -92,7 +93,7 @@ function stockProfitKpi(capital: number, rate: MonthlyProfitRate): Kpi {
 // (as the product editor shows it), broken down by category, colour, size, price band and store; then how long it lasts at the
 // period's pace and the stock that has not sold for deadDays. Stock is a point-in-time value: the period changes only the
 // sales (cover days); the platforms pick the variants on sale there. Money is VAT included, as the panel stores it.
-export function StockReport({ from, to, platforms, sales }: { from: string; to: string; platforms: string[] | null; sales: ReportSales }) {
+export function StockReport({ from, to, platforms, sales, salesStale = false }: { from: string; to: string; platforms: string[] | null; sales: ReportSales; salesStale?: boolean }) {
   const query = stockQuery({ from, to, platforms })
   const result = useQuery({ queryKey: queryKeys.reportsStock(query), queryFn: ({ signal }) => hubApi<ApiAnswer<'getReportsStock'>>(`/reports/stock?${query}`, { signal }), staleTime: 60_000, placeholderData: previous => previous })
   // READONLY sees no capital, profit or missing-cost count (CostProfitVisibility): those cards, the Sermaye and Marj columns,
@@ -102,8 +103,11 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   const data = result.data
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data) return <StockSkeleton />
+  // The figures of another period or platform choice while the new ones are read (the best sellers come from the sales
+  // report): nothing in them can be used.
+  const stale = result.isPlaceholderData || salesStale
   const summary = data.summary
-  if (summary.units <= 0) return <div className="reports-summary">
+  if (summary.units <= 0) return <div {...staleArea(stale, 'reports-summary')}>
     <EmptyState icon="chart" title="Veri Yok">{platforms?.length ? 'Seçilen platformlarda satışta olan stoklu ürün yok.' : 'Ana depoda stoğu olan ürün yok.'}</EmptyState>
   </div>
   // The cards show their label and value only; what the notes said is in each card's explanation.
@@ -132,7 +136,7 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   const bars = (groups: ReportStockGroup[], value: (group: ReportStockGroup) => number, limit = 10) =>
     groups.slice(0, limit).map(group => ({ key: group.key, label: group.label, value: value(group), muted: !group.known }))
   const adet = (value: number) => `${formatNumber(value)} adet`
-  return <div className="reports-summary">
+  return <div {...staleArea(stale, 'reports-summary')} inert={stale}>
     <KpiStrip label="Stok özeti" items={[...money, ...counts, ...bestSellerKpis(sales)]} />
     <div className="reports-grid">
       <BestSellerTables data={sales} />

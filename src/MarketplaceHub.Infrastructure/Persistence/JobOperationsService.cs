@@ -21,8 +21,10 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (since is { } from) query = InWindow(query, from);
         query = OfPlatforms(db, query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
-        // A failed job the owner marked as seen (SeenMarks) is counted apart too (JobCountView.Acknowledged).
-        var groups = await query
+        // A failed job the owner marked as seen (SeenMarks) is counted apart too (JobCountView.Acknowledged). One a newer job replaced
+        // counts as cancelled, whatever it is stored as (ReplacedJobs).
+        var replaced = await query.Where(ReplacedJobs.IsReplaced).GroupBy(x => x.JobType).Select(group => new { JobType = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
+        var groups = await query.Where(ReplacedJobs.IsNotReplaced)
             .GroupBy(SeenMarks.Expand((IntegrationJob x) => new
             {
                 x.Status,
@@ -34,7 +36,10 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             .ToListAsync(cancellationToken);
         return groups
             .GroupBy(group => (Status: group.Continuing ? ContinuingStatus : JobStatusText(group.Status), group.JobType, group.Acknowledged))
-            .Select(group => new JobCountView(group.Key.Status, group.Key.JobType, group.Sum(item => item.Count), group.Key.Acknowledged))
+            .Select(group => new JobCountView(group.Key.Status, group.Key.JobType,
+                group.Sum(item => item.Count) + (group.Key is { Status: CancelledStatus, Acknowledged: false } ? replaced.Where(row => row.JobType == group.Key.JobType).Sum(row => row.Count) : 0), group.Key.Acknowledged))
+            .Concat(replaced.Where(row => !groups.Any(group => group.Status == JobStatus.Cancelled && !group.Acknowledged && group.JobType == row.JobType))
+                .Select(row => new JobCountView(CancelledStatus, row.JobType, row.Count, false)))
             .ToList();
     }
 
@@ -94,9 +99,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 statuses.Add(parsed);
             }
             if (statuses.Count == 0 && !continuing) return null;
-            const string continueCode = JobExecutionResult.ContinueCode;
-            query = query.Where(x => (statuses.Contains(x.Status) && !(x.Status == JobStatus.RetryScheduled && x.LastErrorCode == continueCode))
-                || (continuing && x.Status == JobStatus.RetryScheduled && x.LastErrorCode == continueCode));
+            query = ReplacedJobs.WithShownStatus(query, statuses, continuing);
         }
         if (listQuery.Since is { } since) query = InWindow(query, since);
         if (listQuery.JobTypes is { Count: > 0 } jobTypes)
@@ -183,7 +186,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 lastAttemptStarts.ContainsKey(job.Id) ? lastAttemptStartedAt : null,
                 job.ConnectionId is Guid connectionId ? platforms.GetValueOrDefault(connectionId) : null);
             // A mark holds only while the job is still the failure that was seen (SeenMarks.JobMarkHolds).
-            return marks.TryGetValue(job.Id, out var mark) && SeenMarks.JobMarkHolds(job, mark)
+            return marks.TryGetValue(job.Id, out var mark) && SeenMarks.JobMarkHolds(job, mark) && ReplacedJobs.Shown(job.Status, job.LastErrorCode) == job.Status
                 ? summary with { AcknowledgedAt = mark.AcknowledgedAt, AcknowledgedBy = mark.AcknowledgedByName }
                 : summary;
         }).ToList();
@@ -203,7 +206,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     {
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == jobId, cancellationToken);
         if (job is null) return ServiceResult<JobDetailView>.Fail("JOB_NOT_FOUND", "İşlem kaydı bulunamadı; silinmiş ya da kapatılmış olabilir.", 404);
-        if (job.Status is JobStatus.Leased or JobStatus.Pending or JobStatus.RetryScheduled or JobStatus.Succeeded or JobStatus.Cancelled)
+        if (ReplacedJobs.Shown(job.Status, job.LastErrorCode) is JobStatus.Leased or JobStatus.Pending or JobStatus.RetryScheduled or JobStatus.Succeeded or JobStatus.Cancelled)
             return ServiceResult<JobDetailView>.Fail("JOB_NOT_RETRYABLE", "Bu işlem şu anki durumunda yeniden denenemez.", 409);
         // IND-004: a reset that deletes data runs only with a fresh confirmation, never from an old failed job.
         if (Jobs.JobTypeRegistry.IsDestructive(job.JobType))
@@ -231,7 +234,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (await InvoiceCancellationRequests.RetryRefusalAsync(db, job, cancellationToken) is { } refusal) return new(null, refusal);
 
         // The retry's attempt is spent on running the job: a busy lock or quota wait right after it keeps the attempt.
-        JobStateMachine.Retry(db, job, now, JobEvent.Publish);
+        JobStateMachine.Retry(db, job, now, JobEvent.None);
+        JobStateMachine.Publish(db, job, now).OperationType = JobStateMachine.RetriedOperation;
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<JobDetailView>.Ok(await details.DetailAsync(job, cancellationToken));
     }
@@ -271,7 +275,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     {
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == jobId, cancellationToken);
         if (job is null) return ServiceResult<JobDetailView>.Fail("JOB_NOT_FOUND", "İşlem kaydı bulunamadı; silinmiş ya da kapatılmış olabilir.", 404);
-        if (job.Status is JobStatus.Succeeded or JobStatus.Dead or JobStatus.Cancelled)
+        if (ReplacedJobs.Shown(job.Status, job.LastErrorCode) is JobStatus.Succeeded or JobStatus.Dead or JobStatus.Cancelled)
             return ServiceResult<JobDetailView>.Fail("JOB_TERMINAL", "Bitmiş bir işlem iptal edilemez.", 409);
 
         var now = timeProvider.GetUtcNow();
@@ -293,6 +297,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     }
 
     internal const string ContinuingStatus = "CONTINUING";
+    private const string CancelledStatus = "CANCELLED";
 
     private static string JobStatusText(JobStatus status) => status == JobStatus.RetryScheduled ? "RETRY_SCHEDULED" : status == JobStatus.ManualReview ? "MANUAL_REVIEW" : status.ToString().ToUpperInvariant();
 
@@ -431,7 +436,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private static (string? Code, string? Summary) PlainError((string? Code, string? Summary) error) => (error.Code, JobErrorMessages.Display(error.Code, error.Summary));
 
     internal static JobSummaryView Summary(IntegrationJob x, (string? Code, string? Summary) error, FailureTime? failure, int batchCount, DateTimeOffset? lastAttemptStartedAt, string? platformCode) => new(
-        x.Id, x.ConnectionId, x.JobType, Wire(x.Status), x.AttemptCount, x.MaxAttempts,
+        x.Id, x.ConnectionId, x.JobType, Wire(ReplacedJobs.Shown(x.Status, x.LastErrorCode)), x.AttemptCount, x.MaxAttempts,
         x.AvailableAt, error.Code, OperationalIssueShownText.ForMarketplace(error.Summary, platformCode), x.CorrelationId,
         x.CreatedAt, x.StartedAt, x.CompletedAt, Marketplace(x.JobType, platformCode), ExternalId(x.PayloadJson),
         failure?.FirstFailedAt, failure?.LastFailedAt,

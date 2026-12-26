@@ -54,4 +54,59 @@ describe('ValuePicker in "Eksikleri Gider"', () => {
     act(() => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     expect(onChange).toHaveBeenCalledWith('2xl')
   })
+
+  // Live, 22 Dec 2026: the first open started at the top of the list, the chosen value out of view; only the second scrolled.
+  it('scrolls to the chosen value on the first open and on the next one', () => {
+    const scrolled: Array<string | null> = []
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.textContent) }
+    try {
+      const { host } = render(<ValuePicker value="3" options={options} label="Değer" onChange={() => undefined} />)
+      const trigger = host.querySelector<HTMLElement>('.vp-trigger')!
+      click(trigger)
+      expect(document.querySelector('[aria-selected="true"]')!.textContent).toBe('Kadın Bluz')
+      expect(scrolled).toEqual(['Kadın Bluz'])
+      click(trigger)
+      expect(document.querySelector('.vp-menu')).toBeNull()
+      click(trigger)
+      expect(scrolled).toEqual(['Kadın Bluz', 'Kadın Bluz'])
+    } finally { Element.prototype.scrollIntoView = before }
+  })
+
+  // Hepsiburada Renk holds 17,254 values and the list draws 300 rows: the chosen one must not fall outside them.
+  it('has the chosen value in the list and scrolls to it on the first open, however far down the alphabet it is', () => {
+    const scrolled: Array<string | null> = []
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.textContent) }
+    try {
+      const many = pickerOptions(Array.from({ length: 20000 }, (_, index) => ({ externalId: String(index), name: 'Renk ' + String(index).padStart(5, '0') })))
+      const onChange = vi.fn()
+      for (const suggest of [undefined, () => [many[10]]]) {
+        scrolled.length = 0
+        const { host } = render(<ValuePicker value="15000" options={many} label="Renk" onChange={onChange} suggest={suggest} />)
+        click(host.querySelector<HTMLElement>('.vp-trigger')!)
+        const chosen = document.querySelector('[aria-selected="true"]')!
+        expect(chosen.textContent).toBe('Renk 15000')
+        expect(chosen.getAttribute('data-active')).toBe('true')
+        expect(scrolled).toEqual(['Renk 15000'])
+        expect(items()).toHaveLength(suggest ? 302 : 301)
+        expect(new Set(items().map(item => item.textContent)).size).toBe(items().length)
+        expect(document.querySelector('.vp-group')!.textContent).toBe('Seçili Değer')
+        expect(document.querySelector('.vp-list')!.textContent).toContain((suggest ? '19.698' : '19.699') + ' değer daha var')
+        const search = document.querySelector<HTMLInputElement>('.vp-menu input')!
+        act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '19999'); search.dispatchEvent(new Event('input', { bubbles: true })) })
+        expect(items().map(item => item.textContent)).toEqual(['Renk 19999'])
+        act(() => { search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+        expect(onChange).toHaveBeenLastCalledWith('19999')
+        cleanup()
+      }
+    } finally { Element.prototype.scrollIntoView = before }
+  })
+
+  it('names the pinned value by what is being chosen', () => {
+    const many = pickerOptions(Array.from({ length: 400 }, (_, index) => ({ externalId: String(index), name: 'Kategori ' + String(index).padStart(3, '0') })))
+    const { host } = render(<ValuePicker value="399" options={many} label="Kategori" noun="kategori" onChange={() => undefined} />)
+    click(host.querySelector<HTMLElement>('.vp-trigger')!)
+    expect(document.querySelector('.vp-group')!.textContent).toBe('Seçili Kategori')
+  })
 })
