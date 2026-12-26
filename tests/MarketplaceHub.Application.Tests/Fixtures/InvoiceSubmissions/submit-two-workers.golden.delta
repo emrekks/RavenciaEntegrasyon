@@ -185,7 +185,7 @@
 ~          "OrderId": "order-t1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:09",
-=9  Tables[Invoice].Rows[1].EttnUuid
+=10  Tables[Invoice].Rows[1].EttnUuid
 ~          "EttnUuid": "uuid-t2",
 ~          "ExternalReference": "uuid-t2",
 ~          "Id": "invoice-t2",
@@ -196,7 +196,7 @@
 ~          "OrderId": "order-t2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:20",
-=9  Tables[Invoice].Rows[2].EttnUuid
+=10  Tables[Invoice].Rows[2].EttnUuid
 ~          "EttnUuid": "uuid-t4",
 ~          "ExternalReference": "uuid-t4",
 ~          "Id": "invoice-t4",
@@ -209,6 +209,7 @@
 ~          "OrderId": "order-t4",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:43",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 4
 =9  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": null,
@@ -222,6 +223,7 @@
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
+=1  Tables[Invoice].Rows[3].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": null,
@@ -236,7 +238,7 @@
 ~          "OrderId": "order-t5",
 =5  Tables[Invoice].Rows[4].Status
 ~          "Status": "UnknownResult",
-=5  Tables[Invoice].Rows[4]
+=6  Tables[Invoice].Rows[4]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -270,6 +272,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T-02:00:00",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 =9  Tables[InvoiceLine].Rows[0].Id
 ~          "Id": "invoice-line-t1",
@@ -479,14 +482,14 @@
 +          "Currency": "TRY",
 +          "CustomerSearchName": "Golden Buyer",
 +          "CustomerSearchStamp": "id15",
-@ 1042-1046  Tables[Order].Rows[5].CustomerSnapshotJson
+@ 1048-1052  Tables[Order].Rows[5].CustomerSnapshotJson
 =5
 +          "DerivedStatus": "DELIVERED",
 +          "DiscountAmount": 0.0000,
 +          "ExternalOrderId": "t6",
 +          "GrossAmount": 120.0000,
 +          "Id": "order-t6",
-@ 1052-1056  Tables[Order].Rows[5].InvoiceAddressSnapshotJson
+@ 1058-1062  Tables[Order].Rows[5].InvoiceAddressSnapshotJson
 =5
 +          "LabelPrintedAt": null,
 +          "LastRemoteModifiedAt": "T-3.00:00:00",

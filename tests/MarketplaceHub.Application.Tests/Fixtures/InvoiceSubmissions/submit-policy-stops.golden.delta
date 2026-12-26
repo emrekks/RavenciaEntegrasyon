@@ -86,9 +86,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:14",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 118-151 "EUR"→"TRY"  Tables[Invoice].Rows[1]
+@ 118-152 "EUR"→"TRY"  Tables[Invoice].Rows[1]
 =9
 ~          "Id": "invoice-h1",
 ~          "IdempotencyKey": "golden:h1",
@@ -96,14 +97,14 @@
 ~          "OrderId": "order-h1",
 =9
 ~          "UpdatedAt": "T+00:00:04",
-=2
-@ 152-185 "h1"→"h2"  Tables[Invoice].Rows[2]
+=3
+@ 153-187 "h1"→"h2"  Tables[Invoice].Rows[2]
 =16
 ~          "LastErrorCode": "INVOICE_MICRO_EXPORT_UNKNOWN",
 =14
 ~          "UpdatedAt": "T+00:00:09",
-=2
-@ 186-219 "h2"→"h4"  Tables[Invoice].Rows[3]
+=3
+@ 188-222 "h2"→"h4"  Tables[Invoice].Rows[3]
 =16
 ~          "LastErrorCode": "INVOICE_PRE_ISSUE_ORDER_CHANGED",
 =11
@@ -111,13 +112,13 @@
 ~          "TaxTotal": 19.0000,
 =1
 ~          "UpdatedAt": "T+00:00:19",
-=2
-@ 186-219 "h2"→"h5"  Tables[Invoice].Rows[4]
+=3
+@ 188-222 "h2"→"h5"  Tables[Invoice].Rows[4]
 =16
 ~          "LastErrorCode": "INVOICE_ORDER_FULLY_CANCELLED",
 =14
 ~          "UpdatedAt": "T+00:00:24",
-=1
+=2
 ~        }
 +      ]
 +    },
@@ -140,13 +141,13 @@
 +          "VatAmount": 20.0000,
 +          "VatRate": 20.0000
 +        },
-@ 293-308 "h1"→"h2"  Tables[InvoiceLine].Rows[1]
+@ 298-313 "h1"→"h2"  Tables[InvoiceLine].Rows[1]
 =16
-@ 309-324 "h2"→"h3"  Tables[InvoiceLine].Rows[2]
+@ 314-329 "h2"→"h3"  Tables[InvoiceLine].Rows[2]
 =16
-@ 325-340 "h3"→"h4"  Tables[InvoiceLine].Rows[3]
+@ 330-345 "h3"→"h4"  Tables[InvoiceLine].Rows[3]
 =16
-@ 341-356 "h4"→"h5"  Tables[InvoiceLine].Rows[4]
+@ 346-361 "h4"→"h5"  Tables[InvoiceLine].Rows[4]
 =15
 ~        }
 +      ]
@@ -163,19 +164,19 @@
 +          "Role": "RECEIVER",
 +          "TenantId": "tenant"
 +        },
-@ 378-386 "h1"→"h2"  Tables[InvoicePartySnapshot].Rows[1]
+@ 383-391 "h1"→"h2"  Tables[InvoicePartySnapshot].Rows[1]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJoMiIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjJ9IiwiSW52b2ljZUFkZHJlc3NTbmFwc2hvdEpzb24iOiJ7XHUwMDIyZnVsbE5hbWVcdTAwMjI6XHUwMDIyR29sZGVuIEJ1eWVyXHUwMDIyLFx1MDAyMmNpdHlcdTAwMjI6XHUwMDIyXHUwMTMwc3RhbmJ1bFx1MDAyMixcdTAwMjJhZGRyZXNzMVx1MDAyMjpcdTAwMjJcdTAwRDZybmVrIENhZC4gTm86MVx1MDAyMn0iLCJTaGlwbWVudEFkZHJlc3NTbmFwc2hvdEpzb24iOiJ7XHUwMDIyZnVsbE5hbWVcdTAwMjI6XHUwMDIyR29sZGVuIEJ1eWVyXHUwMDIyLFx1MDAyMmNpdHlcdTAwMjI6XHUwMDIyXHUwMTMwem1pclx1MDAyMn0iLCJGaXNjYWxEZWxpdmVyeVBhY2thZ2UiOnsiRXh0ZXJuYWxQYWNrYWdlSWQiOiJQS0ctaDIiLCJDYXJnb1Byb3ZpZGVyRXh0ZXJuYWxJZCI6IllLTVAiLCJTdGF0dXNPY2N1cnJlZEF0IjoiMjAyOS0xMi0zMVQwOTowMDowMCswMDowMCJ9fQ",
 =3
-@ 387-395 "h2"→"h3"  Tables[InvoicePartySnapshot].Rows[2]
+@ 392-400 "h2"→"h3"  Tables[InvoicePartySnapshot].Rows[2]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJoMyIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1oMyIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 396-404 "h3"→"h4"  Tables[InvoicePartySnapshot].Rows[3]
+@ 401-409 "h3"→"h4"  Tables[InvoicePartySnapshot].Rows[3]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJoNCIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1oNCIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =3
-@ 405-413 "h4"→"h5"  Tables[InvoicePartySnapshot].Rows[4]
+@ 410-418 "h4"→"h5"  Tables[InvoicePartySnapshot].Rows[4]
 =5
 ~          "ProtectedContent": "Z29sZGVufE1hcmtldHBsYWNlSHViLkludm9pY2VQYXJ0eVNuYXBzaG90LnYxfHsiT3JkZXJOdW1iZXIiOiJoNSIsIk9yZGVyZWRBdCI6IjIwMjktMTItMjlUMDk6MDA6MDArMDA6MDAiLCJDdXN0b21lclNuYXBzaG90SnNvbiI6IntcdTAwMjJjdXN0b21lckZpcnN0TmFtZVx1MDAyMjpcdTAwMjJHb2xkZW5cdTAwMjIsXHUwMDIyY3VzdG9tZXJMYXN0TmFtZVx1MDAyMjpcdTAwMjJCdXllclx1MDAyMixcdTAwMjJtaWNyb1x1MDAyMjpmYWxzZX0iLCJJbnZvaWNlQWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzBzdGFuYnVsXHUwMDIyLFx1MDAyMmFkZHJlc3MxXHUwMDIyOlx1MDAyMlx1MDBENnJuZWsgQ2FkLiBObzoxXHUwMDIyfSIsIlNoaXBtZW50QWRkcmVzc1NuYXBzaG90SnNvbiI6IntcdTAwMjJmdWxsTmFtZVx1MDAyMjpcdTAwMjJHb2xkZW4gQnV5ZXJcdTAwMjIsXHUwMDIyY2l0eVx1MDAyMjpcdTAwMjJcdTAxMzB6bWlyXHUwMDIyfSIsIkZpc2NhbERlbGl2ZXJ5UGFja2FnZSI6eyJFeHRlcm5hbFBhY2thZ2VJZCI6IlBLRy1oNSIsIkNhcmdvUHJvdmlkZXJFeHRlcm5hbElkIjoiWUtNUCIsIlN0YXR1c09jY3VycmVkQXQiOiIyMDI5LTEyLTMxVDA5OjAwOjAwKzAwOjAwIn19",
 =2
@@ -259,7 +260,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 465-501 "id1"→"id2"  Tables[Order].Rows[1]
+@ 470-506 "id1"→"id2"  Tables[Order].Rows[1]
 =12
 ~          "DerivedStatus": "DELIVERED",
 =1
@@ -269,7 +270,7 @@
 =8
 ~          "OrderNumber": "h3",
 =11
-@ 502-538 "id2"→"id3"  Tables[Order].Rows[2]
+@ 507-543 "id2"→"id3"  Tables[Order].Rows[2]
 =14
 ~          "ExternalOrderId": "h4",
 =1
@@ -277,7 +278,7 @@
 =8
 ~          "OrderNumber": "h4",
 =11
-@ 539-575 "id3"→"id4"  Tables[Order].Rows[3]
+@ 544-580 "id3"→"id4"  Tables[Order].Rows[3]
 =8
 ~            "micro": true
 -            "customerLastName": "Buyer",
@@ -289,7 +290,7 @@
 =8
 ~          "OrderNumber": "h1",
 =11
-@ 576-610  Tables[Order].Rows[4]
+@ 581-615  Tables[Order].Rows[4]
 =5
 ~          "CustomerSearchName": "Golden",
 ~          "CustomerSearchStamp": "id5",
@@ -333,13 +334,13 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 651-675 "h1"→"h2"  Tables[OrderLine].Rows[1]
+@ 656-680 "h1"→"h2"  Tables[OrderLine].Rows[1]
 =25
-@ 676-700 "h2"→"h3"  Tables[OrderLine].Rows[2]
+@ 681-705 "h2"→"h3"  Tables[OrderLine].Rows[2]
 =25
-@ 701-725 "h3"→"h4"  Tables[OrderLine].Rows[3]
+@ 706-730 "h3"→"h4"  Tables[OrderLine].Rows[3]
 =25
-@ 726-750 "h4"→"h5"  Tables[OrderLine].Rows[4]
+@ 731-755 "h4"→"h5"  Tables[OrderLine].Rows[4]
 =24
 ~        }
 +      ]
@@ -367,17 +368,17 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 781-800 "h1"→"h2"  Tables[PanelNotification].Rows[1]
+@ 786-805 "h1"→"h2"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id7",
 ~          "Message": "Trendyol siparişinin fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: Siparişin mikro ihracat mı yurt içi mi olduğu açık değil; fatura türü tahmin edilmedi ve fatura kesilmedi. E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-h2:result-unknown:\",\"message\":\"Trendyol sipari\\u015Finin fatura sonucu belirsiz; E-Faturam\\u0027da kesilip kesilmedi\\u011Fi bilinmiyor. Neden: Sipari\\u015Fin mikro ihracat m\\u0131 yurt i\\u00E7i mi oldu\\u011Fu a\\u00E7\\u0131k de\\u011Fil; fatura t\\u00FCr\\u00FC tahmin edilmedi ve fatura kesilmedi. E-Faturam portal\\u0131nda ve Faturalar sayfas\\u0131nda inceleyin; yeniden g\\u00F6nderim yaln\\u0131z onay\\u0131n\\u0131zla yap\\u0131l\\u0131r.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura Sonucu Belirsiz\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=h2\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-h2\",\"label\":\"#h2\",\"href\":\"/invoices?tab=ALL\\u0026q=h2\"},\"groupKey\":\"invoice-problem:invoice-h2:result-unknown:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"INVOICE_MICRO_EXPORT_UNKNOWN\"}",
 =9
-@ 781-800 "h1"→"h3"  Tables[PanelNotification].Rows[2]
+@ 786-805 "h1"→"h3"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id8",
 =11
-@ 821-840 "h3:result-unknown"→"h4:creation-refused"  Tables[PanelNotification].Rows[3]
+@ 826-845 "h3:result-unknown"→"h4:creation-refused"  Tables[PanelNotification].Rows[3]
 =7
 ~          "Href": "/invoices?tab=ALL&q=h4",
 ~          "Id": "id9",
@@ -412,7 +413,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 866-883 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 871-888 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -458,25 +459,25 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 907-936 "h1"→"h2"  Tables[ShipmentPackage].Rows[1]
+@ 912-941 "h1"→"h2"  Tables[ShipmentPackage].Rows[1]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:07",
 =13
 ~          "UpdatedAt": "T+00:00:07",
 =2
-@ 937-966 "h2"→"h3"  Tables[ShipmentPackage].Rows[2]
+@ 942-971 "h2"→"h3"  Tables[ShipmentPackage].Rows[2]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:12",
 =13
 ~          "UpdatedAt": "T+00:00:12",
 =2
-@ 967-996 "h3"→"h4"  Tables[ShipmentPackage].Rows[3]
+@ 972-1001 "h3"→"h4"  Tables[ShipmentPackage].Rows[3]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:17",
 =13
 ~          "UpdatedAt": "T+00:00:17",
 =2
-@ 997-1026 "h4"→"h5"  Tables[ShipmentPackage].Rows[4]
+@ 1002-1031 "h4"→"h5"  Tables[ShipmentPackage].Rows[4]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:22",
 =13

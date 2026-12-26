@@ -149,6 +149,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T-02:00:00",
++          "VatRateChoicesJson": null,
 +          "Version": 1
 +        },
 +        {
@@ -169,6 +170,7 @@
 ~          "OrderId": "order-q3",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:35",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "uuid-q1",
@@ -181,6 +183,7 @@
 ~          "OrderId": "order-q1",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": "uuid-q2",
@@ -193,6 +196,7 @@
 ~          "OrderId": "order-q2",
 =9  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:22",
+=1  Tables[Invoice].Rows[3].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": "uuid-q5",
@@ -208,6 +212,7 @@
 ~          "TaxTotal": 20.0000,
 =1  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:58",
+=1  Tables[Invoice].Rows[4].Version
 ~          "Version": 4
 =10  Tables[Invoice].Rows[5].Id
 ~          "Id": "invoice-q4",
@@ -221,7 +226,7 @@
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[5].UpdatedAt
 ~          "UpdatedAt": "T+00:00:40",
-=5  Tables[InvoiceDocument].Table
+=6  Tables[InvoiceDocument].Table
 +      "Table": "InvoiceDocument",
 +      "Rows": [
 +        {

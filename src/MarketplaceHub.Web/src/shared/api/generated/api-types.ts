@@ -826,6 +826,7 @@ export type CreateInvoiceCommand = {
   originalInvoiceId?: null | string
   includeInternetSalesInfo?: boolean
   acknowledgeNoInvoiceDue?: boolean
+  vatRateChoices?: null | InvoiceVatRateChoice[]
 }
 
 export type CreateOrderPackageResult = {
@@ -1510,6 +1511,24 @@ export type InvoiceReviewMarkView = {
   markedAt: string
 }
 
+export type InvoiceVatRateChoice = {
+  orderLineId: string
+  vatRate: number | string
+  reportedRate: number | string
+  storedRate: number | string
+  cardRate?: null | number | string
+}
+
+export type InvoiceVatRateConflict = {
+  orderLineId: string
+  description: string
+  sku?: null | string
+  reportedRate: number
+  storedRate: number
+  cardRate?: null | number
+  chosenRate?: null | number
+}
+
 export type InvoiceWorkspaceConfirmItemResult = {
   packageId: string
   invoiceId?: null | string
@@ -1648,6 +1667,7 @@ export type InvoiceWorkspacePreviewConfirmation = {
   providerConnectionId: string
   previewDigest: string
   acknowledgeNoInvoiceDue?: boolean
+  vatRateChoices?: null | InvoiceVatRateChoice[]
 }
 
 export type InvoiceWorkspacePreviewConfirmRequest = {
@@ -1709,6 +1729,7 @@ export type InvoiceWorkspacePreviewItem = {
   invoiceTypeCode?: null | string
   providerName?: null | string
   noInvoiceDueForGood: boolean
+  vatRateConflicts?: null | InvoiceVatRateConflict[]
 }
 
 export type InvoiceWorkspacePreviewLine = {
@@ -1743,6 +1764,7 @@ export type InvoiceWorkspacePreviewTarget = {
   packageId: string
   providerConnectionId: string
   acknowledgeNoInvoiceDue?: boolean
+  vatRateChoices?: null | InvoiceVatRateChoice[]
 }
 
 export type InvoiceWorkspacePreviewTax = {

@@ -155,7 +155,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:19",
-=9  Tables[Invoice].Rows[1].EttnUuid
+=10  Tables[Invoice].Rows[1].EttnUuid
 ~          "EttnUuid": "ettn-7",
 ~          "ExternalReference": "the-provider-s-own-4",
 ~          "Id": "invoice-l4",
@@ -171,7 +171,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:40",
-=9  Tables[Invoice].Rows[2].EttnUuid
+=10  Tables[Invoice].Rows[2].EttnUuid
 ~          "EttnUuid": "uuid-l1",
 ~          "ExternalReference": "uuid-l1",
 ~          "Id": "invoice-l1",
@@ -187,7 +187,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:08",
-=10  Tables[Invoice].Rows[3].ExternalReference
+=11  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": "uuid-l5",
 ~          "Id": "invoice-l5",
 ~          "IdempotencyKey": "golden:l5",
@@ -202,7 +202,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:51",
-=10  Tables[Invoice].Rows[4].ExternalReference
+=11  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": null,
 ~          "Id": "invoice-l3",
 ~          "IdempotencyKey": "golden:l3",
@@ -217,7 +217,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:30",
-=10  Tables[InvoiceLine].Rows[0].Id
+=11  Tables[InvoiceLine].Rows[0].Id
 ~          "Id": "invoice-line-l1",
 ~          "InvoiceId": "invoice-l1",
 =2  Tables[InvoiceLine].Rows[0].OrderLineId

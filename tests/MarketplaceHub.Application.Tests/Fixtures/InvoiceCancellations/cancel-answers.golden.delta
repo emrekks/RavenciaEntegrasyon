@@ -303,28 +303,31 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:16",
++          "VatRateChoicesJson": null,
 +          "Version": 7
 +        },
-@ 646-679 "a1"→"a2"  Tables[Invoice].Rows[1]
+@ 646-680 "a1"→"a2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =14
 ~          "Status": "Cancelled",
 =3
 ~          "UpdatedAt": "T+00:00:22",
+=1
 ~          "Version": 3
 =1
-@ 680-713 "a2"→"a3"  Tables[Invoice].Rows[2]
+@ 681-715 "a2"→"a3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =18
 ~          "UpdatedAt": "T+00:00:28",
-=2
-@ 646-679 "a1"→"a4"  Tables[Invoice].Rows[3]
+=3
+@ 646-680 "a1"→"a4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =18
 ~          "UpdatedAt": "T+00:00:34",
+=1
 ~          "Version": 3
 ~        }
 +      ]
@@ -343,11 +346,11 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 787-797 "a1"→"a2"  Tables[InvoiceDocument].Rows[1]
+@ 791-801 "a1"→"a2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 787-797 "a1"→"a3"  Tables[InvoiceDocument].Rows[2]
+@ 791-801 "a1"→"a3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 809-819 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
+@ 813-823 "a3"→"a4"  Tables[InvoiceDocument].Rows[3]
 =10
 ~        }
 +      ]
@@ -433,7 +436,7 @@
 +          "UpdatedAt": "T-01:00:00",
 +          "Version": 1
 +        },
-@ 895-913 "a1:package-a1"→"a4:package-a4"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 899-917 "a1:package-a1"→"a4:package-a4"  Tables[MarketplaceDeliveryState].Rows[1]
 =8
 ~          "ExternalReference": "PKG-a4",
 ~          "Id": "state-a4",
@@ -443,7 +446,7 @@
 =1
 ~          "Status": "RETRYABLE_FAILURE",
 =4
-@ 895-913 "1"→"2"  Tables[MarketplaceDeliveryState].Rows[2]
+@ 899-917 "1"→"2"  Tables[MarketplaceDeliveryState].Rows[2]
 =4
 ~          "CreatedAt": "T-01:00:00",
 =1
@@ -517,7 +520,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 987-1014 "id6"→"id7"  Tables[Order].Rows[1]
+@ 991-1018 "id6"→"id7"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "a2",
 =1
@@ -525,7 +528,7 @@
 =4
 ~          "OrderNumber": "a2",
 =8
-@ 1015-1042 "id7"→"id8"  Tables[Order].Rows[2]
+@ 1019-1046 "id7"→"id8"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "a3",
 =1
@@ -533,7 +536,7 @@
 =4
 ~          "OrderNumber": "a3",
 =8
-@ 1043-1070 "id8"→"id9"  Tables[Order].Rows[3]
+@ 1047-1074 "id8"→"id9"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "a4",
 =1
@@ -565,7 +568,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 1104-1121 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 1108-1125 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -611,11 +614,11 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1145-1174 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
+@ 1149-1178 "a1"→"a2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 1175-1204 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
+@ 1179-1208 "a2"→"a3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1205-1234 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
+@ 1209-1238 "a3"→"a4"  Tables[ShipmentPackage].Rows[3]
 =29
 ~        }
 +      ]

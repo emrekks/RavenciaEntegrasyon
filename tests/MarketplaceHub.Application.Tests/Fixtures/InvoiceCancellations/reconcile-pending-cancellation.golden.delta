@@ -268,6 +268,7 @@
 ~          "OrderId": "order-r5",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:22",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-r1",
@@ -281,6 +282,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 4
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-r2",
@@ -296,7 +298,7 @@
 ~          "Status": "CancellationRejected",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:13",
-=10  Tables[Invoice].Rows[3].ExternalReference
+=11  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": "remote-r3",
 ~          "Id": "invoice-r3",
 ~          "IdempotencyKey": "golden:r3",
@@ -310,7 +312,7 @@
 ~          "Status": "CancellationPending",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:16",
-=10  Tables[Invoice].Rows[4].ExternalReference
+=11  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": "remote-r4",
 ~          "Id": "invoice-r4",
 ~          "IdempotencyKey": "golden:r4",
@@ -324,6 +326,7 @@
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:19",
+=1  Tables[Invoice].Rows[4].Version
 ~          "Version": 2
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-r1",

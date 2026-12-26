@@ -285,9 +285,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:13",
++          "VatRateChoicesJson": null,
 +          "Version": 4
 +        },
-@ 481-514 "\"ettn-1\""→"null"  Tables[Invoice].Rows[1]
+@ 481-515 "\"ettn-1\""→"null"  Tables[Invoice].Rows[1]
 =8
 ~          "ExternalReference": "remote-w2",
 ~          "Id": "invoice-w2",
@@ -298,17 +299,18 @@
 ~          "OrderId": "order-w2",
 =9
 ~          "UpdatedAt": "T+00:00:22",
-=2
-@ 515-548 "w2"→"w3"  Tables[Invoice].Rows[2]
+=3
+@ 516-550 "w2"→"w3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =14
 ~          "Status": "MarketplaceFailed",
 =3
 ~          "UpdatedAt": "T+00:00:32",
+=1
 ~          "Version": 3
 =1
-@ 549-582 "w3"→"w4"  Tables[Invoice].Rows[3]
+@ 551-585 "w3"→"w4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =3
@@ -317,40 +319,43 @@
 ~          "Status": "ManualReview",
 =3
 ~          "UpdatedAt": "T+00:00:40",
-=2
-@ 515-548 "w2"→"w5"  Tables[Invoice].Rows[4]
+=3
+@ 516-550 "w2"→"w5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
 =3
 ~          "LastErrorCode": "GOLDEN_DOCUMENT_UNREADABLE",
 =14
 ~          "UpdatedAt": "T+00:00:43",
+=1
 ~          "Version": 2
 =1
-@ 583-616 "w4"→"w6"  Tables[Invoice].Rows[5]
+@ 586-620 "w4"→"w6"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
 =18
 ~          "UpdatedAt": "T+00:00:46",
+=1
 ~          "Version": 2
 =1
-@ 515-548 "w2"→"w7"  Tables[Invoice].Rows[6]
+@ 516-550 "w2"→"w7"  Tables[Invoice].Rows[6]
 =12
 ~          "InvoiceNumber": "DAP2030000000007",
 =18
 ~          "UpdatedAt": "T-02:00:00",
+=1
 ~          "Version": 1
 =1
-@ 685-718 "w7"→"w8"  Tables[Invoice].Rows[7]
+@ 691-725 "w7"→"w8"  Tables[Invoice].Rows[7]
 =12
 ~          "InvoiceNumber": "DAP2030000000008",
-=19
+=20
 ~          "Version": 2
 =1
-@ 685-718 "w7"→"w9"  Tables[Invoice].Rows[8]
+@ 691-725 "w7"→"w9"  Tables[Invoice].Rows[8]
 =12
 ~          "InvoiceNumber": "DAP2030000000009",
-=20
+=21
 ~        }
 +      ]
 +    },
@@ -368,18 +373,18 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 792-802 "03"→"12"  Tables[InvoiceDocument].Rows[1]
+@ 801-811 "03"→"12"  Tables[InvoiceDocument].Rows[1]
 =4
 ~          "FileAssetId": "id2",
 ~          "Id": "id12",
 =5
-@ 803-813 "12"→"17"  Tables[InvoiceDocument].Rows[2]
+@ 812-822 "12"→"17"  Tables[InvoiceDocument].Rows[2]
 =4
 ~          "FileAssetId": "id3",
 ~          "Id": "id13",
 ~          "InvoiceId": "invoice-w2",
 =4
-@ 814-824 "17"→"27"  Tables[InvoiceDocument].Rows[3]
+@ 823-833 "17"→"27"  Tables[InvoiceDocument].Rows[3]
 =4
 ~          "FileAssetId": "id4",
 ~          "Id": "id14",
@@ -466,7 +471,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 889-916 "id16"→"id17"  Tables[Order].Rows[1]
+@ 898-925 "id16"→"id17"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "w2",
 =1
@@ -474,7 +479,7 @@
 =4
 ~          "OrderNumber": "w2",
 =8
-@ 917-944 "id17"→"id18"  Tables[Order].Rows[2]
+@ 926-953 "id17"→"id18"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "w3",
 =1
@@ -482,7 +487,7 @@
 =4
 ~          "OrderNumber": "w3",
 =8
-@ 945-972 "id18"→"id19"  Tables[Order].Rows[3]
+@ 954-981 "id18"→"id19"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "w4",
 =1
@@ -490,7 +495,7 @@
 =4
 ~          "OrderNumber": "w4",
 =8
-@ 973-1000 "id19"→"id20"  Tables[Order].Rows[4]
+@ 982-1009 "id19"→"id20"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "w5",
 =1
@@ -498,7 +503,7 @@
 =4
 ~          "OrderNumber": "w5",
 =8
-@ 1001-1028 "id20"→"id21"  Tables[Order].Rows[5]
+@ 1010-1037 "id20"→"id21"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "w6",
 =1
@@ -506,7 +511,7 @@
 =4
 ~          "OrderNumber": "w6",
 =8
-@ 1029-1056 "id21"→"id22"  Tables[Order].Rows[6]
+@ 1038-1065 "id21"→"id22"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "w7",
 =1
@@ -514,7 +519,7 @@
 =4
 ~          "OrderNumber": "w7",
 =8
-@ 1057-1084 "id22"→"id23"  Tables[Order].Rows[7]
+@ 1066-1093 "id22"→"id23"  Tables[Order].Rows[7]
 =12
 ~          "ExternalOrderId": "w8",
 =1
@@ -522,7 +527,7 @@
 =4
 ~          "OrderNumber": "w8",
 =8
-@ 1085-1112 "id23"→"id24"  Tables[Order].Rows[8]
+@ 1094-1121 "id23"→"id24"  Tables[Order].Rows[8]
 =12
 ~          "ExternalOrderId": "w9",
 =1
@@ -634,21 +639,21 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 1214-1243 "w1"→"w2"  Tables[ShipmentPackage].Rows[1]
+@ 1223-1252 "w1"→"w2"  Tables[ShipmentPackage].Rows[1]
 =30
-@ 1244-1273 "w2"→"w3"  Tables[ShipmentPackage].Rows[2]
+@ 1253-1282 "w2"→"w3"  Tables[ShipmentPackage].Rows[2]
 =30
-@ 1274-1303 "w3"→"w4"  Tables[ShipmentPackage].Rows[3]
+@ 1283-1312 "w3"→"w4"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 1304-1333 "w4"→"w5"  Tables[ShipmentPackage].Rows[4]
+@ 1313-1342 "w4"→"w5"  Tables[ShipmentPackage].Rows[4]
 =30
-@ 1334-1363 "w5"→"w6"  Tables[ShipmentPackage].Rows[5]
+@ 1343-1372 "w5"→"w6"  Tables[ShipmentPackage].Rows[5]
 =30
-@ 1364-1393 "w6"→"w7"  Tables[ShipmentPackage].Rows[6]
+@ 1373-1402 "w6"→"w7"  Tables[ShipmentPackage].Rows[6]
 =30
-@ 1394-1423 "w7"→"w8"  Tables[ShipmentPackage].Rows[7]
+@ 1403-1432 "w7"→"w8"  Tables[ShipmentPackage].Rows[7]
 =30
-@ 1424-1453 "w8"→"w9"  Tables[ShipmentPackage].Rows[8]
+@ 1433-1462 "w8"→"w9"  Tables[ShipmentPackage].Rows[8]
 =29
 ~        }
 +      ]

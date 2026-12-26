@@ -68,6 +68,7 @@
 ~          "OrderId": "order-s1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-s2",
@@ -77,6 +78,7 @@
 ~          "OrderId": "order-s2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:21",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-s3",
@@ -86,6 +88,7 @@
 ~          "OrderId": "order-s3",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:32",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-s1",
@@ -131,7 +134,7 @@
 ~          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 332-348 "14"→"25"  Tables[MarketplaceDelivery].Rows[2]
+@ 335-351 "14"→"25"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s3:package-s3",
 =1
@@ -157,7 +160,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 366-382 "05"→"16"  Tables[MarketplaceDelivery].Rows[4]
+@ 369-385 "05"→"16"  Tables[MarketplaceDelivery].Rows[4]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s2:package-s2",
 ~          "ExternalReference": "PKG-s2",
@@ -166,7 +169,7 @@
 ~          "InvoiceId": "invoice-s2",
 ~          "PackageId": "package-s2",
 =4
-@ 383-399 "16"→"27"  Tables[MarketplaceDelivery].Rows[5]
+@ 386-402 "16"→"27"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s3:package-s3",
 ~          "ExternalReference": "PKG-s3",
@@ -175,7 +178,7 @@
 ~          "InvoiceId": "invoice-s3",
 ~          "PackageId": "package-s3",
 =4
-@ 366-382 "2"→"3"  Tables[MarketplaceDelivery].Rows[6]
+@ 369-385 "2"→"3"  Tables[MarketplaceDelivery].Rows[6]
 =2
 ~          "CompletedAt": "T+00:00:09",
 =1
@@ -185,7 +188,7 @@
 =4
 ~          "Status": "CONFIRMED",
 =2
-@ 417-433 "09"→"20"  Tables[MarketplaceDelivery].Rows[7]
+@ 420-436 "09"→"20"  Tables[MarketplaceDelivery].Rows[7]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s2:package-s2",
 ~          "ExternalReference": "PKG-s2",
@@ -194,7 +197,7 @@
 ~          "InvoiceId": "invoice-s2",
 ~          "PackageId": "package-s2",
 =4
-@ 434-450 "20"→"31"  Tables[MarketplaceDelivery].Rows[8]
+@ 437-453 "20"→"31"  Tables[MarketplaceDelivery].Rows[8]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-s3:package-s3",
 ~          "ExternalReference": "PKG-s3",
@@ -228,7 +231,7 @@
 ~          "UpdatedAt": "T+00:00:09",
 ~          "Version": 4
 +        },
-@ 473-491 "09"→"20"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 476-494 "09"→"20"  Tables[MarketplaceDeliveryState].Rows[1]
 =4
 ~          "CreatedAt": "T+00:00:14",
 =2

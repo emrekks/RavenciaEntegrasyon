@@ -28,7 +28,7 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   `EffectiveCatalog.Variants`). **Ad kartta kalır**: her renk kartı kendi adını taşır (pazaryerlerindeki adlar bunlardır);
   hiçbir okuyucu adı modelden türetmez, modelin adı bir kartın adının üstüne yazılmaz. Desisi olmayan modelin
   desisi "bilinmiyor" okunur. Fatura satırı, pazaryeri oran bildirmediyse modelin KDV'siyle kesilir; o da
-  bilinmiyorsa fatura durur (4.4).
+  bilinmiyorsa fatura durur; bildirilen oran modelinkinden farklıysa da durur ve oranı sahibe sorar (4.4).
 - **Pazaryerine giden KDV her zaman modelinkidir** (`OfferModelVat.cs`): ürün açma ve güncelleme istekleri, PttAVM'nin fiyat-stok
   isteği ve KDV hariç tutulan bir mağaza fiyatına eklenen KDV modelin oranını taşır. Mağaza kaydında (teklifte) duran oran
   gönderilmez. Modelin KDV'si boşsa KDV isteyen gönderim durur ve oranı ister (`VAT_RATE_REQUIRED`); %0 ya da tahmini oran gitmez.

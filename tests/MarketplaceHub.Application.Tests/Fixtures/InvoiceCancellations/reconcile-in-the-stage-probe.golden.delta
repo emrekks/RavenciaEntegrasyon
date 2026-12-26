@@ -110,7 +110,7 @@
 ~          "OrderId": "order-k2",
 =5  Tables[Invoice].Rows[0].Status
 ~          "Status": "Submitted",
-=14  Tables[Invoice].Rows[1].ExternalReference
+=15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-k3",
 ~          "Id": "invoice-k3",
 ~          "IdempotencyKey": "golden:k3",
@@ -124,6 +124,7 @@
 ~          "Status": "Rejected",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:05",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-k4",
@@ -139,6 +140,7 @@
 ~          "Status": "Accepted",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:08",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": null,
@@ -154,6 +156,7 @@
 ~          "Status": "Submitted",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
+=1  Tables[Invoice].Rows[3].Version
 ~          "Version": 1
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-k1",

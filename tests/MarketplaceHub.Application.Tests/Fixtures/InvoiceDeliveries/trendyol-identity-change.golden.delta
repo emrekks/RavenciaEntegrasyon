@@ -79,6 +79,7 @@
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-i2",
@@ -88,6 +89,7 @@
 ~          "OrderId": "order-i2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:15",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-i3",
@@ -97,6 +99,7 @@
 ~          "OrderId": "order-i3",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:27",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 3
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-i1",
@@ -130,7 +133,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 313-329 "08"→"20"  Tables[MarketplaceDelivery].Rows[1]
+@ 316-332 "08"→"20"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 ~          "ExternalReference": "PKG-i3",
@@ -156,7 +159,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 347-363 "10"→"22"  Tables[MarketplaceDelivery].Rows[3]
+@ 350-366 "10"→"22"  Tables[MarketplaceDelivery].Rows[3]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 ~          "ExternalReference": "PKG-i3",

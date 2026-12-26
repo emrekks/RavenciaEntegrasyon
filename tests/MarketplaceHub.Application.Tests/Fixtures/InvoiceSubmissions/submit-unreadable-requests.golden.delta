@@ -103,6 +103,7 @@
 ~          "Status": "Submitting",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 1
 =9  Tables[InvoiceLine].Rows[0].Id
 ~          "Id": "invoice-line-g1",

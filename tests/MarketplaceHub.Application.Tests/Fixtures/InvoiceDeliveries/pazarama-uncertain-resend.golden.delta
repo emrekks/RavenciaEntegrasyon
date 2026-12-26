@@ -74,6 +74,7 @@
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:20:39",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =4  Tables[Invoice].Rows[1].DeliveryRetryAttempts
 ~          "DeliveryRetryAttempts": 0,
@@ -88,6 +89,7 @@
 ~          "OrderId": "order-u4",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:20:50",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 3
 =4  Tables[Invoice].Rows[2].DeliveryRetryAttempts
 ~          "DeliveryRetryAttempts": 1,
@@ -104,6 +106,7 @@
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:20:20",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 5
 =4  Tables[Invoice].Rows[3].DeliveryRetryAttempts
 ~          "DeliveryRetryAttempts": 1,
@@ -120,7 +123,7 @@
 ~          "OrderId": "order-u2",
 =5  Tables[Invoice].Rows[3].Status
 ~          "Status": "Completed",
-=4  Tables[Invoice].Rows[3].Version
+=5  Tables[Invoice].Rows[3].Version
 ~          "Version": 4
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-u1",

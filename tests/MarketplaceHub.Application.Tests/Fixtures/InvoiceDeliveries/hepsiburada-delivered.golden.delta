@@ -47,7 +47,7 @@
 ~          "OrderId": "order-h1",
 =9  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
-=1  Tables[Invoice].Rows[0]
+=2  Tables[Invoice].Rows[0]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -81,6 +81,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:21",
++          "VatRateChoicesJson": null,
 +          "Version": 3
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-h1",

@@ -33625,6 +33625,15 @@
           "acknowledgeNoInvoiceDue": {
             "type": "boolean",
             "default": false
+          },
+          "vatRateChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceVatRateChoice"
+            }
           }
         }
       },
@@ -36898,6 +36907,100 @@
           }
         }
       },
+      "InvoiceVatRateChoice": {
+        "required": [
+          "orderLineId",
+          "vatRate",
+          "reportedRate",
+          "storedRate"
+        ],
+        "type": "object",
+        "properties": {
+          "orderLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vatRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reportedRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "storedRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cardRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "InvoiceVatRateConflict": {
+        "required": [
+          "orderLineId",
+          "description",
+          "reportedRate",
+          "storedRate"
+        ],
+        "type": "object",
+        "properties": {
+          "orderLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "sku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reportedRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "storedRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "cardRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "chosenRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "InvoiceWorkspaceConfirmItemResult": {
         "required": [
           "packageId",
@@ -37621,6 +37724,15 @@
           "acknowledgeNoInvoiceDue": {
             "type": "boolean",
             "default": false
+          },
+          "vatRateChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceVatRateChoice"
+            }
           }
         }
       },
@@ -37936,6 +38048,15 @@
           "noInvoiceDueForGood": {
             "type": "boolean",
             "default": false
+          },
+          "vatRateConflicts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceVatRateConflict"
+            }
           }
         }
       },
@@ -38079,6 +38200,15 @@
           "acknowledgeNoInvoiceDue": {
             "type": "boolean",
             "default": false
+          },
+          "vatRateChoices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceVatRateChoice"
+            }
           }
         }
       },

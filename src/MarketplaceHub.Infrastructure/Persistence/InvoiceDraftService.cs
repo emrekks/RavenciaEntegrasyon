@@ -12,7 +12,8 @@ using DraftLines = (
     System.Collections.Generic.List<MarketplaceHub.Domain.OrderLine> AllOrderLines,
     System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> ReturnedUnits,
     bool NoInvoiceDueAcknowledged,
-    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> VatRates);
+    System.Collections.Generic.IReadOnlyDictionary<System.Guid, decimal> VatRates,
+    string? VatRateChoicesJson);
 using DraftSubject = (
     MarketplaceHub.Domain.Order Order,
     MarketplaceHub.Domain.ShipmentPackage? SelectedPackage,
@@ -80,7 +81,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
 
         var sale = await LoadDraftLinesAsync(tenantId, command, order, wholeSale, orderConnection.PlatformCode, activePackagesForOrder, cancellationToken);
         if (!sale.Succeeded) return Relay(sale);
-        var (orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates) = sale.Value;
+        var (orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates, vatRateChoicesJson) = sale.Value;
         var now = timeProvider.GetUtcNow(); var invoice = new Invoice
         {
             Id = Guid.CreateVersion7(),
@@ -101,6 +102,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
             OriginalInvoiceId = command.OriginalInvoiceId,
             Status = InvoiceStatus.Draft,
             NoInvoiceDueAcknowledgedAt = noInvoiceDueAcknowledged ? now : null,
+            VatRateChoicesJson = vatRateChoicesJson,
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
@@ -311,11 +313,14 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         }
         var invoicedLines = orderLines.Where(line => line.OrderedQuantity - line.CancelledQuantity - returnedUnits.GetValueOrDefault(line.Id) > 0
             || packageQuantities is not null).ToList();
-        // A line the marketplace reported no VAT rate for takes its product card's rate; with neither, nothing is issued.
-        var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, orderPlatform, order.ConnectionId, invoicedLines, cancellationToken);
+        // A line the marketplace reported no VAT rate for takes its product card's rate; with neither, nothing is issued. One it
+        // reported another rate for than the panel holds takes the owner's pick on the request, and nothing is issued without it.
+        var lineVatRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, orderPlatform, order.ConnectionId, invoicedLines, cancellationToken, command.VatRateChoices);
         if (!InvoiceLineVatRates.TryApply(invoicedLines, lineVatRates, out var vatRates))
-            return InvoicingResults.Refuse<DraftLines>(InvoiceIssuePolicy.LineVatRateUnknownFor(orderPlatform));
-        return ServiceResult<DraftLines>.Ok((orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates));
+            return InvoicingResults.Refuse<DraftLines>(lineVatRates.Refusal(orderPlatform)!);
+        if (!lineVatRates.Takes(command.VatRateChoices))
+            return InvoicingResults.Refuse<DraftLines>(InvoiceIssuePolicy.LineVatRateConflictFor(orderPlatform));
+        return ServiceResult<DraftLines>.Ok((orderLines, packageQuantities, allOrderLines, returnedUnits, noInvoiceDueAcknowledged, vatRates, InvoiceVatRateConflictPolicy.Write(lineVatRates.Conflicts)));
     }
 
     // The totals the invoice carries and its lines calculated against them; a total that cannot be verified refuses the draft.
@@ -440,7 +445,8 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         // D10: a 0% line carries no VAT, not even a rounding kuruş.
         if (lines.Any(x => x.VatRate == 0 && x.VatAmount != 0)) failures.Add("INVOICE_ZERO_RATE_VAT_INVALID");
         // A line whose VAT rate the marketplace did not report must not be issued at an inferred rate or at 0%: only at
-        // its product card's rate (InvoiceLineVatRates), and only when the draft carries exactly that rate.
+        // its product card's rate (InvoiceLineVatRates), and only when the draft carries exactly that rate. One whose reported
+        // rate is not the panel's only at the owner's pick kept on the invoice, while it was made between today's rates.
         var sourceLineIds = lines.Where(x => x.OrderLineId != null).Select(x => x.OrderLineId!.Value).ToList();
         var source = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId)
             .Join(db.PlatformConnections.AsNoTracking(), x => new { x.TenantId, x.ConnectionId }, x => new { x.TenantId, ConnectionId = x.Id }, (order, connection) => new { connection.PlatformCode, order.ConnectionId })
@@ -449,13 +455,12 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         {
             var sourceLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && sourceLineIds.Contains(x.Id)).ToListAsync(cancellationToken);
             var unreported = sourceLines.Where(x => InvoiceIssuePolicy.IsLineVatRateUnknown(source.PlatformCode, x.SourceSnapshotJson)).Select(x => x.Id).ToHashSet();
-            if (unreported.Count > 0)
-            {
-                var resolvedRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, source.PlatformCode, source.ConnectionId, sourceLines, cancellationToken);
-                if (lines.Any(line => line.OrderLineId is { } orderLineId && unreported.Contains(orderLineId)
-                        && resolvedRates.GetValueOrDefault(orderLineId) is var rate && (rate is null || rate != line.VatRate)))
-                    failures.Insert(0, InvoiceIssuePolicy.LineVatRateUnknownCode);
-            }
+            var resolvedRates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, source.PlatformCode, source.ConnectionId, sourceLines, cancellationToken,
+                InvoiceVatRateConflictPolicy.Read(invoice.VatRateChoicesJson));
+            var asked = resolvedRates.Conflicts.Select(conflict => conflict.OrderLineId).ToHashSet();
+            bool OffRate(InvoiceLine line, HashSet<Guid> among) => line.OrderLineId is { } orderLineId && among.Contains(orderLineId) && resolvedRates[orderLineId] != line.VatRate;
+            if (lines.Any(line => OffRate(line, asked))) failures.Insert(0, InvoiceIssuePolicy.LineVatRateConflictCode);
+            if (lines.Any(line => OffRate(line, unreported))) failures.Insert(0, InvoiceIssuePolicy.LineVatRateUnknownCode);
         }
         if (invoice.Note != InvoiceAmounts.TurkishInvoiceNote(invoice.PayableTotal)) failures.Add("INVOICE_NOTE_MISMATCH");
         var providerConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);

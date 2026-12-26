@@ -50,9 +50,9 @@
 ~          "OrderId": "order-f2",
 =5  Tables[Invoice].Rows[0].Status
 ~          "Status": "Submitted",
-=33  Tables[Invoice].Rows[1].Status
+=34  Tables[Invoice].Rows[1].Status
 ~          "Status": "Submitted",
-=14  Tables[Invoice].Rows[2].ExternalReference
+=15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": null,
 ~          "Id": "invoice-f3",
 ~          "IdempotencyKey": "golden:f3",
@@ -64,4 +64,4 @@
 ~          "OrderId": "order-f3",
 =5  Tables[Invoice].Rows[2].Status
 ~          "Status": "UnknownResult",
-=321
+=322
