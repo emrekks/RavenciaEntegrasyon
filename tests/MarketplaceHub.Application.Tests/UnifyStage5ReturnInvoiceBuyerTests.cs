@@ -18,8 +18,8 @@ public sealed class UnifyStage5ReturnInvoiceBuyerTests
     // Item 9: every status word a marketplace sends today is mapped on purpose; anything else is Unknown.
     [Theory]
     [InlineData("WaitingInAction", ReturnClaimStatus.ActionRequired)]       // Trendyol
-    [InlineData("InAnalysis", ReturnClaimStatus.ActionRequired)]            // Trendyol
-    [InlineData("WaitingFraudCheck", ReturnClaimStatus.ActionRequired)]     // Trendyol
+    [InlineData("InAnalysis", ReturnClaimStatus.Suspended)]                 // Trendyol
+    [InlineData("WaitingFraudCheck", ReturnClaimStatus.Suspended)]          // Trendyol
     [InlineData("Created", ReturnClaimStatus.Requested)]                    // Trendyol
     [InlineData("Unresolved", ReturnClaimStatus.Disputed)]                  // Trendyol
     [InlineData("NewRequest", ReturnClaimStatus.Requested)]                 // Hepsiburada

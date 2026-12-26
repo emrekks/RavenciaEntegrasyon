@@ -14,8 +14,8 @@ public enum ReturnClaimStatus
     // A status word the panel does not know (MarketplaceReturnStatus): no actions, an issue is recorded, and the next
     // read that brings a known word settles it.
     Unknown,
-    // The marketplace holds the return for its own check: listed under "Askıda İadeler", no actions; the marketplace's
-    // decision settles it. A stored one is read everywhere, but no read stores it: no status word means it (Words).
+    // The marketplace holds the return for its own check (Trendyol InAnalysis, WaitingFraudCheck): listed under "Askıda
+    // İadeler", no actions; the marketplace's decision settles it.
     Suspended
 }
 
@@ -28,17 +28,18 @@ public static class MarketplaceReturnStatus
         // A Created claim with a cargo tracking link is on its way back (Canonicalize).
         ["CREATED"] = ReturnClaimStatus.Requested,
         ["NEWREQUEST"] = ReturnClaimStatus.Requested,
-        // Waiting for the seller: Trendyol WaitingInAction/InAnalysis/WaitingFraudCheck, Hepsiburada AwaitingAction/
+        // Waiting for the seller: Trendyol WaitingInAction, Hepsiburada AwaitingAction/
         // AwaitingPreApproval, n11 REQUESTED with a return shipment/PENDING/PENDED (N11ReturnMapper.ClaimStatus) and Pazarama 1 (both arrive
         // as WaitingInAction).
         // Shopify REQUESTED is a return the customer asked for that waits for the seller's approve or decline.
         ["AWAITINGPREAPPROVAL"] = ReturnClaimStatus.ActionRequired,
         ["WAITINGINACTION"] = ReturnClaimStatus.ActionRequired,
         ["AWAITINGACTION"] = ReturnClaimStatus.ActionRequired,
-        ["INANALYSIS"] = ReturnClaimStatus.ActionRequired,
-        ["WAITINGFRAUDCHECK"] = ReturnClaimStatus.ActionRequired,
         ["WAITINGFORSELLERACTION"] = ReturnClaimStatus.ActionRequired,
         ["REQUESTED"] = ReturnClaimStatus.ActionRequired,
+        // Trendyol checks the return itself: nothing waits for the seller.
+        ["INANALYSIS"] = ReturnClaimStatus.Suspended,
+        ["WAITINGFRAUDCHECK"] = ReturnClaimStatus.Suspended,
         ["WAITINGFORSHIPMENT"] = ReturnClaimStatus.AwaitingShipment,
         ["WAITINGINCARGO"] = ReturnClaimStatus.InTransit,
         ["INTRANSIT"] = ReturnClaimStatus.InTransit,
@@ -88,10 +89,9 @@ public static class ReturnLineStatusPolicy
     public static bool IsActionable(string? rawStatus) =>
         string.IsNullOrWhiteSpace(rawStatus) || MarketplaceReturnStatus.Canonicalize(rawStatus) == ReturnClaimStatus.ActionRequired;
 
-    // Trendyol looks at the return itself before it lets the decision through (InAnalysis, WaitingFraudCheck). The line still
-    // counts as waiting for the seller, but the status says nothing of a decision already sent.
-    public static bool IsUnderMarketplaceReview(string? rawStatus) =>
-        string.Concat((rawStatus ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant() is "INANALYSIS" or "WAITINGFRAUDCHECK";
+    // Trendyol looks at the return itself (InAnalysis, WaitingFraudCheck): the line takes no decision from the panel and the
+    // status says nothing of a decision already sent.
+    public static bool IsUnderMarketplaceReview(string? rawStatus) => MarketplaceReturnStatus.Canonicalize(rawStatus) == ReturnClaimStatus.Suspended;
 
     // The status word of a claim whose marketplace gives only its items' (Trendyol): the first item's that is not cancelled,
     // so one cancelled product does not cancel the others; cancelled only when every item is. No item: empty (unknown).
@@ -101,8 +101,8 @@ public static class ReturnLineStatusPolicy
         return words.Find(word => MarketplaceReturnStatus.Canonicalize(word) != ReturnClaimStatus.Cancelled) ?? words.FirstOrDefault() ?? "";
     }
 
-    // Per-line statuses decide the claim while some line still waits for the seller; otherwise the claim-level status
-    // the marketplace reported stands, except for a claim whose lines were decided both ways: some approved, some
+    // Per-line statuses decide the claim while some line still waits for the seller, or else is under the marketplace's own
+    // check (then the whole claim is Suspended); otherwise the claim-level status the marketplace reported stands, except for a claim whose lines were decided both ways: some approved, some
     // rejected (a Trendyol claim's status is its first item's, ClaimWord). It is approved in part, so it stays Approved (Completed
     // once the marketplace closed it) and its approved lines reach the invoice (InvoiceAdjustmentTracking).
     public static ReturnClaimStatus Resolve(ReturnClaimStatus claimLevel, IReadOnlyCollection<string?> lineStatuses)
@@ -110,6 +110,7 @@ public static class ReturnLineStatusPolicy
         var known = lineStatuses.Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
         if (known.Count == 0 || known.Count != lineStatuses.Count) return claimLevel;
         if (known.Any(x => MarketplaceReturnStatus.Canonicalize(x) == ReturnClaimStatus.ActionRequired)) return ReturnClaimStatus.ActionRequired;
+        if (known.Any(IsUnderMarketplaceReview)) return ReturnClaimStatus.Suspended;
         return ReturnClaimPartialApprovalPolicy.IsMixed(known)
             ? claimLevel == ReturnClaimStatus.Completed ? ReturnClaimStatus.Completed : ReturnClaimStatus.Approved
             : claimLevel;
@@ -154,6 +155,7 @@ public static class ReturnDecisionLinePolicy
         if (decisionLineStatuses.Count == 0 || decisionLineStatuses.Any(string.IsNullOrWhiteSpace)) return claimLevel;
         var statuses = decisionLineStatuses.Select(status => MarketplaceReturnStatus.Canonicalize(status)).Distinct().ToList();
         if (statuses.Contains(ReturnClaimStatus.ActionRequired)) return ReturnClaimStatus.ActionRequired;
+        if (statuses.Contains(ReturnClaimStatus.Suspended)) return ReturnClaimStatus.Suspended;
         return statuses.Count == 1 ? statuses[0] : claimLevel;
     }
 
@@ -202,6 +204,8 @@ public static class ReturnClaimStateMachine
     public static bool CanTransition(ReturnClaimStatus current, ReturnClaimStatus next) =>
         current == next
         || next == ReturnClaimStatus.Unknown && OpenStatuses.Contains(current)
+        // The marketplace may take any claim that is not closed into its own check, an approved or rejected one too.
+        || next == ReturnClaimStatus.Suspended && current is not (ReturnClaimStatus.Completed or ReturnClaimStatus.Cancelled)
         || Allowed.TryGetValue(current, out var allowed) && allowed.Contains(next);
 
     // The marketplace decides a claim's outcome: a newer Approved, Rejected or
@@ -287,7 +291,8 @@ public static class ReturnCustomerRequestPolicy
         ApprovalBlocked(platformCode, customerRequest) && status == ReturnClaimStatus.Rejected && resolvedWith is null;
 
     // The owner's mark stands only on a rejected claim: one Trendyol reopens or accepts loses it (the read reports it).
-    public static bool ManualMarkLapses(string? source, ReturnClaimStatus status) => source == ManualSource && status != ReturnClaimStatus.Rejected;
+    // Under Trendyol's own check (Suspended) it waits for the outcome.
+    public static bool ManualMarkLapses(string? source, ReturnClaimStatus status) => source == ManualSource && status is not (ReturnClaimStatus.Rejected or ReturnClaimStatus.Suspended);
 
     public static bool ShowsAsExchangeApproved(ReturnClaimStatus status, bool exchangeMade) => exchangeMade && status == ReturnClaimStatus.Rejected;
 
@@ -297,8 +302,9 @@ public static class ReturnCustomerRequestPolicy
     public static bool StockDispositionAllowed(ReturnClaimStatus claimStatus, string? lineRawStatus, bool exchangeMade) =>
         ShowsAsExchangeApproved(claimStatus, exchangeMade) || ReturnDecisionLinePolicy.StockDispositionAllowed(claimStatus, lineRawStatus);
 
-    public static bool IsTrendyolExchangeMade(string? platformCode, string? customerRequest, string? resolvedWith) =>
-        ApprovalBlocked(platformCode, customerRequest) && resolvedWith == Change;
+    // Not while Trendyol checks the claim: a kept mark is no outcome until it decides.
+    public static bool IsTrendyolExchangeMade(string? platformCode, string? customerRequest, string? resolvedWith, ReturnClaimStatus status) =>
+        ApprovalBlocked(platformCode, customerRequest) && resolvedWith == Change && status != ReturnClaimStatus.Suspended;
 
     // What the Trendyol customer asked for: the live exchange reason code only. A replacement package may cover one item of
     // the claim, so it does not make the whole claim an exchange (review, 18 Nov 2026); anything else is unknown (null).

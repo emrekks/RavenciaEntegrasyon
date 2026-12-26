@@ -20,6 +20,8 @@ public sealed class ExchangeMarkPolicyTests
     {
         Assert.False(ReturnCustomerRequestPolicy.ManualMarkLapses("MANUAL", ReturnClaimStatus.Rejected));
         Assert.True(ReturnCustomerRequestPolicy.ManualMarkLapses("MANUAL", ReturnClaimStatus.Approved));
+        // L96-1: Trendyol's own check is no outcome yet.
+        Assert.False(ReturnCustomerRequestPolicy.ManualMarkLapses("MANUAL", ReturnClaimStatus.Suspended));
         Assert.False(ReturnCustomerRequestPolicy.ManualMarkLapses(null, ReturnClaimStatus.Approved));
         // Review, 18 Nov 2026: a Trendyol exchange request accepted counts as a return (it may be a refund).
         Assert.True(ReturnCustomerRequestPolicy.CountsAsReturn("CHANGE", "Accepted", "TRENDYOL"));

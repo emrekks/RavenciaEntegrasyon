@@ -69,9 +69,9 @@ import { usePrint } from '../use-print'
 
 // Empty text of the tabs that list a special state, instead of the generic "sync the returns" line.
 const tabEmptyCopy: Record<string, [string, string]> = {
-  REVIEW: ['Analizde İade Yok', 'Platformun incelemeye aldığı iadeler burada listelenir.'],
+  REVIEW: ['Analizde İade Yok', 'Panelin tanımadığı bir durumla gelen iadeler burada listelenir.'],
   DISPUTED: ['İhtilaflı İade Yok', 'Platformda ihtilafa düşen iadeler burada listelenir.'],
-  SUSPENDED: ['Askıda İade Yok', 'Platformun askıya aldığı iadeler burada listelenir.']
+  SUSPENDED: ['Askıda İade Yok', 'Trendyol’un incelemeye aldığı iadeler, sonuç gelene kadar burada bekler.']
 }
 const PAZARAMA_RETURN_CODE_LABEL = 'İade Kargo Kodu'
 const PAZARAMA_RETURN_CODE_HINT = "Pazarama'nın iade talebiyle verdiği anlaşmalı kargo kodu; paketin kargoya verildiğini göstermez."
