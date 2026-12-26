@@ -468,4 +468,9 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
 .app-shell.stitch-shell main .invoice-record-summary strong { font-size: 18px; line-height: 1.35; }
 /* A narrow column drops a delivery's status under its name instead of cutting it. */
 .app-shell.stitch-shell main .invoice-record-summary ~ .split .record-card { flex-wrap: wrap; }
-@media (max-width: 760px) { .app-shell.stitch-shell main .invoice-record-summary { grid-template-columns: minmax(0, 1fr); } } }
+/* "Güvenli Aç" and its icon stay on one line; the document's name gives way. */
+.app-shell.stitch-shell main .invoice-documents-panel .record-card > span:last-child { display: flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+@media (max-width: 760px) { .app-shell.stitch-shell main .invoice-record-summary { grid-template-columns: minmax(0, 1fr); }
+/* A line on a phone: the product across the top, quantity, VAT rate and amount under it. */
+.app-shell.stitch-shell main .invoice-record-summary ~ .panel .data-table > * { grid-template-columns: repeat(3, auto); justify-content: space-between; min-width: 0; gap: 6px 12px; }
+.app-shell.stitch-shell main .invoice-record-summary ~ .panel .data-table > * > span:first-child { grid-column: 1 / -1; } } }
