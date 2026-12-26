@@ -45,6 +45,12 @@ async function readHistory() {
   return list.filter(isNote)
 }
 
+/** "26.12 01:38" (Istanbul) as a machine-readable moment; a note of 31 December may have gone live in the next year. */
+function moment(date: string, time: string) {
+  const [, day, month, clock] = /^(\d{2})\.(\d{2}) (\d{2}:\d{2})$/.exec(time) ?? []
+  return clock && `${Number(date.slice(0, 4)) + (month! < date.slice(5, 7) ? 1 : 0)}-${month}-${day}T${clock}+03:00`
+}
+
 const dayName = (date: string) => formatIstanbul(`${date}T12:00:00Z`, { day: 'numeric', month: 'long', year: 'numeric' }, date)
 
 function groupBy(notes: readonly ReleaseHistoryNote[], key: (note: ReleaseHistoryNote) => string) {
@@ -87,7 +93,7 @@ function Note({ note, open, onToggle }: { note: ReleaseHistoryNote; open: boolea
       <span className={`rn-row${note.time ? ' has-time' : ''}`}>
         <span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span>
         <span className="rn-row-text"><span ref={title} className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
-        {note.time && <time className="rn-time">{note.time}</time>}
+        {note.time && <time className="rn-time" dateTime={moment(note.date, note.time)}>{note.time}</time>}
         <UiIcon name="chevronDown" size={16} />
       </span>
     </button></h4>

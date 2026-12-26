@@ -121,12 +121,12 @@ ve devamı.
       details: ['Birinci paragrafın ilk satırı ve devamı.', 'İkinci paragraf.', '- Madde bir', '- Madde iki devamı'] }
     expect(parseReleaseNote(detailed)).toEqual(parsed)
     expect(parseReleaseNote(`\uFEFF${detailed.replaceAll('\n', '\r\n')}`)).toEqual(parsed)
-    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed }])
+    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed, time: '26.12 14:35' }])
   })
 
   it('keeps the time a note says, and none for a wrong one, which the check names', () => {
     const timed = detailed.replace('14:35', '20:56')
-    expect(collectReleaseHistory([file('2026-12-26-a.md', timed)])[0].time).toBe('20:56')
+    expect(collectReleaseHistory([file('2026-12-26-a.md', timed)])[0].time).toBe('26.12 20:56')
     expect(releaseNoteProblems([file('2026-12-26-a.md', timed)])).toEqual([])
     for (const wrong of ['Saat: 24:00\n', 'Saat: 9:5\n']) {
       const text = detailed.replace('Saat: 14:35\n', wrong)
@@ -141,9 +141,9 @@ ve devamı.
   it('shows the server\'s recorded time before the note\'s own, and the note\'s own where the record has none', () => {
     const notes = [file('2026-12-26-a.md', detailed)]
     const time = times => collectReleaseHistory(notes, times)[0].time
-    expect(time({ '2026-12-26-a': '18:05' })).toBe('18:05')
+    expect(time({ '2026-12-26-a': '18:05' })).toBe('26.12 18:05')
     expect(time({ '2026-12-26-a': '27.12 09:00' })).toBe('27.12 09:00')
-    for (const record of [{}, { '2026-12-26-a': '' }, { '2026-12-26-a': 'bozuk' }]) expect(time(record)).toBe('14:35')
+    for (const record of [{}, { '2026-12-26-a': '' }, { '2026-12-26-a': 'bozuk' }]) expect(time(record)).toBe('26.12 14:35')
     const nextDay = [file('2026-12-26-a.md', detailed.replace('14:35', '27.12 00:59'))]
     expect(collectReleaseHistory(nextDay)[0].time).toBe('27.12 00:59')
     expect(releaseNoteProblems(nextDay)).toEqual([])

@@ -141,7 +141,8 @@ export function collectReleaseHistory(files, times = {}) {
       category: releaseNoteCategories.includes(category) ? category : 'Genel',
       kind: releaseNoteKinds.includes(kind) ? kind : 'İyileştirme',
       title: title ?? lines[0], lines, details: details.length ? details : lines,
-      ...(shown && { time: shown }),
+      // The window always says the day with the clock: a time without one is of the day in the note's name.
+      ...(shown && { time: shown.includes(' ') ? shown : `${match[1].slice(8)}.${match[1].slice(5, 7)} ${shown}` }),
     }] : []
   })
   return notes.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
