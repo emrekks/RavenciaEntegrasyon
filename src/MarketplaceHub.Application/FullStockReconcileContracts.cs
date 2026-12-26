@@ -102,6 +102,10 @@ public static class FullStockReconcilePolicy
 
     public static bool SubDaily(string? frequency) => IntervalHours(frequency) is not null;
 
+    // Whether the schedule starts a control that reads the marketplace: its nightly way reads (not FULL), or its hourly cycles do (never FULL).
+    public static bool ReadsBack(string? frequency, string? mode) =>
+        SubDaily(frequency) || frequency is not null and not Off && FullStockReconcileModes.Parse(mode) is FullStockReconcileModes.Shadow or FullStockReconcileModes.Diff;
+
     public const string FrequencyRefused = "Sıklık Kapalı, Saatlik, 2 Saatte Bir, 4 Saatte Bir, Günde Bir ya da Haftada Bir olmalıdır.";
     // Server-side rules of a sub-daily schedule: PTT AVM's read gives no stock, and an hourly cycle reads and sends only the
     // differences, so its own method (CycleMode) is SHADOW or DIFF, never FULL. The deep run keeps Mode as before.

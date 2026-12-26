@@ -27,7 +27,13 @@ public static class PriceStockSendResults
     // (PttAvmUnprovenAnswers): accepted, so it is not sent again for it, but never shown as proven.
     public const string UnprovenNoChange = "PTTAVM_NO_CHANGE_UNPROVEN";
 
+    // How such a row is counted, filtered and shown: received, not confirmed. Neither a success nor a problem, and never a stored result.
+    public const string Unconfirmed = "UNCONFIRMED";
+
     public static readonly IReadOnlyList<string> All = [Submitted, Applied, Unchanged, Rejected, Failed, Superseded, Unknown];
+
+    // The results as the panel shows them: the stored ones and Unconfirmed, taken out of Applied.
+    public static readonly IReadOnlyList<string> Shown = [.. All, Unconfirmed];
 }
 
 // Why a price/stock request was sent (PriceStockSendLog.Trigger).

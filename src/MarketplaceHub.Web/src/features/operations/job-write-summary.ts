@@ -237,12 +237,15 @@ export function sentItemStatus(status: string): { label: string; tone: SentItemT
   return sentItemStatuses[status.toUpperCase()] ?? { label: status, tone: 'info' }
 }
 
-export const isSentProblem = (item: JobSentItem) => ['danger', 'warning'].includes(sentItemStatus(item.status).tone)
+// Received by the marketplace, its value not confirmed: no error, as in the send log's summary.
+const isUnconfirmed = (item: JobSentItem) => item.status.toUpperCase() === 'UNCONFIRMED'
+export const isSentProblem = (item: JobSentItem) => !isUnconfirmed(item) && ['danger', 'warning'].includes(sentItemStatus(item.status).tone)
 
-// "12 kalem gönderildi · 2 sorunlu".
+// "12 kayıt, 2 sorunlu, 1 doğrulanmadı".
 export function sentItemSummary(items: readonly JobSentItem[]) {
   const problems = items.filter(isSentProblem).length
-  return `${items.length} kayıt${problems > 0 ? `, ${problems} sorunlu` : ''}`
+  const unconfirmed = items.filter(isUnconfirmed).length
+  return `${items.length} kayıt${problems > 0 ? `, ${problems} sorunlu` : ''}${unconfirmed > 0 ? `, ${unconfirmed} doğrulanmadı` : ''}`
 }
 
 // "Aynı gönderimdeki 6 kart tek istekte gitti (toplam 18 kalem); …": the part went in one marketplace request with the other cards of the same send.

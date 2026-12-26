@@ -608,8 +608,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
   alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Özeti gecenin açık bıraktığı ilk üç model kodunu yazar,
-  fazlasını sayar (`FullStockReconcileIssues.cs` › `OpenModelsAsync`). Farkı okuyup kapandığını gören gece ya da açık fark
-  bulmayan saatlik tur kaydı kapatır. Yöntemi Tam Gönderim'e almak, Tam Gönderim gecesi ya da kaydın yaşı kapatmaz: gönderip geri okumayan
+  fazlasını sayar (`FullStockReconcileIssues.cs` › `OpenModelsAsync`). Farkı okuyup kapandığını gören gece, elle
+  başlatılan Gölge ya da Yalnız Farkı Gönder kontrolü ya da açık fark bulmayan saatlik tur kaydı kapatır. Elle başlatılan kontrol bağlantının bütün
+  listesini okuduysa kapatır; kayıt açmaz, sayısını değiştirmez (`FullStockReconcileIssues.cs` › `CloseByManualAsync`). Pazaryerini okuyan bir kontrol
+  zamanlanmamışsa (Kapalı ya da saatlik turu olmayan Tam Gönderim) kaydın özeti farkın artık kontrol edilmediğini, en son ne zaman bakıldığını ve ne
+  yapılacağını yazar; okuyan bir yöntem zamanlanınca bu not kalkar (`FullStockReconcileIssues.cs` › `WithScheduleAsync`). Yöntemi Tam Gönderim'e almak, Tam Gönderim gecesi ya da kaydın yaşı kapatmaz: gönderip geri okumayan
   gece farkın kapandığını bilemez (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
   saydığı farklardansa açık tutar; kapanan kaydın özeti ilanı olmayanları okunamayanlardan ayrı yazar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
   kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
@@ -618,9 +621,13 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   gördüğü farkı teklifin kendisi gönderilemediği için gönderemezse
   (fiyat, para birimi, eksik kod) o teklifin **Gönderilemeyen Teklif** kaydını da hemen açar; teklifi taşıyan ilk gönderim kapatır
   (`FullStockReconcileRuns.cs` › `RecordRefusedAsync`).
-- **PttAVM "değişiklik yok" derse**: gönderim kabul edilmiş sayılır ve bu yüzden yeniden gönderilmez, ama gönderilen değer PttAVM'den son okunandan (okuma
-  yoksa bir önceki değerden) farklıysa satır **Doğrulanmadı** görünür; nedeni iki değeri ve PttAVM'nin yanıtını yazar. Arada PttAVM siparişi, iptali ya
-  da iadesiyle değişmiş stok farklı sayılmaz (`PttAvmUnprovenAnswers.cs` › `NotesAsync`). Sorun kaydı açılmaz; farkı okuyan gece açar.
+- **PttAVM "değişiklik yok" derse**: gönderim kabul edilmiş sayılır ve bu yüzden yeniden gönderilmez, ama gönderilen değer PttAVM'de bilinen son
+  değerden farklıysa satır **Doğrulanmadı** görünür; nedeni iki değeri ve PttAVM'nin yanıtını yazar. Bilinen son değer, son okumanınki ya da o okuma
+  başladıktan sonra bu yanıt olmadan kabul edilen gönderiminkidir; okuma da gönderim de yoksa son onaylanan değerdir. Yanıtı gelmeden yenisiyle
+  değişen gönderim (Yeni Sürüm Geldi) bir şey kanıtlamaz. Arada PttAVM siparişi, iptali ya da iadesiyle değişmiş stok farklı sayılmaz
+  (`PttAvmUnprovenAnswers.cs` › `NotesAsync`). Doğrulanmadı, "alındı, doğrulanmadı" demektir: gönderim kayıtlarının özetinde ve işin ayrıntısında
+  ne başarılı ne sorunlu sayılır, kendi sayısı ve süzgeci vardır (`PriceStockSendLogContracts.cs` › `Unconfirmed`); Gidenler ve Değişenler'de Kabul
+  Edilen'e girer. Sorun kaydı açılmaz; farkı okuyan gece açar.
 - **Saatlik tur** (sahip planı 5 Ara 2026; isteğe bağlı): Stok ve Fiyat Kontrolü satırının Zamanlama'sı Saatte Bir, 2 Saatte Bir ya
   da 4 Saatte Bir seçilirse seçilen saatteki tur günün derin kontrolü olarak kalır, aradakiler **Saatlik Tur**'dur; derin kontrol
   saatinde başlayamazsa (worker kapalıysa) iki saat içinde yine başlar (`FullStockReconcileContracts.cs` › `DueSlot`). PttAVM'de stoğu
