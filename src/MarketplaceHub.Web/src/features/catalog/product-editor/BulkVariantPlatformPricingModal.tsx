@@ -7,7 +7,7 @@ import { trEntryHelp } from '../../../shared/tr-number'
 import { priceJumps } from '../price-jump'
 import { VariantPlatformStatus } from '../shared'
 import { VariantMediaGroup, VariantDraft } from './editor-types'
-import { pricingVariantLabel, sortVariantsAlphabetically, displayVariantOptionSignature, touchScreen, marketplacePlatformName, pricingPlatformRank } from './editor-helpers'
+import { pricingVariantLabel, displayVariantOptionSignature, touchScreen, marketplacePlatformName, pricingPlatformRank } from './editor-helpers'
 import { VariantFilterDropdown } from './VariantFilterDropdown'
 import { priceInputNumber } from './card-prices'
 import { priceFieldText } from '../quick-price-edit'
@@ -15,7 +15,6 @@ import { priceFieldText } from '../quick-price-edit'
 export function BulkVariantPlatformPricingModal({ row, rows, platforms: unorderedPlatforms, savedDrafts, productName, modelCode, filterGroups, matchesFilterValue, saving, onClose, onSave, confirmWrites = false }: { row: VariantDraft; rows: VariantDraft[]; platforms: VariantPlatformStatus[]; savedDrafts: Record<string, StagedOfferPrices>; productName: string; modelCode: string; filterGroups: VariantMediaGroup[]; matchesFilterValue: (row: VariantDraft, group: VariantMediaGroup, value: { id: string; value: string }) => boolean; saving: boolean; onClose: () => void; onSave: (prices: Record<string, StagedOfferPrices>) => void; confirmWrites?: boolean }) {
   // The columns follow the marketplaces in the panel's order (Trendyol, Hepsiburada, N11, Pazarama, PttAVM, Shopify).
   const platforms = useMemo(() => [...unorderedPlatforms].sort((left, right) => pricingPlatformRank(left.platformCode) - pricingPlatformRank(right.platformCode)), [unorderedPlatforms])
-  const sortedRows = sortVariantsAlphabetically(rows)
   const platformKey = (platform: VariantPlatformStatus) => `${platform.platformCode}:${platform.connectionId ?? platform.platform}`
   // The drafts start again only when the marketplaces or their prices change, not when the caller passes an equal list
   // anew: a new array on every render reset the typed prices and the dirty keys on each render (Kaydet stayed off).
@@ -23,7 +22,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
   // Each cell's loaded numbers (a staged price, else the offer's, else the panel's) and the text a cell starts with. A side
   // still holding that text is the loaded NUMBER when saved, never its text read again (review 23 Nov: a stored 631.104
   // came back as NaN and the offer write was refused with a wrong reason).
-  const loadedPrices = () => Object.fromEntries(sortedRows.flatMap(item => platforms.map(platform => {
+  const loadedPrices = () => Object.fromEntries(rows.flatMap(item => platforms.map(platform => {
     const status = item.platformStatuses?.find(value => value.connectionId === platform.connectionId)
     const saved = platform.connectionId ? savedDrafts[`${item.key}:${platform.connectionId}`] : undefined
     return [`${item.key}:${platformKey(platform)}`, { listPrice: saved?.listPrice ?? status?.listPrice ?? platform.listPrice ?? item.listPrice, salePrice: saved?.salePrice ?? status?.salePrice ?? platform.salePrice ?? item.salePrice }]
@@ -51,7 +50,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
     setMatrixDrafts(next.drafts); setMatrixLoaded(fresh); setDirtyMatrixDraftKeys(next.dirtyKeys)
   })
   useEffect(() => resetMatrixDrafts(), [row.key, rows, platformsKey, savedDrafts])
-  const matchingRows = filterVariantsByOptions(sortedRows, filterGroups, filterSelections, matchesFilterValue)
+  const matchingRows = filterVariantsByOptions(rows, filterGroups, filterSelections, matchesFilterValue)
   // Platform and Fiyat Türü narrow the columns shown (none chosen shows them all); Beden / Renk narrow the bulk rows.
   const priceFields = [{ id: 'listPrice', value: 'Liste Fiyatı' }, { id: 'salePrice', value: 'Satış Fiyatı' }] as const
   const columnFilterGroups: VariantMediaGroup[] = [{ id: 'platform', name: 'Platform', values: platforms.map(platform => ({ id: platformKey(platform), value: marketplacePlatformName(platform) })) }, { id: 'priceType', name: 'Fiyat Türü', values: priceFields.map(field => ({ ...field })) }]
@@ -101,7 +100,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
     const loaded = loadedPrices()
     const prices: Record<string, StagedOfferPrices> = {}
     const changes: MatrixChange[] = []
-    for (const item of sortedRows) for (const platform of platforms) {
+    for (const item of rows) for (const platform of platforms) {
       const key = `${item.key}:${platformKey(platform)}`
       const draft = matrixDrafts[key]
       if (!draft || !dirtyMatrixDraftKeys.includes(key) || !platform.connectionId) continue
@@ -157,7 +156,7 @@ export function BulkVariantPlatformPricingModal({ row, rows, platforms: unordere
               <div className="variant-platform-pricing-matrix-grid" style={{ gridTemplateColumns: `220px repeat(${shownPlatforms.length * shownFields.length}, 128px)` }}>
                 <div className="variant-platform-pricing-matrix-cell variant-platform-pricing-matrix-corner"><strong>Varyant</strong><small>Model / barkod</small></div>
                 {shownPlatforms.flatMap(platform => shownFields.map(field => renderMatrixHeader(platform, field.value)))}
-                {sortedRows.flatMap(item => [
+                {rows.flatMap(item => [
                   <div className="variant-platform-pricing-matrix-cell variant-platform-pricing-matrix-row-label" key={`${item.key}:label`}><strong title={displayVariantOptionSignature(item.optionSignature, item.options, true)}>{rowLabel(item)}</strong><small>{item.barcode || item.sku}</small></div>,
                   ...shownPlatforms.flatMap(platform => {
                     const draft = matrixDraft(item, platform)

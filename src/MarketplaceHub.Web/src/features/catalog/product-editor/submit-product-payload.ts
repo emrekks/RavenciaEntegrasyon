@@ -178,7 +178,7 @@ export function buildUpdatePayload(input: ProductUpdatePayloadInput, seeded: Pro
     ...(input.persistAttributes ? { attributes: input.globalAttributes } : {}),
     variantIdsToDelete: input.removedVariantIds.filter(id => existingVariantIds.has(id) && !rows.some(row => row.key === id)),
     placeholderVariantIdsToDelete: input.placeholderIdsToDelete,
-    variantsToCreate: rows.filter(row => !existingVariantIds.has(row.key)).map((row, index) => buildVariantPayload(row, index, input.variant)),
+    variantsToCreate: rows.flatMap((row, index) => existingVariantIds.has(row.key) ? [] : [buildVariantPayload(row, index, input.variant)]),
     variantUpdates: rows.filter(row => existingVariantIds.has(row.key)).map(row => ({
       id: row.key,
       sku: row.sku,

@@ -43,7 +43,7 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
     }
 
     // A model family as every card of it is read: its cards oldest first with their views, and its pictures.
-    private sealed record Family(IReadOnlyList<CatalogCard> Products, IReadOnlyList<ProductView> Views, IReadOnlyList<CatalogFamilyMedia.Row> MediaRows);
+    private sealed record Family(IReadOnlyList<CatalogCard> Products, IReadOnlyList<ProductView> Views, IReadOnlyList<CatalogFamilyMedia.Row> MediaRows, IReadOnlyList<Guid>? VariantOrder);
 
     // Each card's model code: the first of its variants that has one.
     private async Task<Dictionary<Guid, string>> ModelCodesAsync(Guid tenantId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
@@ -70,7 +70,19 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
                                          && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                                      orderby item.SortOrder, item.ProductId, item.Id
                                      select new { MediaId = item.Id, item.ProductId, item.VariantId, item.SortOrder, AssetId = asset.Id, asset.Classification, Url = asset.RelativePath }).ToListAsync(cancellationToken);
-        return new(familyProducts, familyViews, [.. familyMediaRows.Select(item => new CatalogFamilyMedia.Row(item.MediaId, item.ProductId, item.VariantId, item.SortOrder, CatalogMediaDisplay.Url(item.AssetId, item.Classification, item.Url)))]);
+        var savedAt = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == product.FamilyId).Select(x => x.FieldsSavedAt).SingleOrDefaultAsync(cancellationToken);
+        return new(familyProducts, familyViews, [.. familyMediaRows.Select(item => new CatalogFamilyMedia.Row(item.MediaId, item.ProductId, item.VariantId, item.SortOrder, CatalogMediaDisplay.Url(item.AssetId, item.Classification, item.Url)))],
+            SavedVariantOrder(familyVariants.Select(x => (x.Id, x.SortOrder, x.CreatedAt)), savedAt));
+    }
+
+    // The row order the editor last saved (L41-3): its save numbers the family's rows from 0 on (ProductVariant.SortOrder), an
+    // import numbers each card's in the marketplace's own order. So only a model the editor saved has one, and a variant
+    // created after that save has no place in it. Two rows with one number (a card joined from another model) say no order.
+    internal static IReadOnlyList<Guid>? SavedVariantOrder(IEnumerable<(Guid Id, int SortOrder, DateTimeOffset CreatedAt)> variants, DateTimeOffset? savedAt)
+    {
+        if (savedAt is null) return null;
+        var placed = variants.Where(x => x.CreatedAt <= savedAt).OrderBy(x => x.SortOrder).ToList();
+        return placed.Count == 0 || placed.DistinctBy(x => x.SortOrder).Count() != placed.Count ? null : [.. placed.Select(x => x.Id)];
     }
 
     // The family as the editor shows it from one of its cards: that card first, only its variants with their own attributes.
@@ -135,6 +147,7 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
             FamilyOrderedMediaUrls = familyViews.Any(view => view.HasCustomMediaOrder) ? FamilyStripWithChartsLast(familyOrderedMediaUrls) : null,
             FamilyProductIds = familyViews.Select(view => view.Id).ToList(),
             FamilyVersions = familyViews.ToDictionary(view => view.Id, view => view.Version),
+            SavedVariantOrder = family.VariantOrder,
             FamilyGalleries = CatalogFamilyMedia.Galleries(familyRows, familyCardOrder, familyViews.ToDictionary(view => view.Id, view => view.SizeChartUrl))
         };
     }

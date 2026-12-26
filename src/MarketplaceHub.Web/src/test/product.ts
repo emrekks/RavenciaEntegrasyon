@@ -29,7 +29,7 @@ export function testProduct(overrides: Partial<Product> = {}): Product {
     variants: [], primaryImageUrl: null, totalStock: 0, startingPrice: null, highestPrice: null, currency: 'TRY', modelCode: null, activePlatforms: null,
     attributes: null, options: null, mediaUrls: null, familyMediaUrls: null, platformStatuses: null, categoryPath: null, familyMediaItems: null,
     hasCustomMediaOrder: false, defaultListPrice: null, defaultSalePrice: null, warrantyMonths: null, trendyolWebColorValueId: null, vatRate: null,
-    vatInclusion: null, deliveryDays: null, familyOrderedMediaUrls: null, familyProductIds: null, familyVersions: null, familyGalleries: null,
+    vatInclusion: null, deliveryDays: null, familyOrderedMediaUrls: null, familyProductIds: null, familyVersions: null, savedVariantOrder: null, familyGalleries: null,
     sizeChartUrl: null, familyImageUrl: null, familyKey: null, tags: null,
     ...overrides
   }

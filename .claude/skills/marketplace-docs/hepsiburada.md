@@ -393,6 +393,11 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   row shows it as "İade Tutarı" (`ReturnMarketplaceAmounts.Line`, one-line claims). Before this the claim JSON was not
   kept, so only a claim-built order line snapshot showed it: live 25 Nov 2026, 1 of 9 Hepsiburada return lines (that
   snapshot's refundAmount was a positive number equal to the line price); the other 8 read "İade Tutarı —".
+- Approval date of a refunded claim (26 Dec 2026): a `Refunded` claim carries no approval date. The one stored live snapshot of
+  such a claim has `claimDate`, `preApprovalConfirmedDate`, `markedAwaitingPreApprovalDate`, `lastStatusUpdateDate`, `refundDate` and
+  `finalizedWith`, no `acceptedDate` (docs show that key only in the accept notification, :26832). So a claim approved on
+  Hepsiburada's side and refunded before the panel read it as `Accepted` has no `DecidedAt` (live: 21 of 22 refunded claims) and is not in
+  İadeler "Bugün Onaylanan" unless the panel sent the approval; the refund date never stands in for it.
 - Return amounts before the refund (1 Dec 2026): `refundAmount` exists only once the claim is Refunded, so a claim
   awaiting action showed every figure "—". The claim keeps no amount of its own then, but the order line (and the
   claim's line) carries per unit `unitPrice` (paid by the customer), `hbDiscount.unitPrice` / `unitHBDiscount`

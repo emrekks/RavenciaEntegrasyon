@@ -161,6 +161,7 @@ internal sealed class ProductEditorSaveService(AppDbContext db, TimeProvider tim
             db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return createConflict;
         }
+        await ProductModelSavedValues.MarkCreatedInEditorAsync(db, tenantId, product.Id, timeProvider.GetUtcNow(), cancellationToken);
         return await _reads.GetProductAsync(tenantId, product.Id, cancellationToken);
     }
 

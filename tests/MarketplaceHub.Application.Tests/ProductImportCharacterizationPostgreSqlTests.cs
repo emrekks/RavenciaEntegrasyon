@@ -164,6 +164,21 @@ public sealed partial class ProductImportCharacterizationPostgreSqlTests(Postgre
         await story.AssertGoldenAsync();
     }
 
+    // L41-3: a listing that comes back with its sizes in another order leaves the card's rows where they were put.
+    [PostgreSqlFact]
+    public async Task Upsert_KeepsTheRowOrderOfTheCard()
+    {
+        var story = new Story(fixture, "row-order");
+        var seed = await SeedAsync("TRENDYOL", story);
+        await story.UpsertAsync("01 a new listing", seed, Ty(1, "TYA", "Kırmızı", "Kadın Kırmızı Bluz", ["S", "M"]));
+        await using var db = fixture.CreateContext(Clock);
+        Task<List<string>> Rows() => db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.ModelCode == "TYA").OrderBy(x => x.SortOrder).Select(x => x.OptionSignature + "#" + x.SortOrder).ToListAsync();
+        var before = await Rows();
+        await story.UpsertAsync("02 the sizes turned round", seed, Ty(1, "TYA", "Kırmızı", "Kadın Kırmızı Keten Bluz", ["M", "S"]));
+        Assert.Equal(2, before.Count);
+        Assert.Equal(before, await Rows());
+    }
+
     // ---------------------------------------------------------------- Shopify (observe only, barcode first)
 
     [PostgreSqlFact]
