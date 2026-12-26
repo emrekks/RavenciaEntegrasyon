@@ -303,7 +303,7 @@ yedeğindeki age **açık** anahtarına şifreler (sunucu açamaz; düz kopya hi
 `<set>/extra/escrow/` olarak ekler (yalnız age başlıklı `.age` dosyaları alınır). Emanet, dosyaların ya da age anahtarının
 parmak izini tutar; dosyalardan biri değişir (`production.env`'deki tek satır da), APNs anahtarı kurulur, değişir ya da kaldırılır,
 age anahtarı değişir ya da emanet yoksa "bayat" sayılır ve günlük zamanlayıcı yeniden üretir. `install-apns-key.sh` emaneti kendisi
-yeniler (`lib.sh` `refresh_secrets_escrow`); bir dosyayı elle (ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten
+yeniler, tam yayın (deploy) de sonunda yeniler (`lib.sh` `refresh_secrets_escrow`); bir dosyayı elle (ör. `production.env`'e satır eklemek) ya da age anahtarını panelde değiştirdikten
 sonra health watch alarmını beklemeden `sudo systemctl start ravencia-secrets-escrow.service` çalıştırın. Açmak, sunucuda repo kökünde:
 ```bash
 sudo touch deploy/secrets/secrets_escrow.enabled && bash deploy/scripts/install-backup-timer.sh

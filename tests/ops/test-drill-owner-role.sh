@@ -24,7 +24,9 @@ if [[ -z "$bin" ]]; then
   done
 fi
 if [[ -z "$bin" ]]; then
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then fail "PostgreSQL binaries are missing on this runner"; finish "migration rehearsal with the live role layout"; fi
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then fail "PostgreSQL binaries are missing on this runner"; assert_not_contains "$(cat "$repository_root/deploy/backup/restore-drill.sh")" 'escrow.tar"' "the decrypted escrow is never written as a file"
+
+finish "migration rehearsal with the live role layout"; fi
   echo "  skip no PostgreSQL binaries found (set PG_BIN); runs in CI"
   exit 0
 fi

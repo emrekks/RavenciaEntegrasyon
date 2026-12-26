@@ -105,7 +105,7 @@ watch() {
   # shellcheck disable=SC2016
   bash -c 'sudo_cmd=(); repository_root=x; problems=(); test() { :; }; bash() { echo "$2"; return "$3"; }; eval "${1//--check/"$2" "$3"}"; printf "%s\n" "${problems[@]}"' _ "$watch_block" "$1" "$2"
 }
-assert_eq "Old. Refresh it: sudo systemctl start ravencia-secrets-escrow.service" "$(watch Old. 3)" "the health watch names the refresh command"
+assert_eq "Old. Refresh it: sudo systemctl start ravencia-secrets-escrow.service (secrets-escrow.sh)" "$(watch Old. 3)" "the health watch names the refresh command"
 assert_eq "None. (secrets-escrow.sh)" "$(watch None. 1)" "an escrow that cannot be made is reported as it is"
 assert_eq "" "$(watch Fresh. 0)" "a fresh escrow is no problem"
 
