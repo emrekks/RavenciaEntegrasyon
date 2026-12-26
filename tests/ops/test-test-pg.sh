@@ -12,6 +12,10 @@ echo "test-pg"
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
+# Every run gets a temporary folder of its own: the script deletes dead leftovers beside its cluster, and the machine's real ones
+# are not a test's to delete.
+mkdir -p "$work/run-tmp"
+export TMPDIR="$work/run-tmp"
 stubs="$work/bin"
 mkdir -p "$stubs"
 for name in initdb pg_ctl createdb; do printf '#!/usr/bin/env bash\nexit 0\n' > "$stubs/$name"; done
@@ -116,6 +120,48 @@ STUB_TRX=""
 STUB_STATUS=3
 run FooTests
 assert_eq 3 "$status" "a build failure (no results) keeps dotnet's exit code"
+
+# Folders killed runs left behind: only a day-old one of the script's own, with no live script, no live server and no PG_KEEP
+# mark, is deleted. pg_ctl status answers from a "running" file in the data directory here (0 running, 3 not).
+mkdir -p "$work/sweep-bin" "$work/sweep-tmp"
+cp "$stubs"/* "$work/sweep-bin/"
+cat > "$work/sweep-bin/pg_ctl" <<'SH'
+#!/usr/bin/env bash
+[[ "${*: -1}" == status ]] || exit 0
+data="$2"
+if command -v cygpath >/dev/null 2>&1; then data="$(cygpath -u "$data")"; fi
+if [[ -e "$data/unclear" ]]; then exit 4; elif [[ -e "$data/running" ]]; then exit 0; else exit 3; fi
+SH
+chmod +x "$work/sweep-bin/pg_ctl"
+leftover() { # <folder> [<file in it> ...]: a cluster folder whose every entry is two days old
+  local file
+  mkdir -p "$work/sweep-tmp/$1/data"
+  for file in "${@:2}"; do echo 1 > "$work/sweep-tmp/$1/$file"; done
+  find "$work/sweep-tmp/$1" -depth -exec touch -d '2 days ago' {} +
+}
+leftover marketplacehub-pg.dead01 data/postmaster.pid
+leftover marketplacehub-pg.half02
+leftover marketplacehub-pg.live03 data/postmaster.pid data/running
+leftover marketplacehub-pg.what04 data/postmaster.pid data/unclear
+leftover marketplacehub-pg.kept05 kept
+leftover marketplacehub-pg.fresh6 data/postmaster.pid
+touch "$work/sweep-tmp/marketplacehub-pg.fresh6/server.log"
+leftover marketplacehub-pg.ownr07
+echo "$$" > "$work/sweep-tmp/marketplacehub-pg.ownr07/owner"
+find "$work/sweep-tmp/marketplacehub-pg.ownr07" -depth -exec touch -d '2 days ago' {} +
+leftover marketplacehub-api-tests
+leftover marketplacehub-pg.longer08
+leftover other-pg.dead09
+STUB_STATUS=0
+STUB_TRX="$(trx one Ns.FooTests.A)"
+out="$(cd "$repository_root" && PATH="$work/sweep-bin:$PATH" PG_BIN="$work/sweep-bin" STUB_ARGS="$work/args" TMPDIR="$work/sweep-tmp" bash "$tool" FooTests 2>&1)"
+assert_eq "marketplacehub-api-tests marketplacehub-pg.fresh6 marketplacehub-pg.kept05 marketplacehub-pg.live03 marketplacehub-pg.longer08 marketplacehub-pg.ownr07 marketplacehub-pg.what04 other-pg.dead09" \
+  "$(find "$work/sweep-tmp" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" "only the dead day-old folders of the script itself are deleted"
+assert_contains "$out" "marketplacehub-pg.dead01, left by a run that was killed" "and each is named"
+PATH="$work/sweep-bin:$PATH" PG_BIN="$work/sweep-bin" STUB_ARGS="$work/args" TMPDIR="$work/tmp" PG_KEEP=1 bash "$tool" FooTests >/dev/null 2>&1
+assert_eq "2" "$(find "$work/tmp" -mindepth 2 -maxdepth 2 -name kept | wc -l | tr -d ' ')" "PG_KEEP=1 marks its folder, so a later run leaves it"
+STUB_STATUS=3
+STUB_TRX=""
 
 # Interrupted while the cluster is being made or started: the server is stopped and the folder deleted all the same. The stubs
 # signal the script itself; pg_ctl start leaves a "server" (its pid file) behind, as an interrupted start does.
