@@ -55,11 +55,11 @@
 ~        "no-transaction: Deleted ExternalEffectRecord x1",
 =15  Tables[ChannelOffer].Rows[0].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
-=23  Tables[ChannelOffer].Rows[1].LastSentAt
+=25  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
 =3  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 99.0000,
-=53  Tables[IntegrationJob].Table
+=55  Tables[IntegrationJob].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {
@@ -124,7 +124,7 @@
 +          "MaxAttempts": 5,
 +          "OperationType": "sync",
 +          "PayloadHash": "<hash>",
-@ 171-248  Tables[IntegrationJob].Rows[1].PayloadJson
+@ 175-252  Tables[IntegrationJob].Rows[1].PayloadJson
 =1
 ~            "JobId": "job-2",
 =76

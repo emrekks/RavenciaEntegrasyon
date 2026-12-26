@@ -15,7 +15,7 @@ import { bulkEditValues, channelOffer, channelTakesListPrice, inlinePrices, PANE
 import { onPhoneScreen } from '../../../shared/focus'
 import { formatMoney } from '../../../shared/format-money'
 import { useIsReadOnlyRole } from '../../elevated-role'
-import { emptyOwnPriceCell, offerPriceTexts, openedOwnPriceCell, ownPriceAmountMissing, ownPriceAmountsDue, ownPriceDue, ownPriceSwitchResults } from '../own-price-amount'
+import { emptyOwnPriceCell, offerPriceTexts, openedOwnPriceCell, ownPriceAmountMissing, ownPriceAmountsDue, ownPriceDue, ownPriceSwitchResults, flippedSwitch, switchedChannelCells, waitingPriceCells } from '../own-price-amount'
 import { quickEditJumpLines } from './quick-edit-jumps'
 import { quickEditVariantItems, quickStockCellValue, type SavedStock } from './quick-edit-products'
 import { quickEditDraftValues, type QuickEditDraftChange, type QuickEditDraftRow, type QuickEditDraftValues } from './quick-edit-draft'
@@ -80,7 +80,7 @@ export type QuickEditDraft = {
   channels?: QuickEditDraftChannel[]; isNewProduct?: boolean
   // follows: the variant's offer there follows the panel price (its Özel Fiyat is off); a staged own price does not.
   // values: the numbers the texts were made from; a side still as loaded is read as that number, never from its text.
-  channelPrice?: (rowKey: string, connectionId: string) => { list: string; sale: string; follows?: boolean; values?: { list: number | null; sale: number | null } } | null
+  channelPrice?: (rowKey: string, connectionId: string) => { list: string; sale: string; follows?: boolean; own?: { list: string; sale: string } | null; values?: { list: number | null; sale: number | null } } | null
   onApplyChannelPrices?: (changes: QuickEditChannelChange[]) => void
 }
 const DRAFT_PRODUCT_ID = 'editor-draft'
@@ -156,12 +156,12 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const products = draftProducts ?? savedProducts
   const [draftValues, setDraftValues] = useState<Record<string, QuickEditDraftValues>>(() => Object.fromEntries((draft?.rows ?? []).map(row => [row.key, quickEditDraftValues(row)])))
   // The editor's marketplace prices typed here (per variant and marketplace) stay here until Varyantlara Uygula hands them over.
-  type ChannelCell = { list: string; sale: string; follows?: boolean; values?: { list: number | null; sale: number | null } }
+  type ChannelCell = { list: string; sale: string; follows?: boolean; own?: { list: string; sale: string } | null; values?: { list: number | null; sale: number | null } }
   const [channelDrafts, setChannelDrafts] = useState<Record<string, ChannelCell>>({})
   // The editor's Özel Fiyat switches as flipped in this window (O5): a draft like every cell, handed to the editor only with
   // Varyantlara Uygula; Vazgeç (or closing) leaves the editor's switches as they were.
   const [customDrafts, setCustomDrafts] = useState<Record<string, boolean>>({})
-  const toggleDraftCustom = (channel: QuickEditDraftChannel) => { setNotice(''); setCustomDrafts(current => { const next = { ...current }; const flipped = !(current[channel.connectionId] ?? channel.custom); if (flipped === channel.custom) delete next[channel.connectionId]; else next[channel.connectionId] = flipped; return next }) }
+  const toggleDraftCustom = (channel: QuickEditDraftChannel) => { setNotice(''); setCustomDrafts(current => flippedSwitch(current, channel)); setChannelDrafts(current => switchedChannelCells(current, channel, customDrafts, draft?.rows ?? [], channelStored)) }
   const draftChannels: QuickEditDraftChannel[] = (draft?.channels ?? []).map(channel => ({ ...channel, custom: customDrafts[channel.connectionId] ?? channel.custom, onToggleCustom: () => toggleDraftCustom(channel) }))
   const channelStored = (rowKey: string, connectionId: string): ChannelCell | null => draft && !draft.isNewProduct ? draft.channelPrice?.(rowKey, connectionId) ?? null : null
   // As the cell opens: empty where the switch is newly on and the variant followed the panel until now, its amount is still to be typed.
@@ -273,7 +273,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   function setCustomChannel(connectionId: string, custom: boolean) {
     setNotice(''); clearRowError(`f:${connectionId}`)
     followDrafts.set(connectionId, custom, customOverrides[connectionId] ?? ((derivedMixed.get(connectionId) ?? 0) > 0 ? 'mixed' : derivedCustom?.[connectionId] ?? true))
-    if (!custom) priceDrafts.remove([...priceDrafts.entries.keys()].filter(key => key.endsWith(`|${connectionId}`)))
+    if (!custom) priceDrafts.remove([...priceDrafts.entries.keys()].filter(key => key.endsWith(`|${connectionId}`))); else waitingPriceCells(variants, connectionId).forEach(([key, own]) => setPriceDraft(key, own, { list: '', sale: '' }))
   }
   // A marketplace that takes no list price shows only Satış Fiyatı; its offer's list price follows the sale price.
   const showListPrice = priceConnectionId === PANEL_PRICE_CHOICE || channelTakesListPrice(connections.find(connection => connection.id === priceConnectionId)?.platformCode)

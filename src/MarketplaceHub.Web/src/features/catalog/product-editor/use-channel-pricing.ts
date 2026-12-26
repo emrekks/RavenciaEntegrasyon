@@ -2,6 +2,7 @@
 import { knownPlatformName } from '../../../shared/platform-names'
 import { hubApi } from '../../../shared/api'
 import { channelTakesListPrice, typedOfferPriceChoice } from '../quick-price-edit'
+import { openedOwnPrices } from '../own-price-amount'
 import { editorVatRateIssue } from '../product-editor-state'
 import { emptyChannelPricingDraft, rowsWithSavedOffer, sendChannelOfferPost, stagedWithoutChannel, type ChannelPricingDraft, type SavedChannelOffer, type StagedOfferPrices } from './marketplace-channel-pricing'
 import { VariantPlatformStatus } from '../shared'
@@ -69,10 +70,15 @@ export function useChannelPricing(c: EditorProps & EditorStateResult & EditorMed
     // Switched off, the marketplace sells at the panel price: a variant price still waiting there (Toplu Düzenle) goes too, else
     // Kaydet would write it and turn the switch back on.
     if (connectionId in channelPricing) setVariantChannelPricing(current => stagedWithoutChannel(current, connectionId))
-    if (!(connectionId in channelPricing)) channelPricingBase.current = { ...channelPricingBase.current, [connectionId]: emptyChannelPricingDraft }
+    // Switched on, the own prices a product file left waiting there come with it; a variant price typed meanwhile wins.
+    const opened = openedOwnPrices(variantRows, connectionId)
+    if (!(connectionId in channelPricing)) {
+      channelPricingBase.current = { ...channelPricingBase.current, [connectionId]: emptyChannelPricingDraft }
+      setVariantChannelPricing(current => ({ ...opened.variants, ...current }))
+    }
     setChannelPricing(current => {
       if (connectionId in current) { const { [connectionId]: _removed, ...rest } = current; return rest }
-      return { ...current, [connectionId]: emptyChannelPricingDraft }
+      return { ...current, [connectionId]: opened.card ?? emptyChannelPricingDraft }
     })
   }
   // True when the person changed the card's own price since it was filled or switched on.

@@ -2,7 +2,7 @@
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 137 sha 3677FD8350F5F161
+statements 137 sha CCE4E71C16C5EA70
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -20,15 +20,15 @@ statements 137 sha 3677FD8350F5F161
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 570D8D2D8FF02285
-"inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
-"inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
+"inventory"."channel_offers" rows 5 sha C890EE1B91834F16
+"inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 4 sha 2328B93B10DA0D34
 
 ## 02 mapping only again
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 119 sha E0CD3E29D8558090
+statements 119 sha 8C7549348402D382
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -46,15 +46,15 @@ statements 119 sha E0CD3E29D8558090
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 48830D4F11398589
-"inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
-"inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
+"inventory"."channel_offers" rows 5 sha C890EE1B91834F16
+"inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 4 sha 73E2338E3F5593D0
 
 ## 03 a linked variant whose code moved
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 69 sha 607122FACFD21737
+statements 69 sha 29E256F5E83F4CBC
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -72,8 +72,8 @@ statements 69 sha 607122FACFD21737
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 41BF784E2C160F61
-"inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
-"inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
+"inventory"."channel_offers" rows 5 sha C890EE1B91834F16
+"inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 5 sha D5D09C1376A1BC93
 
 ## 04 a second listing naming a linked variant
@@ -98,7 +98,7 @@ statements 63 sha 37C7C1D8CDDBF6AA
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 0D02BCAD0CBE3035
-"inventory"."channel_offers" rows 5 sha 7ABF3B6920444E53
-"inventory"."channel_price_history" rows 5 sha 8BE4353F48264053
+"inventory"."channel_offers" rows 5 sha C890EE1B91834F16
+"inventory"."channel_price_history" rows 5 sha 5185B6B958861EA9
 "ops"."operational_issues" rows 6 sha 8ECA5C0987AB8B28
 

@@ -4,7 +4,7 @@
 ~        "ErrorSummary": "golden: PTTAVM_REPEAT_REQUEST_WAIT",
 =8  Runs[run-0].Calls[0]
 ~        "inventory.Push key=price-inventory:job op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"PS-MODEL\\\",\\\"priceWithVat\\\":120.00,\\\"vatRate\\\":20.0000,\\\"variants\\\":[{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"S\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00},{\\\"attributes\\\":[{\\\"definition\\\":\\\"Renk\\\",\\\"value\\\":\\\"Siyah\\\"},{\\\"definition\\\":\\\"Beden\\\",\\\"value\\\":\\\"M\\\"}],\\\"quantity\\\":5,\\\"price\\\":0.00}]}]}\""
-=106  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+=110  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "2C0BD9882F70C3CABE1BD3D229476078CE0EA2D1653BEDCD8E2A68E0716ACEC9",
 =3  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].barcode
 ~                  "barcode": "PS-MODEL",
@@ -25,7 +25,7 @@
 +                      "quantity": 5,
 +                      "price": 0.00
 +                    },
-@ 133-146  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
+@ 137-150  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variants[1]
 =8
 ~                          "value": "M"
 =4

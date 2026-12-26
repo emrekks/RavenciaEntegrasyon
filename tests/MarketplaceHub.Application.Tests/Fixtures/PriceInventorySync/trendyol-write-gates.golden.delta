@@ -48,7 +48,7 @@
 ~      "Step": "7. automatic-both-policies-2",
 =13  Runs[7. automatic-both-policies-2].Calls[0]
 ~        "products.GetOperation key=price-inventory:job-2:poll \"batch-golden-1\""
-=106  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=110  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:12",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:10",
@@ -95,7 +95,7 @@
 +                "PriceHeld": false,
 +                "StockHeld": false
 +              },
-@ 319-338  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
+@ 323-342  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
 =1
 ~                "VariantId": "variant-PS-2",
 ~                "OfferId": "offer-PS-2",

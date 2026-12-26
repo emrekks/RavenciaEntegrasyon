@@ -129,6 +129,8 @@
 +          "LastSentSalePrice": 500.0000,
 +          "LastStockProjectionVersion": 4,
 +          "ListPrice": 600.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -140,18 +142,18 @@
 +          "VatRate": 10.0000,
 +          "Version": 3
 +        },
-@ 244-267 "AM"→"AS"  Tables[ChannelOffer].Rows[1]
+@ 244-269 "AM"→"AS"  Tables[ChannelOffer].Rows[1]
 =7
 ~          "LastSentCode": "869700000001",
 =1
 ~          "LastSentQuantity": 0.0000,
-=14
-@ 268-291 "AS"→"BS"  Tables[ChannelOffer].Rows[2]
+=16
+@ 270-295 "AS"→"BS"  Tables[ChannelOffer].Rows[2]
 =7
 ~          "LastSentCode": "869700000003",
 =1
 ~          "LastSentQuantity": 3.0000,
-=13
+=15
 ~        }
 +      ]
 +    },
@@ -174,7 +176,7 @@
 +          "UserDefined": true,
 +          "Version": 1
 +        },
-@ 321-336 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
+@ 327-342 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
 =15
 ~        }
 +      ]
@@ -199,14 +201,14 @@
 +          "UnclearChecks": 0,
 +          "VerificationSeconds": 0
 +        },
-@ 358-374 "00:01:41"→"01:04:34"  Tables[ExternalEffectRecord].Rows[1]
+@ 364-380 "00:01:41"→"01:04:34"  Tables[ExternalEffectRecord].Rows[1]
 =4
 ~          "CreatedAt": "T+01:04:32",
 =2
 ~          "Id": "id2",
 ~          "IdempotencyKey": "full-stock-reconcile:run-1:batch:1:job:job-8-PRICE_INVENTORY_SYNC",
 =8
-@ 375-391 "01:04:34"→"02:06:21"  Tables[ExternalEffectRecord].Rows[2]
+@ 381-397 "01:04:34"→"02:06:21"  Tables[ExternalEffectRecord].Rows[2]
 =4
 ~          "CreatedAt": "T+02:06:19",
 =2
@@ -338,7 +340,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 492-532  Tables[IntegrationJob].Rows[1]
+@ 498-538  Tables[IntegrationJob].Rows[1]
 =6
 ~          "CorrelationId": "test",
 =1
@@ -451,7 +453,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 533-576  Tables[IntegrationJob].Rows[3]
+@ 539-582  Tables[IntegrationJob].Rows[3]
 =2
 ~          "AvailableAt": "T+00:02:24",
 =3
@@ -462,7 +464,7 @@
 ~          "Id": "job-5-STOCK_RECONCILIATION",
 ~          "JobDedupKey": "full-stock-reconcile:run-1:round:id5",
 =32
-@ 669-712 "02:24"→"10:32"  Tables[IntegrationJob].Rows[4]
+@ 675-718 "02:24"→"10:32"  Tables[IntegrationJob].Rows[4]
 =6
 ~          "CorrelationId": "rjg-r1-0",
 ~          "CreatedAt": "T+00:00:32",
@@ -471,7 +473,7 @@
 ~          "Id": "job-4-STOCK_RECONCILIATION",
 ~          "JobDedupKey": "full-stock-reconcile:run-1:round:id6",
 =32
-@ 713-756 "r1"→"r3-paced"  Tables[IntegrationJob].Rows[5]
+@ 719-762 "r1"→"r3-paced"  Tables[IntegrationJob].Rows[5]
 =7
 ~          "CreatedAt": "T+00:02:52",
 ~          "EffectIdempotencyKey": "full-stock-reconcile:run-1:round:id7",
@@ -479,7 +481,7 @@
 ~          "Id": "job-6-STOCK_RECONCILIATION",
 ~          "JobDedupKey": "full-stock-reconcile:run-1:round:id7",
 =32
-@ 757-800 "00:10:32"→"01:03:55"  Tables[IntegrationJob].Rows[6]
+@ 763-806 "00:10:32"→"01:03:55"  Tables[IntegrationJob].Rows[6]
 =6
 ~          "CorrelationId": "rjg-r4-yields-0",
 ~          "CreatedAt": "T+01:03:25",
@@ -488,7 +490,7 @@
 ~          "Id": "job-7-STOCK_RECONCILIATION",
 ~          "JobDedupKey": "full-stock-reconcile:run-1:round:id8",
 =32
-@ 577-668 "00:00:32"→"01:03:58"  Tables[IntegrationJob].Rows[7]
+@ 583-674 "00:00:32"→"01:03:58"  Tables[IntegrationJob].Rows[7]
 =6
 ~          "CorrelationId": "rjg-r5-0",
 =1
@@ -516,7 +518,7 @@
 =9
 ~              "variant-FSR001-AM"
 =23
-@ 801-844 "03:55"→"05:17"  Tables[IntegrationJob].Rows[8]
+@ 807-850 "03:55"→"05:17"  Tables[IntegrationJob].Rows[8]
 =6
 ~          "CorrelationId": "rjg-r5-0",
 ~          "CreatedAt": "T+01:03:58",
@@ -525,7 +527,7 @@
 ~          "Id": "job-9-STOCK_RECONCILIATION",
 ~          "JobDedupKey": "full-stock-reconcile:run-1:round:id9",
 =32
-@ 845-936 "01:03:58"→"02:05:45"  Tables[IntegrationJob].Rows[9]
+@ 851-942 "01:03:58"→"02:05:45"  Tables[IntegrationJob].Rows[9]
 =6
 ~          "CorrelationId": "rjg-r6-0",
 =1
@@ -553,7 +555,7 @@
 =9
 ~              "variant-FSR001-BS"
 =23
-@ 937-980 "01:05:17"→"02:07:04"  Tables[IntegrationJob].Rows[10]
+@ 943-986 "01:05:17"→"02:07:04"  Tables[IntegrationJob].Rows[10]
 =6
 ~          "CorrelationId": "rjg-r6-0",
 ~          "CreatedAt": "T+02:05:45",
@@ -596,7 +598,7 @@
 +          "VariantId": "variant-FSR001-BS",
 +          "Version": 1
 +        },
-@ 1136-1149 "3"→"5"  Tables[InventoryItem].Rows[2]
+@ 1142-1155 "3"→"5"  Tables[InventoryItem].Rows[2]
 =2
 ~          "Id": "inventory-FSR001-AM",
 =8
@@ -631,7 +633,7 @@
 +          "VariantId": "variant-FSR001-AS",
 +          "Version": 1
 +        },
-@ 1169-1191 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 1175-1197 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "FSR001-AM",
 =4
@@ -639,7 +641,7 @@
 =9
 ~          "VariantId": "variant-FSR001-AM",
 =2
-@ 1192-1214 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
+@ 1198-1220 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
 =5
 ~          "ExternalSku": "FSR001-BS",
 =4
@@ -807,7 +809,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 1373-1396  Tables[Product].Rows[1]
+@ 1379-1402  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -864,7 +866,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 1452-1474 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 1458-1480 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -873,7 +875,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 1475-1497 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 1481-1503 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2
@@ -916,7 +918,7 @@
 +          "TenantId": "tenant",
 +          "Version": 13
 +        },
-@ 1526-1553 "id15"→"id16"  Tables[SyncCursor].Rows[1]
+@ 1532-1559 "id15"→"id16"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+03:07:31",
 ~          "LastChangedCount": 0,

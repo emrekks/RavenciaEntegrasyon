@@ -14,6 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { EMPTY_EDITOR_FORM } from './editor-form'
+import { openedOwnPrices } from '../own-price-amount'
 import { keptChannelPricingDrafts } from './marketplace-channel-pricing'
 import { connectionsKeepingTypedPrice, connectionsWithWrittenOffers, offerConnectionIdsFor, offerWriteFailureWarnings, runOfferWrites, typedOwnPriceConnectionIds, runPanelFollowChoiceWrites, type OfferWritesInput } from './submit-offer-writes'
 import type { Product, VariantPlatformStatus } from '../shared'
@@ -59,6 +60,16 @@ afterEach(resetSeededFields)
 beforeEach(() => { api.calls.length = 0; api.refuse = null; api.refusePath = null })
 
 describe('runOfferWrites', () => {
+  // Özel Fiyat turned on over the prices a product file left waiting (owner, 24 Dec 2026): each variant's own goes, the card's price only to the rest.
+  it.each([
+    ['one of two', [749, null], [['v1', 749], ['v2', 600]]],
+    ['two different', [749, 649], [['v1', 749], ['v2', 649]]]
+  ])('sends the waiting prices, and the card price to the variants without one: %s', async (_, own, sent) => {
+    const rows = own.map((price, index) => row(`v${index + 1}`, { platformStatuses: [status('ty', { offerId: `o-v${index + 1}`, ownListPrice: price, ownSalePrice: price })] }))
+    await runOfferWrites(input({ product: product(['v1', 'v2']), rows, channelPricing: { ty: { listPrice: '600', salePrice: '600' } }, channelPriceDraft: () => ({ listPrice: '600', salePrice: '600' }), channelPriceEdited: () => true, variantChannelPricing: openedOwnPrices(rows, 'ty').variants }))
+    expect(api.calls.map(call => [call.body!.variantId, call.body!.salePrice]).sort()).toEqual(sent)
+    expect(api.calls.every(call => call.body!.followsPanelPrice === false)).toBe(true)
+  })
   it('skips an offer the write would leave as it is', async () => {
     await runOfferWrites(input({}))
     expect(api.calls).toEqual([])

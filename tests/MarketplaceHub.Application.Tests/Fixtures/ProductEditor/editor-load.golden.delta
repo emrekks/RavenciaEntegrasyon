@@ -1,0 +1,650 @@
+# golden-delta (Contracts/GoldenDelta.cs)
++{
++  "Runs": [
++    {
++      "Step": "1. open majority:A",
++      "Succeeded": true,
++      "Error": null,
++      "View": {
++        "Id": "card:Bluz Siyah",
++        "Title": "Bluz Siyah",
++        "Description": "Açıklama",
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Bluz",
++        "Status": "ACTIVE",
++        "UpdatedAt": "2030-01-01T09:00:00+00:00",
++        "Version": 1,
++        "Variants": [
++          {
++            "Id": "variant:BLZ-SY-M",
++            "Sku": "BLZ-SY-M",
++            "Barcode": "BC-BLZ-SY-M",
++            "ModelCode": "BLZ",
++            "OptionSignature": "Renk: Siyah | Beden: M",
++            "Status": "ACTIVE",
++            "Version": 1,
++            "Weight": null,
++            "Width": null,
++            "Height": null,
++            "Length": null,
++            "Desi": 1.0000,
++            "CostPrice": 50.0000,
++            "OnHand": 5.0000,
++            "Available": 5.0000,
++            "InventoryVersion": 1,
++            "OfferId": null,
++            "ListPrice": null,
++            "SalePrice": null,
++            "Currency": null,
++            "OfferStatus": null,
++            "PriceVersion": null,
++            "OfferVersion": null,
++            "VatRate": null,
++            "VatInclusion": null,
++            "RoundingMode": null,
++            "SafetyStock": null,
++            "MediaUrls": null,
++            "Options": {
++              "Renk": "Siyah",
++              "Beden": "M"
++            },
++            "PlatformStatuses": [
++              {
++                "Platform": "TRENDYOL",
++                "PlatformCode": "TRENDYOL",
++                "IsLinked": false,
++                "Status": "UNLINKED",
++                "ConnectionId": "connection",
++                "OfferId": null,
++                "ListPrice": null,
++                "SalePrice": null,
++                "Currency": null,
++                "VatRate": null,
++                "VatInclusion": null,
++                "RoundingMode": null,
++                "SafetyStock": null,
++                "OfferVersion": null,
++                "IsMatched": false,
++                "IsMissing": false,
++                "OfferStatus": null,
++                "FollowsPanelPrice": null,
++                "SaleState": null,
++                "SaleStateReason": null,
++                "ListingStatus": null,
++                "RejectionReason": null,
++                "OwnListPrice": null,
++                "OwnSalePrice": null
++              }
++            ],
++            "DefaultListPrice": 120.0000,
++            "DefaultSalePrice": 100.0000,
++            "Attributes": null,
++            "ProductId": "card:Bluz Siyah"
++          },
+@ 17-82  Runs[1. open majority:A].View.Variants[1]
+=1
+~            "Id": "variant:BLZ-SY-L",
+~            "Sku": "BLZ-SY-L",
+~            "Barcode": "BC-BLZ-SY-L",
+=1
+~            "OptionSignature": "Renk: Siyah | Beden: L",
+=25
+~              "Beden": "L"
+=34
+@ 83-148 "SY-L"→"BY-M"  Runs[1. open majority:A].View.Variants[2]
+=5
+~            "OptionSignature": "Renk: Beyaz | Beden: M",
+=8
+~            "OnHand": 4.0000,
+~            "Available": 4.0000,
+=12
+~            "MediaUrls": [
+~              "https://cdn.example.test/editor/beyaz-m.jpg"
+~            ],
+~            "Options": null,
+-            },
+=28
+~            "DefaultListPrice": 130.0000,
+~            "DefaultSalePrice": 110.0000,
+=1
+~            "ProductId": "card:Bluz Beyaz"
+=1
+@ 149-213  Runs[1. open majority:A].View.Variants[3]
+=1
+~            "Id": "variant:BLZ-BY-L",
+~            "Sku": "BLZ-BY-L",
+~            "Barcode": "BC-BLZ-BY-L",
+=1
+~            "OptionSignature": "Renk: Beyaz | Beden: L",
+=22
+~            "MediaUrls": null,
+-              "https://cdn.example.test/editor/beyaz-m.jpg"
+-            ],
+=30
+~            "DefaultSalePrice": 111.0000,
+=3
+@ 214-276 "BY-L"→"KR-M"  Runs[1. open majority:A].View.Variants[4]
+=5
+~            "OptionSignature": "Renk: Kırmızı | Beden: M",
+=53
+~            "DefaultSalePrice": 110.0000,
+=1
+~            "ProductId": "card:Bluz Kırmızı"
+=1
+@ 214-276 "BY"→"KR"  Runs[1. open majority:A].View.Variants[5]
+=5
+~            "OptionSignature": "Renk: Kırmızı | Beden: L",
+=55
+~            "ProductId": "card:Bluz Kırmızı"
+~          }
++        ],
++        "PrimaryImageUrl": "https://cdn.example.test/editor/siyah-1.jpg",
++        "TotalStock": 26.0000,
++        "StartingPrice": 100.0000,
++        "Currency": "TRY",
++        "ModelCode": "BLZ",
++        "ActivePlatforms": [
++          "TRENDYOL"
++        ],
++        "Attributes": [
++          {
++            "AttributeId": "attribute:Kumas",
++            "ValueId": "value:Keten",
++            "TextValue": null,
++            "NumberValue": null,
++            "BooleanValue": null,
++            "SortOrder": 0
++          },
++          {
++            "AttributeId": "attribute:Renk",
++            "ValueId": "value:Renk-Siyah",
++            "TextValue": null,
++            "NumberValue": null,
++            "BooleanValue": null,
++            "SortOrder": 1
++          }
++        ],
++        "Options": [
++          {
++            "Id": "option:card:Bluz Siyah/RENK",
++            "Label": "Renk",
++            "Values": [
++              {
++                "Id": "option-value:option:card:Bluz Siyah/RENK/SIYAH",
++                "Label": "Siyah"
++              }
++            ]
++          },
++          {
++            "Id": "option:card:Bluz Siyah/BEDEN",
++            "Label": "Beden",
++            "Values": [
++              {
++                "Id": "option-value:option:card:Bluz Siyah/BEDEN/M",
++                "Label": "M"
++              },
++              {
++                "Id": "option-value:option:card:Bluz Siyah/BEDEN/L",
++                "Label": "L"
++              }
++            ]
++          }
++        ],
++        "MediaUrls": [
++          "https://cdn.example.test/editor/siyah-1.jpg",
++          "https://cdn.example.test/editor/siyah-2.jpg",
++          "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
++        ],
++        "FamilyMediaUrls": [
++          "https://cdn.example.test/editor/siyah-1.jpg",
++          "https://cdn.example.test/editor/siyah-2.jpg",
++          "https://cdn.example.test/editor/beyaz-1.jpg",
++          "https://cdn.example.test/editor/beyaz-m.jpg",
++          "https://cdn.example.test/editor/kirmizi-2.jpg",
++          "https://cdn.example.test/editor/kirmizi-1.jpg",
++          "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
++        ],
++        "PlatformStatuses": [
++          {
++            "Platform": "TRENDYOL",
++            "Status": "UNLINKED",
++            "MatchedVariantCount": 0,
++            "VariantCount": 2,
++            "IsChecking": false,
++            "PlatformCode": "TRENDYOL",
++            "MissingVariantCount": 0,
++            "OnSaleVariantCount": 0,
++            "OffSaleVariantCount": 0,
++            "OffSaleStockZeroVariantCount": 0,
++            "OffSaleReasonCounts": {},
++            "RejectionReason": null,
++            "RejectedVariantCount": 0,
++            "PendingVariantCount": 0,
++            "ResubmittedVariantCount": 0,
++            "UpdatingVariantCount": 0,
++            "ReviewVariantCount": 0,
++            "SaleRequest": null
++          }
++        ],
++        "CategoryPath": "Bluz",
++        "FamilyMediaItems": [
++          {
++            "Url": "https://cdn.example.test/editor/siyah-1.jpg",
++            "MediaIds": [
++              "media:siyah-1.jpg"
++            ],
++            "SourceProductTitles": [
++              "Bluz Siyah"
++            ]
++          },
+@ 494-502 "1"→"2"  Runs[1. open majority:A].View.FamilyMediaItems[1]
+=9
+@ 503-511 "2"→"beden-tablosu"  Runs[1. open majority:A].View.FamilyMediaItems[2]
+=9
+@ 512-520 "siyah-beden-tablosu"→"beyaz-1"  Runs[1. open majority:A].View.FamilyMediaItems[3]
+=6
+~              "Bluz Beyaz"
+=2
+@ 521-529 "1"→"m"  Runs[1. open majority:A].View.FamilyMediaItems[4]
+=9
+@ 530-538 "beyaz-m"→"kirmizi-2"  Runs[1. open majority:A].View.FamilyMediaItems[5]
+=6
+~              "Bluz Kırmızı"
+=2
+@ 539-547 "2"→"1"  Runs[1. open majority:A].View.FamilyMediaItems[6]
+=8
+~          }
++        ],
++        "HasCustomMediaOrder": false,
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "WarrantyMonths": 12,
++        "TrendyolWebColorValueId": null,
++        "VatRate": 10.0000,
++        "VatInclusion": "INCLUDED",
++        "DeliveryDays": 2,
++        "FamilyOrderedMediaUrls": [
++          "https://cdn.example.test/editor/siyah-1.jpg",
++          "https://cdn.example.test/editor/kirmizi-2.jpg",
++          "https://cdn.example.test/editor/siyah-2.jpg",
++          "https://cdn.example.test/editor/beyaz-1.jpg",
++          "https://cdn.example.test/editor/kirmizi-1.jpg",
++          "https://cdn.example.test/editor/beyaz-m.jpg",
++          "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
++        ],
++        "FamilyProductIds": [
++          "card:Bluz Siyah",
++          "card:Bluz Beyaz",
++          "card:Bluz Kırmızı"
++        ],
++        "FamilyVersions": {
++          "card:Bluz Siyah": 1,
++          "card:Bluz Beyaz": 1,
++          "card:Bluz Kırmızı": 1
++        },
++        "FamilyGalleries": [
++          {
++            "ProductId": "card:Bluz Siyah",
++            "MediaUrls": [
++              "https://cdn.example.test/editor/siyah-1.jpg",
++              "https://cdn.example.test/editor/siyah-2.jpg",
++              "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
++            ],
++            "VariantMediaUrls": [],
++            "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
++          },
++          {
++            "ProductId": "card:Bluz Beyaz",
++            "MediaUrls": [
++              "https://cdn.example.test/editor/beyaz-1.jpg"
++            ],
++            "VariantMediaUrls": [
++              "https://cdn.example.test/editor/beyaz-m.jpg"
++            ],
++            "SizeChartUrl": null
++          },
++          {
++            "ProductId": "card:Bluz Kırmızı",
++            "MediaUrls": [
++              "https://cdn.example.test/editor/kirmizi-2.jpg",
++              "https://cdn.example.test/editor/kirmizi-1.jpg"
++            ],
++            "VariantMediaUrls": [],
++            "SizeChartUrl": null
++          }
++        ],
++        "SizeChartUrl": "https://cdn.example.test/editor/siyah-beden-tablosu.jpg",
++        "FamilyImageUrl": null,
++        "FamilyKey": null,
++        "HighestPrice": null,
++        "Tags": null
++      }
++    },
+@ 3-622 "1. open majority:A"→"2. open majority:B"  Runs[2. open majority:B]
+=5
+~        "Id": "card:Bluz Beyaz",
+~        "Title": "Bluz Beyaz",
+=8
+~            "Id": "variant:BLZ-BY-M",
+~            "Sku": "BLZ-BY-M",
+~            "Barcode": "BC-BLZ-BY-M",
+=1
+~            "OptionSignature": "Renk: Beyaz | Beden: M",
+=8
+~            "OnHand": 4.0000,
+~            "Available": 4.0000,
+=12
+~            "MediaUrls": [
+~              "https://cdn.example.test/editor/beyaz-m.jpg"
+~            ],
+~            "Options": null,
+-            },
+=28
+~            "DefaultListPrice": 130.0000,
+~            "DefaultSalePrice": 110.0000,
+=1
+~            "ProductId": "card:Bluz Beyaz"
+=2
+~            "Id": "variant:BLZ-BY-L",
+~            "Sku": "BLZ-BY-L",
+~            "Barcode": "BC-BLZ-BY-L",
+=1
+~            "OptionSignature": "Renk: Beyaz | Beden: L",
+=8
+~            "OnHand": 4.0000,
+~            "Available": 4.0000,
+=13
+~            "Options": null,
+-              "Renk": "Siyah",
+-              "Beden": "L"
+-            },
+=28
+~            "DefaultListPrice": 130.0000,
+~            "DefaultSalePrice": 111.0000,
+=1
+~            "ProductId": "card:Bluz Beyaz"
+=2
+~            "Id": "variant:BLZ-SY-M",
+~            "Sku": "BLZ-SY-M",
+~            "Barcode": "BC-BLZ-SY-M",
+=1
+~            "OptionSignature": "Renk: Siyah | Beden: M",
+=8
+~            "OnHand": 5.0000,
+~            "Available": 5.0000,
+=12
+~            "MediaUrls": null,
+~            "Options": {
+~              "Renk": "Siyah",
+~              "Beden": "M"
++            },
+=28
+~            "DefaultListPrice": 120.0000,
+~            "DefaultSalePrice": 100.0000,
+=1
+~            "ProductId": "card:Bluz Siyah"
+=2
+~            "Id": "variant:BLZ-SY-L",
+~            "Sku": "BLZ-SY-L",
+~            "Barcode": "BC-BLZ-SY-L",
+=1
+~            "OptionSignature": "Renk: Siyah | Beden: L",
+=8
+~            "OnHand": 5.0000,
+~            "Available": 5.0000,
+=13
+~            "Options": {
++              "Renk": "Siyah",
++              "Beden": "L"
++            },
+=28
+~            "DefaultListPrice": 120.0000,
+~            "DefaultSalePrice": 100.0000,
+=1
+~            "ProductId": "card:Bluz Siyah"
+=128
+~        "PrimaryImageUrl": "https://cdn.example.test/editor/beyaz-m.jpg",
+=18
+~            "ValueId": "value:Renk-Beyaz",
+=33
+~          "https://cdn.example.test/editor/beyaz-1.jpg",
+~          "https://cdn.example.test/editor/beyaz-m.jpg"
+-          "https://cdn.example.test/editor/siyah-beden-tablosu.jpg"
+=99
+~        "DefaultListPrice": 130.0000,
+~        "DefaultSalePrice": 110.0000,
+=15
+-          "card:Bluz Siyah",
+=1
++          "card:Bluz Siyah",
+=3
+-          "card:Bluz Siyah": 1,
+=1
++          "card:Bluz Siyah": 1,
+=33
+~        "SizeChartUrl": null,
+=6
+@ 623-1241 "2. open majority:B"→"3. open majority:C"  Runs[3. open majority:C]
+=5
+~        "Id": "card:Bluz Kırmızı",
+~        "Title": "Bluz Kırmızı",
+=8
+~            "Id": "variant:BLZ-KR-M",
+~            "Sku": "BLZ-KR-M",
+~            "Barcode": "BC-BLZ-KR-M",
+=1
+~            "OptionSignature": "Renk: Kırmızı | Beden: M",
+=22
+~            "MediaUrls": null,
+-              "https://cdn.example.test/editor/beyaz-m.jpg"
+-            ],
+=32
+~            "ProductId": "card:Bluz Kırmızı"
+=2
+~            "Id": "variant:BLZ-KR-L",
+~            "Sku": "BLZ-KR-L",
+~            "Barcode": "BC-BLZ-KR-L",
+=1
+~            "OptionSignature": "Renk: Kırmızı | Beden: L",
+=55
+~            "ProductId": "card:Bluz Kırmızı"
+=134
+~            "Id": "variant:BLZ-BY-M",
+~            "Sku": "BLZ-BY-M",
+~            "Barcode": "BC-BLZ-BY-M",
+=1
+~            "OptionSignature": "Renk: Beyaz | Beden: M",
+=22
+~            "MediaUrls": [
++              "https://cdn.example.test/editor/beyaz-m.jpg"
++            ],
+=32
+~            "ProductId": "card:Bluz Beyaz"
+=2
+~            "Id": "variant:BLZ-BY-L",
+~            "Sku": "BLZ-BY-L",
+~            "Barcode": "BC-BLZ-BY-L",
+=1
+~            "OptionSignature": "Renk: Beyaz | Beden: L",
+=55
+~            "ProductId": "card:Bluz Beyaz"
+=2
+~        "PrimaryImageUrl": "https://cdn.example.test/editor/kirmizi-2.jpg",
+=18
+~            "ValueId": "value:Renk-Kırmızı",
+=33
+~          "https://cdn.example.test/editor/kirmizi-2.jpg",
+~          "https://cdn.example.test/editor/kirmizi-1.jpg"
+=98
+~        "HasCustomMediaOrder": true,
+=17
+~          "card:Bluz Kırmızı",
+=1
+~          "card:Bluz Beyaz"
+=2
+~          "card:Bluz Kırmızı": 1,
+=1
+~          "card:Bluz Beyaz": 1
+=39
++    {
++      "Step": "4. open single",
++      "Succeeded": true,
++      "Error": null,
++      "View": {
++        "Id": "card:Tek Ürün",
++        "Title": "Tek Ürün",
++        "Description": "Tek",
++        "BrandId": "brand:Ravencia",
++        "CategoryId": "category:Bluz",
++        "Status": "ACTIVE",
++        "UpdatedAt": "2030-01-01T09:00:00+00:00",
++        "Version": 1,
++        "Variants": [
+@ 1579-1641 "BLZ-BY-L"→"SNG-1"  Runs[4. open single].View.Variants[0]
+=4
+~            "ModelCode": "SNG",
+~            "OptionSignature": "-",
+=6
+~            "Desi": 2.0000,
+~            "CostPrice": 20.0000,
+~            "OnHand": 1.0000,
+~            "Available": 1.0000,
+=42
+~            "DefaultListPrice": 120.0000,
+~            "DefaultSalePrice": 100.0000,
+=1
+~            "ProductId": "card:Tek Ürün"
+=1
++        ],
++        "PrimaryImageUrl": "https://cdn.example.test/editor/tek-1.jpg",
++        "TotalStock": 1.0000,
++        "StartingPrice": 100.0000,
++        "Currency": "TRY",
++        "ModelCode": "SNG",
++        "ActivePlatforms": [
++          "TRENDYOL"
++        ],
++        "Attributes": [],
++        "Options": [],
++        "MediaUrls": [
++          "https://cdn.example.test/editor/tek-1.jpg"
++        ],
++        "FamilyMediaUrls": [
++          "https://cdn.example.test/editor/tek-1.jpg"
++        ],
+@ 1708-1729 "2"→"1"  Runs[4. open single].View.PlatformStatuses
+=22
++        "CategoryPath": "Bluz",
++        "FamilyMediaItems": [
+@ 1786-1794 "kirmizi"→"tek"  Runs[4. open single].View.FamilyMediaItems[0]
+=6
+~              "Tek Ürün"
+=2
++        ],
++        "HasCustomMediaOrder": false,
++        "DefaultListPrice": 120.0000,
++        "DefaultSalePrice": 100.0000,
++        "WarrantyMonths": 0,
++        "TrendyolWebColorValueId": null,
++        "VatRate": 20.0000,
++        "VatInclusion": "EXCLUDED",
++        "DeliveryDays": 1,
++        "FamilyOrderedMediaUrls": null,
++        "FamilyProductIds": [
++          "card:Tek Ürün"
++        ],
++        "FamilyVersions": {
++          "card:Tek Ürün": 1
++        },
++        "FamilyGalleries": [
++          {
++            "ProductId": "card:Tek Ürün",
++            "MediaUrls": [
++              "https://cdn.example.test/editor/tek-1.jpg"
++            ],
++            "VariantMediaUrls": [],
++            "SizeChartUrl": null
++          }
++        ],
++        "SizeChartUrl": null,
++        "FamilyImageUrl": null,
++        "FamilyKey": null,
++        "HighestPrice": null,
++        "Tags": null
++      }
++    },
++    {
++      "Step": "5. open not-found",
++      "Succeeded": false,
++      "Error": {
++        "Code": "RESOURCE_NOT_FOUND",
++        "Message": "Kayıt bulunamadı.",
++        "Status": 404,
++        "FieldErrors": null
++      },
++      "View": null
++    },
+@ 2021-2031 "5. open not-found"→"6. open another-tenant"  Runs[6. open another-tenant]
+=11
++    {
++      "Step": "7. save save-from-B",
++      "Succeeded": true,
++      "Error": null,
++      "Version": 2
++    },
+@ 3-622 "1. open majority"→"8. open model-record"  Runs[8. open model-record:A]
+=7
+~        "Description": "Model açıklaması",
+=4
+~        "Version": 2,
+=545
+~        "WarrantyMonths": 24,
+=1
+~        "VatRate": 20.0000,
+=1
+~        "DeliveryDays": 3,
+=15
+~          "card:Bluz Siyah": 2,
+~          "card:Bluz Beyaz": 2,
+~          "card:Bluz Kırmızı": 2
+=39
+@ 623-1241 "2. open majority"→"9. open model-record"  Runs[9. open model-record:B]
+=7
+~        "Description": "Model açıklaması",
+=4
+~        "Version": 2,
+=544
+~        "WarrantyMonths": 24,
+=1
+~        "VatRate": 20.0000,
+=1
+~        "DeliveryDays": 3,
+=15
+~          "card:Bluz Beyaz": 2,
+~          "card:Bluz Siyah": 2,
+~          "card:Bluz Kırmızı": 2
+=39
+@ 1242-1860 "3. open majority"→"10. open model-record"  Runs[10. open model-record:C]
+=7
+~        "Description": "Model açıklaması",
+=4
+~        "Version": 2,
+=544
+~        "WarrantyMonths": 24,
+=1
+~        "VatRate": 20.0000,
+=1
+~        "DeliveryDays": 3,
+=15
+~          "card:Bluz Kırmızı": 2,
+~          "card:Bluz Siyah": 2,
+~          "card:Bluz Beyaz": 2
+=39
+@ 2049-2668 "8. open model-record"→"11. open record-stale"  Runs[11. open record-stale:A]
+=620
+@ 3288-3906 "10. open model-record"→"12. open record-stale"  Runs[12. open record-stale:C]
+=618
+~    }
++  ]
++}
++

@@ -9,6 +9,7 @@ export type QuickPriceOffer = {
   listPrice?: number | null; salePrice?: number | null; currency?: string | null; vatRate?: number | null
   vatInclusion?: string | null; roundingMode?: string | null; safetyStock?: number | null; offerStatus?: string | null
   followsPanelPrice?: boolean | null
+  ownListPrice?: number | null; ownSalePrice?: number | null
 }
 
 export type QuickPriceTarget =
@@ -30,6 +31,8 @@ type QuickPriceVariant = {
     safetyStock?: number | null;
     offerStatus?: string | null;
     followsPanelPrice?: boolean | null;
+    ownListPrice?: number | null;
+    ownSalePrice?: number | null;
     platformCode?: string | null
   }> | null
 }

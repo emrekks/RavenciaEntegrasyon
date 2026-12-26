@@ -21,7 +21,7 @@ Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılm
 - `Kategori`, şunlardan biri: Siparişler, İadeler, Faturalar, Ürünler ve Katalog, Stok ve Fiyat, Entegrasyonlar ve Eşleştirmeler, Raporlar ve Hakediş, Sorunlar ve İşlem Takibi, Ayarlar ve Güvenlik, Mobil Uygulama, Genel.
 - `Tür`: Yeni, İyileştirme ya da Düzeltme.
 - `Başlık`: en çok 70 karakter, Her Kelime Büyük Harfle (ve, ile, ya, da, de gibi bağlaçlar küçük kalır).
-- `Saat` isteğe bağlıdır (İstanbul saati, `SS:DD`; notun gününden sonraki bir gün yayınlandıysa `26.12 00:59` gibi gün de yazılır). Pencerede notun yanındaki saati sunucu yayında kendisi yazar (`deploy/scripts/release-note-times.sh`: notun panele eklendiği an); `Saat` yalnız sunucunun kaydı yoksa gösterilir. Yazmana gerek yok.
+- `Saat` isteğe bağlıdır (İstanbul saati, `SS:DD`; notun gününden sonraki bir gün yayınlandıysa `26.12 00:59` gibi gün de yazılır). Pencere yalnız saati gösterir; gün, üzerine gelince okunur. Pencerede notun yanındaki saati sunucu yayında kendisi yazar (`deploy/scripts/release-note-times.sh`: notun panele eklendiği an); `Saat` yalnız sunucunun kaydı yoksa gösterilir. Yazmana gerek yok.
 - Kısa satırlar: bir ile üç satır, cümle düzeninde, satır başına en çok 90 karakter.
 - `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Metin "Ayrıntı:" ile aynı satırda da başlayabilir. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
 

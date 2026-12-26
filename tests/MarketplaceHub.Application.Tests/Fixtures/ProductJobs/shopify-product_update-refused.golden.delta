@@ -171,7 +171,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=873  Tables[FileAsset].Table
+=945  Tables[FileAsset].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {
@@ -328,7 +328,7 @@
 +                    "alt": "Kadın Siyah Triko Bluz"
 +                  }
 +                },
-@ 2201-2230 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
+@ 2273-2302 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
 =4
 ~                      "value": "869000001011"
 =12
@@ -336,13 +336,13 @@
 =7
 ~                    "originalSource": "https://cdn.example.com/MZ300/1.jpg",
 =4
-@ 2261-2290 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
+@ 2333-2362 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
 =4
 ~                      "value": "869000001111"
 =16
 ~                      "name": "L"
 =8
-@ 2261-2290 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
+@ 2333-2362 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
 =4
 ~                      "value": "869000002011"
 =12
@@ -352,7 +352,7 @@
 =4
 +                {
 +                  "sku": "MZ300-2L",
-@ 2323-2327 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
+@ 2395-2399 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
 =5
 +                  "price": "630.00",
 +                  "compareAtPrice": "900.00",
@@ -361,9 +361,9 @@
 +                    "requiresShipping": true
 +                  },
 +                  "inventoryQuantity": 5,
-@ 2335-2344 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
+@ 2407-2416 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
 =10
-@ 2345-2349  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
+@ 2417-2421  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
 =5
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants
 ~              ],
@@ -455,7 +455,7 @@
 +          "VariantId": "variant-MZ300-0L",
 +          "Version": 3
 +        },
-@ 2544-2554 "id42"→"id43"  Tables[MarketplaceListingState].Rows[1]
+@ 2616-2626 "id42"→"id43"  Tables[MarketplaceListingState].Rows[1]
 =8
 ~          "VariantId": "variant-MZ300-0M",
 =2
@@ -520,11 +520,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2896-2913 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2968-2985 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2914-2931 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2986-3003 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2932-2949 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 3004-3021 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

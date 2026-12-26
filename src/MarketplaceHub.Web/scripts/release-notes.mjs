@@ -121,6 +121,15 @@ export function releaseNoteProblems(files) {
   return problems
 }
 
+// The window shows the clock alone; the whole moment goes beside it. A time without a day is of the day in the note's name; a
+// month before the note's is in the next year (a note of 31 December that went live on 1 January).
+function clockAndMoment(date, shown) {
+  const clock = shown.slice(-5)
+  const [day, month] = shown.length > 5 ? shown.slice(0, 5).split('.') : [date.slice(8), date.slice(5, 7)]
+  const year = Number(date.slice(0, 4)) + (month < date.slice(5, 7) ? 1 : 0)
+  return { time: clock, at: `${year}-${month}-${day}T${clock}+03:00` }
+}
+
 /**
  * Every note of the given files for the window, newest first (by the date in the name, then by name). It never stops: a file whose name
  * is not a note's, or that holds no short line, is left out. What a file does not say, or says wrongly, falls back: category Genel, kind
@@ -128,7 +137,7 @@ export function releaseNoteProblems(files) {
  * else its own right Saat, else none.
  * @param {{ name: string, text: string }[]} files
  * @param {Record<string, string>} [times] by note id
- * @returns {{ id: string, date: string, category: string, kind: string, title: string, time?: string, lines: string[], details: string[] }[]}
+ * @returns {{ id: string, date: string, category: string, kind: string, title: string, time?: string, at?: string, lines: string[], details: string[] }[]}
  */
 export function collectReleaseHistory(files, times = {}) {
   const notes = files.filter(isNote).flatMap(({ name, text }) => {
@@ -141,7 +150,7 @@ export function collectReleaseHistory(files, times = {}) {
       category: releaseNoteCategories.includes(category) ? category : 'Genel',
       kind: releaseNoteKinds.includes(kind) ? kind : 'İyileştirme',
       title: title ?? lines[0], lines, details: details.length ? details : lines,
-      ...(shown && { time: shown }),
+      ...(shown && clockAndMoment(match[1], shown)),
     }] : []
   })
   return notes.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))

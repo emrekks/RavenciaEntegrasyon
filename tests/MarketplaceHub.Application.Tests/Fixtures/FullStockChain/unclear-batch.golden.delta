@@ -22,7 +22,7 @@
 +          "TargetId": "connection",
 +          "TargetType": "PlatformConnection",
 +          "TenantId": "tenant"
-=125  Tables[FullStockReconcileRun].Rows[0].CompletedAt
+=131  Tables[FullStockReconcileRun].Rows[0].CompletedAt
 ~          "CompletedAt": null,
 =2  Tables[FullStockReconcileRun].Rows[0].CurrentJobId
 ~          "CurrentJobId": "job-5-PRICE_INVENTORY_SYNC",
@@ -110,7 +110,7 @@
 ~          "Version": 1,
 =1  Tables[IntegrationJob].Rows[3]
 +        },
-@ 363-454 "00:32"→"01:38"  Tables[IntegrationJob].Rows[4]
+@ 369-460 "00:32"→"01:38"  Tables[IntegrationJob].Rows[4]
 =6
 ~          "CorrelationId": "rjg-r3-after-resume-0",
 =1

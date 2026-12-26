@@ -23,12 +23,16 @@ public sealed partial class ProductEditorCharacterizationPostgreSqlTests(Postgre
         Assert.NotNull(fixture); // the fixture migrates the shared test database
         var w = await EditorWorld.CreateAsync();
         await Load(w);
+        var loads = w.Runs.Count;
         await Create(w);
         await Prices(w);
         await Profiles(w);
         await w.NameAllAsync();
         await using var check = w.Context();
-        JobGolden.Matches("ProductEditor/editor-load-create-prices-profiles.golden.json", new { w.Runs, Tables = await JobGolden.TablesAsync(check, w.TenantId, w.Known) }, w.Known);
+        // One story in three goldens, so none crosses the size ceiling: the editor loads, the writes, and the rows they left.
+        JobGolden.Matches("ProductEditor/editor-load.golden.json", new { Runs = w.Runs.Take(loads) }, w.Known);
+        JobGolden.Matches("ProductEditor/editor-create-prices-profiles.golden.json", new { Runs = w.Runs.Skip(loads) }, w.Known);
+        JobGolden.Matches("ProductEditor/editor-rows.golden.json", new { Tables = await JobGolden.TablesAsync(check, w.TenantId, w.Known) }, w.Known);
     }
 
     private static async Task Load(EditorWorld w)

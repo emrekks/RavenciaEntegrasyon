@@ -57,6 +57,8 @@
 +          "LastSentSalePrice": null,
 +          "LastStockProjectionVersion": 4,
 +          "ListPrice": 600.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -68,15 +70,15 @@
 +          "VatRate": 10.0000,
 +          "Version": 2
 +        },
-@ 56-79 "AM"→"AS"  Tables[ChannelOffer].Rows[1]
+@ 56-81 "AM"→"AS"  Tables[ChannelOffer].Rows[1]
 =6
 ~          "LastSentAt": null,
 ~          "LastSentCode": null,
 =1
 ~          "LastSentQuantity": null,
-=14
-@ 80-103 "AS"→"BS"  Tables[ChannelOffer].Rows[2]
-=23
+=16
+@ 82-107 "AS"→"BS"  Tables[ChannelOffer].Rows[2]
+=25
 ~        }
 +      ]
 +    },
@@ -99,7 +101,7 @@
 +          "UserDefined": true,
 +          "Version": 1
 +        },
-@ 133-148 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
+@ 139-154 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
 =15
 ~        }
 +      ]
@@ -321,7 +323,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 248-291  Tables[IntegrationJob].Rows[2]
+@ 254-297  Tables[IntegrationJob].Rows[2]
 =2
 ~          "AvailableAt": "T+00:01:02",
 ~          "CompletedAt": "T+00:01:05",
@@ -372,7 +374,7 @@
 +          "VariantId": "variant-FSR001-BS",
 +          "Version": 1
 +        },
-@ 447-460 "3"→"5"  Tables[InventoryItem].Rows[2]
+@ 453-466 "3"→"5"  Tables[InventoryItem].Rows[2]
 =2
 ~          "Id": "inventory-FSR001-AM",
 =8
@@ -407,7 +409,7 @@
 +          "VariantId": "variant-FSR001-AS",
 +          "Version": 1
 +        },
-@ 480-502 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 486-508 "869700000001"→"869700000002"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "FSR001-AM",
 =4
@@ -415,7 +417,7 @@
 =9
 ~          "VariantId": "variant-FSR001-AM",
 =2
-@ 503-525 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
+@ 509-531 "869700000002"→"869700000003"  Tables[MarketplaceVariantLink].Rows[2]
 =5
 ~          "ExternalSku": "FSR001-BS",
 =4
@@ -503,7 +505,7 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 604-627  Tables[Product].Rows[1]
+@ 610-633  Tables[Product].Rows[1]
 =23
 ~        }
 +      ]
@@ -560,7 +562,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 683-705 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
+@ 689-711 "869700000001"→"869700000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-FSR001-AM",
 =2
@@ -569,7 +571,7 @@
 ~          "Sku": "FSR001-AM",
 ~          "SkuNormalized": "FSR001-AM",
 =8
-@ 706-728 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
+@ 712-734 "869700000002"→"869700000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-FSR001-BS",
 =2

@@ -115,7 +115,9 @@ changes: commit first (English message, no attribution lines).
      committed and validated as usual. `not pushed: generating <files> again failed`: the merge was aborted; resolve it
      by hand, re-test, ship again.
    - `pushed`: main now points at the commit. `not pushed: merge conflict with main` (a conflict in any other file; a
-     Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: main moved outside ship`: someone pushed to main without this
+     Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: the merge with main changes
+     .github/workflows/<file>, which the ship token may not push` (Ship run): merge `origin/main` into the branch yourself and ship
+     again. `not pushed: main moved outside ship`: someone pushed to main without this
      script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
      `web-only release: api/worker keep <rev>`) the edge runs it and every api and worker copy kept the one unchanged image.

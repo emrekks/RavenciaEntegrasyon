@@ -222,14 +222,14 @@
 ~          "Id": "listing-profile-connection-N11-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-N11-card-0",
 ~          "RejectionCode": null,
-=157  Tables[ChannelOffer].Rows[6].LastPriceHash
+=169  Tables[ChannelOffer].Rows[6].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "remote-MZ300-0L",
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[6].Version
+=13  Tables[ChannelOffer].Rows[6].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[7].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -238,9 +238,9 @@
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[7].Version
+=13  Tables[ChannelOffer].Rows[7].Version
 ~          "Version": 2
-=683  Tables[ExternalEffectRecord].Rows[0].EffectType
+=739  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-N11:card-0:<sha256>:<sha256>",

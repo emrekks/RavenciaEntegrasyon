@@ -88,7 +88,10 @@ public sealed record ProductVariantPlatformStatusView(
     // APPROVAL_PENDING, UNKNOWN …), null when it has no listing there; and why the marketplace refused it, only while
     // that state is REJECTED (null when no reason was given). The editor's variant status light reads these.
     string? ListingStatus = null,
-    string? RejectionReason = null);
+    string? RejectionReason = null,
+    // The own price the product file left waiting while Özel Fiyat is off (ChannelOffer.OwnSalePrice): what turning it on offers.
+    decimal? OwnListPrice = null,
+    decimal? OwnSalePrice = null);
 public sealed record ProductPlatformStatusView(
     string Platform,
     string Status,

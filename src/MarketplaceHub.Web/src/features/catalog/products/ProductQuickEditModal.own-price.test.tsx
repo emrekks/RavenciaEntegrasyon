@@ -95,6 +95,23 @@ describe('ProductQuickEditModal Özel Fiyat turned on', () => {
     expect(sent).toEqual([])
   })
 
+  // Owner, 24 Dec 2026: a store price the product file named while the switch was off is in its cell, ready for Kaydet.
+  it('opens a cell with the price the product file left waiting, and sends it with Kaydet', async () => {
+    await render({ ...following, variants: following.variants.map(item => item.id !== 'v1' ? item : { ...item, platformStatuses: item.platformStatuses!.map(status => ({ ...status, ownListPrice: 799, ownSalePrice: 749 })) }) })
+    await pickTrendyolSale()
+    await click(toggle())
+    expect([cell('S').value, cell('XL').value]).toEqual(['749,00', ''])
+    expect(cell('S').getAttribute('aria-invalid')).toBeNull()
+    expect(barButton('Kaydet').disabled).toBe(true)
+    await type(cell('XL'), '480')
+    await click(barButton('Kaydet'))
+    await click(dialogButton('Kaydet'))
+    expect(sent.map(call => [call.path, call.body])).toMatchObject([
+      ['/channel-offers/o-v1', { listPrice: 799, salePrice: 749, followsPanelPrice: false }],
+      ['/channel-offers/o-v2', { salePrice: 480, followsPanelPrice: false }]
+    ])
+  })
+
   it('saves the choice with each price, the price it held so far too when it is typed', async () => {
     await turnOn()
     await type(cell('S'), '480')

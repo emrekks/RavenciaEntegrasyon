@@ -270,7 +270,7 @@
 =3  Tables[ChannelListingVariant].Rows[35].Id
 ~          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
-=876  Tables[FileAsset].Table
+=948  Tables[FileAsset].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {
@@ -400,7 +400,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2670-2687 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2742-2759 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

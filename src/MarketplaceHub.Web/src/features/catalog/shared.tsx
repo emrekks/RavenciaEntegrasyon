@@ -69,6 +69,9 @@ export type VariantPlatformStatus = {
   // The offer's stored "Özel Fiyat" choice (true follows the panel price); null was never chosen. Read it through
   // offerFollowsPanel (quick-price-edit.ts), never on its own.
   followsPanelPrice?: boolean | null
+  // The own price a product file left waiting while Özel Fiyat is off (own-price-amount.ts › waitingOwnPrice).
+  ownListPrice?: number | null
+  ownSalePrice?: number | null
   // Whether the marketplace sells the variant now (ON_SALE / OFF_SALE; null unknown) and why it is closed, beside the
   // publication status and never part of it (sale-state.ts).
   saleState?: string | null; saleStateReason?: string | null

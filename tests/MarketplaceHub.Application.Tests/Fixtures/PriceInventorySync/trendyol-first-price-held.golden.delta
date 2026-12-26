@@ -7,7 +7,7 @@
 ~          "LastSentListPrice": null,
 =1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
 ~          "LastSentSalePrice": null,
-=126  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+=130  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "E0F0F12514A7A2642A8FBFDC1FA3B92E97C6C06748687899287C70D3A0E52F36",
 =4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].quantity
 ~                  "quantity": 5

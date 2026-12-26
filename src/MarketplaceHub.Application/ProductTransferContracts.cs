@@ -252,7 +252,9 @@ public sealed record ProductTransferApplyResult(
     // KATALOG-14 phase D5b: the colour cards of the models a model field (name, VAT, brand, desi) reached: the file's own
     // and those it did not list ("Model İçindeki N Renge Uygulandı").
     int ModelColours = 0,
-    int DescriptionsUpdated = 0);
+    int DescriptionsUpdated = 0,
+    // Store prices kept as the own price of offers whose Özel Fiyat is off: the panel price goes on being sent.
+    int OwnPricesKept = 0);
 
 // Which variants an export lists: every one, or only those still missing a cost or a desi.
 public enum ProductTransferExportFilter { All, MissingCost, MissingDesi }

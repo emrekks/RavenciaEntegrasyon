@@ -109,7 +109,7 @@
 ~          "Id": "listing-profile-connection-N11-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-N11-card-0",
 ~          "RejectionCode": "N11_TASK_REJECTED",
-=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+=954  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_UPDATE:SUBMIT_CONTENT",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-update:connection-N11:card-0:<sha256>:<sha256>:SUBMIT_CONTENT",

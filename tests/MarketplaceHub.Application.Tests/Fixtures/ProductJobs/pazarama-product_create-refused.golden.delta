@@ -353,7 +353,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=873  Tables[FileAsset].Table
+=945  Tables[FileAsset].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {

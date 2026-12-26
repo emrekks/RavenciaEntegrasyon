@@ -192,14 +192,14 @@
 ~          "Id": "listing-profile-connection-PTTAVM-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-PTTAVM-card-0",
 ~          "RejectionCode": null,
-=445  Tables[ChannelOffer].Rows[18].LastPriceHash
+=481  Tables[ChannelOffer].Rows[18].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "remote-869000000111",
 ~          "LastSentListPrice": 630.0000,
 =1  Tables[ChannelOffer].Rows[18].LastSentSalePrice
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[18].Version
+=13  Tables[ChannelOffer].Rows[18].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[19].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -208,9 +208,9 @@
 ~          "LastSentListPrice": 630.0000,
 =1  Tables[ChannelOffer].Rows[19].LastSentSalePrice
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[19].Version
+=13  Tables[ChannelOffer].Rows[19].Version
 ~          "Version": 2
-=388  Tables[ConnectionSyncPolicy].Table
+=420  Tables[ConnectionSyncPolicy].Table
 +      "Table": "ConnectionSyncPolicy",
 +      "Rows": [
 +        {
@@ -517,7 +517,7 @@
 +    {
 =277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2680-2702 "N11"→"PTTAVM"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2752-2774 "N11"→"PTTAVM"  Tables[MarketplaceVariantLink].Rows[12]
 =2
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-869000000011",

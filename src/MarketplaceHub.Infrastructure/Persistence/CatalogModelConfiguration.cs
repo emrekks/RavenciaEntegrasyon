@@ -436,6 +436,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.Currency).HasColumnType("char(3)"); entity.Property(x => x.VatRate).HasPrecision(7, 4);
             entity.Property(x => x.SafetyStock).HasPrecision(19, 4); entity.Property(x => x.LastSentCode).HasMaxLength(256);
             entity.Property(x => x.LastSentQuantity).HasPrecision(19, 4); entity.Property(x => x.LastSentSalePrice).HasPrecision(19, 4);
+            entity.Property(x => x.OwnSalePrice).HasPrecision(19, 4); entity.Property(x => x.OwnListPrice).HasPrecision(19, 4);
             entity.Property(x => x.LastSentListPrice).HasPrecision(19, 4); entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId }).IsUnique();
             entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId })
