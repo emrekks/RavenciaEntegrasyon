@@ -34,7 +34,6 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Worker/WorkerReplica
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
-unset MARKETPLACEHUB_WORKER_REPLICAS
 # shellcheck disable=SC2034 # read by lib.sh
 environment_file="$work/production.env"
 echo 'MARKETPLACEHUB_WORKER_REPLICAS=2' > "$environment_file"
@@ -74,6 +73,8 @@ assert_contains "$message" "Worker is not healthy: unhealthy" "and says which st
 printf 'w1 healthy\n' > "$state"
 status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
 assert_eq "1:Worker copies running: 1 of 2." "$status:$message" "two asked for, one there: the wait fails"
+status=0; MARKETPLACEHUB_WORKER_REPLICAS=1 wait_for_worker_health 2 2>/dev/null || status=$?
+assert_eq "1" "$status" "the shell's own value is not asked, as compose does not get it"
 # The second copy comes up between two tries: it is listed again and the deploy goes on.
 # shellcheck disable=SC2317,SC2329 # lib.sh sleeps between tries
 sleep() { printf 'w1 healthy\nw2 healthy\n' > "$state"; }

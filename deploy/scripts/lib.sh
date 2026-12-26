@@ -245,14 +245,21 @@ wait_for_readiness() {
   return 1
 }
 
-# Waits until every worker container reports a healthy heartbeat and there are as many as MARKETPLACEHUB_WORKER_REPLICAS asks for
-# (production.env; the shell's own value wins, as it does for compose): a copy that stopped is not in compose's list, so the healthy
-# ones alone would hide it. A number that cannot be read asks for no count.
+# How many worker copies production.env asks for (MARKETPLACEHUB_WORKER_REPLICAS, 1 without the line), 0 when that cannot be read.
+# The shell's own value is not asked: the scripts call compose through sudo env, which does not pass it on.
+wanted_worker_copies() {
+  local wanted
+  wanted="$(read_env_or MARKETPLACEHUB_WORKER_REPLICAS 1 2>/dev/null)" || wanted=""
+  [[ "$wanted" =~ ^[1-9]$ ]] || wanted=0
+  printf '%s\n' "$wanted"
+}
+
+# Waits until every worker container reports a healthy heartbeat and there are as many as wanted_worker_copies: a copy that stopped is
+# not in compose's list, so the healthy ones alone would hide it. A number that cannot be read asks for no count.
 wait_for_worker_health() {
   local attempts="${1:-30}" worker_health="missing" attempt wanted
   local -a worker_ids=()
-  wanted="${MARKETPLACEHUB_WORKER_REPLICAS:-$(read_env_or MARKETPLACEHUB_WORKER_REPLICAS 1 2>/dev/null || true)}"
-  [[ "$wanted" =~ ^[1-9]$ ]] || wanted=0
+  wanted="$(wanted_worker_copies)"
   mapfile -t worker_ids < <("${compose[@]}" ps -q worker)
   ((${#worker_ids[@]})) || { echo "Worker container was not created." >&2; return 1; }
   for ((attempt = 1; attempt <= attempts; attempt++)); do
