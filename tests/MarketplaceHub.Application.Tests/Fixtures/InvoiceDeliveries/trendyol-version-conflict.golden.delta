@@ -70,7 +70,7 @@
 ~          "OrderId": "order-w1",
 =5  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplacePending",
-=4  Tables[Invoice].Rows[0].Version
+=5  Tables[Invoice].Rows[0].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-w2",
@@ -80,7 +80,7 @@
 ~          "OrderId": "order-w2",
 =5  Tables[Invoice].Rows[1].Status
 ~          "Status": "MarketplacePending",
-=14  Tables[Invoice].Rows[2].ExternalReference
+=15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-w3",
 ~          "Id": "invoice-w3",
 ~          "IdempotencyKey": "golden:w3",
@@ -88,7 +88,7 @@
 ~          "OrderId": "order-w3",
 =5  Tables[Invoice].Rows[2].Status
 ~          "Status": "MarketplacePending",
-=4  Tables[Invoice].Rows[2].Version
+=5  Tables[Invoice].Rows[2].Version
 ~          "Version": 2
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-w1",
@@ -125,7 +125,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 276-292 "03"→"11"  Tables[MarketplaceDelivery].Rows[1]
+@ 279-295 "03"→"11"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-w3:package-w3",
 =1

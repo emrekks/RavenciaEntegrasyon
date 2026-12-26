@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 /// The last check right before an approved sale invoice is sent to the provider (owner's rule of 5 Nov 2026): the
 /// draft gates are applied again to the order as it is now. The order or a line cancelled, units returned since the
 /// approval (every unit, or some: the invoice then covers fewer units, owner's rule of 6 Nov 2026), a package
-/// undelivered or waiting for payment, the line VAT unknown, a product line that could not be read, or the amounts the order gives now differing from the
+/// undelivered or waiting for payment, the line VAT unknown or conflicting without the owner's pick, a product line that could not be read, or the amounts the order gives now differing from the
 /// approved draft (its lines, quantities, prices, VAT and totals), or another receiver than the approved one, all stop the issue: the invoice goes back to wait
 /// for the owner's approval with the reason, and is never issued with an amount recomputed on its own.
 /// </summary>
@@ -136,9 +136,10 @@ internal static class InvoicePreIssueCheck
     {
         var units = InvoiceSaleReturns.Units(activeLines, returned);
         var keptLines = activeLines.Zip(units).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
-        var rates = await InvoiceLineVatRates.ResolveAsync(db, invoice.TenantId, platformCode, order.ConnectionId, keptLines, cancellationToken);
-        if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode);
-        var plan = InvoiceSaleReturns.Plan(activeLines, returned, line => vatRates[line.Id], totals);
+        var rates = await InvoiceLineVatRates.ResolveAsync(db, invoice.TenantId, platformCode, order.ConnectionId, keptLines, cancellationToken,
+            InvoiceVatRateConflictPolicy.Read(invoice.VatRateChoicesJson));
+        if (rates.Refusal(platformCode) is { } rateRefusal) return rateRefusal;
+        var plan = InvoiceSaleReturns.Plan(activeLines, returned, line => rates[line.Id]!.Value, totals);
         if (!InvoiceAmounts.TryCalculatePackage(plan.Lines, plan.Totals.GrossAmount, plan.Totals.DiscountAmount, plan.Totals.PayableAmount, out var calculated, out var calculationError))
             return Changed(calculationError ?? "Sipariş tutarı ürün satırlarıyla eşleşmiyor.");
 

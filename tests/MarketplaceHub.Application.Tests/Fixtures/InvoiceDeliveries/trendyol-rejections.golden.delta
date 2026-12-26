@@ -61,6 +61,7 @@
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 1
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-j2",
@@ -72,6 +73,7 @@
 ~          "OrderId": "order-j2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T-02:00:00",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 1
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-j1",

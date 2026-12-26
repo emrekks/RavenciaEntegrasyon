@@ -153,6 +153,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
 
         invoice.IncludeInternetSalesInfo = preview.IncludeInternetSalesInfo;
         if (preview.NoInvoiceDueAcknowledged) invoice.NoInvoiceDueAcknowledgedAt ??= timeProvider.GetUtcNow();
+        // The VAT rates picked in this confirmation replace the earlier ones, for the last check before issuing.
+        invoice.VatRateChoicesJson = InvoiceVatRateConflictPolicy.Write(preview.VatRateConflicts);
         invoice.UpdatedAt = timeProvider.GetUtcNow();
         invoice.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -176,7 +178,8 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
         if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
         var created = await drafts.CreateDraftAsync(tenantId,
-            new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
+            new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged,
+                InvoiceVatRateConflictPolicy.Choices(preview.VatRateConflicts)),
             orderDraftKey, cancellationToken);
         if (!created.Succeeded)
         {

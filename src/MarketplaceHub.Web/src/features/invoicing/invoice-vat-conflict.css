@@ -1,0 +1,12 @@
+/* "KDV Oranı Uyuşmuyor" in the invoice preview: per line the product, then one 36 px option per rate; they wrap on a phone. */
+@layer features {
+  .invoice-vat-conflict { display: grid; gap: 12px; padding: 12px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border-strong); border-radius: 12px; font-size: 13px; line-height: 1.45; }
+  .invoice-vat-conflict > strong { font-weight: 600; }
+  .invoice-vat-conflict-line { display: grid; gap: 8px; min-width: 0; }
+  .invoice-vat-conflict-line > div { min-width: 0; overflow-wrap: anywhere; }
+  .invoice-vat-conflict-line > div > small { display: block; color: var(--rv-color-muted); font-size: 12px; }
+  .invoice-vat-conflict-rates { display: flex; flex-wrap: wrap; gap: 8px; }
+  .invoice-vat-conflict-rates > label { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; cursor: pointer; }
+  .invoice-vat-conflict-rates > label:has(> input:checked) { border-color: var(--rv-color-primary); }
+  .invoice-vat-conflict-rates > label > input[type="radio"] { flex: none; margin: 0; }
+}

@@ -77,6 +77,7 @@ internal static class InvoicingModelConfiguration
             entity.Property(x => x.InvoiceNumber).HasMaxLength(64);
             entity.Property(x => x.EttnUuid).HasMaxLength(64);
             entity.Property(x => x.LastErrorCode).HasMaxLength(96);
+            entity.Property(x => x.VatRateChoicesJson).HasColumnType("jsonb");
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.IdempotencyKey }).IsUnique();
             entity.HasIndex(x => new { x.TenantId, x.OrderId, x.Status });

@@ -51,6 +51,7 @@
 ~          "Status": "Completed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:10",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-o2",
@@ -64,9 +65,9 @@
 ~          "Status": "ManualReview",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:14",
-=1  Tables[Invoice].Rows[1]
+=2  Tables[Invoice].Rows[1]
 +        },
-@ 89-122 "03"→"2.00"  Tables[Invoice].Rows[2]
+@ 89-123 "03"→"2.00"  Tables[Invoice].Rows[2]
 =8
 ~          "ExternalReference": "remote-cancelled-o1",
 ~          "Id": "cancelled-invoice-o1",
@@ -82,6 +83,7 @@
 ~          "Status": "Cancelled",
 =3
 ~          "UpdatedAt": "T-1.00:00:00",
+=1
 ~          "Version": 1
 =1
 +        {
@@ -116,6 +118,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T-1.00:00:00",
++          "VatRateChoicesJson": null,
 +          "Version": 1
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-o1",
@@ -228,7 +231,7 @@
 +          "UpdatedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 372-390 "o1"→"o2"  Tables[MarketplaceDeliveryState].Rows[1]
+@ 376-394 "o1"→"o2"  Tables[MarketplaceDeliveryState].Rows[1]
 =19
 +        {
 +          "AttemptNumber": 3,

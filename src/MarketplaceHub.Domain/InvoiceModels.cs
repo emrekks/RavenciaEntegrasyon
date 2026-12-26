@@ -128,6 +128,9 @@ public sealed class Invoice : IConcurrencyVersioned
     // unit was returned (InvoiceNoInvoiceDuePolicy, 1 Dec 2026). Without it a sale invoice of such an order is never drafted,
     // approved or issued; with it the invoice covers the whole sale and the last check before issuing lets it through.
     public DateTimeOffset? NoInvoiceDueAcknowledgedAt { get; set; }
+    // The VAT rates the owner picked for lines whose reported rate is not the panel's, each with the rates it was picked between
+    // (InvoiceVatRateConflictPolicy, 26 Dec 2026). The last check before issuing takes one only while the rates are still those.
+    public string? VatRateChoicesJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;

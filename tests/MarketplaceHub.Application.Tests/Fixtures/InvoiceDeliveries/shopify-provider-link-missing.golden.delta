@@ -57,7 +57,7 @@
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:03",
-=10  Tables[Invoice].Rows[1].ExternalReference
+=11  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-l2",
 ~          "Id": "invoice-l2",
 ~          "IdempotencyKey": "golden:l2",
@@ -69,7 +69,7 @@
 ~          "Status": "MarketplaceFailed",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:07",
-=1  Tables[Invoice].Rows[1]
+=2  Tables[Invoice].Rows[1]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -103,6 +103,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:11",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-l1",
@@ -167,7 +168,7 @@
 ~          "StoreName": "SHOPIFY",
 =4  Tables[PanelNotification].Rows[0]
 +        },
-@ 368-387 "l1"→"l2"  Tables[PanelNotification].Rows[1]
+@ 371-390 "l1"→"l2"  Tables[PanelNotification].Rows[1]
 =7
 ~          "Href": "/invoices?tab=ALL&q=7102",
 ~          "Id": "id5",

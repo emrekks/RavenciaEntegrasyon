@@ -75,7 +75,7 @@
 ~          "OrderId": "order-m1",
 =5  Tables[Invoice].Rows[0].Status
 ~          "Status": "MarketplacePending",
-=14  Tables[Invoice].Rows[1].ExternalReference
+=15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-m2",
 ~          "Id": "invoice-m2",
 ~          "IdempotencyKey": "golden:m2",
@@ -87,6 +87,7 @@
 ~          "Status": "MarketplacePending",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:09",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-m3",
@@ -96,6 +97,7 @@
 ~          "OrderId": "order-m3",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:31",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 5
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-m1",
@@ -125,7 +127,7 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 271-281 "03"→"11"  Tables[InvoiceDocument].Rows[4]
+@ 274-284 "03"→"11"  Tables[InvoiceDocument].Rows[4]
 =4
 ~          "FileAssetId": "asset-m3",
 ~          "Id": "id4",
@@ -156,7 +158,7 @@
 +          "Status": "STARTED",
 +          "TenantId": "tenant"
 +        },
-@ 346-362 "06"→"14"  Tables[MarketplaceDelivery].Rows[1]
+@ 349-365 "06"→"14"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3",
 =1
@@ -165,7 +167,7 @@
 ~          "InvoiceId": "invoice-m3",
 ~          "PackageId": "package-m3",
 =4
-@ 363-379 "14"→"24"  Tables[MarketplaceDelivery].Rows[2]
+@ 366-382 "14"→"24"  Tables[MarketplaceDelivery].Rows[2]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
 =1
@@ -208,7 +210,7 @@
 +          "Status": "SUBMITTED",
 +          "TenantId": "tenant"
 +        },
-@ 414-430 "16"→"26"  Tables[MarketplaceDelivery].Rows[5]
+@ 417-433 "16"→"26"  Tables[MarketplaceDelivery].Rows[5]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-m3:package-m3-2",
 ~          "ExternalReference": "PKG-m3-2",
@@ -377,9 +379,9 @@
 ~          "OrderId": "order-m2",
 =9  Tables[ShipmentPackage].Rows[2]
 +        },
-@ 728-757 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
+@ 731-760 "m1"→"m2"  Tables[ShipmentPackage].Rows[3]
 =30
-@ 758-787 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
+@ 761-790 "m2"→"m3"  Tables[ShipmentPackage].Rows[4]
 =12
 ~          "MarketplaceInvoiceNumber": "DAP2030000000003",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:19",
