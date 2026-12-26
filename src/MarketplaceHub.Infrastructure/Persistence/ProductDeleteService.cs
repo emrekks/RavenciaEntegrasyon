@@ -327,18 +327,10 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             WHERE "TenantId"={{tenantId}}
               AND "VariantId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId" WHERE v."TenantId"={{tenantId}});
 
-            DELETE FROM catalog.external_identifier_aliases a
-            WHERE a."TenantId"={{tenantId}}
-              AND ((a."EntityType"='PRODUCT' AND a."LocalId" IN (SELECT "Id" FROM purge_product_ids))
-                OR (a."EntityType"='VARIANT' AND a."LocalId" IN (SELECT v."Id" FROM catalog.product_variants v JOIN purge_product_ids p ON p."Id"=v."ProductId")));
-
             DELETE FROM inventory.channel_price_history h
             USING inventory.channel_offers o, catalog.product_variants v, purge_product_ids p
             WHERE h."TenantId"={{tenantId}} AND h."OfferId"=o."Id" AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
             DELETE FROM inventory.channel_offers o
-            USING catalog.product_variants v, purge_product_ids p
-            WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
-            DELETE FROM inventory.channel_inventory_observations o
             USING catalog.product_variants v, purge_product_ids p
             WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
             DELETE FROM inventory.stock_reservations r
@@ -363,9 +355,6 @@ internal sealed class ProductDeleteService(AppDbContext db, TimeProvider timePro
             DELETE FROM catalog.marketplace_variant_links l
             USING catalog.product_variants v, purge_product_ids p
             WHERE l."TenantId"={{tenantId}} AND l."VariantId"=v."Id" AND v."ProductId"=p."Id";
-            DELETE FROM catalog.channel_media_order o
-            USING catalog.product_media m, purge_product_ids p
-            WHERE o."TenantId"={{tenantId}} AND o."MediaId"=m."Id" AND m."ProductId"=p."Id";
             DELETE FROM catalog.channel_listing_profiles p
             USING purge_product_ids targets
             WHERE p."TenantId"={{tenantId}} AND p."ProductId"=targets."Id";

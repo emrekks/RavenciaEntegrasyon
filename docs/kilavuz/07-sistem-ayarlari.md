@@ -230,8 +230,7 @@ anılmaz (`PanelFactoryResetInventory.cs`):
 | Ayar | Tablo |
 |---|---|
 | Stok kuralları | `inventory.connection_inventory_policies` |
-| Depo tanımları ve depo eşleşmeleri | `inventory.inventory_locations`, `inventory.connection_location_mappings` |
-| Kargo firması eşleşmeleri | `sales.cargo_provider_mappings` |
+| Depo tanımları | `inventory.inventory_locations` |
 | Eşitleme kuralları (akışlar) | `integration.connection_sync_policies` |
 | Stok ve Fiyat Kontrolü zamanlaması | `integration.full_stock_reconcile_schedules` |
 | Yetenek ve webhook kaydı | `integration.platform_capabilities`, `integration.webhook_subscriptions` |

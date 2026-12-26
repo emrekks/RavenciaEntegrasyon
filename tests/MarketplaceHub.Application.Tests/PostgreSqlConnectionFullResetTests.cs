@@ -53,7 +53,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             foreach (var table in ConnectionDataInventory.Removed.Where(x => x != "billing.invoices")) Assert.True(removedBefore[table] > 0, table);
             var childrenBefore = await ChildCountsAsync(seed.Tenant.Id);
             Assert.All(childrenBefore, x => Assert.True(x.Value == 2, $"{x.Key}: {x.Value}"));
-            Assert.All(new[] { "integration.platform_credentials", "integration.connection_sync_policies", "integration.webhook_subscriptions", "sales.cargo_provider_mappings" }, table => Assert.True(keptBefore[table] > 0, table));
+            Assert.All(new[] { "integration.platform_credentials", "integration.connection_sync_policies", "integration.webhook_subscriptions" }, table => Assert.True(keptBefore[table] > 0, table));
 
             await using (var db = fixture.CreateContext())
             {
@@ -257,7 +257,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         db.MarketplaceKnownListingValues.AddRange(
             new MarketplaceKnownListingValue { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, VariantId = panelVariant.Id, Title = "Bluz", TitleSource = "IMPORT", TitleReadAt = fixture.Now },
             new MarketplaceKnownListingValue { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Other.Id, VariantId = otherVariant.Id, Title = "Bluz", TitleSource = "IMPORT", TitleReadAt = fixture.Now });
-        db.ExternalIdentifierAliases.Add(new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, EntityType = "PRODUCT", LocalId = seed.PanelProduct.Id, ExternalId = "fr-alias", CreatedAt = fixture.Now });
         foreach (var (connection, variant) in new[] { (seed.Reset, panelVariant), (seed.Other, otherVariant) })
         {
             var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 100m, SalePrice = 90m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_AWAY_FROM_ZERO", Status = "ACTIVE" };
@@ -322,7 +321,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             db.MappingTemplateDismissals.Add(new MappingTemplateDismissal { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, Kind = "ATTRIBUTE", ScopeExternalId = "fr-category", LocalId = Guid.CreateVersion7(), CreatedAt = fixture.Now });
             db.ConnectionAttributeDefaults.Add(new ConnectionAttributeDefault { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ExternalAttributeId = "48", AttributeName = "Menşei", CustomValue = "TR", UpdatedAt = fixture.Now });
             db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ProductId = variant.ProductId, Kind = "PRICE", Source = "TEST", CorrelationId = "corr", OccurredAt = fixture.Now });
-            db.ChannelInventoryObservations.Add(new ChannelInventoryObservation { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, VariantId = variant.Id, ExternalLocationId = "MAIN", Quantity = 1m, ObservedAt = fixture.Now });
             var comparison = new MarketplaceComparisonRun { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, BatchId = Guid.CreateVersion7(), Scope = "ALL", Fields = "STOCK", Status = "DONE", CreatedAt = fixture.Now };
             db.MarketplaceComparisonRuns.Add(comparison);
             db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = tenantId, RunId = comparison.Id, Outcome = "DIFFERENT" });
@@ -351,7 +349,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         db.PlatformCredentials.Add(new PlatformCredential { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, CredentialType = "BASIC", ProtectedPayload = "protected", MaskedHint = "***1", CreatedAt = fixture.Now, Version = 1 });
         db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, ResourceType = "ORDERS", IntervalSeconds = 180, Enabled = true });
         db.WebhookSubscriptions.Add(new WebhookSubscription { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, RouteTokenHash = $"fr-route-{Guid.NewGuid():N}", AuthenticationType = "API_KEY", ProtectedVerifierSecret = "secret", Status = "ACTIVE" });
-        db.CargoProviderMappings.Add(new CargoProviderMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = seed.Reset.Id, ExternalProviderId = "YKMP", ExternalProviderName = "Yurtiçi", LocalProviderCode = "YURTICI", Status = "ACTIVE" });
         // The mapping templates go with the reset store; the other store's stay.
         foreach (var id in new[] { seed.Reset.Id, seed.Other.Id })
             db.AttributeMappingTemplates.Add(new AttributeMappingTemplate { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = id, ExternalAttributeId = "47", LocalAttributeId = Guid.CreateVersion7(), UpdatedAt = fixture.Now });
@@ -500,7 +497,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM catalog.marketplace_comparison_same_pages WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_comparison_rows WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_comparison_runs WHERE "TenantId"={{tenantId}};
-            DELETE FROM inventory.channel_inventory_observations WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.channel_listing_profiles WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_model_links WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.attribute_value_mappings WHERE "TenantId"={{tenantId}};
@@ -543,7 +539,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM inventory.channel_offers WHERE "TenantId"={{tenantId}};
             DELETE FROM inventory.inventory_items WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_listing_states WHERE "TenantId"={{tenantId}};
-            DELETE FROM catalog.external_identifier_aliases WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_variant_links WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.marketplace_product_links WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.product_variants WHERE "TenantId"={{tenantId}};
@@ -552,7 +547,6 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             DELETE FROM integration.platform_credentials WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.connection_sync_policies WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.webhook_subscriptions WHERE "TenantId"={{tenantId}};
-            DELETE FROM sales.cargo_provider_mappings WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.attribute_mapping_templates WHERE "TenantId"={{tenantId}};
             DELETE FROM integration.platform_connections WHERE "TenantId"={{tenantId}};
             DELETE FROM iam.tenants WHERE "Id"={{tenantId}};
