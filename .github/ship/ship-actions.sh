@@ -144,8 +144,8 @@ refused_workflow() {
 # shipping again alone cannot help. A ref that was locked or an error on GitHub's side also comes as "[remote rejected]" but passes by
 # itself; that, a connection that failed and every answer not known here are no refusal.
 refused_push() {
-  grep -qiE 'cannot lock ref|failed to update ref|internal server error' <<<"$1" && return 1
-  grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403' <<<"$1"
+  grep -qiE 'cannot lock ref|failed to update ref|internal server error|incorrect old value' <<<"$1" && return 1
+  grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403|Authentication failed' <<<"$1"
 }
 
 merge() {
