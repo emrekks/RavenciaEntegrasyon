@@ -17,9 +17,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   not only the part that changed, and each change on live by itself.
 
 ## Checks
-- Before a ship: `bash .claude/scripts/ready.sh` picks from the changed files the checks of Validate they are most likely to break
-  (goldens of a changed table among them), runs them and exits 1 on a failure; `--plan` only says what and why. It is a
-  selection, not the suite: its last line names what is left to Validate. On this computer one heavy command at a time, browser checks only with `--browser`.
+- `bash .claude/scripts/ready.sh` IS the local test run (5 minutes; `--all` for everything it chose, `--plan` says what and why): it picks from the changed files the
+  checks of Validate they are most likely to break, goldens of a changed table among them. A green result is remembered for the same files, so nothing
+  runs twice; it is a selection, its last line names what is left to Validate. Here one heavy command at a time; browser checks only with `--browser`.
 - Backend: `dotnet build MarketplaceHub.sln`, `dotnet test tests/MarketplaceHub.Application.Tests`,
   `dotnet format MarketplaceHub.sln --verify-no-changes --include <files>`.
 - Web (in `src/MarketplaceHub.Web`): `npm run typecheck` (it is `tsc -b` on TypeScript 7 via the `typescript-7` alias; eslint and scripts stay on `typescript` 6; `tsc -p .` misses project references),
@@ -82,9 +82,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Work in the session's own clone, on `codex/<topic>` (Validate runs only there): no worktree, no `link-web-deps.sh`. With
   `MARKETPLACEHUB_TEST_CONNECTION` set always pass `--filter` to `dotnet test`; `test-pg.sh` is for local machines (it would pick PostgreSQL 16).
 - Hooks do not format there: run `dotnet format` on the changed C# files and `npx eslint` on the changed web files before the commit.
-- `bash .claude/scripts/ready.sh` (about 5 minutes, a wide change longer; in the background) must be green before the ship: the PostgreSQL lanes and the
-  design checks run only on the release train, where a red one costs everybody a round. The ship command below runs it before the push: fix what it reports,
-  commit, give the command again; run it alone only to check earlier.
+- The ship command below runs the static checks (`ready.sh --ship`, about 10 seconds) before the push. The wide run is no duty before a ship: it costs every ship
+  more time than it saves; run it once, instead of hand-picked tests, for a change to entities, migrations, goldens or behaviour you are unsure of.
 - The owner's request in the chat is the go-ahead: ship the finished, committed change yourself with the computer off, with one command:
   `bash .claude/scripts/cloud-ship.sh <topic>` (push, Ship run, its result, live check; exit 0 only on `live:`). Cut off: the same command or
   `--follow <run id>` goes on, never a second dispatch. Then report. Never push `main`, never run `ship.sh`.

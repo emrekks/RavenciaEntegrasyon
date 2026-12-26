@@ -4,9 +4,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { after, test } from 'node:test'
 import * as rules from '../../.claude/scripts/ready-rules.mjs'
-import { cssContracts, failureTail, laneServer, makePlan, readChange, readOptions, run } from '../../.claude/scripts/ready.mjs'
+import { brokenReferences, failureTail, laneServer, makePlan, readChange, readOptions, run, stillToRun, treeOf } from '../../.claude/scripts/ready.mjs'
 
 const real = path.resolve(import.meta.dirname, '../..')
 const { WEB, TESTS } = rules
@@ -92,19 +93,17 @@ test('a changed line names its own type and member, a comment names nothing', ()
 
 test('a new column on an entity selects every golden that reads its table, and the old migrations that touch it', () => {
   const result = postgres(['src/MarketplaceHub.Domain/InvoiceModels.cs', 'VatRateChoices'])
-  assert.deepEqual([...result.tables.keys()], ['billing.invoices'])
   assert.equal(ranks(result).OrderListGoldenPostgreSqlTests, 2)
   assert.equal(ranks(result).CleanNotesPostgreSqlTests, 2)
-  assert.equal(ranks(result).StockGoldenPostgreSqlTests, 4)
+  assert.equal(ranks(result).StockGoldenPostgreSqlTests, 3)
   assert.equal(ranks(result).OtherPostgreSqlTests, undefined)
   assert.match(result.list[0].why, /billing\.invoices/)
 })
 
-test('changed behaviour selects the classes that name the type, then every golden class, nearest first', () => {
-  const result = postgres([`${infrastructure}VatRule.cs`, 'return code'])
-  assert.deepEqual(result.list.map(item => item.name), ['VatRulePostgreSqlTests', 'StockGoldenPostgreSqlTests', 'OrderListGoldenPostgreSqlTests', 'FarGoldenPostgreSqlTests'].sort((a, b) => result.list.findIndex(item => item.name === a) - result.list.findIndex(item => item.name === b)))
-  assert.deepEqual(result.list.slice(0, 2).map(item => item.name), ['VatRulePostgreSqlTests', 'StockGoldenPostgreSqlTests'])
-  assert.match(result.list[1].why, /1 step/)
+test('changed behaviour selects the few classes that name the type, then every golden class', () => {
+  const result = ranks(postgres([`${infrastructure}VatRule.cs`, 'return code']))
+  assert.deepEqual(result, { VatRulePostgreSqlTests: 2, StockGoldenPostgreSqlTests: 3, OrderListGoldenPostgreSqlTests: 3, FarGoldenPostgreSqlTests: 3 })
+  assert.equal(Object.keys(result)[0], 'VatRulePostgreSqlTests')
 })
 
 test('a changed test class, golden or shared helper selects the classes that run it', () => {
@@ -113,25 +112,23 @@ test('a changed test class, golden or shared helper selects the classes that run
   assert.deepEqual(ranks(postgres([`${TESTS}Helper.cs`, 'Seed()'])), { SeededPostgreSqlTests: 2 })
 })
 
-test('unit tests: slow classes far from the change are left out, those that read sources come first', () => {
-  const { touched, changed } = change([`${infrastructure}VatRule.cs`, 'return code'])
-  const unit = rules.selectUnit(index, touched, changed, table)
-  assert.deepEqual(unit.left.map(item => item.name), ['QueueReplayTests'])
-  assert.deepEqual(unit.first.map(item => item.name), ['SnapshotTests'])
-  const own = change([`${TESTS}QueueReplayTests.cs`, 'Replay()'])
-  assert.deepEqual(rules.selectUnit(index, own.touched, own.changed, table).left, [])
+test('unit tests: those near the change and those that read sources', () => {
+  const near = (...pair) => { const { touched, changed } = change(pair); return rules.selectUnit(index, touched, changed, table).map(item => item.name).sort() }
+  assert.deepEqual(near(`${infrastructure}VatRule.cs`, 'return code'), ['SnapshotTests'])
+  assert.deepEqual(near(`${TESTS}QueueReplayTests.cs`, 'Replay()'), ['QueueReplayTests', 'SnapshotTests'])
 })
 
-test('vitest: the tests that load a changed module and those that read files, not through a type-only import', () => {
+test('vitest: the tests that load a changed module, not through a type-only import', () => {
   const pick = file => [...rules.selectVitest(repo, graph, [{ status: 'M', file }]).picks.keys()].map(name => path.posix.basename(name)).sort()
-  assert.deepEqual(pick(`${WEB}src/features/reports/ReportsPage.tsx`), ['ReportsPage.test.tsx', 'guard.test.mjs'])
-  assert.deepEqual(pick(`${WEB}src/shared/api-types.ts`), ['guard.test.mjs'])
+  assert.deepEqual(pick(`${WEB}src/features/reports/ReportsPage.tsx`), ['ReportsPage.test.tsx'])
+  assert.deepEqual(pick(`${WEB}src/shared/api-types.ts`), [])
+  assert.deepEqual(pick(`${WEB}src/styles/guard.test.mjs`), ['guard.test.mjs'])
   assert.deepEqual(pick('src/MarketplaceHub.Domain/InvoiceModels.cs'), [])
 })
 
 test('screens: a page file touches its own screen, the shell and shared styles every screen', () => {
   const routes = [['orders', '/orders'], ['reports', '/reports'], ['reports-profit', '/reports?view=profit']]
-  const pick = file => { const result = rules.selectRoutes(repo, graph, [{ status: 'M', file }], routes); return [...result.picks].map(([name, item]) => `${name}:${item.own}`).join(' ') }
+  const pick = file => { const result = rules.selectRoutes(repo, graph, [{ status: 'M', file }], routes); return [...result].map(([name, item]) => `${name}:${item.own}`).join(' ') }
   assert.equal(pick(`${WEB}src/features/orders/orders.css`), 'orders:1')
   assert.equal(pick(`${WEB}src/features/reports/ReportsPage.tsx`), 'reports:1 reports-profit:1')
   assert.equal(pick(`${WEB}src/shared/Shell.tsx`), 'orders:0 reports:0 reports-profit:0')
@@ -139,10 +136,9 @@ test('screens: a page file touches its own screen, the shell and shared styles e
   assert.equal(pick(`${WEB}src/features/reports/ReportsPage.test.tsx`), '')
 })
 
-test('tests/ops: the scripts that name a changed file, those one step away apart', () => {
+test('tests/ops: the scripts that name a changed file, not those one step away', () => {
   const result = rules.selectOps(repo, [{ status: 'M', file: 'deploy/scripts/lib.sh' }])
-  assert.deepEqual([...result.picks.keys()].sort(), ['tests/ops/test-deploy.sh', 'tests/ops/test-lib.sh', 'tests/ops/test-public-details.sh'])
-  assert.deepEqual([...result.indirect], ['tests/ops/test-deploy.sh'])
+  assert.deepEqual([...result.picks.keys()].sort(), ['tests/ops/test-lib.sh', 'tests/ops/test-public-details.sh'])
 })
 
 test('documents: a document, or a file a document cites that is gone', () => {
@@ -181,9 +177,6 @@ test('the real repository still has what the rules read', async () => {
   const pages = rules.routeModules(tree, rules.indexWeb(tree), routes)
   const lost = [...pages].filter(([, page]) => !page.module).map(([name]) => name)
   assert.ok(lost.length <= 3, `screens without a page module: ${lost.join(', ')}`)
-  const contracts = cssContracts(tree)
-  const blind = [...contracts].filter(([, list]) => !list.length).map(([id]) => id)
-  assert.ok(contracts.size >= 15 && blind.length <= 3, `${contracts.size} CSS contracts, without a screen: ${blind.join(', ')}`)
 })
 
 test('a plan names what runs, why, what is over the budget and what stays with Validate', async () => {
@@ -204,15 +197,47 @@ test('a plan names what runs, why, what is over the budget and what stays with V
   assert.ok(light.tasks.filter(item => item.id.startsWith('pg-')).every(item => item.cmds[0].includes('.claude/scripts/test-pg.sh')))
 })
 
-test('a document alone, or with a web change, always brings the document tests', async () => {
+test('the budget of a ship leaves out what needs a build, never the static checks; a document always brings the document tests', async () => {
   const { repo: tree } = readChange(real, 'HEAD')
-  const env = { cloud: true, cores: 4, lanes: 3, budget: 60, all: false, browser: true, chromium: true, postgres: true, webReady: true, shellcheck: true, built: false }
+  const env = { cloud: true, cores: 4, lanes: 3, all: false, browser: false, chromium: true, postgres: true, webReady: true, shellcheck: true, built: false }
+  const ship = readOptions(['--ship']).budget * 60
   for (const extra of [[], [`${WEB}src/app/App.tsx`], [`${infrastructure}CatalogText.cs`]]) {
-    const changed = ['docs/CI-CD-DEPLOY.md', ...extra].map(file => ({ status: 'M', file }))
-    const plan = await makePlan(real, { changed, diff: new Map(), repo: tree }, 'HEAD', env)
-    const filter = plan.tasks.find(item => item.id === 'unit')?.cmds[0].at(-1) ?? ''
-    for (const name of ['DocReferenceTests', 'GuideStructureTests']) assert.ok(filter.includes(`FullyQualifiedName~.${name}.`) || (filter.includes('!~') && !filter.includes(`~.${name}.`)), `${name} with ${extra[0] ?? 'nothing else'}`)
+    const input = { changed: ['docs/CI-CD-DEPLOY.md', ...extra].map(file => ({ status: 'M', file })), diff: new Map(), repo: tree }
+    const quick = await makePlan(real, input, 'HEAD', { ...env, budget: ship }), ids = quick.tasks.map(item => item.id)
+    for (const id of ['gate-shadow', 'gate-purity', 'gate-baseline', 'docs', ...(extra[0]?.startsWith(WEB) ? ['web-fast'] : []), ...(extra[0]?.endsWith('.cs') ? ['format'] : [])]) assert.ok(ids.includes(id), `${id} with ${extra[0]}`)
+    assert.ok(!ids.some(id => /^(?:build|unit|pg-|ui-)/.test(id)) && quick.estimate <= ship, `${quick.estimate} s`)
+    assert.ok(quick.left.some(text => /every backend test/.test(text)), 'and says so')
+    const filter = (await makePlan(real, input, 'HEAD', { ...env, budget: 300 })).tasks.find(item => item.id === 'unit')?.cmds[0].at(-1) ?? ''
+    for (const name of ['DocReferenceTests', 'GuideStructureTests']) assert.ok(filter.includes(`FullyQualifiedName~.${name}.`), `${name} with ${extra[0] ?? 'nothing else'}`)
   }
+})
+
+test('a cited path or symbol that is not there is found without a build, by the patterns of the C# test', () => {
+  const { repo: tree } = readChange(real, 'HEAD')
+  const with_ = text => brokenReferences({ files: [...tree.files, 'docs/new.md'], has: file => tree.has(file), read: file => (file === 'docs/new.md' ? text : file.endsWith('.md') ? '' : tree.read(file)) })
+  assert.deepEqual(with_('`.claude/scripts/ready.sh` and `src/<x>/a.cs`\n```\n`docs/in-a-fence.md`\n```\n`cloud-ship.sh` › `write_record`'), [])
+  assert.deepEqual(with_('ok\n`.claude/scripts/gone.sh`\n`cloud-ship.sh` › `write_records`'), ['docs/new.md:2 missing file .claude/scripts/gone.sh', 'docs/new.md:3 cloud-ship.sh does not contain write_records'])
+})
+
+test('what was green is not run again: the same files by their tree, the same commit altogether', () => {
+  const root = path.join(work, 'green'), git = (...args) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  fs.mkdirSync(root)
+  git('init', '-q')
+  fs.writeFileSync(path.join(root, 'a.txt'), 'one\n')
+  git('add', '-A'); git('commit', '-qm', 'one')
+  fs.writeFileSync(path.join(root, 'b.txt'), 'two\n')
+  const dirty = treeOf(root)
+  assert.equal(dirty.head, null)
+  assert.match(git('status', '--porcelain'), /\?\? b\.txt/, 'the index itself is left alone')
+  git('add', '-A'); git('commit', '-qm', 'two')
+  const clean = treeOf(root)
+  assert.equal(clean.tree, dirty.tree)
+  assert.equal(stillToRun({ ...dirty, budget: 300 }, clean, 30), 'commits')
+  assert.equal(stillToRun({ ...clean, budget: 300 }, clean, 30), 'nothing')
+  assert.equal(stillToRun({ ...clean, budget: 30 }, clean, 300), 'all')
+  fs.writeFileSync(path.join(root, 'a.txt'), 'three\n')
+  assert.equal(stillToRun({ ...clean, budget: 300 }, treeOf(root), 30), 'all')
+  assert.equal(stillToRun({}, clean, 30), 'all')
 })
 
 test('options', () => {
@@ -226,19 +251,22 @@ test('the runner: one line per check, a failure skips what needs it, shows its o
   const lines = [], log = console.log
   const plan = tasks => ({ tasks, skipped: [{ title: 'browser', why: 'no Chromium' }], deferred: [], left: ['the rest'], estimate: 1, budget: 300 })
   console.log = (...values) => lines.push(values.join(' '))
-  let bad, good, empty
+  let bad, good, empty, slow
   try {
     bad = await run(plan([node('fine', '1'), node('broken', 'console.log("Expected 3");process.exit(1)'), node('after', '1', { needs: ['broken'] })]), { cores: 2, cloud: true })
     good = await run(plan([node('fine', '1')]), { cores: 2, cloud: true })
     empty = await run(plan([node('tests', 'console.log("No test matches")', { counts: true })]), { cores: 2, cloud: true })
+    slow = await run({ ...plan([node('fixed', 'setTimeout(() => {}, 1500)', { fixed: true }), node('endless', 'setInterval(() => {}, 1000)')]), budget: 0.7 }, { cores: 2, cloud: true })
   } finally { console.log = log }
-  assert.deepEqual([bad, good, empty], [1, 0, 1])
+  assert.deepEqual([bad, good, empty, slow], [1, 0, 1, 0])
   const text = lines.join('\n')
   assert.match(text, /ok +fine/)
   assert.match(text, /FAILED +broken/)
   assert.match(text, /skipped +after \(broken failed\)/)
   assert.match(text, /skipped +browser \(no Chromium\)/)
   assert.match(text, /Expected 3/)
+  assert.match(text, /skipped +endless \(stopped after \d+ s: out of the time budget\)/)
+  assert.match(text, /ok +fixed/)
   assert.match(text, /no test of this filter ran/)
   assert.match(text, /not the whole suite\. Only the release's Validate runs: the rest/)
 })

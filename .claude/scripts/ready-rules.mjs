@@ -101,9 +101,8 @@ export function indexCSharp(repo) {
   // The top-level test classes (all partial files together) and their kind.
   const kinds = new Map()
   for (const test of scanTests(path.join(repo.root, TESTS))) {
-    const kind = kinds.get(test.className) ?? { postgres: false, unit: false, methods: new Set() }
+    const kind = kinds.get(test.className) ?? { postgres: false, unit: false }
     if (test.category === 'PostgreSql') { kind.postgres = true; kind.load ||= test.lane === 'Load' } else if (test.category !== 'BackupChain') kind.unit = true
-    kind.methods.add(test.method)
     kinds.set(test.className, kind)
   }
   const testFiles = tests.map(describe)
@@ -167,27 +166,8 @@ export function changedTables(repo, index, touched, changed) {
   return tables
 }
 
-/** Types reached from the changed ones by "is named in a file that declares": level 0 the changed types, level 1 their users ... */
-export function reach(index, types, depth = 4) {
-  const levels = [new Set(types)]
-  const seen = new Set(types)
-  const files = index.source.filter(entry => !hub(entry.file))
-  const used = new Set()
-  for (let level = 1; level <= depth; level++) {
-    const next = new Set()
-    for (const entry of files) {
-      if (used.has(entry.file) || !intersects(levels[level - 1], entry.tokens)) continue
-      used.add(entry.file)
-      for (const type of entry.types) if (!seen.has(type)) { seen.add(type); next.add(type) }
-    }
-    if (!next.size) break
-    levels.push(next)
-  }
-  return levels
-}
-
-const BROAD = 15        // a type more PostgreSQL classes than this name says little on its own: the changed member must be named too
-const SLOW_UNIT = 8     // a unit test class at least this long (seconds, ci-lanes.json) runs only when the change is near it
+const FEW = 4           // so many PostgreSQL classes at most name a type that is theirs to test
+const BROAD = 15        // a type that more test classes than this name says nothing about one of them
 const DEFAULT_PG = 3    // a class without a measured time
 
 /** The seconds of a set of ci-lanes.json per class. */
@@ -199,19 +179,17 @@ export function classSeconds(set) {
 }
 
 /**
- * The PostgreSQL classes, most telling first: { name, rank, seconds, why, methods? }. Rank 1: the change edits the class or its golden; 2: it
- * uses a changed test helper, or its golden, or the migration it runs, names a table whose shape changed; 3: its SQL names one, or it names the changed type (and, for a type many classes name, the changed
- * member); 4: every other golden and characterization class, nearest first, when behaviour changed. `far` are the classes that name a
- * changed type only broadly: not selected, reported.
+ * The PostgreSQL classes, most telling first: { name, rank, seconds, why }. Rank 1: the change edits the class or its golden; 2: it uses a
+ * changed test helper, its golden or the migration it runs names a table whose shape changed, or it is one of the few that name a changed
+ * type; 3: every other golden and characterization class when behaviour changed.
  */
 export function selectPostgres(repo, index, touched, changed, table) {
   const seconds = classSeconds(table?.sets?.postgres)
-  const units = Object.entries(table?.sets?.postgres?.seconds ?? {})
-  const picks = new Map(), far = []
+  const picks = new Map()
   const postgres = [...index.classes.values()].filter(entry => entry.postgres && !entry.load)
-  const pick = (entry, rank, why, order = 0) => {
+  const pick = (entry, rank, why) => {
     const known = picks.get(entry.name)
-    if (!known || rank < known.rank) picks.set(entry.name, { name: entry.name, rank, order, seconds: seconds.get(entry.name) ?? DEFAULT_PG, why })
+    if (!known || rank < known.rank) picks.set(entry.name, { name: entry.name, rank, seconds: seconds.get(entry.name) ?? DEFAULT_PG, why })
   }
   const files = new Set(changed.map(({ file }) => file))
   const goldenClasses = new Map()
@@ -245,70 +223,37 @@ export function selectPostgres(repo, index, touched, changed, table) {
         const hit = migration && [...tables.keys()].find(name => migration.text.replaceAll('"', '').includes(name))
         if (hit) { pick(entry, 2, `runs migration ${token}, which touches ${hit}`); break }
       }
-      const sql = [...tables.keys()].find(name => new RegExp(`\\b${name.replace('.', '"?\\."?')}\\b`).test(entry.text))
-      if (sql) pick(entry, 3, `its SQL names ${sql} (${tables.get(sql)})`)
     }
   }
 
-  const types = new Set(), members = new Set()
-  for (const [file, touch] of touched) if (file.startsWith('src/') && touch.any) { for (const type of touch.types) types.add(type); for (const member of touch.members) members.add(member) }
+  const types = new Set()
+  for (const [file, touch] of touched) if (file.startsWith('src/') && touch.any) for (const type of touch.types) types.add(type)
   if (types.size) {
-    const named = new Map([...types].map(type => [type, postgres.filter(entry => entry.tokens.has(type))]))
-    for (const [type, users] of [...named].sort((a, b) => a[1].length - b[1].length || byName(a[0], b[0]))) for (const entry of users) {
-      const member = [...members].find(name => name !== type && entry.tokens.has(name))
-      if (users.length <= BROAD) pick(entry, 3, `names ${type}`, users.length)
-      else if (member && !index.tables.has(type)) pick(entry, 3, `names ${type} and ${member}`, users.length)
-      else if (!picks.has(entry.name)) far.push(entry.name)
+    for (const type of types) {
+      const users = postgres.filter(entry => entry.tokens.has(type))
+      if (users.length <= FEW) for (const entry of users) pick(entry, 2, `names ${type}`)
     }
-    const levels = reach(index, types)
-    for (const entry of postgres) {
-      if (!goldenClasses.has(entry.name) && !/Golden|Characterization/.test(entry.name)) continue
-      const level = levels.findIndex(level => intersects(level, entry.tokens))
-      pick(entry, 4, level < 0 ? 'golden class, no short path from the change' : level === 0 ? 'golden class that names the changed type' : `golden class ${level} step(s) from the change`, level < 0 ? 9 : level)
-    }
+    for (const entry of postgres) if (goldenClasses.has(entry.name) || /Golden|Characterization/.test(entry.name)) pick(entry, 3, 'golden class: behaviour changed')
   }
 
-  // A long class whose own change is a few test methods runs those methods only.
-  for (const item of picks.values()) {
-    const entry = index.classes.get(item.name)
-    if (item.rank !== 1 || item.seconds < 40 || !item.why.startsWith('its file')) continue
-    const touchedMembers = entry.files.flatMap(file => files.has(file) ? [...(touched.get(file)?.members ?? [])] : [])
-    const methods = [...new Set(touchedMembers)].filter(name => entry.methods.has(name))
-    if (!methods.length || methods.length > 12) continue
-    const measured = new Map(units.filter(([unit]) => unit.startsWith(`${item.name}.`)).map(([unit, value]) => [unit.split('.')[1], value]))
-    item.methods = methods.sort(byName)
-    item.seconds = methods.reduce((sum, name) => sum + (measured.get(name) ?? item.seconds / Math.max(1, entry.methods.size)), 1)
-    item.why += ` (only ${methods.length} of its ${entry.methods.size} tests)`
-  }
-  // Among golden classes as near as each other, the one that compares the most answers per second first.
-  const breadth = item => (item.rank === 4 || item.rank === 2 ? -((goldenClasses.get(item.name)?.length ?? 0) / (item.seconds + 1)) : item.seconds)
-  const list = [...picks.values()].sort((a, b) => a.rank - b.rank || a.order - b.order || breadth(a) - breadth(b) || byName(a.name, b.name))
-  return { list, tables, far: [...new Set(far)].filter(name => !picks.has(name)).sort(byName), farSeconds: [...new Set(far)].filter(name => !picks.has(name)).reduce((sum, name) => sum + (seconds.get(name) ?? DEFAULT_PG), 0), total: [...seconds.values()].reduce((a, b) => a + b, 0) }
+  // The class that compares the most recorded answers per second first.
+  const breadth = item => -((goldenClasses.get(item.name)?.length ?? 0) / (item.seconds + 1))
+  const list = [...picks.values()].sort((a, b) => a.rank - b.rank || breadth(a) - breadth(b) || a.seconds - b.seconds || byName(a.name, b.name))
+  return { list, total: [...seconds.values()].reduce((a, b) => a + b, 0) }
 }
 
-/** The unit tests: all of them, less the slow classes the change is nowhere near. */
+/** The unit test classes a change breaks most often: near ones, and those that hold the sources, the registrations or a file to a rule. */
 export function selectUnit(index, touched, changed, table) {
   const seconds = classSeconds(table?.sets?.backend)
   const files = new Set(changed.map(({ file }) => file))
   const types = new Set()
   for (const [, touch] of touched) if (touch.any) for (const type of touch.types) types.add(type)
-  // Near: the class names a changed type, or a type whose file uses one, that few test classes name.
+  // Near: the class names a changed type, or a type of a file that uses one, unless many test classes name it.
   const users = type => [...index.classes.values()].filter(entry => entry.tokens.has(type)).length
-  const near = reach(index, types, 1).map(level => new Set([...level].filter(type => users(type) <= BROAD)))
-  const left = []
-  for (const [name, value] of seconds) {
-    const entry = index.classes.get(name)
-    if (value < SLOW_UNIT || !entry || entry.files.some(file => files.has(file)) || near.some(level => intersects(level, entry.tokens))) continue
-    left.push({ name, seconds: value })
-  }
-  left.sort((a, b) => b.seconds - a.seconds)
-  // The classes a change breaks most often: near ones, and those that hold the sources, the registrations or a file to a rule.
-  const slow = new Set(left.map(item => item.name)), first = []
-  for (const entry of index.classes.values()) {
-    if (!entry.unit || slow.has(entry.name)) continue
-    if (entry.files.some(file => files.has(file)) || near.some(level => intersects(level, entry.tokens)) || /\b(?:TestRepository|ArchitectureSource|GoldenStore)\b|snapshot|ReadAll(?:Text|Lines)/.test(entry.text)) first.push({ name: entry.name, seconds: seconds.get(entry.name) ?? 0.3 })
-  }
-  return { left, first, seconds: [...seconds.values()].reduce((a, b) => a + b, 0) - left.reduce((sum, item) => sum + item.seconds, 0) }
+  const using = index.source.filter(entry => !hub(entry.file) && intersects(types, entry.tokens)).flatMap(entry => [...entry.types])
+  const near = new Set([...types, ...using].filter(type => users(type) <= BROAD))
+  return [...index.classes.values()].filter(entry => entry.unit && (entry.files.some(file => files.has(file)) || intersects(near, entry.tokens)
+    || /\b(?:TestRepository|ArchitectureSource|GoldenStore)\b|snapshot|ReadAll(?:Text|Lines)/.test(entry.text))).map(entry => ({ name: entry.name, seconds: seconds.get(entry.name) ?? 0.3 }))
 }
 
 // --- the web -------------------------------------------------------------------------------------------------------------------
@@ -354,22 +299,16 @@ export function closure(graph, start, { lazy = true, stop = new Set() } = {}) {
 }
 
 const testName = /\.(?:test|spec)\.[cm]?[jt]sx?$/
-const readsFiles = /\breadFileSync\b|\breaddirSync\b|import\.meta\.glob|\?raw\b|\bexecFileSync\b|\bspawnSync\b/
-
-/** The vitest files: those that load a changed module, the changed ones, and those that read sources or CSS as text. */
+/** The vitest files that load a changed module, and the changed ones. Those that read sources as text repeat check:fast. */
 export function selectVitest(repo, graph, changed) {
   const web = new Set(changed.map(({ file }) => file).filter(file => file.startsWith(WEB)))
   const others = changed.map(({ file }) => file).filter(file => !file.startsWith(WEB))
   const picks = new Map()
   const tests = [...graph.keys()].filter(file => testName.test(file))
-  // A test that reads files as text depends on what it reads, which no import shows: it runs with every web change, and with a
-  // change outside the web when it names the file.
-  const reader = file => readsFiles.test(repo.read(file)) || [...graph.get(file).imports].some(next => !testName.test(next) && readsFiles.test(repo.read(next)))
   for (const file of tests) {
     const loaded = closure(graph, file)
     const hit = [...web].find(name => loaded.has(name))
     if (hit) picks.set(file, hit === file ? 'changed' : `loads ${hit.slice(WEB.length)}`)
-    else if (web.size && reader(file)) picks.set(file, 'reads source files as text')
     else { const named = others.find(name => repo.read(file).includes(path.basename(name))); if (named) picks.set(file, `names ${path.basename(named)}`) }
   }
   return { picks, total: tests.length }
@@ -408,22 +347,18 @@ export function selectRoutes(repo, graph, changed, routes) {
   for (const [name, page] of pages) {
     const own = page.module ? app.filter(file => loads.get(page.module).has(file)) : []
     const direct = own.filter(file => !shellAll.has(file))
-    if (direct.length) picks.set(name, { why: direct[0].slice(WEB.length), own: direct.length, page: page.component })
-    else if (everywhere.length) picks.set(name, { why: `${everywhere[0].slice(WEB.length)} (every screen)`, own: 0, page: page.component })
+    if (direct.length) picks.set(name, { why: direct[0].slice(WEB.length), own: direct.length })
+    else if (everywhere.length) picks.set(name, { why: `${everywhere[0].slice(WEB.length)} (every screen)`, own: 0 })
   }
-  return { picks, all: everywhere.length > 0, app, visual, css: files.some(file => file.endsWith('.css')) }
+  return picks
 }
 
 // --- the shell scripts and workflows --------------------------------------------------------------------------------------------
 
-/**
- * The tests/ops scripts that cover a changed file: they name it, walk the folder it is in, or name a script that names it. `indirect` are
- * the last kind, and those that only name a file many of them name (assert.sh).
- */
+/** The tests/ops scripts that name a changed file or walk the folder it is in. A file that many of them name (assert.sh) says nothing about one. */
 const COMMON = 20
 export function selectOps(repo, changed) {
   const tests = repo.files.filter(file => /^tests\/ops\/test-[^/]+\.sh$/.test(file))
-  const scripts = repo.files.filter(file => /^(?:deploy|\.claude|\.github|tests\/ops)\/.*\.(?:sh|mjs)$/.test(file) && !tests.includes(file))
   const names = (text, file) => {
     const base = path.posix.basename(file)
     const at = text.search(new RegExp(`(?:^|[^\\w.-])${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`))
@@ -434,26 +369,19 @@ export function selectOps(repo, changed) {
     for (const [, folder] of text.matchAll(/(?:grep -r[^\n]*?|find |git [^\n]*?ls-files[^\n]*?|git [^\n]*?grep[^\n]*?|for \w+ in )["']?(?:\$\{?\w+\}?\/)?((?:src|tests|deploy|docs|\.github|\.claude)\/?[\w./-]*)/g)) if (/^(?:\.claude|\.github|\w+)\/[\w.-]/.test(folder) && file.startsWith(folder.replace(/\/$/, '') + '/')) return folder
     return null
   }
-  const picks = new Map(), indirect = new Set()
+  const picks = new Map()
   const common = new Set(changed.map(({ file }) => file).filter(file => !tests.includes(file) && tests.filter(test => names(repo.read(test), file)).length > COMMON))
-  for (const test of tests) {
-    const text = repo.read(test)
-    const called = scripts.filter(script => names(text, script))
-    for (const { file } of changed) {
-      if (file === test) { picks.set(test, 'changed'); break }
-      if (names(text, file)) { picks.set(test, `names ${path.posix.basename(file)}`); if (!common.has(file)) { indirect.delete(test); break } indirect.add(test) }
-      const folder = walks(text, file)
-      if (folder) { picks.set(test, `walks ${folder}`); indirect.delete(test); break }
-      const script = !scripts.includes(file) ? null : called.find(name => names(repo.read(name), file))
-      if (script && !picks.has(test)) { picks.set(test, `runs ${path.posix.basename(script)}, which names ${path.posix.basename(file)}`); indirect.add(test) }
-    }
+  for (const test of tests) for (const { file } of changed) {
+    const folder = file !== test && walks(repo.read(test), file)
+    const why = file === test ? 'changed' : !common.has(file) && names(repo.read(test), file) ? `names ${path.posix.basename(file)}` : folder ? `walks ${folder}` : null
+    if (why) { picks.set(test, why); break }
   }
   // These read the whole tree, or the sources of both test projects.
-  const always = (name, why, when) => { const file = `tests/ops/${name}`; if (tests.includes(file) && when) { if (!picks.has(file)) picks.set(file, why); indirect.delete(file) } }
+  const always = (name, why, when) => { const file = `tests/ops/${name}`; if (tests.includes(file) && when && !picks.has(file)) picks.set(file, why) }
   always('test-public-details.sh', 'reads every tracked file', changed.length > 0)
   always('test-ci-validate-scope.sh', 'reads which tests read the other half', changed.some(({ file }) => /\.cs$|\.test\.[mt]?[jt]sx?$/.test(file) || file.startsWith(`${WEB}src/`)))
   always('test-ci-lanes.sh', 'every test runs in exactly one lane', changed.some(({ file }) => file.startsWith(TESTS)))
-  return { picks, indirect, total: tests.length }
+  return { picks, total: tests.length }
 }
 
 /**

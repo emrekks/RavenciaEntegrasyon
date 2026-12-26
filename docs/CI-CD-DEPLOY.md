@@ -1279,22 +1279,27 @@ Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz.
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
 `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
 
-**Yayından önce.** `.claude/scripts/ready.sh` koşar; aşağıdaki yayın komutu onu itmeden önce kendisi çalıştırır, elle de çalıştırılabilir. Betik, `origin/main` ile ortak atadan beri
+**Yayından önce.** Yayın komutu itmeden önce `.claude/scripts/ready.sh --ship` koşar: yaklaşık 10 saniyelik, derleme istemeyen denetimler
+(ölçüm kodu, saf taşıma ve taban yükseltme kapıları, belgelerin andığı yollar, boşluk biçimi, `check:fast`; süreye sığarsa tip denetimi, eslint ve
+shellcheck). Validate'te kırmızı olan yayınların dörtte birini bunlar durdurur; daha uzun bir denetim her yayına, kurtardığından çok
+zaman ekler.
+
+Seçeneksiz `bash .claude/scripts/ready.sh` oturumun yerel test koşusudur (5 dakika, `--budget <dakika>`). `origin/main` ile ortak atadan beri
 değişen dosyalara bakıp Validate'in bu değişiklikle en kolay kırılacak denetimlerini seçer, yan yana koşar, her biri için bir satır
 (`ok`, `FAILED`, `skipped`) ve düşenin çıktısının sonunu basar; biri düşerse çıkış kodu 1'dir. `--plan` hiçbir şey koşmadan neyi neden
-seçtiğini söyler. Seçim kuralları `.claude/scripts/ready-rules.mjs` dosyasındadır; yarıları `.github/scripts/validate-scope.sh`, sınıf
-sürelerini `.github/scripts/ci-lanes.json`, ekranları `tests/visual/routes.mjs` verir:
+seçtiğini söyler. Yukarıdakilere ek olarak:
 
-- her dalda: ölçüm kodu, saf taşıma ve taban yükseltme kapıları; değişen betiklerde `bash -n`, shellcheck ve onları anan `tests/ops` testleri;
-- C# değişince: boşluk biçimi, derleme, değişikliğe yakın ya da kaynak okuyan birim testleri; PostgreSQL sınıflarından değişenler, altın
-  dosyası (golden) şekli değişen tabloyu okuyanlar, değişen türü ananlar ve kalan altın dosya sınıfları (yakından uzağa);
-- web değişince: `check:fast`, tip denetimi, değişen dosyalarda eslint, değişen modülü yükleyen ya da kaynağı metin olarak okuyan vitest
-  dosyaları, derleme ve paket bütçesi; değişikliğin dokunduğu ekranlarda yerleşim ve tasarım denetimleri.
+- değişen betiği anan `tests/ops` testleri;
+- C# değişince derleme, değişikliğe yakın ya da kaynak okuyan birim testleri ve PostgreSQL sınıfları: değişenler, altın dosyası (golden) şekli
+  değişen tabloyu okuyanlar, değişen türü anan az sayıdaki sınıf, sonra kalan altın dosya sınıfları;
+- web değişince paket bütçesi ve değişen modülü yükleyen vitest dosyaları; `--browser` ile değişen ekranların yerleşim ve tasarım denetimleri.
 
-Süre bütçesi 5 dakikadır (`--budget <dakika>`). Sığmayanı betik adıyla ve süresiyle yazar, `--all` onları da koşar; değişikliğin kendi
-denetimleri bütçeyi aşıyorsa bunu baştan söyler. Bulutta her PostgreSQL kolu kendi geçici sunucusunda koşar. Sahibin bilgisayarında aynı anda
-tek ağır komut çalışır, PostgreSQL için `test-pg.sh` kullanılır, tarayıcı denetimleri yalnız `--browser` ile koşar. Son satır yalnız
-yayının Validate'inde koşanları sayar: yeşil bir `ready.sh` bütün testlerin geçtiği anlamına gelmez.
+Sığmayanı betik adıyla ve süresiyle yazar, `--all` onları da koşar; beklenenden çok uzun süren denetim durdurulur ve yazılır. Yeşil sonuç aynı
+dosyalar için hatırlanır (git klasöründe `ready-green.json`): yayın onları yeniden koşmaz, yeni commit'te yalnız commit okuyan kapılar koşar.
+Seçim kuralları `.claude/scripts/ready-rules.mjs` dosyasındadır; testleri, tabloları, altın dosyaları ve ekranları depodan, süreleri
+`.github/scripts/ci-lanes.json` dosyasından okur; elle tutulan yalnız `.claude/scripts/ready.mjs` başındaki sıra ve birkaç süredir. Bulutta her PostgreSQL kolu kendi geçici sunucusunda koşar; sahibin
+bilgisayarında aynı anda tek ağır komut çalışır ve PostgreSQL için `test-pg.sh` kullanılır. Son satır yalnız yayının Validate'inde
+koşanları sayar: yeşil bir `ready.sh` bütün testlerin geçtiği anlamına gelmez.
 
 **Yayın.** Değişiklik commit'lendikten sonra tek komut:
 
@@ -1303,8 +1308,8 @@ bash .claude/scripts/cloud-ship.sh <konu>              # yayınla ve sonucu bekl
 bash .claude/scripts/cloud-ship.sh --follow <çalışma>  # yarıda kesilen beklemeyi sürdür
 ```
 
-1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Sonra `.claude/scripts/ready.sh`'i koşar
-   (yukarıda); kırmızıysa durur (`--no-ready` onu atlar ve bunu yazar).
+1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Sonra `.claude/scripts/ready.sh --ship`
+   koşar (yukarıda); kırmızıysa durur (`--no-ready` onu atlar ve bunu yazar).
 2. Dalı düz iter ve `ship.yml`'i `main` üzerinde tam bu commit için başlatır (yalnız REST; `gh workflow run` ve `gh run watch` bulutta çalışmaz).
 3. Kendi çalışmasını izler: GitHub'ın dispatch cevabındaki numara; cevap yoksa aynı konunun, dispatch'ten önceki bütün çalışmalardan yeni
    olan ilk çalışması. Yarım dakikada bir tek istekle bakar, kısa ağ hatalarında bekler ve adım değiştikçe yazar.

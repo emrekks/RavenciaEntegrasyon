@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# One command before a ship: runs the checks of Validate that the files changed against the merge base with origin/main are most
-# likely to break, side by side, one line per check, and the end of the output of each that failed. Exit 1 when one failed.
-#   bash .claude/scripts/ready.sh            run them
+# The local test run: from the files changed against the merge base with origin/main it picks the checks of Validate they are most likely
+# to break and runs them side by side, one line per check, with the end of the output of each that failed. Exit 1 when one failed.
+#   bash .claude/scripts/ready.sh            run them: static checks, then build, unit tests and golden PostgreSQL classes, 5 minutes
+#   bash .claude/scripts/ready.sh --ship     the static ones alone, about 10 seconds: what cloud-ship.sh runs before every push
 #   bash .claude/scripts/ready.sh --plan     only say what would run, why, and what is left to Validate
-# Options: --all runs also what does not fit the time budget; --budget <minutes> (default 5); --browser adds the browser checks
-# outside a cloud session; --base <rev> another base than the merge base; --plan --json prints the plan as JSON; --as cloud|local and
-# --cores <n> plan for another machine. The rules: .claude/scripts/ready-rules.mjs. It never says that the whole suite passed: its
-# last line names what only the release's Validate runs.
+# Options: --all runs also what does not fit the time budget; --budget <minutes>; --browser adds the browser checks of the changed screens;
+# --base <rev> another base than the merge base; --plan --json prints the plan as JSON; --as cloud|local and --cores <n> plan for
+# another machine. A green run is remembered by the files it saw (ready-green.json in the git folder): the same files are not checked
+# again, a new commit of them only by the gates that read commits. The rules: .claude/scripts/ready-rules.mjs. It never says that the
+# whole suite passed: its last line names what only the release's Validate runs.
 set -uo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # A cloud session's variables (Node 24, .NET, the PostgreSQL connection), when the caller did not source them.

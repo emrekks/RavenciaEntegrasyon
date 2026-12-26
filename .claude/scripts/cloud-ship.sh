@@ -3,7 +3,7 @@
 #   bash .claude/scripts/cloud-ship.sh <topic>            check, push codex/<topic>, start the Ship workflow for this commit,
 #                                                         follow its run, then read the live server (Live check: status, errors)
 #   bash .claude/scripts/cloud-ship.sh --follow <run id>  go on following a Ship run after the command was cut off
-#   --no-ready                                            leave out .claude/scripts/ready.sh (the checks before the push)
+#   --no-ready                                            leave out ready.sh --ship (the static checks before the push)
 # Exit 0 only when the commit is live; 1 when it is not (the last lines say why); 2 for a wrong call.
 # A commit is never dispatched twice while a run of it is alive: the run started for a commit is kept in
 # ~/.cache/ravencia-cloud/ship/, so the same command, run again after a cut, follows that run or prints its result; without that
@@ -288,7 +288,7 @@ fi
 
 if [[ -z "$ready" ]]; then echo "ready.sh skipped (--no-ready): Validate checks everything"
 elif [[ -f .claude/scripts/ready.sh ]]; then
-  bash .claude/scripts/ready.sh || stop "not pushed: ready.sh failed (above); fix it and commit, or ship without it: --no-ready"
+  bash .claude/scripts/ready.sh --ship || stop "not pushed: ready.sh failed (above); fix it and commit, or ship without it: --no-ready"
 else echo "ready.sh is not in this checkout: skipped"; fi
 
 listed="$(ship_runs)" || stop "not pushed: GitHub did not answer ($(error_text)); run the same command again"
