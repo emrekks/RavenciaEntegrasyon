@@ -485,6 +485,65 @@ describe('coming back from the background', () => {
     await vi.advanceTimersByTimeAsync(catchUpWaitMs + 1_000)
     expect(counts(live)).toEqual(each(live, 2))
   })
+
+  describe('announcements while the tab is hidden (C-07)', () => {
+    let id = 0
+    const announce = (...resources: string[]) => {
+      const on = (hub.connections[0] as unknown as { on: ReturnType<typeof vi.fn> }).on
+      const handler = on.mock.calls.find(([name]) => name === 'operationsChanged')![1] as (message: unknown) => void
+      handler({ resources, events: resources.map(resource => ({ eventId: `hidden-${id++}`, resource, aggregateType: resource === 'jobs' ? 'IntegrationJob' : 'Order', aggregateId: 'x', status: resource === 'jobs' ? 'DEAD' : null })) })
+    }
+    const busyMinutes = async (minutes: number) => {
+      for (let step = 0; step < minutes * 6; step++) { announce('orders', 'jobs'); await vi.advanceTimersByTimeAsync(10_000) }
+    }
+    // The job list and an order list as their screens ask for them: neither reads on focus by itself (the panel's default).
+    const startWithLists = async () => {
+      const client = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } })
+      const lists = [['jobs', 'page'], ['jobs', 'running-sends'], ['orders', 'page'], queryKeys.newOrderNotices()].map(key => watch(client, key))
+      const returns = watch(client, ['returns', 'list'])
+      await connect(client)
+      return { lists, returns }
+    }
+
+    it('reads nothing for ten busy minutes, and each announced root once at the moment the tab is shown', async () => {
+      const { lists, returns } = await startWithLists()
+      show('hidden')
+      await busyMinutes(10)
+      expect(counts(lists)).toEqual(each(lists, 1))
+      show('visible')
+      // No timer runs here: the reads leave with the event itself, not after the wait for the connection.
+      await flush()
+      expect(counts(lists)).toEqual(each(lists, 2))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(counts(lists)).toEqual(each(lists, 2))
+      // Nothing was announced for the returns: they are not read.
+      expect(returns.count).toBe(1)
+    })
+
+    it('reads a count once, not twice, when its focus read is due at the same moment', async () => {
+      const client = new QueryClient()
+      const count = watch(client, pendingOrdersQuery.queryKey, focusRead)
+      await connect(client)
+      show('hidden')
+      announce('orders')
+      await vi.advanceTimersByTimeAsync(10_000)
+      show('visible')
+      await flush()
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(count.count).toBe(2)
+    })
+
+    it('reads at once on an announcement again after the return', async () => {
+      const { lists } = await startWithLists()
+      show('hidden')
+      await busyMinutes(1)
+      show('visible')
+      await vi.advanceTimersByTimeAsync(20_000)
+      announce('jobs')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(lists[0].count).toBe(3)
+    })
+  })
 })
 
 it('builds one connection when the tab is shown while the client still loads (99-1)', async () => {
