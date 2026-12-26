@@ -1042,6 +1042,43 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal((missing, MarketplaceVariantLinkHealth.Suspect), (Assert.Single(marked).Id, marked[0].HealthStatus));
     }
 
+    // The links not found and the notice about them are one write: a run that fails at the notice leaves the links as they were, so the
+    // next run marks them and opens it.
+    [PostgreSqlFact]
+    public async Task ARunThatDiesAtTheNotFoundNotice_LeavesTheLinksToTheNextRun()
+    {
+        const string payload = "{\"full\":true,\"includePendingApproval\":true}";
+        var seed = await SeedAsync();
+        var port = new TrendyolCatalogPort(Read(Colours.Select(entry => Spec(entry.Colour))));
+        await RunAsync(seed, port, payload);
+        var jobId = await QueueFinishedJobAsync(seed, payload);
+        var scannedAt = fixture.Now.ToUniversalTime().AddHours(-1);
+        Guid missing;
+        await using (var db = fixture.CreateContext())
+        {
+            var links = db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId);
+            missing = await links.OrderBy(row => row.Id).Select(row => row.Id).FirstAsync();
+            await links.ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSeenAt, row => row.Id == missing ? scannedAt.AddDays(-2) : scannedAt.AddMinutes(1)));
+            await links.Where(row => row.Id == missing).ExecuteUpdateAsync(set => set.SetProperty(row => row.HealthStatus, MarketplaceVariantLinkHealth.Suspect).SetProperty(row => row.HealthChangedAt, scannedAt.AddDays(-1)));
+            db.ProductImportSessions.Add(new ProductImportSession { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobId = jobId, Phase = "READY", PageNumber = 1, CreatedAt = scannedAt, UpdatedAt = scannedAt, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        async Task<(string? Health, int Notices)> StateAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return (await db.MarketplaceVariantLinks.Where(row => row.Id == missing).Select(row => row.HealthStatus).SingleAsync(),
+                await db.OperationalIssues.CountAsync(row => row.TenantId == seed.TenantId && row.Code == "VARIANT_LINK_NOT_FOUND" && row.Status == IssueStatus.Open));
+        }
+
+        var died = new FailingNotFoundNotice();
+        await Assert.ThrowsAnyAsync<Exception>(() => RunAsync(seed, port, payload, saveInterceptor: died, jobId: jobId));
+        Assert.True(died.Thrown);
+        Assert.Equal((MarketplaceVariantLinkHealth.Suspect, 0), await StateAsync());
+
+        await RunAsync(seed, port, payload, jobId: jobId);
+        Assert.Equal((MarketplaceVariantLinkHealth.NotFound, 1), await StateAsync());
+    }
+
     // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got an offer without it and an OFFER_VAT_UNKNOWN
     // warning saying the card had none, though the model held one (the card's copy is filled from the model only at the
     // save). The offer now takes the model's VAT and nothing is warned.
@@ -1469,6 +1506,18 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
                 throw new DbUpdateConcurrencyException("simulated version conflict", [((Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry>)added).Instance]);
             }
             return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class FailingNotFoundNotice : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public bool Thrown { get; private set; }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!eventData.Context!.ChangeTracker.Entries<OperationalIssue>().Any(entry => entry.State == EntityState.Added && entry.Entity.Code == "VARIANT_LINK_NOT_FOUND")) return ValueTask.FromResult(result);
+            Thrown = true;
+            throw new InvalidOperationException("the run died at the notice");
         }
     }
 
