@@ -1345,7 +1345,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
    `SHIP_TOKEN`'ın Workflows izni yoksa GitHub iş akışı dosyası değiştiren birleşmeyi reddeder: `.github/workflows/` dosyasına dokunan dal,
    `main` o dosyayı değiştirdiyse yayından önce elle `main` ile birleştirilir (`not pushed: the merge with main changes <dosya>, which the
-   ship token may not push; merge main into codex/<konu> by hand and ship again`).
+   ship token may not push; merge main into codex/<konu> by hand and ship again`). Dalın arada ilerlemesinden başka her ret (korumalı dal,
+   yetki, 403) `not pushed: GitHub refused the push to codex/<konu>; its answer is in the log` ile durur.
 6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun

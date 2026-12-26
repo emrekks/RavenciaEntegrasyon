@@ -140,6 +140,8 @@ refused_workflow() {
   line="$(grep -m1 -E 'refusing to allow .* to create or update workflow' <<<"$1")" || return 1
   if [[ "$line" =~ (\.github/workflows/[A-Za-z0-9._-]+) ]]; then echo "${BASH_REMATCH[1]}"; else echo "a file under .github/workflows"; fi
 }
+# workflow_stop <file> <branch>: the result line of a ship whose merge with main holds a workflow file its token may not push.
+workflow_stop() { say "not pushed: the merge with main changes $1, which the ship token may not push; merge main into $2 by hand and ship again"; }
 
 merge() {
   local sha="$1" branch="$2" files merged tree refusal file
@@ -172,9 +174,11 @@ merge() {
   if ! refusal="$(git push -q origin "$merged:refs/heads/$branch" 2>&1)"; then
     printf '%s\n' "$refusal" >&2
     if file="$(refused_workflow "$refusal")"; then
-      say "not pushed: the merge with main changes $file, which the ship token may not push; merge main into $branch by hand and ship again"
-    else
+      workflow_stop "$file" "$branch"
+    elif grep -qE 'non-fast-forward|fetch first' <<<"$refusal"; then
       say "not pushed: $branch moved while shipping; ship again"
+    else
+      say "not pushed: GitHub refused the push to $branch; its answer is in the log"
     fi
     return 1
   fi

@@ -200,6 +200,18 @@ assert_eq "$late $main_before" "$(remote codex/topic) $(remote main)" "neither t
 assert_eq "" "$(cat "$outputs")" "no sha goes to the next steps"
 as_ship "$repository_root/.github/ship/queue.sh" leave > /dev/null
 assert_eq 0 "$(ship_refs)" "the ticket and the lock are given back"
+# Any other refusal is neither a workflow nor a branch that moved: it is called a refusal, and GitHub's own line stays in the log.
+for refusal in "remote: error: GH006: Protected branch update failed for refs/heads/codex/topic. ! [remote rejected] $late -> codex/topic (protected branch hook declined)" \
+  "remote: Permission to owner/repo.git denied to ship-bot. fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"; do
+  printf '#!/usr/bin/env bash\ncat >&2 <<"TEXT"\n%s\nTEXT\nexit 1\n' "$refusal" > "$work/origin.git/hooks/update"
+  status=0
+  out="$(step merge "$late" codex/topic)" || status=$?
+  assert_eq 1 "$status" "a push GitHub refuses stops the ship"
+  assert_contains "$out" "not pushed: GitHub refused the push to codex/topic; its answer is in the log" "and is called a refusal"
+  assert_contains "$out" "${refusal:0:60}" "with GitHub's own line"
+  assert_not_contains "$out" "ship token may not push" "it is not taken for a workflow refusal"
+  assert_not_contains "$out" "moved while shipping" "nor for a branch that moved"
+done
 rm "$work/origin.git/hooks/update"
 
 # A conflict with main stops the ship; nothing is pushed and the clone is left clean.
