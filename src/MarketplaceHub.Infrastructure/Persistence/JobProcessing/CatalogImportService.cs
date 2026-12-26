@@ -34,7 +34,7 @@ internal sealed partial class CatalogImportService(
     {
         // The owner's own try on one product is answered on the screen (ModelMatchRun), never in Sorunlar.
         if (run.Match is not null) return Task.CompletedTask;
-        foreach (var open in openListingIssueKeys.Values) if (ListingIssuePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))) open.Add(key);
+        foreach (var open in openListingIssueKeys.Values) if (ListingIssuePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))) open[key] = summary;
         return issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
     }
 
@@ -46,9 +46,26 @@ internal sealed partial class CatalogImportService(
     // holds a few hundred open warnings), so a listing without one costs no query. A key missing from the set is left as
     // it is (it stays open until a later run), never resolved by guess.
     private static readonly string[] ListingIssuePrefixes = ["product-sync-barcode-conflict:", "product-mapping-unmatched:"];
-    private readonly Dictionary<Guid, HashSet<string>> openListingIssueKeys = [];
+    private readonly Dictionary<Guid, Dictionary<string, string>> openListingIssueKeys = [];
 
-    private async Task ResolveOpenListingIssue(Guid tenantId, Guid connectionId, string key, CancellationToken cancellationToken, Func<OperationalIssue, bool>? onlyIf = null)
+    private async Task ResolveOpenListingIssue(Guid tenantId, Guid connectionId, string key, CancellationToken cancellationToken)
+    {
+        var open = await OpenListingIssues(tenantId, connectionId, cancellationToken);
+        if (!open.ContainsKey(key)) return;
+        if (await issues.ResolveIfOpenAsync(tenantId, key, timeProvider, cancellationToken)) open.Remove(key);
+    }
+
+    // The code clash one listing reported, by the name its warning carries: the key holds the listing's first code, which the seller
+    // may have changed since (the very fix), and may be another listing's too.
+    private async Task ResolveListingConflicts(Guid tenantId, Guid connectionId, string conflictListing, CancellationToken cancellationToken)
+    {
+        var open = await OpenListingIssues(tenantId, connectionId, cancellationToken);
+        var named = open.Where(x => x.Key.StartsWith(ListingIssuePrefixes[0], StringComparison.Ordinal) && x.Value.Contains(conflictListing, StringComparison.Ordinal)).Select(x => x.Key).ToList();
+        foreach (var key in named)
+            if (await issues.ResolveIfOpenAsync(tenantId, key, timeProvider, cancellationToken, issue => issue.Summary.Contains(conflictListing, StringComparison.Ordinal))) open.Remove(key);
+    }
+
+    private async Task<Dictionary<string, string>> OpenListingIssues(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         if (!openListingIssueKeys.TryGetValue(connectionId, out var open))
         {
@@ -56,13 +73,12 @@ internal sealed partial class CatalogImportService(
             var unmatched = $"{ListingIssuePrefixes[1]}{connectionId}:";
             open = (await db.OperationalIssues.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.Status != IssueStatus.Resolved && (x.DedupeKey.StartsWith(conflicts) || x.DedupeKey.StartsWith(unmatched)))
-                    .Select(x => x.DedupeKey)
+                    .Select(x => new { x.DedupeKey, x.Summary })
                     .ToListAsync(cancellationToken))
-                .ToHashSet(StringComparer.Ordinal);
+                .ToDictionary(x => x.DedupeKey, x => x.Summary, StringComparer.Ordinal);
             openListingIssueKeys[connectionId] = open;
         }
-        if (!open.Contains(key)) return;
-        if (await issues.ResolveIfOpenAsync(tenantId, key, timeProvider, cancellationToken, onlyIf)) open.Remove(key);
+        return open;
     }
 
     private Task<SyncCursor> Cursor(Guid tenantId, Guid connectionId, string resource, CancellationToken cancellationToken) =>
