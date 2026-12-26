@@ -1,0 +1,173 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests.Contracts;
+
+// 25-2 (review of 26 Dec 2026): the panel keeps 34 and 34" (inches) under one value, which may be mapped to the marketplace's 34 and to its
+// 34". What a variant goes as is told by its own size, on every marketplace that maps values: never 34 trousers as 34 inches.
+[Collection("postgres-integration")]
+public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private const string Plain = "34";
+    private const string Inch = "34\"";
+    private const string Stops = "OPTION_VALUE_MAPPING_REQUIRED";
+    private const string Unmapped = "ATTRIBUTE_VALUE_MAPPING_REQUIRED";
+    private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA"];
+
+    // The panel's value, the marketplace values it is mapped to (oldest first), the sizes of the card's two variants, and what they go as
+    // (or the refusal).
+    public static TheoryData<string, string, string, string, string> Cases()
+    {
+        var data = new TheoryData<string, string, string, string, string>();
+        foreach (var platform in Platforms)
+        {
+            foreach (var panel in new[] { Plain, Inch })
+            {
+                foreach (var mapped in new[] { $"{Plain}|{Inch}", $"{Inch}|{Plain}" })
+                {
+                    data.Add(platform, panel, mapped, $"{Plain}|M", $"{Plain}|M");
+                    data.Add(platform, panel, mapped, $"{Inch}|M", $"{Inch}|M");
+                    data.Add(platform, panel, mapped, $"{Plain}|{Inch}", $"{Plain}|{Inch}");
+                }
+            }
+            // One mapped alone: the size written like it goes, the other one stops instead of going as it.
+            data.Add(platform, Inch, Plain, $"{Plain}|M", $"{Plain}|M");
+            data.Add(platform, Inch, Inch, $"{Plain}|M", Stops);
+            data.Add(platform, Plain, Inch, $"{Inch}|M", $"{Inch}|M");
+            data.Add(platform, Plain, Plain, $"{Inch}|M", Stops);
+            data.Add(platform, Inch, "34 inç", $"{Plain}|M", Stops);
+            // Alone in the card, a size keeps the value the owner mapped it to; beside the other size it never goes as that one.
+            data.Add(platform, Inch, Plain, $"{Inch}|M", $"{Plain}|M");
+            data.Add(platform, Inch, Plain, $"{Plain}|{Inch}", Unmapped);
+            data.Add(platform, Plain, Plain, $"{Plain}|{Inch}", Stops);
+        }
+        return data;
+    }
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(Cases))]
+    public Task AVariantGoesAsItsOwnSize(string platform, string panel, string mapped, string sizes, string expected) => SendAsync(platform, panel, mapped, sizes, expected, custom: false, held: false);
+
+    // A field that takes free text gets the variant's own size, not the panel value's spelling, when no value is mapped for it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    public Task AFreeTextField_TakesTheVariantsOwnSize(string platform) => SendAsync(platform, Inch, Inch, $"{Plain}|M", $"{Plain}|M", custom: true, held: false);
+
+    // The variant holds Beden as an attribute too, under the panel's one value.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public Task AnAttributeHeldBesideTheOption_DoesNotChangeTheSize(string platform) => SendAsync(platform, Inch, $"{Plain}|{Inch}", $"{Plain}|{Inch}", $"{Plain}|{Inch}", custom: false, held: true);
+
+    private async Task SendAsync(string platform, string panel, string mapped, string sizes, string expected, bool custom, bool held)
+    {
+        var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+        var connection = seeded.Connections.Single(x => x.PlatformCode == platform);
+        var (tenantId, card, now) = (seeded.Tenant.Id, seeded.Cards[0], fixture.Now);
+        var field = platform == "PAZARAMA" ? Guid.CreateVersion7().ToString() : "3001";
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var fields = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.ConnectionId == connection.Id && x.ResourceType == "CATEGORY_ATTRIBUTES");
+        ReferenceItem Item(Guid snapshotId, string type, string externalId, string name) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
+            SnapshotId = snapshotId,
+            ResourceType = type,
+            ExternalId = externalId,
+            Name = name,
+            NormalizedName = name.ToUpperInvariant(),
+            Path = name,
+            IsLeaf = true,
+            IsActive = true,
+            PayloadHash = externalId,
+            AllowsCustomValue = custom
+        };
+        db.ReferenceItems.Add(Item(fields.Id, "CATEGORY_ATTRIBUTES", field, "Beden"));
+        var values = new ReferenceSnapshot
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
+            ResourceType = "ATTRIBUTE_VALUES",
+            ScopeExternalId = $"{fields.ScopeExternalId}/{field}",
+            SourceVersion = "values",
+            ContentHash = $"hash-{field}",
+            FetchedAt = now,
+            IsCurrent = true,
+            ItemCount = 4
+        };
+        db.ReferenceSnapshots.Add(values);
+        var remote = new[] { Plain, Inch, "M", "34 inç" }.Select((name, index) => (Name: name, Id: platform == "PAZARAMA" ? Guid.CreateVersion7().ToString() : $"{9100 + index}")).ToDictionary(x => x.Name, x => x.Id);
+        db.ReferenceItems.AddRange(remote.Select(x => Item(values.Id, "ATTRIBUTE_VALUES", x.Value, x.Key)));
+
+        var size = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "BEDEN-INCH", Name = "Beden", DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        AttributeValue Value(string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = size.Id, Value = name, NormalizedValue = name, Version = 1 };
+        var (own, medium) = (Value(panel), Value("M"));
+        db.AttributeDefinitions.Add(size);
+        db.AttributeValues.AddRange(own, medium);
+        db.AttributeMappings.Add(new AttributeMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, SnapshotId = fields.Id, LocalId = size.Id, ScopeExternalId = fields.ScopeExternalId, ExternalId = field, Status = "VERIFIED", VerifiedAt = now, Version = 1 });
+        void Map(AttributeValue value, string name, int minute) => db.AttributeValueMappings.Add(new AttributeValueMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, SnapshotId = values.Id, LocalId = value.Id, ScopeExternalId = values.ScopeExternalId, ExternalId = remote[name], Status = "VERIFIED", VerifiedAt = now.AddMinutes(minute), Version = 1 });
+        Map(medium, "M", 0);
+        foreach (var (name, index) in mapped.Split('|').Select((name, index) => (name, index))) Map(own, name, index);
+
+        var option = new ProductOption { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, Label = "Beden", NormalizedKey = "BEDEN" };
+        db.ProductOptions.Add(option);
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).ToListAsync();
+        foreach (var (variant, label) in variants.Zip(sizes.Split('|')))
+        {
+            var optionValue = new ProductOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, OptionId = option.Id, Label = label, NormalizedKey = label };
+            db.ProductOptionValues.Add(optionValue);
+            db.VariantOptionValues.Add(new VariantOptionValue { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, OptionId = option.Id, OptionValueId = optionValue.Id });
+            if (held) db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, VariantId = variant.Id, AttributeId = size.Id, ValueId = (label == "M" ? medium : own).Id, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var settings = new ConfigurationBuilder().Build();
+        var built = platform switch
+        {
+            "TRENDYOL" => await new ProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None),
+            "HEPSIBURADA" => await new HepsiburadaProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None),
+            "N11" => await new N11ProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None),
+            _ => await new PazaramaProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None)
+        };
+        await transaction.RollbackAsync();
+
+        if (!built.Succeeded)
+        {
+            Assert.Equal(expected, built.Error!.Code);
+            return;
+        }
+        var names = remote.ToDictionary(x => x.Value, x => x.Key);
+        using var payload = JsonDocument.Parse(built.Value!.PayloadJson);
+        Assert.Equal(expected, string.Join('|', variants.Select(variant => Sent(payload.RootElement, variant, field, names))));
+    }
+
+    // What the variant's item carries in the size field: the marketplace value's name, or the free text.
+    private static string Sent(JsonElement payload, ProductVariant variant, string field, Dictionary<string, string> names)
+    {
+        var item = Objects(payload).Single(x => x.EnumerateObject().Any(property => property.Name is "merchantSku" or "stockCode" && property.Value.ToString() == variant.Sku));
+        if (item.TryGetProperty(field, out var text)) return text.GetString()!;
+        var sent = Assert.Single(item.GetProperty("attributes").EnumerateArray(), x => (x.TryGetProperty("attributeId", out var id) || x.TryGetProperty("id", out id)) && id.ToString() == field);
+        var id = new[] { "attributeValueId", "valueId" }.Select(name => sent.TryGetProperty(name, out var value) ? value.ToString() : "").FirstOrDefault(value => value.Length > 0);
+        return id is not null ? names[id] : new[] { "customAttributeValue", "customValue" }.Select(name => sent.TryGetProperty(name, out var value) ? value.ToString() : "").First(value => value.Length > 0);
+    }
+
+    private static IEnumerable<JsonElement> Objects(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(property => Objects(property.Value)).Prepend(element),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(Objects),
+        _ => []
+    };
+}

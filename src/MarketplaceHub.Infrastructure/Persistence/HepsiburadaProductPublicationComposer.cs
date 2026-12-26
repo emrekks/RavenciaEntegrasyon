@@ -56,7 +56,6 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue() to go on.")
         : refusal);
 
-    private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
     // What the stages share. Each stage reads what the stages before it set; ImportAttributes and EmittedKeys are the
     // item being built, started again for each variant.
@@ -88,7 +87,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
         public List<string?> ModelCodes { get; set; } = [];
         public List<CatalogVariant> Variants { get; set; } = [];
         public string?[] SellerSkus { get; set; } = [];
-        public List<OptionRow> OptionRows { get; set; } = [];
+        public List<VariantOptionRow> OptionRows { get; set; } = [];
         public List<AttributeDefinition> LocalAttributes { get; set; } = [];
         public List<AttributeValue> LocalValues { get; set; } = [];
         public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
@@ -216,11 +215,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
     {
         var (tenantId, productId, connectionId, mappingsByLocalId, variants, run) = (state.TenantId, state.ProductId, state.ConnectionId, state.MappingsByLocalId, state.Variants, state.Run);
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var optionRows = await (from option in db.ProductOptions.AsNoTracking()
-                                join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-                                join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-                                where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-                                select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(cancellationToken);
+        var optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
         var localAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.Id)).ToListAsync(cancellationToken);
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -388,11 +383,14 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             foreach (var optionMapping in optionMappings)
             {
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı."));
-                var localValue = SizeMarks.OptionValue(localValues, localAttribute.Id, option.ValueLabel);
+                var match = SizeMarks.Option(localValues, localAttribute.Id, option, state.OptionRows);
+                var valueMapping = match is null ? null
+                    : await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, match.Value.Id, match.Name, cancellationToken, match.Takes);
+                // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
+                if (match is { InchOnly: true } && valueMapping!.Error?.Code == PublicationValueRefusal.Code) valueMapping = null;
                 string optionValue;
-                if (localValue is not null)
+                if (valueMapping is not null)
                 {
-                    var valueMapping = await ResolveMappedValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, optionRemote.Name, localValue.Id, localValue.Value, cancellationToken);
                     if (!valueMapping.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(valueMapping, optionRemote.Name, several));
                     optionValue = valueMapping.Value!;
                 }
@@ -641,7 +639,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
 
     // An optional field's value is refused like a required one's (PublicationValueRefusal): Hepsiburada's import takes only
     // the values it lists, and the publish check blocks the same values. attributeName names the field in the refusal.
-    private async Task<ServiceResult<string>> ResolveMappedValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, string attributeName, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    private async Task<ServiceResult<string>> ResolveMappedValueAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, string attributeName, Guid localValueId, string localValue, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -662,6 +662,9 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
             return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Stale("Hepsiburada", attributeName, localValue), 422);
+        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        if (remoteValues.Count == 0)
+            return ServiceResult<string>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.Unmapped("Hepsiburada", attributeName, localValue), 422);
         var selectedValueName = SelectOutboundEnumValue(localValue, remoteValues.Select(item => item.Name).ToArray());
         return selectedValueName is null
             ? ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", PublicationValueRefusal.Ambiguous("Hepsiburada", attributeName, localValue), 422)

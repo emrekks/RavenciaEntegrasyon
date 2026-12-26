@@ -79,7 +79,6 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return await ComposeTrendyolItemsAsync(state, cancellationToken);
     }
 
-    private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
     private sealed record MediaRow(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath);
 
     // What the Trendyol stages share. Each stage reads what the stages before it set; Variants, SalesDataIssue, Skipped,
@@ -117,7 +116,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         public IReadOnlySet<Guid> Present { get; set; } = new HashSet<Guid>();
         public bool AddsToListing { get; set; }
         public List<PublicationSkippedVariant> Skipped { get; } = [];
-        public List<OptionRow> OptionRows { get; set; } = [];
+        public List<VariantOptionRow> OptionRows { get; set; } = [];
         public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
         public Dictionary<Guid, InventoryItem> Inventories { get; set; } = [];
         public ServiceError? SalesDataIssue { get; set; }
@@ -301,11 +300,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     {
         var (tenantId, productId, connectionId) = (state.TenantId, state.ProductId, state.ConnectionId);
         var variantIds = state.Variants.Select(x => x.Id).ToArray();
-        state.OptionRows = await (from option in db.ProductOptions.AsNoTracking()
-                                  join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-                                  join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-                                  where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-                                  select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(cancellationToken);
+        state.OptionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         state.Run.OffersOf(offers, variantIds);
         OfferModelVat.Apply(offers, state.Product.VatRate);
@@ -441,7 +436,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var payloadAttributes = new List<Dictionary<string, object?>>();
         var emittedRemoteAttributeIds = new HashSet<long>();
         if (await AddManualWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } webColorFailure) return webColorFailure;
-        if (await AddAssignedAttributesAsync(state, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
+        if (await AddAssignedAttributesAsync(state, variant, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
         if (await AddOptionAttributesAsync(state, variant, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } optionFailure) return optionFailure;
         if (AddFilledAttributes(state, variant, payloadAttributes, emittedRemoteAttributeIds) is { } filledFailure) return filledFailure;
 
@@ -488,13 +483,23 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return null;
     }
 
+    private static bool SizeOptionDecides(TrendyolDraftState state, CatalogVariant variant, IGrouping<Guid, ProductAttributeAssignment> assigned)
+    {
+        if (assigned.Take(2).ToList() is not [{ ValueId: { } valueId }]) return false;
+        var name = state.MappedLocalAttributes.FirstOrDefault(x => x.Id == assigned.Key)?.Name;
+        var option = name is null ? null : state.OptionRows.FirstOrDefault(x => x.VariantId == variant.Id && NormalizeLabel(x.Label) == NormalizeLabel(name));
+        return option is not null && SizeMarks.Option(state.MappedLocalValues, assigned.Key, option, state.OptionRows) is { LabelDecides: true } match && match.Value.Id == valueId;
+    }
+
     // The card's (or the variant's own) attribute values, each under its mapped Trendyol attribute.
-    private async Task<ServiceResult<ProductPublicationDraft>?> AddAssignedAttributesAsync(TrendyolDraftState state, List<IGrouping<Guid, ProductAttributeAssignment>> effectiveAssignments,
+    private async Task<ServiceResult<ProductPublicationDraft>?> AddAssignedAttributesAsync(TrendyolDraftState state, CatalogVariant variant, List<IGrouping<Guid, ProductAttributeAssignment>> effectiveAssignments,
         List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, remoteAttributes, mappingByLocalId, mappedLocalValues) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.RemoteAttributes, state.MappingByLocalId, state.MappedLocalValues);
         foreach (var group in effectiveAssignments)
         {
+            // Beden held on the variant as well: a value that differs from the variant's own size in the inch mark leaves the field to the option.
+            if (SizeOptionDecides(state, variant, group)) continue;
             var localMappings = mappingByLocalId[group.Key];
             var mapping = SelectMappingForLocal(localMappings, remoteAttributes);
             var remote = remoteAttributes.Single(x => x.ExternalId == mapping.ExternalId);
@@ -563,12 +568,15 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             if (!long.TryParse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var optionRemoteId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol seçenek kimlikleri sayısal olmalıdır.");
             var optionRemote = remoteAttributes.SingleOrDefault(x => x.ExternalId == optionMapping.ExternalId);
             if (optionRemote is null) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan kategorinin güncel alan listesinde bulunamadı.");
-            var localValue = SizeMarks.OptionValue(mappedLocalValues, localAttribute.Id, option.ValueLabel);
+            var match = SizeMarks.Option(mappedLocalValues, localAttribute.Id, option, state.OptionRows);
+            // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
+            if (match is { InchOnly: true } && !await HasExternalValueAsync(tenantId, connectionId, $"{categoryMapping.ExternalId}/{optionMapping.ExternalId}", match, cancellationToken)) match = null;
+            var localValue = match?.Value;
             var optionPayload = new Dictionary<string, object?> { ["attributeId"] = optionRemoteId };
             var hasCustomColorValue = TrendyolColorValuePolicy.TrySetCustomPanelColorValue(optionPayload, optionRemote.Name, option.ValueLabel);
             if (!hasCustomColorValue && localValue is not null)
             {
-                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken);
+                var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken, match!.Takes);
                 if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
                 optionPayload["attributeValueId"] = externalValue.Value;
             }
@@ -658,14 +666,18 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return resolved;
     }
 
-    private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string attribute, string value, CancellationToken cancellationToken)
+    private async Task<ServiceResult<long>> ExternalValueAsync(Guid tenantId, Guid connectionId, string categoryExternalId, string attributeExternalId, Guid localValueId, string attribute, string value, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         var scope = $"{categoryExternalId}/{attributeExternalId}";
         var mappings = await VerifiedValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
-        return ChooseUsableExternalValue(mappings.Usable) is { } usable
+        return ChooseUsableExternalValue(takes is null ? mappings.Usable : mappings.Taken(takes)) is { } usable
             ? ServiceResult<long>.Ok(usable)
-            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0), 422);
+            : ServiceResult<long>.Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0 && mappings.Usable.Count == 0), 422);
     }
+
+    private async Task<bool> HasExternalValueAsync(Guid tenantId, Guid connectionId, string scope, SizeMarks.OptionMatch match, CancellationToken cancellationToken) =>
+        ChooseUsableExternalValue((await VerifiedValueMappingsAsync(tenantId, connectionId, scope, match.Value.Id, cancellationToken)).Taken(match.Takes)) is not null;
 
     // Only a mapping in the current value snapshot that points at an active Trendyol value may be sent,
     // the same rule the readiness check applies. An older mapping outside the snapshot is not a fallback:
@@ -714,7 +726,15 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     internal static string ConnectionDuplicateMessage(string code) =>
         $"'{code}' kodu bu bağlantıda başka bir ürünün varyantında kullanılıyor; aynı mağazada iki ürün aynı barkodu veya stok kodunu kullanamaz.";
 
-    private sealed record ValueMappingCandidates(IReadOnlyList<AttributeValueMapping> All, int InCurrentSnapshot, IReadOnlyList<AttributeValueMapping> Usable);
+    // Named: every usable mapping with the Trendyol value's name; Usable: those the panel value's own name chooses from (SizeMarks.OwnSize).
+    // A variant's size chooses after this (Taken), so one read serves 34 and 34" of one panel value.
+    private sealed record ValueMappingCandidates(IReadOnlyList<AttributeValueMapping> All, int InCurrentSnapshot, IReadOnlyList<(AttributeValueMapping Mapping, string Name)> Named, string? PanelValue)
+    {
+        public IReadOnlyList<AttributeValueMapping> Usable { get; } = Own(Named, PanelValue);
+        public IReadOnlyList<AttributeValueMapping> Taken(Func<string, bool> takes) => Own([.. Named.Where(item => takes(item.Name))], PanelValue);
+        private static IReadOnlyList<AttributeValueMapping> Own(IReadOnlyList<(AttributeValueMapping Mapping, string Name)> named, string? panelValue) =>
+            SizeMarks.OwnSize([.. named.Select(item => item.Mapping)], mapping => named.First(item => ReferenceEquals(item.Mapping, mapping)).Name, panelValue);
+    }
 
     // Verified mappings of one panel value in one scope, plus the ones that are in the current
     // value snapshot and point at an active Trendyol value.
@@ -732,13 +752,13 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var all = await db.AttributeValueMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localValueId && x.ScopeExternalId == scope && x.Status == "VERIFIED")
             .ToListAsync(cancellationToken);
-        if (all.Count == 0) return new(all, 0, []);
+        if (all.Count == 0) return new(all, 0, [], null);
         var currentSnapshotIds = await db.ReferenceSnapshots.AsNoTracking()
             .Where(snapshot => snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES" && snapshot.ScopeExternalId == scope && snapshot.IsCurrent)
             .Select(snapshot => snapshot.Id)
             .ToListAsync(cancellationToken);
         var current = all.Where(mapping => currentSnapshotIds.Contains(mapping.SnapshotId)).ToList();
-        if (current.Count == 0) return new(all, 0, []);
+        if (current.Count == 0) return new(all, 0, [], null);
         var snapshotIds = current.Select(mapping => mapping.SnapshotId).Distinct().ToArray();
         var externalIds = current.Select(mapping => mapping.ExternalId).Distinct().ToArray();
         var active = (await db.ReferenceEntriesOf(tenantId)
@@ -747,13 +767,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 .ToListAsync(cancellationToken))
             .GroupBy(item => (item.SnapshotId, item.ExternalId))
             .ToDictionary(group => group.Key, group => group.First().Name);
-        IReadOnlyList<AttributeValueMapping> usable = current.Where(mapping => active.ContainsKey((mapping.SnapshotId, mapping.ExternalId))).ToList();
-        if (usable.Count > 1)
-        {
-            var panelValue = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == localValueId).Select(x => x.Value).SingleOrDefaultAsync(cancellationToken);
-            usable = SizeMarks.OwnSize(usable, mapping => active[(mapping.SnapshotId, mapping.ExternalId)], panelValue);
-        }
-        return new(all, current.Count, usable);
+        var named = current.Where(mapping => active.ContainsKey((mapping.SnapshotId, mapping.ExternalId))).Select(mapping => (mapping, active[(mapping.SnapshotId, mapping.ExternalId)])).ToList();
+        var panelValue = named.Count < 2 ? null
+            : await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == localValueId).Select(x => x.Value).SingleOrDefaultAsync(cancellationToken);
+        return new(all, current.Count, named, panelValue);
     }
 
     // One panel value may be mapped to several Trendyol values in the same scope (for example a

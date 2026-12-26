@@ -53,7 +53,6 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         ? throw new InvalidOperationException("A publication stage stops only with a refusal; it was given a succeeded result. Return StageOutcome.Continue() to go on.")
         : refusal);
 
-    private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
     private sealed record MediaRow(Guid? VariantId, Guid Id, string Classification, string RelativePath);
 
     // What the stages share. Each stage reads what the stages before it set; Attributes and EmittedIds are the product
@@ -79,7 +78,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         public List<CatalogVariant> CardVariants { get; set; } = [];
         public string GroupCode { get; set; } = "";
         public List<CatalogVariant> Variants { get; set; } = [];
-        public List<OptionRow> OptionRows { get; set; } = [];
+        public List<VariantOptionRow> OptionRows { get; set; } = [];
         public List<AttributeDefinition> LocalAttributes { get; set; } = [];
         public List<AttributeValue> LocalValues { get; set; } = [];
         public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
@@ -235,11 +234,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
     {
         var (tenantId, productId, connectionId, mappingsByLocalId, variants, run) = (state.TenantId, state.ProductId, state.ConnectionId, state.MappingsByLocalId, state.Variants, state.Run);
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var optionRows = await (from option in db.ProductOptions.AsNoTracking()
-                                join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-                                join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-                                where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-                                select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(cancellationToken);
+        var optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
         var localAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.Id)).ToListAsync(cancellationToken);
         var localValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingsByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -380,9 +375,10 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             {
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED",
                     $"'{option.Label}' eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin."));
-                var localValue = SizeMarks.OptionValue(localValues, localAttribute.Id, option.ValueLabel);
-                if (localValue is null) return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir."));
-                var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
+                var match = SizeMarks.Option(localValues, localAttribute.Id, option, state.OptionRows);
+                var mapped = match is null ? null : await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, match.Value.Id, match.Name, cancellationToken, match.Takes);
+                if (mapped is null || match!.InchOnly && mapped.Error?.Code == PublicationValueRefusal.Code)
+                    return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir."));
                 if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several));
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
@@ -467,7 +463,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
         return exact.Count == 1 ? exact[0].ExternalId : exact.Count == 0 && usable.Count == 1 ? usable[0].ExternalId : null;
     }
 
-    private async Task<ServiceResult<string>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    private async Task<ServiceResult<string>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -489,6 +487,9 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
             return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' için eşlenen Pazarama değeri güncel listede bulunamadı.", 422);
+        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        if (remoteValues.Count == 0)
+            return ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' değeri güncel Pazarama değer listesinde eşlenmemiş.", 422);
         return SelectValueId(localValue, remoteValues.Select(item => (item.ExternalId, item.Name)).ToList()) is { } selected
             ? ServiceResult<string>.Ok(selected)
             : ServiceResult<string>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", $"'{localValue}' panel değeri birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.", 422);

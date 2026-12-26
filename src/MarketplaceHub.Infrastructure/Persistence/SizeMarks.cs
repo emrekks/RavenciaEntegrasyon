@@ -54,9 +54,29 @@ internal static class SizeMarks
         if (own.FirstOrDefault(value => Plain(value.Value) == Plain(label)) is { } same) return same;
         var bare = WithoutInch(label);
         return own.Where(value => WithoutInch(value.Value) == bare).Take(2).ToList() is [var only] ? only : null;
-
-        static string Plain(string value) => value.Trim().ToUpperInvariant();
     }
+
+    // The panel value of a variant's option (OptionValue) and the marketplace values it may go as, told by the variant's own size, not by
+    // the panel value's spelling: the panel's one value 34" may be mapped to the marketplace's 34 and to its 34". Found by the inch
+    // mark alone (InchOnly) it goes only as a value written like the variant's size. Found alike it keeps the owner's mapping,
+    // except when the card has the other spelling too (BothSizes): then never as that one, so 34 and 34" never go as one value.
+    internal sealed record OptionMatch(AttributeValue Value, string Label, bool InchOnly, bool BothSizes)
+    {
+        public bool LabelDecides => InchOnly || BothSizes;
+        // The name the marketplace values are compared with, and the text a free field takes.
+        public string Name => InchOnly ? Label.Trim() : Value.Value;
+        public bool Takes(string name) => InchOnly ? WithoutInch(name) == WithoutInch(Label) && Same(name, Label) : !BothSizes || !OtherInch(name, Label);
+    }
+
+    public static OptionMatch? Option(IEnumerable<AttributeValue> values, Guid attributeId, VariantOptionRow option, IEnumerable<VariantOptionRow> card)
+    {
+        if (OptionValue(values, attributeId, option.ValueLabel) is not { } value) return null;
+        return new(value, option.ValueLabel, Plain(value.Value) != Plain(option.ValueLabel), card.Any(row => Plain(row.Label) == Plain(option.Label) && OtherInch(row.ValueLabel, option.ValueLabel)));
+    }
+
+    private static bool OtherInch(string left, string right) => WithoutInch(left) == WithoutInch(right) && !Same(left, right);
+
+    private static string Plain(string value) => value.Trim().ToUpperInvariant();
 
     private static string WithoutInch(string value)
     {

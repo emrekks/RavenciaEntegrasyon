@@ -877,8 +877,10 @@ eşler; Shopify dışındaki her pazaryerinde):
     beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir. Trendyol'a gönderimde panel değeri
     (36) hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; başka adlı bir panel değerinde ("36 inç") en son yapılan eşleme gider
     (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`). Varyantın Beden seçeneği 34, panel değeri 34" ise
-    (ya da tersi) gönderim o panel değerinin eşlemesini kullanır; yalnız inç işareti farkı eşleşmeyi bozmaz. 34/36, 34+ ve 34½ ayrı bedendir,
-    birden çok aday varsa gönderim durur (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `OptionValue`).
+    (ya da tersi) gönderim o panel değerinin eşlemelerinden yalnız varyantın kendi bedeniyle aynı yazılanı kullanır: 34, pazaryerinin 34'ü olarak,
+    34" pazaryerinin 34"si olarak gider; öyle bir eşleme yoksa beden için değer eşlemesi istenir (serbest metin kabul eden alana varyantın kendi yazısı
+    gider). Aynı kartta 34 ve 34" birlikteyse ikisi aynı değerle gitmez: kendi yazılışı eşli olmayan bedende gönderim durur. 34/36, 34+ ve 34½ ayrı
+    bedendir (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `Option`, `VariantOptionRows.cs` › `OfCardAsync`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):

@@ -91,7 +91,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var productMainId = modelCodes.FirstOrDefault() ?? "";
 
         var variantIds = variants.Select(x => x.Id).ToArray();
-        var optionRows = await LoadOptionRowsAsync(tenantId, productId, variantIds, cancellationToken);
+        var optionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         run.OffersOf(offers, variantIds);
@@ -184,7 +184,6 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         Guid TenantId,
         Guid ConnectionId);
 
-    internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
     internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken,
         PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null)
@@ -261,17 +260,10 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 assignments, localAttributes, localValues, brand.Name.Trim(), tenantId, connectionId));
     }
 
-    internal async Task<IReadOnlyList<OptionRow>> LoadOptionRowsAsync(Guid tenantId, Guid productId, Guid[] variantIds, CancellationToken cancellationToken) =>
-        await (from option in db.ProductOptions.AsNoTracking()
-               join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
-               join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
-               where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-               select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(cancellationToken);
-
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
     // marks required must be there; an update given gaps notes the missing ones and decides (RequiredAttributeGaps).
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title,
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<VariantOptionRow> optionRows, CatalogVariant variant, string title,
         CancellationToken cancellationToken, RequiredAttributeGaps? gaps = null)
     {
         var tenantId = context.TenantId;
@@ -313,17 +305,19 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
                     $"'{option.Label}' eşlemesi N11 kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.");
                 var optionAttributeId = long.Parse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture);
-                var localValue = SizeMarks.OptionValue(context.LocalValues, localAttribute.Id, option.ValueLabel);
+                var match = SizeMarks.Option(context.LocalValues, localAttribute.Id, option, optionRows);
                 N11SkuAttribute optionAttribute;
-                if (localValue is not null)
+                if (match is not null)
                 {
-                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
+                    var valueId = await ResolveMappedValueIdAsync(tenantId, connectionId, context.CategoryExternalId, optionMapping.ExternalId, match.Value.Id, match.Name, cancellationToken, match.Takes);
                     if (valueId.Succeeded) optionAttribute = new(optionAttributeId, valueId.Value, null);
-                    else if (UnmappedFreeText(valueId, optionRemote, localValue.Value) is { } freeText) optionAttribute = new(optionAttributeId, null, freeText);
+                    else if (match.InchOnly && valueId.Error!.Code == PublicationValueRefusal.Code && optionRemote.AllowsCustomValue != true)
+                        return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", UnmappedOption(option, optionRemote, several));
+                    else if (UnmappedFreeText(valueId, optionRemote, match.Name) is { } freeText) optionAttribute = new(optionAttributeId, null, freeText);
                     else return AttributeFieldConflict.ForField<long, IReadOnlyList<N11SkuAttribute>>(valueId, optionRemote.Name, several);
                 }
                 else if (optionRemote.AllowsCustomValue == true) optionAttribute = new(optionAttributeId, null, option.ValueLabel.Trim());
-                else return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel N11 değer eşlemesi gerekir.");
+                else return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_VALUE_MAPPING_REQUIRED", UnmappedOption(option, optionRemote, several));
                 // The variant option is the field's truth: an attribute assignment of the same field (Beden held on each
                 // variant as well, live 27 Oct 2026) is replaced by it instead of stopping the publication.
                 if (!emittedIds.Add(optionAttributeId)) attributes.RemoveAll(attribute => attribute.Id == optionAttributeId);
@@ -450,7 +444,12 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             ? localValue.Trim()
             : null;
 
-    private async Task<ServiceResult<long>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken)
+    private static string UnmappedOption(VariantOptionRow option, ReferenceItem remote, bool several) =>
+        $"{(several ? $"'{remote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel N11 değer eşlemesi gerekir.";
+
+    // takes: of the mapped values, those the variant's own size may go as (SizeMarks.OptionMatch).
+    private async Task<ServiceResult<long>> ResolveMappedValueIdAsync(Guid tenantId, Guid connectionId, string categoryId, string attributeId, Guid localValueId, string localValue, CancellationToken cancellationToken,
+        Func<string, bool>? takes = null)
     {
         var scope = $"{categoryId}/{attributeId}";
         var snapshotId = await db.ReferenceSnapshots.AsNoTracking()
@@ -472,6 +471,9 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
             .ToListAsync(cancellationToken);
         if (remoteValues.Count == 0)
             return ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' için eşlenen N11 değeri güncel listede bulunamadı.", 422);
+        if (takes is not null) remoteValues = [.. remoteValues.Where(item => takes(item.Name))];
+        if (remoteValues.Count == 0)
+            return ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_REQUIRED", $"'{localValue}' değeri güncel N11 değer listesinde eşlenmemiş.", 422);
         return SelectValueId(localValue, remoteValues.Select(item => (item.ExternalId, item.Name)).ToList()) is long selected
             ? ServiceResult<long>.Ok(selected)
             : ServiceResult<long>.Fail("ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", $"'{localValue}' panel değeri birden fazla N11 değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.", 422);
