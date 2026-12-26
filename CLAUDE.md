@@ -34,16 +34,20 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - A raised or new number in a ratchet baseline (`.claude/scripts/baseline-raise-rules.mjs` lists the files) needs its reason in a
   file of its own under `.claude/scripts/baseline-raises/`; Validate's `baseline-raise-gate.sh` fails the branch without it.
 
+- A push of `codex/<topic>` leaves Validate's PostgreSQL lanes and `ui-design` slices out (owner, 26 Dec 2026: the runners were full); every
+  commit passes them on a `codex/train-*` branch before `main`. For a risky change ask for them earlier:
+  `gh workflow run ci.yml --ref codex/<topic>`.
+
 ## Shipping (`/ship`)
 - Ship a finished change yourself; do not wait for the user to type `/ship`. One path: commit on a `codex/<topic>`
   branch, then dispatch GitHub's `ship.yml` with `gh workflow run ship.yml --ref main -f topic=<topic>`, or let
   `ship.sh` do it (`bash "$(git rev-parse --show-toplevel)/.claude/skills/ship/ship.sh" <topic>`, from your worktree, in
   the background): it runs `check:fast`, pushes `codex/<topic>`, dispatches the workflow for that sha, follows the run
   and prints its result lines (`.claude/skills/ship/SKILL.md`). Run it once; never a hand-written retry loop.
-- The workflow is the one queue for `main` (`.github/ship/queue.sh`, `ship-queue/*` and `ship-lock/*` refs): it waits for
-  Validate on `codex/<topic>`, merges a moved `main` itself and validates that merge, pushes `main` only when `main` is
+- The workflow is the one queue for `main` (`.github/ship/queue.sh`, `ship-queue/*` and `ship-lock/*` refs): it
+  merges a moved `main` itself, passes the commit through every check on a `codex/train-*` branch, pushes `main` only when `main` is
   its ancestor, waits for Deploy, then runs the live image check. `main`'s own Validate does not run a commit's checks again when
-  that very sha is already green on its branch; a branch Validate still running when a train took its commit to `main` is cancelled.
+  that very sha is already green on its `codex/train-*` branch; a branch Validate still running when a train took its commit to `main` is cancelled.
 - Ship runs that wait together go to `main` as one train automatically (one Validate, one push, one Deploy;
   `.github/ship/train.sh`, up to `SHIP_TRAIN_MAX`, default 10), so never hand-build a train branch; `SHIP_TRAIN=0` ships alone.
 - `SHIP_LOCAL=1` (also the automatic fallback when `gh` cannot dispatch) ships from this computer, still taking the same
