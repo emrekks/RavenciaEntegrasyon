@@ -86,8 +86,7 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
             Assert.False(await db.OrderQuarantine.AnyAsync(x => x.TenantId == run.Tenant.Id && x.Status != "RESOLVED"));
         }
 
-        // The list goes on naming the unknown status of the order the panel now has: no record opens and it is not read again.
-        if (status is null) return;
+        // The list goes on naming the order the panel now has the same way: no record opens and it is not read again.
         await using (var db = fixture.CreateContext())
             await db.OperationalIssues.Where(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode).ExecuteDeleteAsync();
         read.Clear();
@@ -99,6 +98,65 @@ public sealed class HepsiburadaStatuslessPaidOrderPostgreSqlTests(PostgreSqlTena
         await using (var db = fixture.CreateContext())
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode));
         Assert.Empty(read);
+    }
+
+    // The order's second line comes in a later read, without a status the panel knows. The order is in the panel, the line is not:
+    // the order is named and read by its number. A read that brings the line ends it; one that does not is not repeated every half hour.
+    [PostgreSqlTheory]
+    [InlineData(null, true)]
+    [InlineData("OnHold", true)]
+    [InlineData("OnHold", false)]
+    public async Task ALineTheStoredOrderIsShortOfIsReadByTheOrdersNumber(string? status, bool detailHasIt)
+    {
+        var run = new GoldenRun(fixture, "HEPSIBURADA");
+        await run.SeedAsync();
+        var port = new GoldenMarketplace();
+        var read = 0;
+        var first = Remote("4000000004", "Open");
+        // The same product on the second line: only its line number tells it from the first.
+        var second = first with { LifecycleStatus = status, Lines = [first.Lines[0] with { ExternalLineId = "4000000004-2", RawStatus = status ?? "" }] };
+        var listed = new List<RemoteOrder> { first };
+        port.Answers["orders.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new([.. listed], null, false, listed.Count));
+        port.Answers["packages.Poll"] = _ => AdapterResult<AdapterPageResult<RemoteOrderPackage>>.Success(new([], null, false, 0));
+        AdapterResult<RemoteOrder> Get(object?[] args)
+        {
+            read++;
+            return AdapterResult<RemoteOrder>.Success(detailHasIt ? first with { Lines = [first.Lines[0], second.Lines[0] with { RawStatus = "Open" }], GrossAmount = 100m, NetAmount = 100m } : first);
+        }
+        port.Answers["orders.Get"] = Get;
+        port.Answers["orders.GetHinted"] = Get;
+        async Task PassesAsync(string name, int count)
+        {
+            for (var pass = 0; pass < count; pass++)
+            {
+                await run.RunAsync($"{name}-{pass}", MarketplaceJobTypes.HepsiburadaOrderSync, port, "{}", Guid.CreateVersion7());
+                run.Clock.Advance(TimeSpan.FromMinutes(10));
+            }
+        }
+        async Task<OperationalIssue?> IssueAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.Tenant.Id && x.Code == RefusedOrders.IssueCode);
+        }
+
+        // The first read takes the month day by day; the re-read list is read once it is through.
+        await PassesAsync("first", 40);
+        Assert.True(await StoredAsync(run));
+        Assert.Null(await IssueAsync());
+
+        // Only the second line is listed now: the first one was packaged meanwhile.
+        listed[0] = second;
+        await PassesAsync("second", 1);
+        var issue = await IssueAsync();
+        Assert.Equal(IssueStatus.Open, issue!.Status);
+        Assert.Contains("4000000004 numaralı siparişin panelde olmayan ürününü (SKU-H1)", issue.Summary, StringComparison.Ordinal);
+
+        await PassesAsync("read", 30);
+        Assert.Equal(1, read);
+        issue = await IssueAsync();
+        Assert.Equal((IssueStatus.Resolved, 1), (issue!.Status, issue.OpenCount));
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(detailHasIt ? 2 : 1, await db.OrderLines.CountAsync(x => x.TenantId == run.Tenant.Id));
     }
 
     private async Task<bool> StoredAsync(GoldenRun run)

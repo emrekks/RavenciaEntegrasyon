@@ -47,7 +47,9 @@ düşer (`UnreadableOrderLineTracker.cs` › `TrackUnreadableOrderLines`).
 
 **Hepsiburada'da durumsuz sipariş:** ödemesi tamamlanmış sipariş listesinde durum bilgisi olmayan ya da panelin tanımadığı bir durumla
 gelen sipariş sessizce atlanmaz; Sorunlar'a yazılır ve numarasıyla yeniden okunur (`HepsiburadaStatuslessOrders.cs` › `HepsiburadaOrdersWithoutStatus`).
-Panelde zaten bulunan sipariş, liste tanınmayan durumu yinelese de yeniden yazılmaz ve bu yüzden yeniden okunmaz.
+Listelenen satır panelde zaten varsa, liste onu yinelese de yeniden yazılmaz ve bu yüzden yeniden okunmaz. Sipariş panelde olup o satırı
+eksikse satırın stok koduyla yazılır ve sipariş yeniden okunur; numarayla okuma da satırı getirmezse aynı satır bir hafta yeniden yazılmaz
+(`HepsiburadaStatuslessOrders.cs` › `IssuesAsync`).
 
 **Hepsiburada'ya özel:** bir aydan eski, paketi olmayan ve durumu doğrulanmamış Hepsiburada siparişleri listede ve
 sayaçlarda gizlenir; ekranda "Paket bilgisi doğrulanmadı" yazar (`OrderModels.cs` › `OpenOrderLifecyclePolicy.IsHepsiburadaOrderUnverifiedWithoutPackage`; `OrderReferenceRow.tsx` › `isHepsiburadaUnverifiedWithoutPackage`).

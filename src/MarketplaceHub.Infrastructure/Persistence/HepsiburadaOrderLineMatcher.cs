@@ -21,6 +21,13 @@ internal static class HepsiburadaOrderLineMatcher
                 && ReferenceEquals(FindExistingLine(other, existingLines, remoteLines), line)));
     }
 
+    // The order holds this very line, told by its number alone: another line of the same product is another line.
+    public static bool Holds(IEnumerable<OrderLine> existingLines, RemoteOrderLine remoteLine)
+    {
+        var identities = IdentityAliases(remoteLine.ExternalLineId, remoteLine.SourceSnapshotJson);
+        return existingLines.Any(line => IdentityAliases(line.ExternalLineId, line.SourceSnapshotJson).Overlaps(identities));
+    }
+
     public static OrderLine? FindExistingLine(
         RemoteOrderLine remoteLine,
         IReadOnlyCollection<OrderLine> existingLines,
