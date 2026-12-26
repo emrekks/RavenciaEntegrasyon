@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import * as rules from '../../.claude/scripts/ready-rules.mjs'
-import { cssContracts, failureTail, makePlan, readChange, readOptions, run } from '../../.claude/scripts/ready.mjs'
+import { cssContracts, failureTail, laneServer, makePlan, readChange, readOptions, run } from '../../.claude/scripts/ready.mjs'
 
 const real = path.resolve(import.meta.dirname, '../..')
 const { WEB, TESTS } = rules
@@ -56,7 +56,7 @@ const files = {
   'tests/ops/test-lib.sh': 'source deploy/scripts/lib.sh\n',
   'tests/ops/test-backup.sh': 'echo backup\n',
   'tests/ops/test-public-details.sh': 'git grep x\n',
-  'docs/kilavuz/01.md': 'See `StockSender.cs`.\n',
+  'docs/kilavuz/01.md': 'See `StockSender.cs` › `OldLimit`.\n',
 }
 for (const [file, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true }); fs.writeFileSync(path.join(work, file), text) }
 const repo = rules.openRepo(work, Object.keys(files))
@@ -145,10 +145,15 @@ test('tests/ops: the scripts that name a changed file, those one step away apart
   assert.deepEqual([...result.indirect], ['tests/ops/test-deploy.sh'])
 })
 
-test('documents: a document, or a file a document cites', () => {
-  assert.match(rules.selectDocs(repo, [{ status: 'M', file: 'docs/kilavuz/01.md' }]), /is a document/)
+test('documents: a document, or a file a document cites that is gone', () => {
+  assert.match(rules.selectDocs(repo, [{ status: 'M', file: 'docs/kilavuz/01.md' }]), /01\.md changed/)
+  assert.match(rules.selectDocs(repo, [{ status: 'M', file: '.claude/scripts/x.sh' }]), /x\.sh changed/)
+  assert.equal(rules.selectDocs(repo, [{ status: 'A', file: '.claude/scripts/baseline-raises/x.json' }]), null)
   assert.match(rules.selectDocs(repo, [{ status: 'D', file: `${infrastructure}StockSender.cs` }]), /cites StockSender\.cs/)
-  assert.equal(rules.selectDocs(repo, [{ status: 'M', file: `${infrastructure}VatRule.cs` }]), null)
+  const sender = [{ status: 'M', file: `${infrastructure}StockSender.cs` }]
+  const lost = row => rules.selectDocs(repo, sender, new Map([[sender[0].file, { added: [], removed: [[5, row]] }]]))
+  assert.match(lost('public int OldLimit;'), /names OldLimit of StockSender\.cs/)
+  assert.equal(lost('public int Unrelated;'), null)
 })
 
 test('the expected time respects cores, order of need and one heavy command at a time', () => {
@@ -156,6 +161,8 @@ test('the expected time respects cores, order of need and one heavy command at a
   assert.equal(rules.simulate(tasks, 4), 15)
   assert.equal(rules.simulate(tasks, 2), 25)
   assert.equal(rules.simulate(tasks, 4, true), 20)
+  // Shares of a core add up inexactly; a check that takes the whole machine still starts after them.
+  assert.equal(rules.simulate([...[1.3, 1.3, 1.3, 0.5, 0.1].map((cores, id) => ({ id, seconds: 1 + id, cores })), { id: 'all', seconds: 5, cores: 8 }], 8), 10)
 })
 
 test('the real repository still has what the rules read', async () => {
@@ -197,6 +204,17 @@ test('a plan names what runs, why, what is over the budget and what stays with V
   assert.ok(light.tasks.filter(item => item.id.startsWith('pg-')).every(item => item.cmds[0].includes('.claude/scripts/test-pg.sh')))
 })
 
+test('a document alone, or with a web change, always brings the document tests', async () => {
+  const { repo: tree } = readChange(real, 'HEAD')
+  const env = { cloud: true, cores: 4, lanes: 3, budget: 60, all: false, browser: true, chromium: true, postgres: true, webReady: true, shellcheck: true, built: false }
+  for (const extra of [[], [`${WEB}src/app/App.tsx`], [`${infrastructure}CatalogText.cs`]]) {
+    const changed = ['docs/CI-CD-DEPLOY.md', ...extra].map(file => ({ status: 'M', file }))
+    const plan = await makePlan(real, { changed, diff: new Map(), repo: tree }, 'HEAD', env)
+    const filter = plan.tasks.find(item => item.id === 'unit')?.cmds[0].at(-1) ?? ''
+    for (const name of ['DocReferenceTests', 'GuideStructureTests']) assert.ok(filter.includes(`FullyQualifiedName~.${name}.`) || (filter.includes('!~') && !filter.includes(`~.${name}.`)), `${name} with ${extra[0] ?? 'nothing else'}`)
+  }
+})
+
 test('options', () => {
   assert.equal(readOptions(['--plan', '--budget', '8']).budget, 8)
   assert.throws(() => readOptions(['--fast']), /unknown/)
@@ -223,6 +241,18 @@ test('the runner: one line per check, a failure skips what needs it, shows its o
   assert.match(text, /Expected 3/)
   assert.match(text, /no test of this filter ran/)
   assert.match(text, /not the whole suite\. Only the release's Validate runs: the rest/)
+})
+
+test('a PostgreSQL lane in the cloud gets a server like the session\'s, on a port of its own', async () => {
+  const calls = []
+  const docker = (...args) => {
+    calls.push(args)
+    if (args[0] === 'inspect') return JSON.stringify({ Image: 'postgres:18@sha256:1', Cmd: ['-c', 'fsync=off'], Env: ['PATH=/bin', 'POSTGRES_USER=u'] })
+    return args[0] === 'port' ? '127.0.0.1:49153\n' : ''
+  }
+  assert.equal(await laneServer(2, 'Host=127.0.0.1;Port=55432;Database=d', docker), 'Host=127.0.0.1;Port=49153;Database=d')
+  const started = calls.find(args => args[0] === 'run').join(' ')
+  assert.match(started, /--name ravencia-ready-pg-\d+-2 -p 127\.0\.0\.1::5432 -e POSTGRES_USER=u postgres:18@sha256:1 -c fsync=off$/)
 })
 
 test('the shown output keeps the lines that name a failure', () => {

@@ -23,7 +23,7 @@ export function readChange(root, base) {
   const untracked = git(root, 'ls-files', '--others', '--exclude-standard').split('\n').filter(Boolean)
   changed.push(...untracked.map(file => ({ status: 'A', file })))
   const files = [...new Set([...git(root, 'ls-files').split('\n').filter(Boolean), ...untracked])].filter(file => fs.existsSync(path.join(root, file)))
-  const diff = rules.parseDiff(git(root, 'diff', '--no-renames', '--no-color', '--no-ext-diff', '-U0', base, '--', '*.cs'))
+  const diff = rules.parseDiff(git(root, 'diff', '--no-renames', '--no-color', '--no-ext-diff', '-U0', base, '--', ':!*.golden.*', ':!*.json', ':!*.lock'))
   const repo = rules.openRepo(root, files)
   for (const file of untracked) if (file.endsWith('.cs')) diff.set(file, { added: repo.read(file).split('\n').map((text, index) => [index + 1, text]), removed: [] })
   return { changed, diff, repo }
@@ -44,7 +44,7 @@ const ROOM = 90
 const ROUTE_SHARE = { design: 0.27, layers: 0.36, sheets: 0.37 }
 
 /**
- * What to run for a change: { tasks, deferred, left, notes, estimate, budget }. `env`: { cloud, cores, browser, chromium, postgres, budget, all,
+ * What to run for a change: { tasks, skipped, deferred, left, estimate, budget ... }. `env`: { cloud, cores, browser, chromium, postgres, budget, all,
  * webReady, shellcheck, built }.
  */
 export async function makePlan(root, { changed, diff, repo }, base, env) {
@@ -53,14 +53,14 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
   const scope = files.length ? validateScope(root, files) : { backend: false, frontend: false, reason: 'nothing changed' }
   const table = JSON.parse(repo.read('.github/scripts/ci-lanes.json') || '{"sets":{}}')
   const speed = Math.max(0.4, Math.min(1.6, 4 / env.cores))
-  const tasks = [], skipped = [], notes = [], left = [], queue = []
+  const tasks = [], skipped = [], left = [], queue = []
   const task = (id, title, why, seconds, cores, cmds, more = {}) => tasks.push({ id, title, why, seconds: Math.max(1, Math.round(seconds)), cores, cmds, needs: [], heavy: false, cwd: root, env: {}, ...more })
   const skip = (title, why) => skipped.push({ title, why })
   // What is chosen by rank and has to fit the budget: the wider half of the unit tests, PostgreSQL classes, screens of the browser checks,
   // scripts reached only through another one. Rank 0 runs whatever the time.
   const add = (kind, name, rank, seconds, why, more = {}) => queue.push({ kind, name, rank, seconds, why, ...more })
   const some = pattern => files.some(file => pattern.test(file))
-  if (!files.length) return { tasks, skipped, deferred: [], left, notes, scope, files, estimate: 0, budget: env.budget, selection: {} }
+  if (!files.length) return { tasks, skipped, deferred: [], left, scope, files, estimate: 0, budget: env.budget, selection: {} }
 
   // The gates over the branch's commits, and the scripts.
   const head = 'HEAD'
@@ -76,41 +76,50 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
   if (some(/^\.github\/(?:workflows|actions)\//)) task('workflow-guard', 'workflow pinning and injection rules', 'a workflow changed', 2, 0.5, [['bash', 'tests/ops/workflow-guard.sh']])
   if (some(/\/Persistence\/Migrations\//)) task('migration-guard', 'migration rules and model copies', 'a migration changed', 4, 0.5, [['bash', 'tests/ops/migration-guard.sh'], ['node', '.claude/scripts/trim-migration-models.mjs', '--check']])
   const ops = rules.selectOps(repo, changed)
-  for (const [file, why] of ops.picks) if (!ops.indirect.has(file)) tasks.push(opsTask(root, file, why, env))
+  for (const [file, why] of ops.picks) if (!ops.indirect.has(file)) tasks.push(opsTask(root, file, why))
 
-  // C#: whole unit suite (less slow classes far from the change) when code changed, else only the classes that name a changed file.
-  const touched = new Map([...diff].map(([file, change]) => [file, rules.touchedCSharp(repo.read(file), change)]))
+  // C#: when code changed the unit classes near it (the others by rank), else only the classes that name a changed file.
+  const touched = new Map([...diff].filter(([file]) => file.endsWith('.cs')).map(([file, change]) => [file, rules.touchedCSharp(repo.read(file), change)]))
   const code = scope.backend && files.some(file => /^(?:src|tests)\//.test(file) && !file.startsWith(WEB) && !file.startsWith('tests/ops/') || /^skills\/|\.props$|\.sln$|^global\.json$/.test(file))
   const index = rules.indexCSharp(repo)
-  const docs = rules.selectDocs(repo, changed)
+  const docs = rules.selectDocs(repo, changed, diff)
   const namedClasses = code ? [] : [...index.classes.values()].filter(entry => entry.unit).flatMap(entry => {
     const file = files.find(name => !testLike(name) && entry.text.includes(path.posix.basename(name)) && (entry.text.includes(name) || path.posix.basename(name).length > 8))
     return file ? [{ name: entry.name, why: `names ${path.posix.basename(file)}` }] : []
   })
+  // The classes of Validate's doc-tests job, from its filter.
+  const guideClasses = [...(/--filter "((?:FullyQualifiedName~\.\w+\.\|?)+)"/.exec(repo.read('.github/workflows/ci.yml'))?.[1] ?? '').matchAll(/~\.(\w+)\./g)].map(match => match[1])
   const postgres = rules.selectPostgres(repo, index, touched, changed, table)
   const selection = { postgresTotal: postgres.total, far: postgres.far.length, farSeconds: postgres.farSeconds }
   const project = `${TESTS}MarketplaceHub.Application.Tests.csproj`
   const testCommand = filter => ['dotnet', 'test', project, '--no-build', '--nologo', '--filter', filter]
-  const quiet = { FeatureFlags__ExternalWrites: 'false', DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
+  const quiet = { FeatureFlags__ExternalWrites: 'false', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_CLI_UI_LANGUAGE: 'en' }
   if (code || docs || namedClasses.length) {
+    const before = tasks.length
     const cs = present.filter(file => file.endsWith('.cs') && !file.includes('/Migrations/'))
     if (cs.length) task('format', `.NET whitespace format on ${plural(cs.length, 'file')}`, 'changed C# files', 3 + cs.length / 20, 1, chunk(cs, 200).map(part => ['dotnet', 'format', 'whitespace', '.', '--folder', '--verify-no-changes', '--include', ...part]))
     const restore = some(/\.csproj$|packages\.lock\.json$|\.props$|global\.json$/)
-    task('build', 'dotnet build (analyzers are errors)', code ? 'C# changed' : 'the tests below need it', (env.built ? COST.rebuild : COST.build) * speed, Math.min(3, env.cores), [['dotnet', 'build', 'MarketplaceHub.sln', '--nologo', '-v', 'q', ...(restore ? [] : ['--no-restore'])]], { heavy: true })
+    task('build', 'dotnet build (analyzers are errors)', code ? 'C# changed' : 'the tests below need it', (env.built ? COST.rebuild : COST.build) * speed, Math.min(3, env.cores), [['dotnet', 'build', 'MarketplaceHub.sln', '--nologo', '-v', 'q', ...(restore ? [] : ['--no-restore'])]], { heavy: true, env: quiet })
     if (code) {
       if (some(/^src\/MarketplaceHub\.Domain\/|ModelConfiguration\.cs$|AppDbContext\.cs$|\/Migrations\//)) task('ef', 'EF model has no pending migration', 'the model or a migration changed', 8, 1, [['dotnet', 'tool', 'run', 'dotnet-ef', 'migrations', 'has-pending-model-changes', '--project', 'src/MarketplaceHub.Infrastructure/MarketplaceHub.Infrastructure.csproj', '--startup-project', 'src/MarketplaceHub.Api/MarketplaceHub.Api.csproj', '--no-build']], { needs: ['build'] })
       const unit = rules.selectUnit(index, touched, changed, table)
       const kinds = ['Category!=PostgreSql', 'Category!=BackupChain']
+      // The guide and document tests go with a changed document whatever else changed.
+      for (const name of docs ? guideClasses : []) if (index.classes.has(name) && !unit.first.some(item => item.name === name)) unit.first.push({ name, seconds: 1 })
       const near = sum(unit.first)
       task('unit', `unit tests: ${plural(unit.first.length, 'class')} near the change or reading sources`, 'C# changed', COST.unitStart + near / 2.6 * speed, Math.min(3, env.cores), [testCommand(`${kinds.join('&')}&(${unit.first.map(item => `FullyQualifiedName~.${item.name}.`).join('|')})`)], { needs: ['build'], heavy: true, env: quiet, counts: true })
       add('unit', 'every other unit test', 2.4, (unit.seconds - near) / 2.6 * speed, 'C# changed', { title: `unit tests${unit.left.length ? ` without ${plural(unit.left.length, 'slow class')}` : ''}`, filter: [...kinds, ...unit.left.map(item => `FullyQualifiedName!~.${item.name}.`)].join('&') })
       if (unit.left.length) left.push(`slow unit classes far from the change: ${unit.left.map(item => item.name).join(', ')}`)
     } else {
-      const guide = /--filter "((?:FullyQualifiedName~\.\w+\.\|?)+)"/.exec(repo.read('.github/workflows/ci.yml'))?.[1]
-      const terms = [...new Set([...(docs && guide ? guide.split('|') : []), ...namedClasses.map(item => `FullyQualifiedName~.${item.name}.`)])]
+      const terms = [...new Set([...(docs ? guideClasses : []), ...namedClasses.map(item => item.name)])].map(name => `FullyQualifiedName~.${name}.`)
       task('unit', `unit tests: ${docs ? 'the guide and the documents' : ''}${docs && namedClasses.length ? ' and ' : ''}${namedClasses.length ? plural(namedClasses.length, 'class') : ''}`, docs ?? namedClasses[0].why, COST.unitStart, 1.5,
         [testCommand(`Category!=PostgreSql&(${terms.join('|')})`)], { needs: ['build'], heavy: true, env: quiet, counts: true })
       left.push('every other backend test (no C# changed)')
+      // Classes that only name a changed web file wait their turn; the document tests always run.
+      if (!docs && files.some(file => file.startsWith(WEB))) {
+        const parts = tasks.splice(before)
+        add('guide', parts[parts.length - 1].title, 1.3, sum(parts), namedClasses[0].why, { parts })
+      }
     }
   }
 
@@ -118,14 +127,14 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
   const web = files.some(file => file.startsWith(WEB) && !/\/tests\/visual\/README\.md$/.test(file))
   const graph = rules.indexWeb(repo)
   const vitest = rules.selectVitest(repo, graph, changed)
-  let routes = { picks: new Map(), all: false, css: false, visual: [] }
   const inWeb = { cwd: path.join(root, WEB) }
   const short = file => file.slice(WEB.length)
-  if (web || vitest.picks.size) {
+  const contract = some(/\/ApiContract\/openapi\.v1\.json$/)
+  if (web || contract || vitest.picks.size) {
     if (!env.webReady) skip('every web check', 'no node_modules in src/MarketplaceHub.Web (cloud: bash .claude/scripts/cloud-session-start.sh, local: bash .claude/scripts/link-web-deps.sh)')
     else {
+      if (web || contract) task('web-fast', 'check:fast (size, CSS, platform branches, release note, API types ...)', web ? 'web files changed' : 'the API contract changed', 4, 2, [['node', 'scripts/check-fast.mjs']], inWeb)
       if (web) {
-        task('web-fast', 'check:fast (size, CSS, platform branches, release note, API types ...)', 'web files changed', 4, 2, [['node', 'scripts/check-fast.mjs']], inWeb)
         task('web-types', 'typecheck', 'web files changed', 5, 2, [['node', 'node_modules/typescript-7/bin/tsc', '-b', '--pretty', 'false']], inWeb)
         const lint = present.filter(file => file.startsWith(WEB) && /\.(?:[cm]?js|tsx?)$/.test(file) && !/\/generated\//.test(file)).map(short)
         if (lint.length) task('web-lint', `eslint on ${plural(lint.length, 'file')}`, 'changed web files', Math.min(23, 6 + lint.length / 4), 1, chunk(lint, 150).map(part => ['node', 'node_modules/eslint/bin/eslint.js', '--max-warnings=0', '--no-warn-ignored', ...part]), inWeb)
@@ -142,7 +151,7 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
     }
   }
 
-  if (postgres.list.length && env.postgres) for (const item of postgres.list) add('postgres', item.name, item.rank === 1 ? 0 : item.rank === 2 ? 1 : item.rank === 4 ? (item.order <= 1 ? 2 : 3 + item.order / 10) : 3.5, item.seconds, item.why, { methods: item.methods, must: item.rank === 1 })
+  if (postgres.list.length && env.postgres) for (const item of postgres.list) add('postgres', item.name, item.rank === 1 ? 0 : item.rank === 2 ? 1 : item.rank === 4 ? (item.order <= 1 ? 1.4 : 2.3) : 3.5, item.seconds, item.why, { methods: item.methods, must: item.rank === 1 })
   else if (postgres.list.length) skip(plural(postgres.list.length, 'PostgreSQL class'), env.postgresWhy)
   for (const file of ops.indirect) add('ops', file, 2.5, COST.opsTest / env.cores, ops.picks.get(file))
   let screens = []
@@ -150,7 +159,7 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
     const visual = file => import(pathToFileURL(path.join(root, WEB, 'tests/visual', file)).href)
     const list = (await visual('routes.mjs')).routes
     const { routeSeconds } = await visual('route-shard.mjs')
-    routes = rules.selectRoutes(repo, graph, changed, list)
+    const routes = rules.selectRoutes(repo, graph, changed, list)
     // Screens whose page loads the change itself first, then the quickest.
     screens = [...routes.picks].map(([name, pick]) => ({ name, ...pick, seconds: routeSeconds(name), address: list.find(([route]) => route === name)[1] })).sort((a, b) => b.own - a.own || a.seconds - b.seconds)
     if (screens.length && env.webReady) {
@@ -158,12 +167,14 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
       else if (!env.chromium) skip(`browser checks of ${plural(screens.length, 'screen')}`, 'no Playwright Chromium (npx playwright install chromium)')
       else {
         const on = address => screens.find(screen => screen.address.split('?')[0] === address.split('?')[0])
+        // Of a change to every screen, one quick screen per page stands for the rest in the design sweep.
+        const samples = new Set([...new Map([...screens].reverse().map(screen => [screen.page, screen])).values()].sort((a, b) => a.seconds - b.seconds).slice(0, 4).map(screen => screen.name))
         const exact = address => screens.find(screen => screen.address === address)
         const { layoutScenarios } = await visual('layout-scenarios.mjs').catch(() => ({ layoutScenarios: [] }))
         for (const screen of screens) add('smoke', screen.name, screen.own ? 1.5 : 4, COST.smokeRoute * speed, screen.why)
         for (const scenario of layoutScenarios) { const screen = exact(scenario.path) ?? (/[?]/.test(scenario.path) && list.some(([, address]) => address === scenario.path) ? null : on(scenario.path)); if (screen) add('layout', scenario.name, screen.own ? 1.6 : 4.1, COST.layoutScreen * speed, screen.why) }
         for (const [id, addresses] of cssContracts(repo)) { const screen = addresses.map(on).find(Boolean); if (screen && (routes.css || screen.own)) add('contracts', id, screen.own ? 2.2 : 4.2, COST.contract * speed, screen.why) }
-        for (const [check, rank] of [['design', 2.6], ['layers', 2.8], ['sheets', 2.9]]) for (const screen of screens) add(check, screen.name, screen.own ? rank : rank + 3, screen.seconds * ROUTE_SHARE[check], screen.why)
+        for (const [check, rank] of [['design', 2.6], ['layers', 2.8], ['sheets', 2.9]]) for (const screen of screens) add(check, screen.name, screen.own ? rank : samples.has(screen.name) && check === 'design' ? 1.7 : rank + 3, screen.seconds * ROUTE_SHARE[check], screen.why)
       }
     }
     if (!screens.length) left.push('the browser checks (no screen loads the change)')
@@ -188,10 +199,10 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
   if (postgres.list.length || code) left.push(`${plural([...index.classes.values()].filter(entry => entry.postgres).length - new Set(picked('postgres').map(item => item.name)).size, 'PostgreSQL class')} (about ${Math.round((postgres.total - selection.postgresSeconds) / 60)} min of tests${postgres.far.length ? `; ${postgres.far.length} of them name a changed type only broadly` : ''})`)
   left.push('image builds and scans, compose checks, backup chain, PostgreSQL boot, package audits, full dotnet format')
   const estimate = tasks.length ? rules.simulate(tasks, env.cores, !env.cloud) : 0
-  return { tasks, skipped, deferred, left, notes, scope, files, estimate, budget: env.budget, selection }
+  return { tasks, skipped, deferred, left, scope, files, estimate, budget: env.budget, selection }
 }
 
-const opsTask = (root, file, why, env) => ({ id: `ops:${path.posix.basename(file)}`, title: file, why, seconds: COST.opsTest * (env.cloud || env.linux ? 1 : 2), cores: 1, cmds: [['bash', file]], needs: [], heavy: !(env.cloud || env.linux), cwd: root, env: {} })
+const opsTask = (root, file, why) => ({ id: `ops:${path.posix.basename(file)}`, title: file, why, seconds: COST.opsTest, cores: 1, cmds: [['bash', file]], needs: [], heavy: false, cwd: root, env: {} })
 
 const testLike = file => /\.test\.[cm]?[jt]sx?$|^tests\/MarketplaceHub/.test(file)
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, (index + 1) * size))
@@ -220,7 +231,8 @@ function groupTasks(items, env, context = null) {
   const why = list => [...new Set(list.map(item => item.why))].slice(0, 1).join('') + (new Set(list.map(item => item.why)).size > 1 ? ' ...' : '')
   // Only counted while the budget is filled: the run itself is the unit task, widened.
   if (!context) for (const item of of('unit')) out.push({ id: 'unit-wide', seconds: item.seconds, cores: Math.min(3, env.cores), needs: ['build'], heavy: true })
-  for (const item of of('ops')) out.push(opsTask(context?.root, item.name, item.why, env))
+  for (const item of of('guide')) out.push(...item.parts)
+  for (const item of of('ops')) out.push(opsTask(context?.root, item.name, item.why))
   const classes = of('postgres')
   if (classes.length) {
     const count = Math.max(1, Math.min(env.lanes, Math.ceil(sum(classes) / 30)))
@@ -251,12 +263,12 @@ function groupTasks(items, env, context = null) {
 
 // --- printing --------------------------------------------------------------------------------------------------------------------
 
-const kinds = { unit: 'unit tests', postgres: 'PostgreSQL', ops: 'tests/ops', smoke: 'layout smoke', layout: 'layout rules', contracts: 'CSS contracts', design: 'design sweep', layers: 'phone layers', sheets: 'phone sheets' }
+const kinds = { unit: 'unit tests', guide: 'backend', postgres: 'PostgreSQL', ops: 'tests/ops', smoke: 'layout smoke', layout: 'layout rules', contracts: 'CSS contracts', design: 'design sweep', layers: 'phone layers', sheets: 'phone sheets' }
 function deferredLines(plan) {
   return Object.entries(kinds).flatMap(([kind, title]) => {
     const list = plan.deferred.filter(item => item.kind === kind)
     if (!list.length) return []
-    return [`${title}: ${list.slice(0, 12).map(item => item.name).join(', ')}${list.length > 12 ? ` and ${list.length - 12} more` : ''} (${plural(list.length, { postgres: 'class', unit: 'part', ops: 'script' }[kind] ?? 'screen')}, about ${minutes(sum(list))})`]
+    return [`${title}: ${list.slice(0, 12).map(item => item.name).join(', ')}${list.length > 12 ? ` and ${list.length - 12} more` : ''} (${plural(list.length, { postgres: 'class', unit: 'part', guide: 'part', ops: 'script' }[kind] ?? 'screen')}, about ${minutes(sum(list))})`]
   })
 }
 
@@ -304,16 +316,15 @@ function runCommand(command, { cwd, env, limit, onText }) {
 }
 
 /** A PostgreSQL server of its own for a lane: a second container like the session's (same image, settings and login). */
-async function laneServer(number) {
-  const connection = process.env.MARKETPLACEHUB_TEST_CONNECTION
-  const config = JSON.parse(execFileSync('docker', ['inspect', '-f', '{{json .Config}}', 'ravencia-test-pg'], { encoding: 'utf8' }))
+export async function laneServer(number, connection = process.env.MARKETPLACEHUB_TEST_CONNECTION, docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: 'pipe' })) {
+  const config = JSON.parse(docker('inspect', '-f', '{{json .Config}}', 'ravencia-test-pg'))
   const name = `ravencia-ready-pg-${process.pid}-${number}`
   const login = config.Env.filter(item => item.startsWith('POSTGRES_')).flatMap(item => ['-e', item])
   containers.add(name)
-  execFileSync('docker', ['run', '-d', '--name', name, '-p', '127.0.0.1::5432', ...login, config.Image, ...(config.Cmd ?? [])], { stdio: 'pipe' })
-  const port = /:(\d+)\s*$/m.exec(execFileSync('docker', ['port', name, '5432/tcp'], { encoding: 'utf8' }))[1]
+  docker('run', '-d', '--name', name, '-p', '127.0.0.1::5432', ...login, config.Image, ...(config.Cmd ?? []))
+  const port = /:(\d+)\s*$/m.exec(docker('port', name, '5432/tcp'))[1]
   for (let attempt = 0; attempt < 60; attempt++) {
-    try { execFileSync('docker', ['exec', name, 'pg_isready', '-h', '127.0.0.1'], { stdio: 'ignore' }); return connection.replace(/Port=\d+/i, `Port=${port}`) } catch { await new Promise(resolve => setTimeout(resolve, 1000)) }
+    try { docker('exec', name, 'pg_isready', '-h', '127.0.0.1'); return connection.replace(/Port=\d+/i, `Port=${port}`) } catch { await new Promise(resolve => setTimeout(resolve, 1000)) }
   }
   throw new Error(`the PostgreSQL server of lane ${number} did not answer`)
 }
@@ -336,6 +347,9 @@ async function runTask(task, folder) {
     for (const command of task.cmds) { code = await runCommand(command, { cwd: task.cwd, env, limit: Math.max(600, task.seconds * 6), onText }); if (code) break }
   } catch (error) { onText(`${error.message}\n`); code = 1 }
   let detail = ''
+  // A script test of the server's tools on a machine without them (Git Bash has no flock) says nothing about the change.
+  const missing = code && task.id.startsWith('ops:') && process.platform !== 'linux' ? /: (flock|setsid|systemd-\w+|sudo): command not found/.exec(text)?.[1] : null
+  if (missing) return { task, ok: false, skipped: true, why: `needs ${missing}, which this computer does not have` }
   if (task.counts) {
     const count = [...text.matchAll(/(?:Passed|Failed)!\s+- Failed:\s*(\d+), Passed:\s*(\d+), Skipped:\s*(\d+)/g)].pop()
     if (count) detail = `, ${count[2]} passed${+count[1] ? `, ${count[1]} failed` : ''}${+count[3] ? `, ${count[3]} skipped` : ''}`
@@ -358,7 +372,7 @@ export async function run(plan, env) {
         const broken = needs.find(id => failed.has(id))
         if (broken) { waiting.splice(index--, 1); failed.add(task.id); results.push({ task, skipped: true }); console.log(`skipped  ${task.title} (${broken} failed)`); continue }
         const need = Math.min(task.cores, env.cores)
-        if (needs.some(id => !done.has(id)) || need > free || (!env.cloud && task.heavy && [...running].some(other => other.heavy))) continue
+        if (needs.some(id => !done.has(id)) || need > free + 0.01 || (!env.cloud && task.heavy && [...running].some(other => other.heavy))) continue
         waiting.splice(index--, 1)
         free -= need
         running.add(task)
@@ -366,6 +380,7 @@ export async function run(plan, env) {
           free += need
           running.delete(task)
           results.push(result)
+          if (result.skipped) { console.log(`skipped  ${task.title} (${result.why})`); return next() }
           if (result.ok) done.add(task.id); else failed.add(task.id)
           console.log(`${result.ok ? 'ok      ' : 'FAILED  '} ${task.title}${result.detail} (${Math.round(result.seconds)} s)`)
           next()
@@ -400,7 +415,7 @@ export function readEnvironment(root, options) {
   const server = pretend || !cloud || Boolean(process.env.MARKETPLACEHUB_TEST_CONNECTION)
   const twin = pretend || (cloud && server && works('docker', 'inspect', 'ravencia-test-pg'))
   return {
-    cloud, cores, linux: process.platform === 'linux', all: options.all, budget: options.budget * 60, browser: cloud || options.browser,
+    cloud, cores, all: options.all, budget: options.budget * 60, browser: cloud || options.browser,
     chromium: pretend || (fs.existsSync(browsers) && fs.readdirSync(browsers).some(name => name.startsWith('chromium'))),
     postgres: server, postgresWhy: 'no PostgreSQL: MARKETPLACEHUB_TEST_CONNECTION is not set (bash .claude/scripts/cloud-session-start.sh, then source ~/.cache/ravencia-cloud/session-env.sh)',
     lanes: twin && cloud ? Math.max(1, Math.min(6, Math.floor(cores * 0.75))) : 1, ownServers: twin,

@@ -280,7 +280,9 @@ export function selectPostgres(repo, index, touched, changed, table) {
     item.seconds = methods.reduce((sum, name) => sum + (measured.get(name) ?? item.seconds / Math.max(1, entry.methods.size)), 1)
     item.why += ` (only ${methods.length} of its ${entry.methods.size} tests)`
   }
-  const list = [...picks.values()].sort((a, b) => a.rank - b.rank || a.order - b.order || a.seconds - b.seconds || byName(a.name, b.name))
+  // Among golden classes as near as each other, the one that compares the most answers per second first.
+  const breadth = item => (item.rank === 4 || item.rank === 2 ? -((goldenClasses.get(item.name)?.length ?? 0) / (item.seconds + 1)) : item.seconds)
+  const list = [...picks.values()].sort((a, b) => a.rank - b.rank || a.order - b.order || breadth(a) - breadth(b) || byName(a.name, b.name))
   return { list, tables, far: [...new Set(far)].filter(name => !picks.has(name)).sort(byName), farSeconds: [...new Set(far)].filter(name => !picks.has(name)).reduce((sum, name) => sum + (seconds.get(name) ?? DEFAULT_PG), 0), total: [...seconds.values()].reduce((a, b) => a + b, 0) }
 }
 
@@ -406,8 +408,8 @@ export function selectRoutes(repo, graph, changed, routes) {
   for (const [name, page] of pages) {
     const own = page.module ? app.filter(file => loads.get(page.module).has(file)) : []
     const direct = own.filter(file => !shellAll.has(file))
-    if (direct.length) picks.set(name, { why: direct[0].slice(WEB.length), own: direct.length })
-    else if (everywhere.length) picks.set(name, { why: `${everywhere[0].slice(WEB.length)} (every screen)`, own: 0 })
+    if (direct.length) picks.set(name, { why: direct[0].slice(WEB.length), own: direct.length, page: page.component })
+    else if (everywhere.length) picks.set(name, { why: `${everywhere[0].slice(WEB.length)} (every screen)`, own: 0, page: page.component })
   }
   return { picks, all: everywhere.length > 0, app, visual, css: files.some(file => file.endsWith('.css')) }
 }
@@ -427,9 +429,9 @@ export function selectOps(repo, changed) {
     const at = text.search(new RegExp(`(?:^|[^\\w.-])${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`))
     return at >= 0 && (!/^(?:README\.md|index\.ts|package\.json)$/.test(base) || text.includes(file))
   }
-  // The folders a test walks: a search or a glob over a repository path in it.
+  // The folders a test walks: a search or a glob over a repository path in it (src/ or docs/ whole says nothing).
   const walks = (text, file) => {
-    for (const [, folder] of text.matchAll(/(?:grep -r[^\n]*?|find |git [^\n]*?ls-files[^\n]*?|git [^\n]*?grep[^\n]*?|for \w+ in )["']?(?:\$\{?\w+\}?\/)?((?:src|tests|deploy|docs|\.github|\.claude)\/?[\w./-]*)/g)) if (file.startsWith(folder.replace(/\/$/, '') + '/')) return folder
+    for (const [, folder] of text.matchAll(/(?:grep -r[^\n]*?|find |git [^\n]*?ls-files[^\n]*?|git [^\n]*?grep[^\n]*?|for \w+ in )["']?(?:\$\{?\w+\}?\/)?((?:src|tests|deploy|docs|\.github|\.claude)\/?[\w./-]*)/g)) if (/^(?:\.claude|\.github|\w+)\/[\w.-]/.test(folder) && file.startsWith(folder.replace(/\/$/, '') + '/')) return folder
     return null
   }
   const picks = new Map(), indirect = new Set()
@@ -454,16 +456,23 @@ export function selectOps(repo, changed) {
   return { picks, indirect, total: tests.length }
 }
 
-/** True when the documents are part of what changed: a document, or a file that one of them cites (a moved or deleted one too). */
-export function selectDocs(repo, changed) {
+/**
+ * Why the guide and document tests are near: a document or an agent file changed (it can cite a path that is not there), a file that a
+ * document cites is gone, or a cited file lost a name the document gives beside it. `diff` as parseDiff reads it.
+ */
+export function selectDocs(repo, changed, diff = new Map()) {
   const documents = repo.files.filter(file => /^docs\/.*\.md$|^CLAUDE\.md$|^\.claude\/skills\/.*\.md$/.test(file))
-  const own = changed.find(({ file }) => /^docs\/|^[^/]+\.md$|^\.claude\/.*\.md$/.test(file))
-  if (own) return `${own.file} is a document`
-  for (const { file } of changed) {
-    if (!/^(?:src|deploy|\.github|\.claude|tests)\//.test(file) || testName.test(file)) continue
-    const base = path.posix.basename(file)
-    const document = documents.find(name => repo.read(name).includes(base))
-    if (document) return `${document} cites ${base}`
+  const own = changed.find(({ file }) => /^docs\/|^[^/]+\.md$|^\.claude\//.test(file) && !file.includes('/baseline-raises/'))
+  if (own) return `${own.file} changed`
+  for (const { file, status } of changed) {
+    const base = path.posix.basename(file), removed = (diff.get(file)?.removed ?? []).map(([, row]) => row).join('\n')
+    if (status !== 'D' && !removed) continue
+    for (const document of documents) {
+      const lines = repo.read(document).split('\n').filter(row => row.includes(base))
+      if (status === 'D' && lines.length) return `${document} cites ${base}, which is gone`
+      const lost = lines.flatMap(row => row.match(/[\p{L}_][\p{L}\p{N}_.-]{3,}/gu) ?? []).find(name => name !== base && removed.includes(name) && !repo.read(file).includes(name))
+      if (lost) return `${document} names ${lost} of ${base}, which is gone`
+    }
   }
   return null
 }
@@ -479,7 +488,7 @@ export function simulate(tasks, cores, oneHeavy = false) {
     for (let index = 0; index < waiting.length; index++) {
       const task = waiting[index]
       const need = Math.min(task.cores, cores)
-      if ((task.needs ?? []).some(id => known.has(id) && !(finish.get(id) <= now)) || need > free || (oneHeavy && task.heavy && running.some(other => other.task.heavy))) continue
+      if ((task.needs ?? []).some(id => known.has(id) && !(finish.get(id) <= now)) || need > free + 0.01 || (oneHeavy && task.heavy && running.some(other => other.task.heavy))) continue
       free -= need
       running.push({ task, need, end: now + task.seconds })
       waiting.splice(index--, 1)
