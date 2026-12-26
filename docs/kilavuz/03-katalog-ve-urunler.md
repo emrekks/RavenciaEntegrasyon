@@ -996,7 +996,7 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
 "önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
 (`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
 İşi bitmiş ama sonucu öğrenilememiş gönderim (pazaryeri yanıtında her varyant yoktu ya da satış durumu geri okunamadı)
-açık ekranda da zildeki sözle yazılır: \"gönderildi ama sonucu bilinmiyor\", başarılı sayılmaz ve bildirim kutusunda kalır
+açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor", başarılı sayılmaz ve bildirim kutusunda kalır
 (`job-outcome.ts` › `endedUnknown`; sunucuda `RunningSendNoticeText.cs` › `EndedUnknown`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
