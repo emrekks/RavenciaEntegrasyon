@@ -243,8 +243,13 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
 - Commission VAT (live, 6 Nov 2026, every `Commission` record): the record charges 1.20 x the line's
   `commission.amount`: the line's amount and `commissionRate` are
   without VAT, Hepsiburada adds 20 % (`ReportBuckets.EstimatedCommission`).
-- Hepsiburada's own campaign discount: the line's `hbDiscount.unitPrice.amount` (the seller's own is
-  `merchantDiscount`). Hepsiburada credits it as a `CampaignDiscount` record grossed up from the product's VAT to 20 %
+- The seller's own discount (`merchantDiscount.unitPrice`, on package items also `unitMerchantDiscount` /
+  `totalMerchantDiscount`) is already taken off `unitPrice` and `merchantUnitPrice`; it is never subtracted again, so a
+  Hepsiburada order's and package's İndirim is 0. Live read-only SQL, 26 Dec 2026: on all 89 lines carrying it
+  `merchantUnitPrice = unitPrice + hbDiscount` and `merchantUnitPrice + merchantDiscount` is a whole-lira list price; on all 81
+  orders with one and a `Payment` record the payment equals the sum of `unitPrice` (none equals that minus the discount).
+  `HepsiburadaSellerDiscountPostgreSqlTests` pins it for packages read apart.
+- Hepsiburada's own campaign discount: the line's `hbDiscount.unitPrice.amount`. Hepsiburada credits it as a `CampaignDiscount` record grossed up from the product's VAT to 20 %
   (100 at 10 % -> 109.09; `CampaignDiscountRefund` gives it back on a return). The order's and package's
   `totalPrice` is the price paid, without it. Since 6 Nov 2026 it is the line's `PlatformDiscount` and counts in the
   sale (`HepsiburadaJsonMapper.PlatformDiscount`); October's Hepsiburada sales then equal Payment + CampaignDiscount
@@ -398,7 +403,7 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   (merchantUnitPrice, else unitPrice + hbDiscount), İndirim Tutarı (hbDiscount), Faturalanmış Tutar (unitPrice), each
   × the returned quantity, beside the claim's İade Tutarı when known. Read from the stored snapshot at query time: no
   backfill, no marketplace call. A missing field or a currency other than TRY stays "—". `merchantDiscount` (the
-  seller's own) is not used: whether merchantUnitPrice is before or after it is not documented.
+  seller's own) is not used: merchantUnitPrice is already after it (see "The seller's own discount" above).
 
 ## Product update status, field by field (18 Nov 2026)
 - The ticket-api import asks for only the fields to change (so Hepsiburada's enriched values are not overwritten) and
