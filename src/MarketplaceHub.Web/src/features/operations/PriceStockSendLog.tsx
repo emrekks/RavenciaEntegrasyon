@@ -40,9 +40,9 @@ function ChangeText({ value, kind }: { value: ValueChange; kind: 'Stok' | 'Fiyat
 
 function ResultPill({ entry }: { entry: PriceStockSendLogEntry }) {
   const tooltip = sendLogResultTooltip(entry)
-  const tone = sendLogResultTone(entry.result)
+  const tone = sendLogResultTone(entry.result, entry.errorCode)
   return <span className={`psl-result is-${tone}`} title={tooltip}>
-    <i aria-hidden="true" />{sendLogResultLabel(entry.result)}
+    <i aria-hidden="true" />{sendLogResultLabel(entry.result, entry.errorCode)}
     <span className="sr-only">{` — ${tooltip}`}</span>
   </span>
 }
@@ -194,7 +194,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
     <SendLogFilterCard filters={filters} searchText={searchText} onSearch={setSearchText} platformGroups={platformGroups} resultCounts={counts.data} onChange={update} onClear={clear} onApply={apply} clearCount={filterCount} />
     <div className="jobs-reference-toolbar psl-toolbar">
       <div className="jobs-reference-status-summary" aria-label="Gönderim sonuç özeti">
-        {sendLogSummary.map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(sendLogResultLabel).join(', ')}>
+        {sendLogSummary.map(group => <span key={group.key} {...summaryProps(group.values, group.glyph)} title={group.values.map(value => sendLogResultLabel(value)).join(', ')}>
           <JobStateGlyph tone={group.glyph} />{group.label} <strong>{summary ? summary[group.key].toLocaleString('tr-TR') : '—'}</strong>
         </span>)}
       </div>
@@ -238,7 +238,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
             const sale = priceChange(entry.previousSalePrice, entry.newSalePrice, entry.currency)
             const listPrice = listPriceChanged(entry) ? priceChange(entry.previousListPrice, entry.newListPrice, entry.currency) : null
             const store = entry.storeName || marketplacePlatformLabel(entry.platformCode)
-            return <tr key={entry.id} className={`psl-row is-${sendLogResultTone(entry.result)}`}>
+            return <tr key={entry.id} className={`psl-row is-${sendLogResultTone(entry.result, entry.errorCode)}`}>
               <td className="psl-time"><strong>{formatIstanbul(entry.createdAt, timeOptions)}</strong><small>{formatIstanbul(entry.createdAt, dayOptions)}</small></td>
               <td className="psl-platform"><PlatformSquareMark code={entry.platformCode} name={store} /><span title={store}>{store}</span></td>
               <td className="psl-product-cell"><ProductCell entry={entry} /></td>

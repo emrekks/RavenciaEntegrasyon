@@ -23,6 +23,10 @@ public static class PriceStockSendResults
     // answer, so a later poll of the same request (a manual retry) replaces it with the real one.
     public const string UnrecordedCode = "PRICE_INVENTORY_RESULT_UNRECORDED";
 
+    // The code of an APPLIED row PTT AVM answered "no change detected" to although the value differs from the one it was last known to hold
+    // (PttAvmUnprovenAnswers): accepted, so it is not sent again for it, but never shown as proven.
+    public const string UnprovenNoChange = "PTTAVM_NO_CHANGE_UNPROVEN";
+
     public static readonly IReadOnlyList<string> All = [Submitted, Applied, Unchanged, Rejected, Failed, Superseded, Unknown];
 }
 

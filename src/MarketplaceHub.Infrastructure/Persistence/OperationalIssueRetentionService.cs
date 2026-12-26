@@ -28,12 +28,13 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     // The same goes for a marketplace listing without its panel product, a variant whose Web Color stayed empty and an order the panel
     // could not take from the stock (owner, 25 Dec 2026: "open until it is put right"): they close when the match, the colour or the
     // count is made or the listing is gone (OrphanedOperationalIssues, UnmatchedListingIssues, WebColorIssues, StockShortfallNotices).
+    // The nightly check's open differences close with a read that finds them gone (FullStockReconcileIssues), however long none is made.
     // A line Hepsiburada listed and the panel's order lacks stays open until the panel has it (HepsiburadaStatuslessOrders.CloseArrivedAsync).
     private static readonly string[] OwnerWorkCodes =
     [
         InvoiceAdjustmentTracking.AdjustmentRequiredCode, InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode,
         OrphanedOperationalIssues.MappingUnmatchedCode, WebColorIssues.MappingRequiredCode, WebColorIssues.ValueUnmappedCode, StockShortfallNotices.IssueCode,
-        HepsiburadaStatuslessOrders.MissingLineCode
+        HepsiburadaStatuslessOrders.MissingLineCode, FullStockReconcileIssues.Code
     ];
 
     public async Task<int> ResolveStaleAsync(TimeSpan staleAfter, CancellationToken cancellationToken)

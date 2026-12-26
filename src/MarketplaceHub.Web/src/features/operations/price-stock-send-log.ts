@@ -24,6 +24,12 @@ const results: Record<string, { label: string; tone: SendLogTone; description: s
   UNKNOWN: { label: 'Sonuç Belirsiz', tone: 'warning', description: 'Pazaryerinin yanıtı kesinleşmedi; değerler gönderilmiş sayılmadı.' }
 }
 
+// PTT AVM answered "no change" to a value that differs from the one it was last known to hold: accepted, not proven.
+const unprovenCode = 'PTTAVM_NO_CHANGE_UNPROVEN'
+const unproven = { label: 'Doğrulanmadı', tone: 'warning' as SendLogTone, description: 'Pazaryeri isteği aldı ama değerin değiştiği doğrulanmadı.' }
+
+export const isUnprovenSend = (errorCode: string | null | undefined) => errorCode === unprovenCode
+
 export type SendLogOptionGroup = { label: string; values: string[] }
 
 // The filter menus group the codes by what they mean, the most common first in each group. A sent line still waiting
@@ -57,11 +63,13 @@ export const sendLogTriggerGroups: SendLogOptionGroup[] = [
 ]
 
 /** The result's label; an unknown code is shown as it came. */
-export function sendLogResultLabel(result: string) {
+export function sendLogResultLabel(result: string, errorCode?: string | null) {
+  if (isUnprovenSend(errorCode)) return unproven.label
   return results[result]?.label ?? result
 }
 
-export function sendLogResultTone(result: string): SendLogTone {
+export function sendLogResultTone(result: string, errorCode?: string | null): SendLogTone {
+  if (isUnprovenSend(errorCode)) return unproven.tone
   return results[result]?.tone ?? 'neutral'
 }
 
@@ -72,6 +80,7 @@ export function sendLogTriggerLabel(trigger: string) {
 
 /** The pill's tooltip: what the result means, then the marketplace's code and message when there is one. */
 export function sendLogResultTooltip(entry: Pick<PriceStockSendLogEntry, 'result' | 'errorCode' | 'errorMessage'>) {
+  if (isUnprovenSend(entry.errorCode)) return entry.errorMessage || unproven.description
   const parts = [results[entry.result]?.description ?? entry.result]
   const error = [entry.errorCode, entry.errorMessage].filter(Boolean).join(': ')
   if (error) parts.push(error)

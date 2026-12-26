@@ -83,7 +83,9 @@ sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, s
   olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
 - **Okuma sayfasında reddedilen sipariş** (her pazaryeri): sorun kaydı, siparişi ya da paketi yeniden alan ilk okumayla kendiliğinden
   kapanır; panelde zaten olan sipariş için de. İade talebinden kurulan sipariş ve Hepsiburada'nın satırsız paket durumu bu
-  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`).
+  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`). Panelde olan siparişin bütünüyle reddedilen okuması (satırı, adedi
+  ya da paket dağılımı eksik) da kapanır: aynı siparişin daha yeni ve kabul edilen okuması reddedilen paketlerin hepsini getirdiğinde
+  (`OrderRefusalNotes.cs` › `Takes`). Yalnız başka bir paketini getiren okuma kapatmaz; 26 Aralık 2026'dan eski, paketini yazmayan kayıt 30 günde kapanır.
 
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._
@@ -256,10 +258,11 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs` › `Or
   Askıda İadeler (`ReturnPages.tsx` › `tabs`). Onaylanan = Approved, Completed, Kısmen Onaylandı, Değişim Onaylandı; Reddedilen = Rejected **ve
   iptal**; tanınmayan her durum "Analiz"e düşer.
 - Kartlar: Aksiyon Bekleyen, Kargolanmayı Bekleyen Red, Bugün Onaylanan, Bugün Reddedilen ("bugün" İstanbul 00:00'dan). Hepsiburada'nın kendi panelinden onaylanıp parası, panel iadeyi onaylı görmeden ödenen iade
-  Bugün Onaylanan'da sayılmaz: Hepsiburada ödenmiş iadede onay tarihini vermez, ödeme tarihi de onay tarihi sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
+  Bugün Onaylanan'da yalnız onay günü kesinse sayılır: iade aynı İstanbul günü içinde hâlâ karar bekliyordu (Hepsiburada'nın kendi tarihi ya da son Açık İade Takibi okuması) ve aynı gün ödenmiş bulundu
+  (`ReturnIngestionService.ReturnIngestion.cs` › `ApprovedOnReadDay`). Gün kesin değilse sayılmaz: Hepsiburada ödenmiş iadede onay tarihini vermez, ödeme tarihi de onay tarihi sayılmaz.
   Sunucunun vermediği rakam "—" yazar, 0 yazmaz (`ReturnPages.tsx` › `metricValue`).
   Onayladıktan sonra parası iade edilen (Tamamlandı) talep onaylandığı gün sayılmaya devam eder; panelin hiç onaylı okumadığı,
-  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
+  doğrudan tamamlanmış gelen talebin onay tarihi bilinmez ve (Hepsiburada'da günü kesin olan dışında) sayılmaz (`ReturnIngestionService.ReturnIngestion.cs` › `NextReturnOutcomeFacts`).
 - **Sıralama** (varsayılan "En Yeni İade Talebi"): Onaylanan sekmesindeki "En Yeni Onay" ve "En Eski Onay" onay tarihine göre dizer. Tarih paneldeki son
   başarılı onaydır; yoksa talebin pazaryerindeki son değişikliği. Değişim Onaylandı talep de böyle tarihlenir; onaylanmamış
   talepler iki yönde de sona gelir (`ReturnCardColumns.cs` › `ApprovedAt`).
@@ -712,6 +715,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   devam eder (`InvoiceAdjustmentTracking.cs` › `DroppedLinkAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
   İki kaydın sorunu yaşlandığı için kapanmaz; fatura iptal edilince, iade geri çekilince ya da siz **Çözüldü** deyince kapanır
   (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`; `InvoiceAdjustmentTracking.cs` › `MarkLinkRevocationRequiredAsync`).
+  "Fatura Düzeltme Gerekli" bekleyen faturanın kaydı eksikse ya da eskiden yaşından kapanmışsa fatura taraması onu geri açar: yeni sorun sayılmaz, zil ve
+  telefon bildirimi gitmez, Görüldü işareti durur; sizin çözüldü dediğiniz kayıt kapalı kalır (`InvoiceAdjustmentTracking.cs` › `KeepAdjustmentNotesOpenAsync`).
   İade ile "fatura yok" aynı sipariş okumasında gelirse link yine gönderilmez: okuma önce kaydedilir, link ondan sonra değerlendirilip kuyruğa alınır
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı

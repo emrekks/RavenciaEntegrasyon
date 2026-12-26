@@ -96,8 +96,9 @@ internal static class JobChangesExportRows
         if (string.IsNullOrWhiteSpace(source)) source = jobType;
         var result = line.Result == PriceStockSendResults.Unknown && line.ErrorCode == PriceStockSendResults.UnrecordedCode
             ? "Belirsiz, Sonuç Kaydı Tamamlanamadı"
+            : line.ErrorCode == PriceStockSendResults.UnprovenNoChange ? "Gönderildi, Değer Doğrulanmadı"
             : Results.GetValueOrDefault(line.Result, line.Result);
-        var refused = line.Result is PriceStockSendResults.Rejected or PriceStockSendResults.Failed or PriceStockSendResults.Unknown;
+        var refused = line.ErrorCode == PriceStockSendResults.UnprovenNoChange || line.Result is PriceStockSendResults.Rejected or PriceStockSendResults.Failed or PriceStockSendResults.Unknown;
         var reason = refused ? line.ErrorMessage ?? line.ErrorCode : null;
         if (!string.IsNullOrWhiteSpace(reason)) result = $"{result}: {reason}";
         var market = line.StoreName ?? line.PlatformCode;

@@ -154,7 +154,7 @@ public sealed partial class HepsiburadaHttpClient
                             continue;
                         }
                         var identity = HepsiburadaJsonMapper.PackageIdentity(item) ?? $"offset:{offset + rawItems.Count}";
-                        issues.Add(new("HEPSIBURADA_PACKAGE_ORDER_LINK_MISSING", identity, "Hepsiburada paket/durum kaydında sipariş, paket kimliği veya olay tarihi yok; kayıt siparişe bağlanmadı."));
+                        issues.Add(new(HepsiburadaPackagePolicy.OrderLinkMissingCode, identity, "Hepsiburada paket/durum kaydında sipariş, paket kimliği veya olay tarihi yok; kayıt siparişe bağlanmadı."));
                     }
                 }
             }

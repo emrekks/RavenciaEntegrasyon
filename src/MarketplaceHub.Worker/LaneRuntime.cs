@@ -210,7 +210,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         dispatcher = created;
         waitLedger.LanesFor = (jobType, priority) => [MarketplaceHub.Infrastructure.Jobs.DispatcherLanes.LaneFor(jobType, priority, hotPriorityCeiling)];
         // Under the dispatcher every part of a wait that is not the lock group, a quota backoff or a quota hold is the dispatcher's
-        // own (no free slot, the lease line, the store cap, a lane waiting for its blocker): WaitSlotMs, never left without a cause.
+        // own (no free slot, the lease line, the store cap, a lane waiting for its blocker): WaitSlotMs. Only a job another copy handed back leaves a wait without a cause (OtherCopyLockWaits).
         waitLedger.SlotSpells = (_, from, to) => [new MarketplaceHub.Infrastructure.Jobs.JobWaitLedger.Span(from, to)];
         waitLedger.QuotaHold = quotaAwareLeasing.Enabled
             ? new MarketplaceHub.Infrastructure.Jobs.JobWaitLedger.QuotaHoldShape(quotaAwareLeasing.MaximumHold, Math.Max(JobPriorityPolicy.BulkUserAction, hotPriorityCeiling))
@@ -641,7 +641,7 @@ internal sealed class LaneRuntime(IServiceScopeFactory scopeFactory, ILogger<Wor
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await using var scope = scopeFactory.CreateAsyncScope();
-            await MarketplaceHub.Infrastructure.Jobs.OtherCopyLockWaits.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), job, timeout.Token);
+            await MarketplaceHub.Infrastructure.Jobs.OtherCopyLockWaits.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), job, waitLedger.KnownHolds(job), timeout.Token);
         }
         catch (System.Data.Common.DbException exception) { RecordingFailed("other-copy-lock-wait", exception); }
         catch (OperationCanceledException exception) { RecordingFailed("other-copy-lock-wait", exception); }

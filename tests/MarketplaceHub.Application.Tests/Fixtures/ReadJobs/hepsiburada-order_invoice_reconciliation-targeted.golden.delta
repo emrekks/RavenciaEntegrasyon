@@ -13,7 +13,7 @@
 -          "AcknowledgedStateCode": null,
 -          "Code": "ORDER_LINE_COVERAGE_INVALID",
 -          "ConnectionId": null,
--          "DedupeKey": "order-coverage:connection:4000000001:1793878510000",
+-          "DedupeKey": "order-coverage:connection:4000000001:packages=HBP-4000000001:1793878510000",
 -          "FirstSeenAt": "T+00:00:08",
 =1  Tables[MarketplaceInvoiceReferenceHistory].Rows[0].InvoiceNumber
 ~          "InvoiceNumber": "GLD-1",
@@ -42,7 +42,7 @@
 =17  Tables[OperationalIssue].Rows[1].Code
 -          "Code": "ORDER_LINE_COVERAGE_INVALID",
 -          "ConnectionId": null,
--          "DedupeKey": "order-coverage:connection:4000000003:1793858400000",
+-          "DedupeKey": "order-coverage:connection:4000000003:packages=HBP-4000000003:1793858400000",
 -          "FirstSeenAt": "T+00:00:20",
 -          "Id": "id3",
 -          "Kind": null,

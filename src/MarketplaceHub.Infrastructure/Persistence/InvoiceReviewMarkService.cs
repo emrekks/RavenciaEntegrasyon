@@ -135,8 +135,7 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
         if (ReviewIssueKey(invoiceId, reason) is not { } key) return;
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(item => item.TenantId == tenantId && item.DedupeKey == key, cancellationToken);
         if (issue is null || issue.Status == IssueStatus.Resolved) return;
-        issue.Status = IssueStatus.Resolved;
-        issue.ResolvedAt = now;
+        IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
         issue.LastSeenAt = now;
     }
 
@@ -147,6 +146,7 @@ internal sealed class InvoiceReviewMarkService(AppDbContext db, TimeProvider tim
         if (issue is null || issue.Status != IssueStatus.Resolved) return;
         issue.Status = IssueStatus.Open;
         issue.ResolvedAt = null;
+        issue.ResolutionKind = null;
         issue.LastSeenAt = now;
     }
 

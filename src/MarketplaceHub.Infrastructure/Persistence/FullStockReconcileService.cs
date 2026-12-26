@@ -526,8 +526,6 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (cycleMode != row.CycleMode)
             modeChange += $" Saatlik Tur Yöntemi: {(row.CycleMode is null ? "yok" : FullStockReconcileModes.CycleLabel(row.CycleMode))} → {(cycleMode is null ? "yok" : FullStockReconcileModes.CycleLabel(cycleMode))}.";
         row.CycleMode = cycleMode;
-        // Back to FULL: no nightly proof any more, so the open-lines problem record of the connection closes.
-        if (mode == FullStockReconcileModes.Full) await FullStockReconcileIssues.CloseAsync(db, tenantId, connectionId, now, cancellationToken);
         // A schedule switched on (or moved) does not start for a slot that has already passed today.
         if (frequency != FullStockReconcilePolicy.Off && FullStockReconcilePolicy.NewestPassedSlot(frequency, command.Hour, command.DayOfWeek, now, command.Minute) is { } passed) row.LastStartedAt = passed;
         Audit(tenantId, actorUserId, connectionId, $"Zamanlama: {frequency} {command.Hour:00}:{command.Minute:00} (gün {command.DayOfWeek}).{modeChange}", "schedule", now);

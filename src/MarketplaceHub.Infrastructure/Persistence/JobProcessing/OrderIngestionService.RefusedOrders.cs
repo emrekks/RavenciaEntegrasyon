@@ -98,7 +98,7 @@ internal sealed partial class OrderIngestionService
             // The key ends with the event time in ms; anything else (an adapter's own contract key) names no order.
             if (lastColon <= 0 || !long.TryParse(rest[(lastColon + 1)..], out _)) return null;
             var subject = rest[..lastColon];
-            if (kind != "package-quantity") return subject;
+            if (kind != "package-quantity") return OrderRefusalNotes.OrderIdOf(subject);
             return subject.StartsWith("order:", StringComparison.Ordinal) && subject.Length > "order:".Length ? subject["order:".Length..] : null;
         }
         return null;
