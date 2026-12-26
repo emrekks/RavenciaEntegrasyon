@@ -51069,6 +51069,13 @@
               "null",
               "string"
             ]
+          },
+          "variantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

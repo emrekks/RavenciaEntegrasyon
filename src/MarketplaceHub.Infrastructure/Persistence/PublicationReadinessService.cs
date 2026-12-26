@@ -95,12 +95,12 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
 
     private static List<PublicationGap> GapsOf(PublicationDryRun run, Guid? brandId, Guid? categoryId) => [.. run.Refusals.SelectMany(refusal => PublicationGapCatalog.AllOf(refusal, brandId, categoryId))];
 
-    // The variants a send goes without, each reason with the variant's stock code: the send's own sentence and the blocking gap's own fix.
+    // The variants a send goes without, each reason with the variant and its stock code: the send's own sentence and the blocking gap's own fix.
     private static IEnumerable<PublicationGap> LeftOutVariants(PublicationDryRun run, CatalogCard card) =>
         from variant in run.LeftOut
         from reason in variant.Reasons
         from gap in PublicationGapCatalog.AllOf(reason, card.BrandId, card.CategoryId)
-        select gap with { Severity = PublicationGapSeverities.Warn, VariantSku = variant.Sku };
+        select gap with { Severity = PublicationGapSeverities.Warn, VariantSku = variant.Sku, VariantId = variant.VariantId };
 
     // The optional values a send goes without (owner, 19 Dec 2026): a warning, never a stop.
     private static IEnumerable<PublicationGap> Warnings(PlatformConnection connection, CatalogCard card, IReadOnlyList<PublicationLeftOutValue> leftOut) =>

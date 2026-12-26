@@ -43,6 +43,7 @@ public sealed class PublicationLeftOutVariantsPostgreSqlTests(PostgreSqlTenantIs
         var gap = Assert.Single(read.Gaps);
         Assert.Equal((PublicationGapSeverities.Warn, code, fix), (gap.Severity, gap.Code, gap.Fix));
         Assert.StartsWith("MZ300-3XL", gap.VariantSku, StringComparison.Ordinal);
+        Assert.Equal(first, gap.VariantId);
         Assert.True(gap.Title.Length > 0);
         await SendLeavesOutAsReadAsync(store, read);
     }

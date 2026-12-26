@@ -32,7 +32,7 @@ internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> 
     /// <summary>The variants the send goes without (Yayınla adding to a card already there): a warning each, never a stop.</summary>
     public IReadOnlyList<PublicationLeftOutVariant> LeftOut => leftOut;
 
-    public void LeaveOut(string sku, IReadOnlyList<ServiceError> reasons) => leftOut.Add(new(sku, reasons));
+    public void LeaveOut(Guid variantId, string sku, IReadOnlyList<ServiceError> reasons) => leftOut.Add(new(variantId, sku, reasons));
 
     /// <summary>Every variant was left out, so the send stops: what would have been a warning each is why it does.</summary>
     public void NoVariantCanGo()
@@ -74,7 +74,7 @@ internal sealed class PublicationDryRun(IReadOnlyDictionary<Guid, ChannelOffer> 
 }
 
 // Reasons: every one found, the first being the one the send names (PublicationSkippedVariant).
-internal sealed record PublicationLeftOutVariant(string Sku, IReadOnlyList<ServiceError> Reasons);
+internal sealed record PublicationLeftOutVariant(Guid VariantId, string Sku, IReadOnlyList<ServiceError> Reasons);
 
 // The one build of a PTT AVM or Shopify model family a check runs for the cards that give it the same inputs (ProductFamilyInputs):
 // the composer sends every colour card of the family together, so its answer about them is the same whichever card asked.

@@ -68,6 +68,6 @@ internal sealed class TrendyolDraftState(Guid tenantId, Guid productId, Guid con
     public void LeaveOut(CatalogVariant variant, IReadOnlyList<ServiceError> reasons)
     {
         Skipped.Add(new(variant.Sku.Trim(), reasons[0].Code, reasons[0].Message));
-        Run?.LeaveOut(variant.Sku.Trim(), reasons);
+        Run?.LeaveOut(variant.Id, variant.Sku.Trim(), reasons);
     }
 }

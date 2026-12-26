@@ -28,9 +28,10 @@ public static class PublicationReadinessStates
 // that maps them. Field: the product field or setting (publication-product-gaps.ts names), so a finding the form also has is one.
 // ExternalAttributeId and AttributeName: the store category's field the gap is on (without an id the name is the panel's option: the
 // store has no field for it yet); LocalValueId and ValueName: the panel value of it. The window keys its gaps by them.
-// VariantSku (WARN only): the variant Yayınla leaves out for this reason while the card's other variants go.
+// VariantSku and VariantId (WARN only): the variant Yayınla leaves out for this reason while the card's other variants go; the
+// windows count them by the id, since a variant left out for its stock code may have none, or another variant's.
 public sealed record PublicationGap(string Code, string Severity, string Scope, string Field, string Title, string Message, string Fix,
-    Guid? BrandId = null, Guid? CategoryId = null, string? ExternalAttributeId = null, string? AttributeName = null, Guid? LocalValueId = null, string? ValueName = null, string? VariantSku = null);
+    Guid? BrandId = null, Guid? CategoryId = null, string? ExternalAttributeId = null, string? AttributeName = null, Guid? LocalValueId = null, string? ValueName = null, string? VariantSku = null, Guid? VariantId = null);
 
 // The names a refusal carries what it is about under (ServiceError.FieldErrors): written by the composers (PublicationRefusalTarget),
 // read by PublicationGapCatalog and, for the field, by the refusal toast's Düzelt (category-fields-fix.ts).

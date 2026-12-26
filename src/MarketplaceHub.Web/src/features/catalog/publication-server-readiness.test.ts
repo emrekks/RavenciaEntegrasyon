@@ -7,7 +7,7 @@ import { noteWriteEnded } from '../../shared/api/writes'
 import { readPublicationReadiness, serverReadinessBatcher, storeAnswer, withServerGaps, type PublicationGap, type PublicationReadinessItem } from './publication-server-readiness'
 import type { PublishGapIssue } from './product-editor/publish-gap-issues'
 
-const gap = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'X', severity: 'BLOCK', scope: 'PRODUCT', field: 'title', title: 'Ürün Adı', message: 'Pazarama ürün adı 1-100 karakter olmalıdır.', fix: 'PRODUCT_FIELD', brandId: null, categoryId: null, externalAttributeId: null, attributeName: null, localValueId: null, valueName: null, variantSku: null, ...changes })
+const gap = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'X', severity: 'BLOCK', scope: 'PRODUCT', field: 'title', title: 'Ürün Adı', message: 'Pazarama ürün adı 1-100 karakter olmalıdır.', fix: 'PRODUCT_FIELD', brandId: null, categoryId: null, externalAttributeId: null, attributeName: null, localValueId: null, valueName: null, variantSku: null, variantId: null, ...changes })
 const issue = (changes: Partial<PublishGapIssue>): PublishGapIssue => ({ attribute: 'Açıklama', detail: 'Açıklama boş.', mappings: [], ...changes })
 const item = (productId: string, state: string, gaps: PublicationGap[] = []): PublicationReadinessItem => ({ productId, connectionId: 'c1', state, gaps })
 

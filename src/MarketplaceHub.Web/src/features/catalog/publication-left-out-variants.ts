@@ -7,7 +7,8 @@ import type { PublicationGap } from './publication-server-readiness'
 /** A variant the send goes without: its reason is a warning that names the stock code. */
 export const isLeftOutVariant = (gap: PublicationGap) => gap.severity === 'WARN' && gap.variantSku != null
 
-export const leftOutCount = (gaps: readonly PublicationGap[]) => new Set(gaps.filter(isLeftOutVariant).map(gap => gap.variantSku)).size
+/** How many variants, by their id: two left out for their stock code may both have none, or the same one. */
+export const leftOutCount = (gaps: readonly PublicationGap[]) => new Set(gaps.filter(isLeftOutVariant).map(gap => gap.variantId)).size
 export const leftOutCountText = (count: number) => `${count.toLocaleString('tr-TR')} varyant gönderilmeyecek`
 
 /** "MZ300-3XL: MAIN stok kaydı yok."; a sentence that names the stock code itself stands alone. */

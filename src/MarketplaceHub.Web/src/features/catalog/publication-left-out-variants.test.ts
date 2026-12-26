@@ -13,6 +13,8 @@ describe('the variants a send goes without', () => {
   it('count once each, however many reasons they have', () => {
     const gaps = [vatGap('MZ1'), leftOutGap('MZ1'), leftOutGap('MZ2')]
     expect(leftOutCount(gaps)).toBe(2)
+    // Left out for the stock code itself: two without one are two, and so are two that hold the same one.
+    expect(leftOutCount([leftOutGap('', { variantId: 'a' }), leftOutGap('', { variantId: 'b' }), leftOutGap('MZ1', { variantId: 'c' }), leftOutGap('MZ1', { variantId: 'd' })])).toBe(4)
     expect(leftOutCountText(2)).toBe('2 varyant gönderilmeyecek')
   })
 

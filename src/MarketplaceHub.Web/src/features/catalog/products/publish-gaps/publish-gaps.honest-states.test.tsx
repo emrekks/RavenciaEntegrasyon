@@ -11,7 +11,7 @@ import PublishGapsTab from './PublishGapsTab'
 const stores = [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }, { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada' }] as never
 const refusal = (changes: Partial<PublicationGap>): PublicationGap => ({
   code: 'PRODUCT_DESCRIPTION_INVALID', severity: 'BLOCK', scope: 'PRODUCT', field: 'description', title: 'Açıklama', message: 'Açıklama 30.000 karakterden uzun.', fix: 'PRODUCT_FIELD',
-  brandId: null, categoryId: null, externalAttributeId: null, attributeName: null, localValueId: null, valueName: null, variantSku: null, ...changes
+  brandId: null, categoryId: null, externalAttributeId: null, attributeName: null, localValueId: null, valueName: null, variantSku: null, variantId: null, ...changes
 })
 const empty = { field: 'description', label: 'Açıklama', problem: 'empty' as const, detail: 'Açıklama zorunludur.' }
 

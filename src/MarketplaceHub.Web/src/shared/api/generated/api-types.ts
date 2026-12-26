@@ -4478,6 +4478,7 @@ export type PublicationGap = {
   localValueId?: null | string
   valueName?: null | string
   variantSku?: null | string
+  variantId?: null | string
 }
 
 export type PublicationLineView = {
