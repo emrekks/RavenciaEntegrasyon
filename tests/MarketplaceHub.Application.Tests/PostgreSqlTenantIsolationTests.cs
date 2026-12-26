@@ -1148,7 +1148,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         db.StockReservations.Add(new StockReservation { Id = Guid.CreateVersion7(), TenantId = tenant.Id, InventoryItemId = item.Id, SourceType = "ORDER_LINE", SourceId = Guid.NewGuid().ToString("D"), Quantity = 1 });
         await db.SaveChangesAsync();
         // A closed report worked out after the seed and before the delete.
-        var reported = new ReportCache.Entry(null!, DateTimeOffset.UtcNow, fixture.Now.AddDays(-30), fixture.Now.AddDays(-1), true);
+        var reported = new ReportCache.Entry(null!, DateTimeOffset.UtcNow + ReportCache.CommitSlack, fixture.Now.AddDays(-30), fixture.Now.AddDays(-1), true);
         Assert.False(await ReportCache.ChangedSinceAsync(db, tenant.Id, reported, CancellationToken.None));
 
         var service = CatalogServiceGraph.Create(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
