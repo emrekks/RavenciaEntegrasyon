@@ -125,6 +125,51 @@ public sealed class OrderPackageDeepAuditPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // Hepsiburada opened the package and the panel has not read it yet: another request on the order would open a second one, so it waits
+    // for the order read. The same key again gets the package it opened, or, when the record holds no number, the same refusal.
+    [PostgreSqlFact]
+    public async Task HepsiburadaPackage_AnOpenedPackageThePanelHasNotReadBlocksTheNextOne()
+    {
+        var seed = await SeedAsync("oa-back", "HEPSIBURADA", lineQuantity: 2);
+        try
+        {
+            var port = new RecordingOrderPort();
+            async Task<ServiceResult<CreateOrderPackageResult>> CreateAsync(string key)
+            {
+                await using var db = fixture.CreateContext();
+                return await NewService(db, port).CreateOrderPackageInstantAsync(seed.TenantId, seed.OrderId, 1, Request(seed.LineId, 1), key, "oa-back", CancellationToken.None);
+            }
+
+            Assert.Equal("PKG-NEW", (await CreateAsync("oa-back:create")).Value!.PackageNumber);
+            Assert.Equal("PKG-NEW", (await CreateAsync("oa-back:create")).Value!.PackageNumber);
+            Assert.Equal(("PACKAGE_CREATE_READBACK_REQUIRED", 409), Refusal(await CreateAsync("oa-back:other")));
+            Assert.Single(port.CreatedPackages);
+
+            // A record that was settled without a package number answers its key with the same refusal.
+            await using (var db = fixture.CreateContext())
+            {
+                await db.ExternalEffectRecords.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.EffectType, x => x.EffectType.Replace("PKG-NEW", "")));
+                Assert.Equal(1, await db.ExternalEffectRecords.CountAsync(x => x.TenantId == seed.TenantId && x.CompletedAt != null && x.EffectType.EndsWith(":")));
+            }
+            Assert.Equal(("PACKAGE_CREATE_READBACK_REQUIRED", 409), Refusal(await CreateAsync("oa-back:create")));
+            await using (var db = fixture.CreateContext())
+                await db.ExternalEffectRecords.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.EffectType, x => x.EffectType + "PKG-NEW"));
+
+            // The order read brought the package: the next one opens.
+            await using (var db = fixture.CreateContext())
+            {
+                db.ShipmentPackages.Add(Package(seed, "PKG-NEW", ShipmentPackageStatus.New, "Open"));
+                await db.SaveChangesAsync();
+            }
+            Assert.Null((await CreateAsync("oa-back:other")).Error);
+            Assert.Equal(2, port.CreatedPackages.Count);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task InstantPicking_SendsTheLatestAllocationAndAnswersAResendWithThePackage()
     {

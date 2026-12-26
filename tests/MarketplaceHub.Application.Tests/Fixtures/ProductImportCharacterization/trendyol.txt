@@ -503,7 +503,7 @@ statements 144 sha D098CF8AE55A0B5B
 payload {"full":true,"existingOnly":true,"optionsOnly":true,"includeArchived":true,"includePendingApproval":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 251 sha AA316766C8D052BE
+statements 253 sha B6E48F1FA28BE234
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -542,7 +542,7 @@ statements 251 sha AA316766C8D052BE
 payload {"full":true,"existingOnly":true,"optionsOnly":true,"includeArchived":true,"includePendingApproval":true,"updateExistingProducts":false}
 result Succeeded - -
 reads 0
-statements 196 sha DD64414AD8320AA9
+statements 198 sha 42D0098FE2B2AED9
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -581,7 +581,7 @@ statements 196 sha DD64414AD8320AA9
 payload {"full":true,"includeArchived":true,"includePendingApproval":true,"includeDrafts":true}
 result Succeeded - -
 reads 0
-statements 598 sha 632439F5526E9FFF
+statements 600 sha FFCCC6389256C006
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -765,7 +765,7 @@ statements 648 sha 03198307F1BE18A7
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"integration"."sync_cursors" rows 3 sha 2E585986DCCFCE03
+"integration"."sync_cursors" rows 3 sha 2CAC64A678D11C1F
 "inventory"."channel_offers" rows 16 sha 8349793793F5B919
 "inventory"."channel_price_history" rows 33 sha 5AAC4F9C25FD9185
 "inventory"."inventory_items" rows 16 sha 30AE6E07F6E9FD4D
@@ -844,7 +844,7 @@ statements 129 sha 038B29230AD731C1
 "integration"."platform_connections" rows 1 sha 6C6670F3DE619C07
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
-"integration"."sync_cursors" rows 3 sha 78DE77CB1468CB83
+"integration"."sync_cursors" rows 3 sha BE6278AF73DED2BA
 "inventory"."channel_offers" rows 16 sha 8349793793F5B919
 "inventory"."channel_price_history" rows 33 sha 5AAC4F9C25FD9185
 "inventory"."inventory_items" rows 16 sha 30AE6E07F6E9FD4D

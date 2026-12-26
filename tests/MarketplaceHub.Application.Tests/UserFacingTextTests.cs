@@ -48,7 +48,7 @@ public sealed class UserFacingTextTests
     [Fact]
     public void Refusals_are_plain_turkish()
     {
-        var offending = Scan(Fail, match => FailAllowlist.Contains(match.Groups["code"].Value) || KnownJargonMessages.Contains(match.Groups["text"].Value) ? null : $"{match.Groups["code"].Value}: {match.Groups["text"].Value}");
+        var offending = Scan(Fail, 500, match => FailAllowlist.Contains(match.Groups["code"].Value) || KnownJargonMessages.Contains(match.Groups["text"].Value) ? null : $"{match.Groups["code"].Value}: {match.Groups["text"].Value}");
         Assert.True(offending.Count == 0, "Rewrite these ServiceResult.Fail messages in plain Turkish:\n" + string.Join("\n", offending));
     }
 
@@ -81,7 +81,7 @@ public sealed class UserFacingTextTests
                         offending.Add($"{Path.GetFileName(file)}: {literal}");
                 }
         }
-        Assert.True(scanned >= 500, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(scanned >= 640, $"Only {scanned} sentences found; the scan no longer reads the source.");
         Assert.True(offending.Count == 0, "Rewrite these refusals in plain Turkish:\n" + string.Join("\n", offending));
     }
 
@@ -113,7 +113,7 @@ public sealed class UserFacingTextTests
                         offending.Add($"{Path.GetFileName(file)}: {literal}");
                 }
         }
-        Assert.True(scanned >= 150, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(scanned >= 375, $"Only {scanned} sentences found; the scan no longer reads the source.");
         Assert.True(offending.Count == 0, "Rewrite these API refusals in plain Turkish:\n" + string.Join("\n", offending));
     }
 
@@ -122,6 +122,38 @@ public sealed class UserFacingTextTests
     // code JobErrorMessages knows is read in that table's words; the message of any other code reaches the screen as written. After a
     // state name ("MANUAL_REVIEW", "CODE", "…") the second one is the code.
     private static readonly Regex CodedCall = new(@"\(\s*(?:(?:[\w.]+|""[A-Z_]+"")\s*,\s*){0,4}""(?<code>[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)""\s*,(?!\s*""[A-Z][A-Z0-9_]+""\s*,)", RegexOptions.CultureInvariant);
+
+    // The same calls with the code held in a constant (TokenServiceUnavailableCode, X.SignInUnavailableCode).
+    private static readonly Regex ConstantCodedCall = new(@"\(\s*(?:(?:[\w.]+|""[A-Z_]+"")\s*,\s*){0,4}(?:\w+\.)*(?<name>[A-Z]\w*Code)\s*,", RegexOptions.CultureInvariant);
+    private static readonly Regex CodeConstant = new(@"\bconst string (?<name>[A-Z]\w*Code)\s*=\s*""(?<code>[A-Z0-9_]+)""", RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void The_message_beside_a_code_constant_is_plain_turkish()
+    {
+        var sources = SourceFiles().ToDictionary(file => file, File.ReadAllText);
+        var codes = sources.Values.SelectMany(source => CodeConstant.Matches(source)).ToLookup(match => match.Groups["name"].Value, match => match.Groups["code"].Value, StringComparer.Ordinal);
+        var offending = new List<string>();
+        var scanned = 0;
+        foreach (var (file, source) in sources)
+            foreach (Match call in ConstantCodedCall.Matches(source))
+            {
+                var name = call.Groups["name"].Value;
+                // A code JobErrorMessages knows is read in that table's words, whatever is written beside it; ModelCode is a field, not a code.
+                if (name == "ModelCode" || codes[name].Any() && codes[name].All(JobErrorMessages.Messages.ContainsKey)) continue;
+                foreach (var literal in LiteralsOfCall(source, call.Index + call.Length))
+                {
+                    var words = literal;
+                    while (Hole.IsMatch(words)) words = Hole.Replace(words, "");
+                    words = words.Trim();
+                    if (!words.Any(char.IsWhiteSpace)) continue;
+                    scanned++;
+                    if (Jargon.IsMatch(words) || words.Any(char.IsLetter) && !Turkish.IsMatch(words) && !PlainTurkishWord.IsMatch(words))
+                        offending.Add($"{Path.GetFileName(file)}: {name}: {literal}");
+                }
+            }
+        Assert.True(offending.Count == 0, "Rewrite these messages in plain Turkish:\n" + string.Join("\n", offending));
+        Assert.True(scanned >= 215, $"Only {scanned} sentences found; the scan no longer reads the source.");
+    }
 
     // The marketplace adapters' own codes whose message still names a field or a list of the marketplace's API. This list only shrinks:
     // a code whose messages are plain is taken out, a new code is never added.
@@ -165,7 +197,7 @@ public sealed class UserFacingTextTests
                 }
             }
         }
-        Assert.True(scanned >= 1000, $"Only {scanned} sentences found; the scan no longer reads the source.");
+        Assert.True(scanned >= 2200, $"Only {scanned} sentences found; the scan no longer reads the source.");
         Assert.True(offending.Count == 0, "Rewrite these messages in plain Turkish:\n" + string.Join("\n", offending));
         var done = AdapterCodesWithTechnicalText.Except(technical).Order(StringComparer.Ordinal).ToList();
         Assert.True(done.Count == 0, "These codes no longer have a technical text; take them out of the list:\n" + string.Join("\n", done));
@@ -174,7 +206,7 @@ public sealed class UserFacingTextTests
     [Fact]
     public void Notes_written_on_jobs_are_plain_turkish()
     {
-        var offending = Scan(SummaryWrite, match => match.Groups["text"].Value);
+        var offending = Scan(SummaryWrite, 15, match => match.Groups["text"].Value);
         Assert.True(offending.Count == 0, "Rewrite these job notes in plain Turkish:\n" + string.Join("\n", offending));
     }
 
@@ -215,7 +247,7 @@ public sealed class UserFacingTextTests
 
     // Each literal, with its interpolation holes taken out, is checked; an interpolated expression with quotes of its
     // own ({(a ? "x" : "y")}) cannot be read by the pattern and is skipped.
-    private static List<string> Scan(Regex pattern, Func<Match, string?> describe)
+    private static List<string> Scan(Regex pattern, int minimum, Func<Match, string?> describe)
     {
         var offending = new List<string>();
         var scanned = 0;
@@ -231,7 +263,7 @@ public sealed class UserFacingTextTests
                 if (!plain && describe(match) is { } line) offending.Add($"{Path.GetFileName(file)}: {line}");
             }
         }
-        Assert.True(scanned >= 5, $"Only {scanned} literals found; the scan no longer reads the source.");
+        Assert.True(scanned >= minimum, $"Only {scanned} literals found; the scan no longer reads the source.");
         return offending;
     }
 

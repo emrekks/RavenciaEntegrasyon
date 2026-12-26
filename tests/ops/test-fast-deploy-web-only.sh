@@ -157,12 +157,13 @@ shift 4
 exec "$@"
 STUB
 # State: <service>.image (tag the container was created from), <service>.id, <service>.hash (config-hash label),
-# tags (tag=id lines), compose-hash.<service> (what `config --hash` prints for the image the env names).
+# worker.copies (how many worker copies run; one without it), tags (tag=id lines), compose-hash.<service> (what `config --hash` prints for the image the env names).
 cat > "$bin/docker" <<'STUB'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 s="$FAKE_DOCKER_STATE"
 echo "docker $*" >> "$s/calls"
+containers() { local n=1; [[ "$1" != worker || ! -f "$s/worker.copies" ]] || n="$(cat "$s/worker.copies")"; for ((; n > 0; n--)); do echo "cid-$1"; done; }
 tag_id() { awk -F= -v t="$1" '$1 == t { print $2 }' "$s/tags" | tail -n 1; }
 set_tag() { echo "$1=$2" >> "$s/tags"; }
 if [[ "$1" == compose ]]; then
@@ -175,7 +176,7 @@ if [[ "$1" == compose ]]; then
     echo "$service $expected"; exit 0
   fi
   [[ "$args" != *" config "* ]] || exit 0
-  if [[ "$args" == *" ps -q "* ]]; then echo "cid-${*: -1}"; exit 0; fi
+  if [[ "$args" == *" ps -q "* ]]; then containers "${*: -1}"; exit 0; fi
   if [[ "$args" == *" up -d "* ]]; then
     for service in api worker caddy; do
       [[ "$args" == *" $service "* ]] || continue
@@ -190,7 +191,7 @@ if [[ "$1" == compose ]]; then
   echo "unexpected compose call: $*" >&2; exit 98
 fi
 case "$1" in
-  ps) for a in "$@"; do [[ "$a" != label=com.docker.compose.service=* ]] || echo "cid-${a##*=}"; done ;;
+  ps) for a in "$@"; do [[ "$a" != label=com.docker.compose.service=* ]] || containers "${a##*=}"; done ;;
   inspect)
     format="$3" service="${4#cid-}"
     case "$format" in
@@ -198,6 +199,7 @@ case "$1" in
       '{{.Image}}') cat "$s/$service.id" ;;
       *config-hash*) cat "$s/$service.hash" ;;
       *Health*) echo healthy ;;
+      '{{.Created}} {{.Id}}') for a in "${@:4}"; do echo "2026-12-26T00:00:00Z $a"; done ;;
       *) echo "unexpected inspect: $*" >&2; exit 98 ;;
     esac ;;
   image)
@@ -388,6 +390,18 @@ assert_contains "$result" "Release scope: full (serving release unknown" "an app
 serve "$rev_api"
 result="$(FAKE_FAIL_APP_BUILD=1 RAVENCIA_DEPLOY_MODE=full run_deploy "$rev_web")"
 assert_contains "$result" "Release scope: full (RAVENCIA_DEPLOY_MODE=full)." "RAVENCIA_DEPLOY_MODE=full forces the full path"
+
+# Two worker copies are asked for and one runs: only the full path starts the other one. With both running the release stays web-only.
+serve "$rev_api"
+echo 'MARKETPLACEHUB_WORKER_REPLICAS=2' > "$repo/deploy/secrets/production.env"
+result="$(FAKE_FAIL_APP_BUILD=1 run_deploy "$rev_web")"
+assert_contains "$result" "Release scope: full (worker copies running: 1 of 2)." "a stopped worker copy takes the full path"
+echo 2 > "$state/worker.copies"
+result="$(run_deploy "$rev_web")"
+assert_contains "$result" "Release scope: web-only." "with every worker copy running the release is web-only"
+assert_contains "$result" "exit=0" "and it passes the worker check"
+rm -f -- "$state/worker.copies"
+echo x > "$repo/deploy/secrets/production.env"
 
 serve "$rev_web"
 result="$(FAKE_FAIL_APP_BUILD=1 run_deploy "$rev_web")"

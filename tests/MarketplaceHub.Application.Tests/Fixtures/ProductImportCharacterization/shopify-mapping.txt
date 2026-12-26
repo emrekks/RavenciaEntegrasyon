@@ -27,7 +27,7 @@ statements 116 sha 02976FE2A5D4F375
 payload {"mappingOnly":true}
 result Succeeded - -
 reads 0
-statements 114 sha 83F66836B3F60F1B
+statements 116 sha 4B1F002462049593
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6

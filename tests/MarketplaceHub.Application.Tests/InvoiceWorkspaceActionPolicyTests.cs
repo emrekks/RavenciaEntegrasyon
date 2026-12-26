@@ -19,43 +19,43 @@ public sealed class InvoiceWorkspaceActionPolicyTests
     public void UnknownMarketplaceStateAllowsReadCheckOnly()
     {
         var actions = InvoiceWorkspaceActionPolicy.Resolve(
-            "HEPSIBURADA", MarketplaceInvoiceStatus.Unknown, false, null, false, false, true, false);
+            MarketplaceInvoiceStatus.Unknown, false, null, false, false, false);
 
         Assert.Equal(["CHECK_PLATFORM"], actions);
     }
 
     [Fact]
-    public void ExistingMarketplaceInvoiceBlocksCreationAndDeliveryUntilReviewed()
+    public void ExistingMarketplaceInvoiceBlocksDeliveryUntilReviewed()
     {
         var actions = InvoiceWorkspaceActionPolicy.Resolve(
-            "TRENDYOL", MarketplaceInvoiceStatus.Invoiced, false, null, false, false, true, false);
+            MarketplaceInvoiceStatus.Invoiced, false, null, false, false, false);
 
         Assert.Equal(["CHECK_PLATFORM"], actions);
     }
 
     [Fact]
-    public void VerifiedMissingInvoiceAllowsFiscalCreation()
+    public void AMissingInvoiceWithoutADocumentLeavesTheReadCheckOnly()
     {
         var actions = InvoiceWorkspaceActionPolicy.Resolve(
-            "HEPSIBURADA", MarketplaceInvoiceStatus.NotInvoiced, false, null, false, false, true, false);
+            MarketplaceInvoiceStatus.NotInvoiced, false, null, false, false, false);
 
-        Assert.Equal(["CHECK_PLATFORM", "CREATE_FISCAL_INVOICE"], actions);
+        Assert.Equal(["CHECK_PLATFORM"], actions);
     }
 
     [Fact]
-    public void ExistingAcceptedFiscalDocumentAllowsDeliveryWithoutNewFiscalCreation()
+    public void ExistingAcceptedFiscalDocumentAllowsDelivery()
     {
         var actions = InvoiceWorkspaceActionPolicy.Resolve(
-            "TRENDYOL", MarketplaceInvoiceStatus.NotInvoiced, true, InvoiceStatus.Accepted, true, false, true, false);
+            MarketplaceInvoiceStatus.NotInvoiced, true, InvoiceStatus.Accepted, true, false, false);
 
         Assert.Equal(["CHECK_PLATFORM", "DELIVER_EXISTING"], actions);
     }
 
     [Fact]
-    public void ReadErrorPreventsFiscalCreateAndDelivery()
+    public void ReadErrorPreventsDelivery()
     {
         var actions = InvoiceWorkspaceActionPolicy.Resolve(
-            "SHOPIFY", MarketplaceInvoiceStatus.NotInvoiced, false, null, false, false, true, true);
+            MarketplaceInvoiceStatus.NotInvoiced, true, InvoiceStatus.Accepted, true, false, true);
 
         Assert.Equal(["CHECK_PLATFORM"], actions);
     }
@@ -64,9 +64,9 @@ public sealed class InvoiceWorkspaceActionPolicyTests
     public void ManualDocumentCanOnlyBeDeliveredAfterMarketplaceAbsenceIsVerified()
     {
         var allowed = InvoiceWorkspaceActionPolicy.Resolve(
-            "SHOPIFY", MarketplaceInvoiceStatus.NotInvoiced, false, null, false, true, true, false);
+            MarketplaceInvoiceStatus.NotInvoiced, false, null, false, true, false);
         var blocked = InvoiceWorkspaceActionPolicy.Resolve(
-            "SHOPIFY", MarketplaceInvoiceStatus.Unknown, false, null, false, true, true, false);
+            MarketplaceInvoiceStatus.Unknown, false, null, false, true, false);
 
         Assert.Equal(["CHECK_PLATFORM", "DELIVER_EXISTING"], allowed);
         Assert.Equal(["CHECK_PLATFORM"], blocked);

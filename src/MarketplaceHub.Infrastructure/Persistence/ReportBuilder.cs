@@ -895,15 +895,7 @@ internal static class ReportBuilder
         notes.Add(commission.CoveredRevenue <= 0
             ? "Komisyon bilgisi olan satış yok; tahmini komisyon ve hakediş hesaplanamaz."
             : $"Komisyon, Hepsiburada, N11 ve Pazarama siparişlerinde pazaryerinin finans kaydı varsa oradaki gerçek tutardır (iadeler ve düzeltmeler düşülmüş); diğer siparişlerde siparişte gelen komisyon oranı ya da tutarı üzerinden, iade edilmeyen adetler için tahmin edilir. Hakediş kesinleşmiş değildir. Komisyon bilgisi net cironun {Percent(commission.Coverage)} kadarında var; Shopify komisyon göndermez, Pazarama yalnız finans hareketinde gönderir, N11 oranları tutarsız olabilir.");
-        if (cost.KeptQuantity > 0)
-            notes.Add(cost.CostedQuantity <= 0
-                ? "Satılan ürünlerin hiçbirinde maliyet girilmemiş; kâr hesaplanamaz."
-                : cost.CostedQuantity >= cost.KeptQuantity ? $"Müşteride kalan {cost.KeptQuantity.ToString("N0", tr)} adedin hepsinin maliyeti girili."
-                : ReportProfitCost.Of(cost).Usable
-                    ? $"Maliyet {cost.CostedQuantity.ToString("N0", tr)} / {cost.KeptQuantity.ToString("N0", tr)} adetlik satışta girilmiş ({Percent(cost.Coverage)}); Net Kâr tahminidir: eksik adetlerin maliyeti, maliyeti girili satışların maliyet / satış oranıyla satış paylarına göre tahmin edilir."
-                    : $"Maliyet yalnız {cost.CostedQuantity.ToString("N0", tr)} / {cost.KeptQuantity.ToString("N0", tr)} adetlik satışta girilmiş ({Percent(cost.Coverage)}); kesintiler bütün satışlardan düşüldüğü için Net Kâr, müşteride kalan adetlerin en az %95'inin maliyeti girilince hesaplanır.");
-        // The cost a line kept at the sale (OrderLineCostSnapshot); a line that kept none follows the variant's cost now.
-        notes.Add("Maliyet, satış anında ürün kartında girili olan maliyettir (o an girili değilse kartın güncel maliyeti) ve KDV dahil kabul edilir; Net KDV içindeki KDV'yi düşer.");
+        notes.AddRange(ReportCostNotes.Of(cost));
         notes.Add("Kargo süreleri pazaryerinin bildirdiği durum zamanlarından hesaplanır (yaklaşık); zamanı olmayan paketler süre ortalamasına girmez.");
         notes.Add("Müşteri sayısı mağazanın müşteri numarası, e-posta ya da telefondan üretilen tek yönlü bir anahtarla sayılır; aynı kişi iki pazaryerinde iki müşteri sayılabilir.");
         if (cancelled.Count > 0)

@@ -1282,7 +1282,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
 
         if (!pricePolicyOpen)
         {
-            Assert.NotEqual(JobCompletionKind.Succeeded, result.Kind);
+            Assert.Equal((JobCompletionKind.Blocked, "EXTERNAL_WRITE_POLICY_DISABLED"), (result.Kind, result.ErrorCode));
             Assert.Empty(pushes);
             return;
         }

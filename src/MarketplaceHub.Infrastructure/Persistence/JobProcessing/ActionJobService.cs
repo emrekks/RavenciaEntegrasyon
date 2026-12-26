@@ -89,7 +89,11 @@ internal sealed class ActionJobService(
         {
             case ExternalEffectGate.Open: throw new JobProcessingException(JobExecutionResult.ManualReview("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki paket aksiyonunun sonucu kesinleştirilemedi; tekrar gönderim engellendi."));
             case ExternalEffectGate.Unresolved: return await VerifyUnresolvedShipmentEffect(tenantId, connectionId, effect!, correlationId, cancellationToken);
-            case ExternalEffectGate.Done: return true;
+            case ExternalEffectGate.Done:
+                // The run that sent it may have died before it marked the unpacked package; marking it again changes nothing.
+                if (string.Equals(payload.Action, "UNPACK", StringComparison.OrdinalIgnoreCase))
+                    await MarkHepsiburadaPackageUnpackedAsync(tenantId, connectionId, package.Id, effect!.CompletedAt!.Value, cancellationToken);
+                return true;
         }
         // The record carries what the action changes, like the instant actions do, so an unclear outcome is
         // verified by reading the marketplace instead of waiting a week to be closed as unresolved.

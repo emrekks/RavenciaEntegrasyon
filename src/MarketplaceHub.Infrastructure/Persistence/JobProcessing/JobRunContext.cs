@@ -69,6 +69,18 @@ internal sealed class JobRunContext
     public int AlreadyMappedCount;
     public int NoCounterpartCount;
     public int MappingConflictCount;
+
+    // What one attempt at a model counts (CatalogImportService.ImportStagedModels), put back before the model is read again.
+    public ModelCounts ModelCounters
+    {
+        get => new(ImportProcessedCount, ImportSkippedCount, AlreadyInPanelCount, NewProductCount, NewSizeCount, UnaddedSizeCount, UnchangedVariantCount,
+            MappedCount, AlreadyMappedCount, NoCounterpartCount, MappingConflictCount, InsertedCount, UpdatedCount, SkippedCount);
+        set => (ImportProcessedCount, ImportSkippedCount, AlreadyInPanelCount, NewProductCount, NewSizeCount, UnaddedSizeCount, UnchangedVariantCount,
+            MappedCount, AlreadyMappedCount, NoCounterpartCount, MappingConflictCount, InsertedCount, UpdatedCount, SkippedCount) = value;
+    }
+
+    public readonly record struct ModelCounts(int Processed, int Skipped, int AlreadyInPanel, int NewProducts, int NewSizes, int UnaddedSizes, int UnchangedVariants,
+        int Mapped, int AlreadyMapped, int NoCounterpart, int MappingConflicts, int Inserted, int Updated, int SkippedRows);
     // PTT AVM's Ürün Eşleme: what it linked, or in a preview would link (PttAvmProductMapping).
     public readonly PttAvmMappingTally PttAvmMapping = new();
     // "Eşleştirmeyi Dene" on an unmatched product: the variants it may link and why the others stayed; null in every other run.

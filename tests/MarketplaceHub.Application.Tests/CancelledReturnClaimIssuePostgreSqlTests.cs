@@ -85,7 +85,7 @@ public sealed class CancelledReturnClaimIssuePostgreSqlTests(PostgreSqlTenantIso
         }
         try
         {
-            var reported = new ReportCache.Entry(null!, DateTimeOffset.UtcNow, now.AddDays(-30), now.AddDays(-1), true);
+            var reported = new ReportCache.Entry(null!, DateTimeOffset.UtcNow + ReportCache.CommitSlack, now.AddDays(-30), now.AddDays(-1), true);
             await using (var db = fixture.CreateContext())
             {
                 Assert.False(await ReportCache.ChangedSinceAsync(db, tenant.Id, reported, CancellationToken.None));

@@ -2,8 +2,8 @@ using System.Net;
 
 namespace MarketplaceHub.Infrastructure.Adapters;
 
-// The innermost handler of every marketplace client. The connection itself follows no redirect: SocketsHttpHandler drops only
-// Authorization on the way to another host, so an adapter's own key header (N11's appkey and appsecret, Shopify's access token)
+// The innermost handler of every marketplace client and of E-Faturam's. The connection itself follows no redirect: SocketsHttpHandler drops only
+// Authorization on the way to another host, so an adapter's own key header (N11's appkey and appsecret, Shopify's and E-Faturam's access token)
 // would go along, and it turns a redirected POST into a GET. Here a read is followed: on the same address as it was sent, to
 // another https address without any of the request's headers but Accept. A write comes back as the 3xx it got, which every
 // adapter reads as a failure.
