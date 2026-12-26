@@ -116,10 +116,13 @@ public sealed class SignInHardeningEndToEndTests(ApiEndToEndFixture fixture) : I
             }
 
             var secret = await EnableAuthenticatorAsync(fixture.Email(MembershipRole.Owner));
-            var step = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / TotpService.StepSeconds;
-            using (var wrongPassword = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = true, password = "wrong-password-0000", code = TotpService.Generate(secret, step) })))
+            // Each code is made right before its request, on the host's clock: a slow machine never sends one of a step gone by.
+            var clock = fixture.Host!.Services.GetRequiredService<TimeProvider>();
+            long Step() => clock.GetUtcNow().ToUnixTimeSeconds() / TotpService.StepSeconds;
+            using (var wrongPassword = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = true, password = "wrong-password-0000", code = TotpService.Generate(secret, Step()) })))
                 Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
-            using (var on = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = true, password = ApiEndToEndFixture.Password, code = TotpService.Generate(secret, step) })))
+            var accepted = Step();
+            using (var on = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = true, password = ApiEndToEndFixture.Password, code = TotpService.Generate(secret, accepted) })))
             {
                 Assert.Equal(HttpStatusCode.OK, on.StatusCode);
                 Assert.True((await on.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("requireMfaForElevatedRoles").GetBoolean());
@@ -140,7 +143,7 @@ public sealed class SignInHardeningEndToEndTests(ApiEndToEndFixture fixture) : I
                 Assert.NotEqual(HttpStatusCode.Forbidden, ownerWrite.StatusCode);
 
             // Off again (a stale version is refused; the current one with a fresh code passes): the administrator is free.
-            var off = ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = false, password = ApiEndToEndFixture.Password, code = TotpService.Generate(secret, step + 1) });
+            var off = ApiTestHost.Json(HttpMethod.Put, Policy, ownerCsrf, new { requireMfaForElevatedRoles = false, password = ApiEndToEndFixture.Password, code = TotpService.Generate(secret, Math.Max(Step(), accepted + 1)) });
             off.Headers.TryAddWithoutValidation("If-Match", "\"v1\"");
             using (var offResponse = await owner.SendAsync(off))
                 Assert.Equal(HttpStatusCode.OK, offResponse.StatusCode);
