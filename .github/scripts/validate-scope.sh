@@ -3,7 +3,7 @@
 # tests/ops/test-ci-validate-scope.sh. Which half of Validate a change can affect, from the paths it changes against a commit
 # that already passed Validate (20 Dec 2026):
 #   - only web-side paths (src/MarketplaceHub.Web/, docs/, .claude/, *.md; never a backend input of release-scope.sh) leave the
-#     backend checks nothing new: backend-format, backend-build, backend, backend-postgres and image-app skip;
+#     backend checks nothing new: backend-format, backend-analyze, backend-build, backend, backend-postgres and image-app skip;
 #   - only C# paths (src/MarketplaceHub.{Api,Application,Domain,Infrastructure,Worker}/**.cs, tests/**.cs; never a frontend
 #     input) leave the frontend checks nothing new: frontend, image-edge, ui-layout and ui-design skip;
 #   - the API contract (openapi.v1.json, api-types.ts) and the files one side's tests read from the other side's tree
