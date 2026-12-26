@@ -16,6 +16,7 @@ import { GUARD_ATTR, HELD_ATTR, TIP_CLOSE_EVENT, TIP_GUARD_EVENT, closeTouchTip,
 import { compareOptionValues, type Variant } from '../shared'
 import { parseStockInput } from '../variant-stock-set'
 import { quickStockCellValue, type SavedStock } from './quick-edit-products'
+import { loadSaveReport } from './quick-edit-loaders'
 import { QuickStockInput } from './quick-edit-price-parts'
 import { useStockDrafts } from './quick-edit-stock-drafts'
 import { productVariantDisplayGroups } from './variant-display-groups'
@@ -162,11 +163,12 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
         setMessage({ text: `${result.failed.length} stok kaydedilemedi. ${reasons}${more}`, bad: true })
       } else if (result.saved.length) {
         setMessage({ text: `${result.saved.length} varyantın stoğu kaydedildi.` })
-        const report = (await import('./quick-edit-report')).quickEditSaveReport({ product: { id: productId, modelCode: modelCode === '—' ? '' : modelCode, title },
+        const report = (await loadSaveReport())?.quickEditSaveReport({ product: { id: productId, modelCode: modelCode === '—' ? '' : modelCode, title },
           stock: result.saved.map(saved => ({ id: saved.variantId, before: saved.expectedOnHand, after: saved.onHand })), price: [],
           info: id => ({ ...places.get(id)!, ...byId.get(id)! }),
           order: [...places.keys()], id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
-        onResult?.('Stok Kaydedildi', report.message, 'success', { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey })
+        onResult?.('Stok Kaydedildi', report?.message ?? `${result.saved.length} varyantın stoğu kaydedildi.`, 'success',
+          report && { operation: 'Hızlı Düzenleme', changes: report.changes, target: report.target, groupKey: report.groupKey })
       }
     } finally {
       // The list was read again after the save: its numbers are newer than the ones kept here. A failed read keeps them.

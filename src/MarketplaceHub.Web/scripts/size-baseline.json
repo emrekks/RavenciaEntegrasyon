@@ -155,7 +155,7 @@
     "src/features/catalog/products/BulkFieldDialog.tsx": 28,
     "src/features/catalog/products/BulkPublishDialog.tsx": 983,
     "src/features/catalog/products/LowStockDetailsModal.tsx": 76,
-    "src/features/catalog/products/ProductQuickEditModal.tsx": 8584,
+    "src/features/catalog/products/ProductQuickEditModal.tsx": 8572,
     "src/features/catalog/products/ProductTransferDialog.tsx": 1007,
     "src/features/catalog/products/ProductsPage.tsx": 22528,
     "src/features/catalog/products/panel-price-fill.ts": 29,
