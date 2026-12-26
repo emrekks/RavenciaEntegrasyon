@@ -300,13 +300,11 @@ internal sealed class InvoiceJobCommands(AppDbContext db, IPrivateFileStorage fi
 
     public async Task<ServiceResult<(Stream Content, string MimeType, string FileName)>> OpenDocumentAsync(Guid tenantId, Guid invoiceId, Guid documentId, CancellationToken cancellationToken)
     {
+        var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoiceId, cancellationToken);
+        if (invoice is null || !(await InvoiceReadableConnections.OfAsync(db, invoice, cancellationToken)).Readable) return InvoicingResults.NotFound<(Stream, string, string)>();
         var row = await (from document in db.InvoiceDocuments.AsNoTracking()
                          join asset in db.FileAssets.AsNoTracking() on new { document.TenantId, Id = document.FileAssetId } equals new { asset.TenantId, asset.Id }
                          where document.TenantId == tenantId && document.InvoiceId == invoiceId && document.Id == documentId
-                            && db.Invoices.Any(invoice => invoice.TenantId == tenantId && invoice.Id == document.InvoiceId
-                                && db.Orders.Any(order => order.TenantId == tenantId && order.Id == invoice.OrderId
-                                    && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == order.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
-                                && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == invoice.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
                          select new { asset.RelativePath, asset.MimeType, asset.OriginalNameSafe }).SingleOrDefaultAsync(cancellationToken);
         return row is null ? InvoicingResults.NotFound<(Stream, string, string)>()
             : ServiceResult<(Stream, string, string)>.Ok((await files.OpenReadAsync(tenantId, row.RelativePath, cancellationToken), row.MimeType, row.OriginalNameSafe ?? $"invoice-{documentId:N}"));
