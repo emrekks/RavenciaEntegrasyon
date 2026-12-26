@@ -187,8 +187,23 @@ export const isOnEveryStore = (record: Product | null, connections: readonly Con
   return isPlaced(bucket) || bucket === 'cut'
 })
 
+// A record nothing is known of, on one store: neither ready nor held back by a gap, until it is read again.
+const unreadOn = (record: CheckedRecord, connection: Connection): BulkProductReadiness => ({
+  productId: record.product.id, title: record.product.title, picture: pictureOf(record.product), skipped: false, issues: [{ attribute: unreadTitle, detail: unreadDetail(connection.displayName) }], unknown: true, fixes: [],
+  categoryId: record.categoryId, categoryName: record.categoryName, model: record.model, checkFailed: true, checkError: unreadDetail(connection.displayName)
+})
+
+/** One record's check on a store. One that fails in a way nobody foresaw is unread there: an error out of here would leave the window checking for good. */
+export async function checkRecordOnConnection(...check: Parameters<typeof readRecordOnConnection>): Promise<BulkProductReadiness> {
+  try { return await readRecordOnConnection(...check) } catch (error) { return stoppedCheck(error, check[1], check[2]) }
+}
+function stoppedCheck(error: unknown, record: CheckedRecord, connection: Connection) {
+  console.error('Yayın kontrolü beklenmeyen bir hatayla durdu.', error)
+  return unreadOn(record, connection)
+}
+
 // One record's mapping check on a store, with the store's own gaps (Shopify's permissions).
-export async function checkRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean, addsToListing = false): Promise<BulkProductReadiness> {
+async function readRecordOnConnection(client: QueryClient, record: CheckedRecord, connection: Connection, run: ReadinessRun, notPublished: boolean, addsToListing = false): Promise<BulkProductReadiness> {
   const { product, categoryId, categoryName, productChecks, selectedAttributes } = record
   const isShopify = connection.platformCode.trim().toUpperCase() === 'SHOPIFY'
   const cardName = connection.displayName
@@ -299,19 +314,21 @@ export async function checkProductReadiness(
 ): Promise<Map<string, BulkProductReadiness>> {
   const results = new Map<string, BulkProductReadiness>()
   let product: Product
+  let record: CheckedRecord
   try {
     // The run's own read, never a cached query's: a run that ends drops its reads, and must not take another's with it.
     product = await run.product(productId)
+    record = await buildCheckedRecord(client, product)
   } catch {
     const unread = 'Ürün okunamadı; listeyi yenileyip yeniden deneyin.'
     for (const connection of connections)
       results.set(connection.id, { productId, title: listRecord?.title ?? 'Ürün kartı', skipped: false, issues: [{ attribute: 'Ürün kaydı', detail: unread }], unknown: true, fixes: [], model: modelOf(listRecord, productId), unread })
     return results
   }
-  const record = await buildCheckedRecord(client, product)
   onRecord?.(record)
   for (const connection of connections) {
-    const standing = await marketplaceStanding(client, listRecord, productId, connection)
+    const standing = await marketplaceStanding(client, listRecord, productId, connection).catch((error: unknown) => stoppedCheck(error, record, connection))
+    if (typeof standing !== 'string') { results.set(connection.id, standing); continue }
     results.set(connection.id, standing === 'skip' || standing === 'cut'
       ? { productId, title: product.title, picture: pictureOf(product), skipped: true, cut: standing === 'cut', issues: [], fixes: [], categoryId: record.categoryId, categoryName: record.categoryName, model: record.model }
       : await checkRecordOnConnection(client, record, connection, run, standing === 'notPublished', (listRecord ? productConnectionStatus(listRecord, connection)?.matchedVariantCount ?? 0 : 0) > 0))

@@ -1039,7 +1039,8 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
     koduna ayırmak da, renk Shopify'da yayındaysa (kendi gönderimiyle ya da kardeş rengin gönderimiyle gitmiş olsun) bu engele takılır.
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
     Toplu yayında okunamayan kayıt eksik sayılmaz: kartta ayrı yazar ("1 hazır, 1 eksik, 1 okunamadı"), **Yeniden Dene** yalnız
-    onları yeniden sorar, Yayınla onları göndermez (`bulk-publish-readiness.ts` › `summarizeConnectionReadiness`).
+    onları yeniden sorar, Yayınla onları göndermez (`bulk-publish-readiness.ts` › `summarizeConnectionReadiness`). Bir kaydın kontrolü
+    beklenmeyen bir hatayla durursa o kayıt da okunamamış sayılır; ötekilerin kontrolü biter ve Yayınla açılır.
   - Her neden hangi pazaryeri alanı ve hangi panel değeri için olduğunu kimliği ve adıyla söyler (`PublicationRefusalTarget.cs`):
     pencerenin kendi kontrolünün de bulduğu eksik bir kez yazılır, çipi o alanı açar ("Kol Tipi"). Alana serbest metin yazılmışsa
     eşlenecek değer yoktur, düzeltme ürünün formundadır. Varyant seçeneğinin (Beden: 4XL) panelin etkin değerleri arasında karşılığı
