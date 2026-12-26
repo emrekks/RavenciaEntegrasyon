@@ -56,6 +56,12 @@ const applyButton = () => document.body.querySelector<HTMLButtonElement>('button
 // Each look is its own act, so what React has to draw is drawn before the next one.
 const until = (check: () => void) => vi.waitFor(async () => { await act(async () => undefined); check() })
 
+// Vazgeç or the cross of a window with unapplied work: it asks before closing.
+async function askToClose(way: string) {
+  await click(way === 'Vazgeç' ? button(way) : document.body.querySelector<HTMLButtonElement>(`button[aria-label="${way}"]`)!)
+  await until(() => expect(button('Sil ve Kapat')).toBeTruthy())
+}
+
 // The editor's window; its parent takes it away when it closes, as the product editor does.
 async function openEditorWindow() {
   const spies = { onApply: vi.fn(), onToggleCustom: vi.fn(), onClose: vi.fn() }
@@ -99,8 +105,7 @@ describe('Varyantlara Uygula while its code is still downloading', () => {
     gates.draftApply.mockReturnValue(download.promise)
     const spies = await openEditorWindow()
     await click(applyButton())
-    await click(way === 'Vazgeç' ? button(way) : document.body.querySelector<HTMLButtonElement>(`button[aria-label="${way}"]`)!)
-    await until(() => expect(button('Sil ve Kapat')).toBeTruthy())
+    await askToClose(way)
     await click(button('Sil ve Kapat'))
     expect(document.body.querySelector('.rr-qe-modal')).toBeNull()
     await act(async () => { download.open(draftApply); await download.promise })
@@ -109,11 +114,64 @@ describe('Varyantlara Uygula while its code is still downloading', () => {
     expect(spies.onClose).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['Vazgeç', 'Pencereyi Kapat'])('applies nothing when the code arrives while %s is still asking; a later press applies', async way => {
+    const download = gate()
+    gates.draftApply.mockReturnValue(download.promise)
+    const spies = await openEditorWindow()
+    await click(applyButton())
+    await askToClose(way)
+    await act(async () => { download.open(draftApply); await download.promise })
+    expect(spies.onApply).not.toHaveBeenCalled()
+    expect(spies.onToggleCustom).not.toHaveBeenCalled()
+    expect(spies.onClose).not.toHaveBeenCalled()
+    expect(button('Sil ve Kapat')).toBeTruthy()
+    expect(applyButton().textContent).toBe('Varyantlara Uygula')
+    expect(applyButton().disabled).toBe(false)
+    await click(button('Düzenlemeye Dön'))
+    expect(spies.onApply).not.toHaveBeenCalled()
+    await click(applyButton())
+    await until(() => expect(spies.onClose).toHaveBeenCalled())
+    expect(spies.onApply).toHaveBeenCalledTimes(1)
+    expect(spies.onToggleCustom).toHaveBeenCalledTimes(1)
+  })
+
+  it('still applies the press when Düzenlemeye Dön is chosen before the code arrives', async () => {
+    const download = gate()
+    gates.draftApply.mockReturnValue(download.promise)
+    const spies = await openEditorWindow()
+    await click(applyButton())
+    await askToClose('Vazgeç')
+    await click(button('Düzenlemeye Dön'))
+    expect(applyButton().textContent).toBe('Uygulanıyor…')
+    download.open(draftApply)
+    await until(() => expect(spies.onClose).toHaveBeenCalled())
+    expect(spies.onApply).toHaveBeenCalledTimes(1)
+    expect(spies.onToggleCustom).toHaveBeenCalledTimes(1)
+  })
+
+  // jsdom does not act on inert, so this looks for the attribute over every control; the browser does the rest.
+  it('takes no input in the table and the fields until the code arrives; closing stays possible', async () => {
+    const download = gate()
+    gates.draftApply.mockReturnValue(download.promise)
+    await openEditorWindow()
+    const controls = () => Array.from(document.body.querySelectorAll<HTMLElement>('#product-quick-edit-form :is(input, button), .rr-qe-bar :is(input, button)'))
+    const locked = () => controls().filter(control => control.closest('[inert]')).length
+    expect(document.body.querySelector('.rr-qe-bar input')).not.toBeNull()
+    expect(locked()).toBe(0)
+    await click(applyButton())
+    expect(locked()).toBe(controls().length)
+    expect(button('Vazgeç').closest('[inert]')).toBeNull()
+    expect(document.body.querySelector('button[aria-label="Pencereyi Kapat"]')!.closest('[inert]')).toBeNull()
+    await act(async () => { download.open(null); await download.promise })
+    await until(() => expect(applyButton().disabled).toBe(false))
+    expect(locked()).toBe(0)
+  })
+
   it('says so when the download fails, and the next press applies', async () => {
     gates.draftApply.mockResolvedValue(null)
     const spies = await openEditorWindow()
     await click(applyButton())
-    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Hiçbir şey uygulanmadı'))
+    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Hiçbir şey uygulanmadı. Yeniden deneyin; olmazsa pencereyi kapatıp ürünü kaydedin ve sayfayı yenileyin.'))
     expect(spies.onApply).not.toHaveBeenCalled()
     expect(spies.onToggleCustom).not.toHaveBeenCalled()
     expect(applyButton().disabled).toBe(false)
@@ -132,6 +190,26 @@ describe('the loader of that code', () => {
     const { loadDraftApply } = await vi.importActual<typeof import('./quick-edit-loaders')>('./quick-edit-loaders')
     await expect(loadDraftApply()).resolves.toBeNull()
     vi.doUnmock('./quick-edit-draft-apply')
+  })
+
+  // Vite announces a failed import() with vite:preloadError before it rejects; the app then asks the server whether a new
+  // release is out and reloads. readServerEntry is that question's first step.
+  it('never lets a failed download reload the page', async () => {
+    vi.resetModules()
+    const readServerEntry = vi.fn(async () => '/assets/index-new.js')
+    vi.doMock('../../../shared/new-build', () => ({ ownBuildEntry: '/assets/index-old.js', readServerEntry }))
+    vi.doMock('./quick-edit-draft-apply', () => {
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    const { listenForPreloadErrors } = await import('../../../shared/lazy-page')
+    const { loadDraftApply } = await vi.importActual<typeof import('./quick-edit-loaders')>('./quick-edit-loaders')
+    const stop = listenForPreloadErrors()
+    await expect(loadDraftApply()).resolves.toBeNull()
+    expect(readServerEntry).not.toHaveBeenCalled()
+    stop()
+    vi.doUnmock('./quick-edit-draft-apply')
+    vi.doUnmock('../../../shared/new-build')
   })
 })
 

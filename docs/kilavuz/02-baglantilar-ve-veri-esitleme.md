@@ -510,8 +510,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   yeniden denenir. Shopify gönderimi yarıda kesilirse (iş yine de Başarılı biter) kesilen her kod için bir **gönderilmedi** sorun kaydı
   (`PRICE_INVENTORY_NOT_SENT`) açılır ve kesilen kısım otomatik gönderimde bir saat sonra yeniden gider (sahibin kendi gönderimi hemen);
   kayıt, sonraki bir yanıt o kodun stoğunu geçirince kapanır: fiyat reddedilip yalnız stok yazıldığında (`SHOPIFY_STOCK_ONLY_APPLIED`)
-  ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır
+  ve teklif barkodu değiştikten sonra yeni kodla gönderildiğinde de (eski koddaki kayıt teklifine bağlı olduğu için) kapanır;
   panel o kod için pazaryerinin en son onayladığı stoğa ve fiyata döndüyse gönderilecek bir şey kalmaz, kaydı 15 dakikalık tarama kapatır
+  (onaylanan değer gönderim kararının baktığı yerden, teklifin yazma kaydından okunur; son gönderimin sonucu bilinmiyorsa, iki gönderim çakıştıysa ya da kayıt okunamadıysa uyarı açık kalır; "fiyat yazıldı, stok gönderilmedi" kaydı yalnız stoğa bakar; teklifi silinmiş kayıt da kapanır)
   (`PriceStockLineIssues.cs` › `CloseNotSentAsync`, `CloseEqualNotSentAsync`; `PriceStockSendPolicies.cs` › `AutomaticResendAfter`).
   Bütün pazaryerlerinde bir kodun fiyat-stok ret kaydı, sonraki bir gönderimi pazaryeri kabul edince kapanır; bekletilen bir kısmı olan
   gönderim (fiyatsız giden stok gibi) ret kaydını kapatmaz (`PriceStockLineIssues.cs` › `CloseRefusalsAsync`).
