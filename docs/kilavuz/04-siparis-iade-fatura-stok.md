@@ -372,6 +372,7 @@ _Son doğrulama: 9 Aralık 2026._
 **Temel kural: panel kendiliğinden fatura kesmez.**
 
 - Fatura politikası `AutoSubmit = false`, tetikleyici "elle onaylandı" yazılır (`InvoiceLineResolver.cs` › `ManualPackagePolicy`).
+- Faturalar sayfasının sipariş ayrıntısında pazaryerinin KDV oranını bildirmediği satır "KDV %0" değil **KDV bilinmiyor** yazar (`InvoiceWorkspacePageRows.cs` › `InvoiceWorkspaceLineView`).
 - Önizlemenin **Sayın** kutusu kişi alıcıda **Ad** ve **Soyad**'ı faturaya gittiği gibi ayrı iki satırda, şirkette unvanı tek satırda gösterir
   (`InvoiceDraftDocument.tsx` › `DraftParties`).
 - Önizleme açıkken sipariş ya da fatura verisi değişirse onay reddedilir ve önizleme yenilenir; pazaryerinin yalnız yeniden okunup aynı bulunması
