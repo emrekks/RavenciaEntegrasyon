@@ -1286,7 +1286,7 @@ bash .claude/scripts/cloud-ship.sh <konu>              # yayınla ve sonucu bekl
 bash .claude/scripts/cloud-ship.sh --follow <çalışma>  # yarıda kesilen beklemeyi sürdür
 ```
 
-1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Depoda `.claude/scripts/ready.sh` varsa onu
+1. Commit'lenmemiş dosya varsa, dal `main` ya da `codex/<konu>`'dan başka bir dalsa durur. Depoda yayın öncesi denetim betiği varsa onu
    koşar; kırmızıysa durur (`--no-ready` onu atlar ve bunu yazar).
 2. Dalı düz iter ve `ship.yml`'i `main` üzerinde tam bu commit için başlatır (yalnız REST; `gh workflow run` ve `gh run watch` bulutta çalışmaz).
 3. Kendi çalışmasını izler: GitHub'ın dispatch cevabındaki numara; cevap yoksa aynı konunun, dispatch'ten önceki bütün çalışmalardan yeni
