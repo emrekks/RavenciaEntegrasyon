@@ -81,3 +81,14 @@ describe('InvoiceDetailPage last error of an invoice that needs correcting', () 
     expect(lastError()).toBe(reason)
   })
 })
+
+describe('InvoiceDetailPage summary and delivery wording', () => {
+  it('shows the three figures as cards and no raw code', async () => {
+    await open(invoice({ deliveries: [{ id: 'delivery-1', deliveryType: 'LINK', status: 'SUCCESS', externalReference: null, errorCode: null, createdAt: '2026-11-20T09:02:00Z' }] }))
+    const cards = [...container.querySelectorAll('.metrics.invoice-record-summary > article')]
+    expect(cards.map(card => card.querySelector('small')?.textContent)).toEqual(['Ödenecek', 'ETTN / UUID', 'Son Hata'])
+    expect(cards[1].querySelector('p')?.textContent).toMatch(/^Satış Faturası, /)
+    expect(container.textContent).toContain('Fatura Bağlantısı')
+    expect(container.textContent).not.toMatch(/SALE|Link(?![a-zçğıöşü])/)
+  })
+})
