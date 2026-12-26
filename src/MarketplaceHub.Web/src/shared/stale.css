@@ -1,0 +1,6 @@
+/* A stale area (.is-stale-data, design-system.css) dims once: a button its lock (stale.ts) switched off inside it is not
+   dimmed a second time, and a held control does not offer the pointer. */
+@layer utilities {
+  .is-stale-data button[data-stale-lock]:disabled { opacity: 1; }
+  .is-stale-data [aria-disabled="true"] { cursor: default; }
+}

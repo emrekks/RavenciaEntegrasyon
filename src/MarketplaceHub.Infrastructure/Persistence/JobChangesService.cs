@@ -33,7 +33,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         var scope = await ScopeAsync(tenantId, jobId, cancellationToken);
         if (scope is null) return ServiceResult<JobChangesSummaryView>.Fail(JobNotFoundCode, JobNotFoundMessage, 404);
         var job = scope.Job;
-        var spawned = scope.SpawnedJobs.Select(x => new JobSpawnedJobView(x.Id, x.JobType, JobStatusText(x.Status), x.CreatedAt, x.CompletedAt, x.LastErrorCode)).ToList();
+        var spawned = scope.SpawnedJobs.Select(x => new JobSpawnedJobView(x.Id, x.JobType, JobStatusText(ReplacedJobs.Shown(x.Status, x.LastErrorCode)), x.CreatedAt, x.CompletedAt, x.LastErrorCode)).ToList();
         if (scope.Mode == JobChangeModes.ProductImport)
         {
             var counts = await activity.CountsAsync(tenantId, ImportQuery(scope, null, null, null), cancellationToken);

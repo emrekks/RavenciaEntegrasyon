@@ -21,6 +21,7 @@ import { queryKeys } from '../../../shared/api/query-keys'
 import { Deferred } from './Deferred'
 import { fixed } from './deferred-estimates'
 import { SubTabs, Panel, type Kpi, KpiStrip } from './report-parts'
+import { staleArea, staleLock } from '../../../shared/stale'
 
 // Hakediş: what the marketplaces will pay, by payout day, and what they paid; every figure from the stores' accounting
 // records as read. The balance matches Trendyol's own (Toplam Güncel Bakiye); the days to come are estimates.
@@ -103,7 +104,12 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
       {extra?.children}
     </li>
   const clear = () => apply({ ...emptyPayoutFilters, platforms: [], search: '', sort: applied.sort })
-  const data = result.data
+  // With Hiçbiri nothing is asked: the query still holds the previous answer, and none of its figures are this filter's.
+  const data = none ? undefined : result.data
+  // The previous filter's figures while the new ones are read. With Hiçbiri nothing is asked.
+  const stale = !none && result.isPlaceholderData
+  // With a marketplace picked the cards come from the unfiltered answer, which is current.
+  const cardsStale = stale && platforms.length === 0
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data && !none) return <Busy text="Hakediş hazırlanıyor…" />
   const trendyol = platforms.length === 0 || platforms.includes('TRENDYOL')
@@ -164,7 +170,9 @@ ${otherText}` : ''}` },
   const activeCount = [platforms.length > 0, region !== 'ALL', applied.state !== 'ALL', Boolean(applied.from || applied.to), Boolean(applied.min || applied.max), Boolean(search.trim())].filter(Boolean).length
   // Temizle is grey while the applied filters and the card's typed edits are all at their defaults.
   const hasFiltersToClear = platforms.length > 0 || draft.platforms.length > 0 || Boolean(search.trim() || draft.search.trim()) || (Object.keys(emptyPayoutFilters) as Array<keyof typeof emptyPayoutFilters>).some(key => key !== 'sort' && (applied[key] !== emptyPayoutFilters[key] || draft[key] !== emptyPayoutFilters[key]))
-  const read = data?.coverage.filter(store => store.state === 'READ') ?? []
+  // Which stores are read does not depend on the filter: with Hiçbiri the unfiltered answer says it.
+  const coverage = (data ?? everything.data)?.coverage
+  const read = coverage?.filter(store => store.state === 'READ') ?? []
   const platformOptions = ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA'].map(code => ({ value: code, label: platformName(code) }))
   const single = (label: string, value: string, options: Array<{ value: string; label: string }>, pick: (value: string) => void, disabled = false, right = false) =>
     <div className="rr-fld"><small>{label}</small><RrAnchor trigger={(isOpen, toggle) => <button type="button" className={`rr-trigger${isOpen ? ' rr-on' : ''}`} onClick={toggle} disabled={disabled}>
@@ -181,7 +189,7 @@ ${otherText}` : ''}` },
     const estimate = summed ? summedPayoutNote : estimateNote(group)
     return <li key={group.key} className={expanded ? 'is-open' : undefined}>
       {/* Names on the left, the money on the right, in line with the day's total. */}
-      <button type="button" className="reports-payout-row" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : group.key)}>
+      <button type="button" className="reports-payout-row" aria-expanded={expanded} {...staleLock(stale)} onClick={() => setOpen(expanded ? null : group.key)}>
         <span className="reports-payout-store"><PlatformSquareMark code={group.platformCode} name={platformName(group.platformCode)} /><span>{group.storeName}</span>
           {area && <em className="reports-payout-chip is-region">{area}</em>}</span>
         <span className="reports-payout-state">{applied.sort === 'amount' && <small>{shortDay(group.day, false)}</small>}
@@ -203,11 +211,11 @@ ${otherText}` : ''}` },
   const dayState = (groups: PayoutGroup[]) => groups.every(group => group.status === 'PAID') ? ['Ödendi', 'is-paid'] as const
     : groups.some(group => group.status === 'PAID') ? ['Kısmen Ödendi', 'is-paid'] as const : ['Tahmini', 'is-expected'] as const
   return <div className="reports-summary reports-payouts">
-    <KpiStrip label="Hakediş özeti" items={items} marks long />
+    <KpiStrip label="Hakediş özeti" items={items} marks long stale={stale} />
     <Deferred name="payoutList" estimate={fixed.payoutList}><Panel title="Ödeme Özeti" description="Kartlar pazaryeri ve bölge filtresine göre; durum, tarih ve tutar filtreleri yalnız listeyi süzer." className="reports-payout-list">
       {/* Every marketplace's total (a card sets the platform filter; the totals add up to the balance). Trendyol's card
           holds its payout regions in a list that opens under it; a region sets the region filter. */}
-      {!search.trim() && platformCards.length > 0 && <div className="reports-payout-regions is-platforms" role="group" aria-label="Pazaryeri Toplamları">
+      {!search.trim() && platformCards.length > 0 && <div {...staleArea(cardsStale, 'reports-payout-regions is-platforms')} role="group" aria-label="Pazaryeri Toplamları">
         <ul>{platformCards.map(item => {
           const withRegions = item.platformCode === 'TRENDYOL' && regions.length > 0
           return summaryCard(item.platformCode, platformName(item.platformCode), item.platformCode, 'wallet', item,
@@ -252,8 +260,8 @@ ${otherText}` : ''}` },
           <SubTabs label="Ödemeler" value={tab} onChange={next => { setTab(next); setOpen(null) }}
             items={[{ value: 'upcoming', label: 'Gelecek Ödemeler', icon: 'calendarClock' }, { value: 'past', label: 'Geçmiş Ödemeler', icon: 'circleCheck' }]} />
           <TabSlidePanel active={tab} order={['upcoming', 'past']} role="tabpanel">{days.length === 0 && waiting.length === 0 && undated.length === 0 && deductions.length === 0
-            ? <EmptyState icon="wallet" title={activeCount > 0 ? 'Ödeme Bulunamadı' : 'Henüz Ödeme Yok'} onClearFilters={activeCount > 0 ? clear : undefined}>{filtered || none || region !== 'ALL' ? 'Bu filtrelerle ödeme yok.' : tab === 'upcoming' ? 'Bekleyen ödeme yok.' : `Son ${data?.daysBack ?? 90} günde okunmuş ödeme yok.`}</EmptyState>
-            : <div className="reports-payout-days">
+            ? <EmptyState {...staleArea(stale)} icon="wallet" title={activeCount > 0 ? 'Ödeme Bulunamadı' : 'Henüz Ödeme Yok'} onClearFilters={activeCount > 0 ? clear : undefined}>{filtered || none || region !== 'ALL' ? 'Bu filtrelerle ödeme yok.' : tab === 'upcoming' ? 'Bekleyen ödeme yok.' : `Son ${data?.daysBack ?? 90} günde okunmuş ödeme yok.`}</EmptyState>
+            : <div {...staleArea(stale, 'reports-payout-days')}>
               {days.map((item, index) => {
                 const next = tab === 'upcoming' && applied.sort === 'date' && item.day === nextDay
                 const [stateLabel, stateTone] = dayState(item.groups)
@@ -298,8 +306,8 @@ ${otherText}` : ''}` },
         </>}
     </Panel></Deferred>
     <p className="reports-payout-coverage" role="note">
-      {read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)}: ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. '}
-      {data?.coverage.some(store => store.state === 'NOT_SUPPORTED') && `Henüz okunmayanlar: ${[...new Set(data.coverage.filter(store => store.state === 'NOT_SUPPORTED').map(store => platformName(store.platformCode)))].join(', ')}. `}
+      {coverage && (read.length > 0 ? `Okunan mağazalar: ${read.map(store => `${platformName(store.platformCode)}: ${store.storeName}${store.lastSyncedAt ? ` (${formatIstanbul(store.lastSyncedAt, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })})` : ''}`).join(', ')}. ` : 'Henüz hiçbir mağazanın hakediş kaydı okunmadı. ')}
+      {coverage?.some(store => store.state === 'NOT_SUPPORTED') && `Henüz okunmayanlar: ${[...new Set(coverage.filter(store => store.state === 'NOT_SUPPORTED').map(store => platformName(store.platformCode)))].join(', ')}. `}
       Gelecek ödemeler tahminidir; kesin tutar ödeme günü pazaryeri panelinde görünür.
     </p>
   </div>
@@ -313,13 +321,14 @@ function PayoutLinesTable({ platforms, group, search }: { platforms: string[] | 
   const data = result.data
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data) return <Busy />
-  if (data.items.length === 0) return <EmptyState title="Kayıt Bulunamadı">{search ? 'Bu numarayla kayıt bulunamadı.' : 'Seçili dönemde kayıt yok.'}</EmptyState>
+  const stale = result.isPlaceholderData
+  if (data.items.length === 0) return <EmptyState {...staleArea(stale)} title="Kayıt Bulunamadı">{search ? 'Bu numarayla kayıt bulunamadı.' : 'Seçili dönemde kayıt yok.'}</EmptyState>
   const pages = Math.max(1, Math.ceil(data.totalCount / data.pageSize))
   // In a group every record shares its region and state, so those columns show for a search only; days are short.
   const searching = group === undefined
   const day = (value: string) => formatIstanbul(value, { day: '2-digit', month: 'short' })
   return <>
-    <div className="reports-table-wrap reports-payout-lines-wrap"><table className="reports-table reports-payout-lines">
+    <div {...staleArea(stale, 'reports-table-wrap reports-payout-lines-wrap')}><table className="reports-table reports-payout-lines">
       <thead><tr><th scope="col">İşlem</th><th scope="col">Sipariş / Fatura</th><th scope="col">Barkod</th><th scope="col">Tarih</th><th scope="col">Vade</th>
         {searching && <th scope="col">Bölge</th>}<th scope="col" className="is-num">Tutar</th><th scope="col" className="is-num">Komisyon</th><th scope="col" className="is-num">Hakediş</th>
         {searching && <th scope="col">Durum</th>}</tr></thead>
@@ -337,6 +346,6 @@ function PayoutLinesTable({ platforms, group, search }: { platforms: string[] | 
       </tr>)}</tbody>
       <tfoot><tr><th scope="row" colSpan={searching ? 8 : 7}>{formatCount(data.totalCount)} kayıt{data.collected ? ', tahsil edilen iade toplama katılmadı' : ''}</th><td className="is-num">{formatTl(data.net)}</td>{searching && <td />}</tr></tfoot>
     </table></div>
-    {pages > 1 && <div className="reports-order-pager"><Pager page={page + 1} totalPages={pages} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
+    {pages > 1 && <div {...staleArea(stale, 'reports-order-pager')}><Pager page={page + 1} totalPages={pages} held={stale} onPageChange={next => setPage(next - 1)} ariaLabel="Sayfalama" /></div>}
   </>
 }
