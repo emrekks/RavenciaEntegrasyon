@@ -26,12 +26,16 @@ afterEach(() => {
   for (const path of [...actionModules, './quick-edit-draft-apply', '../../../shared/new-build']) vi.doUnmock(path)
 })
 
+const rows = [{ key: 'b-s', optionSignature: 'Renk:Bej|Beden:S', options: { Renk: 'Bej', Beden: 'S' }, sku: 'SKU-b-s', barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: null }]
+const editorDraft = { title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined }
+type Modal = typeof import('./ProductQuickEditModal').ProductQuickEditModal
+const windowOf = (ProductQuickEditModal: Modal, draft?: typeof editorDraft) => <QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={draft} /></MemoryRouter></QueryClientProvider>
+const editorWindow = (ProductQuickEditModal: Modal) => windowOf(ProductQuickEditModal, editorDraft)
+
 async function open(inEditor: boolean) {
   const { ProductQuickEditModal } = await import('./ProductQuickEditModal')
-  const rows = [{ key: 'b-s', optionSignature: 'Renk:Bej|Beden:S', options: { Renk: 'Bej', Beden: 'S' }, sku: 'SKU-b-s', barcode: '', stock: 3, salePrice: 100, listPrice: 120, costPrice: null }]
-  const draft = inEditor ? { title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined } : undefined
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={draft} /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(windowOf(ProductQuickEditModal, inEditor ? editorDraft : undefined)) })
 }
 
 /** The downloads asked for while the window opens. */
@@ -72,6 +76,15 @@ describe('the code the quick edit window downloads as it opens', () => {
 
   it('is what Uygula and Kaydet need in the saved products window', async () => {
     expect(await askedFor(false)).toEqual([...actionModules].sort())
+  })
+
+  // No download has answered when the first draw ends (act without await): a row loaded on demand would still be its fallback.
+  it('draws the apply row of the editor window with the window, waiting for no download', async () => {
+    const { ProductQuickEditModal } = await import('./ProductQuickEditModal')
+    root = createRoot(container)
+    act(() => root.render(editorWindow(ProductQuickEditModal)))
+    expect(document.body.querySelector('.rr-qe-bar')).not.toBeNull()
+    await act(async () => { await vi.dynamicImportSettled() })
   })
 
   it('cannot reload the editor page when a file of theirs is gone', async () => {

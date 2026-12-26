@@ -31,6 +31,7 @@ import { useStockDrafts } from './quick-edit-stock-drafts'
 import { loadApplied, loadDraftApply } from './quick-edit-loaders'
 import { useMatrixSelection } from './quick-edit-selection'
 import { QuickEditHead } from './QuickEditHead'
+import { QuickEditBar } from './QuickEditBar'
 import { QuickEditCards, buildMatrix, cardLayout, matrixCellKey, type MatrixLine } from './QuickEditCards'
 import './quick-edit-matrix.css'
 import { DraftLeaveDialog, DraftSaveBar, autoSendNote, draftKindNoun, draftKindOf, useDraftEdits, useUnsavedChangesGuard } from '../../../shared/draft-edits'
@@ -59,10 +60,10 @@ function selectionSummary(variants: Array<Pick<Variant, 'optionSignature' | 'sku
   return `${heads.size === 1 ? [...heads][0] : `${heads.size} ${multi ? 'renk' : 'seçenek'}`}, ${variants.length} varyant`
 }
 // The variant's colour (its first option), size (the second, or the only one), barcode and SKU, for the bell entry of a save.
-// What is only needed after an action is loaded then: the floating bar (once something is selected), the text after Uygula, the bell entry of a save.
+// What is only needed after an action is loaded then: the text after Uygula, the bell entry of a save. The apply row is part of
+// the window's own code: the editor's window shows it at once, and its failed download took the editor and its unsaved work down.
 const ImageLightboxModal = lazyPage(() => import('../shared').then(module => ({ default: module.ImageLightboxModal })))
 const AdjustNotes = lazyPage(() => import('./AdjustNotes').then(module => ({ default: module.AdjustNotes })))
-const QuickEditBar = lazyPage(() => import('./QuickEditBar').then(module => ({ default: module.QuickEditBar })))
 function variantInfoOf(variant: Pick<Variant, 'optionSignature' | 'barcode' | 'sku'> | undefined): VariantInfo {
   const values = variantAxisParts(variant?.optionSignature).map(part => part.value)
   return { color: values.length > 1 ? values[0] : '', size: values.length > 1 ? values[1] : values[0] ?? '', barcode: variant?.barcode ?? null, sku: variant?.sku ?? '' }
