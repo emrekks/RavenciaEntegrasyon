@@ -1332,7 +1332,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    `main` ve her yayının commit'i; `git merge-tree` ile, çalışma ağacına dokunmadan) `codex/train-<zaman>-<çalışma>-<tur>` dalına itilir ve **bir kez**
    doğrulanır (`train: …`, `train: sha=… branch=…`, `validate=…`). Bu sürerken dal Validate'i kırmızıya dönen ya da duran (işareti
    kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
-   ships alone`). Birleşmesi bir `.github/workflows/` dosyasına ne `main`'de ne kendi commit'inde olan yeni bir içerik veren yayın da
+   ships alone`). Birleşmesi bir `.github/workflows/` dosyasına ne `main`'de ne kendi commit'inde olan yeni bir içerik (ya da kip) veren yayın da
    düşer (`merging <sha> changes <dosya>, which the ship token may not push`): GitHub o içerik yüzünden bütün tren dalını reddederdi.
    Kilidi tutan yayının kendisi böyleyse ötekileri sıraya bırakır ve kilidi bırakmadan tek başına devam eder (`train: this ship's merge with
    main changes <dosya>; it goes on alone`): birleşmesini GitHub kabul ederse yayınlanır, reddederse adım 5'teki iletiyle durur.
@@ -1358,8 +1358,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    `SHIP_TOKEN`'ın Workflows izni yoksa GitHub iş akışı dosyası değiştiren birleşmeyi reddeder: `.github/workflows/` dosyasına dokunan dal,
    `main` o dosyayı değiştirdiyse yayından önce elle `main` ile birleştirilir (`not pushed: the merge with main changes <dosya>, which the
    ship token may not push; merge main into codex/<konu> by hand and ship again`). GitHub'ın itmeyi gerçekten reddetmesi (korumalı
-   dal, kural, yetki, 403) `not pushed: GitHub refused the push to codex/<konu>; its answer is in the log` ile durur; bağlantı hatası, zaman
-   aşımı, 5xx, kilitli dal ve tanınmayan her cevap `not pushed: the push to codex/<konu> failed; its answer is in the log; ship again` ile.
+   dal, kural, yetki, 403, geçersiz anahtar, bulunamayan depo) `not pushed: GitHub refused the push to codex/<konu>; its answer is in the log` ile durur; bağlantı hatası, zaman
+   aşımı, 5xx, hız sınırı, kilitli dal ve tanınmayan her cevap `not pushed: the push to codex/<konu> failed; its answer is in the log; ship again` ile.
 6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun

@@ -373,13 +373,27 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         return ServiceResult<InvoicePackageCalculation>.Ok(amounts!);
     }
 
+    // The invoice as the drafting and checking steps answer it: only while its store and its E-Faturam connection work.
     public async Task<ServiceResult<InvoiceDetailView>> GetAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id
             && db.Orders.Any(order => order.TenantId == tenantId && order.Id == x.OrderId
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == order.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))
             && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ProviderConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")), cancellationToken);
+        return invoice is null ? InvoicingResults.NotFound<InvoiceDetailView>() : await DetailAsync(tenantId, id, invoice, working: true, cancellationToken);
+    }
+
+    // The invoice's page: it opens also while the store or E-Faturam is out of use (InvoiceReadableConnections), without any action then.
+    public async Task<ServiceResult<InvoiceDetailView>> GetForPageAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
+    {
+        var invoice = await db.Invoices.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (invoice is null) return InvoicingResults.NotFound<InvoiceDetailView>();
+        var (working, readable) = await InvoiceReadableConnections.OfAsync(db, invoice, cancellationToken);
+        return readable ? await DetailAsync(tenantId, id, invoice, working, cancellationToken) : InvoicingResults.NotFound<InvoiceDetailView>();
+    }
+
+    private async Task<ServiceResult<InvoiceDetailView>> DetailAsync(Guid tenantId, Guid id, Invoice invoice, bool working, CancellationToken cancellationToken)
+    {
         var orderNumber = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == invoice.OrderId).Select(x => x.OrderNumber).SingleAsync(cancellationToken);
         var marketplaceInvoiceNumber = await db.ShipmentPackages.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (invoice.PackageId.HasValue ? x.Id == invoice.PackageId.Value : x.OrderId == invoice.OrderId))
@@ -393,7 +407,7 @@ internal sealed class InvoiceDraftService(AppDbContext db, TimeProvider timeProv
         var attempts = sent.Select(x => new InvoiceAttemptView(x.AttemptNumber, x.Outcome, InvoiceSubmissionOutcomePolicy.ShownAttemptCode(x.ErrorCode, x.ExternalReference, beingRead), x.StartedAt, x.CompletedAt)).ToList();
         var deliveries = await db.MarketplaceDeliveries.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new MarketplaceDeliveryView(x.Id, x.DeliveryType, x.Status, x.ExternalReference, x.ErrorCode, x.CreatedAt)).ToListAsync(cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);
-        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, InvoiceWorkspaceLabels.DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, beingRead ? InvoiceSubmissionOutcomePolicy.OutcomeBeingReadCode : invoice.LastErrorCode, lines, documents, attempts, deliveries, await jobCommands.AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await linkRevocation.LinkRevocationViewsAsync(invoice, cancellationToken), await jobCommands.DeliveryRetryViewAsync(invoice, cancellationToken),
+        return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, InvoiceWorkspaceLabels.DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, beingRead ? InvoiceSubmissionOutcomePolicy.OutcomeBeingReadCode : invoice.LastErrorCode, lines, documents, attempts, deliveries, working ? await jobCommands.AllowedActions(invoice, connection, cancellationToken) : [], invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await linkRevocation.LinkRevocationViewsAsync(invoice, cancellationToken), working ? await jobCommands.DeliveryRetryViewAsync(invoice, cancellationToken) : null,
             (await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, [invoice.Id], cancellationToken)).GetValueOrDefault(invoice.Id))
         { IssuedAtProvider = !string.IsNullOrWhiteSpace(invoice.ExternalReference) });
     }

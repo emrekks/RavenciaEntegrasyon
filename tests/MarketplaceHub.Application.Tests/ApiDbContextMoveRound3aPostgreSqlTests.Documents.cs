@@ -106,6 +106,20 @@ public sealed partial class ApiDbContextMoveRound3aPostgreSqlTests
                 Assert.Equal((HttpStatusCode.NotFound, "INVOICE_PDF_NOT_READY"), (none.Status, none.Code));
                 Assert.Equal("Faturanın PDF belgesi henüz arşivlenmedi.", none.Json.GetProperty("title").GetString());
             }
+            // L34-01: the invoice page and its document stay readable while the store or E-Faturam is out of use, with nothing to press; a
+            // connection whose data the owner hid stays closed.
+            var market = await WithDbAsync(db => db.Orders.Where(x => x.Id == world.Invoice.OrderId).Select(x => x.ConnectionId).SingleAsync());
+            var detail = $"/api/v1/invoices/{world.Invoice.Id:D}";
+            foreach (var (connectionId, status) in new[] { (market, "DISABLED"), (world.Invoice.ProviderConnectionId, "DRAFT"), (market, "HIDDEN") })
+            {
+                await WithDbAsync(db => db.PlatformConnections.Where(x => x.Id == connectionId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, status)));
+                var expected = status == "HIDDEN" ? HttpStatusCode.NotFound : HttpStatusCode.OK;
+                var page = await GetAsync(operations, detail);
+                Assert.Equal((status, expected), (status, page.Status));
+                if (expected == HttpStatusCode.OK) Assert.Empty(page.Json.GetProperty("allowedActions").EnumerateArray());
+                Assert.Equal((status, expected), (status, (await GetAsync(operations, $"{detail}/documents/latest/content")).Status));
+                Assert.Equal((status, expected), (status, (await GetAsync(operations, $"{detail}/documents/{document.Id:D}/content")).Status));
+            }
             var foreignDocument = await GetAsync(operations, $"/api/v1/invoices/{other.Invoice.Id:D}/documents/{document.Id:D}/content");
             Assert.Equal(HttpStatusCode.NotFound, foreignDocument.Status);
         }
