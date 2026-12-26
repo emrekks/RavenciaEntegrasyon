@@ -106,7 +106,12 @@ Siparişler, İşlem Hataları, Fatura Hataları (açık gelir) ve yalnız Sahip
   kaydı kapanan oturum ve silinen telefon sayısını yazar.
 - Kaydı silen öteki işlemler: o telefondan çıkış yapmak (oturumun süresi dolmuş olsa da), üyeliği **Pasife Al** (yalnız o çalışma alanındaki
   telefonlar) ve parolanın değişmesi (kendi değiştirmesi, yöneticinin sıfırlaması, sunucudaki acil sıfırlama; bütün çalışma alanlarındaki telefonlar).
-- Silmeyenler: oturumun süresinin dolması, kurtarma kodlarını yenilemek ve oturum kapatmayan rol değişiklikleri.
+- 5. yanlış kodla kapanan oturumun telefon kaydı oturumla birlikte silinir (`AuthEndpoints.cs` › `EndSessionAfterFailuresAsync`).
+- Kapanmış oturumdan geriye kalan telefona da bildirim gitmez (telefonunu bildirmeden yapılan çıkış, kaydı silinmiş oturum); kaydını bildirim
+  gönderen tur siler, 15 saniyede bir (`PushDeviceStore.cs` › `RemoveOfEndedSessionsAsync`). Telefonda yeniden giriş yapılınca bildirimler geri
+  gelir. Sunucuda Apple anahtarı kurulu değilken tur çalışmaz, kayıt durur.
+- Silmeyenler: oturumun süresinin dolması (uygulama günlerce açılmasa da bildirimler gelir), kurtarma kodlarını yenilemek ve oturum kapatmayan
+  rol değişiklikleri.
 - Bildirimleri imzalayan Apple anahtarı kurulumundur, çalışma alanının değil: panelde girilmez ve görünmez; panel yalnız kurulu olup
   olmadığını bilir (`PushSettingsService.cs` › `GetAsync`; `docs/CI-CD-DEPLOY.md` "Telefon bildirimlerinin APNs anahtarı").
 
@@ -329,8 +334,8 @@ _Son doğrulama: 9 Aralık 2026._
    - Telefon, yalnız sunucu onu bu kullanıcı için kabul ettiyse **Açık** görünür; aynı telefonda başkası giriş yaptıysa kayıt
      ona geçer (`native-push-device.ts` › `pushTurnedOn`). Parola değişince yeniden kayıt sürerken durum yazılmaz
      (`native-push.ts` › `settledPushTurnedOn`).
-   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Oturumlar'dan
-     elle ya da yönetici tarafından kapatılan oturumun telefonuna da bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
+   - **Çıkış Yap** telefonu bildirimlerden çıkarır (`sign-out.ts` › `signOut`); yeniden girişte tekrar açılır. Kapatılan
+     oturumun telefonuna da, nasıl kapatılırsa kapatılsın, bildirim gitmez (7.1). Süresi dolan oturum bildirimleri kapatmaz.
    - Sunucuda bildirim gönderimi kurulu değilken her rolde "Telefon bildirimleri bu kurulumda henüz açılmadı." yazar ve **Bildirimleri
      Aç** sunulmaz.
 

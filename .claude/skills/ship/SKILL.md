@@ -98,10 +98,12 @@ changes: commit first (English message, no attribution lines).
      or `the ship that took it along stopped`. Each ship goes on as without a train; read its later lines as usual.
    - `train: the ship that took this one along stopped; waiting for the lock again`: that ship ended without an answer;
      this one queues again and may still go in another train.
-   - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, or its own Validate turned red),
+   - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, its own Validate turned red, or `merging
+     <sha> changes .github/workflows/<file>, which the ship token may not push`: merge `origin/main` into that branch by hand),
      `train: codex/<other> stopped; the train goes on without it` (its run ended), `train: codex/<other> left behind: its
-     Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate; the others wait for the next
-     train), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
+     Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate, or goes on alone; the others
+     wait for the next train), `train: this ship's merge with main changes .github/workflows/<file>; it goes on alone` (GitHub's answer to
+     that merge decides), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
    - `deploy superseded: run <id> deploys <sha>, which carries <sha>`: no Deploy run names this commit (GitHub names a run after
      main's head when Validate ended, so the next push to main takes the name); the run of a later main commit that carries it is
      followed. `deploy: run <id> succeeded (the newer run <id> ended failure)`: an older run deployed it; the live check decides.
@@ -117,7 +119,10 @@ changes: commit first (English message, no attribution lines).
    - `pushed`: main now points at the commit. `not pushed: merge conflict with main` (a conflict in any other file; a
      Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: the merge with main changes
      .github/workflows/<file>, which the ship token may not push` (Ship run): merge `origin/main` into the branch yourself and ship
-     again. `not pushed: main moved outside ship`: someone pushed to main without this
+     again. `not pushed: GitHub refused the push to codex/<topic>; its answer is in the log` (Ship run): read GitHub's line in the run's
+     log (a protected branch, a rule, a missing permission); shipping again alone does not help. `not pushed: the push to codex/<topic>
+     failed; its answer is in the log; ship again` (Ship run): no connection, an error on GitHub's side or a locked ref; ship again.
+     `not pushed: main moved outside ship`: someone pushed to main without this
      script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
      `web-only release: api/worker keep <rev>`) the edge runs it and every api and worker copy kept the one unchanged image.
