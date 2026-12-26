@@ -429,8 +429,17 @@ assert_eq "0 " "$status $(find "$FAKE_GH_STATE/refs" -type f)" "a cancel GitHub 
 early_ship early-no-log "$red_jobs"
 answer GET "actions/jobs/42/logs" 1 "!HTTP 404"
 status=0
-out="$(tries=6 early_step 3)" || status=$?
+out="$(tries=20 early_step 3)" || status=$?
 assert_contains "$out" "validate result unknown" "a failed job whose log cannot be read stops nobody early"
+assert_eq 6 "$(calls '^GET .*actions/jobs/42/logs')" "and is asked for at three looks only (each with and without gh's option for colour codes)"
+early_ship early-second-log "$(printf '%s\n' "$running" "$(job 42 "backend (unit-2)" completed failure)" "$(job 45 ops completed failure)" | jobs_of)"
+answer GET "actions/jobs/42/logs" 1 "!HTTP 404"
+answer GET "actions/jobs/45/logs" 1 "a log"
+status=0
+out="$(early_step 7)" || status=$?
+assert_contains "$out" "failed job: backend (unit-2)
+failed job: ops
+validate: the rest" "the next failed job's log will do then, and both are named"
 
 # Green is the run's own word: whatever its jobs said before.
 early_ship early-green "$going_jobs"

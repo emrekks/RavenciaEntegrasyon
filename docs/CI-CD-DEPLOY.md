@@ -1389,7 +1389,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    yayın birlikte 993. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
    sayısını `tests/ops/test-ship-actions-queue.sh` sabitler.
    Beklenen Validate'e 30 sn arayla, genellikle bittiği dakikalarda (3,5–7. dakika) 10 sn arayla bakılır; yayının kendi başlattığı koşuda
-   her ikinci bakış koşunun yerine işlerini okur, istek sayısı artmaz ("Erken kırmızı", adım 5'in altında). Deploy'a sahibin anahtarıyla 10 sn arayla.
+   her ikinci bakış koşunun yerine işlerini okur, bu yüzden bekleme fazladan istek harcamaz ("Erken kırmızı", adım 5'in altında). Deploy'a sahibin anahtarıyla 10 sn arayla.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
@@ -1404,7 +1404,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
    (`train disbanded (the train failed Validate): every ship goes on alone`). Tren, Validate'inin ilk kesin düşen işinde kırmızı sayılır ve
    koşusu iptal edilir ("Erken kırmızı", aşağıda); suçluyu trenin işleri değil yayınların kendi dal Validate'leri gösterdiği için aynı
-   yayın bulunur. O sırada hâlâ süren dal Validate'leri beklenir, uzun trende daha seyrek bakılır. Yalnız ağır denetimlerin yakaladığı hata dalda görünmez, bu
+   yayın bulunur. O sırada hâlâ süren dal Validate'leri beklenir (kilit bu arada treni süren yayındadır), uzun trende daha seyrek bakılır. Yalnız ağır denetimlerin yakaladığı hata dalda görünmez, bu
    yüzden onu taşıyan tren dağılır ve hatalı yayın tek başına giderken durur. Yeşil tren, yanına alınan yayınların hâlâ
    beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki
    kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
@@ -1430,7 +1430,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    dal, kural, yetki, 403, geçersiz anahtar, bulunamayan depo) `not pushed: GitHub refused the push to codex/<konu>; its answer is in the log` ile durur; bağlantı hatası, zaman
    aşımı, 5xx, hız sınırı, kilitli dal ve tanınmayan her cevap `not pushed: the push to codex/<konu> failed; its answer is in the log; ship again` ile.
    **Erken kırmızı.** Yayın kendi başlattığı Validate'i (tek başına gidenin `codex/train-alone-*`, trenin `codex/train-*` koşusu) sonuna kadar
-   beklemez: koşuyu kırmızı yapan ilk iş kesin düşünce ve logu okunabilince durur (`ship-actions.sh` › `validate_look`): `validate=1 (failure)`,
+   beklemez: koşuyu kırmızı yapan ilk iş kesin düşünce ve logu okunabilince durur (`ship-actions.sh` › `validate_look`; üç bakışta gelmeyen
+   log beklenmez, sıradaki düşen işe, o da yoksa koşunun sonuna bakılır): `validate=1 (failure)`,
    o ana kadar düşen işler `failed job: …`, sonra `validate: the rest of run … is not waited for`. Tek başına giden yayın "Leave the
    queue" adımında önce yerini bırakır, sonra koşunun kalanını iptal eder (`train.sh drop`); trenin koşusunu treni süren yayın hemen iptal
    eder. İptalin başarısız olması kuyruğu tutmaz.
@@ -1439,7 +1440,7 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
      (`image-mirror` ve `nuget-cache` sayılmaz). İptal edilen, atlanan ya da süresi dolan iş, süren bir işin içindeki yeniden deneme ve elle
      yeniden başlatılmış koşu (2. deneme) yayını erken durdurmaz; koşunun sonu beklenir. GitHub'ın hatalı ya da boş cevabı da hata sayılmaz.
    - Yalnız o ana kadar düşen işler yazılır: sonradan düşecek ikinci bir hata ancak sonraki yayında görünür.
-   - Dalın kendi Validate'i (itmenin başlattığı) erken kesilmez ve iptal edilmez; sıra bekleyen yayın ile kuru çalıştırma onu eskisi gibi okur.
+   - Dalın kendi Validate'i (itmenin başlattığı) erken kesilmez ve kırmızı olduğu için iptal edilmez; sıra bekleyen yayın ile kuru çalıştırma onu eskisi gibi okur.
 6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun

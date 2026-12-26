@@ -382,6 +382,11 @@ holder="$(hour_calls hold env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/h
 assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship that holds the lock watched a train of ten for an hour"
 echo "  GitHub calls in an hour, ten ships: waiting$each, the one that holds the lock $holder, together $((total + holder))"
 if ((total + holder < 1000)); then pass "ten ships together ask less than 1000 times an hour"; else fail "ten ships together ask less than 1000 times an hour ($((total + holder)))"; fi
+# The same after that train was red early, while the branch Validates of all ten still run.
+sed -i 's/^SHIP_VALIDATE_FIND_TRIES=0 .*/SHIP_VALIDATE_WAIT_TRIES=120 bisect/' "$work/hold.sh"
+holder="$(hour_calls bisect env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/hold.sh")"
+echo "  GitHub calls in an hour of looking for the guilty one of ten: $holder"
+if ((holder > 100 && total + holder < 1000)); then pass "nor does looking for the guilty one of a red train"; else fail "nor does looking for the guilty one of a red train ($holder, $((total + holder)))"; fi
 
 # How late a ship far back hears that the queue moved, on the same clock: ten ships, the first one pushes main 125 s after the others
 # began to wait and gives its ticket and lock back. The eighth ship (seven tickets ahead) was in the train, or it was not and every

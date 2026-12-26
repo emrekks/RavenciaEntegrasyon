@@ -205,8 +205,10 @@ log_readable() {
 # conclusion once it ended, "failure" (and look_failed, the names) as soon as a job failed for good (read_jobs) and its log can be read, so
 # that the caller may stop waiting and cancel the rest. Green comes from the run's own conclusion alone. Every second look reads the jobs
 # instead of the run (the ships share one hourly limit of requests), and asks the run too when the jobs do not say that it goes on: a
-# green run is noticed as soon as before, one whose list of jobs lags behind one look later. Called directly, never in $(...): it counts.
+# green run is noticed as soon as before, one whose list of jobs lags behind one look later. One log is tried a look, and a job whose log
+# did not come at three of them is passed over. Called directly, never in $(...): it counts.
 look_conclusion="" look_failed="" look_count=0
+declare -A log_tries=()
 validate_look() {
   local jobs lines id _
   look_conclusion="" look_failed=""
@@ -215,9 +217,12 @@ validate_look() {
     && lines="$(read_jobs "$1" "$2" <<<"$jobs")" && [[ "${lines%%$'\n'*}" == running ]]; then
     lines="$(sed 1d <<<"$lines")"
     while read -r id _; do
-      if [[ ! "$id" =~ ^[0-9]+$ ]] || ! log_readable "$id"; then continue; fi
-      look_failed="$(cut -d' ' -f2- <<<"$lines")"
-      look_conclusion=failure
+      if [[ ! "$id" =~ ^[0-9]+$ ]] || ((${log_tries[$id]:-0} >= 3)); then continue; fi
+      log_tries[$id]=$((${log_tries[$id]:-0} + 1))
+      if log_readable "$id"; then
+        look_failed="$(cut -d' ' -f2- <<<"$lines")"
+        look_conclusion=failure
+      fi
       return 0
     done <<<"$lines"
     return 0

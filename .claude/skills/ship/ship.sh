@@ -433,9 +433,10 @@ run_lines() {
 }
 
 # failing_lines <validate run id>: the failing tests in the logs of its failed jobs. A Ship run stops at the first job that failed, so its
-# Validate can still be ending when it is read; `--log-failed` refuses such a run, the log of a job that ended is there.
+# Validate can still be ending when it is read; `--log-failed` refuses such a run, the log of a job that ended is there. That is the whole
+# job's log: read without the lines of passed checks and echoed scripts, up to its first error; without a failing test, the last lines before it.
 failing_lines() {
-  local found jobs job log words="FAIL |AssertionError|\[FAIL\]| error |Error Message"
+  local found jobs job log part words="FAIL |AssertionError|\[FAIL\]| error |Error Message"
   found="$(gh run view "$1" --log-failed 2>/dev/null | grep -E "$words" | head -20)"
   if [[ -z "$found" ]]; then
     jobs="$(gh api "repos/{owner}/{repo}/actions/runs/$1/jobs?per_page=100" \
@@ -445,7 +446,10 @@ failing_lines() {
       # Newer gh versions refuse a log with colour codes unless told otherwise; older ones do not know the option.
       log="$(gh api --allow-escape-sequences "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null)" \
         || log="$(gh api "repos/{owner}/{repo}/actions/jobs/$job/logs" 2>/dev/null)" || continue
-      found+="$(grep -E "$words" <<<"$log" | head -20)"$'\n'
+      log="$(sed -e 's/^[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]T[0-9:.]*Z \{0,1\}//' -e '/^  ok   /d' -e '/^\x1b\[36;1m/d' -e '/^##\[error\]/q' <<<"$log")"
+      part="$(grep -E "$words" <<<"$log" | head -20)"
+      [[ -n "$part" ]] || part="$(tail -n 5 <<<"$log")"
+      found+="$part"$'\n'
     done
   fi
   sed '/^$/d' <<<"$found" | head -20

@@ -449,30 +449,33 @@ red_early() {
 }
 cancelled_runs() { sed -n 's#^POST .*actions/runs/\([0-9]*\)/cancel.*#\1#p' "$FAKE_GH_STATE/calls.log" | sort -n | tr '\n' ' ' | sed 's/ $//'; }
 
-# The guilty branch turns red only after the train was stopped: it is waited for, dropped, and the innocent ones reach main.
-setup early-guilty
-red_early "backend (unit-1)"
-branch a a.txt a success
-branch b b.txt b in_progress
-branch c c.txt c success
-before="$(remote main)"
-( for _ in $(seq 1 1200); do grep -q '/runs/900/cancel' "$FAKE_GH_STATE/calls.log" 2>/dev/null && break; sleep 0.05; done; sleep 0.5; set_run "${vid_of[b]}" failure ) &
-blocker
-ship_run 511 a SHIP_CANCEL_TOKEN=owner
-ship_run 512 b SHIP_CANCEL_TOKEN=owner
-ship_run 513 c SHIP_CANCEL_TOKEN=owner
-unblock
-wait
-train_sha="$(remote main)"
-assert_contains "$(out 511)" "validate=1 (failure)
+# The guilty branch turns red only after the train was stopped: it is waited for, dropped, and the innocent ones reach main. The ship that
+# drives the train looks as fast as the others, or so rarely that the guilty one has stopped and left before: no mark is left for it.
+for holder_poll in 0.2 3; do
+  setup "early-guilty-$holder_poll"
+  red_early "backend (unit-1)"
+  branch a a.txt a success
+  branch b b.txt b in_progress
+  branch c c.txt c success
+  before="$(remote main)"
+  ( for _ in $(seq 1 1200); do grep -q '/runs/900/cancel' "$FAKE_GH_STATE/calls.log" 2>/dev/null && break; sleep 0.05; done; sleep 0.5; set_run "${vid_of[b]}" failure ) &
+  blocker
+  ship_run 511 a SHIP_CANCEL_TOKEN=owner SHIP_TRAIN_POLL_SECONDS="$holder_poll"
+  ship_run 512 b SHIP_CANCEL_TOKEN=owner
+  ship_run 513 c SHIP_CANCEL_TOKEN=owner
+  unblock
+  wait
+  train_sha="$(remote main)"
+  assert_contains "$(out 511)" "validate=1 (failure)
 failed job: backend (unit-1)
 validate: the rest of run 900 is not waited for" "a train is red with its first failed job"
-assert_eq "900" "$(cancelled_runs)" "only that train's run is cancelled"
-assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the innocent ships reach main without the guilty one"
-assert_eq "train carried" "$(kv 511 mode) $(kv 513 mode)" "(both of them, in the second train)"
-assert_eq "1" "$(rc 512)" "the guilty one stops"
-assert_not_contains "$(out 512)" "backend (unit-1)" "with its own Validate's lines, not the train's"
-assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone"
+  assert_eq "900" "$(cancelled_runs)" "only that train's run is cancelled"
+  assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the innocent ships reach main without the guilty one"
+  assert_eq "train carried" "$(kv 511 mode) $(kv 513 mode)" "(both of them, in the second train)"
+  assert_eq "1" "$(rc 512)" "the guilty one stops"
+  assert_not_contains "$(out 512)" "backend (unit-1)" "with its own Validate's lines, not the train's"
+  assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone (looking every $holder_poll s)"
+done
 
 # The ship that drives the train is the guilty one: its own run's lines, not the train's failed job once more.
 setup early-holder

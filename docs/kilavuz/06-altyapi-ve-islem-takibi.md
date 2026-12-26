@@ -167,7 +167,7 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
 1. **Ship betiği** (`.claude/skills/ship/ship.sh`) ve **Ship iş akışı** (`.github/workflows/ship.yml`): betik commit'i
    `codex/<konu>`'ya iter ve Ship iş akışını o sha için başlatıp sonuna kadar izler; iş akışı GitHub kuyruğunda
    (`.github/ship/queue.sh`) sırasını beklerken dalın Validate'ine bakar (kırmızıysa durur). Kendi başlattığı Validate'te ilk iş
-   kesin düşünce sonunu beklemeden durur, koşunun kalanını iptal eder ve yerini sıradakine bırakır. Birlikte bekleyen yayınlar kendiliğinden tek
+   kesin düşünce sonunu beklemez ve koşunun kalanını iptal eder: tek başına giden yayın durur ve yerini bırakır, tren suçlu dalı arar. Birlikte bekleyen yayınlar kendiliğinden tek
    **tren** olur (`.github/ship/train.sh`): kilidi alan yayın bekleyenleri yanına alır, hepsini `main` ile birleştiren tek commit bir kez
    doğrulanır, `main`'e bir kez itilir ve tek Deploy hepsini canlıya çıkarır. `main` yalnız `git merge-base --is-ancestor origin/main <sha>`
    doğruysa ileri sarılır.

@@ -5,8 +5,9 @@
 #                                  as a ship a train took along, or alone; writes mode (train | carried | alone) to
 #                                  $GITHUB_OUTPUT, and sha (the commit now on main) for a train or a ship taken along. Alone,
 #                                  the workflow's next steps merge a moved main, validate and push as before.
-#   train.sh drop                  after `queue.sh leave`: a wait that was cut short (a cancelled run) leaves its train branch and
-#                                  Validate behind; removes and cancels them. Nothing to do after a wait that ended itself.
+#   train.sh drop                  after `queue.sh leave`: removes the release branch of a ship that went alone (ship-actions.sh,
+#                                  validate_release) and cancels what is left of its Validate when that was red early; the same for the
+#                                  train branch of a wait that was cut short (a cancelled run). Nothing to do after a train that ended itself.
 # While it waits a ship offers itself (the mark ship-train/<ticket>/want/<sha>/<topic>) and watches two things every
 # SHIP_TRAIN_CHECK_SECONDS (60), at most once per look at the queue (queue.sh, 120 to 480): its own branch Validate (red: it stops,
 # so it never rides in a train; it does not wait for a green one, the train validates it) and its marks
@@ -334,18 +335,20 @@ watch_train() {
 }
 
 # bisect: after a red train, waits for the branch Validates of its ships; only they name the guilty one, never the train's own jobs, so a
-# train that was red early finds the same one. They can still run then: a long train is asked about less often, as in watch_train.
-# 0 when ships whose own Validate is red were dropped, 3 when this ship's own is red, 1 when none is.
+# train that was red early finds the same one. They can still run then: the longer the train, the less often they are asked about (each
+# pass costs a request a ship). 0 when ships whose own Validate is red were dropped or a ship stopped (as in watch_members: a ship that
+# saw its own red first is gone, and gets no mark any more), 3 when this ship's own is red, 1 when none is.
 bisect() {
-  local i n pending dropped="" every
-  every="$(spread "${#included[@]}")"
+  local i n pending all dropped="" every=$((1 + ${#included[@]} / 2))
   for ((n = 0; n < ${SHIP_VALIDATE_WAIT_TRIES:-180}; n += every)); do
     pending=""
     validate_state "$ship_sha" "$ship_branch" || vstate=running
     [[ "$vstate" == red ]] && return 3
     [[ "$vstate" == running ]] && pending=1
+    all="$(marks)" || all="?"
     for i in "${included[@]}"; do
       [[ -n "${m_ticket[$i]}" ]] || continue
+      if [[ "$all" != "?" ]] && ! grep -q "^${m_ticket[$i]}/want/" <<<"$all"; then forget_member "$i"; dropped=1; continue; fi
       validate_state "${m_sha[$i]}" "${m_branch[$i]}" || vstate=running
       case "$vstate" in
         red) drop_member "$i" red-branch "its own Validate is red"; dropped=1 ;;

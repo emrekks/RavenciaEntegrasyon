@@ -154,13 +154,21 @@ printf 'Validate\n' > "$SHIP_TEST_STATE/ship-run/steps"
 log_of "sha=$sha branch=codex/topic" "validate run: 4242" "validate=1 (failure)" "failed job: backend (unit-2)" \
   "validate: the rest of run 4242 is not waited for" "not pushed: the release failed Validate" > "$SHIP_TEST_STATE/ship-run/log"
 mkdir -p "$SHIP_TEST_STATE/validate-job-log"
-printf '51\n52\n' > "$SHIP_TEST_STATE/validate-failed-jobs"
+printf '51\n52\n53\n' > "$SHIP_TEST_STATE/validate-failed-jobs"
 printf '2026-12-26T10:00:00Z   Failed MarketplaceHub.Tests.OrderTests.Totals [FAIL]\n2026-12-26T10:00:01Z some other output\n' > "$SHIP_TEST_STATE/validate-job-log/52"
+{
+  for n in $(seq 1 25); do echo "2026-12-26T10:00:00Z   ok   ssh error class $n"; done
+  printf '2026-12-26T10:00:02Z %s\n' "Measurement family grew" "##[error]Measurement code may not grow" "Post job cleanup, no error here"
+} > "$SHIP_TEST_STATE/validate-job-log/53"
 run_ship
 assert_eq 1 "$code" "a Validate that was red early fails the ship"
 has_line "$out" "validate: the rest of run 4242 is not waited for" "the run says that it did not wait"
 assert_contains "$out" "Failed MarketplaceHub.Tests.OrderTests.Totals [FAIL]" "and the failing tests come from the failed jobs' own logs"
 assert_not_contains "$out" "some other output" "only the failing test lines"
+assert_not_contains "$out" "ssh error class" "a check that passed is no failing test, whatever words it holds"
+has_line "$out" "Measurement family grew" "a job without a failing test shows the last lines before its error"
+has_line "$out" "##[error]Measurement code may not grow" "and the error"
+assert_not_contains "$out" "Post job cleanup" "but not what came after"
 assert_not_contains "$out" "Not Found" "a job without a log is passed over"
 
 echo "dispatch: gh names no run"
