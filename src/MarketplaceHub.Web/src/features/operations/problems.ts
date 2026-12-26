@@ -53,10 +53,14 @@ const SYNC_RESOURCES: Record<string, string> = {
   REFERENCE_DATA: 'Kategori ve Marka Listeleri'
 }
 
+/** The model code, unless the row says it already (a stock code usually opens with it). */
+export const unsaidModelCode = (code: string | null | undefined, ...said: Array<string | null>) =>
+  code && !said.some(text => text?.toLocaleUpperCase('tr-TR').includes(code.toLocaleUpperCase('tr-TR'))) ? code : null
+
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */
-export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'productTitle' | 'variantLabel' | 'sku'>) {
+export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'productTitle' | 'variantLabel' | 'sku'> & { modelCode?: string | null }) {
   if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
-  if (problem.productTitle || problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(', ')
+  if (problem.productTitle || problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', unsaidModelCode(problem.modelCode, problem.productTitle, problem.sku), problem.variantLabel, problem.sku].filter(Boolean).join(', ')
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
   if (problem.kind === 'READ_STALLED') return 'Sipariş Çekimi'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'

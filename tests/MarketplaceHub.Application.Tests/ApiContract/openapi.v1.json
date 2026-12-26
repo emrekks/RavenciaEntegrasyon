@@ -42958,6 +42958,12 @@
               "null",
               "string"
             ]
+          },
+          "modelCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -636,9 +636,9 @@ _Son doğrulama: 9 Aralık 2026._
   işin kayıtlı varyant sonuçlarından kurulur, bu yüzden eski açık satırlar da kısa okunur; saklı metin değiştirilmez
   (`VariantIssueText.cs` › `VariantIssueText`, `RefusedSendRows.cs` › `ReadAsync`).
 - **Aynı ürünün bedenleri tek satırdır** (sahip kararı, 24 Ara 2026): aynı mağazada, aynı renk kartının aynı hatası
-  "…, Siyah, 3 beden" diye bir satırda toplanır; Diğer'deki fiyat-stok reddi, boş Web Color, panelde olmayan özellik değeri ve PttAVM varyant kayıtları da
+  "Ürün adı, MZ048, Siyah, 3 beden" diye bir satırda toplanır (model kodu, adda ya da stok kodunda zaten yazmıyorsa); Diğer'deki fiyat-stok reddi, boş Web Color, panelde olmayan özellik değeri ve PttAVM varyant kayıtları da
   (varyantı kaydın anahtarından bulunur, `OtherIssueVariants.cs` › `ReadAsync`); **Bedenleri Göster** her bedeni kendi düğmeleriyle açar; göz düğmesi satırdaki bütün bedenleri Görüldü yapar (Diğer'de göz düğmesi yoktur).
-  Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları bu satırları sayar: metni ya da durumu (Açık, Yeniden Açıldı) ayrı olan bedenler listede de sayıda da ayrıdır (`OperationalProblemService.cs` › `CountsAsync`), Geçmiş ve sayfa altındaki toplam kayıtları sayar, sayfa (50 kayıt) sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
+  Kayıtlar beden başına kalır; Açık, Görülenler ve menü sayıları bu satırları sayar: metni ya da durumu (Açık, Yeniden Açıldı) ayrı olan bedenler listede de sayıda da ayrıdır (`OperationalProblemService.cs` › `CountsAsync`), Açık ve Görülenler'de sayfa da 50 satırdır, bir ürünün bedenleri iki sayfaya bölünmez (`OperationalProblemService.cs` › `PageAsync`). Geçmiş ve Diğer kayıtları sayar ve sayfalar; orada 50 kayıtlık sayfa sınırında bölünen ürün iki satır olur (`problem-groups.ts` › `groupProblems`).
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).

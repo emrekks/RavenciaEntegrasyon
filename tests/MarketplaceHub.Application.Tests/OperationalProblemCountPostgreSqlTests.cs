@@ -164,7 +164,7 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         var trendyol = Connection(tenant, "TRENDYOL");
         var now = DateTimeOffset.UtcNow;
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Tepsi", Description = "x", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
-        var sizes = new[] { "S", "M", "L", "XL" }.Select(size => new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = $"TP-{size}", SkuNormalized = $"TP-{size}", OptionSignature = $"Beden: {size}", CreatedAt = now, UpdatedAt = now }).ToArray();
+        var sizes = new[] { "S", "M", "L", "XL" }.Select(size => new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = $"TP-{size}", SkuNormalized = $"TP-{size}", ModelCode = "TP", OptionSignature = $"Beden: {size}", CreatedAt = now, UpdatedAt = now }).ToArray();
         OperationalIssue Of(string kind, int size, string summary, bool seen = false, bool reopened = false)
         {
             var issue = Issue(tenant, trendyol, kind, sizes[size].Id.ToString("D"), now, seen: seen);
@@ -188,6 +188,16 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         await db.SaveChangesAsync();
         var counts = await new OperationalProblemService(db).CountsAsync(tenant.Id, CancellationToken.None);
         Assert.Equal((4, 2), (counts.Open, counts.Seen));
+        // The list pages by those rows: one a page here, the two sizes of one row together, and the total is the tab's number.
+        foreach (var (tab, rows, records) in new[] { ("open", 4, 5), ("seen", 2, 3) })
+        {
+            var pages = new List<OperationalProblemsView>();
+            for (var page = 1; page <= rows; page++) pages.Add(await new OperationalProblemService(db).ListAsync(tenant.Id, new OperationalProblemQuery(tab, null, null, null, page, 1), CancellationToken.None));
+            Assert.All(pages, page => Assert.Equal(rows, page.TotalCount));
+            Assert.Equal([.. Enumerable.Repeat(1, rows - 1), 2], pages.Select(page => page.Items.Count).Order());
+            Assert.Equal(records, pages.SelectMany(page => page.Items).Select(item => item.Id).Distinct().Count());
+            Assert.All(pages.SelectMany(page => page.Items), item => Assert.Equal("TP", item.ModelCode));
+        }
         await db.ProductVariants.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
         await db.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
     }
