@@ -302,7 +302,7 @@
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[0].JobId
 ~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+~          "Reason": "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
 +          "RecordedAt": "T+00:02:09",
 +          "Status": "PENDING",
 +          "StockCode": "MZ300-0M",
@@ -315,7 +315,7 @@
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[1].JobId
 ~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+~          "Reason": "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
 +          "RecordedAt": "T+00:02:09",
 +          "Status": "PENDING",
 +          "StockCode": "MZ300-0L",

@@ -97,7 +97,7 @@ public sealed class ImportFileReaderXlsxLimitsTests
         for (var row = 2; row <= ImportFileReader.MaximumRows + 1; row++) rows.Append("<row r=\"").Append(row).Append("\"/>");
         using var file = Workbook(rows.ToString());
         var exception = Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsxTable(file, MaximumBytes));
-        Assert.Contains("satır", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("200.000 satır", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class ImportFileReaderXlsxLimitsTests
         for (var row = 2; row <= rowsNeeded + 1; row++) rows.Append("<row r=\"").Append(row).Append("\"><c r=\"").Append(last).Append(row).Append("\"><v>1</v></c></row>");
         using var file = Workbook(rows.ToString());
         var exception = Assert.Throws<InvalidDataException>(() => ImportFileReader.ReadXlsxTable(file, MaximumBytes));
-        Assert.Contains("hücre", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("5.000.000 hücre", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
