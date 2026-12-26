@@ -353,7 +353,7 @@ public sealed class IdempotencyTargetPostgreSqlTests(PostgreSqlTenantIsolationFi
     }
 
     // The work outlives its client, not the server: a deploy cuts it off ShutdownGrace after the API began to stop, and work nobody waits
-    // for ends with the key's lease. Its record is then unknown, and a client still there is told so.
+    // for ends with what is left of the key's lease, not a new one. Its record is then unknown, and a client still there is told so.
     [PostgreSqlTheory]
     [InlineData(true)]
     [InlineData(false)]
@@ -364,12 +364,14 @@ public sealed class IdempotencyTargetPostgreSqlTests(PostgreSqlTenantIsolationFi
         using var client = new CancellationTokenSource();
         using var stopping = new CancellationTokenSource();
         var time = new SteppedTime();
-        var bound = deploy ? IdempotencyMiddleware.ShutdownGrace : IdempotencyMiddleware.InProgressLease;
+        // Four minutes into the work the API begins to stop, or the client leaves.
+        var ran = TimeSpan.FromMinutes(4);
+        var bound = deploy ? IdempotencyMiddleware.ShutdownGrace : IdempotencyMiddleware.InProgressLease - ran;
         Assert.True(IdempotencyMiddleware.ShutdownGrace < TimeSpan.FromSeconds(40), "the record must be settled before HostOptions.ShutdownTimeout ends");
         var stillRunning = false;
         RequestDelegate next = http =>
         {
-            time.Advance(bound);
+            time.Advance(ran);
             (deploy ? stopping : client).Cancel();
             time.Advance(bound - TimeSpan.FromSeconds(1));
             stillRunning = !http.RequestAborted.IsCancellationRequested;

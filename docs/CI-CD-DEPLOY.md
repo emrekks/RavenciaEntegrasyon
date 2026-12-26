@@ -107,7 +107,9 @@ Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) ü
    hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
    DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
    API kapanırken süren istekleri en çok 40 sn bekler (`ShutdownTimeout`). Anahtarlı bir yazma isteği 35 sn'de bitmezse yarıda kesilir: tekrar kaydı
-   `UNKNOWN` olur ve aynı anahtarla ikinci kez çalışmaz (`IdempotencyMiddleware.cs` › `ShutdownGrace`).
+   `UNKNOWN` olur ve aynı anahtarla ikinci kez çalışmaz (`IdempotencyMiddleware.cs` › `ShutdownGrace`). Pazaryerine istek içinde yazan uçlar
+   (`WithServerBudget`) ile Fatura Kes bu 35 sn'yi almaz: kapanış başlar başlamaz iptal edilir (`InlineExecutionBudget.cs`,
+   `InvoicingEndpoints.cs` › `ConfirmWorkspaceAsync`; ayrıntı `docs/kilavuz/06-altyapi-ve-islem-takibi.md` 6.7).
    Açılan kopya en çok kullanılan okumaları (sipariş, fatura, ürün ve Hakediş özetleri, Genel Bakış panelleri, bağlantılar, zil,
    Siparişler ile Ürünler'in ilk sayfası) arka planda bir kez çalıştırır; ilk kullanıcı derleme süresini beklemez. Yalnız okur,
    sağlık kontrolünü bekletmez; logda `Read warm-up` satırı, kapatmak için `ReadWarmup:Enabled=false` (`ReadPathWarmup.cs`).

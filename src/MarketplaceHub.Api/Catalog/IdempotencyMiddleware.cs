@@ -328,10 +328,11 @@ public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<Idempote
         var clientAborted = context.RequestAborted;
         using var serverStop = new CancellationTokenSource(Timeout.InfiniteTimeSpan, timeProvider);
         // What ends keyed work besides itself: the API stopping (a deploy waits for it ShutdownGrace long), and, once nobody waits for
-        // the answer, the end of the key's own lease, after which its record is settled as unknown anyway.
+        // the answer, the end of the key's own lease (what is left of it), after which its record is settled as unknown anyway.
+        var leaseEnds = record.ExpiresAt;
         var stopping = lifetime?.ApplicationStopping ?? CancellationToken.None;
         await using var onStopping = stopping.Register(() => serverStop.CancelAfter(ShutdownGrace));
-        await using var onClientLeft = clientAborted.Register(() => { if (!stopping.IsCancellationRequested) serverStop.CancelAfter(InProgressLease); });
+        await using var onClientLeft = clientAborted.Register(() => { if (!stopping.IsCancellationRequested) serverStop.CancelAfter(LeftUntil(leaseEnds, timeProvider)); });
         await using var answer = new MemoryStream();
         context.Response.Body = answer;
         context.RequestAborted = serverStop.Token;
@@ -376,6 +377,8 @@ public sealed class IdempotencyMiddleware(RequestDelegate next, ILogger<Idempote
         answer.Position = 0;
         await answer.CopyToAsync(clientBody, clientAborted);
     }
+
+    private static TimeSpan LeftUntil(DateTimeOffset end, TimeProvider timeProvider) => end - timeProvider.GetUtcNow() is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
 
     // The IN_PROGRESS lease ends here; the answer is replayed for the full window from now on.
     private static async Task CompleteAsync(HeldRequest held, ApiIdempotencyRecord record, MemoryStream answer, DateTimeOffset now, bool secretResponse,

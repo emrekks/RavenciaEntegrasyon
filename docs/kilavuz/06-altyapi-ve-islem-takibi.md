@@ -497,13 +497,17 @@ _Son doğrulama: 9 Aralık 2026._
   seçilen kartları ya da yazılan barkodları saklar. Uyuşmazsa 409 (`IDEMPOTENCY_KEY_REUSED` ya da `IDEMPOTENCY_KEY_CONFLICT`); aynı anda gelen
   iki istekten biri yazar, öteki bu cevabı ya da yazılanın sonucunu alır.
 - **Başlayan iş tarayıcı ayrılsa da sürer** ve cevabı saklanır (`IdempotencyMiddleware.cs` › `RunAndCaptureAsync`); kimse beklemiyorsa en çok
-  anahtarın 10 dakikası kadar. Tek istisna beden tablosu çizimidir: Vazgeç çizimi keser (`IdempotencyMiddleware.cs` › `ClientAborted`).
+  anahtarın 10 dakikasından kalan süre kadar. Tek istisna beden tablosu çizimidir: Vazgeç çizimi keser (`IdempotencyMiddleware.cs` › `ClientAborted`).
 - **Saklanmayan cevap**: dosya ya da 1 MB'ı aşan cevap saklanmaz. Başarının tekrarı 409 `IDEMPOTENCY_RESPONSE_NOT_KEPT` ile "tamamlandı, yanıtı
   saklanmadı", retinki 409 `IDEMPOTENCY_REFUSAL_NOT_KEPT` ile "reddedildi, nedeni saklanmadı" der. Panel ilkini bilgi olarak gösterir ve
   anahtarı yenilemez (`idempotency.ts` › `isFinishedEarlier`).
 - **API kapanırken** (yayın, yeniden başlatma) süren anahtarlı istek 35 sn daha çalışır (`IdempotencyMiddleware.cs` › `ShutdownGrace`), sonra
   kesilir: kaydı belirsiz olur, bekleyen ekran 503 `INLINE_BUDGET_EXHAUSTED` alır. O ana kadar yazdıkları kalmış olabilir. Kapanış 40 sn'yi
   aşmaz (`Program.cs` › `ShutdownTimeout`); iptale uymayan istek süreçle birlikte biter ve kaydı 10 dakika dolunca belirsiz olur.
+  **Bu 35 sn'yi almayanlar**, kapanış başlar başlamaz iptal edilir: pazaryerine istek içinde yazan uçlar (anlık işleme alma ve kargo firması
+  değişikliği, Hepsiburada paketi, iade kararı ve teslim alma, bağlantı testi gibi; `InlineExecutionBudget.cs` › `WithServerBudget`) ve
+  Fatura Kes (`InvoicingEndpoints.cs` › `ConfirmWorkspaceAsync`). Fatura Kes sıraya alırken kesilirse ekran 503 alır; sıraya alınmış
+  faturanın işi kuyrukta kalır ve Worker'da sürer.
 - **Hata ile (5xx) biten ya da yarıda kesilen iş belirsiz kalır**: 409 `IDEMPOTENCY_RESULT_UNKNOWN`.
 - **Panel** bağlantı koparsa aynı anahtarla 2, 4 ve 6 sn arayla yeniden sorar; ilk istek hâlâ çalışıyorsa da bu süre içinde bekler ve biten işin
   sonucunu gösterir (`client.ts` › `fetchThroughRestart`).

@@ -260,7 +260,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
         var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && (x.RequestKey == keyHash || x.RequestKey.StartsWith(keyHash + ":"))).ToListAsync(cancellationToken);
         // Its runs answer the press again, a store it had to skip included; other stores or another way under the key are another
-        // start, refused. A run from before 22 Dec 2026 keeps no list: only a start of exactly its stores is taken for the same.
+        // start, refused. A run from before the list was kept has none: only a start of exactly its stores is taken for the same.
         if (replay.Any(run => run.RequestKey == keyHash ? run.Mode != mode : run.RequestKey != requestKey)
             || replay.Any(run => run.RequestKey == keyHash) && !replay.Select(run => run.ConnectionId).ToHashSet().SetEquals(request.ConnectionIds)) return SalesResults.KeyConflict<FullStockReconcileStarted>("stok ve fiyat kontrolü");
         if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcilePolicy.AssumedBatchMinutes)).ToList(), [], true));

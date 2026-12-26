@@ -120,7 +120,7 @@ internal sealed partial class ReturnDecisionService
 
     // Whether the decision a key holds is the one asked for. Its effect keeps the request itself, so a line the marketplace had
     // already closed (left out of the decision's own lines) is told from a line that was never asked for. Without it (a refused
-    // send, an effect the retention removed, a decision from before 22 Dec 2026) the decision's own fields are compared, and a
+    // send, an effect the retention removed, a decision from before the request was kept) the decision's own fields are compared, and a
     // request that names any other lines than the decided ones is refused.
     private async Task<bool> SameDecisionAsync(ReturnDecision held, Guid claimId, ReturnDecisionCommand command, CancellationToken cancellationToken)
     {

@@ -143,7 +143,7 @@ public sealed class SaleStatusService(AppDbContext db, IConfiguration configurat
     internal static string RequestOf(IEnumerable<string> asked) => $"{RequestMark}{Hash(string.Join('|', asked))[..16]}";
 
     // The same press again (its Idempotency-Key) answers with the job it queued, whatever became of it; the key of another
-    // selection is refused. A job queued before 22 Dec 2026 carries no mark and answers as it did.
+    // selection is refused. A job queued before the mark existed carries none and answers as it did.
     private async Task<ServiceResult<Guid>?> ReplayAsync(Guid tenantId, PlatformConnection connection, bool close, string request, string idempotencyKey, CancellationToken cancellationToken)
     {
         var prefix = Prefix(connection, close);

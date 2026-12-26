@@ -23,7 +23,7 @@ internal static class RequestKeyMatches
         JsonSerializer.Deserialize<CapabilityProbeJobPayload>(heldPayloadJson) is { } held && held.PackageId == packageId && held.CapabilityCode == capability
         && held.BoxQuantity == boxQuantity && held.VolumetricHeight == decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven);
 
-    // The product cards as they were sent. A job queued before they were kept (22 Dec 2026) is compared by its variants; one without
+    // The product cards as they were sent. A job queued before they were kept is compared by its variants; one without
     // those answers as it did.
     internal static bool StockResend(string heldPayloadJson, StockResendRequest request, IReadOnlyCollection<Guid> variantIds)
     {
@@ -60,7 +60,7 @@ internal static class RequestKeyMatches
         request.LineItems.OrderBy(line => line.OrderLineId).Select(line => $"{line.OrderLineId:N}:{Number(line.Quantity)}").ToArray(),
         Text(request.Barcode), Text(request.CargoCompany), Text(request.Carrier), Text(request.CreationReason), request.Deci, request.ParcelQuantity, Text(request.ShippingAddressLabel), Text(request.ShippingModel));
 
-    // An effect from before 22 Dec 2026 keeps no request and answers as it did.
+    // An effect from before the request was kept has none and answers as it did.
     internal static bool Package(string? heldValue, OrderPackageCreateRequest request) => heldValue?.StartsWith(AskedPrefix, StringComparison.Ordinal) != true || heldValue == PackageOf(request);
 
     // A return decision as it was asked: no lines named is another choice than some named, and files and return shipment count too.
