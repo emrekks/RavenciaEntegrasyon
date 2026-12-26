@@ -148,9 +148,6 @@ refused_push() {
   grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403' <<<"$1"
 }
 
-# workflow_stop <file> <branch>: the result line of a ship whose merge with main holds a workflow file its token may not push.
-workflow_stop() { say "not pushed: the merge with main changes $1, which the ship token may not push; merge main into $2 by hand and ship again"; }
-
 merge() {
   local sha="$1" branch="$2" files merged tree refusal file
   git fetch -q origin main
@@ -182,7 +179,7 @@ merge() {
   if ! refusal="$(git push -q origin "$merged:refs/heads/$branch" 2>&1)"; then
     printf '%s\n' "$refusal" >&2
     if file="$(refused_workflow "$refusal")"; then
-      workflow_stop "$file" "$branch"
+      say "not pushed: the merge with main changes $file, which the ship token may not push; merge main into $branch by hand and ship again"
     elif grep -qE 'non-fast-forward|fetch first' <<<"$refusal"; then
       say "not pushed: $branch moved while shipping; ship again"
     elif refused_push "$refusal"; then

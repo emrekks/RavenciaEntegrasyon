@@ -1326,7 +1326,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kalkan) yayın trenden düşer ve tren onsuz yeniden kurulur; çakışan yayın düşer ve tek başına gider (`train: codex/x dropped (…): it
    ships alone`). Birleşmesi bir `.github/workflows/` dosyasına ne `main`'de ne kendi commit'inde olan yeni bir içerik veren yayın da
    düşer (`merging <sha> changes <dosya>, which the ship token may not push`): GitHub o içerik yüzünden bütün tren dalını reddederdi.
-   Kilidi tutan yayının kendisi böyleyse çakışmadaki gibi durur, ötekiler sıraya döner; ikisi de elle `main` ile birleştirilir (adım 5).
+   Kilidi tutan yayının kendisi böyleyse ötekileri sıraya bırakır ve kilidi bırakmadan tek başına devam eder (`train: this ship's merge with
+   main changes <dosya>; it goes on alone`): birleşmesini GitHub kabul ederse yayınlanır, reddederse adım 5'teki iletiyle durur.
    Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
    (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren, yanına alınan yayınların hâlâ
    beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki

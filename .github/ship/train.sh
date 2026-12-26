@@ -22,7 +22,9 @@
 # pushed/<train sha>; each then prints "pushed (train: ...)" and waits for the Deploy and the live images of that commit
 # itself, without another Validate. A branch Validate of these ships that still waits or runs is cancelled (cancel_shipped). Main moved outside ship, a lost lock or a failed push disbands the train and stops this
 # ship, as without a train; no time for another round (SHIP_TRAIN_DEADLINE) disbands it too. This ship's own conflict with
-# main, a workflow file its merge with main gives a new content or its own red Validate stops it and releases the others, who wait for the lock again and may go in the next train.
+# main or its own red Validate stops it and releases the others, who wait for the lock again and may go in the next train. When its own
+# merge with main gives a workflow file a new content it releases them too and goes on alone, still holding the lock: GitHub's answer to
+# the push of that merge then decides (ship-actions.sh merge).
 # The marks are refs like the queue's: they point at main's commit (never at a shipped one) and are removed by queue.sh leave.
 # SHIP_TRAIN=0 (the dispatch input train=false): this ship neither offers itself nor takes anyone along.
 # The repository is public: only states, shas, counts and branch names are printed (common.sh).
@@ -166,16 +168,16 @@ disband() {
   say "train disbanded ($2): every ship goes on alone"
 }
 
-# release: this ship stops; the ships it took along wait for the lock again and may go in the next train.
+# release [<why>]: the ships taken along wait for the lock again and may go in the next train: this ship stops, or it goes on alone.
 release() {
-  local i list=""
+  local i list="" why="${1:-this ship stops}"
   for i in "${!m_ticket[@]}"; do
     [[ -n "${m_ticket[$i]}" && -n "${m_boarded[$i]:-}" ]] || continue
     unmark "${m_ticket[$i]}" "boarded/$own_ticket"
     list+=" ${m_branch[$i]}"
   done
   drop_train_branch
-  [[ -z "$list" ]] || say "train: released$list (this ship stops; they wait for the lock again)"
+  [[ -z "$list" ]] || say "train: released$list ($why; they wait for the lock again)"
 }
 
 # cancel_run <run id>: as the owner (SHIP_CANCEL_TOKEN).
@@ -372,9 +374,9 @@ holder() {
     status=0
     merge_into "$ship_sha" "$tip" || status=$?
     if ((status == 2)); then
-      release
-      workflow_stop "$files" "$ship_branch"
-      return 3
+      release "this ship goes on alone"
+      say "train: this ship's merge with main changes $files; it goes on alone"
+      return 1
     fi
     if ((status != 0)); then
       release
@@ -393,7 +395,7 @@ holder() {
       included+=("$i")
     done
     if ((${#included[@]} == 0 || ${#parents[@]} == 0)); then
-      release
+      release "this ship goes on alone"
       echo "train: nobody left to take along; shipping alone"
       return 1
     fi

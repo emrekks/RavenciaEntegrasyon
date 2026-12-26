@@ -101,8 +101,9 @@ changes: commit first (English message, no attribution lines).
    - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, its own Validate turned red, or `merging
      <sha> changes .github/workflows/<file>, which the ship token may not push`: merge `origin/main` into that branch by hand),
      `train: codex/<other> stopped; the train goes on without it` (its run ended), `train: codex/<other> left behind: its
-     Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate; the others wait for the next
-     train), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
+     Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate, or goes on alone; the others
+     wait for the next train), `train: this ship's merge with main changes .github/workflows/<file>; it goes on alone` (GitHub's answer to
+     that merge decides), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
    - `deploy superseded: run <id> deploys <sha>, which carries <sha>`: no Deploy run names this commit (GitHub names a run after
      main's head when Validate ended, so the next push to main takes the name); the run of a later main commit that carries it is
      followed. `deploy: run <id> succeeded (the newer run <id> ended failure)`: an older run deployed it; the live check decides.

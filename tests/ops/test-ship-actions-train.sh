@@ -84,6 +84,8 @@ ship_run() {
     env GITHUB_RUN_ID="$id" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-$id" GITHUB_OUTPUT="$s/kv-$id" "$@" \
       timeout 300 bash -c 'bash "$1" enter && bash "$2" wait "$3" "codex/$4"' _ "$queue" "$train" "${sha_of[$topic]}" "$topic" \
       > "$s/out-$id" 2>&1 || status=$?
+    # What the workflow does between the queue step and "Leave the queue", for a test that defines it.
+    if declare -F before_leave >/dev/null; then before_leave "$id" "$topic" > "$s/then-$id" 2>&1; fi
     env GITHUB_RUN_ID="$id" SHIP_TICKET_FILE="$s/ticket-$id" bash "$queue" leave >/dev/null 2>&1
     echo "in_progress 1 Ship $topic (deploy wait)" > "$FAKE_GH_STATE/runs/$id"
     echo "$status" > "$s/rc-$id"
@@ -255,22 +257,61 @@ unblock
 wait
 assert_eq "$before ${sha_of[a]} ${sha_of[b]}" "$(parents "$(remote main)")" "a workflow only main changed drops nobody"
 
-# The ship that holds the lock has the new content itself: it stops as on a conflict, the other goes on.
-wf_origin wf-holder
-branch a "$ci" "$(lines "first of a" last)" success
-branch b b.txt b success
-main_moves "$ci" "$(lines first "last of main")"
-wf_guard
-before="$(remote main)"
-blocker
-ship_run 341 a
-ship_run 342 b
-unblock
-wait
-assert_eq "1 " "$(rc 341) $(kv 341 mode)" "the ship that holds the lock stops"
-assert_contains "$(out 341)" "not pushed: the merge with main changes $ci, which the ship token may not push; merge main into codex/a by hand and ship again" "and says what to do"
-assert_eq "0 alone $before" "$(rc 342) $(kv 342 mode) $(remote main)" "the ship behind it goes on, and main is not touched"
-assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone"
+# The ship that holds the lock has the new content itself: it lets the others go and goes on alone, still holding the lock, through the
+# workflow's next steps (merge, Validate, push main). GitHub's answer to its merge decides, so a token that may push workflows needs no
+# change here. The ship behind it neither passes it nor takes the lock before it left.
+before_leave() { # <run id> <topic>
+  [[ "$(kv "$1" mode)" == alone ]] || return 0
+  local merged steps="$repository_root/.github/ship/ship-actions.sh"
+  export GITHUB_RUN_ID="$1" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-$1"
+  sleep 1
+  bash "$queue" held && echo "lock held by $1"
+  echo "locks: $(find "$FAKE_GH_STATE/refs/heads/ship-lock" -type f | wc -l | tr -d ' ')"
+  [[ "$1" == *1 ]] && echo "behind: rc $(rc "${1%1}2") boarded $(find "$FAKE_GH_STATE/refs/heads/ship-train" -path '*boarded*' -type f | wc -l | tr -d ' ')"
+  : > "$s/merge-$1"
+  GITHUB_OUTPUT="$s/merge-$1" bash "$steps" merge "${sha_of[$2]}" "codex/$2" || return 0
+  merged="$(sed -n 's/^sha=//p' "$s/merge-$1")"
+  set_run "95${1: -1}" success
+  answer GET "actions/runs?branch=codex/$2&head_sha=$merged&per_page=10" 1 "{\"workflow_runs\":[{\"id\":95${1: -1},\"name\":\"Validate\"}]}"
+  bash "$steps" validate "$merged" "codex/$2" && bash "$steps" push-main "$merged"
+}
+holder_case() { # holder_case <name> <run id of the first ship> <guard: refuse | accept>
+  wf_origin "$1"
+  branch a "$ci" "$(lines "first of a" last)" success
+  branch b b.txt b success
+  main_moves "$ci" "$(lines first "last of main")"
+  [[ "$3" == accept ]] || wf_guard
+  before="$(remote main)"
+  blocker
+  ship_run "$2" a
+  ship_run "$(($2 + 1))" b
+  unblock
+  wait
+  assert_eq "0 alone" "$(rc "$2") $(kv "$2" mode)" "the ship that holds the lock goes on alone"
+  assert_contains "$(out "$2")" "train: this ship's merge with main changes $ci; it goes on alone" "and says why"
+  assert_not_contains "$(out "$2")" "this ship stops" "(it does not say that it stops)"
+  assert_contains "$(cat "$s/then-$2")" "lock held by $2
+locks: 1
+behind: rc none boarded 0" "it alone holds the lock while it merges; the ship behind still waits, free for the next train"
+  assert_contains "$(out "$(($2 + 1))")" "ship lock: held by this run" "the ship behind gets the lock after it"
+  assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone"
+}
+holder_case wf-holder-refused 341 refuse
+assert_contains "$(cat "$s/then-341")" "not pushed: the merge with main changes $ci, which the ship token may not push; merge main into codex/a by hand and ship again" \
+  "a token that may not push workflows: it stops with the line that says what to do"
+assert_eq "${sha_of[a]}" "$(remote codex/a)" "its branch is not pushed"
+assert_contains "$(cat "$s/then-342")" "pushed" "the ship behind reaches main"
+assert_eq "${sha_of[b]} $before" "$(parents "$(remote main)")" "(main holds only that one)"
+holder_case wf-holder-accepted 351 accept
+assert_not_contains "$(cat "$s/then-351")" "not pushed" "a token that may push workflows: it ships"
+assert_eq "$(lines "first of a" "last of main")" "$(git --git-dir="$s/origin.git" show "main:$ci")" "main has both changes of the workflow"
+# Main moved twice, once for each ship: the first one's merge, then the second one's on top of it.
+first="$(sed -n 's/^sha=//p' "$s/merge-351")"
+second="$(sed -n 's/^sha=//p' "$s/merge-352")"
+assert_eq "$second" "$(remote main)" "the ship behind is pushed last"
+assert_eq "${sha_of[b]} $first" "$(parents "$second")" "on top of the first one's merge"
+assert_eq "${sha_of[a]} $before" "$(parents "$first")" "which stood on the main both had seen"
+unset -f before_leave
 
 # --- a red train falls back to shipping alone ------------------------------------------------------------------------------
 setup red
