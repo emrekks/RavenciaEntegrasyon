@@ -331,12 +331,12 @@ waiter() {
 second="$(waiter 2)"
 third="$(waiter 3)"
 assert_contains "$(cat "$work/out-wait-3")" "not pushed: waited 60 min for the ship lock" "a ship waited an hour behind two others"
-# The first one holds the lock and watches its train's Validate with the other two on board (120 looks, 30 s apart).
+# The first one holds the lock and watches its train's Validate with the other two on board (134 looks: every 30 s, every 10 s from 3.5 to 7 minutes).
 cat > "$work/hold.sh" <<EOF
 source "$train"
 ship_sha=$sha ship_branch=codex/t1 own_ticket=${tickets[0]} train_vid=1891
 m_ticket=(${tickets[1]} ${tickets[2]}) m_sha=($sha $sha) m_branch=(codex/t2 codex/t3) included=(0 1)
-SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=120 watch_train $sha codex/train-x
+SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=134 watch_train $sha codex/train-x
 EOF
 holder="$(hour_calls hold env SHIP_TICKET_FILE="$work/ticket-1801" bash "$work/hold.sh")"
 assert_contains "$(cat "$work/out-hold")" "validate result unknown" "the ship that holds the lock watched its train for an hour"
@@ -367,7 +367,7 @@ source "$train"
 ship_sha=$sha ship_branch=codex/t1 own_ticket=${tickets[0]} train_vid=1891
 m_ticket=(${tickets[*]:1}) included=(0 1 2 3 4 5 6 7 8)
 for n in 2 3 4 5 6 7 8 9 10; do m_sha+=($sha) m_branch+=("codex/t\$n"); done
-SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=120 watch_train $sha codex/train-x
+SHIP_VALIDATE_FIND_TRIES=0 SHIP_VALIDATE_WAIT_TRIES=134 watch_train $sha codex/train-x
 EOF
 for n in "${!tickets[@]}"; do
   mkdir -p "$FAKE_GH_STATE/refs/heads/ship-train/${tickets[$n]}/want/$sha"

@@ -303,7 +303,8 @@ watch_members() {
 
 # watch_train <sha> <branch>: the train's Validate. 0 green, 4 red, 3 this ship's own Validate red, 2 a ship dropped, 1 unknown.
 watch_train() {
-  local n conclusion last=0 now status every find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-180}" found=0
+  local n conclusion last=0 now status every find="${SHIP_VALIDATE_FIND_TRIES:-20}" wait="${SHIP_VALIDATE_WAIT_TRIES:-194}" found=0 began
+  began="$(date +%s)"
   # Each check reads every ship on board, so a long train is checked less often (queue.sh, spread); the train's own Validate is not.
   every=$((check_every * $(spread "${#included[@]}")))
   for ((n = 0; n < find + wait; n++)); do
@@ -325,7 +326,7 @@ watch_train() {
       status=$?
       ((status == 0)) || return "$status"
     fi
-    sleep "$train_poll"
+    validate_pause "$began" "$train_poll"
   done
   say "validate result unknown: no answer from GitHub"
   return 1
