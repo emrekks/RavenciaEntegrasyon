@@ -7,8 +7,7 @@ Diğer listesindeki bazı uyarılar nedeni düzelince 30 günü beklemeden kapan
 Ayrıntı:
 Sorunlar'daki Diğer listesinde bazı uyarılar, nedeni düzeldiği hâlde 30 gün açık kalıyordu. Şunlar artık en geç ertesi gün kapanır:
 
-- Panelde olmayan özellik değeri: değer panele eklenince.
+- Panelde olmayan özellik değeri: değer panele eklenip üründe seçilince.
 - Kullanılamayan kategori eşleştirmesi: eşleştirme düzelince.
 - Reddedilen varyant kodu: mağazada reddedilen kod kalmayınca.
-- Alınamayan sipariş güncellemesi: siparişin daha yeni bir okuması alınınca.
 - Kapalı fiyat gönderimi yüzünden bekleyen stok ve stok kaydı eksik ürün: sonraki stok taramasında.

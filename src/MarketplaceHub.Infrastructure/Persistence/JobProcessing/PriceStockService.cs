@@ -596,7 +596,7 @@ internal sealed partial class PriceStockService(
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         await NotifyFirstPricesHeldAsync(tenantId, connectionId, composer.FirstPricesHeld, cancellationToken);
         if (build.Succeeded || build.Error!.Code == "NO_EXTERNAL_CHANGES")
-            await PriceStockLineIssues.CloseEqualNotSentAsync(db, timeProvider, tenantId, connectionId, build.Succeeded && build.Value!.MissingInventorySkus.Count == 0, cancellationToken);
+            await PriceStockLineIssues.CloseEqualNotSentAsync(db, timeProvider, tenantId, connectionId, composer.MissingInventorySkus is { Count: 0 }, cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;

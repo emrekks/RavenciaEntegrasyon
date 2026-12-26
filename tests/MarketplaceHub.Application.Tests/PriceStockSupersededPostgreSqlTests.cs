@@ -1382,23 +1382,59 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
     }
 
+    // The panel wants the value the model row still holds, but the row no longer vouches for it (the answer of a later send is not
+    // known, or two sends met), or the row could not be read: the send's own decision does not trust it, so the record stays.
+    [PostgreSqlTheory]
+    [InlineData("stock", OfferConfirmedStates.Unknown)]
+    [InlineData("stock", OfferConfirmedStates.Ambiguous)]
+    [InlineData("price", OfferConfirmedStates.Unknown)]
+    [InlineData("unreadable", null)]
+    public async Task Shopify_ANotSentRecordStaysOpen_WhileTheConfirmedValueIsInDoubt(string lane, string? state)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        using var kept = PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(true, null, TimeSpan.FromSeconds(10)) { Mirror = true });
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        await SetSafetyStockAsync(seed, 0m);
+        await using (var db = fixture.CreateContext())
+        {
+            var row = db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId);
+            if (lane == "stock") Assert.Equal(1, await row.ExecuteUpdateAsync(u => u.SetProperty(x => x.StockConfirmedState, state)));
+            if (lane == "price") Assert.Equal(1, await row.ExecuteUpdateAsync(u => u.SetProperty(x => x.PriceConfirmedState, state)));
+        }
+        using var unreadable = lane == "unreadable" ? PostgreSqlTenantIsolationFixture.UseService(new OfferWriteModel(true, null, TimeSpan.Zero) { Mirror = true }) : null;
+        await CatchUpAsync(seed, marketplace, lane);
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+    }
+
     // L26-3: the store's two notes the 15-minute pass answers close with it: the stock held for the closed price switch, and the
-    // offers without a panel stock once the pass finds every offer's stock.
-    [PostgreSqlFact]
-    public async Task ThePassClosesTheStoresHeldStockAndMissingStockNotes()
+    // offers without a panel stock once the pass finds every offer's stock, whether or not it has anything to send; that one stays
+    // while an offer still has none.
+    [PostgreSqlTheory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task ThePassClosesTheStoresHeldStockAndMissingStockNotes(bool due, bool missing)
     {
         using var culture = JobGolden.InvariantCulture();
         var seed = await SeedAsync("SHOPIFY");
+        if (!due) await SendConfirmedAsync(seed, new Marketplace("SHOPIFY"), "j0");
         var connectionId = seed.Run.Connection.Id;
         string[] keys = [$"stock-projection-price-policy:{connectionId:N}", $"price-inventory-inventory-required:{connectionId:N}"];
         await using (var db = fixture.CreateContext())
         {
+            if (missing)
+            {
+                var other = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ProductId = seed.ProductId, Sku = "NO-STOCK", SkuNormalized = "NO-STOCK", OptionSignature = "Renk=Siyah|Beden=M", CreatedAt = Start, UpdatedAt = Start };
+                db.ProductVariants.Add(other);
+                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = connectionId, VariantId = other.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = connectionId, VariantId = other.Id, ExternalId = "gid://shopify/ProductVariant/80002", Version = 1 });
+            }
             db.OperationalIssues.AddRange(keys.Select(key => new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, DedupeKey = key, Code = "X", Summary = "x", Status = IssueStatus.Open, FirstSeenAt = Start, LastSeenAt = Start, OccurrenceCount = 1 }));
             await db.SaveChangesAsync();
         }
-        Assert.NotNull(await CatchUpAsync(seed, new Marketplace("SHOPIFY"), "notes"));
+        Assert.Equal(due, await CatchUpAsync(seed, new Marketplace("SHOPIFY"), "notes") is not null);
         await using var check = fixture.CreateContext();
-        Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && keys.Contains(x.DedupeKey)).ToListAsync(), issue => Assert.Equal(IssueStatus.Resolved, issue.Status));
+        Assert.All(await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && keys.Contains(x.DedupeKey)).ToListAsync(), issue => Assert.Equal(missing && issue.DedupeKey == keys[1] ? IssueStatus.Open : IssueStatus.Resolved, issue.Status));
     }
 
     // The stock is back at the confirmed value, but the price is still owed (the link's code is unknown, so the build leaves the

@@ -273,11 +273,18 @@ public static class OrphanedOperationalIssues
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
             """)),
         // L26-3: warnings whose condition the stored rows answer, which only their age closed until now.
-        // product-attribute-value:{product}:{variant}:{attribute}:{value}: the panel attribute has a value of that name now. A name
-        // with a digit is left out: two sizes may share a key (SizeMarks), so the value alone does not prove the match.
-        new("attribute-value-known", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", ConditionCleared, "bu değer artık panel özelliğinde var.", $"""
+        // product-attribute-value:{product}:{variant}:{attribute}:{value}: the panel attribute has a value of that name now and the variant
+        // holds it: on a row of its own, or on the card's shared one (an import moves a value every size has there) while it has none of
+        // its own. The value alone is not enough: the warning says it was not assigned. A name with a digit is left out: two sizes may
+        // share a key (SizeMarks), so the name does not prove the match.
+        new("attribute-value-known", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", ConditionCleared, "bu değer artık panelde var ve varyanta atandı.", $"""
             {KeyStarts("product-attribute-value:")} AND {Part(5)} <> '' AND {Part(5)} !~ '[0-9]'
-            AND EXISTS (SELECT 1 FROM catalog.attribute_values v WHERE v."TenantId" = i."TenantId" AND v."IsActive" AND v."AttributeId" = {Uuid(Part(4))} AND v."NormalizedValue" = {Part(5)})
+            AND EXISTS (SELECT 1 FROM catalog.attribute_values v
+              JOIN catalog.product_attribute_assignments a ON a."TenantId" = v."TenantId" AND a."AttributeId" = v."AttributeId" AND a."ValueId" = v."Id"
+              WHERE v."TenantId" = i."TenantId" AND v."IsActive" AND v."AttributeId" = {Uuid(Part(4))} AND v."NormalizedValue" = {Part(5)}
+                AND a."ProductId" = {Uuid(Part(2))}
+                AND (a."VariantId" = {VariantAtThree} OR a."VariantId" IS NULL AND NOT EXISTS (SELECT 1 FROM catalog.product_attribute_assignments own
+                  WHERE own."TenantId" = a."TenantId" AND own."ProductId" = a."ProductId" AND own."VariantId" = {VariantAtThree} AND own."AttributeId" = a."AttributeId")))
             """),
         // category-mapping-unusable:{connection}:{category}: the store's category is no longer matched to this panel category, or the
         // category is an active leaf again.
@@ -292,15 +299,9 @@ public static class OrphanedOperationalIssues
             {KeyStarts("variant-link-rejected:")} AND {Connection} IS NOT NULL AND {Part(3)} = ''
             AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."HealthStatus" = '{MarketplaceVariantLinkHealth.Rejected}')
             """),
-        // order-contract / order-lines / order-coverage:{connection}:{order}:{event ms}: one read of a stored order was refused whole; the
-        // panel took a later read of the order since (a new order's refusals close when it lands, OrderRefusalNotes). An order rebuilt
-        // from a return claim is no read of the order.
-        .. new[] { "ORDER_CONTRACT_INVALID", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "ORDER_LINE_COVERAGE_INVALID" }.Select(code => new Rule("later-order-read", code, ConditionCleared, "siparişin daha yeni bir okuması panele alındı.", $"""
-            {KeyStarts([.. OrderRefusalNotes.OrderKinds.Select(kind => $"{kind}:")])} AND {Connection} IS NOT NULL AND i."DedupeKey" ~ ':[0-9]{"{13}"}$'
-            AND EXISTS (SELECT 1 FROM sales.orders o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection}
-              AND split_part(i."DedupeKey", ':', 1) || ':' || {Part(2)} || ':' || o."ExternalOrderId" || ':' || right(i."DedupeKey", 13) = i."DedupeKey"
-              AND o."LastRemoteModifiedAt" > to_timestamp(CAST(right(i."DedupeKey", 13) AS bigint) / 1000.0) AND position('_ravenciaReadModelSource' in CAST(o."CustomerSnapshotJson" AS text)) = 0)
-            """)),
+        // order-contract / order-lines / order-coverage:{connection}:{order}:{event ms} (a stored order's read refused whole) has no rule:
+        // its key names the order, not the package that was refused, and the order row's date also moves with a sibling package's read
+        // or a status read without lines, so nothing stored proves that what was refused was taken since.
         // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
         // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
         new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""

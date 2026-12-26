@@ -54,10 +54,11 @@ internal static class PriceStockLineIssues
     // both compared here, not by the build's lines: an offer the build left out (held, invalid, past the batch limit) may still
     // owe its price. A price that cannot be sent leaves the record open; a record that says the price was written waits for its
     // stock alone. What the marketplace confirmed is read where the send's own decision reads it: the offer's model row, its
-    // LastSent* only without one (OfferConfirmed). A record without its offer's id is matched by the code the offer was
-    // confirmed at; one whose offer is gone has nothing left to send. The same read closes the store's two notes the pass has
-    // just answered (L26-3): the stock held for the closed price switch (the pass builds only past that gate) and, when the
-    // build found every offer's stock (stockComplete), the offers without a panel stock. Saves what it closes.
+    // LastSent* only without one (OfferConfirmed), and only while the row vouches for it as that decision asks
+    // (OfferConfirmedStates.Trusted): a value in doubt, or a row that could not be read, leaves the record open. A record without
+    // its offer's id is matched by the code the offer was confirmed at; one whose offer is gone has nothing left to send. The same
+    // read closes the store's two notes the pass has just answered (L26-3): the stock held for the closed price switch (the pass builds only past that gate) and, when the
+    // build read its offers and found every one's stock (stockComplete), the offers without a panel stock. Saves what it closes.
     public static async Task CloseEqualNotSentAsync(AppDbContext db, TimeProvider clock, Guid tenantId, Guid connectionId, bool stockComplete, CancellationToken cancellationToken)
     {
         var prefix = ConnectionPrefix(connectionId);
@@ -79,7 +80,7 @@ internal static class PriceStockLineIssues
         var offers = await db.ChannelOffers.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (offerIds.Contains(x.Id) || x.LastSentCode != null && codes.Contains(x.LastSentCode)))
             .ToDictionaryAsync(x => x.Id, cancellationToken);
-        var rows = await OfferConfirmedReader.RowsAsync(db, tenantId, offers.Keys, cancellationToken);
+        var rows = await OfferConfirmedReader.KnownRowsAsync(db, tenantId, offers.Keys, cancellationToken);
         var variantIds = offers.Values.Select(x => x.VariantId).ToArray();
         var available = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && variantIds.Contains(x.VariantId))
             .ToDictionaryAsync(x => x.VariantId, x => x.Available, cancellationToken);
@@ -93,10 +94,13 @@ internal static class PriceStockLineIssues
             if (issue.Subject is null) offer = offers.Values.Where(x => string.Equals(x.LastSentCode, code, StringComparison.Ordinal)).ToList() is [var single] ? single : null;
             else if (!Guid.TryParse(issue.Subject, out var offerId)) return false;
             else if (!offers.TryGetValue(offerId, out offer)) return true;
-            if (offer is null || !available.TryGetValue(offer.VariantId, out var units) || !variants.TryGetValue(offer.VariantId, out var variant)) return false;
-            var confirmed = OfferConfirmed.Of(rows.GetValueOrDefault(offer.Id), offer);
+            if (offer is null || rows is null || !available.TryGetValue(offer.VariantId, out var units) || !variants.TryGetValue(offer.VariantId, out var variant)) return false;
+            var row = rows.GetValueOrDefault(offer.Id);
+            if (row is not null && !OfferConfirmedStates.Trusted(row.StockConfirmedState)) return false;
+            var confirmed = OfferConfirmed.Of(row, offer);
             if (confirmed.InFlight || confirmed.QuantityAt(code) != PanelStockExpectation.Quantity(platformCode.ToUpperInvariant(), units, offer.SafetyStock)) return false;
             if (issue.Summary.Contains(PriceWrittenText, StringComparison.Ordinal)) return true;
+            if (row is not null && !OfferConfirmedStates.Trusted(row.PriceConfirmedState)) return false;
             var (list, sale, known) = PriceInventoryComposer.OutboundInForce(platformCode, offer, variant, cards, PriceInventoryComposer.OutboundListPrice(offer), PriceInventoryComposer.OutboundSalePrice(offer));
             return known && confirmed.SaleAt(code) == sale && confirmed.ListAt(code) == list;
         }

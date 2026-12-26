@@ -53,15 +53,19 @@ public static class OperationalProblems
             .GroupBy(x => new { x.ConnectionId, Resolved = x.Status == IssueStatus.Resolved, Seen = x.AcknowledgedAt != null })
             .Select(group => new { group.Key.ConnectionId, group.Key.Resolved, group.Key.Seen, Count = group.Count() })
             .ToListAsync(cancellationToken);
-        // The sizes of one product with the same problem on a store are one problem (owner's list shows them as one row, L52-R1). A
-        // variant the panel no longer has counts by itself; the closed ones stay counted as records.
+        // The sizes of one product with the same problem on a store are one problem (owner's list shows them as one row, L52-R1), by
+        // the list's own key (problem-groups.ts groupProblems): the shown sentence without the size's stock code, and whether the row
+        // reads Yeniden Açıldı (a seen one reads Görüldü either way). The sentence, not the code: a listing not found and one refused
+        // share the code. A variant the panel no longer has counts by itself; the closed ones stay counted as records.
         var sizes = await Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && perVariant.Contains(x.Kind))
-            .Select(x => new { x.Id, x.ConnectionId, x.Kind, x.Subject, Seen = x.AcknowledgedAt != null }).ToListAsync(cancellationToken);
+            .Select(x => new { x.Id, x.ConnectionId, x.Kind, x.Subject, x.Summary, Seen = x.AcknowledgedAt != null, Reopened = x.AcknowledgedAt == null && x.ReopenedAt != null }).ToListAsync(cancellationToken);
         var variantIds = sizes.Select(x => Guid.TryParse(x.Subject, out var id) ? id : Guid.Empty).Distinct().ToArray();
         var productOf = variantIds.Length == 0 ? [] : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.ProductId, cancellationToken);
+            .Select(x => new { x.Id, x.ProductId, x.Sku }).ToDictionaryAsync(x => x.Id, cancellationToken);
         groups.AddRange(sizes
-            .GroupBy(x => (x.ConnectionId, x.Kind, x.Seen, About: Guid.TryParse(x.Subject, out var id) && productOf.TryGetValue(id, out var productId) ? productId : x.Id))
+            .GroupBy(x => Guid.TryParse(x.Subject, out var id) && productOf.TryGetValue(id, out var variant)
+                ? (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: variant.ProductId, Sentence: WithoutSku(OperationalProblemService.Sentence(x.Summary), variant.Sku))
+                : (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: x.Id, Sentence: ""))
             .Select(group => new { group.Key.ConnectionId, Resolved = false, group.Key.Seen, Count = 1 }));
         var open = groups.Where(x => !x.Resolved && !x.Seen).Sum(x => x.Count);
         var seen = groups.Where(x => !x.Resolved && x.Seen).Sum(x => x.Count);
@@ -73,6 +77,10 @@ public static class OperationalProblems
             .ToList();
         return new OperationalProblemCountsView(open, seen, history, connections);
     }
+
+    // problem-groups.ts withoutSku.
+    private static string WithoutSku(string sentence, string sku) =>
+        sku.Length == 0 ? sentence : sentence.Replace($"'{sku}': ", "", StringComparison.Ordinal).Replace(sku, "…", StringComparison.Ordinal);
 }
 
 public sealed class OperationalProblemService(AppDbContext db) : IOperationalProblemService
@@ -180,6 +188,9 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         // The row names the model above the sentence.
         OperationalIssueKinds.StockShortfall => StockShortfallNotices.ModelSentence,
         null => OperationalProblemText.Turkish(VariantIssueText.Compact(OperationalIssueShownText.Of(issue.Summary))) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
-        _ => OperationalProblemText.Turkish(OperationalIssueShownText.Of(issue.Summary)) ?? OperationalIssueShownText.Of(issue.Summary)
+        _ => Sentence(issue.Summary)
     };
+
+    // The sentence of a kind that keeps its own summary (the variant kinds among them).
+    internal static string Sentence(string summary) => OperationalProblemText.Turkish(OperationalIssueShownText.Of(summary)) ?? OperationalIssueShownText.Of(summary);
 }

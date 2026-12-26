@@ -155,6 +155,43 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         await db.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
     }
 
+    // The count is the number of rows the list shows (problem-groups.ts groupProblems): sizes whose sentence differs, or of which one
+    // opened again, are rows of their own; the size's own stock code in the sentence is no difference, nor is a reopening once seen.
+    [PostgreSqlFact]
+    public async Task Sizes_the_list_shows_as_rows_of_their_own_count_as_their_own()
+    {
+        var tenant = NewTenant();
+        var trendyol = Connection(tenant, "TRENDYOL");
+        var now = DateTimeOffset.UtcNow;
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Tepsi", Description = "x", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var sizes = new[] { "S", "M", "L", "XL" }.Select(size => new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = $"TP-{size}", SkuNormalized = $"TP-{size}", OptionSignature = $"Beden: {size}", CreatedAt = now, UpdatedAt = now }).ToArray();
+        OperationalIssue Of(string kind, int size, string summary, bool seen = false, bool reopened = false)
+        {
+            var issue = Issue(tenant, trendyol, kind, sizes[size].Id.ToString("D"), now, seen: seen);
+            (issue.Summary, issue.ReopenedAt) = (summary, reopened ? now : null);
+            return issue;
+        }
+        const string notFound = "Trendyol bu varyantın ilanını bulamıyor.";
+        await SeedAsync([tenant], [trendyol],
+        [
+            // Two not found, one of them opened again; one refused: three rows. One seen: a row under Görülenler.
+            Of(OperationalIssueKinds.ListingMissing, 0, notFound), Of(OperationalIssueKinds.ListingMissing, 1, notFound, reopened: true),
+            Of(OperationalIssueKinds.ListingMissing, 2, "Trendyol bu varyantın kodunu reddetti; toplu fiyat-stok gönderimine katılmıyor."), Of(OperationalIssueKinds.ListingMissing, 3, notFound, seen: true),
+            // One sentence but for the stock code, both ways it is written: one row.
+            Of(OperationalIssueKinds.OfferUnsendable, 0, "'TP-S': Fiyat yok, TP-S gönderilmedi."), Of(OperationalIssueKinds.OfferUnsendable, 1, "'TP-M': Fiyat yok, TP-M gönderilmedi."),
+            // Seen ones read Görüldü whether or not they opened again: one row.
+            Of(OperationalIssueKinds.OfferUnsendable, 2, "Aynı.", seen: true), Of(OperationalIssueKinds.OfferUnsendable, 3, "Aynı.", seen: true, reopened: true)
+        ]);
+        await using var db = fixture.CreateContext();
+        db.Products.Add(product);
+        db.ProductVariants.AddRange(sizes);
+        await db.SaveChangesAsync();
+        var counts = await new OperationalProblemService(db).CountsAsync(tenant.Id, CancellationToken.None);
+        Assert.Equal((4, 2), (counts.Open, counts.Seen));
+        await db.ProductVariants.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        await db.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+    }
+
     [PostgreSqlFact]
     public async Task Every_counter_reads_the_same_number_from_the_same_data()
     {

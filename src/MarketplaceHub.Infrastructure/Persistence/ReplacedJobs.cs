@@ -19,14 +19,17 @@ internal static class ReplacedJobs
     public static JobStatus Shown(JobStatus status, string? errorCode) =>
         errorCode is not null && Failed.Contains(status) && Codes.Contains(errorCode, StringComparer.Ordinal) ? JobStatus.Cancelled : status;
 
-    // The jobs shown with one of these statuses.
+    // The jobs shown with one of these statuses. Written with AND and OR alone: a conditional becomes a CASE over the status, which no
+    // index answers (ReplacedJobsSqlTests).
     public static IQueryable<IntegrationJob> WithShownStatus(IQueryable<IntegrationJob> jobs, IReadOnlyCollection<JobStatus> statuses, bool continuing)
     {
         const string continueCode = MarketplaceHub.Application.JobExecutionResult.ContinueCode;
         var cancelled = statuses.Contains(JobStatus.Cancelled);
         return jobs.Where(x =>
-            Failed.Contains(x.Status) && x.LastErrorCode != null && Codes.Contains(x.LastErrorCode) ? cancelled
-            : x.Status == JobStatus.RetryScheduled && x.LastErrorCode == continueCode ? continuing
-            : statuses.Contains(x.Status));
+            (statuses.Contains(x.Status)
+                && !(Failed.Contains(x.Status) && x.LastErrorCode != null && Codes.Contains(x.LastErrorCode))
+                && !(x.Status == JobStatus.RetryScheduled && x.LastErrorCode == continueCode))
+            || (cancelled && Failed.Contains(x.Status) && x.LastErrorCode != null && Codes.Contains(x.LastErrorCode))
+            || (continuing && x.Status == JobStatus.RetryScheduled && x.LastErrorCode == continueCode));
     }
 }

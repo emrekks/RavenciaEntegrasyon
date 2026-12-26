@@ -209,30 +209,44 @@ public sealed class OwnerWorkIssueClosurePostgreSqlTests(PostgreSqlTenantIsolati
         var n11 = world.Connection(PlatformCodes.N11);
         var fabric = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "KUMAS", Name = "Kumaş", DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now };
         db.AttributeDefinitions.Add(fabric);
-        foreach (var name in new[] { "PAMUK", "90" }) db.AttributeValues.Add(new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = fabric.Id, Value = name, NormalizedValue = name });
+        var values = new[] { "PAMUK", "SATEN", "90" }.ToDictionary(name => name, name => new AttributeValue { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = fabric.Id, Value = name, NormalizedValue = name });
+        db.AttributeValues.AddRange(values.Values);
         var (card, variant) = world.Card(leaf);
+        var (shared, sharedVariant) = world.Card(leaf);
+        var (own, ownVariant) = world.Card(leaf);
+        void Assign(Product product, ProductVariant? of, string value) => db.ProductAttributeAssignments.Add(new ProductAttributeAssignment { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, VariantId = of?.Id, AttributeId = fabric.Id, ValueId = values[value].Id, Version = 1 });
+        // The variant's own value; a value the whole card shares; a card value the variant replaces with another one of its own.
+        Assign(card, variant, "PAMUK");
+        Assign(shared, null, "PAMUK");
+        Assign(own, null, "PAMUK");
+        Assign(own, ownVariant, "SATEN");
         db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = n11.Id, VariantId = variant.Id, ExternalId = "R-1", HealthStatus = MarketplaceVariantLinkHealth.Rejected, Version = 1 });
         var snapshot = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, ResourceType = "CATEGORIES", ScopeExternalId = "", SourceVersion = "1", ContentHash = Guid.NewGuid().ToString("N"), FetchedAt = now, IsCurrent = true };
         db.ReferenceSnapshots.Add(snapshot);
         foreach (var category in new[] { leaf, split }) db.CategoryMappings.Add(new CategoryMapping { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, SnapshotId = snapshot.Id, LocalId = category.Id, ExternalId = $"R{category.Name}", Status = "VERIFIED", Version = 1 });
         var readAt = DateTimeOffset.FromUnixTimeMilliseconds(1_797_000_000_000);
-        Order Stored(string number, string customer) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = trendyol.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = readAt, LastRemoteModifiedAt = readAt, CustomerSnapshotJson = customer, ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        Order[] orders = [Stored("S:1", "{}"), Stored("S-2", """{"_ravenciaReadModelSource":"RETURN_CLAIM"}""")];
+        // Both orders were read again after the refused read: a Trendyol page with the sibling package alone, a Hepsiburada status
+        // read without a line. The later date is all the order row keeps of either.
+        var hepsiburada = world.Connection(PlatformCodes.Hepsiburada);
+        Order Stored(PlatformConnection store, string number) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = store.Id, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = readAt, LastRemoteModifiedAt = readAt, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        Order[] orders = [Stored(trendyol, "S-1"), Stored(hepsiburada, "S-2")];
         foreach (var order in orders) OrderSnapshots.Derive(order);
         db.Orders.AddRange(orders);
-        string Attribute(string value) => world.Issue($"product-attribute-value:{card.Id}:{variant.Id}:{fabric.Id}:{value}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED");
+        string AttributeOf(Product product, ProductVariant of, string value) => world.Issue($"product-attribute-value:{product.Id}:{of.Id}:{fabric.Id}:{value}", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED");
+        string Attribute(string value) => AttributeOf(card, variant, value);
         string Unusable(Category category) => world.Issue($"category-mapping-unusable:{trendyol.Id:D}:{category.Id:D}", "CATEGORY_MAPPING_UNUSABLE");
-        string Refused(string kind, string code, string number, long at) => world.Issue($"{kind}:{trendyol.Id}:{number}:{at}", code);
+        string Refused(PlatformConnection store, string kind, string code, string number) => world.Issue($"{kind}:{store.Id}:{number}:1796000000000", code);
         string[] closes =
         [
-            Attribute("PAMUK"), Unusable(leaf), world.Issue($"variant-link-rejected:{trendyol.Id}", "VARIANT_LINK_REJECTED"),
-            Refused("order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S:1", 1_796_999_999_999), Refused("order-coverage", "ORDER_LINE_COVERAGE_INVALID", "S:1", 1_796_000_000_000)
+            Attribute("PAMUK"), AttributeOf(shared, sharedVariant, "PAMUK"), Unusable(leaf), world.Issue($"variant-link-rejected:{trendyol.Id}", "VARIANT_LINK_REJECTED")
         ];
         string[] stays =
         [
-            Attribute("KETEN"), Attribute("90"), Unusable(split), world.Issue($"variant-link-rejected:{n11.Id}", "VARIANT_LINK_REJECTED"),
-            // The refused read is the newest one; another order's; one rebuilt from a return claim.
-            Refused("order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S:1", 1_797_000_000_000), Refused("order-contract", "ORDER_CONTRACT_INVALID", "S", 1_796_000_000_000), Refused("order-contract", "ORDER_CONTRACT_INVALID", "S-2", 1_796_000_000_000)
+            // No such panel value; the panel has it but the variant does not (nothing assigned, or another value of its own).
+            Attribute("KETEN"), Attribute("90"), Attribute("SATEN"), AttributeOf(own, ownVariant, "PAMUK"),
+            Unusable(split), world.Issue($"variant-link-rejected:{n11.Id}", "VARIANT_LINK_REJECTED"),
+            // A later read of the order says nothing of the package that was refused.
+            Refused(trendyol, "order-lines", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "S-1"), Refused(trendyol, "order-coverage", "ORDER_LINE_COVERAGE_INVALID", "S-1"), Refused(hepsiburada, "order-contract", "ORDER_CONTRACT_INVALID", "S-2")
         ];
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();

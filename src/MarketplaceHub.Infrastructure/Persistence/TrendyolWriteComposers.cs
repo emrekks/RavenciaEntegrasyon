@@ -120,6 +120,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         if (connection is null) return ServiceResult<PriceInventoryDraft>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var invalid = new List<InvalidPriceInventoryOffer>();
         listingPending.Clear();
+        MissingInventorySkus = null;
         saleClosed.Clear();
         saleOpening = options.SaleOpening;
         onlyVariants = options.VariantIds?.ToArray();
@@ -172,6 +173,16 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     // The stock codes the last build left out because Hepsiburada has not shown their listing yet (LISTING_PENDING).
     public IReadOnlyList<string> ListingPendingSkus => listingPending;
     internal readonly List<string> listingPending = [];
+
+    // The offers without a MAIN stock row among those the last build read, also when it had nothing to send; null when it read none.
+    public IReadOnlyList<string>? MissingInventorySkus { get; private set; }
+
+    internal List<string> WithoutStock(IEnumerable<string> skus)
+    {
+        List<string> missing = [.. skus];
+        MissingInventorySkus = missing;
+        return missing;
+    }
 
     // The variants the last build left out by what their link last read (ListingSendHold: Trendyol's blacklist, and on Trendyol a
     // variant without a confirmed link, one Trendyol no longer knows or one archived there), with the reason and when it was last seen.
@@ -372,7 +383,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             .ToListAsync(cancellationToken);
         if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return NoChanges([]);
         if (rows.Count == 0) return ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "N11 fiyat-stok gönderimi için N11 stok koduna bağlı varyant ve ACTIVE N11 teklifi gerekir.", 422);
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
+        var missingInventory = WithoutStock(rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku));
         if (missingInventory.Count == rows.Count) return MissingInventory(missingInventory);
 
         var lines = new List<PriceInventoryPushLine>();
@@ -468,7 +479,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             .ToListAsync(cancellationToken);
         if (rows.RemoveAll(row => MarketplaceVariantLinkHealth.SkipsPush(row.Health, variantScoped)) > 0 && rows.Count == 0) return NoChanges([]);
         if (rows.Count == 0) return ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Pazarama fiyat-stok gönderimi için Pazarama barkoduna bağlı varyant ve ACTIVE Pazarama teklifi gerekir.", 422);
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
+        var missingInventory = WithoutStock(rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku));
         if (missingInventory.Count == rows.Count) return MissingInventory(missingInventory);
 
         var lines = new List<(PriceInventoryPushLine Line, bool Price, bool Stock)>();
