@@ -175,7 +175,7 @@ internal sealed class JobDetailReader(AppDbContext db)
                     .Select(x => new { x.Barcode, x.NewQuantity, x.NewSalePrice, x.NewListPrice, x.Currency, x.Result, x.ErrorCode, x.ErrorMessage, x.CreatedAt, x.CompletedAt })
                     .ToListAsync(cancellationToken);
                 items.AddRange(lines.Select(x => new JobSentItemView(x.Barcode, JobSentRequestId.PriceStockValues(x.NewQuantity, x.NewSalePrice, x.NewListPrice, x.Currency),
-                    x.ErrorCode == PriceStockSendResults.UnprovenNoChange ? PriceStockSendResults.Unconfirmed : x.Result,
+                    x.Result == PriceStockSendResults.Applied && x.ErrorCode == PriceStockSendResults.UnprovenNoChange ? PriceStockSendResults.Unconfirmed : x.Result,
                     x.ErrorMessage ?? x.ErrorCode, x.CompletedAt ?? x.CreatedAt)));
                 break;
             case MarketplaceJobTypes.ShipmentAction or MarketplaceJobTypes.CommonLabel:

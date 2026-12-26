@@ -27,7 +27,12 @@ public static class PriceStockSendResults
     // (PttAvmUnprovenAnswers): accepted, so it is not sent again for it, but never shown as proven.
     public const string UnprovenNoChange = "PTTAVM_NO_CHANGE_UNPROVEN";
 
-    // How such a row is counted, filtered and shown: received, not confirmed. Neither a success nor a problem, and never a stored result.
+    // What PTT AVM answered to a line it took while a newer price or stock arrived, kept on the SUPERSEDED row: it took the values, or it
+    // found no change (which proves none, PttAvmUnprovenAnswers). A SUPERSEDED row without either kept no answer.
+    public const string SupersededTaken = "PTTAVM_SUPERSEDED_TAKEN";
+    public const string SupersededNoChange = "PTTAVM_SUPERSEDED_NO_CHANGE";
+
+    // How an APPLIED row with UnprovenNoChange is counted, filtered and shown: received, not confirmed. Neither a success nor a problem, and never a stored result.
     public const string Unconfirmed = "UNCONFIRMED";
 
     public static readonly IReadOnlyList<string> All = [Submitted, Applied, Unchanged, Rejected, Failed, Superseded, Unknown];

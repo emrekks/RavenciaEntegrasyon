@@ -659,7 +659,8 @@ internal sealed partial class PriceStockService
                 if (!stockCurrent || !priceCurrent)
                 {
                     superseded++;
-                    sendLog.Settle(line, PriceStockSendResults.Superseded, null, "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.");
+                    sendLog.Settle(line, PriceStockSendResults.Superseded, unproven is null ? null : PttAvmUnprovenAnswers.SupersededCode(found.Remote),
+                        "Pazar yeri satırı aldı; sonuç gelene kadar fiyat veya stok yeni bir değere geçti, yeni değer ayrıca gönderilecek.");
                 }
                 else if (unproven?.GetValueOrDefault(line.OfferId) is { } note) sendLog.Settle(line, PriceStockSendResults.Applied, PriceStockSendResults.UnprovenNoChange, Short(note, 500));
                 else sendLog.Settle(line, repeatOfConfirmed ? PriceStockSendResults.Unchanged : PriceStockSendResults.Applied, repeatOfConfirmed ? SafeCode(found.Remote!.ErrorCode) : null);

@@ -204,6 +204,7 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   - It does not prove the value (live 14-25 Dec 2026: a model sent whole at 825 every night, read and shown at 799; other models raised
     the same day did change; why is not known). When the value sent differs from the last one read (as of that read's start) or taken after
     it without this answer, or with neither from the last confirmed one, the send log row carries `PTTAVM_NO_CHANGE_UNPROVEN` with PTT AVM's text and is shown as "Doğrulanmadı" (`PttAvmUnprovenAnswers.cs`).
+    A SUPERSEDED row keeps the answer as `PTTAVM_SUPERSEDED_TAKEN` or `PTTAVM_SUPERSEDED_NO_CHANGE`; without either the value is unknown.
   - The one documented reason a listed product keeps its price is a lock: "Kilitli ürünler güncellenemezken … bir uyarı mesajı sağlanacaktır"
     (`pttavm-api-son.md`, Fiyat Stok Güncelle, rules). Nothing the panel reads says whether a product is locked.
   - Measured, one Information line per job that got it, in the worker log:

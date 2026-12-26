@@ -102,7 +102,7 @@ public static class FullStockReconcilePolicy
 
     public static bool SubDaily(string? frequency) => IntervalHours(frequency) is not null;
 
-    // Whether the schedule starts a control that reads the marketplace: its nightly way reads (not FULL), or its hourly cycles do (never FULL).
+    // Whether the schedule names a control that reads the marketplace (whether it can start is SkipReason's question): its nightly way reads (not FULL), or its hourly cycles do (never FULL).
     public static bool ReadsBack(string? frequency, string? mode) =>
         SubDaily(frequency) || frequency is not null and not Off && FullStockReconcileModes.Parse(mode) is FullStockReconcileModes.Shadow or FullStockReconcileModes.Diff;
 

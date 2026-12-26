@@ -612,7 +612,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   başlatılan Gölge ya da Yalnız Farkı Gönder kontrolü ya da açık fark bulmayan saatlik tur kaydı kapatır. Elle başlatılan kontrol bağlantının bütün
   listesini okuduysa kapatır; kayıt açmaz, sayısını değiştirmez (`FullStockReconcileIssues.cs` › `CloseByManualAsync`). Pazaryerini okuyan bir kontrol
   zamanlanmamışsa (Kapalı ya da saatlik turu olmayan Tam Gönderim) kaydın özeti farkın artık kontrol edilmediğini, en son ne zaman bakıldığını ve ne
-  yapılacağını yazar; okuyan bir yöntem zamanlanınca bu not kalkar (`FullStockReconcileIssues.cs` › `WithScheduleAsync`). Yöntemi Tam Gönderim'e almak, Tam Gönderim gecesi ya da kaydın yaşı kapatmaz: gönderip geri okumayan
+  yapılacağını yazar; okuyan bir yöntem zamanlanınca bu not kalkar. Dış yazma ya da otomatik
+  fiyat-stok yazması kapalıysa Gölge gecesi de başlamaz; özet o zaman kontrolün neden çalışamadığını yazar, yazma açılınca günlük bakım notu
+  kaldırır (`FullStockReconcileIssues.cs` › `WithScheduleAsync`). Yöntemi Tam Gönderim'e almak, Tam Gönderim gecesi ya da kaydın yaşı kapatmaz: gönderip geri okumayan
   gece farkın kapandığını bilemez (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
   saydığı farklardansa açık tutar; kapanan kaydın özeti ilanı olmayanları okunamayanlardan ayrı yazar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
   kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
@@ -624,7 +626,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - **PttAVM "değişiklik yok" derse**: gönderim kabul edilmiş sayılır ve bu yüzden yeniden gönderilmez, ama gönderilen değer PttAVM'de bilinen son
   değerden farklıysa satır **Doğrulanmadı** görünür; nedeni iki değeri ve PttAVM'nin yanıtını yazar. Bilinen son değer, son okumanınki ya da o okuma
   başladıktan sonra bu yanıt olmadan kabul edilen gönderiminkidir; okuma da gönderim de yoksa son onaylanan değerdir. Yanıtı gelmeden yenisiyle
-  değişen gönderim (Yeni Sürüm Geldi) bir şey kanıtlamaz. Arada PttAVM siparişi, iptali ya da iadesiyle değişmiş stok farklı sayılmaz
+  değişen gönderim (Yeni Sürüm Geldi) PttAVM değeri aldıysa kanıttır, "değişiklik yok" dediyse değildir; yanıtı saklanmamış eski satırdan sonra
+  PttAVM'deki değer bilinmez, satır Doğrulanmadı sayılmaz. Arada PttAVM siparişi, iptali ya da iadesiyle değişmiş stok farklı sayılmaz
   (`PttAvmUnprovenAnswers.cs` › `NotesAsync`). Doğrulanmadı, "alındı, doğrulanmadı" demektir: gönderim kayıtlarının özetinde ve işin ayrıntısında
   ne başarılı ne sorunlu sayılır, kendi sayısı ve süzgeci vardır (`PriceStockSendLogContracts.cs` › `Unconfirmed`); Gidenler ve Değişenler'de Kabul
   Edilen'e girer. Sorun kaydı açılmaz; farkı okuyan gece açar.

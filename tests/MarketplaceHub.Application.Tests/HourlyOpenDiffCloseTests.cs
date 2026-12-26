@@ -46,6 +46,9 @@ public sealed class HourlyOpenDiffCloseTests
         Assert.Equal((open, open), (NightlySummaryText.Checked(text), NightlySummaryText.Checked(open)));
         Assert.EndsWith("zamanlanmamış. Kapanıp kapanmadığını görmek için Stok ve Fiyat Kontrolü'nü Gölge yöntemiyle elle başlatın ya da zamanlamada bu yöntemi seçin.",
             NightlySummaryText.NotChecked(open, null, false), StringComparison.Ordinal);
+        var blocked = NightlySummaryText.CannotCheck(text, at, "Otomatik fiyat-stok yazması kapalı.");
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı. Bu fark artık kontrol edilmiyor: otomatik fiyat-stok yazması kapalı olduğu için Stok ve Fiyat Kontrolü çalışamıyor, en son 20 Aralık 2026 02:14 tarihinde bakıldı.", blocked);
+        Assert.Equal((open, text), (NightlySummaryText.Checked(blocked), NightlySummaryText.NotChecked(blocked, at, true)));
         Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmamıştı. Elle başlatılan kontrolde (20 Aralık 2026 02:14) kapanmamış fark kalmadı; kayıt kapatıldı.",
             NightlySummaryText.ClosedByManual(2, at));
     }

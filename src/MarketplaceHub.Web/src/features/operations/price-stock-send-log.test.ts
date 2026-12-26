@@ -72,6 +72,8 @@ describe('price/stock send log results and triggers', () => {
   })
 
   it('puts the marketplace error after the meaning of the result', () => {
+    expect(sendLogResultTooltip({ result: 'SUPERSEDED', errorCode: 'PTTAVM_SUPERSEDED_TAKEN', errorMessage: 'Yeni değer ayrıca gönderilecek.' }))
+      .toBe('Yanıt gelmeden fiyat veya stok yeniden değişti; bu sonuç uygulanmadı, yeni değerler ayrıca gönderilir. — Yeni değer ayrıca gönderilecek.')
     expect(sendLogResultTooltip({ result: 'REJECTED', errorCode: 'TY-400', errorMessage: 'Fiyat aralık dışı' })).toBe('Pazaryeri satırı reddetti. — TY-400: Fiyat aralık dışı')
     expect(sendLogResultTooltip({ result: 'APPLIED', errorCode: null, errorMessage: null })).toBe('Pazaryeri değerleri aldı.')
   })

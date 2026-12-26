@@ -32,6 +32,8 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         public int? ReadBegan { get; init; }
         // The earlier rows were replaced by a newer value before their answer.
         public bool Superseded { get; init; }
+        // Its panel stock moves after the send, before PTT AVM's answer is read.
+        public bool Moved { get; init; }
         // PTT AVM's own order of the product, hours ago.
         public int? Ordered { get; init; }
     }
@@ -143,6 +145,10 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         for (var phase = 0; phase < 2; phase++)
         {
             await using var db = fixture.CreateContext();
+            var moved = items.Where(item => item.Moved).Select(item => item.Code).ToArray();
+            if (phase == 1 && moved.Length > 0)
+                await db.InventoryItems.Where(x => x.TenantId == tenant.Id && db.ProductVariants.Any(variant => variant.Id == x.VariantId && moved.Contains(variant.Sku)))
+                    .ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 3m).SetProperty(x => x.Available, 3m).SetProperty(x => x.ProjectionVersion, 3));
             var payload = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).PayloadJson;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build();
             var processor = new MarketplaceJobProcessor(db, marketplace, marketplace, marketplace, marketplace, marketplace, marketplace, marketplace, marketplace, null!, marketplace, configuration, TimeProvider.System, logger: logger);
@@ -209,8 +215,15 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
             new("NC-DURING", 120m, 4m) { Read = (100m, 4m), ReadBegan = 30, Earlier = [(26, 120m, 4m, null)] },
             new("NC-SOLDDURING", 120m, 5m) { Read = (120m, 5m), ReadBegan = 30, Ordered = 26 },
             new("NC-BEFORE", 120m, 4m) { Read = (100m, 4m), ReadBegan = 30, Earlier = [(32, 120m, 4m, null)] },
-            // A row a newer value replaced proves nothing.
-            new("NC-SUPERSEDED", 120m, 4m) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, null)], Superseded = true },
+            // A row a newer value replaced proves its values when PTT AVM took them, not when it found no change; one whose answer nobody kept
+            // leaves unknown what PTT AVM holds, the older read included.
+            new("NC-REPLACED", 120m, 4m) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, PriceStockSendResults.SupersededTaken)], Superseded = true },
+            new("NC-REPLACEDOTHER", 120m, 4m) { Read = (120m, 4m), Earlier = [(2, 110m, 4m, PriceStockSendResults.SupersededTaken)], Superseded = true },
+            new("NC-REPLACEDSAME", 120m, 4m) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, PriceStockSendResults.SupersededNoChange)], Superseded = true },
+            new("NC-REPLACEDOLD", 120m, 4m) { Read = (100m, 5m), Earlier = [(2, 110m, 5m, null)], Superseded = true },
+            new("NC-REPLACEDOLDNOREAD", 100m, 5m) { Earlier = [(2, 110m, 5m, null)], Superseded = true },
+            // The read began after it: what the read saw is known.
+            new("NC-REPLACEDREAD", 120m, 4m) { Read = (100m, 4m), Earlier = [(40, 120m, 4m, null)], Superseded = true },
             new("NC-UNKNOWN", null, null),
             new("NC-DONE", 100m, 5m, Updated) { Read = (100m, 5m) }
         ];
@@ -221,26 +234,44 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         await using var db = fixture.CreateContext();
         var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId).ToDictionaryAsync(x => x.Barcode);
         Assert.All(rows.Values, row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
-        Assert.Equal(["NC-AGAIN", "NC-BEFORE", "NC-FIRST", "NC-READ", "NC-STOCK", "NC-SUPERSEDED"], rows.Values.Where(row => row.ErrorCode == Code).Select(row => row.Barcode).Order(StringComparer.Ordinal));
+        Assert.Equal(["NC-AGAIN", "NC-BEFORE", "NC-FIRST", "NC-READ", "NC-REPLACEDOTHER", "NC-REPLACEDREAD", "NC-REPLACEDSAME", "NC-STOCK"], rows.Values.Where(row => row.ErrorCode == Code).Select(row => row.Barcode).Order(StringComparer.Ordinal));
         Assert.All(rows.Values.Where(row => row.ErrorCode != Code), row => Assert.Equal((null, null), (row.ErrorCode, row.ErrorMessage)));
         Assert.Equal($"PttAVM değişiklik bulmadığını bildirdi, gönderilen değer doğrulanmadı. Fiyat: gönderilen 120,00 TL, PttAVM'den son okunan 100,00 TL. PttAVM yanıtı: {NoChange}", rows["NC-READ"].ErrorMessage);
         Assert.Contains("Stok: gönderilen 4, bir önceki 5.", rows["NC-STOCK"].ErrorMessage, StringComparison.Ordinal);
         // Counted and filtered as received, not confirmed: outside "Uygulandı" in the send log, inside "Kabul Edilen" in the job's own counts.
         var log = new PriceStockSendLogService(db);
         async Task<int> ListedAsync(params string[] results) => (await log.OffsetPageAsync(sent.TenantId, new(Results: results, JobIds: [sent.JobId]), 0, 50, CancellationToken.None)).Value!.TotalCount;
-        Assert.Equal([(PriceStockSendResults.Applied, items.Length - 6), (PriceStockSendResults.Unconfirmed, 6)],
+        Assert.Equal([(PriceStockSendResults.Applied, items.Length - 8), (PriceStockSendResults.Unconfirmed, 8)],
             (await log.CountsAsync(sent.TenantId, new(JobIds: [sent.JobId]), CancellationToken.None)).Value!.Select(x => (x.Result, x.Count)));
-        Assert.Equal((items.Length - 6, 6, items.Length, 0), (await ListedAsync(PriceStockSendResults.Applied), await ListedAsync(PriceStockSendResults.Unconfirmed),
+        Assert.Equal((items.Length - 8, 8, items.Length, 0), (await ListedAsync(PriceStockSendResults.Applied), await ListedAsync(PriceStockSendResults.Unconfirmed),
             await ListedAsync(PriceStockSendResults.Applied, PriceStockSendResults.Unconfirmed), await ListedAsync(PriceStockSendResults.Rejected)));
         var changes = new JobChangesService(db, log, null!, TimeProvider.System);
         var counts = (await changes.SummaryAsync(sent.TenantId, sent.JobId, CancellationToken.None)).Value!.Counts;
         Assert.Equal((items.Length, items.Length, 0, 0), (counts.Sent, counts.Applied, counts.Rejected, counts.Uncertain));
         Assert.Equal(items.Length, (await changes.PageAsync(sent.TenantId, sent.JobId, new(), CancellationToken.None)).Value!.TotalCount);
+        // Only an applied row can be one: the code on any other result counts as that result.
+        await db.PriceStockSendLogs.Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId && x.Barcode == "NC-READ").ExecuteUpdateAsync(set => set.SetProperty(x => x.Result, PriceStockSendResults.Superseded));
+        Assert.Equal((7, 1), (await ListedAsync(PriceStockSendResults.Unconfirmed), await ListedAsync(PriceStockSendResults.Superseded)));
+        Assert.Equal([(PriceStockSendResults.Applied, items.Length - 8), (PriceStockSendResults.Superseded, 1), (PriceStockSendResults.Unconfirmed, 7)],
+            (await log.CountsAsync(sent.TenantId, new(JobIds: [sent.JobId]), CancellationToken.None)).Value!.Select(x => (x.Result, x.Count)));
         // No resend and no failure of it: the marks and the confirmed values move, no record opens, and the next automatic build has nothing to send.
         Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == sent.TenantId));
         Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync(), offer => Assert.Equal((4m, 120m, 2L), (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastStockProjectionVersion)));
         var next = await new PriceInventoryComposer(db).BuildAsync(sent.TenantId, sent.ConnectionId, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
         Assert.True(!next.Succeeded || next.Value!.Lines.Count == 0);
+    }
+
+    // A line replaced while PTT AVM's answer was awaited keeps that answer on its row, apart from the code an applied one gets.
+    [PostgreSqlFact]
+    public async Task AReplacedLine_KeepsWhatPttAvmAnswered()
+    {
+        var sent = await SendAsync("replaced", new("NC-MOVEDTAKEN", 100m, 4m, Updated) { Moved = true }, new("NC-MOVEDSAME", 100m, 4m) { Moved = true }, new("NC-STAYED", 100m, 4m, Updated));
+
+        await using var db = fixture.CreateContext();
+        var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId).ToDictionaryAsync(x => x.Barcode, x => (x.Result, x.ErrorCode));
+        Assert.Equal((PriceStockSendResults.Superseded, PriceStockSendResults.SupersededTaken), rows["NC-MOVEDTAKEN"]);
+        Assert.Equal((PriceStockSendResults.Superseded, PriceStockSendResults.SupersededNoChange), rows["NC-MOVEDSAME"]);
+        Assert.Equal((PriceStockSendResults.Applied, (string?)null), rows["NC-STAYED"]);
     }
 
     // The same products answered "no change" and "updated" end alike: applied, and the values sent are the confirmed ones.

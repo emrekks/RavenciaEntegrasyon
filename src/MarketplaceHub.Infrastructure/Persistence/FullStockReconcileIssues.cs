@@ -16,8 +16,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - A SHADOW or DIFF run started by hand reads the connection's whole list as a night does: judged, with nothing open and nothing unread
 //   that a night left open, it closes the record (CloseByManualAsync). It never opens one or changes its count.
 // - While no control that reads is scheduled (off, or Tam Gönderim without hourly cycles) the summary says that the differences are not
-//   checked any more, when they last were and what the owner can do (WithSchedule): written when the schedule is saved, after each judged
-//   run and by the daily upkeep, and taken out again once a reading control is scheduled.
+//   checked any more, when they last were and what the owner can do (WithSchedule); while none can start at all (the start's own condition,
+//   FullStockReconcileRuns.SkipReason: a SHADOW run needs the writes too) it says why instead. Written when the schedule is saved, after each
+//   judged run and by the daily upkeep, and taken out again once a reading control is scheduled and can start.
 // - A scheduled hourly cycle that found nothing open, and could read every variant the nights left open, closes it too (CloseByHourlyAsync, 20 Dec 2026), with
 //   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
 // - The bell (OperationalIssueAlerts) rings when it opens and when its count grows clearly past the count it last rang for or
@@ -97,7 +98,7 @@ internal static class FullStockReconcileIssues
             && x.Status == MarketplaceComparisonStatuses.Completed && x.Scope == MarketplaceComparisonPolicy.ScopeAll, cancellationToken);
         if (count > 0 || !whole || await UnansweredAsync(db, run, issue, now, cancellationToken) > 0)
         {
-            issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, issue.Summary, now, cancellationToken);
+            issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, issue.Summary, now, globalWrites: true, cancellationToken);
             return;
         }
         IssueRecorder.Close(issue, now);
@@ -106,14 +107,14 @@ internal static class FullStockReconcileIssues
 
     // The open record's summary as the connection's schedule is now: saved schedules (SetScheduleAsync) and the daily upkeep. Its own save; a
     // record another writer changed at the same moment is read again, and one that still cannot be saved waits for the next upkeep.
-    internal static async Task RefreshScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    internal static async Task RefreshScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, bool globalWrites, CancellationToken cancellationToken)
     {
         var key = Key(connectionId);
         for (var attempt = 1; attempt <= Attempts; attempt++)
         {
             var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
             if (issue is not { Status: not IssueStatus.Resolved }) return;
-            var summary = await WithScheduleAsync(db, tenantId, connectionId, issue.Summary, null, cancellationToken);
+            var summary = await WithScheduleAsync(db, tenantId, connectionId, issue.Summary, null, globalWrites, cancellationToken);
             if (summary == issue.Summary) return;
             issue.Summary = summary;
             try
@@ -128,11 +129,16 @@ internal static class FullStockReconcileIssues
         }
     }
 
-    // checkedAt: the end of the judged run in hand; null: the connection's last run that read and judged its list.
-    private static async Task<string> WithScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, string summary, DateTimeOffset? checkedAt, CancellationToken cancellationToken)
+    // checkedAt: the end of the judged run in hand; null: the connection's last run that read and judged its list. globalWrites: the host's
+    // write switch (a run that has just been judged ran with it on).
+    private static async Task<string> WithScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, string summary, DateTimeOffset? checkedAt, bool globalWrites,
+        CancellationToken cancellationToken)
     {
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+        var blocked = connection is null ? null
+            : FullStockReconcileRuns.SkipReason(connection, await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken), globalWrites);
         var schedule = await db.FullStockReconcileSchedules.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
-        if (FullStockReconcilePolicy.ReadsBack(schedule?.Frequency, schedule?.Mode)) return NightlySummaryText.Checked(summary);
+        if (blocked is null && FullStockReconcilePolicy.ReadsBack(schedule?.Frequency, schedule?.Mode)) return NightlySummaryText.Checked(summary);
         if (checkedAt is null)
         {
             var runs = await db.FullStockReconcileRuns.AsNoTracking()
@@ -141,8 +147,9 @@ internal static class FullStockReconcileIssues
                 .OrderByDescending(x => x.CompletedAt).Take(NightsBack).Select(x => new { x.CompletedAt, x.Cycle, x.OutcomeJson }).ToListAsync(cancellationToken);
             checkedAt = runs.FirstOrDefault(x => x.Cycle != null || FullStockReconcileNightly.Proven(FullStockReconcileNightly.Tally(x.OutcomeJson)))?.CompletedAt;
         }
-        var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken) ?? "";
-        return NightlySummaryText.NotChecked(summary, checkedAt is { } at ? TimeZoneInfo.ConvertTime(at, Istanbul) : null, FullStockReconcileModes.Allowed(platform, FullStockReconcileModes.Diff));
+        DateTimeOffset? local = checkedAt is { } at ? TimeZoneInfo.ConvertTime(at, Istanbul) : null;
+        return blocked is not null ? NightlySummaryText.CannotCheck(summary, local, blocked)
+            : NightlySummaryText.NotChecked(summary, local, FullStockReconcileModes.Allowed(connection?.PlatformCode ?? "", FullStockReconcileModes.Diff));
     }
 
     private static async Task ApplyAsync(AppDbContext db, FullStockReconcileRun run, int count, DateTimeOffset now, CancellationToken cancellationToken)
@@ -182,7 +189,7 @@ internal static class FullStockReconcileIssues
         }
         issue.Code = Code;
         var summary = NightlySummaryText.IssueSummary(read, count - read, read == 0 ? [] : await OpenModelsAsync(db, run, cancellationToken));
-        issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, summary, now, cancellationToken);
+        issue.Summary = await WithScheduleAsync(db, run.TenantId, run.ConnectionId, summary, now, globalWrites: true, cancellationToken);
         issue.LastSeenAt = now;
         issue.OccurrenceCount = count;
         issue.ConnectionId ??= run.ConnectionId;

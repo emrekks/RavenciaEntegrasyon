@@ -62,13 +62,13 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
                 .SetProperty(issue => issue.ResolvedAt, now), cancellationToken);
     }
 
-    // The open "Gece Kontrolünde Kapanmayan Fark" records of every tenant say whether a scheduled control still reads them (FullStockReconcileIssues).
-    public async Task RefreshOpenDifferencesAsync(CancellationToken cancellationToken)
+    // The open "Gece Kontrolünde Kapanmayan Fark" records of every tenant say whether a control still reads them (FullStockReconcileIssues).
+    public async Task RefreshOpenDifferencesAsync(bool globalWrites, CancellationToken cancellationToken)
     {
         var open = await db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.RefreshOpenDifferencesAsync").AsNoTracking()
             .Where(issue => issue.Status != IssueStatus.Resolved && issue.Code == FullStockReconcileIssues.Code && issue.TenantId != null && issue.ConnectionId != null)
             .Select(issue => new { TenantId = issue.TenantId!.Value, ConnectionId = issue.ConnectionId!.Value }).ToListAsync(cancellationToken);
-        foreach (var issue in open) await FullStockReconcileIssues.RefreshScheduleAsync(db, issue.TenantId, issue.ConnectionId, cancellationToken);
+        foreach (var issue in open) await FullStockReconcileIssues.RefreshScheduleAsync(db, issue.TenantId, issue.ConnectionId, globalWrites, cancellationToken);
     }
 
     public const string PackageQuantityRejectedCode = "PACKAGE_QUANTITY_INVARIANT_REJECTED";

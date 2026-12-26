@@ -84,7 +84,8 @@ export function sendLogTriggerLabel(trigger: string) {
 export function sendLogResultTooltip(entry: Pick<PriceStockSendLogEntry, 'result' | 'errorCode' | 'errorMessage'>) {
   if (isUnprovenSend(entry.errorCode)) return entry.errorMessage || unproven.description
   const parts = [results[entry.result]?.description ?? entry.result]
-  const error = [entry.errorCode, entry.errorMessage].filter(Boolean).join(': ')
+  // A replaced line's code only keeps PTT AVM's answer for the panel; it names no error.
+  const error = [entry.result === 'SUPERSEDED' ? null : entry.errorCode, entry.errorMessage].filter(Boolean).join(': ')
   if (error) parts.push(error)
   return parts.join(' — ')
 }

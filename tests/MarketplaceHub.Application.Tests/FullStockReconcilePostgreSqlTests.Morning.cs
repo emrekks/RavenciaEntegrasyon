@@ -303,13 +303,72 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using (var db = fixture.CreateContext())
         {
             await db.FullStockReconcileSchedules.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Frequency, FullStockReconcilePolicy.Off));
-            await new OperationalIssueRetentionService(db, seed.Run.Clock).RefreshOpenDifferencesAsync(CancellationToken.None);
+            await new OperationalIssueRetentionService(db, seed.Run.Clock).RefreshOpenDifferencesAsync(true, CancellationToken.None);
         }
         Assert.Equal(note, await SummaryAsync());
         // A control started by hand that still sees the difference is the last time it was looked at.
         var manual = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent, byHand: true);
         Assert.Equal(await NoteAsync(manual), await SummaryAsync());
         Assert.NotEqual(note, await SummaryAsync());
+    }
+
+    // A schedule that reads but cannot start (the writes are off: the start's own condition, a SHADOW night too) says so, and nothing of
+    // switching them on; the upkeep takes the note out once they are on again.
+    [PostgreSqlTheory]
+    [InlineData(FullStockReconcileModes.Shadow)]
+    [InlineData(FullStockReconcileModes.Diff)]
+    public async Task AnOpenRecord_SaysThatTheControlCannotRun_WhileTheWritesAreOff(string mode)
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Daily, mode, 3);
+        var port = new Scripted().Port("TRENDYOL");
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        var plain = (await OpenDiffIssueAsync(seed))!.Summary;
+        async Task<string> UpkeepAsync(bool globalWrites = true)
+        {
+            await using var db = fixture.CreateContext();
+            await new OperationalIssueRetentionService(db, seed.Run.Clock).RefreshOpenDifferencesAsync(globalWrites, CancellationToken.None);
+            return (await OpenDiffIssueAsync(seed))!.Summary;
+        }
+        async Task PoliciesAsync(bool enabled)
+        {
+            await using var db = fixture.CreateContext();
+            await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ResourceType == MarketplaceExternalWritePolicies.Price).ExecuteUpdateAsync(set => set.SetProperty(x => x.Enabled, enabled));
+        }
+        async Task MasterAsync(string settings)
+        {
+            await using var db = fixture.CreateContext();
+            await db.PlatformConnections.Where(x => x.Id == seed.Run.Connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.SettingsJson, settings));
+        }
+        void Says(string reason, string summary)
+        {
+            Assert.StartsWith($"{plain} Bu fark artık kontrol edilmiyor: {reason} olduğu için Stok ve Fiyat Kontrolü çalışamıyor, en son ", summary, StringComparison.Ordinal);
+            Assert.EndsWith("tarihinde bakıldı.", summary, StringComparison.Ordinal);
+        }
+        Assert.Equal(plain, await UpkeepAsync());
+
+        await PoliciesAsync(false);
+        Says("otomatik fiyat-stok yazması kapalı", await UpkeepAsync());
+        // The night really does not start: its slot closes with the same reason.
+        await using (var db = fixture.CreateContext())
+        {
+            // 03:05 of the next day in Istanbul, five minutes past the slot.
+            var slot = new DateTimeOffset(Start.UtcDateTime.Date.AddDays(1), TimeSpan.Zero).AddMinutes(5);
+            var before = await db.FullStockReconcileRuns.CountAsync(x => x.TenantId == seed.Run.Tenant.Id);
+            await FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), slot, CancellationToken.None);
+            Assert.Equal(before, await db.FullStockReconcileRuns.CountAsync(x => x.TenantId == seed.Run.Tenant.Id));
+            Assert.Equal("Otomatik fiyat-stok yazması kapalı.", await db.FullStockReconcileSchedules.Where(x => x.TenantId == seed.Run.Tenant.Id).Select(x => x.LastSkipReason).SingleAsync());
+        }
+        await PoliciesAsync(true);
+        Assert.Equal(plain, await UpkeepAsync());
+
+        await MasterAsync("{\"ExternalWritesEnabled\":false}");
+        Says("bağlantının dış yazma ana anahtarı kapalı", await UpkeepAsync());
+        await MasterAsync("{\"ExternalWritesEnabled\":true}");
+        Says("dış yazma sistem genelinde kapalı", await UpkeepAsync(globalWrites: false));
+        Assert.Equal(plain, await UpkeepAsync());
     }
 
     // A SHADOW night ended in its proof has no gate figure: it is no clean night for the gate.

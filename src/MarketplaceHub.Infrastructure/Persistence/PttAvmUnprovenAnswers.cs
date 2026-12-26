@@ -13,13 +13,22 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   1. what PTT AVM was last read to hold (OfferWriteState.Observed*, as of when that read began: a send it took while the read was still
 //      running is the newer one, StockResendKnownValues), or a send it took after that read without this answer;
 //   2. with neither, the last confirmed value (LastSent*); an earlier answer of this kind to the same value has not proven it.
-// A row a newer value replaced (SUPERSEDED) proves nothing: its answer was not looked at. Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
+// A row a newer value replaced (SUPERSEDED) proves what it carried unless PTT AVM found no change in it (SupersededCode). One from before the
+// answer was kept says that PTT AVM may hold its value: what it holds is not known then, so no note and no older value in its place.
+// Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
 // had counted it down (or up) itself.
 internal static class PttAvmUnprovenAnswers
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
-    private sealed record Known(decimal Value, DateTimeOffset At, bool Read);
+    private static readonly string[] Accepted = [PriceStockSendResults.Applied, PriceStockSendResults.Superseded];
+
+    // Unanswered: a replaced row whose answer nobody kept; its value is neither proven nor ruled out.
+    private sealed record Known(decimal Value, DateTimeOffset At, bool Read, bool Unanswered = false);
+
+    // What a replaced line's row keeps of PTT AVM's answer; null: it gave none for the line.
+    public static string? SupersededCode(RemoteOperationLine? answer) => answer is not { Succeeded: true } ? null
+        : PttAvmPriceInventoryRules.SaysNoChange(answer.Status) ? PriceStockSendResults.SupersededNoChange : PriceStockSendResults.SupersededTaken;
 
     // The notes by offer. Read before the answer is recorded: afterwards LastSent* are the values just sent.
     public static async Task<IReadOnlyDictionary<Guid, string>> NotesAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyList<PriceInventoryPushLine> lines,
@@ -41,14 +50,15 @@ internal static class PttAvmUnprovenAnswers
                 x.ObservedSale,
                 x.ObservedStock
             }).ToDictionaryAsync(x => x.OfferId, cancellationToken);
-        var rows = db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && x.Result == PriceStockSendResults.Applied);
+        var rows = db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && Accepted.Contains(x.Result));
+        var proofs = rows.Where(x => x.ErrorCode != PriceStockSendResults.UnprovenNoChange && x.ErrorCode != PriceStockSendResults.SupersededNoChange);
         var sends = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.Id)).Select(offer => new
         {
             offer.Id,
-            Price = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode != PriceStockSendResults.UnprovenNoChange && x.NewSalePrice != null)
-                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, Value = x.NewSalePrice!.Value, x.CreatedAt }).FirstOrDefault(),
-            Stock = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode != PriceStockSendResults.UnprovenNoChange && x.NewQuantity != null)
-                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, Value = x.NewQuantity!.Value, x.CreatedAt }).FirstOrDefault(),
+            Price = proofs.Where(x => x.OfferId == offer.Id && x.NewSalePrice != null).OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Barcode, Value = x.NewSalePrice!.Value, x.CreatedAt, x.Result, x.ErrorCode }).FirstOrDefault(),
+            Stock = proofs.Where(x => x.OfferId == offer.Id && x.NewQuantity != null).OrderByDescending(x => x.CreatedAt)
+                .Select(x => new { x.Barcode, Value = x.NewQuantity!.Value, x.CreatedAt, x.Result, x.ErrorCode }).FirstOrDefault(),
             Unproven = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode == PriceStockSendResults.UnprovenNoChange)
                 .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, x.NewSalePrice, x.NewQuantity }).FirstOrDefault()
         }).ToDictionaryAsync(x => x.Id, cancellationToken);
@@ -65,15 +75,17 @@ internal static class PttAvmUnprovenAnswers
             if (!line.PriceOmitted)
             {
                 var known = Newest(read?.ObservedSale is { } sale ? new(sale, read.At, true) : null,
-                    send?.Price is { } price && string.Equals(price.Barcode, line.Barcode, StringComparison.Ordinal) ? new(price.Value, price.CreatedAt, false) : null);
-                var differs = known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, known.Value, line.SalePrice)
+                    send?.Price is { } price && string.Equals(price.Barcode, line.Barcode, StringComparison.Ordinal) ? new(price.Value, price.CreatedAt, false, Unanswered(price.Result, price.ErrorCode)) : null);
+                var differs = known is { Unanswered: true } ? false
+                    : known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, known.Value, line.SalePrice)
                     : unproven?.NewSalePrice == line.SalePrice || confirmedHere && offer.LastSentSalePrice is { } last && !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, last, line.SalePrice);
                 if (differs) Add(line, Words("Fiyat", line.SalePrice.ToString("N2", Turkish) + " TL", known is null ? null : known.Value.ToString("N2", Turkish) + " TL", known?.Read == true));
             }
             if (!line.QuantityOmitted)
             {
                 var known = Newest(read?.ObservedStock is { } stock ? new(stock, read.At, true) : null,
-                    send?.Stock is { } quantity && string.Equals(quantity.Barcode, line.Barcode, StringComparison.Ordinal) ? new(quantity.Value, quantity.CreatedAt, false) : null);
+                    send?.Stock is { } quantity && string.Equals(quantity.Barcode, line.Barcode, StringComparison.Ordinal) ? new(quantity.Value, quantity.CreatedAt, false, Unanswered(quantity.Result, quantity.ErrorCode)) : null);
+                if (known is { Unanswered: true }) continue;
                 known ??= unproven is null && confirmedHere && offer.LastSentQuantity is { } last ? new(last, offer.LastSentAt ?? DateTimeOffset.MinValue, false) : null;
                 if (known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, known.Value, line.Quantity) : unproven?.NewQuantity == line.Quantity) stockDiffers.Add((line, known));
             }
@@ -96,6 +108,8 @@ internal static class PttAvmUnprovenAnswers
             list.Add(words);
         }
     }
+
+    private static bool Unanswered(string result, string? code) => result == PriceStockSendResults.Superseded && code != PriceStockSendResults.SupersededTaken;
 
     private static Known? Newest(Known? read, Known? sent) => read is null ? sent : sent is null || sent.At <= read.At ? read : sent;
 

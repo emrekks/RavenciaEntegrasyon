@@ -419,9 +419,17 @@ public static class NightlySummaryText
     // The open record while no control that reads the marketplace is scheduled. lastReadLocal: the last one's end, Istanbul time (null: not
     // known); diffAllowed: the connection may run Yalnız Farkı Gönder (PTT AVM: Gölge only).
     public static string NotChecked(string summary, DateTimeOffset? lastReadLocal, bool diffAllowed) =>
-        $"{Checked(summary)}{NotCheckedStart} pazaryerini okuyan bir kontrol zamanlanmamış{(lastReadLocal is { } at ? $", en son {Moment(at)} tarihinde bakıldı" : "")}. "
+        $"{Checked(summary)}{NotCheckedStart} pazaryerini okuyan bir kontrol zamanlanmamış{LastRead(lastReadLocal)}. "
         + $"Kapanıp kapanmadığını görmek için Stok ve Fiyat Kontrolü'nü {(diffAllowed ? "Gölge ya da Yalnız Farkı Gönder" : "Gölge")} yöntemiyle elle başlatın"
         + $" ya da zamanlamada {(diffAllowed ? "bu yöntemlerden birini" : "bu yöntemi")} seçin.";
+
+    // The open record while no control can start on the connection, scheduled or by hand. reason: why, as the schedule's row says it
+    // (FullStockReconcileRuns.SkipReason: the writes are off, the connection is passive). It only states it.
+    public static string CannotCheck(string summary, DateTimeOffset? lastReadLocal, string reason) =>
+        $"{Checked(summary)}{NotCheckedStart} {char.ToLower(reason[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}{reason[1..].TrimEnd('.')} olduğu için"
+        + $" Stok ve Fiyat Kontrolü çalışamıyor{LastRead(lastReadLocal)}.";
+
+    private static string LastRead(DateTimeOffset? local) => local is { } at ? $", en son {Moment(at)} tarihinde bakıldı" : "";
 
     // The summary without that note.
     public static string Checked(string summary) => summary.IndexOf(NotCheckedStart, StringComparison.Ordinal) is >= 0 and var at ? summary[..at] : summary;

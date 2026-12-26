@@ -530,7 +530,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (frequency != FullStockReconcilePolicy.Off && FullStockReconcilePolicy.NewestPassedSlot(frequency, command.Hour, command.DayOfWeek, now, command.Minute) is { } passed) row.LastStartedAt = passed;
         Audit(tenantId, actorUserId, connectionId, $"Zamanlama: {frequency} {command.Hour:00}:{command.Minute:00} (gün {command.DayOfWeek}).{modeChange}", "schedule", now);
         await db.SaveChangesAsync(cancellationToken);
-        await FullStockReconcileIssues.RefreshScheduleAsync(db, tenantId, connectionId, cancellationToken);
+        await FullStockReconcileIssues.RefreshScheduleAsync(db, tenantId, connectionId, FullStockReconcileRuns.GlobalWritesEnabled(configuration), cancellationToken);
         return ServiceResult<FullStockReconcileScheduleView>.Ok(ScheduleView(row));
     }
 

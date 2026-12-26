@@ -10,4 +10,4 @@ Bazı ürünlerde panel yeni fiyatı PttAVM'ye her gece gönderiyordu, PttAVM is
 
 - Bu, fiyatı PttAVM'de düzeltmez; yalnız durumu doğru gösterir. Fiyatın neden değişmediği henüz bilinmiyor.
 - Sorunlar'daki "Gece Kontrolünde Kapanmayan Fark" kaydı, kontrolün yöntemini Tam Gönderim'e aldığında artık kapanmaz. Pazaryerinin tamamını okuyup farkın kapandığını gören bir kontrol kapatır; kontrolü Gölge ya da Yalnız Farkı Gönder yöntemiyle elle başlatman da yeter.
-- Pazaryerini okuyan bir kontrol zamanlanmamışsa (kontrol kapalı ya da yöntemi Tam Gönderim) kayıt, farkın artık kontrol edilmediğini, en son ne zaman bakıldığını ve ne yapabileceğini yazar.
+- Pazaryerini okuyan bir kontrol zamanlanmamışsa (kontrol kapalı ya da yöntemi Tam Gönderim) kayıt, farkın artık kontrol edilmediğini, en son ne zaman bakıldığını ve ne yapabileceğini yazar. Pazaryerine yazma kapalı olduğu için kontrol çalışamıyorsa bunu söyler.
