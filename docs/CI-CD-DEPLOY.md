@@ -1547,7 +1547,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-analyze`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
-  (28 şerit, 14 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (28 şerit, 15 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
   `--no-build` ile test eder. Bu derleme ve sunucudaki imaj derlemesi çözümleyicileri (analyzer) çalıştırmaz (`-p:RunAnalyzers=false`);
   aynı kaynağı çözümleyicilerle `backend-analyze` derler, bir uyarı onu kırmızı yapar ve `gate` onu da ister. Backend testleri
@@ -1560,10 +1560,10 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
   `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir. Bir şerit makinenin 4 çekirdeğinin ~1,5'ini
   kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`/`pair_filter`): her birinin kendi
-  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `splitClasses`'taki uzun sınıflar yöntem yöntem dağıtılır;
+  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. Tek bir uzun testten oluşan iki şerit (`main-2`, `main-3`) makinede yalnız koşar. `splitClasses`'taki uzun sınıflar yöntem yöntem dağıtılır;
   2 saniyeden kısa yöntemleri tabloda yer almaz, `rest`'te koşar. `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
   düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
-  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
+  (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`; bölünen sınıfın her yöntemi için de geçerlidir). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
   en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
   yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
   `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<parça>` adıyla 7 gün saklar. Her PostgreSQL işi sınıf sürelerini loguna da yazar (`ci-lanes seconds …`). Yeniden dengelemek: yeşil koşuların bu artefaktlarını ya da iş loglarını (`.log`) indir,

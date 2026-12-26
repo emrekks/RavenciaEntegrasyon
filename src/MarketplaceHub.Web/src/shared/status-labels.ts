@@ -103,7 +103,8 @@ const statusLabels: Record<string, string> = {
   EARSIVFATURA: 'E-Arşiv Fatura',
   MANUAL_UPLOAD: 'Elle Yüklenen Fatura Belgesi',
   MARKETPLACE_DELIVERY: 'Pazaryeri Teslimi',
-  TEMELFATURA: 'Temel Fatura'
+  TEMELFATURA: 'Temel Fatura',
+  TICARIFATURA: 'Ticari Fatura'
 }
 
 // Status keys are ASCII codes (WAITINGINACTION, FATURA_IPTAL): plain upper case, so a raw lower-case word's "i" becomes

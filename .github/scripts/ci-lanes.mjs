@@ -43,7 +43,7 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 // the complement starts with its reserve (room for classes without a measured time). strategy "fill": the explicit lanes take
 // the heaviest units, in turn, up to an equal share of the total; from the first unit that no longer fits the complement
 // keeps the rest (a short explicit list where
-// a few units hold most of the time). "apart" (lpt only) keeps the named pairs in different lanes. Ties go to the lower lane and the unit name, so the result depends on the table only.
+// a few units hold most of the time). "apart" (lpt only) keeps the named pairs of classes in different lanes, a split one with all its methods. Ties go to the lower lane and the unit name, so the result depends on the table only.
 export function balance(set) {
   const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? (set.complementReserveSeconds ?? 0) + (set.unlistedSeconds ?? 0) : 0, units: [] }))
   const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
@@ -61,11 +61,14 @@ export function balance(set) {
       lane.units.push(name)
     }
   } else {
-    // "apart": pairs of units that must not share a lane (a class that slows down behind the rows another leaves).
+    // "apart": pairs of classes that must not share a lane (a class that slows down behind the rows another leaves). A class in
+    // splitClasses counts wherever one of its methods is, and in the complement, which runs its methods without a listed time.
+    const classOf = name => name.split('.')[0]
+    const holds = (lane, other) => lane.units.some(unit => classOf(unit) === other) || (lane.name === set.complement && (set.splitClasses ?? []).includes(other))
     const apart = new Map()
     for (const [a, b] of set.apart ?? []) { apart.set(a, [...(apart.get(a) ?? []), b]); apart.set(b, [...(apart.get(b) ?? []), a]) }
     for (const [name, seconds] of units) {
-      const allowed = lanes.filter(lane => !(apart.get(name) ?? []).some(other => lane.units.includes(other)))
+      const allowed = lanes.filter(lane => !(apart.get(classOf(name)) ?? []).some(other => holds(lane, other)))
       if (!allowed.length) throw new Error(`no lane can take ${name}: every lane holds a unit it must stay apart from`)
       let lightest = allowed[0]
       for (const lane of allowed) if (lane.load < lightest.load) lightest = lane

@@ -7,6 +7,9 @@ import {
   invoiceAwaitsProviderAnswer,
   invoiceReopenNote,
   invoiceDetailActionLabel,
+  invoiceDeliveryTypeLabel,
+  invoiceDocumentTypeLabel,
+  invoiceSequencePurposeLabel,
   invoiceEnvironmentLabel,
   invoiceErrorText,
   invoiceTypeLabel,
@@ -177,5 +180,18 @@ describe('invoice copy', () => {
     expect(platformInvoiceCheckAvailable('PAZARAMA')).toBe(false)
     expect(platformInvoiceCheckUnavailableReason('PAZARAMA')).toContain('Pazarama')
     for (const platform of ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PTTAVM', 'SHOPIFY']) expect(platformInvoiceCheckAvailable(platform)).toBe(true)
+  })
+})
+
+describe('the codes of the invoice record page', () => {
+  it('reads every sequence purpose in words and leaves an unknown one as it is', () => {
+    expect(['SALE', 'ADJUSTMENT', 'REPLACED', 'SHOPIFY_MANUAL'].map(invoiceSequencePurposeLabel)).toEqual(['Satış Faturası', 'Düzeltme Faturası', 'Yenisiyle Değiştirilen Kayıt', 'Elle Takip Edilen Shopify Faturası'])
+    expect(invoiceSequencePurposeLabel('NEW_PURPOSE')).toBe('NEW_PURPOSE')
+  })
+
+  it('names the delivery and document types', () => {
+    expect(invoiceDeliveryTypeLabel('LINK')).toBe('Fatura Bağlantısı')
+    expect(invoiceDeliveryTypeLabel('OTHER')).toBe('OTHER')
+    expect(['PDF', 'URL', 'MANUAL_UPLOAD'].map(invoiceDocumentTypeLabel)).toEqual(['PDF Belgesi', 'Fatura Bağlantısı', 'Elle Yüklenen Fatura Belgesi'])
   })
 })

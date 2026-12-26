@@ -361,6 +361,15 @@ describe('phone shell (no top bar)', () => {
   })
 })
 
+describe('the top bar path of a detail page', () => {
+  it.each([['/invoices/123', 'Faturalar', 'Fatura Detayı'], ['/returns/123', 'İadeler', 'İade Detayları']])('places the detail page %s under its list in the top bar', async (path, parent, page) => {
+    server.me = [{ status: 200, body: active }]
+    const { host } = mount(path)
+    const crumb = await waitFor(() => host.querySelector('.rv-breadcrumb'))
+    expect([...crumb.querySelectorAll(':scope > span, :scope > strong')].map(part => part.textContent).filter(Boolean)).toEqual(['Operasyon Merkezi', parent, page])
+  })
+})
+
 describe('Hızlı Arama', () => {
   it('lists every page of the menu', async () => {
     server.me = [{ status: 200, body: active }]
