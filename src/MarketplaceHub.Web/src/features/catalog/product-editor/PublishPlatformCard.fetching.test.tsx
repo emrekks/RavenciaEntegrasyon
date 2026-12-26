@@ -64,7 +64,7 @@ const head = () => container.querySelector<HTMLButtonElement>('.publish-platform
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 async function openCard(element = tree()) {
   await act(async () => { root.render(element) })
-  await advance(50)
+  await advance(150)
 }
 // The category gap's chip opens the mapping dialog (here the stub); its save is what makes the panel expect the list.
 async function saveMapping() {
@@ -73,7 +73,7 @@ async function saveMapping() {
   const chip = [...container.querySelectorAll<HTMLElement>('.publish-issue-chip')].find(item => /Kategori/.test(item.textContent ?? ''))!
   await act(async () => { chip.click() })
   await act(async () => { container.ownerDocument.querySelector<HTMLButtonElement>('[data-testid="save-mapping"]')!.click() })
-  await advance(50)
+  await advance(150)
 }
 
 beforeEach(() => {
@@ -95,8 +95,8 @@ describe('a category mapping save and the attribute list it queues', () => {
     await openCard()
     expect(text()).toContain('Zorunlu Eksik')
     state.mapped = true
-    await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() }) })
-    await advance(50)
+    await act(async () => { void client.invalidateQueries({ queryKey: queryKeys.publicationAttributeReadiness() }) })
+    await advance(150)
     // No fresh save in this panel: the code keeps its meaning of today (a failed check), and the old "Kategori eşlemesi" gap is gone.
     await act(async () => { container.querySelector<HTMLButtonElement>('.publish-steps-trigger')!.click() })
     await advance(0)
@@ -120,6 +120,8 @@ describe('a category mapping save and the attribute list it queues', () => {
     expect(state.attributeCalls).toBe(calls + 2)
     state.listReady = true
     await advance(3000)
+    // The send is asked again with it, a moment later.
+    await advance(150)
     expect(text()).not.toContain('kategori özellikleri alınıyor')
     expect(head().disabled).toBe(false)
     expect(text()).not.toContain('Zorunlu Eksik')

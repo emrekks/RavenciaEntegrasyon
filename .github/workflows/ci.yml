@@ -33,6 +33,12 @@ jobs:
       frontend_hash: ${{ steps.hash.outputs.frontend }}
       backend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.backend != 'false' }}
       frontend_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.frontend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.frontend != 'false' }}
+      # The heavy checks (the PostgreSQL lanes and the ui-design slices, three quarters of a run's machine time) run for what is about
+      # to reach main: a push of codex/train-*, where the Ship workflow validates every train and every ship that goes alone, main itself,
+      # a pull request and a manual run. A push of any other codex/** branch leaves them out; its green run never counts as the
+      # validation of a commit (.github/scripts/prior-validate.sh, the base below), and it writes no marker.
+      postgres_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.backend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.backend != 'false' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/train-')) }}
+      design_needed: ${{ steps.prior-run.outputs.validated != 'true' && steps.frontend-marker.outputs.cache-hit != 'true' && steps.scope.outputs.frontend != 'false' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/train-')) }}
       # The guide and document tests are part of the backend job's run. doc-tests runs them alone when the backend jobs skip
       # (their inputs already passed, or only web-side paths changed) and this exact tree has not passed them: a docs-only or
       # web-only change.
@@ -128,9 +134,10 @@ jobs:
             echo "No base commit for this ${EVENT_NAME} on ${GITHUB_REF}: everything runs."
             exit 0
           fi
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$base&status=success&event=push" --jq '.total_count')" || n=0
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$base&status=success&event=push" \
+            --jq '[.workflow_runs[] | select((.head_branch // "") | . == "main" or startswith("codex/train-"))] | length')" || n=0
           if [[ ! "$n" =~ ^[0-9]+$ ]] || ((n == 0)); then
-            echo "Base $base has no green Validate push run: everything runs."
+            echo "Base $base has no green full Validate push run: everything runs."
             exit 0
           fi
           git diff --no-renames --name-only "$base" HEAD -- > "$RUNNER_TEMP/changed-paths.txt"
@@ -655,7 +662,7 @@ jobs:
   backend-postgres:
     name: backend-postgres (${{ matrix.lane }}${{ matrix.pair && format(' + {0}', matrix.pair) || '' }})
     needs: [plan, backend-build, image-mirror]
-    if: needs.plan.outputs.backend_needed == 'true'
+    if: needs.plan.outputs.postgres_needed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1518,7 +1525,7 @@ jobs:
   # counts give the route times) is kept.
   ui-design:
     needs: plan
-    if: needs.plan.outputs.frontend_needed == 'true'
+    if: needs.plan.outputs.design_needed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1705,8 +1712,11 @@ jobs:
           set -Eeuo pipefail
           required="plan ops"
           [[ "$(jq -r '.plan.outputs.chain_needed' <<<"$NEEDS")" == false ]] || required+=" backup-chain postgres-boot"
-          [[ "$(jq -r '.plan.outputs.backend_needed' <<<"$NEEDS")" != true ]] || required+=" backend-format backend-analyze backend-build backend backend-postgres image-app"
-          [[ "$(jq -r '.plan.outputs.frontend_needed' <<<"$NEEDS")" != true ]] || required+=" image-edge frontend ui-layout ui-design"
+          [[ "$(jq -r '.plan.outputs.backend_needed' <<<"$NEEDS")" != true ]] || required+=" backend-format backend-analyze backend-build backend image-app"
+          [[ "$(jq -r '.plan.outputs.frontend_needed' <<<"$NEEDS")" != true ]] || required+=" image-edge frontend ui-layout"
+          # Only a plan that says so leaves the heavy checks out: no answer asks for them.
+          [[ "$(jq -r '.plan.outputs.postgres_needed' <<<"$NEEDS")" == false ]] || required+=" backend-postgres"
+          [[ "$(jq -r '.plan.outputs.design_needed' <<<"$NEEDS")" == false ]] || required+=" ui-design"
           [[ "$(jq -r '.plan.outputs.docs_needed' <<<"$NEEDS")" != true ]] || required+=" doc-tests"
           missing=""
           for job in $required; do

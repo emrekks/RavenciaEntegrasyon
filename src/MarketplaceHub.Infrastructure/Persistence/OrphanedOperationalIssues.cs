@@ -198,6 +198,7 @@ public static class OrphanedOperationalIssues
         ConnectionGoneRule(BarcodeConflictCode, "product-sync-barcode-conflict:"),
         ConnectionGoneRule(OfferVatUnknownCode, "offer-vat-unknown:"),
         ConnectionGoneRule(UnmatchedOrderLineNotices.IssueCode, UnmatchedOrderLineNotices.KeyPrefix),
+        ConnectionGoneRule(HepsiburadaStatuslessOrders.MissingLineCode, HepsiburadaStatuslessOrders.MissingLinePrefix),
         ConnectionGoneRule(ListingObserveCode, "listing-verify-observe:"),
         .. PriceStockOfferIssueCodes.All.Select(code => ConnectionGoneRule(code, PriceInventoryOfferIssues.KeyPrefix)),
         ConnectionGoneRule(ModelCodeUniquenessPolicy.ChangeConflictCode, "product-sync-model-code-conflict:"),

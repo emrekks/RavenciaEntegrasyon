@@ -82,7 +82,9 @@ const checks = () => world.requests.filter(request => request.path === '/product
 describe('the requests of Platformlarda Yayınla as it opens', { timeout: 20_000 }, () => {
   it('asks the send once a store and drops no answer', async () => {
     await open()
-    expect(checks().map(check => [JSON.parse(check.body).connectionIds[0], JSON.parse(check.body).productIds.length, check.aborted])).toEqual(stores.map(code => [code, 17, false]))
+    // PttAVM's card first reads its colours' statuses, so its question may come after the others'.
+    const asked = checks().map(check => [JSON.parse(check.body).connectionIds[0], JSON.parse(check.body).productIds.length, check.aborted] as const)
+    expect(asked.sort(([left], [right]) => stores.indexOf(left) - stores.indexOf(right))).toEqual(stores.map(code => [code, 17, false]))
   })
 
   it('reads the other colour cards only on the stores whose card rests on them', async () => {

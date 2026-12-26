@@ -7,7 +7,7 @@ import { noteWriteEnded } from '../../shared/api/writes'
 import { readPublicationReadiness, serverReadinessBatcher, storeAnswer, withServerGaps, type PublicationGap, type PublicationReadinessItem } from './publication-server-readiness'
 import type { PublishGapIssue } from './product-editor/publish-gap-issues'
 
-const gap = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'X', severity: 'BLOCK', scope: 'PRODUCT', field: 'title', title: 'Ürün Adı', message: 'Pazarama ürün adı 1-100 karakter olmalıdır.', fix: 'PRODUCT_FIELD', brandId: null, categoryId: null, externalAttributeId: null, ...changes })
+const gap = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'X', severity: 'BLOCK', scope: 'PRODUCT', field: 'title', title: 'Ürün Adı', message: 'Pazarama ürün adı 1-100 karakter olmalıdır.', fix: 'PRODUCT_FIELD', brandId: null, categoryId: null, externalAttributeId: null, attributeName: null, localValueId: null, valueName: null, variantSku: null, variantId: null, ...changes })
 const issue = (changes: Partial<PublishGapIssue>): PublishGapIssue => ({ attribute: 'Açıklama', detail: 'Açıklama boş.', mappings: [], ...changes })
 const item = (productId: string, state: string, gaps: PublicationGap[] = []): PublicationReadinessItem => ({ productId, connectionId: 'c1', state, gaps })
 
@@ -28,6 +28,31 @@ describe('what only the send refuses', () => {
     ])).toEqual(own)
     // Another attribute is another gap.
     expect(withServerGaps(own, [gap({ field: 'attributes', title: 'Özellik Eşlemesi', message: "Zorunlu Pazarama özelliği 'Yaka' eşlenmemiş." })]).at(-1)?.attribute).toBe('Özellik Eşlemesi')
+  })
+
+  // Live, 22 Dec 2026 (0074EGM on Pazarama): "3 eksik var" with Kol Tipi, Marka Eşlemesi and Değer Eşlemesi; the last was Kol Tipi again.
+  it('keys a missing value by the store field and the panel value: said once, under the field’s name', () => {
+    const value = gap({ code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', field: 'attributeValues', title: 'Değer Eşlemesi', fix: 'VALUE_MAPPING', message: "'Standart Kol' değeri eşlenmemiş.", externalAttributeId: '5', attributeName: 'Kol Tipi', localValueId: 'v1', valueName: 'Standart Kol' })
+    const own = issue({ attribute: 'Kol Tipi', mappings: [{ attribute: 'Kol Tipi', detail: '', externalAttributeId: '5', fix: { externalAttributeId: '5', attributeName: 'Kol Tipi', localValueId: 'v1', valueLabel: 'Standart Kol' } }] })
+    const brand = gap({ code: 'BRAND_MAPPING_REQUIRED', field: 'brandMapping', title: 'Marka Eşlemesi', fix: 'BRAND_MAPPING' })
+    expect(withServerGaps([own], [value, brand]).map(entry => entry.attribute)).toEqual(['Kol Tipi', 'Marka Eşlemesi'])
+    // Another value of the same field: the same chip says both. Another field: a chip of its own.
+    const long = { ...value, localValueId: 'v2', valueName: 'Uzun Kol', message: "'Uzun Kol' değeri eşlenmemiş." }
+    expect(withServerGaps([], [value, long]).map(entry => [entry.attribute, entry.detail])).toEqual([['Kol Tipi', "'Standart Kol' değeri eşlenmemiş. 'Uzun Kol' değeri eşlenmemiş."]])
+    expect(withServerGaps([own], [{ ...value, externalAttributeId: '6', attributeName: 'Kalıp' }]).map(entry => entry.attribute)).toEqual(['Kol Tipi', 'Kalıp'])
+  })
+
+  // A size the panel's list does not hold is fixed in the variants, the field's other values in its mappings: two chips, each with its own fix.
+  it('keeps an option value outside the panel list apart from the mapping of the same field', () => {
+    const outside = gap({ code: 'OPTION_VALUE_MAPPING_REQUIRED', scope: 'VARIANT', field: 'variants', title: 'Varyant Seçenekleri', message: "'Beden: 4XL' seçeneği panelin etkin değerleri arasında yok.", externalAttributeId: '9', attributeName: 'Beden', valueName: '4XL' })
+    const own = issue({ attribute: 'Beden', mappings: [{ attribute: 'Beden', detail: '', externalAttributeId: '9', fix: { externalAttributeId: '9', attributeName: 'Beden', localValueId: 'v1', valueLabel: 'M' } }] })
+    const merged = withServerGaps([own, issue({ attribute: 'Varyantlar', field: 'variants' })], [outside, { ...outside, valueName: '5XL', message: "'Beden: 5XL' seçeneği panelin etkin değerleri arasında yok." }])
+    expect(merged).toHaveLength(3)
+    expect([merged[2].attribute, merged[2].server?.field, merged[2].server?.fix]).toEqual(['Beden', 'variants', 'PRODUCT_FIELD'])
+    expect(merged[2].detail).toContain('4XL')
+    expect(merged[2].detail).toContain('5XL')
+    const unmapped = gap({ code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', field: 'attributeValues', fix: 'VALUE_MAPPING', externalAttributeId: '9', attributeName: 'Beden', localValueId: 'v2', valueName: 'L' })
+    expect(withServerGaps([], [outside, unmapped]).map(entry => entry.server?.fix)).toEqual(['PRODUCT_FIELD', 'VALUE_MAPPING'])
   })
 
   it('joins several refusals of one subject and leaves warnings out', () => {
@@ -94,12 +119,14 @@ describe('the bulk window asks many records in few requests', () => {
     held[1]('READY')
     expect((await answer)[0].state).toBe('READY')
     // Each store of the record reads the same answer.
+    expect((await ask('a'))[0].state).toBe('READY')
+    expect(held).toHaveLength(2)
+    // A save after that answer makes it old.
+    noteWriteEnded()
     const again = ask('a')
     await vi.waitFor(() => expect(held).toHaveLength(3))
     held[2]('READY')
-    await again
-    expect((await ask('a'))[0].state).toBe('READY')
-    expect(held).toHaveLength(3)
+    expect((await again)[0].state).toBe('READY')
   })
 
   // The server refuses a request over 50 cards or 20 stores (PublicationReadinessPolicy).

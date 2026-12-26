@@ -25,10 +25,11 @@ export type ValueGap = {
   name: string; externalAttributeId: string; fieldName: string; localValueId: string; valueLabel: string; stale: boolean; offered?: ReadonlySet<string>; models: GapModel[]
 }
 // A required field of the store's category no panel attribute is mapped to: the category fields window maps it. `absent`: it is mapped,
-// to an attribute the panel category does not have.
+// to an attribute the panel category does not have. `value`: the field is mapped, this panel value of it is what the store does not take.
+// `unnamed`: the send does not say which field it is about, so the window opens on none and claims nothing of it.
 export type FieldMappingGap = {
   kind: 'field'; key: string; connectionId: string; categoryId: string; categoryName: string
-  externalAttributeId?: string; fieldName: string; stale: boolean; absent?: boolean; detail: string; models: GapModel[]
+  externalAttributeId?: string; fieldName: string; stale: boolean; absent?: boolean; value?: string; unnamed?: boolean; detail: string; models: GapModel[]
   // The products' gaps in that category, as the window marks them.
   issues: PublicationAttributeIssue[]
 }
@@ -50,8 +51,9 @@ export type ProductFieldGap = {
 // category its attribute is read from. An attribute's values and type are its own, the same in every category that has it
 // (CatalogTaxonomyService.GetRequirementsAsync), and one request writes models of several categories (ProductBulkAttributeService),
 // so the models of one row are filled together whatever their categories are.
-// `problem`: this model's own (one leaves the field empty, another holds a value the store refuses).
-export type FieldGapModel = GapModel & { detail: string; problem: ProductFieldGap['problem']; here: boolean; categoryId: string }
+// `problem`: this model's own (one leaves the field empty, another holds a value the store refuses); `sent`: the send's own sentence, when
+// it is the send that refuses this model's (a barcode another product holds).
+export type FieldGapModel = GapModel & { detail: string; problem: ProductFieldGap['problem']; sent?: string; here: boolean; categoryId: string }
 // A model with variants that have no picture of their own.
 export type VariantImageGap = {
   kind: 'images'; key: string; model: GapModel; variantCount: number; missingCount: number; connectionIds: string[]

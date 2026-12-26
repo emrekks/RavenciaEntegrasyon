@@ -4,7 +4,7 @@ import { locative } from '../../../../shared/job-outcome'
 import { CategoryStepBody } from './CategoryStep'
 import { BlockedBody, FieldBody } from './OtherSteps'
 import { StepCard, type GapStore, type ModelPictures } from './GapParts'
-import { ImageBody, ProductFieldBody, fieldNeed, productStepText } from './ProductSteps'
+import { ImageBody, ProductFieldBody, fieldNeed, productStepText, type EditProduct } from './ProductSteps'
 import { ValueStepBody, valueStepWhere, type CategoryPaths } from './ValueStep'
 import { count } from './gap-texts'
 import { productsView, type CategoryStep, type GapStep, type ShownStep } from './gap-steps'
@@ -26,6 +26,7 @@ type Props = {
   onMapField: (gap: FieldMappingGap) => void
   onFill: (gap: ProductFieldGap) => void
   onAssign: (gap: VariantImageGap) => void
+  onEdit: EditProduct
   onMapBrand: (gap: ConnectionGap) => void
   onRetryStore: (connectionId: string) => void
   onRetryCheck: (check: FailedCheck) => void
@@ -101,7 +102,7 @@ function subtitle(live: GapStep, step: ShownStep, { store, stores, work }: Props
   }
 }
 
-function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSave, busy, pictures, imageRead, onMapField, onFill, onAssign, onMapBrand, onRetryStore, onRetryCheck }: Props & {
+function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSave, busy, pictures, imageRead, onMapField, onFill, onAssign, onEdit, onMapBrand, onRetryStore, onRetryCheck }: Props & {
   live: GapStep
   step: ShownStep
   paths: CategoryPaths
@@ -112,9 +113,9 @@ function StepBody({ live, step, paths, onSaved, view, store, stores, work, canSa
     case 'value':
       if (step.state === 'reading') return <p className="pg-waiting" role="status"><UiIcon name="loader" size={14} />{store?.name} yeniden okunuyor; değerler birazdan burada listelenir.</p>
       return store ? <ValueStepBody step={live} store={store} work={work} canSave={canSave} busy={busy} paths={paths} onSaved={onSaved} /> : null
-    case 'product': return <ProductFieldBody gaps={live.gaps} stores={stores} titled={view !== productsView && live.gaps.length > 1} work={work} busy={busy} pictures={pictures} onFill={onFill} />
+    case 'product': return <ProductFieldBody gaps={live.gaps} stores={stores} titled={view !== productsView && live.gaps.length > 1} work={work} busy={busy} pictures={pictures} onFill={onFill} onEdit={onEdit} />
     case 'field': return <FieldBody gaps={live.gaps} canSave={canSave} busy={busy} onMapField={onMapField} />
-    case 'images': return <ImageBody gaps={live.gaps} work={work} busy={busy} canAssign={canSave} read={imageRead} pictures={pictures} onAssign={onAssign} />
+    case 'images': return <ImageBody gaps={live.gaps} work={work} busy={busy} canAssign={canSave} read={imageRead} pictures={pictures} onAssign={onAssign} onEdit={onEdit} />
     case 'blocked': return <BlockedBody connections={live.connections} checks={live.checks} busy={busy} canSave={canSave} onMapBrand={onMapBrand} onRetryStore={onRetryStore} onRetryCheck={onRetryCheck} />
   }
 }

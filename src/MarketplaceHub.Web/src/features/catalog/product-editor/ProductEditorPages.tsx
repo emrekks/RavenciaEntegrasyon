@@ -1,7 +1,7 @@
 // Ürün ekleme ve düzenleme (/products/new, /products/:id).
 import './product-editor-design-system.css'
 import './product-editor-hydration.css'
-import { Suspense } from 'react'
+import { Suspense, useEffect, type ReactNode } from 'react'
 import { lazyPage } from '../../../shared/lazy-page'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { createPortal } from 'react-dom'
@@ -47,7 +47,8 @@ import { EditorDialogs } from './EditorDialogs'
 import { EditorWindows } from './EditorWindows'
 import { EditorOptionsSection } from './EditorOptionsSection'
 import { EditorStepTabs } from './EditorStepTabs'
-import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { ATTRIBUTES_STEP, EDITOR_STEPS, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
+import { editorFormId } from './editor-gap-target'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
 import { waitingOwnPriceTexts } from '../own-price-amount'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
@@ -56,16 +57,19 @@ export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishP
 // The products list's Toplu Düzenleme window, opened on the editor's unsaved rows (Toplu Düzenle in the variant toolbar).
 const ProductQuickEditModal = lazyPage(() => import('../products/ProductQuickEditModal').then(module => ({ default: module.ProductQuickEditModal })))
 
-export function NewProductPage({ editProductId, publishOnly = false }: { editProductId?: string; publishOnly?: boolean } = {}) {
+// `editorWindow`: the editor in a window over a publish window (ProductEditorWindow), on one field; the window asks about unsaved changes.
+export type EditorWindowHost = { field: string; onState: (state: { dirty: boolean; saving: boolean; title: string; modelCode: string }) => void }
+export function NewProductPage({ editProductId, publishOnly = false, editorWindow }: { editProductId?: string; publishOnly?: boolean; editorWindow?: EditorWindowHost } = {}) {
   const client = useQueryClient();
   const location = useLocation()
   const navigate = useNavigate()
-  const routeState = location.state as { duplicateProductId?: unknown; wizardStep?: unknown } | null
+  // The state of the page under a window is not about the product in it.
+  const routeState = editorWindow ? null : location.state as { duplicateProductId?: unknown; wizardStep?: unknown } | null
   const duplicateProductId = typeof routeState?.duplicateProductId === 'string' ? routeState.duplicateProductId : undefined
   // The editor's hooks, each given what the earlier ones returned (WEB-SAYFALAR-10). Their order is the order the page's
   // effects had before the split (React runs effects in call order): the seed's layout effects after the queries, the
   // Web Color seed after the snapshot, the picture assignment save before the code checks. Do not reorder them.
-  const c0 = { editProductId, publishOnly, client, location, navigate, routeState, duplicateProductId }
+  const c0 = { editProductId, publishOnly, windowField: editorWindow?.field, client, location, navigate, routeState, duplicateProductId }
   const c1 = { ...c0, ...useEditorState(c0) }
   const c2 = { ...c1, ...useEditorMediaPointer(c1) }
   const c3 = { ...c2, ...useEditorDirtyState(c2) }
@@ -140,6 +144,9 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     submit
   } = editor
 
+  const [windowTitle, windowCode, onWindowState] = [productToEdit.data?.title ?? '', productToEdit.data?.modelCode ?? '', editorWindow?.onState]
+  useEffect(() => { onWindowState?.({ dirty: editorDirty, saving: submitting, title: windowTitle, modelCode: windowCode }) }, [editorDirty, onWindowState, submitting, windowCode, windowTitle])
+
   if (duplicateProductId && productToCopy.isLoading) return <Page title="Yeni Ürün Ekle" eyebrow="Katalog"><div className="panel" role="status">Kaynak ürünün bilgileri forma hazırlanıyor…</div></Page>
   if (
     duplicateProductId && productToCopy.isError
@@ -149,7 +156,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     <Link className="button-link secondary" to="/products">Ürünlere Dön</Link>
   </Page>
 
-  return <EditorShell publishOnly={
+  return <EditorShell bare={Boolean(editorWindow)} publishOnly={
     publishOnly
   }
     className={
@@ -264,12 +271,13 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
           }
             ariaLabel={
             editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'
-          } />
+          }
+            steps={editorWindow ? EDITOR_STEPS.filter(item => item.step !== PUBLISH_STEP) : undefined} />
         </div>
       </div>
     }
     {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the form only stops the browser's Enter submit; it is not a control itself */}
-    <form id="product-creation-form"
+    <form id={editorFormId(publishOnly)}
       className="product-creation-workspace product-add-workspace"
       data-wizard-step={
       wizardStep
@@ -281,10 +289,11 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       editorHydrating || submitting || undefined
     }
       onSubmit={
-      submit
+      // A window drawn inside this form in React (the editor over the publish popup) has a form of its own.
+      event => { if (event.target === event.currentTarget) void submit(event) }
     }
       onInvalidCapture={
-      handleInvalid
+      event => { if (event.currentTarget.contains(event.target as Node)) handleInvalid(event) }
     }
       onChange={
       dismissProductError
@@ -358,20 +367,26 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     <EditorWindows editor={editor} />
   </form></EditorShell>
 }
-// The publish step as a popup over the product list. It is placed in the page's <main> (not in <body>) because the
-// publish cards' styles are scoped to the panel's main area, and outside the list's own styling root.
-export function ProductPublishPopup({ productId, onClose }: { productId: string; onClose: () => void }) {
+// The editor in a window over a page. It is placed in the page's <main> (not in <body>) because the editor's and the publish
+// cards' styles are scoped to the panel's main area, and outside the page's own styling root.
+export function EditorPopup({ className, titleId, title, closeLabel, locked = false, onClose, children }: { className: string; titleId: string; title: ReactNode; closeLabel: string; locked?: boolean; onClose: () => void; children: ReactNode }) {
   return createPortal(
     <div className="workspace-modal-backdrop product-publish-popup-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <DialogSurface as="section" onClose={onClose} className="workspace-modal product-publish-popup-modal" aria-labelledby="product-publish-popup-title" onMouseDown={event => event.stopPropagation()}>
+      <DialogSurface as="section" onClose={onClose} className={`workspace-modal ${className}`} aria-labelledby={titleId} onMouseDown={event => event.stopPropagation()}>
         <header>
-          <div><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Yayın penceresini kapat"><UiIcon name="close" /></button>
+          <div>{title}</div>
+          <button type="button" className="modal-close" onClick={onClose} disabled={locked} aria-label={closeLabel}><UiIcon name="close" /></button>
         </header>
-        <div className="product-publish-popup-body"><NewProductPage key={productId} editProductId={productId} publishOnly /></div>
+        <div className="product-publish-popup-body">{children}</div>
       </DialogSurface>
     </div>,
     document.querySelector('main') ?? document.body)
+}
+
+// The publish step as a popup over the product list.
+export function ProductPublishPopup({ productId, onClose }: { productId: string; onClose: () => void }) {
+  return <EditorPopup className="product-publish-popup-modal" titleId="product-publish-popup-title" title={<><p className="eyebrow">Ürün</p><h2 id="product-publish-popup-title">Platformlarda Yayınla</h2></>}
+    closeLabel="Yayın penceresini kapat" onClose={onClose}><NewProductPage key={productId} editProductId={productId} publishOnly /></EditorPopup>
 }
 
 export function ProductDetailPage() {

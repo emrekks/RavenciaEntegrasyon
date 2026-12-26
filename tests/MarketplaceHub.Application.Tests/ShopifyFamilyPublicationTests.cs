@@ -100,6 +100,18 @@ public sealed class ShopifyFamilyPublicationTests
         Assert.Contains("MZ-P-L", result.Error!.Message, StringComparison.Ordinal);
     }
 
+    // The publish window's check lists every variant's missing option at once; the send still stops on the first of them.
+    [Fact]
+    public void ACheckListsEveryVariantsMissingOption()
+    {
+        ShopifyVariantOptionRow[] rows = [.. Card(0, "Siyah", ("MZ-S-L", "L")), new(Guid.NewGuid(), "MZ-P-L", 1, [new("Beden", 0, "L", 0)]), new(Guid.NewGuid(), "MZ-Q", 1, [new("Renk", 0, "Mavi", 0)])];
+        List<ShopifyOptionPlanError> found = [];
+        var result = ShopifyProductPublicationComposer.PlanOptions(rows, found);
+        Assert.Equal([("MZ-P-L", true), ("MZ-Q", false)], found.Select(x => (x.Sku, x.Message.Contains("'Renk'", StringComparison.Ordinal))));
+        Assert.Equal((null, found[0]), (result.Plan, result.Error));
+        Assert.Equal(found[0], ShopifyProductPublicationComposer.PlanOptions(rows).Error);
+    }
+
     [Fact]
     public void TwoCardsWithTheSameColourAndSizeCannotBothBeVariants()
     {

@@ -5,6 +5,8 @@
 #   request                         the dispatch's inputs (topic, sha, dry_run, train): writes topic, branch, sha, dry_run,
 #                                   train, queue_deadline and train_deadline to $GITHUB_OUTPUT
 #   validate <sha> <branch>         waits for the Validate run of that commit on that branch: green or the ship stops
+#   validate-release <sha>          a ship alone: pushes the commit to a codex/train-alone-* branch, where Validate runs every check
+#                                   (a push of codex/<topic> leaves the heavy ones out), and waits for that run
 #   merge <sha> <branch>            main moved: merges origin/main into the branch (pushed unless a dry run); output sha
 #   push-main <sha>                 pushes the commit to main only when main is its ancestor (not in a dry run)
 #   deploy-wait <sha>               waits for the Deploy run that carries the commit; reruns it once when its SSH never
@@ -123,6 +125,20 @@ validate() {
   say "validate=1 ($conclusion)"
   failed_jobs "$id"
   return 1
+}
+
+# validate_release <sha>: the full Validate of a ship that goes alone. The branch is recorded as a train's is (train.sh, train_file), so
+# `train.sh drop` in the step "Leave the queue" removes it and cancels a run that still goes on.
+validate_release() {
+  local sha="$1" ref="codex/train-alone-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-1}"
+  valid_sha "$sha" || { say "validate result unknown: bad sha"; return 1; }
+  printf '%s %s\n' "$sha" "$ref" > "${SHIP_TICKET_FILE:-${RUNNER_TEMP:-/tmp}/ship-ticket}.train"
+  if ! git push -q origin "$sha:refs/heads/$ref"; then
+    say "not pushed: the branch for the full Validate could not be pushed; ship again"
+    return 1
+  fi
+  say "validate: every check on $ref"
+  validate "$sha" "$ref"
 }
 
 # run_conclusion <run id>: prints the run's conclusion once it completed, nothing while it runs; status 1 without an answer.
@@ -314,9 +330,10 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     forward) forward ;;
     request) request ;;
     validate) validate "${2:?sha}" "${3:?branch}" ;;
+    validate-release) validate_release "${2:?sha}" ;;
     merge) merge "${2:?sha}" "${3:?branch}" ;;
     push-main) push_main "${2:?sha}" ;;
     deploy-wait) deploy_wait "${2:?sha}" ;;
-    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
+    *) echo "usage: ship-actions.sh forward | request | validate <sha> <branch> | validate-release <sha> | merge <sha> <branch> | push-main <sha> | deploy-wait <sha>" >&2; exit 2 ;;
   esac
 fi

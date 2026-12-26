@@ -120,6 +120,11 @@ internal static class RejectedOrderRereadPolicy
         return rest;
     }
 
+    // An order that was read whole but still lacks a line the marketplace lists (HepsiburadaStatuslessOrders): the list names it on every
+    // read, so it is read by its number once a week, not on each of them. Its record stays open meanwhile.
+    public static IReadOnlyList<Entry> AfterReadWithoutLine(IReadOnlyList<Entry> entries, Entry read, DateTimeOffset now) =>
+        AfterRead(entries, read with { Attempts = Delays.Count - 1 }, stillRefused: true, now);
+
     // How long an order whose tries are used up stays on the list as spent.
     public static readonly TimeSpan SpentHold = TimeSpan.FromDays(7);
 

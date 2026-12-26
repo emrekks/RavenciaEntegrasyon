@@ -1,3 +1,4 @@
+import { leftOutSentence } from './publication-left-out-variants'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import type { ToastReport } from '../../shared/toast-report'
 import type { CategoryFieldsFixRequest } from './category-fields-fix'
@@ -152,6 +153,10 @@ export type ProductSaveFeedback = {
   record?: boolean
 }
 
+/** "2 varyant gönderilmedi — MZ300-3XL: MAIN stok kaydı yok. …": what a send that adds to a card left out, in one product's result and the bulk one's. */
+export const unsentVariantsText = (skipped: readonly { sku: string; message: string }[]) =>
+  `${skipped.length.toLocaleString('tr-TR')} varyant gönderilmedi — ${skipped.map(item => leftOutSentence(item.sku, item.message)).join(' ')}`
+
 /** The lines one marketplace contributes: what was queued and skipped, then each refusal with the cards it stopped. */
 export function marketplacePublishLines(outcome: MarketplacePublishOutcome) {
   const name = outcome.platformName
@@ -164,7 +169,7 @@ export function marketplacePublishLines(outcome: MarketplacePublishOutcome) {
   }
   const skippedVariants = outcome.skippedVariants ?? []
   if (skippedVariants.length) {
-    lines.push(`${name}: ${skippedVariants.length} varyant gönderilmedi — ${skippedVariants.map(item => `${item.sku}: ${item.message.replace(/\s+$/u, '')}`).join(' ')}`)
+    lines.push(`${name}: ${unsentVariantsText(skippedVariants)}`)
   }
   lines.push(...refusalLines(name, [...outcome.failures].map(([message, indexes]) => ({ message, cards: indexes.map(String), note: cardsNote(indexes, outcome.openedCard) }))))
   if (!lines.length) lines.push(`${name}: gönderilecek renk kartı bulunamadı.`)

@@ -41,8 +41,10 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
             data.Add(platform, Plain, Inch, $"{Inch}|M", $"{Inch}|M");
             data.Add(platform, Plain, Plain, $"{Inch}|M", Stops);
             data.Add(platform, Inch, "34 inç", $"{Plain}|M", Stops);
-            // Alone in the card, a size keeps the value the owner mapped it to; beside the other size it never goes as that one.
-            data.Add(platform, Inch, Plain, $"{Inch}|M", $"{Plain}|M");
+            // Alone in the card, a size mapped to the other spelling stops while the marketplace lists its own (AListWithoutTheOwnSize for the rest).
+            data.Add(platform, Inch, Plain, $"{Inch}|M", Stops);
+            data.Add(platform, Plain, Inch, $"{Plain}|M", Stops);
+            data.Add(platform, Inch, $"34 inç|{Plain}", $"{Inch}|M", "34 inç|M");
             data.Add(platform, Inch, Plain, $"{Plain}|{Inch}", Unmapped);
             data.Add(platform, Plain, Plain, $"{Plain}|{Inch}", Stops);
         }
@@ -52,6 +54,22 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
     [PostgreSqlTheory]
     [MemberData(nameof(Cases))]
     public Task AVariantGoesAsItsOwnSize(string platform, string panel, string mapped, string sizes, string expected) => SendAsync(platform, panel, mapped, sizes, expected, custom: false, held: false);
+
+    // The marketplace's list does not have the size as the variant writes it (or only as a closed value): the owner's mapping goes.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", Inch, Plain)]
+    [InlineData("TRENDYOL", Plain, Inch)]
+    [InlineData("HEPSIBURADA", Inch, Plain)]
+    [InlineData("N11", Inch, Plain)]
+    [InlineData("PAZARAMA", Inch, Plain)]
+    public Task AListWithoutTheOwnSize_KeepsTheOwnersMapping(string platform, string own, string mapped) => SendAsync(platform, own, mapped, $"{own}|M", $"{mapped}|M", custom: false, held: false, closed: own);
+
+    // Free text is no way round it: the field has the value, only the mapping is missing.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    public Task AFreeTextField_StopsWhileTheOwnSizeIsListed(string platform) => SendAsync(platform, Inch, Plain, $"{Inch}|M", Stops, custom: true, held: false);
 
     // A field that takes free text gets the variant's own size, not the panel value's spelling, when no value is mapped for it.
     [PostgreSqlTheory]
@@ -68,7 +86,28 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
     [InlineData("PAZARAMA")]
     public Task AnAttributeHeldBesideTheOption_DoesNotChangeTheSize(string platform) => SendAsync(platform, Inch, $"{Plain}|{Inch}", $"{Plain}|{Inch}", $"{Plain}|{Inch}", custom: false, held: true);
 
-    private async Task SendAsync(string platform, string panel, string mapped, string sizes, string expected, bool custom, bool held)
+    // The publish window's check runs the same rule: the size that cannot go is one finding, on its field and with where it is mapped, and
+    // the card's other finding is still listed beside it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public Task TheCheckNamesTheSize_AndTheOtherFindings(string platform) => SendAsync(platform, Inch, Inch, $"{Plain}|M", "", custom: false, held: false, check: true);
+
+    // The same for a size mapped only to the other spelling while the marketplace lists its own; free text is no way round it in the check either.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", Inch, Plain, false)]
+    [InlineData("HEPSIBURADA", Inch, Plain, false)]
+    [InlineData("N11", Inch, Plain, false)]
+    [InlineData("PAZARAMA", Inch, Plain, false)]
+    [InlineData("TRENDYOL", Plain, Inch, false)]
+    [InlineData("HEPSIBURADA", Plain, Inch, true)]
+    [InlineData("N11", Plain, Inch, true)]
+    public Task TheCheckNamesTheSizeTheMarketplaceLists_AndTheOtherFindings(string platform, string own, string mapped, bool custom) =>
+        SendAsync(platform, own, mapped, $"{own}|M", "", custom, held: false, check: true);
+
+    private async Task SendAsync(string platform, string panel, string mapped, string sizes, string expected, bool custom, bool held, string? closed = null, bool check = false)
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var connection = seeded.Connections.Single(x => x.PlatformCode == platform);
@@ -77,7 +116,7 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var fields = await db.ReferenceSnapshots.AsNoTracking().SingleAsync(x => x.ConnectionId == connection.Id && x.ResourceType == "CATEGORY_ATTRIBUTES");
-        ReferenceItem Item(Guid snapshotId, string type, string externalId, string name) => new()
+        ReferenceItem Item(Guid snapshotId, string type, string externalId, string name, bool active = true) => new()
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
@@ -89,7 +128,7 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
             NormalizedName = name.ToUpperInvariant(),
             Path = name,
             IsLeaf = true,
-            IsActive = true,
+            IsActive = active,
             PayloadHash = externalId,
             AllowsCustomValue = custom
         };
@@ -109,7 +148,7 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
         };
         db.ReferenceSnapshots.Add(values);
         var remote = new[] { Plain, Inch, "M", "34 inç" }.Select((name, index) => (Name: name, Id: platform == "PAZARAMA" ? Guid.CreateVersion7().ToString() : $"{9100 + index}")).ToDictionary(x => x.Name, x => x.Id);
-        db.ReferenceItems.AddRange(remote.Select(x => Item(values.Id, "ATTRIBUTE_VALUES", x.Value, x.Key)));
+        db.ReferenceItems.AddRange(remote.Select(x => Item(values.Id, "ATTRIBUTE_VALUES", x.Value, x.Key, x.Key != closed)));
 
         var size = new AttributeDefinition { Id = Guid.CreateVersion7(), TenantId = tenantId, Code = "BEDEN-INCH", Name = "Beden", DataType = AttributeDataType.SingleSelect, CreatedAt = now, UpdatedAt = now, Version = 1 };
         AttributeValue Value(string name) => new() { Id = Guid.CreateVersion7(), TenantId = tenantId, AttributeId = size.Id, Value = name, NormalizedValue = name, Version = 1 };
@@ -135,6 +174,25 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
         db.ChangeTracker.Clear();
 
         var settings = new ConfigurationBuilder().Build();
+        if (check)
+        {
+            await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Title, new string('a', 300)));
+            await db.ChannelListingProfiles.Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TitleOverride, new string('a', 300)));
+            var run = new PublicationDryRun(new Dictionary<Guid, ChannelOffer>(), new PublicationSharedReads());
+            _ = platform switch
+            {
+                "TRENDYOL" => await new ProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                "HEPSIBURADA" => await new HepsiburadaProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                "N11" => await new N11ProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                _ => await new PazaramaProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run)
+            };
+            await transaction.RollbackAsync();
+            Assert.Equal([Stops, "PRODUCT_TITLE_INVALID"], run.Refusals.Select(x => x.Code).Order(StringComparer.Ordinal));
+            var gap = PublicationGapCatalog.Of(run.Refusals.Single(x => x.Code == Stops), null, null);
+            Assert.Equal((PublicationGapFixes.AttributeMapping, field, "Beden", (Guid?)own.Id, sizes.Split('|')[0]), (gap.Fix, gap.ExternalAttributeId, gap.AttributeName, gap.LocalValueId, gap.ValueName));
+            Assert.Contains($"bu beden panelde '{panel}' değeriyle duruyor", gap.Message, StringComparison.Ordinal);
+            return;
+        }
         var built = platform switch
         {
             "TRENDYOL" => await new ProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None),

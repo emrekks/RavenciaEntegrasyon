@@ -187,7 +187,7 @@ Eksik alanla açılan kart yine açılır, alan kırmızı çerçeveli kalır.
 - **Excel içe aktarma** taslak olmayan kartın **Model Kodu**'nu ("Model Kodu zorunlu alandır; taslak olmayan üründe silinemez."),
   hiçbir kartın da **Desi**'sini silemez (`ProductTransferApplyRun.cs` › `PRODUCT_TRANSFER_REQUIRED_FIELD`).
 - **Toplu Satışa Aç** (sahip kararı, 13 Kas: "eksik olanı atlasın, bildirsin"): zorunlu alanı tam olan kartlar satışa açılır,
-  eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N ürün eksik alan
+  eksikli kapalı kart **atlanır** ve adı, model koduyla ve eksik alanlarıyla bildirimde listelenir ("N renk kartı eksik alan
   nedeniyle satışa açılmadı: … Ürün düzenleme ekranından tamamlayıp tekrar deneyin."; bildirimdeki **Eksik Ürünleri Göster**
   bağlantısı kapalı kartları açar); atlanan kart seçili kalır, tekrar denenebilir (`CatalogBulkEditService.cs` › `BulkSetStatusAsync`;
   `required-fields-skip.ts` › `requiredFieldsSkipNotice`). **Toplu Değer Ata › Satış Durumu** aynı kuralı uygular (`CatalogBulkEditService.cs` › `ApplyBulkFieldAsync`).
@@ -884,8 +884,12 @@ eşler; Shopify dışındaki her pazaryerinde):
     (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`). Varyantın Beden seçeneği 34, panel değeri 34" ise
     (ya da tersi) gönderim o panel değerinin eşlemelerinden yalnız varyantın kendi bedeniyle aynı yazılanı kullanır: 34, pazaryerinin 34'ü olarak,
     34" pazaryerinin 34"si olarak gider; öyle bir eşleme yoksa beden için değer eşlemesi istenir (serbest metin kabul eden alana varyantın kendi yazısı
-    gider). Aynı kartta 34 ve 34" birlikteyse ikisi aynı değerle gitmez: kendi yazılışı eşli olmayan bedende gönderim durur. 34/36, 34+ ve 34½ ayrı
-    bedendir (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `Option`, `VariantOptionRows.cs` › `OfCardAsync`).
+    gider). Aynı kartta 34 ve 34" birlikteyse ikisi aynı değerle gitmez: kendi yazılışı eşli olmayan bedende gönderim durur.
+    Kartta tek başına duran 34" yalnız pazaryerinin 34'üne eşliyse ve o alanın güncel listesinde etkin bir 34" varsa da tahmin edilmez: gönderim durur
+    ve o bedenin eşlenmesi istenir (tersi de öyle); listede 34" yoksa yapılan eşleme gider. Eşleme yalnız güncel listede geçerlidir: liste elde yoksa
+    gönderim eşlemesiz değerdeki gibi durur (`SizeMarks.cs` › `ListedAlikeAsync`). 34/36, 34+ ve 34½ ayrı
+    bedendir (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `Option`, `VariantOptionRows.cs` › `OfCardAsync`). Yayın kontrolü aynı kuralla
+    önceden söyler: bedenin panelde hangi değerle durduğunu ve o değere hangi pazaryeri değerinin de eşleneceğini yazar (`PublicationValueRefusal.cs` › `Option`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
@@ -993,7 +997,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; onay kontrolünün takibi ve Trendyol'da bulunamayan ürün; değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
+_Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir, her eksik bir kez yazılır ve kendi alanını açar; onay kontrolünün takibi ve Trendyol'da bulunamayan ürün; değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -1025,6 +1029,14 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   - Düzenleyicide kaydedilmemiş değişiklik ya da henüz kaydedilmemiş ürün varsa sunucuya yalnız mağaza ve marka sorulur; ötekini
     form kontrolleri söyler. Yayınla önce kaydeder, gönderim yeniden denetler.
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
+  - **Gönderilmeyecek varyant**: Trendyol'da zaten olan karta varyant eklenirken fiyatı, görseli, stoğu, barkodu ya da bir özelliği
+    uygun olmayan varyant geride kalır, ötekiler gider (sahip, 11 Kas 2026). Kontrol geride kalacakları gönderimin kendi cümlesiyle ve stok
+    koduyla söyler: kart seçilebilir, "Yayın için seçildi, 2 varyant gönderilmeyecek" yazar, sarı rozetinde her neden düzeltme yeriyle durur;
+    Eksikleri Gider'de adımların altında ayrı bölümdedir ve adım sayılmaz. Hiçbir varyant gidemiyorsa aynı nedenler zorunlu eksiktir. Sonuç
+    da (tekli ve toplu) gönderilmeyen varyantları nedeniyle yazar (`PublicationDryRun.cs` › `LeaveOut`, `BulkPublicationResult.LeftOut`,
+    `publication-left-out-variants.ts`). Toplu Yayınla, pazaryerinde duran kartı yeniden göndermez; yalnız bir varyantı orada bulunamayan
+    ya da reddedilen kartı gönderir, bu uyarı orada o kartlarda çıkar. Toplu pencerenin kontrolü de aynı kuralı okur: bağlantısı koparılmış
+    ya da eşli varyantı olan karta yeni varyant eklenmişse kart hazır değil, zaten orada sayılır (`BulkPublicationSkip.cs` › `StateOf`).
   - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
     kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
   - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü
@@ -1036,8 +1048,21 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
     Eski üründe modelin başka renkleri de duruyorsa o ürün silinmez, kodlar geri alınır. Dosyayla modelin yalnız bir rengini başka model
     koduna ayırmak da, renk Shopify'da yayındaysa (kendi gönderimiyle ya da kardeş rengin gönderimiyle gitmiş olsun) bu engele takılır.
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
+    Toplu yayında okunamayan kayıt eksik sayılmaz: kartta ayrı yazar ("1 hazır, 1 eksik, 1 okunamadı"), **Yeniden Dene** yalnız
+    onları yeniden sorar, Yayınla onları göndermez (`bulk-publish-readiness.ts` › `summarizeConnectionReadiness`). Bir kaydın kontrolü
+    beklenmeyen bir hatayla durursa o kayıt da okunamamış sayılır; ötekilerin kontrolü biter ve Yayınla açılır.
+  - Her neden hangi pazaryeri alanı ve hangi panel değeri için olduğunu kimliği ve adıyla söyler (`PublicationRefusalTarget.cs`):
+    pencerenin kendi kontrolünün de bulduğu eksik bir kez yazılır, çipi o alanı açar ("Kol Tipi"). Alana serbest metin yazılmışsa
+    eşlenecek değer yoktur, düzeltme ürünün formundadır. Varyant seçeneğinin (Beden: 4XL) panelin etkin değerleri arasında karşılığı
+    yoksa da eşlenecek değer yoktur: çip **Ürün Varyantları** adımını açar; panel değeri olup mağazada eşlenmemişse değer eşlemesini açar.
+    Aynı nedenden birkaç tane varsa (güncel listede kalmamış iki özellik eşlemesi, iki beden) her biri ayrı yazılır.
+  - Her kart sunucuya bir kez sorulur. Toplu yayında istek başına 25 kayıt gider, aynı anda en çok 4 istek; ürünler de 25'er 25'er
+    okunur (`POST /products/views`, yalnız okur).
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
-    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
+    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`). Yeni yanıt gelene kadar seçili kart
+    "Zorunlu alanlar kontrol ediliyor…" yazar ve **Yayınla** kapalıdır (`use-send-check.tsx`), nedeni düğmenin yanında yazar; bağlantı
+    yoksa bunu söyler. Fiyat onayından gelen kayıt da kontrol sürerken gönderilmez. Aynı sorunun arka planda yeniden okunması Yayınla'yı
+    kapatmaz (`readiness-checking.ts`). Yanıt alınamazsa eskisi geçerli sayılmaz, kart "Durum Okunamadı" olur. Toplu yayında mağaza, onu soran son kontrol bitince açılır (`use-bulk-readiness.ts`).
   - Dış yazma kapalıyken Yayınla ve Platformlarda Güncelle aynı cümleyi yazar (`CatalogPublicationService.cs` › `WritesClosedMessage`).
   - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
     hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.
@@ -1087,7 +1112,9 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
     diğer değişiklikler kalır ve normal **Kaydet** kaydeder. Ürünler listesinden açılan **Platformlarda Yayınla** penceresinde
     değer modelin bütün renklerine kaydedilir ve kart yeniden kontrol edilir.
   - Yalnız formda doldurulan alan (ürün adı, açıklama, görseller, varyantlar, fiyat, kodlar, kategori) düzenleyicide kendi
-    adımındaki alana götürür; pencereden ürünü yeni sekmede o alanda açar (`/products/{id}?alan=…`, `editor-gap-target.ts` › `productGapHref`).
+    adımındaki alana götürür; pencereden ürünün formunu yayın penceresinin üstünde, o alanda açar (`ProductEditorWindow.tsx` ›
+    `ProductEditorWindow`): **Kaydet** ürünü kaydeder, yayın penceresi altta kalır ve yeniden kontrol eder; kaydedilmemiş
+    değişiklik varken kapatmak sorar. Bu pencerede yayın adımı ve Hızlı Güncelle yoktur.
   - İşletme rolü modelin tümüne yazamaz (3.8); pencerede bütün çipleri ürünün formuna gider.
   - **Eşleme çipi** (kırmızı ya da sarı) her yayın penceresinde aynı pencereyi, o alanda ve yayın penceresinin üstünde açar
     (`mapping-fix.ts` › `mappingFixOf`, `CategoryFieldsFixWindow.tsx` › `CategoryFieldsFixWindow`); sekme değişmez, seçimler kalır,
@@ -1156,17 +1183,22 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
   kategorisinde eksik olan değer (XL) **tek satırdır**, alt satırında kategorileri yazar ve bir kez sayılır. Yalnız ortak değerler
   listelenir. Bir kategori başka bir pazaryeri değeri istiyorsa ya da eşlemesi eskimişse kendi satırında kalır (`value-rows.ts` ›
   `mergeCategories`). Hiç eşlenmemiş alan **Alanı Eşle** ile Kategori Özellikleri penceresini bu pencerenin üstünde açar.
-- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. **Doldur**,
+- **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. Bir modelde boş,
+  ötekinde mağazanın reddettiği alanda her model kendi nedenini yazar. **Doldur**,
   yayın kartının çipindeki küçük pencereyi satırın bütün modelleriyle açar (`FieldFillWindow.tsx` › `FieldFillWindow`): **Hepsine Aynı
   Değer** ya da **Modele Göre**. Kaydedince yalnız yazılan modellerin seçili kayıtları yeniden kontrol edilir; yazılamayan model
-  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, yeni sekmede açılır;
-  dönünce o ürün yeniden kontrol edilir. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
-- **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
+  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, bu pencerenin üstünde
+  açılır; seçim ve yapılan eşlemeler kalır, kaydedip kapatınca o modelin kayıtları yeniden kontrol edilir. Yeni sekmede açılan iki
+  yer kaldı: kategorinin alan tanımı (**Eşleştirmeleri Aç**) ve mağazanın kendi ayarı (Entegrasyonlar); ikisi de tek ürünün değil,
+  bütün panelin ayarıdır. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
+- **Varyant Görselleri**: model başına bir satır, **Görsel Ata** burada atar; hiç görseli olmayan ürünü **Ürünü Aç** bu pencerenin üstünde, görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
-  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz, model koduyla yazılır.
+  Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz: satır model koduyla başlar, altında nedeni
+  yazar, Entegrasyonlar'a göndermez. Yalnız böyle retler varsa adımın adı **Ürüne Özel Engeller**dir.
   Ürünü ya da panel kategorisi okunamayan mağaza "Hazır" değil "Okunamayan kayıt var" yazar; kayıt eksik sayılmaz, Ürün
-  Bilgileri'ndeki Okunamayan Kayıtlar adımında **Yeniden Dene** ile okunur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
+  Bilgileri'nde ayrı sayılır ("2 eksik, 1 okunamadı"). Okunamayan Kayıtlar adımında **Yeniden Dene**, mağazanın görünümünde
+  **Yeniden Kontrol Et** onu yeniden okur (`GapSide.tsx` › `storeStatus`). Yalnız marka eksikse
   adımın adı **Marka Eşleme**dir ve **Marka Eşle** penceresini bu pencerenin üstünde açar.
 - Hiçbir şey ada göre eşlenmez ve önceden seçilmez; benzer değerler yalnız listenin başında durur.
 - **Kaydet ve Yeniden Kontrol Et** seçimleri sırayla kaydeder (önce kategoriler); reddedilen seçim nedeniyle satırında kalır,

@@ -30,6 +30,10 @@
 /* Each gap is a chip with its title only (the detail is in its accessible name); the chips sit side by side and wrap. */
 .publish-issue-tooltip ul.publish-issue-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .publish-issue-chips > li { display: contents; }
+/* The variants a send goes without: a line a reason, its chip and the send's sentence under it. */
+.publish-issue-tooltip ul.publish-issue-chips.has-sentences { flex-direction: column; gap: 8px; }
+.publish-issue-chips.has-sentences > li { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.publish-issue-chips.has-sentences small { max-width: 100%; color: var(--rv-color-muted); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .app-shell.stitch-shell main .publish-issue-chip, .publish-issue-chip { --publish-chip-tone: var(--rv-color-danger); display: inline-flex; box-sizing: border-box; max-width: 100%; min-height: 0; height: 28px; align-items: center;
   padding: 0 10px; overflow: hidden; color: var(--publish-chip-tone); background: color-mix(in srgb, var(--publish-chip-tone) 13%, transparent); border: 1px solid color-mix(in srgb, var(--publish-chip-tone) 30%, transparent); border-radius: 7px;
   font: inherit; font-size: 12.5px; font-weight: 600; line-height: 1; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }

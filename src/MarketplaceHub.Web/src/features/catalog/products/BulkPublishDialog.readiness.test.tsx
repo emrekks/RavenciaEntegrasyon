@@ -110,19 +110,35 @@ const api = vi.hoisted(() => {
     // The cards the send's check says nothing about.
     unanswered: [] as string[],
     // The cards the send's check answers ALREADY_THERE for.
-    there: [] as string[]
+    there: [] as string[],
+    // The variants the send goes without, by card; the send's own answer says the same.
+    leftOut: {} as Record<string, Array<Record<string, unknown>>>,
+    // POST /products/views: the whole selection's products, many in one request.
+    viewReads: 0
   }
 })
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const respond = async (path: string, init?: RequestInit) => {
-    if (path === '/products/publication-readiness') { const { everyCardReady } = await import('../../../test/publication-readiness-answers'); return { items: everyCardReady(init).items.filter(item => !api.unanswered.includes(String(item.productId))).map(item => api.there.includes(String(item.productId)) ? { ...item, state: 'ALREADY_THERE' } : item) } }
+    if (path === '/products/publication-readiness') {
+      const { everyCardReady } = await import('../../../test/publication-readiness-answers')
+      return { items: everyCardReady(init).items.filter(item => !api.unanswered.includes(String(item.productId)))
+        .map(item => ({ ...item, gaps: api.leftOut[String(item.productId)] ?? [], ...(api.there.includes(String(item.productId)) ? { state: 'ALREADY_THERE' } : {}) })) }
+    }
     if (path === '/products/bulk-publication-jobs') {
       const body = JSON.parse(String(init?.body))
       api.posts.push(body)
       if (api.failPublish > 0) { api.failPublish--; throw new TypeError('Failed to fetch') }
-      return { queued: body.productIds.length * body.connectionIds.length, skipped: 0, failed: [] }
+      const leftOut = (body.productIds as string[]).filter(id => api.leftOut[id]).map(id => ({
+        productId: id, productTitle: 'Elbise', connectionId: 'ty', variants: api.leftOut[id].map(gap => ({ sku: gap.variantSku, code: gap.code, message: gap.message }))
+      }))
+      return { queued: body.productIds.length * body.connectionIds.length, skipped: 0, failed: [], leftOut }
+    }
+    if (path === '/products/views') {
+      const { productViews } = await import('../../../test/publication-readiness-answers')
+      api.inFlight++; api.maxInFlight = Math.max(api.maxInFlight, api.inFlight); api.viewReads++
+      try { if (api.gate) await api.gate; return await productViews(init, id => api.products[id]) } finally { api.inFlight-- }
     }
     const product = /^\/products\/(p\d+)$/.exec(path)?.[1]
     if (product) {
@@ -159,6 +175,13 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(pages) }
 })
 
+// The product's own form has its tests (ProductEditorWindow.test.tsx); here only which product and field it opens on, and its closing after a save.
+vi.mock('../product-editor/ProductEditorWindow', () => ({
+  default: ({ productId, field, onClose }: { productId: string; field: string; onClose: (saved: boolean) => void }) =>
+    <div role="dialog" aria-modal="true" className="editor-window" data-place={`${productId}:${field}`}><button type="button" onClick={() => onClose(true)}>Kaydedip Kapat</button></div>
+}))
+
+import { leftOutGap, vatGap } from '../../../test/left-out-variants'
 import { BulkPublishDialog } from './BulkPublishDialog'
 import { runLimited } from './bulk-publish-readiness'
 import { settleWhileBusy } from '../../../test/render'
@@ -176,7 +199,7 @@ beforeEach(() => {
   document.body.append(container)
   root = createRoot(container)
   api.gate = null; api.posts = []; api.failPublish = 0; api.inFlight = 0; api.maxInFlight = 0; api.hbMapped = false; api.categoryPuts = []; api.withWarnings = false; api.capabilities = [];
-  api.unanswered = []; api.there = [];  api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
+  api.unanswered = []; api.there = []; api.leftOut = {}; done.mockReset(); api.withUnmappedValue = false; api.capabilityReads = 0; api.listUnavailableReads = 0; api.attributeListReads = 0
 })
 
 afterEach(() => {
@@ -188,13 +211,14 @@ async function settle(rounds = 8) {
   await settleWhileBusy(busyClient, rounds, 5)
 }
 
+const done = vi.fn()
 async function render(productIds: string[], connections = [connection], listRecords: unknown[] = [], window: { cardCount?: number; scope?: 'filter' } = {}) {
   // The cards and "Eksikleri Gider" are chunks of their own; here they are there at once.
   await Promise.all([import('./BulkPublishPlatformCard'), import('./publish-gaps/PublishGapsTab')])
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
   await act(async () => {
-    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={window.cardCount ?? productIds.length} scope={window.scope} connections={connections} products={listRecords as never} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={window.cardCount ?? productIds.length} scope={window.scope} connections={connections} products={listRecords as never} onClose={vi.fn()} onDone={done} /></QueryClientProvider>)
   })
 }
 
@@ -231,16 +255,21 @@ describe('BulkPublishDialog readiness', () => {
     expect(card().textContent).toContain('1/2 Üründe Zorunlu Eksik')
     expect(card().textContent).toContain('1 hazır, 1 eksik')
     expect(card().textContent).toContain('Yalnız hazır olanlar gönderilir')
-    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its link in a new tab,
-    // on the field.
+    // The red pill opens "Eksikleri Gider": the gap once, with the model it is about and its button, which opens the
+    // product's form over this window, on the field.
     expect(pill()!.textContent).toBe('1/2 Üründe Zorunlu Eksik')
     expect(tab('gaps').textContent).toBe('Eksikleri Gider1')
     act(() => pill()!.click())
     expect(panel().textContent).toContain('Açıklama')
     expect(panel().textContent).toContain('1 ürünün Açıklama bilgisi boş')
-    const link = panel().querySelector<HTMLAnchorElement>('a[href="/products/p6?alan=description"]')!
-    expect(link.target).toBe('_blank')
-    expect(link.getAttribute('aria-label')).toBe('RYP006: ürünü yeni sekmede aç')
+    expect(panel().querySelector('a.pg-button')).toBeNull()
+    const open = panel().querySelector<HTMLButtonElement>('button[aria-label="RYP006: ürünü aç"]')!
+    await act(async () => { open.click() })
+    await settle()
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p6:description')
+    act(() => document.querySelector<HTMLButtonElement>('.editor-window button')!.click())
+    await settle()
+    expect(document.querySelector('.editor-window')).toBeNull()
     act(() => tab('stores').click())
     act(() => cardButton().click())
     expect(document.body.textContent).toContain('yalnız hazır olanlar gönderilir')
@@ -250,13 +279,74 @@ describe('BulkPublishDialog readiness', () => {
   })
 
   // Write-flow review (20 Dec 2026): a double click on Yayınla queues the publication jobs once.
-  it('a record the send says nothing about is not ready: Durum Okunamadı, and the store cannot be chosen until it is read', async () => {
+  it('a record the send says nothing about is unknown, not a gap: Durum Okunamadı, and the store cannot be chosen until it is read', async () => {
     api.unanswered = ['p7']
     await render(['p7'])
     await settle()
     expect(cardButton().disabled).toBe(true)
+    // Never counted as a missing field, never as ready.
+    expect(pill()).toBeNull()
+    expect(card().textContent).toContain('Durum Okunamadı')
+    expect(card().textContent).toContain('0 hazır, 1 okunamadı')
+    expect(card().textContent).not.toContain('Zorunlu')
+    expect(card().classList.contains('publish-readiness-error')).toBe(false)
     api.unanswered = []
-    await act(async () => { pill()!.click() })
+    await act(async () => { button('Yeniden Dene').click() })
+    await settle()
+    expect(card().textContent).not.toContain('Okunamadı')
+    expect(cardButton().disabled).toBe(false)
+  })
+
+  it('counts gaps and unread records apart and sends neither', async () => {
+    api.unanswered = ['p7']
+    await render(['p6', 'p7', 'p8'])
+    await settle()
+    expect(pill()!.textContent).toBe('1/3 Üründe Zorunlu Eksik')
+    expect(card().textContent).toContain('1 hazır, 1 eksik, 1 okunamadı')
+    act(() => cardButton().click())
+    await act(async () => { button('Yayınla').click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p8'], connectionIds: ['ty'] }])
+  })
+
+  it('says which variants the send goes without: on the card, in Eksikleri Gider and in the result', async () => {
+    api.leftOut = { p7: [vatGap('RYP007-3XL'), leftOutGap('RYP007-4XL')] }
+    await render(['p7', 'p8'])
+    await settle()
+    expect(cardButton().disabled).toBe(false)
+    expect(pill()).toBeNull()
+    expect(card().textContent).toContain('Yayın için seçilmedi, 2 varyant gönderilmeyecek')
+    // Not a step left to do.
+    expect(tab('gaps').textContent).toBe('Eksikleri Gider')
+    await act(async () => { tab('gaps').click() })
+    await settle(2)
+    expect(panel().querySelector('.pg-side-item')!.getAttribute('aria-label')).toBe('Trendyol: 2 varyant gönderilmeyecek')
+    expect(panel().textContent).not.toContain('Hepsi hazır')
+    const section = panel().querySelector('.pg-left-out')!
+    expect([...section.querySelectorAll('.pg-prow')].map(row => row.querySelector('.pg-left-out-reason')!.textContent)).toEqual([
+      "KDV Oranı'RYP007-3XL' için KDV oranı 8,5; Trendyol için 0, 1, 10 veya 20 olmalıdır.", 'StokRYP007-4XL: MAIN stok kaydı yok.'
+    ])
+    await act(async () => { section.querySelector<HTMLButtonElement>('button[aria-label="RYP007: ürünü aç"]')!.click() })
+    await settle()
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p7:vatRate')
+    act(() => document.querySelector<HTMLButtonElement>('.editor-window button')!.click())
+    await settle()
+    act(() => tab('stores').click())
+    act(() => cardButton().click())
+    expect(card().textContent).toContain('Yayın için seçildi, 2 varyant gönderilmeyecek')
+    await act(async () => { button('Yayınla').click() })
+    await settle(3)
+    expect(api.posts).toEqual([{ productIds: ['p7', 'p8'], connectionIds: ['ty'] }])
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ title: 'Toplu Aktarım Kısmen Başladı', kind: 'warning', message: expect.stringContaining('2 varyant gönderilmedi') as string,
+      details: [expect.objectContaining({ value: expect.stringContaining('KDV oranı 8,5') as string }), expect.objectContaining({ value: '1 varyant gönderilmedi — RYP007-4XL: MAIN stok kaydı yok.' })] }))
+  })
+
+  it('offers the retry in Eksikleri Gider too', async () => {
+    api.unanswered = ['p7']
+    await render(['p7'])
+    await settle()
+    api.unanswered = []
+    await act(async () => { tab('gaps').click() })
     await settle(2)
     expect(panel().textContent).toContain('yayın kontrolü yapılamadı')
     await act(async () => { button('Yeniden Dene').click() })

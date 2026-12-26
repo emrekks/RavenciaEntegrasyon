@@ -5,7 +5,9 @@ import { publishCardVariantLinks } from './publish-card-variants'
 import { PublishPlatformCardSkeletons, PublishPlatformCard } from './PublishPlatformCard'
 import type { EditorContext } from './editor-context'
 import { editorStep, PUBLISH_STEP, VARIANTS_STEP } from './editor-steps'
+import { editorFormId } from './editor-gap-target'
 import { usePublishGapFixes } from './use-publish-gap-fixes'
+import { checkingReason, type CheckingState } from './readiness-checking'
 
 export function EditorPublishStep({ editor }: { editor: EditorContext }) {
   // On a phone the publish bar also offers the way back to the previous step (Ürün Varyantları), by the step's name.
@@ -21,6 +23,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     selectedChannelIds,
     setSelectedChannelIds,
     setBlockedPublishCards,
+    checkingPublishCards,
+    setCheckingPublishCards,
     setWizardStep,
     productToEdit,
     connections,
@@ -37,6 +41,13 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     editorOpened
   } = editor
   const gapFixes = usePublishGapFixes(editor)
+  // Yayınla waits for the chosen stores whose readiness is awaited (the rule is stated in use-send-check.tsx) and says why beside itself,
+  // on a phone in the bar's strip.
+  const noteChecking = (connectionId: string, state: CheckingState | null) =>
+    setCheckingPublishCards(current => (current[connectionId] ?? null) === state ? current : { ...current, [connectionId]: state ?? undefined })
+  const waiting = checkingReason(platformCards.filter(card => selectedChannelIds.includes(card.connection.id)).map(card => checkingPublishCards[card.connection.id]))
+  const locked = modelCodeCreateBlock ? { text: modelCodeCreateBlock, short: modelCodeCreateBlock } : waiting
+  if (editor.windowField !== undefined) return null
   return <>
     {gapFixes.dialog}
     <section className="product-publish-step" aria-label={editProductId ? 'Ürün yayınlama ve güncelleme' : 'Ürün yayınlama'}>
@@ -61,6 +72,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
               onSelect={() => updateChannel(card.connection.id)}
               onDeselect={() => setSelectedChannelIds(current => current.filter(id => id !== card.connection.id))}
               onBlockedChange={gaps => setBlockedPublishCards(current => (current[card.connection.id] ?? 0) === gaps ? current : { ...current, [card.connection.id]: gaps })}
+              onCheckingChange={checking => noteChecking(card.connection.id, checking)}
               onFeedback={setFeedback}
               fixGap={gapFixes.fixOf}
             />) : <div className="publish-connections-empty">
@@ -79,7 +91,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
           }
             info={
             {
-              start: selectedChannelIds.length ? undefined : <span className="rv-dock-chip is-warn"><UiIcon name="alert" size={14} />En Az Bir Platform Seçin</span>,
+              start: !selectedChannelIds.length ? <span className="rv-dock-chip is-warn"><UiIcon name="alert" size={14} />En Az Bir Platform Seçin</span>
+                : locked && !submitting ? <span className="rv-dock-chip is-warn" role="status"><UiIcon name="alert" size={14} />{locked.short}</span> : undefined,
               end: selectedChannelIds.length ? `${selectedChannelIds.length} Platform Seçildi` : undefined
             }
           }
@@ -90,16 +103,17 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
                 {!selectedChannelIds.length && <small>Yayınlanacak mağazaları kartların üstünden seçin.</small>}
               </div>
               {!selectedChannelIds.length && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
+              {selectedChannelIds.length > 0 && locked && !submitting && <span className="publish-selection-warning" role="status"><UiIcon name="alert" /> {locked.text}</span>}
             </>
           }>
             <button type="submit"
-              form="product-creation-form"
+              form={editorFormId(publishOnly)}
               data-dock-primary
               disabled={
-              submitting || Boolean(modelCodeCreateBlock)
+              submitting || Boolean(locked)
             }
               title={
-              modelCodeCreateBlock || undefined
+              locked?.text
             }>
               {submitting ? (editProductId ? 'Yayınlanıyor…' : 'Ürün Oluşturuluyor…') : (editProductId ? 'Yayınla' : <><UiIcon name="sparkle" /> Ürünü Oluştur</>)}
             </button>

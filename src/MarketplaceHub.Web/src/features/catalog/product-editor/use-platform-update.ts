@@ -1,5 +1,6 @@
 // Publish selection and Platformlarda Güncelle: the settings window, its saved choice and Hızlı Güncelle.
 import { platformUpdateWriteClosed } from './PlatformUpdateDialog'
+import { editorFormId } from './editor-gap-target'
 import {
   platformUpdateChoiceRecord, platformUpdatePlan, platformUpdatePreferencesFrom, platformUpdateSendsPictures, platformUpdateStoresFrom, readQuickPlatformUpdateChoice,
   type PlatformUpdateField, type PlatformUpdatePreferences
@@ -111,7 +112,7 @@ export function usePlatformUpdate(c: EditorProps & EditorStateResult & EditorMed
       setPlatformUpdateDialogOpen(false)
       return
     }
-    const formElement = document.getElementById('product-creation-form')
+    const formElement = document.getElementById(editorFormId(c.publishOnly))
     if (!(formElement instanceof HTMLFormElement)) {
       showFeedback('Güncelleme Başlatılamadı', 'Ürün formu bulunamadı; güncelleme başlatılamadı.', 'error')
       return

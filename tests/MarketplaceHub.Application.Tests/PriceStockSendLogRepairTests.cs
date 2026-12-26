@@ -90,6 +90,9 @@ public sealed class PriceStockSendLogRepairTests
         var other = Answer(new("SOMETHING-ELSE", true, "gid://shopify/ProductVariant/1", null, false, "COMPLETED"));
 
         Assert.Equal(PriceStockSendResults.Rejected, PriceStockSendLogRepair.Decide(Row(refused), Job(JobStatus.ManualReview, refused), null, Now)!.Result);
+        var priceWritten = Answer(new(Barcode, false, null, PriceStockService.StockRefusedPriceWrittenCode, false, "Stock refused."));
+        var half = PriceStockSendLogRepair.Decide(Row(priceWritten), Job(JobStatus.ManualReview, priceWritten), null, Now)!;
+        Assert.Equal((PriceStockSendResults.Rejected, PriceStockService.StockRefusedPriceWrittenCode, "Fiyat yazıldı, stok reddedildi: Stock refused."), (half.Result, half.Code, half.Message));
         Assert.Equal(PriceStockSendResults.Failed, PriceStockSendLogRepair.Decide(Row(notSent), Job(JobStatus.Succeeded, notSent), null, Now)!.Result);
         Assert.Equal(PriceStockSendResults.Unknown, PriceStockSendLogRepair.Decide(Row(other), Job(JobStatus.Succeeded, other), null, Now)!.Result);
     }

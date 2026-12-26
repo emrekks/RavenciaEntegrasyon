@@ -485,6 +485,12 @@ internal sealed partial class OfferWriteModel
                         if (carriesPrice) price = OfferWriteStateMachine.Rejected(price, jobId, priceValue, send.ErrorCode);
                         if (carriesStock) stock = OfferWriteStateMachine.NotSent(stock, jobId, send.ErrorCode);
                     }
+                    else if (string.Equals(send.ErrorCode, PriceStockService.StockRefusedPriceWrittenCode, StringComparison.Ordinal))
+                    {
+                        // Shopify wrote the line's price, then refused its stock.
+                        if (carriesPrice) price = Applied(price, "PRICE", priceVersion, priceValue);
+                        if (carriesStock) stock = OfferWriteStateMachine.Rejected(stock, jobId, stockValue, send.ErrorCode);
+                    }
                     else if (options.Verdicts is not null && options.Verdicts.TryGetValue(send.OfferId, out var verdict))
                     {
                         // Pazarama took one of the line's two requests and refused the other: the line's one result row says refused,

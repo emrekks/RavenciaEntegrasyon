@@ -1,11 +1,12 @@
 import LocalAuthentication
 import UIKit
 
-/// What the lock shows over the panel: the brand alone in the app switcher; with the reason and the button while the app is locked.
+/// What the lock shows over the panel: the brand alone while the app leaves the front unlocked (the app switcher); with the reason and
+/// the button while it is locked, in the app switcher too.
 final class LockCoverViewController: UIViewController {
     var unlock: () -> Void = {}
 
-    /// False in the app switcher.
+    /// True while the app is locked, also in the app switcher.
     var asksToUnlock = false {
         didSet {
             card.isHidden = !asksToUnlock

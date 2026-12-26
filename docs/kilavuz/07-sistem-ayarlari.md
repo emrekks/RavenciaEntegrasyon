@@ -67,7 +67,8 @@ Yönetici giriş yapar, okur ve kurulumu yapar, ama başka hiçbir şeyi değiş
 **Uygulama Kilidi** (yalnız iOS uygulamasında, Authenticator bölümünün altında): **Face ID İle Kilitle** açıkken uygulama açıldığında ve
 arka planda en az bir dakika kaldıktan sonra dönüldüğünde (`AppLock.swift` › `gracePeriod`) Face ID ya da telefon parolası sorulur (`AppLockSection.tsx` › `AppLockSection`). Ayar o telefonda durur, hesaba yazılmaz;
 panel oturumunun kuralları değişmez. Kilit ekranında logo, "Uygulama Kilitli" yazısı, telefonun kullandığı yöntemi (Face ID, Touch ID ya da telefon parolası)
-adıyla söyleyen neden ve düğme durur; doğrulama tamamlanmazsa bunu yazar (`LockCover.swift` › `LockCoverViewController`). Uygulama değiştiricide yalnız logo görünür.
+adıyla söyleyen neden ve düğme durur; doğrulama tamamlanmazsa bunu yazar (`LockCover.swift` › `LockCoverViewController`). Uygulama değiştiricide kilitli değilken yalnız logo,
+kilitliyken kilit kartı da görünür (`AppLock.swift` › `showCover`).
 
 **Parola**: herkes, Salt Okunur da, kendi parolasını **Parolayı Değiştir** penceresinden değiştirir (`PasswordSection.tsx` › `PasswordSection`):
 Geçerli Parola, Yeni Parola, Yeni Parola (Tekrar). Yeni parola 15-64 karakterdir, büyük ve küçük harf, rakam ve simge içerir, geçerli
@@ -310,7 +311,7 @@ _Son doğrulama: 9 Aralık 2026._
    ilgili ekranlarda durur (webhook paneli, fiyat-stok izleme, iş ayrıntısındaki hata nedenleri). 30 gün görülmeyen açık sorun çözüldü sayılır
    (sipariş aktarılamadı, Trendyol fiyat reddi, eşitlemenin durumdan türettiği sorunlar ve sizden iş bekleyen "Fatura Düzeltme Gerekli"
    ile "İade Belgesi Gerekli" hariç: bu ikisi iş yapılana ya da Çözüldü denene kadar açık kalır; eşleşmeyen pazaryeri ürünü, boş kalan
-   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Eşleşmeyen Satış, panele alınamayan ürün
+   Web Color ve stoktan düşülemeyen sipariş de düzelene kadar açık kalır, sahip kararı 25 Ara 2026; Hepsiburada siparişinin panelde olmayan satırı; Eşleşmeyen Satış, panele alınamayan ürün
    ve kodu birden çok panel ürününde bulunan ilan da öyle: ilan yeniden okunup alınınca ya da kodları tek ürüne düşünce kapanır; ilanının kimliğini
    söylemeyen kayıt yaşla kapanır);
    çözülmüş sorun 30 gün sonra silinir (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`). (canlı, 12 Kas: 1311 açık, 9933 çözülmüş;

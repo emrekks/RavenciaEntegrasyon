@@ -41,12 +41,12 @@ public static class ProductFieldSources
     public sealed record FieldDefault(string ExternalAttributeId, string AttributeName, string Field);
 
     // The connection's product-field defaults that the category's current attribute list can take (free text only).
-    public static async Task<IReadOnlyList<FieldDefault>> LoadAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<ReferenceItem> remoteAttributes, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<FieldDefault>> LoadAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyList<ReferenceItem> remoteAttributes, CancellationToken cancellationToken, PublicationSharedReads? shared = null)
     {
         var rows = await db.ConnectionAttributeDefaults.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.SourceField != null)
             .Select(x => new { x.ExternalAttributeId, x.SourceField })
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         return rows
             .Select(row => (Row: row, Remote: remoteAttributes.FirstOrDefault(remote => string.Equals(remote.ExternalId, row.ExternalAttributeId, StringComparison.Ordinal))))
             .Where(entry => entry.Remote is { AllowsCustomValue: true } && All.Contains(entry.Row.SourceField!))

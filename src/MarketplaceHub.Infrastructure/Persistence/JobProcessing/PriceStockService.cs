@@ -167,6 +167,10 @@ internal sealed partial class PriceStockService(
     }
     internal const string PriceOnlyAppliedCode = "SHOPIFY_PRICE_ONLY_APPLIED";
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
+    // Shopify wrote the price and refused the stock for good. The line stays REJECTED, as every refused line (the hourly check counts
+    // refusals, HourlyReconcilePolicy.NotReflectedStreak, and the values' key holds), but its price is recorded as sent.
+    internal const string StockRefusedPriceWrittenCode = "SHOPIFY_STOCK_REJECTED_PRICE_WRITTEN";
+    internal static string StockRefusedPriceWrittenText(string? reason) => $"Fiyat yazıldı, stok reddedildi{(string.IsNullOrWhiteSpace(reason) ? "" : ": " + reason.Trim().TrimEnd('.'))}.";
 
     // A send cut off part-way: done for what it sent, with a note naming what goes again with the next send.
     // The wait before an unclear answer's values are sent again: PTT AVM refuses the same request within five minutes.

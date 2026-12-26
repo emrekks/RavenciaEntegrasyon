@@ -40,7 +40,7 @@ assert_contains "$design" "matrix:" "ui-design runs as parallel slices"
 assert_contains "$design" "fail-fast: false" "a red slice does not cancel the others (one run lists every finding)"
 assert_contains "$design" "route-shard.mjs" "the slices come from route-shard.mjs"
 assert_contains "$design" "strategy.job-total" "the slice count is the matrix size (no second number to keep in step)"
-assert_contains "$design" "needs.plan.outputs.frontend_needed == 'true'" "ui-design skips like ui-layout when the frontend inputs did not change"
+assert_contains "$design" "needs.plan.outputs.design_needed == 'true'" "ui-design skips like ui-layout when the frontend inputs did not change, and on a push of codex/<topic> (test-ci-prior-validate.sh)"
 assert_contains "$layout" "needs.plan.outputs.frontend_needed == 'true'" "ui-layout skips when the frontend inputs did not change"
 for check in design-sweep.mjs phone-layers.mjs phone-sheets.mjs; do
   assert_contains "$design" "$check" "ui-design still runs $check"

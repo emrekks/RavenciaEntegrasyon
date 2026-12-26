@@ -25,10 +25,10 @@ chmod +x "$work/bin/gh"
 export PATH="$work/bin:$PATH" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=900 PRIOR_VALIDATE_RETRY_SECONDS=0 FAKE_CALLS="$work/calls"
 sha="$(printf 'a%.0s' {1..40})" other="$(printf 'b%.0s' {1..40})"
 
-# run [<jq assignment>]: a green push run of the commit on its branch, changed by the assignment.
+# run [<jq assignment>]: a green push run of the commit on a release branch, changed by the assignment.
 run() {
   jq -n -c --arg sha "$sha" --arg other "$other" "{id: 7, head_sha: \$sha, event: \"push\", status: \"completed\", conclusion: \"success\",
-    path: \".github/workflows/ci.yml\", head_branch: \"codex/x\", repository: {full_name: \"owner/repo\"}, head_repository: {full_name: \"owner/repo\"}}${1:+ | $1}"
+    path: \".github/workflows/ci.yml\", head_branch: \"codex/train-alone-1-1\", repository: {full_name: \"owner/repo\"}, head_repository: {full_name: \"owner/repo\"}}${1:+ | $1}"
 }
 # expect <true | false> <name> <calls that fail first> [<run>]...
 expect() {
@@ -38,7 +38,9 @@ expect() {
   assert_eq "validated=$expected" "$(FAKE_FAILS="$fails" FAKE_RUNS="{\"workflow_runs\":[$*]}" bash "$repository_root/.github/scripts/prior-validate.sh" "$sha" 2>/dev/null)" "$name"
 }
 
-expect true "the same sha passed on its branch: not run again" 0 "$(run)"
+expect true "the same sha passed as a ship alone: not run again" 0 "$(run)"
+expect false "a green run of codex/<topic> left the heavy checks out: everything runs" 0 "$(run '.head_branch = "codex/x"')"
+expect false "as did one of a topic that only holds the word" 0 "$(run '.head_branch = "codex/my-train-1"')"
 expect true "the same sha passed as a train" 0 "$(run '.head_branch = "codex/train-20261224122409-1-1"')"
 expect true "a green run beside a cancelled one counts" 0 "$(run '.conclusion = "cancelled"')" "$(run '.id = 8')"
 expect false "no earlier run: everything runs" 0
@@ -80,6 +82,19 @@ assert_contains "$lookup" "if: github.event_name == 'push' && github.ref == 'ref
 # shellcheck disable=SC2016 # the literal line of ci.yml
 assert_contains "$lookup" 'run: bash .github/scripts/prior-validate.sh "$GITHUB_SHA" >> "$GITHUB_OUTPUT"' "with the pushed commit"
 assert_contains "$(job plan)" "chain_needed: \${{ steps.prior-run.outputs.validated != 'true' }}" "an unanswered lookup asks for the chain jobs"
+# The heavy checks: left out only on a push of a codex/** branch that is no codex/train-*, the very runs the script above refuses;
+# and the green base whose jobs a run may skip is a full run too.
+heavy="&& (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/codex/train-')) }}"
+for name in postgres:backend design:frontend; do
+  half="$(job plan | sed -n "s/^      ${name#*:}_needed: \(.*\) }}\$/\1/p")"
+  assert_eq "      ${name%:*}_needed: $half $heavy" "$(job plan | grep "^      ${name%:*}_needed:")" "${name%:*}_needed is ${name#*:}_needed on every run that may lead to main"
+done
+assert_contains "$(job backend-postgres)" "if: needs.plan.outputs.postgres_needed == 'true'" "the PostgreSQL lanes follow it"
+assert_contains "$(job ui-design)" "if: needs.plan.outputs.design_needed == 'true'" "and the design slices"
+assert_contains "$(step "Choose the jobs from the changed paths")" '. == "main" or startswith("codex/train-")' "a base counts as green only by a full run"
+for half in "backend:needs.backend-postgres.result == 'success'" "frontend:needs.ui-design.result == 'success'"; do
+  assert_contains "$(step "Remember passed ${half%%:*}")" "${half#*:}" "a run without the heavy checks writes no ${half%%:*} marker"
+done
 for name in backup-chain postgres-boot; do
   assert_contains "$(job "$name")" "if: needs.plan.outputs.chain_needed == 'true'" "$name runs once for a commit"
 done

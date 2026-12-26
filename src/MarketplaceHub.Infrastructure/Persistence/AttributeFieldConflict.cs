@@ -13,7 +13,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class AttributeFieldConflict
 {
     public const string Code = "ATTRIBUTE_MAPPING_AMBIGUOUS";
-    public const string ExternalAttributeKey = "externalAttributeId";
+    public const string ExternalAttributeKey = PublicationRefusalFields.ExternalAttribute;
     public const string CategoryKey = "categoryExternalId";
     public const string LocalAttributesKey = "localAttributeIds";
 
@@ -46,7 +46,8 @@ internal static class AttributeFieldConflict
     {
         var fieldName = remoteAttributes.FirstOrDefault(x => string.Equals(x.ExternalId, fieldExternalId, StringComparison.Ordinal))?.Name ?? fieldExternalId;
         var ordered = Ordered(attributes);
-        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, [.. ordered.Select(x => x.Name)]), 409, Fields(fieldExternalId, categoryExternalId, ordered.Select(x => x.Id)));
+        return ServiceResult<T>.Fail(Code, Message(platformName, categoryName, fieldName, [.. ordered.Select(x => x.Name)]), 409, Fields(fieldExternalId, categoryExternalId, ordered.Select(x => x.Id)))
+            .On(fieldExternalId, fieldName);
     }
 
     public static IReadOnlyList<(Guid Id, string Name)> Ordered(IEnumerable<(Guid Id, string Name)> attributes) =>
@@ -72,6 +73,15 @@ internal static class AttributeFieldConflict
 
     public static async Task<IReadOnlyList<string>> AttributeNamesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken) =>
         [.. (await OrderedAttributesAsync(db, tenantId, localIds, cancellationToken)).Select(x => x.Name)];
+
+    // The names of the panel attributes mapped to a field the category's current list no longer holds, by attribute: read once, and only when there is one.
+    public static async Task<IReadOnlyDictionary<Guid, string>> StaleNamesAsync(AppDbContext db, Guid tenantId, IEnumerable<AttributeMapping> mappings, Func<string, bool> holds, CancellationToken cancellationToken)
+    {
+        Guid[] stale = [.. mappings.Where(mapping => !holds(mapping.ExternalId)).Select(mapping => mapping.LocalId).Distinct()];
+        return stale.Length == 0 ? new Dictionary<Guid, string>() : (await OrderedAttributesAsync(db, tenantId, stale, cancellationToken)).ToDictionary(x => x.Id, x => x.Name);
+    }
+
+    public static string StaleMessage(string platformName, string attributeName) => $"'{attributeName}' özelliğinin eşlendiği alan {platformName} kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.";
 
     // The panel attributes by name (Turkish order), then by id; an attribute not found is named by its id.
     public static async Task<IReadOnlyList<(Guid Id, string Name)>> OrderedAttributesAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid> localIds, CancellationToken cancellationToken)

@@ -69,7 +69,8 @@ olmadığı için canlılığını kalp atışı dallarıyla gösterir: `ship-be
 yenisi açılıp öncekisi silinir (`queue.sh beat`, betik yaşadıkça). Son atışı 10 dakikadan eski ya da hiç atışı olmayan yerel bilet ve
 kilit dalı bayattır ve sonraki yayın tarafından silinir; atışları okunamayan bilet canlı sayılır. Böylece yerel yol da bir Ship
 çalışmasıyla aynı anda `main`'e çıkmaz; GitHub bileti reddederse `not pushed: the ship ticket could not be taken (GitHub API)` ile durur,
-kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir, birleşmeyi yeniden doğrular ve iter.
+kuyruk hiçbir zaman atlanmaz. İki kilidi tutarken `main` ilerlediyse `origin/main`'i birleştirir; tek başına giden
+commit `codex/train-alone-<konu>-<zaman>` dalında bütün denetimlerle doğrulanır ve itilir.
 Sınır: kalp atışı makinenin saatini kullanır; saati 10 dakikadan fazla geri olan bir bilgisayarın bileti canlıyken bayat görünebilir
 (o durumda da `main`'e yalnız ata kontrolüyle itilir, force-push yoktur). Saati X dakika ileri olan bir bilgisayarın ölmüş bileti ise
 kuyruğu 10 + X dakika bekletir. Yerel yol GitHub kuyruğuna girmeden önce kuyrukta ya da koşmakta olan Ship çalışması kalmayana kadar
@@ -87,8 +88,8 @@ ağacına dokunmadan) kendi `codex/train-<konu>-<zaman>` dalında **bir kez** do
 hepsini canlıya çıkarır; her yayın kendi `pushed (train: …)` ve `live:` satırını yazar. Kurallar aynıdır: `main`'e force-push yok;
 itme yalnız `git merge-base --is-ancestor origin/main <sha>` iken; birleşik sha Validate'ten geçmeden `main`'e gitmez. Birleştirmede
 çakışma, kırmızı tren Validate'i, itmeden önce durdurulmuş bir yayın (canlılık işareti iki dakikadır yenilenmemiş), ship dışından ilerlemiş
-`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, kendi Validate'ini
-koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
+`main` ya da başarısız itme treni dağıtır: her yayın bugünkü gibi tek başına devam eder (`main`'i kendisi birleştirir, bütün denetimleri kendi
+`codex/train-alone-*` dalında koşar); kimse kaybolmaz, sonucu her yayının kendi satırlarında yazılıdır. Kırmızı bir tren, tek tek yayına göre bir Validate fazlasına mal
 olur. Trenden düşen yayın bir daha trene alınmaz; `SHIP_TRAIN=0` ile başlayan yayın tek başına gider ve trene alınmaz. Deploy'un SSH
 yeniden denemesini yalnız treni süren yayın ister. Bugünkü "main ilerledi → birleştir → yeniden doğrula" yolu tek başına giden her yayında
 aynen durur. Satırların anlamı `.claude/skills/ship/SKILL.md`'de; davranışı sahte bir uzak depo, sahte `gh` ve sahte `ssh` ile
@@ -1343,7 +1344,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    Kilidi tutan yayının kendisi böyleyse ötekileri sıraya bırakır ve kilidi bırakmadan tek başına devam eder (`train: this ship's merge with
    main changes <dosya>; it goes on alone`): birleşmesini GitHub kabul ederse yayınlanır, reddederse adım 5'teki iletiyle durur.
    Kırmızı tren, kendi dal Validate'i kırmızı olan yayınları düşürüp yeniden dener; hiçbiri kırmızı değilse tren dağılır
-   (`train disbanded (the train failed Validate): every ship goes on alone`). Yeşil tren, yanına alınan yayınların hâlâ
+   (`train disbanded (the train failed Validate): every ship goes on alone`). Yalnız ağır denetimlerin yakaladığı hata dalda görünmez, bu
+   yüzden onu taşıyan tren dağılır ve hatalı yayın tek başına giderken durur. Yeşil tren, yanına alınan yayınların hâlâ
    beklediği okunduktan sonra (GitHub birkaç denemede cevap vermezse itilmez, dağılır) `main`'e **bir kez** itilir (adım 6'daki
    kuralla) ve yanına alınan her yayına `pushed/<tren sha>` işareti bırakılır: o yayınlar `train: <dal> took this commit along`,
    `sha=<tren sha>`, `pushed (train: …)` yazar, yeniden doğrulanmadan aynı commit'in Deploy'unu ve canlı imajlarını bekler (SSH
@@ -1358,9 +1360,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    (`train: codex/x is on main; its own validate run … cancelled`): o commit'leri tren doğrulamıştır, koşu yalnız çalıştırıcı tutar; dala
    sonradan itilen commit'in koşusuna dokunulmaz. Davranışı `tests/ops/test-ship-actions-train.sh` sınar (üç yayın tek
    trende, çakışan yayın düşer, kırmızı tren tek başına gidişe döner, kırmızıya dönen yayın düşer ve tren yeniden koşar, `SHIP_TRAIN=0`).
-5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
-   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
-   Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir ve
+   dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz). `main`'e gidecek commit (dalın ucu ya da birleşme)
+   `codex/train-alone-<çalışma>-<deneme>` dalına itilir, orada bütün denetimlerle doğrulanır (adım "Validate the release",
+   `validate: every check on …`); dal adım "Leave the queue"da silinir. Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
    `SHIP_TOKEN`'ın Workflows izni yoksa GitHub iş akışı dosyası değiştiren birleşmeyi reddeder: `.github/workflows/` dosyasına dokunan dal,
    `main` o dosyayı değiştirdiyse yayından önce elle `main` ile birleştirilir (`not pushed: the merge with main changes <dosya>, which the
    ship token may not push; merge main into codex/<konu> by hand and ship again`). GitHub'ın itmeyi gerçekten reddetmesi (korumalı
@@ -1484,7 +1487,7 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
   (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
   Aynı anda en çok 3 güncelleme PR'ı açık durur (`open-pull-requests-limit`); Dependabot'un her yeni push'u ve rebase'i iki mac işini
   yeniden başlatır, dalın süren çalışması iptal edilir.
-- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Önce logo görsellerini `archive` gibi denetler (eskiyse durur). Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
 
@@ -1568,6 +1571,14 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
   PostgreSQL için yansımayla yöntem yöntem yineler.
+- **Ağır denetimler yayında koşar** (`plan` › `postgres_needed`, `design_needed`): `backend-postgres` ve `ui-design` bir koşunun makine süresinin
+  yaklaşık dörtte üçüdür ve GitHub hesapta aynı anda en çok 40 iş çalıştırır. `codex/<konu>` push'u ikisini atlar; `main`'e gidecek her commit
+  onları `codex/train-*` dalında koşar (tren ya da tek başına giden yayının `codex/train-alone-*` dalı). `main` push'u, pull request ve elle
+  başlatılan koşu da her şeyi koşar: dalda yayından önce tam sonuç isteyen
+  `gh workflow run ci.yml --ref codex/<konu>` der. Atlayan bir koşunun yeşili commit'i doğrulanmış saydırmaz: `prior-validate.sh`
+  ve taban seçimi yalnız `main` ve `codex/train-*` koşularını sayar, işaret de yazılmaz; böyle bir commit `main`'e başka yoldan gelirse
+  `main`'in kendi Validate'i her şeyi koşar ve Deploy onu bekler. `tests/ops/test-ci-prior-validate.sh`, `test-ci-gate.sh` ve
+  `test-ship-actions-refs.sh` sınar.
 - Ön yüz denetimleri (typecheck, lint, test, build, paket bütçesi) yalnız `frontend` işinde koşar; kenar imajı
   (`Dockerfile.production`, CI `image-edge` ve sunucu) yalnızca `npm run build:assets` ile paketi üretir
   (Validate her deploy'u kapıdan geçirdiği için tekrar gerekmez; yaklaşık 100 sn kazanç).
@@ -1598,12 +1609,12 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   tarafı değişikliği onları hiç başlatmaz. Kuralı örnek değişiklik listeleriyle `tests/ops/test-ci-validate-scope.sh` sınar; bir test öteki
   tarafın dosyasını okumaya başlarsa aynı test, dosya `shared_files`'a yazılana kadar kırmızıdır.
 - **Aynı commit iki kez doğrulanmaz** (`plan` › "Look up an earlier green run of this commit", `.github/scripts/prior-validate.sh`): kuyruk
-  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da dalın commit'inin kendisidir. `main`
+  `main`'i fast-forward iter, yani `main`'in yeni ucu Validate'i az önce yeşil biten trenin ya da tek başına giden yayının commit'inin kendisidir. `main`
   push'undaki koşu bu commit için yeşil bir koşu bulursa yalnız `plan`, `ops`'un anlık adımları (önceki `main`'le karşılaştıran kapılar dahil),
   `image-mirror`, `nuget-cache` ve `gate` koşar; `backup-chain`, `postgres-boot` ve `ops`'un uzun adımları (kabuk testleri, shellcheck,
   systemd, Compose) da atlanır. Koşu yine `main`'in kendi yeşil Validate'idir: Deploy aynı sinyali bekler, işaretler ve NuGet önbelleği yine
   `main`'in önbelleğine yazılır. Önceki koşu ancak şunların hepsi doğruysa sayılır: aynı `head_sha` (dolayısıyla aynı ağaç ve aynı `ci.yml`),
-  bu deponun kendi `push` koşusu (`main` ya da `codex/**`; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
+  bu deponun kendi `push` koşusu (`main` ya da `codex/train-*`; öteki `codex/**` dalları ağır denetimleri atlar; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
   Başka sha (birleştirme commit'i, değişen `ci.yml`), kırmızı ya da iptal edilmiş koşu ve üç denemede cevap vermeyen GitHub: her şey koşar.
   `ops` aynı soruyu kendisi sorar ve `plan`'ı beklemeden onunla birlikte başlar.
   `tests/ops/test-ci-prior-validate.sh` ve `test-ci-gate.sh` sınar.

@@ -2,6 +2,7 @@
 // is now (editor-reducer.ts). Owns: a baseline is taken only on request (after a seed, after the editor's own write, on a
 // new product's open), media a create left behind are put back right after it, and leaving with unsaved changes asks first.
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { editorFormId } from './editor-gap-target'
 import { revealFieldError } from './field-error-reveal'
 import { type PendingCreateMedia } from './pending-create-media'
 import { baselineWithSavedPrices, changedEditorFields, editorDirtyFields, type DirtyFields } from './editor-reducer'
@@ -39,7 +40,7 @@ export function useEditorDirtyState(c: EditorProps & EditorStateResult & EditorM
   } = c
   useEffect(() => {
     if (!Object.values(fieldErrors).some(Boolean)) return
-    const frame = requestAnimationFrame(() => { lastFieldReveal.current = Date.now(); revealFieldError(document.getElementById('product-creation-form')) })
+    const frame = requestAnimationFrame(() => { lastFieldReveal.current = Date.now(); revealFieldError(document.getElementById(editorFormId(c.publishOnly))) })
     return () => cancelAnimationFrame(frame)
   // The page's own dependency list, unchanged by the split: the names it leaves out are useEditorState's setters and refs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
