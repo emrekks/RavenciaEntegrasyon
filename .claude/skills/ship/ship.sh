@@ -637,7 +637,7 @@ deploy_failure_check() {
 }
 
 images=""
-[ -n "$host" ] || { echo "not live yet: the live check needs the server address in ~/.config/ravencia/ssh-host"; exit 1; }
+[ -n "$host" ] || { echo "not live yet: the live check cannot read the server address (.claude/scripts/live-host.sh)"; exit 1; }
 for _ in $(seq 1 "${SHIP_LIVE_TRIES:-80}"); do
   images=$("${sshx[@]}" "$host" "ravencia-ro images" 2>/dev/null | tr '\n' ' ')
   is_live "$images" && { echo "live: $images"; exit 0; }

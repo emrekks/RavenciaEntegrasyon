@@ -38,15 +38,24 @@ check "an address and a user folder are found, private and documentation address
 check "nothing in this repository" "" "$(scan "$root")"
 
 echo "== where the live server's address comes from"
-live_host() { env -i PATH="$PATH" HOME="$work/home" "$@" bash "$root/.claude/scripts/live-host.sh" 2>/dev/null || echo "exit $?"; }
-mkdir -p "$work/home/.ssh" "$work/home/.config/ravencia"
+mkdir -p "$work/home/.ssh" "$work/bin"
+# gh: answers with $work/answer, or fails like a login that may not read the private repository.
+cat > "$work/bin/gh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >> "$work/gh-calls"
+[[ -f "$work/answer" ]] || { echo '{"message":"Not Found"}'; exit 1; }
+cat "$work/answer"
+STUB
+chmod +x "$work/bin/gh"
+live_host() { env -i PATH="$work/bin:$PATH" HOME="$work/home" "$@" bash "$root/.claude/scripts/live-host.sh" 2>/dev/null || echo "exit $?"; }
 printf '203.0.113.9 ssh-ed25519 AAAA\n203.0.113.9 ssh-rsa BBBB\n' > "$work/home/.ssh/known_hosts"
-check "nothing set: refused" "exit 3" "$(live_host)"
+check "the private repository cannot be read: refused, the error text is no address" "exit 3" "$(live_host)"
 check "GitHub Actions: the one known host" "ravencia-ro@203.0.113.9" "$(live_host GITHUB_ACTIONS=true)"
 echo '198.51.100.1 ssh-ed25519 CCCC' >> "$work/home/.ssh/known_hosts"
 check "two known hosts: refused, not guessed" "exit 3" "$(live_host GITHUB_ACTIONS=true)"
-printf '\xef\xbb\xbf192.0.2.7\r\n' > "$work/home/.config/ravencia/ssh-host"
-check "the computer's file, written by a Windows editor" "ravencia-ro@192.0.2.7" "$(live_host)"
+printf '\xef\xbb\xbf192.0.2.7\r\n' > "$work/answer"
+check "a computer: the private repository's file, whatever editor wrote it" "ravencia-ro@192.0.2.7" "$(live_host)"
+check "asked of the private repository" "1" "$(grep -c 'emrekks/ravencia-ozel/contents/ssh-host' <<<"$(tail -n 1 "$work/gh-calls")")"
 check "the variable wins" "me@192.0.2.8" "$(live_host RAVENCIA_SSH_HOST=me@192.0.2.8)"
 check "a value that ssh would read as an option is refused" "exit 3" "$(live_host RAVENCIA_SSH_HOST=-oProxyCommand=x)"
 exit "$failures"

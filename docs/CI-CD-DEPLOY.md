@@ -1171,11 +1171,11 @@ taraması, "imajda test/doc/kaynak/source map yok" denetimleri) geçtikten SONRA
 ## Notlar
 
 - Sunucu Hostinger KVM 4, sabit IPv4. Sunucu taşınırsa `DEPLOY_HOST` ve
-  `DEPLOY_KNOWN_HOSTS` (`production`), `RAVENCIA_RO_KNOWN_HOSTS` (`ship`) secret'ları ve bilgisayarlardaki adres dosyası güncellenir.
+  `DEPLOY_KNOWN_HOSTS` (`production`), `RAVENCIA_RO_KNOWN_HOSTS` (`ship`) secret'ları ve özel depodaki `ssh-host` dosyası güncellenir.
 - **Sunucu adresi** herkese açık depoya yazılmaz; belgelerdeki `<sunucu>` onun yeridir. `/prod-logs`, `/prod-sql` ve `ship.sh` adresi
-  `.claude/scripts/live-host.sh` ile bulur: `RAVENCIA_SSH_HOST`, yoksa bilgisayardaki `~/.config/ravencia/ssh-host` dosyasının ilk satırı,
-  GitHub Actions'ta `RAVENCIA_RO_KNOWN_HOSTS` satırındaki adres. Dosya her bilgisayarda bir kez yazılır (Git Bash):
-  `mkdir -p ~/.config/ravencia && echo '<sunucu>' > ~/.config/ravencia/ssh-host`. `tests/ops/test-public-details.sh` depoya giren açık
+  `.claude/scripts/live-host.sh` ile bulur: `RAVENCIA_SSH_HOST`, GitHub Actions'ta `RAVENCIA_RO_KNOWN_HOSTS` satırındaki adres, bilgisayarda
+  özel depo `emrekks/ravencia-ozel` içindeki `ssh-host` dosyasının ilk satırı. Dosya bilgisayardaki `gh` girişiyle okunur; bilgisayarda
+  ayar gerekmez, yeni geliştirici o depoya davet edilir. `tests/ops/test-public-details.sh` depoya giren açık
   IP adresini ve kişisel klasör yolunu Validate'te durdurur.
 - Hostinger güvenlik duvarı ve `ufw` 22. portu GitHub runner'larına açık tutmalıdır (IP aralığı değişkendir).
 - `fast-deploy.sh` doğrulama veritabanının anonim volume'ünü `--volumes` ile siler.

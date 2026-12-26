@@ -6,7 +6,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - .NET 10 API and Worker (`src/MarketplaceHub.*`), EF Core with Npgsql on PostgreSQL. Migrations live in
   `src/MarketplaceHub.Infrastructure/Persistence/Migrations`.
 - Web: `src/MarketplaceHub.Web`, React 19, TypeScript, Vite, TanStack Query, vitest.
-- Live: Hostinger KVM 4 (address never in the repository: `.claude/scripts/live-host.sh`), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
+- Live: Hostinger KVM 4 (address never in this public repository, it is in the private `emrekks/ravencia-ozel`: `.claude/scripts/live-host.sh`), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
 
 ## Inspect before deciding (owner, 16 Dec 2026)
 - Never state how the panel behaves today, choose a design or brief an agent from a skim or from memory. First read the

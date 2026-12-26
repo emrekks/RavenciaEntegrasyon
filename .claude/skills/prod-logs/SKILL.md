@@ -7,7 +7,7 @@ argument-hint: "[status | images | host [--since 6h] | logs <api|worker|caddy|po
 # Read-only logs and state on live
 
 The live server is read-only for us: never restart, edit or write anything there. The script logs in as the read-only
-`ravencia-ro` user (key `~/.ssh/ravencia_ro`, address from `~/.config/ravencia/ssh-host`), whose server-side command only runs fixed
+`ravencia-ro` user (key `~/.ssh/ravencia_ro`, address from the private repository `emrekks/ravencia-ozel` through `gh`), whose server-side command only runs fixed
 `docker ps`, `docker inspect`, `docker logs` and `journalctl` reads. For data, use `/prod-sql` instead.
 
 ```bash
