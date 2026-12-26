@@ -19,6 +19,8 @@ public sealed record PushPassResult(int Claimed, int Queued, int Sent, int Dropp
 // - One key of the installation signs every tenant's pushes (ApnsKey). Without it nothing is claimed and nothing sent; a notice that is
 //   older than Lookback when a key is installed is never pushed.
 // - Per tenant: every tenant with a phone has its turn, and one whose turn fails does not stop the others.
+// - A phone whose session was ended gets nothing and its row goes, at the start of its tenant's turn; an expired session, or none on
+//   record, keeps its phone (PushDeviceStore.OfEndedSessions).
 // - Per APNs host: a host that refuses the key is left alone for 15 minutes; the phones of the other host go on. While every host a
 //   tenant's phones need is paused, nothing is claimed either, so the notices of the pause arrive as one burst.
 // - One pass at a time in a worker: a second one returns at once.
@@ -67,6 +69,8 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     {
         try
         {
+            var removed = await PushDeviceStore.RemoveOfEndedSessionsAsync(db, tenantId, ct);
+            if (removed > 0) logger.LogInformation("Push notifications removed {Count} phone(s) of ended sessions of tenant {TenantId}", removed, tenantId);
             if (!await AnyHostOpenAsync(tenantId, ct)) return new(0, 0, 0, 0);
             var (claimed, queued) = await ClaimAsync(tenantId, ct);
             var settled = await SendDueAsync(tenantId, ct);
@@ -158,9 +162,11 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
     }
 
     // The tenant's phones whose owner may see its notices now: an active member with an active account, in an active tenant.
+    // Without the phones of a session ended since the turn began; the next turn removes those.
     private async Task<IReadOnlyList<PushRecipient>> RecipientsAsync(Guid tenantId, CancellationToken ct)
     {
-        var devices = await (from device in db.PushDevices.AsNoTracking().Where(x => x.TenantId == tenantId)
+        var ended = PushDeviceStore.OfEndedSessions(db, tenantId).Select(x => x.Id);
+        var devices = await (from device in db.PushDevices.AsNoTracking().Where(x => x.TenantId == tenantId && !ended.Contains(x.Id))
                              join member in db.TenantMemberships.AsNoTracking().Where(x => x.TenantId == tenantId && x.Status == RecordStatus.Active) on device.UserId equals member.UserId
                              join user in db.Users.AsNoTracking().Where(x => x.Status == ActiveUser) on device.UserId equals user.Id
                              join tenant in db.Tenants.AsNoTracking().Where(x => x.Status == RecordStatus.Active) on device.TenantId equals tenant.Id
@@ -222,7 +228,7 @@ public sealed class PushSender(AppDbContext db, ApnsClients clients, TimeProvide
             """).ToListAsync(CancellationToken.None);
     }
 
-    // Who gets it is read again: a role lost, a membership ended or a switch turned off since the push was made stops it.
+    // Who gets it is read again: a role lost, a membership or session ended or a switch turned off since the push was made stops it.
     private async Task<(List<Outgoing> Outgoing, int Unwanted)> ReadAsync(Guid tenantId, List<Guid> ids, Dictionary<Guid, int> badges)
     {
         var pushes = await (from push in db.PushDeliveries.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id))

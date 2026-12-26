@@ -84,6 +84,8 @@ ship_run() {
     env GITHUB_RUN_ID="$id" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-$id" GITHUB_OUTPUT="$s/kv-$id" "$@" \
       timeout 300 bash -c 'bash "$1" enter && bash "$2" wait "$3" "codex/$4"' _ "$queue" "$train" "${sha_of[$topic]}" "$topic" \
       > "$s/out-$id" 2>&1 || status=$?
+    # What the workflow does between the queue step and "Leave the queue", for a test that defines it.
+    if declare -F before_leave >/dev/null; then before_leave "$id" "$topic" > "$s/then-$id" 2>&1; fi
     env GITHUB_RUN_ID="$id" SHIP_TICKET_FILE="$s/ticket-$id" bash "$queue" leave >/dev/null 2>&1
     echo "in_progress 1 Ship $topic (deploy wait)" > "$FAKE_GH_STATE/runs/$id"
     echo "$status" > "$s/rc-$id"
@@ -154,6 +156,162 @@ assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "without
 assert_contains "$(out 302)" "train disbanded (merging it conflicts): shipping alone" "the dropped ship hears it ships alone"
 assert_eq "alone" "$(kv 302 mode)" "and goes on alone (merge with main, Validate, push) once it holds the lock"
 assert_eq "carried $train_sha" "$(kv 303 mode) $(kv 303 sha)" "the third ship rode in the train"
+
+# --- a workflow file whose content a merge makes anew ------------------------------------------------------------------------
+# The ship token may not push a workflow content no commit on GitHub holds yet. wf_origin does what GitHub does: once wf_guard is
+# called it refuses a commit whose workflow file is none of its parents', with GitHub's words.
+ci=.github/workflows/ci.yml
+lines() { printf '%s\n' "$1" 2 3 4 5 6 7 8 "$2"; }
+wf_origin() {
+  setup "$1"
+  (cd "$s/dev" && mkdir -p .github/workflows && lines first last > "$ci" && echo old > .github/workflows/old.yml && git add .github \
+    && git commit --quiet -m workflows && git push --quiet origin main)
+  echo 900 > "$FAKE_GH_STATE/train-validate"
+  set_run 900 success
+}
+wf_guard() {
+  cat > "$s/origin.git/hooks/update" <<'EOF'
+#!/usr/bin/env bash
+[[ "$3" =~ ^0+$ ]] && exit 0
+for commit in $(git rev-list "$3" --not --all); do
+  for file in $(git ls-tree -r --name-only "$commit" .github/workflows); do
+    for parent in $(git log -1 --format=%P "$commit"); do
+      [[ "$(git ls-tree "$commit" "$file")" == "$(git ls-tree "$parent" "$file")" ]] && continue 2
+    done
+    echo "(refusing to allow a Personal Access Token to create or update workflow \`$file\` without \`workflow\` scope)" >&2
+    exit 1
+  done
+done
+EOF
+  chmod +x "$s/origin.git/hooks/update"
+}
+# main_moves <file> <content>: another ship's commit on main.
+main_moves() { (cd "$s/dev" && git checkout --quiet main && printf '%s\n' "$2" > "$1" && git add "$1" && git commit --quiet -m "main moves" && git push --quiet origin main); }
+
+# A ship and main both changed ci.yml: that ship leaves the train, the others go on.
+wf_origin wf-member
+branch a a.txt a success
+branch b "$ci" "$(lines "first of b" last)" success
+branch c c.txt c success
+main_moves "$ci" "$(lines first "last of main")"
+wf_guard
+before="$(remote main)"
+blocker
+ship_run 311 a
+ship_run 312 b
+ship_run 313 c
+unblock
+wait
+train_sha="$(remote main)"
+assert_contains "$(out 311)" "train: codex/b dropped (merging ${sha_of[b]:0:12} changes $ci, which the ship token may not push): it ships alone" \
+  "a ship whose merge makes a new workflow content is dropped"
+assert_eq "$before ${sha_of[a]} ${sha_of[c]}" "$(parents "$train_sha")" "the others reach main as a train, without it"
+assert_eq "train carried $train_sha" "$(kv 311 mode) $(kv 313 mode) $(kv 313 sha)" "(both of them)"
+assert_contains "$(out 312)" "train disbanded (merging it changes a workflow file the ship token may not push): shipping alone" "the dropped ship hears why"
+assert_eq "alone" "$(kv 312 mode)" "and goes on alone"
+status=0
+alone="$(cd "$s/runner-312" && bash "$repository_root/.github/ship/ship-actions.sh" merge "${sha_of[b]}" codex/b 2>&1)" || status=$?
+assert_eq 1 "$status" "where its merge with main is refused"
+assert_contains "$alone" "not pushed: the merge with main changes $ci, which the ship token may not push; merge main into codex/b by hand and ship again" \
+  "with the line that says what to do"
+assert_eq "$train_sha" "$(remote main)" "main is not touched"
+
+# A ship's own workflow change, and its deletion of a workflow, ride along when main did not change those files; so does the ship
+# merged after it. A second ship that changes the same file elsewhere makes a new content: only that one is dropped.
+wf_origin wf-own
+branch a a.txt a success
+branch b "$ci" "$(lines "first of b" last)" success
+(cd "$s/dev" && git checkout --quiet main && git rm --quiet .github/workflows/old.yml && git commit --quiet -m "without old.yml" && git tag gone && git reset --quiet --hard origin/main)
+branch c c.txt c success
+(cd "$s/dev" && git checkout --quiet codex/c && git merge --quiet --no-edit gone && git push --quiet origin codex/c)
+sha_of[c]="$(git -C "$s/dev" rev-parse codex/c)"
+answer GET "actions/runs?branch=codex/c&head_sha=${sha_of[c]}&per_page=10" 1 "{\"workflow_runs\":[{\"id\":${vid_of[c]},\"name\":\"Validate\"}]}"
+branch d "$ci" "$(lines first "last of d")" success
+main_moves other.txt other
+wf_guard
+before="$(remote main)"
+blocker
+ship_run 321 a
+ship_run 322 b
+ship_run 323 c
+ship_run 324 d
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "$before ${sha_of[a]} ${sha_of[b]} ${sha_of[c]}" "$(parents "$train_sha")" "a workflow content or deletion the ship's own commit holds rides in the train"
+assert_eq "$(lines "first of b" last)" "$(git --git-dir="$s/origin.git" show "$train_sha:$ci")" "(main has the ship's workflow)"
+assert_eq "" "$(git --git-dir="$s/origin.git" ls-tree "$train_sha" .github/workflows/old.yml)" "(and not the deleted one)"
+assert_contains "$(out 321)" "train: codex/d dropped (merging ${sha_of[d]:0:12} changes $ci" "a second ship that changes the same file is dropped"
+
+# Only main changed the workflow.
+wf_origin wf-main
+branch a a.txt a success
+branch b b.txt b success
+main_moves "$ci" "$(lines first "last of main")"
+wf_guard
+before="$(remote main)"
+blocker
+ship_run 331 a
+ship_run 332 b
+unblock
+wait
+assert_eq "$before ${sha_of[a]} ${sha_of[b]}" "$(parents "$(remote main)")" "a workflow only main changed drops nobody"
+
+# The ship that holds the lock has the new content itself: it lets the others go and goes on alone, still holding the lock, through the
+# workflow's next steps (merge, Validate, push main). GitHub's answer to its merge decides, so a token that may push workflows needs no
+# change here. The ship behind it neither passes it nor takes the lock before it left.
+before_leave() { # <run id> <topic>
+  [[ "$(kv "$1" mode)" == alone ]] || return 0
+  local merged steps="$repository_root/.github/ship/ship-actions.sh"
+  export GITHUB_RUN_ID="$1" GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$s/ticket-$1"
+  sleep 1
+  bash "$queue" held && echo "lock held by $1"
+  echo "locks: $(find "$FAKE_GH_STATE/refs/heads/ship-lock" -type f | wc -l | tr -d ' ')"
+  [[ "$1" == *1 ]] && echo "behind: rc $(rc "${1%1}2") boarded $(find "$FAKE_GH_STATE/refs/heads/ship-train" -path '*boarded*' -type f | wc -l | tr -d ' ')"
+  : > "$s/merge-$1"
+  GITHUB_OUTPUT="$s/merge-$1" bash "$steps" merge "${sha_of[$2]}" "codex/$2" || return 0
+  merged="$(sed -n 's/^sha=//p' "$s/merge-$1")"
+  set_run "95${1: -1}" success
+  answer GET "actions/runs?branch=codex/$2&head_sha=$merged&per_page=10" 1 "{\"workflow_runs\":[{\"id\":95${1: -1},\"name\":\"Validate\"}]}"
+  bash "$steps" validate "$merged" "codex/$2" && bash "$steps" push-main "$merged"
+}
+holder_case() { # holder_case <name> <run id of the first ship> <guard: refuse | accept>
+  wf_origin "$1"
+  branch a "$ci" "$(lines "first of a" last)" success
+  branch b b.txt b success
+  main_moves "$ci" "$(lines first "last of main")"
+  [[ "$3" == accept ]] || wf_guard
+  before="$(remote main)"
+  blocker
+  ship_run "$2" a
+  ship_run "$(($2 + 1))" b
+  unblock
+  wait
+  assert_eq "0 alone" "$(rc "$2") $(kv "$2" mode)" "the ship that holds the lock goes on alone"
+  assert_contains "$(out "$2")" "train: this ship's merge with main changes $ci; it goes on alone" "and says why"
+  assert_not_contains "$(out "$2")" "this ship stops" "(it does not say that it stops)"
+  assert_contains "$(cat "$s/then-$2")" "lock held by $2
+locks: 1
+behind: rc none boarded 0" "it alone holds the lock while it merges; the ship behind still waits, free for the next train"
+  assert_contains "$(out "$(($2 + 1))")" "ship lock: held by this run" "the ship behind gets the lock after it"
+  assert_eq "" "$(left_refs)" "every ticket, lock ref and train mark is gone"
+}
+holder_case wf-holder-refused 341 refuse
+assert_contains "$(cat "$s/then-341")" "not pushed: the merge with main changes $ci, which the ship token may not push; merge main into codex/a by hand and ship again" \
+  "a token that may not push workflows: it stops with the line that says what to do"
+assert_eq "${sha_of[a]}" "$(remote codex/a)" "its branch is not pushed"
+assert_contains "$(cat "$s/then-342")" "pushed" "the ship behind reaches main"
+assert_eq "${sha_of[b]} $before" "$(parents "$(remote main)")" "(main holds only that one)"
+holder_case wf-holder-accepted 351 accept
+assert_not_contains "$(cat "$s/then-351")" "not pushed" "a token that may push workflows: it ships"
+assert_eq "$(lines "first of a" "last of main")" "$(git --git-dir="$s/origin.git" show "main:$ci")" "main has both changes of the workflow"
+# Main moved twice, once for each ship: the first one's merge, then the second one's on top of it.
+first="$(sed -n 's/^sha=//p' "$s/merge-351")"
+second="$(sed -n 's/^sha=//p' "$s/merge-352")"
+assert_eq "$second" "$(remote main)" "the ship behind is pushed last"
+assert_eq "${sha_of[b]} $first" "$(parents "$second")" "on top of the first one's merge"
+assert_eq "${sha_of[a]} $before" "$(parents "$first")" "which stood on the main both had seen"
+unset -f before_leave
 
 # --- a red train falls back to shipping alone ------------------------------------------------------------------------------
 setup red
