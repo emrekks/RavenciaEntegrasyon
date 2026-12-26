@@ -95,10 +95,10 @@ assert_eq "2" "$(grep -c "if: matrix.part == 'unit-1'" <<<"$backend")" "the EF m
 assert_eq "2" "$(grep -cE '^ +- part: ' <<<"$backend")" "two backend parts"
 assert_contains "$postgres" "# BEGIN ci-lanes postgres:" "the PostgreSQL lanes are generated"
 assert_contains "$postgres" "name: pg-lane-trx-" "each lane keeps its TRX for the next rebalance"
-assert_eq "20" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "twenty PostgreSQL lanes (main-1, load and eighteen balanced)"
-assert_eq "10" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in ten jobs, two lanes to a job"
+assert_eq "26" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "twenty-six PostgreSQL lanes (main-1, load and twenty-four balanced)"
+assert_eq "13" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in thirteen jobs, two lanes to a job"
 # The PostgreSQL lanes run one class at a time, so their expected seconds are wall time (the backend parts sum test durations
 # that run four at a time, so their numbers are not).
 budget="$(node "$lanes" | awk '/^[a-z]+:$/ { set = $1 } set == "postgres:" && $2 ~ /^[0-9]+$/ && $3 == "s" && $2 > max { max = $2 } END { print max + 0 }')"
-if ((budget > 0 && budget <= 220)); then pass "no balanced lane expects more than 220 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 220 s, about 5 min a job)"; fi
+if ((budget > 0 && budget <= 180)); then pass "no balanced lane expects more than 180 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 180 s, about 5 min a job)"; fi
 finish "test-ci-lanes"

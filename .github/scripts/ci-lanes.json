@@ -24,6 +24,12 @@
         "main-16",
         "main-17",
         "main-18",
+        "main-19",
+        "main-20",
+        "main-21",
+        "main-22",
+        "main-23",
+        "main-24",
         "rest"
       ],
       "complement": "rest",
@@ -84,6 +90,18 @@
         ],
         [
           "main-18",
+          "main-19"
+        ],
+        [
+          "main-20",
+          "main-21"
+        ],
+        [
+          "main-22",
+          "main-23"
+        ],
+        [
+          "main-24",
           "rest"
         ],
         [

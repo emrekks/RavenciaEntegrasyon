@@ -1515,7 +1515,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-analyze`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
-  (20 şerit, 10 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (8 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (26 şerit, 13 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
   `--no-build` ile test eder. Bu derleme ve sunucudaki imaj derlemesi çözümleyicileri (analyzer) çalıştırmaz (`-p:RunAnalyzers=false`);
   aynı kaynağı çözümleyicilerle `backend-analyze` derler, bir uyarı onu kırmızı yapar ve `gate` onu da ister. Backend testleri
@@ -1534,7 +1534,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
   en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
   yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
-  `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
+  `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<parça>` adıyla 7 gün saklar. Her PostgreSQL işi sınıf sürelerini loguna da yazar (`ci-lanes seconds …`). Yeniden dengelemek: yeşil koşuların bu artefaktlarını ya da iş loglarını (`.log`) indir,
   `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`, sonra `--write`. Test adımı 8 dakikayı geçen
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi
