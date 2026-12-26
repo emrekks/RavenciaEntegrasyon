@@ -2,7 +2,7 @@
 payload {"full":true}
 result Succeeded - -
 reads 0
-statements 374 sha FC5514E41BE2D99D
+statements 374 sha 556A2AA3AF7A1125
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha E66797DE448A32E6
@@ -27,8 +27,8 @@ statements 374 sha FC5514E41BE2D99D
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha FAC3442E62C9C969
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -62,8 +62,8 @@ statements 215 sha AF824563BB87E75E
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 94641C0C13284F5E
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -97,8 +97,8 @@ statements 26 sha C4B7269DF651CB74
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 7660712C800C13BB
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -133,8 +133,8 @@ statements 37 sha 1E003D9D80F5AF93
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha BAB787129AE7CE9E
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -169,8 +169,8 @@ statements 24 sha 4D1A62B38C367E03
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 490A3744D1453B84
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -205,8 +205,8 @@ statements 177 sha 41AEF103102558B2
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 7BC7D536F818E37B
-"inventory"."channel_offers" rows 4 sha 43C1531B7C62ECC9
-"inventory"."channel_price_history" rows 4 sha BC2BD662EC5BC781
+"inventory"."channel_offers" rows 4 sha 95D0401515C6B63B
+"inventory"."channel_price_history" rows 4 sha BAB78240533387CC
 "inventory"."inventory_items" rows 4 sha 3AB0887CE9B89D61
 "inventory"."stock_ledger_entries" rows 4 sha 874D857FD99DA881
 "ops"."file_assets" rows 3 sha 9939827CA0645C77
@@ -215,7 +215,7 @@ statements 177 sha 41AEF103102558B2
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 282 sha 834732A57AF39301
+statements 282 sha 540B1940E1D7E05C
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 134513F16C917E77
@@ -241,8 +241,8 @@ statements 282 sha 834732A57AF39301
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 1E1F56BFA708A2E5
-"inventory"."channel_offers" rows 5 sha A466099432EBA302
-"inventory"."channel_price_history" rows 5 sha 7250EB92FDCADA5B
+"inventory"."channel_offers" rows 5 sha 794FB0C82681A1D8
+"inventory"."channel_price_history" rows 5 sha 0A248154DDFC2456
 "inventory"."inventory_items" rows 5 sha 0DD75C95158CEB72
 "inventory"."stock_ledger_entries" rows 5 sha 795508C7FC2FDB87
 "ops"."file_assets" rows 4 sha E6BC024984EF0200
@@ -251,7 +251,7 @@ statements 282 sha 834732A57AF39301
 payload {"full":true,"updateExistingProducts":true}
 result Succeeded - -
 reads 0
-statements 281 sha 8053686C65256499
+statements 281 sha B168D0D8F92D2D8F
 "catalog"."brand_mappings" rows 1 sha 8F87F984BE7BC62B
 "catalog"."brands" rows 1 sha E93D1D3D9A302CB7
 "catalog"."categories" rows 1 sha 783644CAEC187258
@@ -277,8 +277,8 @@ statements 281 sha 8053686C65256499
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 1EB74C508DA868BE
-"inventory"."channel_offers" rows 6 sha 0DD0A96B6C2C25AB
-"inventory"."channel_price_history" rows 6 sha 12A4B46F95685679
+"inventory"."channel_offers" rows 6 sha B3104BF8EA8651D5
+"inventory"."channel_price_history" rows 6 sha 3BCD5A811BB08EB9
 "inventory"."inventory_items" rows 6 sha 2BEE140A261D9232
 "inventory"."stock_ledger_entries" rows 6 sha AC6DC4A6B7524C89
 "ops"."file_assets" rows 5 sha 72CD0A18398CE0B9
@@ -314,8 +314,8 @@ statements 120 sha 02CF7287019FC4E4
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 1FD1C9E200C209E3
-"inventory"."channel_offers" rows 6 sha 0DD0A96B6C2C25AB
-"inventory"."channel_price_history" rows 6 sha 12A4B46F95685679
+"inventory"."channel_offers" rows 6 sha B3104BF8EA8651D5
+"inventory"."channel_price_history" rows 6 sha 3BCD5A811BB08EB9
 "inventory"."inventory_items" rows 6 sha 2BEE140A261D9232
 "inventory"."stock_ledger_entries" rows 6 sha AC6DC4A6B7524C89
 "ops"."file_assets" rows 5 sha 72CD0A18398CE0B9
@@ -351,8 +351,8 @@ statements 176 sha 43042F10554CA027
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha B0D08015F012503B
-"inventory"."channel_offers" rows 6 sha 0DD0A96B6C2C25AB
-"inventory"."channel_price_history" rows 6 sha 12A4B46F95685679
+"inventory"."channel_offers" rows 6 sha B3104BF8EA8651D5
+"inventory"."channel_price_history" rows 6 sha 3BCD5A811BB08EB9
 "inventory"."inventory_items" rows 6 sha 2BEE140A261D9232
 "inventory"."stock_ledger_entries" rows 6 sha AC6DC4A6B7524C89
 "ops"."file_assets" rows 5 sha 72CD0A18398CE0B9
@@ -388,8 +388,8 @@ statements 12 sha CB2C6E7E4759995D
 "integration"."reference_items" rows 2 sha 113863BC29E16869
 "integration"."reference_snapshots" rows 3 sha 233EC7B96D174C4B
 "integration"."sync_cursors" rows 1 sha 1B35A645AA92103E
-"inventory"."channel_offers" rows 6 sha 0DD0A96B6C2C25AB
-"inventory"."channel_price_history" rows 6 sha 12A4B46F95685679
+"inventory"."channel_offers" rows 6 sha B3104BF8EA8651D5
+"inventory"."channel_price_history" rows 6 sha 3BCD5A811BB08EB9
 "inventory"."inventory_items" rows 6 sha 2BEE140A261D9232
 "inventory"."stock_ledger_entries" rows 6 sha AC6DC4A6B7524C89
 "ops"."file_assets" rows 5 sha 72CD0A18398CE0B9

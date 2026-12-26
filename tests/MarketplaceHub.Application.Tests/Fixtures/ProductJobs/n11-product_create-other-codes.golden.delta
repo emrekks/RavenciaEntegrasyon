@@ -190,7 +190,7 @@
 ~          "Id": "listing-profile-connection-N11-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-N11-card-0",
 ~          "RejectionCode": "PRODUCT_BATCH_CONTRACT_INVALID",
-=882  Tables[ExternalEffectRecord].Rows[0].EffectType
+=954  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-N11:card-0:<sha256>:<sha256>",
@@ -302,7 +302,7 @@
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[0].JobId
 ~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+~          "Reason": "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
 +          "RecordedAt": "T+00:02:09",
 +          "Status": "PENDING",
 +          "StockCode": "MZ300-0M",
@@ -315,7 +315,7 @@
 -          "DesiredStatus": "ACTIVE",
 =1  Tables[JobVariantResult].Rows[1].JobId
 ~          "JobId": "create-job",
-~          "Reason": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+~          "Reason": "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
 +          "RecordedAt": "T+00:02:09",
 +          "Status": "PENDING",
 +          "StockCode": "MZ300-0L",

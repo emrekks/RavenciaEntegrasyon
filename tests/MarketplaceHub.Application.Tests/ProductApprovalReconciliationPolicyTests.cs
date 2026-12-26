@@ -161,4 +161,18 @@ public sealed class ProductApprovalReconciliationPolicyTests
 
         Assert.Equal(expected, ProductApprovalReconciliationPolicy.NotFoundStatus(listingStatus, started, started.AddHours(hoursSinceCheckBegan)));
     }
+
+    // 79-1: the panel's own sentence says "toplu gönderim", not "batch".
+    [Fact]
+    public void A_line_left_out_of_a_result_is_told_in_Turkish() =>
+        Assert.Equal("Trendyol toplu gönderim sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor.", ProductBatchResultPolicy.MissingReason("Trendyol"));
+
+    // A row written before the wording changed still reads as "not listed" (CreatedOfferPrices compares the stored reason).
+    [Fact]
+    public void A_line_stored_with_the_earlier_sentence_is_still_recognised()
+    {
+        Assert.True(ProductBatchResultPolicy.IsMissingReason("Pazarama", "Pazarama batch sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor."));
+        Assert.True(ProductBatchResultPolicy.IsMissingReason("Pazarama", ProductBatchResultPolicy.MissingReason("Pazarama")));
+        Assert.False(ProductBatchResultPolicy.IsMissingReason("Pazarama", "Trendyol batch sonucunda bu barkod yer almadı; durumu barkodla sorgulanıyor."));
+    }
 }

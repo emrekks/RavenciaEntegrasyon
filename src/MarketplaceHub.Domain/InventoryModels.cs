@@ -135,6 +135,10 @@ public sealed class ChannelOffer : IConcurrencyVersioned
     // panel price saved in the panel is written here too; false keeps the offer's own price. Null was never chosen: the
     // screens then read it from the prices (an offer at the panel price follows it, any other price is its own).
     public bool? FollowsPanelPrice { get; set; }
+    // The own price the product file gave while Özel Fiyat was off (owner, 24 Dec 2026): it is kept, never sent, while the offer sells
+    // at the panel price; the screens offer it when Özel Fiyat is turned on. Both set or both null; null once the own price is in force.
+    public decimal? OwnSalePrice { get; set; }
+    public decimal? OwnListPrice { get; set; }
     public long Version { get; set; } = 1;
 }
 

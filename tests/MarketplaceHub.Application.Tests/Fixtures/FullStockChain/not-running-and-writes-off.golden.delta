@@ -49,15 +49,15 @@
 +        "Kind": "Succeeded",
 =1  Runs[r3-writes-off-0].Result.ErrorSummary
 ~        "ErrorSummary": "Bağlantının dış yazma ana anahtarı kapalı.",
-=60  Tables[ChannelOffer].Rows[1].LastSentAt
+=62  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "869700000001",
 ~          "LastSentListPrice": 600.0000,
 ~          "LastSentQuantity": 0.0000,
 ~          "LastSentSalePrice": 500.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 3
-=65  Tables[ExternalEffectRecord].Table
+=67  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
 +      "Rows": [
 +        {

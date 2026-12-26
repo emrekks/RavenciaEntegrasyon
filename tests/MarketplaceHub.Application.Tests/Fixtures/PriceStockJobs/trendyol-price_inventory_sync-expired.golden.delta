@@ -17,7 +17,7 @@
 ~        "RetryAfter": null,
 =6
 +      "Calls": []
-=78  Tables[ExternalEffectRecord].Table
+=82  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
 +      "Rows": [
 +        {
@@ -73,7 +73,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 365-389 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 369-393 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =9
 ~          "Id": "id3",
 =4

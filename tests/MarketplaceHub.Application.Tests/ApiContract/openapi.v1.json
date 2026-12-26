@@ -48526,7 +48526,8 @@
           "brandsUpdated",
           "brandsCreated",
           "modelColours",
-          "descriptionsUpdated"
+          "descriptionsUpdated",
+          "ownPricesKept"
         ],
         "type": "object",
         "properties": {
@@ -48604,6 +48605,11 @@
             "default": 0
           },
           "descriptionsUpdated": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "ownPricesKept": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -49925,6 +49931,20 @@
               "null",
               "string"
             ]
+          },
+          "ownListPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "ownSalePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

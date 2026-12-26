@@ -252,20 +252,35 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Empty(await DispatchesAsync(store, "superseded"));
     }
 
-    // Every line refused by itself: each has its own refusal, and none is sent again.
+    // Pazarama refuses the whole send for a reason of its own (it took no line at all): no line is refused or marked sent, and each goes by
+    // itself, where a line that is really bad gets its refusal and is not sent again.
     [PostgreSqlFact]
-    public async Task EveryLineRefusedByItself_IsRefused()
+    public async Task ASendOfWhichNothingWasTaken_RefusesNoLine_AndEachGoesByItself()
     {
         var store = await SeedStoreAsync("PAZARAMA");
         await EditPricesOfThreeAsync(store);
         await RunDispatchesAsync(store, gather: true);
 
-        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesAll = true }, "PRICE_INVENTORY_REJECTED");
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesAll = true }, PriceSendGathering.LeftToOwnSendCode);
 
-        Assert.Empty(await DispatchesAsync(store, "superseded"));
+        await AssertAllLeftUnsentAsync(store, 3);
+        var own = await DispatchesAsync(store, "superseded");
+        Assert.Equal(3, own.Count);
+        await RunDispatchAsync(own[0], gather: true);
+        var single = Assert.Single(await SendsAsync(store), x => Payload(x.PayloadJson).GatheredVariantIds is null);
+        Assert.Equal("PAZARAMA_REQUEST_REJECTED", (await RunSendAsync(single, new() { RefusesAll = true })).Result.ErrorCode);
+        Assert.Equal(3, (await DispatchesAsync(store, "superseded")).Count);
+    }
+
+    // Every line of the send is logged as not sent, no problem is recorded and no price is marked as sent.
+    private async Task AssertAllLeftUnsentAsync(Store store, int count)
+    {
         await using var db = database.CreateContext();
-        Assert.All(await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync(), row => Assert.Equal(PriceStockSendResults.Rejected, row.Result));
-        Assert.Equal(3, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
+        var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync();
+        Assert.Equal(count, rows.Count);
+        Assert.All(rows, row => Assert.Equal((PriceStockSendResults.Failed, PazaramaBatchMapper.NotSentCode), (row.Result, row.ErrorCode)));
+        Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == store.Tenant.Id));
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync(), offer => Assert.Equal((null, null), (offer.LastPriceHash, offer.LastSentSalePrice)));
     }
 
     // At most 500 changes go together: of 501 the last one goes alone.
@@ -281,30 +296,21 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal([1, PriceSendGathering.MaximumJobs], (await SendsAsync(store)).Select(send => Payload(send.PayloadJson).Lines.Count).Order());
     }
 
-    // The split budget runs out while Pazarama refuses every price: a line that stood alone is refused with its problem record, one the split
-    // did not reach has neither, and goes by itself although the batch ended refused.
+    // The split budget runs out while Pazarama refuses every price: neither a line that stood alone nor one the split did not reach is
+    // refused or marked sent, and all go by themselves.
     [PostgreSqlFact]
-    public async Task LinesTheSplitDidNotReach_AreNotRefused_AndGoByThemselves()
+    public async Task WhenEveryPriceIsRefusedAndTheSplitEnds_AllLinesGoByThemselves()
     {
         var store = await SeedStoreAsync("PAZARAMA");
         await EditPriceAsync(store, store.Offer.Id, 130m);
         await AddWaitingEditsAsync(store, 39);
         await RunDispatchesAsync(store, gather: true);
 
-        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesPrices = true }, "PRICE_INVENTORY_REJECTED");
+        await FinishAsync(Assert.Single(await SendsAsync(store)), new() { RefusesPrices = true }, PriceSendGathering.LeftToOwnSendCode);
 
-        int refused;
-        await using (var db = database.CreateContext())
-        {
-            var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.ConnectionId == store.Connection.Id).ToListAsync();
-            Assert.Equal(40, rows.Count);
-            refused = rows.Count(x => x.Result == PriceStockSendResults.Rejected);
-            Assert.InRange(refused, 1, 39);
-            Assert.Equal(40 - refused, rows.Count(x => (x.Result, x.ErrorCode) == (PriceStockSendResults.Failed, PazaramaBatchMapper.NotSentCode)));
-            Assert.Equal(refused, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
-        }
+        await AssertAllLeftUnsentAsync(store, 40);
         var own = await DispatchesAsync(store, "superseded");
-        Assert.Equal(40 - refused, own.Count);
+        Assert.Equal(40, own.Count);
         await RunDispatchAsync(own[0], gather: true);
         Assert.Single(await SendsAsync(store), x => Payload(x.PayloadJson).GatheredVariantIds is null);
     }

@@ -28,7 +28,7 @@
 ~          "ActualStatus": "UPDATE_BLOCKED",
 =10  Tables[ChannelListingVariant].Rows[35].ActualStatus
 ~          "ActualStatus": "UPDATE_BLOCKED",
-=881  Tables[FileAsset].Table
+=953  Tables[FileAsset].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {

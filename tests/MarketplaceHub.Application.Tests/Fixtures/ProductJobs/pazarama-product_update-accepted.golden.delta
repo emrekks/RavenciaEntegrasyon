@@ -146,7 +146,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=877  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=949  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:02:06",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:02:04",

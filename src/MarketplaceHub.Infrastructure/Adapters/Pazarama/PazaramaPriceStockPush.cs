@@ -20,15 +20,35 @@ internal static class PazaramaPriceStockPush
         AdapterContext context,
         CancellationToken cancellationToken)
     {
-        var (started, splits) = (clock.GetUtcNow(), 0);
-        var result = await PushAsync(bodies, send, clock.GetUtcNow, cancellationToken, context.IsolatesRefusedLines, (list, count, left) =>
+        var (started, splits, requests) = (clock.GetUtcNow(), 0, 0);
+        var result = await PushAsync(bodies, (path, body, token) => { requests++; return send(path, body, token); }, clock.GetUtcNow, cancellationToken, context.IsolatesRefusedLines, (list, count, left) =>
         {
             splits++;
             logger.LogInformation("Pazarama toplu istek bölünüyor. ConnectionId: {ConnectionId}, Liste: {List}, Satır: {Count}, Kalan ek istek: {Left}", context.ConnectionId, list, count, left);
         });
         if (splits > 0)
             logger.LogInformation("Pazarama toplu istek bölmesi bitti. ConnectionId: {ConnectionId}, Bölme: {Splits}, Süre: {Seconds} sn", context.ConnectionId, splits, (int)(clock.GetUtcNow() - started).TotalSeconds);
+        if (context.IsolatesRefusedLines)
+        {
+            var (lines, left, refused) = Tally(bodies, result.IsSuccess ? result.Value!.ExternalOperationId : null);
+            logger.LogInformation(GatheredSendLog + " Satır: {Lines}, İstek: {Requests}, Bölme: {Splits}, Kendi gönderimine kalan: {Left}, Reddedilen: {Refused}, Süre: {Seconds} sn, Sonuç: {Outcome}",
+                lines, requests, splits, left, refused, (int)(clock.GetUtcNow() - started).TotalSeconds, result.IsSuccess ? "tamam" : result.Error!.Code);
+        }
         return result;
+    }
+
+    // One log line per gathered send, found by this name (prod-logs --grep): counts only, no ids, codes or values.
+    internal const string GatheredSendLog = "PAZARAMA_GATHERED_SEND";
+
+    // How many barcodes a send carried, how many of them did not go without being refused, and how many were refused (as the job judges them).
+    private static (int Lines, int Left, int Refused) Tally(PazaramaPriceInventoryRules.SplitBodies bodies, string? operationId)
+    {
+        var (stock, price) = (bodies.StockItems.Select(PazaramaPriceInventoryRules.Code).ToList(), bodies.PriceItems.Select(PazaramaPriceInventoryRules.Code).ToList());
+        var (left, refused) = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var part in PazaramaBatchMapper.ParseOperation(operationId ?? "").Where(part => !part.Sent && !part.Held))
+            (part.DataId == PazaramaBatchMapper.NotSentCode ? left : refused).UnionWith((part.Family == "s" ? stock : price).Skip(part.Offset ?? 0).Take(part.ExpectedCount));
+        refused.ExceptWith(left);
+        return (stock.Concat(price).Distinct(StringComparer.OrdinalIgnoreCase).Count(), left.Count, refused.Count);
     }
 
     // At most this many extra requests split refused requests in one send ("already held"; with isolateRefusals every refusal). Every request waits for the
@@ -50,9 +70,11 @@ internal static class PazaramaPriceStockPush
         bool isolateRefusals = false,
         Action<string, int, int>? onSplit = null)
     {
-        // isolateRefusals (a gathered send, the 15-minute pass): a request refused for any of its values is split like an "already held" one, until the refused
+        // isolateRefusals (a gathered send): a request refused for any of its values is split like an "already held" one, until the refused
         // barcode stands alone: only that one is refused, any other part that did not go is named not sent (NotSentCode). The barcodes that
         // ended alone and refused in the stock list start alone in the price list, so its other lines need no second search for them.
+        // A list (or a whole send) of several lines of which Pazarama took none was refused for a reason of its own, not for its lines
+        // (LeaveAllUnsent): then the lines that stood alone are not sent either, and a line that is bad gets its refusal from its own send.
         var refusedAlone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var parts = new List<string>(2);
         RateLimitMetadata? rate = null;
@@ -71,6 +93,7 @@ internal static class PazaramaPriceStockPush
             // ("{kind}:{id}:{count}:{offset}") so the job finds its barcodes.
             var ranges = new Stack<(int Offset, int Count)>(PazaramaPriceInventoryRules.StartRanges(items, refusedAlone, splitsLeft).Reverse());
             var split = ranges.Count > 1;
+            var (listStart, takenBefore) = (parts.Count, accepted + held);
             splitsLeft -= ranges.Count - 1;
             while (ranges.TryPop(out var range))
             {
@@ -126,9 +149,22 @@ internal static class PazaramaPriceStockPush
                 parts.Add($"{kind}:{dataId}:{count}{position}");
                 accepted++;
             }
+            if (isolateRefusals && items.Count > 1 && accepted + held == takenBefore) LeaveAllUnsent(parts, listStart);
         }
+        if (isolateRefusals && accepted + held == 0 && Math.Max(bodies.StockItems.Count, bodies.PriceItems.Count) > 1) LeaveAllUnsent(parts, 0);
         // Nothing taken: the request's own refusal, unless its lines were judged apart.
         if (accepted == 0 && held == 0 && lastError is not null && !(isolateRefusals && Math.Max(bodies.StockItems.Count, bodies.PriceItems.Count) > 1)) return AdapterResult<RemoteOperationRef>.Failure(lastError, rate);
         return AdapterResult<RemoteOperationRef>.Success(new(string.Join('|', parts), "PRICE_STOCK_UPDATE", now()), rate);
+    }
+
+    // The refused parts from this one on become parts that did not go: "{kind}!:{code}:…" with NotSentCode in the code's place.
+    private static void LeaveAllUnsent(List<string> parts, int from)
+    {
+        for (var index = from; index < parts.Count; index++)
+        {
+            var fields = parts[index].Split(':');
+            fields[1] = PazaramaBatchMapper.NotSentCode;
+            parts[index] = string.Join(':', fields);
+        }
     }
 }

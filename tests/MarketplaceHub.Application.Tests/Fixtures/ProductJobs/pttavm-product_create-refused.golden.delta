@@ -242,7 +242,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=873  Tables[ConnectionSyncPolicy].Table
+=945  Tables[ConnectionSyncPolicy].Table
 ~      "Table": "ConnectionSyncPolicy",
 =2  Tables[ConnectionSyncPolicy].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PTTAVM",

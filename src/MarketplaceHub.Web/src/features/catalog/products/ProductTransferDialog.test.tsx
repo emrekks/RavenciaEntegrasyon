@@ -188,7 +188,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       vatUpdated: 1
     }
     if (path === '/products/transfer/apply') return JSON.parse(init?.body as string).changes.length === 1
-      ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1 }
+      ? { variants: 1, costsUpdated: 0, costsCleared: 0, desiUpdated: 0, stocksUpdated: 1, pricesUpdated: 1, products: 1, ownPricesKept: 2 }
       : { variants: 2, costsUpdated: 1, costsCleared: 1, desiUpdated: 1, stocksUpdated: 0, pricesUpdated: 0, products: 1 }
     throw new Error(`Test API fixture does not handle ${method} ${path}`)
   }
@@ -380,7 +380,7 @@ describe('ProductTransferDialog', () => {
     await settle()
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string).changes[0]).toMatchObject({ setCost: false, setDesi: false, stock: { expectedOnHand: 3, onHand: 8 } })
-    expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi')
+    expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi, 2 fiyat Özel Fiyat olarak kaydedildi. Özel Fiyat kapalı olduğu için panel fiyatı gidiyor.')
     expect(document.body.textContent).toContain(skipped)
     expect(document.body.textContent).toContain('Bu satırlardaki fiyat, ad gibi öteki değişiklikler de kaydedilmedi.')
   })

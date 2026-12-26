@@ -1,7 +1,7 @@
 # golden-delta (Contracts/GoldenDelta.cs) base: trendyol-stock-and-price.golden.json
 =17  Runs[1. send-0].Calls[0]
 ~        "inventory.Push key=price-inventory:job-1 op=Automatic \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869200000001\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70001\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00},{\\\"barcode\\\":\\\"869200000002\\\",\\\"variantId\\\":\\\"gid://shopify/ProductVariant/70002\\\",\\\"quantity\\\":5,\\\"salePrice\\\":120.00,\\\"listPrice\\\":150.00}]}\""
-=199  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+=203  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "8438EB26AD2937FA4A2F9A1A3F45BEF503B1329341DEC75C692EB1951109CE3B",
 =4  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[0].variantId
 +                  "variantId": "gid://shopify/ProductVariant/70001",

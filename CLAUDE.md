@@ -6,7 +6,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - .NET 10 API and Worker (`src/MarketplaceHub.*`), EF Core with Npgsql on PostgreSQL. Migrations live in
   `src/MarketplaceHub.Infrastructure/Persistence/Migrations`.
 - Web: `src/MarketplaceHub.Web`, React 19, TypeScript, Vite, TanStack Query, vitest.
-- Live: Hostinger KVM 4 `187.126.24.163` (since 3 Nov 2026; AWS `63.180.140.51` retired), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
+- Live: Hostinger KVM 4 (address never in this public repository, it is in the private `emrekks/ravencia-ozel`: `.claude/scripts/live-host.sh`), Docker containers `marketplacehub-api-<n>` (the number grows with every full deploy since the API rollover, OPS-006; find it by the Compose label `com.docker.compose.service=api`, newest running copy), `-worker-1` and `-worker-2` (`MARKETPLACEHUB_WORKER_REPLICAS=2`), `-caddy-1`, `-postgres-1`.
 
 ## Inspect before deciding (owner, 16 Dec 2026)
 - Never state how the panel behaves today, choose a design or brief an agent from a skim or from memory. First read the
@@ -116,7 +116,7 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Marketplace API facts (limits, date windows, page sizes, time zones, endpoints, statuses, quirks) are in
   `/marketplace-docs`, one file per marketplace. Read it before searching the web or changing an adapter, a sync
   window or a quota, and add what you learn there with its source. For anything it lacks, grep the offline official
-  docs it points to (`C:/Users/emrek/OneDrive/Belgeler/Ravencia-API-Docs/`) before the web. Trendyol: v2 services.
+  docs it points to (`OneDrive/Belgeler/Ravencia-API-Docs/` on the owner's computer) before the web. Trendyol: v2 services.
 - Npgsql `timestamptz` accepts offset 0 only: `.ToUniversalTime()` before saving or querying.
 - Hepsiburada writes Istanbul local times; its query times are Istanbul local too (`HepsiburadaJsonMapper.QueryTime`).
 - Never infer a marketplace state from a missing field (no invoice link is not "not invoiced"); unknown stays unknown.

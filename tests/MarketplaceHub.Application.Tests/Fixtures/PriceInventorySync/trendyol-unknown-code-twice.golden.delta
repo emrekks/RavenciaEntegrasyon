@@ -56,13 +56,13 @@
 +        "no-transaction: Added OperationalIssue x1",
 =3  Runs[4. refused-twice-1].ClockReads
 ~      "ClockReads": 9
-=36  Tables[ChannelOffer].Rows[1].LastSentAt
+=38  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
 =1  Tables[ChannelOffer].Rows[1].LastSentListPrice
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
 =59  Tables[ExternalEffectRecord].Rows[0]
 +        },
@@ -167,12 +167,12 @@
 +            "PayloadHash": "85355B2BAC025B10A6B0F1A8FA034182A9119B06C8CEC8AA1686A0BC8EE3A447",
 +            "PayloadJson": {
 +              "items": [
-@ 327-331  Tables[IntegrationJob].Rows[2].PayloadJson.PayloadJson.items[0]
+@ 331-335  Tables[IntegrationJob].Rows[2].PayloadJson.PayloadJson.items[0]
 =5
 +              ]
 +            },
 +            "Lines": [
-@ 355-374  Tables[IntegrationJob].Rows[2].PayloadJson.Lines[0]
+@ 359-378  Tables[IntegrationJob].Rows[2].PayloadJson.Lines[0]
 =20
 +            ],
 +            "ExternalOperationId": "batch-golden-1",
@@ -235,7 +235,7 @@
 +          "Summary": "<message:TRENDYOL_BARCODE_NOT_FOUND#1>",
 +          "TenantId": "tenant"
 +        },
-@ 580-604 "TRENDYOL_BARCODE_NOT_FOUND"→"VARIANT_LINK_REJECTED"  Tables[OperationalIssue].Rows[1]
+@ 584-608 "TRENDYOL_BARCODE_NOT_FOUND"→"VARIANT_LINK_REJECTED"  Tables[OperationalIssue].Rows[1]
 =8
 ~          "DedupeKey": "variant-link-rejected:connection",
 ~          "FirstSeenAt": "T+00:01:27",

@@ -159,14 +159,14 @@
 ~          "DesiredStatus": "LIVE",
 =4  Tables[ChannelListingVariant].Rows[35].RejectionCode
 ~          "RejectionCode": null,
-=733  Tables[ChannelOffer].Rows[30].LastPriceHash
+=793  Tables[ChannelOffer].Rows[30].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "869000000111",
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[30].Version
+=13  Tables[ChannelOffer].Rows[30].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[31].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -175,9 +175,9 @@
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[31].Version
+=13  Tables[ChannelOffer].Rows[31].Version
 ~          "Version": 2
-=107  Tables[ExternalEffectRecord].Rows[0].EffectType
+=115  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
 ~          "IdempotencyKey": "product-create:connection-TRENDYOL:card-0:<sha256>:<sha256>",
@@ -369,7 +369,7 @@
 +    {
 =277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2672-2694 "N11"→"TRENDYOL"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2744-2766 "N11"→"TRENDYOL"  Tables[MarketplaceVariantLink].Rows[12]
 =2
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-869000000011",

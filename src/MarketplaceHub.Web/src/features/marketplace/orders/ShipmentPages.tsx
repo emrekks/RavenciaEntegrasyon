@@ -32,7 +32,7 @@ function pazaramaActionWarning(action: string) {
 }
 type PazaramaFinance = ApiAnswer<'getOrdersByIdFinance'>
 // Pazarama finance of one order (commission, allowance, transfer date): a live read when asked for, never stored.
-function PazaramaFinancePanel({ orderId }: { orderId: string }) {
+export function PazaramaFinancePanel({ orderId }: { orderId: string }) {
   const [requested, setRequested] = useState(false)
   const finance = useQuery({ queryKey: queryKeys.pazaramaFinance(orderId), queryFn: ({ signal }) => hubApi<PazaramaFinance>(`/orders/${orderId}/finance`, { signal }), enabled: requested, retry: false, staleTime: 60_000 })
   const money = (value: number) => formatMoney(value, 'TRY')
@@ -50,7 +50,7 @@ function PazaramaFinancePanel({ orderId }: { orderId: string }) {
       </Fragment>)}</dl>)}
     {finance.data && finance.data.commissionInvoices.length > 0 && <>
       <h3>Komisyon Faturaları</h3>
-      <ul className="plain-list">{finance.data.commissionInvoices.map(invoice => <li key={invoice.invoiceNumber ?? invoice.orderNumber}><strong>{invoice.invoiceNumber ?? '—'}</strong><span>{[invoice.operationStatus, `KDV ${money(invoice.vatAmount)}`, day(invoice.invoiceDate)].filter(Boolean).join(', ')}</span></li>)}</ul>
+      <ul className="plain-list">{finance.data.commissionInvoices.map(invoice => <li key={invoice.invoiceNumber ?? invoice.orderNumber}><strong>{invoice.invoiceNumber ?? '—'}</strong><span>{[invoice.operationStatus, `Toplam ${money(invoice.vatAmount)}`, day(invoice.invoiceDate)].filter(Boolean).join(', ')}</span></li>)}</ul>
     </>}
   </article>
 }

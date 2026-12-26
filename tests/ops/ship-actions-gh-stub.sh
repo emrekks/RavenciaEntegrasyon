@@ -16,6 +16,7 @@
 #   train-marks-lost           a number N: once a train branch was asked for, the next N listings of every ship's train marks
 #                              answer HTTP 502
 #   train-validate-after       a run id: the Validate list of a train branch is empty until that run was read as completed
+#   train-validate-late        a number N: after that, the next N Validate lists of a train branch are still empty
 #   answers/<key>.<n>          the n-th answer of any other call (the last one repeats); <key> is "<METHOD> <endpoint>" with
 #                              every character outside [A-Za-z0-9.-] turned into "_"; an answer "!HTTP <code>" fails with that
 #                              status; no answer file: HTTP 404 (a POST: {})
@@ -89,6 +90,8 @@ case "$method $path" in
     touch "$state/train-branches"
     grep -qxF "$branch" "$state/train-branches" || echo "$branch" >> "$state/train-branches"
     [[ ! -f "$state/train-validate-after" ]] || { echo '{"workflow_runs":[]}'; exit 0; }
+    late="$(cat "$state/train-validate-late" 2>/dev/null || echo 0)"
+    if ((late > 0)); then echo $((late - 1)) > "$state/train-validate-late"; echo '{"workflow_runs":[]}'; exit 0; fi
     n="$(grep -nxF "$branch" "$state/train-branches" | cut -d: -f1)"
     id="$(sed -n "${n}p" "$state/train-validate")"
     [[ -n "$id" ]] || id="$(tail -1 "$state/train-validate")"

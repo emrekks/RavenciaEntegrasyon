@@ -77,7 +77,7 @@ _Son doğrulama: 20 Aralık 2026._
   aynı günün notlarıdır. Simgedeki sayı henüz açılmamış sürümlerdir; pencereyi hiç açmamış kişide yalnız en yeni sürüm sayılır. Görüldü bilgisi kişiye
   özeldir ve yalnız bu tarayıcıda durur, oturum kapanınca silinmez (`release-notes-seen.ts` › `unseenReleases`).
   - Solda sürümler (tarih, değişiklik sayısı; görülmeyende nokta, bu sayfanın çalıştırdığı sürümde **Yüklü Sürüm**), sağda seçilen sürümün değişiklikleri
-    kategoriye göre ince satırlar: tür (Yeni, İyileştirme, Düzeltme), başlık ve yer kaldıkça kısa özet; satırın sağında notun panele eklendiği saat (İstanbul saati; başka gün eklendiyse gün de yazar, `release-note-times.sh`; bilinmiyorsa boş). Satıra basınca ayrıntılı anlatım altında açılır, yeniden
+    kategoriye göre ince satırlar: tür (Yeni, İyileştirme, Düzeltme), başlık ve yer kaldıkça kısa özet; satırın sağında notun panele eklendiği saat (İstanbul saati, yalnız saat: `15:26`; gün üzerine gelince yazar; `release-note-times.sh`; bilinmiyorsa boş). Satıra basınca ayrıntılı anlatım altında açılır, yeniden
     basınca kapanır; birkaç satır birlikte açık kalabilir. Satıra sığmayan başlık "…" ile kesilir, tamamı açılan kısmın başında yazar (`ReleaseNotesWindow.tsx` › `ReleaseNotesWindow`).
   - Üstte tek satırda arama, **Kategori** ve **Tür** listeleri (yanlarında kaç değişiklik olduğu) durur; üçü de bütün sürümlere bakar,
     listede yalnız sonucu olan sürümler kalır. Aramanın getirdiği sürüm, üstüne tıklanmadıkça görüldü sayılmaz.

@@ -33,7 +33,7 @@
 ~      "Step": "3. orders-read-1",
 =22  Runs[4. orders-read-2].Step
 ~      "Step": "4. orders-read-2",
-=85  Tables[ConnectionSyncPolicy].Rows[0].Id
+=89  Tables[ConnectionSyncPolicy].Rows[0].Id
 +          "Id": "policy-ORDERS",
 +          "IdleBackoffEnabled": true,
 +          "IdleIntervalSeconds": null,

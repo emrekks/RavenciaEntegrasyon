@@ -18,7 +18,7 @@
 ~          "LastSentListPrice": null,
 =1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
 ~          "LastSentSalePrice": null,
-=81  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=85  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:05",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:03",

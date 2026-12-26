@@ -1,7 +1,7 @@
 # Güvenlik Olayı Müdahale Yönergesi
 
 Bir güvenlik olayından (sızan şifre ya da anahtar, yetkisiz giriş, sunucuya izinsiz erişim, veri sızıntısı
-şüphesi) şüphelenildiğinde sırasıyla ne yapılacağı. Sunucu: Hostinger KVM 4 (`187.126.24.163`, Almanya),
+şüphesi) şüphelenildiğinde sırasıyla ne yapılacağı. Sunucu: Hostinger KVM 4 (adresi depoda yazmaz),
 repo kökü `~/RavenciaEntegrasyon`. Deploy ve geri alma ayrıntıları: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md),
 [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Plan: güvenlik planı P2.
 
