@@ -142,7 +142,7 @@ public static class ReturnCadencePolicy
 
     // The claim states that still move on the marketplace; Approved, Rejected, Completed and Cancelled are settled.
     public static bool IsOpen(ReturnClaimStatus status) => status is ReturnClaimStatus.Requested or ReturnClaimStatus.AwaitingShipment
-        or ReturnClaimStatus.InTransit or ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Disputed;
+        or ReturnClaimStatus.InTransit or ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Disputed or ReturnClaimStatus.Suspended;
 
     public static bool NotificationsCarryClaims(string? platformCode) =>
         string.Equals(platformCode?.Trim(), PlatformCodes.Hepsiburada, StringComparison.OrdinalIgnoreCase);

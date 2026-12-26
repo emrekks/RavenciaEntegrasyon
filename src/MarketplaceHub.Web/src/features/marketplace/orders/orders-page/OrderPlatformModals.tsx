@@ -227,7 +227,6 @@ export function ShopifyOrderCsvImportModal({ connections, onClose, onFeedback }:
       setResult(value)
       onFeedback(`${value.updatedOrders} Shopify siparişi ve ${value.updatedLines} ürün satırı CSV dışa aktarımından güncellendi.`, value.unmatchedOrders || value.refusedOrders || value.issues.length ? 'info' : 'success')
       await client.invalidateQueries({ queryKey: queryKeys.orders() })
-      await client.invalidateQueries({ queryKey: queryKeys.orders('summary') })
     },
     // The server names the refused rows and columns; they stay in the window, next to the file.
     onError: reason => {

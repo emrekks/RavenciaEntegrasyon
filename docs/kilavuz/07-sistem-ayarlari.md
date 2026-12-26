@@ -316,7 +316,12 @@ _Son doğrulama: 9 Aralık 2026._
    artık geçerli değil** (uyarıyı yazan kontrolün kendi şartı artık tutmuyor: "birden fazla karta düştü" uyarısının ürün
    bağlantısı kuruldu; doğrulamanın gözlem dönemi bitti; KDV'si bilinmeyen tekliflerin modellerine KDV girildi, `OFFER_VAT_UNKNOWN`; eşleşmeyen
    pazaryeri ürününün ya da varyantının bağlantısı kuruldu; rengin Web Color eşlemesi ürünün kategorisini satan her mağazada yapıldı, ürün
-   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Pazaryerinin bütün ürün listesini
+   kartında Web Color seçildi ya da eksik renk panele eklendi: `WebColorIssues.cs` › `ResolveMappedAsync`). Aynı günlük bakım şunları da kapatır: panel özelliğinde
+   artık bulunan ve varyanta (ya da ürün kartının ortak özelliklerine) atanmış değer, düzeltilen ya da değiştirilen kategori eşleştirmesi, kodu
+   reddedilen varyantı kalmayan mağaza. Bütünüyle reddedilen sipariş okumasının uyarısını kapatmaz: kayıt hangi paketin reddedildiğini tutmaz,
+   siparişin sonraki okuması da onu kanıtlamaz. Kapalı fiyat anahtarı yüzünden bekletilen stok ile stok kaydı eksik
+   teklif uyarısını 15 dakikalık stok taraması kapatır, gönderilecek değişiklik bulmasa da; stok kaydı uyarısı için okuduğu tekliflerin hepsinin
+   stok kaydı olmalıdır (`PriceStockLineIssues.cs` › `CloseEqualNotSentAsync`, `TrendyolWriteComposers.cs` › `MissingInventorySkus`). Pazaryerinin bütün ürün listesini
    baştan sona okuyan çekim, listede artık olmayan ürünün "eşleşmedi" kaydını da kapatır (Trendyol'da onay bekleyenler dahil okunduysa;
    `UnmatchedListingIssues.cs` › `ResolveGoneAsync`). Aynı çekim, listede artık olmayan ilanın "panele alınamadı" ve kod çakışması kaydını da
    kapatır. Her kural tek bir sorun koduna bağlıdır; kuralı olmayan koda

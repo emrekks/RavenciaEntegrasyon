@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { chosenFirst, showChosenRow } from '../../../shared/chosen-row'
 import { SearchInput } from '../../../shared/components'
 import { focusOnMount, onTouchScreen } from '../../../shared/focus'
 import { moveListboxFocus } from '../../../shared/listbox-keys'
@@ -28,18 +29,23 @@ function ValueList({ label, value, options, onPick }: { label: string; value: st
   const folded = matchingKey(search)
   const matches = folded ? options.filter(option => matchingKey(option.label).includes(folded)) : options
   const searched = options.length >= searchedFrom
-  const shown = matches.slice(0, shownLimit)
-  const focusList = (list: HTMLDivElement | null) => { if (!searched) list?.querySelector<HTMLElement>('[role="option"]')?.focus({ preventScroll: true }) }
+  const { shown, pinned } = chosenFirst(matches, shownLimit, folded ? undefined : options.find(option => option.value === value))
+  const more = matches.length - shownLimit - (pinned ? 1 : 0)
+  // Run once, as the list opens: a short list takes the focus, a searched one shows its chosen row.
+  const openList = useCallback((list: HTMLDivElement | null) => {
+    if (searched) showChosenRow(list)
+    else list?.querySelector<HTMLElement>('[role="option"]')?.focus({ preventScroll: true })
+  }, [searched])
   return <div className="rr-pop pm-pop mf-pop" role="presentation" onKeyDown={moveListboxFocus}>
     {searched && <SearchInput ref={onTouchScreen() ? undefined : focusOnMount} className="rr-in" aria-label={`${label}: ara`} placeholder={`${options.length.toLocaleString('tr-TR')} değer içinde ara`} value={search}
       onChange={event => setSearch(event.target.value)}
       onKeyDown={event => { if (event.key !== 'Enter') return; event.preventDefault(); if (folded && shown[0]) onPick(shown[0].value) }} />}
-    <div ref={focusList} className="mf-list" role="listbox" aria-label={label}>
+    <div ref={openList} className="mf-list" role="listbox" aria-label={label}>
       {shown.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === value} className={`rr-opt${option.value === value ? ' rr-on' : ''}`} onClick={() => onPick(option.value)}>
         <span className="rr-radio" aria-hidden="true" /><span className="rr-grow">{option.label}</span>
       </button>)}
       {!shown.length && <p className="rr-muted">Aramaya uyan değer yok.</p>}
-      {matches.length > shownLimit && <p className="rr-muted">{(matches.length - shownLimit).toLocaleString('tr-TR')} değer daha var; daha fazla harf yazın.</p>}
+      {more > 0 && <p className="rr-muted">{more.toLocaleString('tr-TR')} değer daha var; daha fazla harf yazın.</p>}
     </div>
   </div>
 }

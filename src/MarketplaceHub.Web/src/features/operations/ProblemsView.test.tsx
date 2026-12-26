@@ -196,6 +196,17 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(document.body.querySelector('.md-error')?.textContent).toBe('3 bedenden 1 tanesi işaretlenemedi: Bu sorun zaten kapandı.')
   })
 
+  // L52-R1: a refused price or stock and an empty Web Color are "Diğer" records, one per size too.
+  it('joins the sizes of one product under Diğer as well, without an action button', async () => {
+    const size = (id: string, label: string) => problem({ id, kind: 'OTHER', subject: null, productId: 'p1', productTitle: 'MZ048', variantLabel: `Siyah / ${label}`, sku: `869${label}`, lastJobId: null, errorCode: null, headline: `869${label} reddedildi.` })
+    hubPoll.mockResolvedValue(page([size('a', 'L'), size('b', 'M')]))
+    await mount(<ProblemsView />, 'OWNER')
+    const rows = document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr')
+    expect(Array.from(rows, row => row.querySelector('.pb-what b')?.textContent)).toEqual(['MZ048, Siyah, 2 beden'])
+    expect(rows[0].querySelector('.pb-what > span')?.textContent).toBe('… reddedildi.')
+    expect(Array.from(rows[0].querySelectorAll('.md-act button'), button => button.textContent)).toEqual(['Bedenleri Göster'])
+  })
+
   it('opens a connection\'s window on its own numbers and reads only that connection', async () => {
     hubPoll.mockResolvedValue(page([problem({})]))
     await mount(<ProblemsDialog connectionId="hb" displayName="Hepsiburada Mağaza" onClose={() => undefined} />, 'OWNER')

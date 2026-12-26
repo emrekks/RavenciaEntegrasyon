@@ -97,8 +97,10 @@ describe('realtime refresh selection', () => {
     expect(result['job/j1']).toBe(0)
   })
 
-  it('refreshes at once for a job a person started or changed (announced under its domain) and for the job on screen', () => {
-    expect(plan(['invoices'], [{ resource: 'invoices', aggregateType: 'IntegrationJob', aggregateId: 'j1', status: 'PENDING' }])['jobs']).toBe(0)
+  it('refreshes at once for a job a person retried, whatever its type (JobStateMachine.RetriedOperation), and for the job on screen', () => {
+    const retried = plan(['jobs'], [{ resource: 'jobs', operation: 'retried', aggregateType: 'IntegrationJob', aggregateId: 'j1', status: 'RETRY_SCHEDULED' }])
+    expect([retried['jobs'], retried['job/j1']]).toEqual([0, 0])
+    expect(plan(['jobs'], [{ resource: 'jobs', operation: 'execute', aggregateType: 'IntegrationJob', aggregateId: 'j1', status: 'RETRY_SCHEDULED' }])['jobs']).toBe(realtimeJobThrottleMs)
     const watched = plan(['jobs'], [{ resource: 'jobs', aggregateType: 'IntegrationJob', aggregateId: 'j1', status: 'LEASED' }], ['j1'])
     expect(watched['job/j1']).toBe(0)
     expect(watched['jobs']).toBe(realtimeJobThrottleMs)

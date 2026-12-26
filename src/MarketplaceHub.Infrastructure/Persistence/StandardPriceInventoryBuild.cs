@@ -149,7 +149,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
         if (rows.Count == 0 && skippedByHealth > 0) return StageOutcome.Stop(NoChanges([]));
         if (rows.Count == 0)
             return StageOutcome.Stop(ServiceResult<PriceInventoryDraft>.Fail("LIVE_OFFER_REQUIRED", "Fiyat-stok gönderimi için LIVE eşleşmiş ya da pazar yerinden çekilmiş varyant ve ACTIVE teklif gerekir.", 422));
-        var missingInventory = rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku).ToList();
+        var missingInventory = composer.WithoutStock(rows.Where(row => row.Inventory is null).Select(row => row.Variant.Sku));
         if (missingInventory.Count == rows.Count) return StageOutcome.Stop(MissingInventory(missingInventory));
         return StageOutcome.Continue(new StandardRows(rows, missingInventory));
     }

@@ -69,11 +69,11 @@ public sealed class ReturnsAndJobTrackingFixesTests
 
         var followed = ReturnReadService.ReturnLifecycleCandidates(claims.AsQueryable(), tenantId, connectionId, "N11").Select(x => x.Status).ToArray();
 
-        Assert.Equal([ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Disputed], followed);
+        Assert.Equal([ReturnClaimStatus.Requested, ReturnClaimStatus.AwaitingShipment, ReturnClaimStatus.InTransit, ReturnClaimStatus.ActionRequired, ReturnClaimStatus.Disputed, ReturnClaimStatus.Suspended], followed);
         Assert.All(Enum.GetValues<ReturnClaimStatus>(), status => Assert.Equal(followed.Contains(status), ReturnCadencePolicy.IsOpen(status)));
         // Trendyol also follows a rejected claim until its package back to the customer has left (or is never sent).
         var trendyol = ReturnReadService.ReturnLifecycleCandidates(claims.AsQueryable(), tenantId, connectionId, "TRENDYOL").Select(x => x.Status).ToArray();
-        Assert.Equal([.. followed.Take(4), ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed], trendyol);
+        Assert.Equal([.. followed.Take(4), ReturnClaimStatus.Rejected, ReturnClaimStatus.Disputed, ReturnClaimStatus.Suspended], trendyol);
     }
 
     [Theory]
