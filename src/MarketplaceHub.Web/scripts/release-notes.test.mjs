@@ -121,7 +121,7 @@ ve devamı.
       details: ['Birinci paragrafın ilk satırı ve devamı.', 'İkinci paragraf.', '- Madde bir', '- Madde iki devamı'] }
     expect(parseReleaseNote(detailed)).toEqual(parsed)
     expect(parseReleaseNote(`\uFEFF${detailed.replaceAll('\n', '\r\n')}`)).toEqual(parsed)
-    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed }])
+    expect(collectReleaseHistory([file('2026-12-26-a.md', detailed)])).toEqual([{ id: '2026-12-26-a', date: '2026-12-26', ...parsed, time: '14:35', at: '2026-12-26T14:35+03:00' }])
   })
 
   it('keeps the time a note says, and none for a wrong one, which the check names', () => {
@@ -142,10 +142,12 @@ ve devamı.
     const notes = [file('2026-12-26-a.md', detailed)]
     const time = times => collectReleaseHistory(notes, times)[0].time
     expect(time({ '2026-12-26-a': '18:05' })).toBe('18:05')
-    expect(time({ '2026-12-26-a': '27.12 09:00' })).toBe('27.12 09:00')
+    expect(time({ '2026-12-26-a': '27.12 09:00' })).toBe('09:00')
+    expect(collectReleaseHistory(notes, { '2026-12-26-a': '27.12 09:00' })[0].at).toBe('2026-12-27T09:00+03:00')
+    expect(collectReleaseHistory([file('2026-12-31-a.md', detailed)], { '2026-12-31-a': '01.01 00:10' })[0].at).toBe('2027-01-01T00:10+03:00')
     for (const record of [{}, { '2026-12-26-a': '' }, { '2026-12-26-a': 'bozuk' }]) expect(time(record)).toBe('14:35')
     const nextDay = [file('2026-12-26-a.md', detailed.replace('14:35', '27.12 00:59'))]
-    expect(collectReleaseHistory(nextDay)[0].time).toBe('27.12 00:59')
+    expect(collectReleaseHistory(nextDay)[0]).toMatchObject({ time: '00:59', at: '2026-12-27T00:59+03:00' })
     expect(releaseNoteProblems(nextDay)).toEqual([])
   })
 

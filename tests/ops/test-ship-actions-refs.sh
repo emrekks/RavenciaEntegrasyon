@@ -174,6 +174,34 @@ assert_eq 1 "$status" "a branch that moved meanwhile stops the ship"
 assert_contains "$out" "not pushed: codex/topic moved while shipping; ship again" "and says so"
 assert_eq "$late" "$(remote codex/topic)" "the newer branch commit stays"
 
+# GitHub refuses the merge because the ship token may not change a workflow file (its answer of 25 Dec 2026, word for word): the
+# ship says what to do instead of "moved while shipping", pushes nothing and gives its ticket and lock back.
+refusal=" ! [remote rejected]     $late -> codex/topic (refusing to allow a Personal Access Token to create or update workflow \`.github/workflows/ci.yml\` without \`workflow\` scope)"
+printf '#!/usr/bin/env bash\ncat >&2 <<"TEXT"\n%s\nTEXT\nexit 1\n' "$refusal" > "$work/origin.git/hooks/update"
+chmod +x "$work/origin.git/hooks/update"
+fresh_clone
+fresh_gh workflow-refused
+echo "in_progress 1 Ship topic" > "$FAKE_GH_STATE/runs/910"
+as_ship() { (cd "$work/runner" && env GITHUB_RUN_ID=910 GITHUB_RUN_ATTEMPT=1 SHIP_TICKET_FILE="$work/ticket-910" SHIP_QUEUE_CONFIRM_SECONDS=0 SHIP_QUEUE_POLL_SECONDS=0.1 bash "$@" 2>&1); }
+ship_refs() { find "$FAKE_GH_STATE/refs" -type f 2>/dev/null | wc -l | tr -d ' '; }
+as_ship "$repository_root/.github/ship/queue.sh" enter > /dev/null
+as_ship "$repository_root/.github/ship/queue.sh" wait > /dev/null
+assert_eq 2 "$(ship_refs)" "(the ship holds its ticket and the lock)"
+main_before="$(remote main)"
+status=0
+: > "$outputs"
+out="$(GITHUB_OUTPUT="$outputs" as_ship "$steps" merge "$late" codex/topic)" || status=$?
+assert_eq 1 "$status" "a merge that changes a workflow file the token may not push stops the ship"
+assert_contains "$out" "not pushed: the merge with main changes .github/workflows/ci.yml, which the ship token may not push; merge main into codex/topic by hand and ship again" \
+  "and says to merge by hand"
+assert_not_contains "$out" "moved while shipping" "(not that the branch moved)"
+assert_contains "$out" "refusing to allow a Personal Access Token" "GitHub's own answer stays in the log"
+assert_eq "$late $main_before" "$(remote codex/topic) $(remote main)" "neither the branch nor main is touched"
+assert_eq "" "$(cat "$outputs")" "no sha goes to the next steps"
+as_ship "$repository_root/.github/ship/queue.sh" leave > /dev/null
+assert_eq 0 "$(ship_refs)" "the ticket and the lock are given back"
+rm "$work/origin.git/hooks/update"
+
 # A conflict with main stops the ship; nothing is pushed and the clone is left clean.
 git checkout --quiet codex/topic
 git reset --quiet --hard "$late"

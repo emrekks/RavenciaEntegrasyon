@@ -17,7 +17,7 @@ import './release-notes-window.css'
 // list of releases is a menu too.
 
 /** As scripts/release-notes.mjs writes release-notes-all.json. */
-export type ReleaseHistoryNote = { id: string; date: string; category: string; kind: string; title: string; time?: string; lines: string[]; details: string[] }
+export type ReleaseHistoryNote = { id: string; date: string; category: string; kind: string; title: string; time?: string; at?: string; lines: string[]; details: string[] }
 type Release = { date: string; notes: ReleaseHistoryNote[] }
 
 /** The order the categories are shown in; one that is not here comes last (release-notes-window.test.tsx holds it to the script's list). */
@@ -34,7 +34,7 @@ function isNote(value: unknown): value is ReleaseHistoryNote {
   if (!value || typeof value !== 'object') return false
   const note = value as ReleaseHistoryNote
   return [note.id, note.date, note.category, note.kind, note.title].every(isText) && isTexts(note.lines) && isTexts(note.details)
-    && (note.time === undefined || isText(note.time))
+    && (note.time === undefined || isText(note.time)) && (note.at === undefined || isText(note.at))
 }
 
 async function readHistory() {
@@ -87,7 +87,7 @@ function Note({ note, open, onToggle }: { note: ReleaseHistoryNote; open: boolea
       <span className={`rn-row${note.time ? ' has-time' : ''}`}>
         <span className={`rn-kind ${kindClass[note.kind] ?? ''}`}>{note.kind}</span>
         <span className="rn-row-text"><span ref={title} className="rn-title" title={note.title}>{note.title}</span>{summary && <em aria-hidden="true">{summary}</em>}</span>
-        {note.time && <time className="rn-time">{note.time}</time>}
+        {note.time && <time className="rn-time" dateTime={note.at} title={note.at && `${formatIstanbul(note.at, { day: 'numeric', month: 'long' })} ${note.time}`}>{note.time}</time>}
         <UiIcon name="chevronDown" size={16} />
       </span>
     </button></h4>
