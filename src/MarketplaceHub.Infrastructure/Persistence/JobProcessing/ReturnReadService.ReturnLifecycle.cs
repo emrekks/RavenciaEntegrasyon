@@ -21,7 +21,7 @@ internal sealed partial class ReturnReadService
 
     // The claims the open-return scan follows; the scheduler asks the same question before it queues a scan. Hepsiburada
     // follows its own open claim words. Elsewhere only claims still moving on the marketplace are read again (Requested,
-    // AwaitingShipment, InTransit, ActionRequired, Disputed): an approved or rejected claim is settled, and a later change
+    // AwaitingShipment, InTransit, ActionRequired, Disputed, Suspended): an approved or rejected claim is settled, and a later change
     // of it still comes with the incremental return read, which lists claims by their last change.
     internal static IQueryable<ReturnClaim> ReturnLifecycleCandidates(IQueryable<ReturnClaim> claims, Guid tenantId, Guid connectionId, string? platformCode)
     {
@@ -33,10 +33,10 @@ internal sealed partial class ReturnReadService
                 // A rejected Trendyol return stays open until its package back to the customer leaves: the package and
                 // its tracking link may come without a new lastModifiedDate, so only a read by id sees them.
                 ? claims.Where(claim => claim.Status == ReturnClaimStatus.Requested || claim.Status == ReturnClaimStatus.AwaitingShipment
-                    || claim.Status == ReturnClaimStatus.InTransit || claim.Status == ReturnClaimStatus.ActionRequired || claim.Status == ReturnClaimStatus.Disputed
+                    || claim.Status == ReturnClaimStatus.InTransit || claim.Status == ReturnClaimStatus.ActionRequired || claim.Status == ReturnClaimStatus.Disputed || claim.Status == ReturnClaimStatus.Suspended
                     || claim.Status == ReturnClaimStatus.Rejected && (claim.RejectedPackageState == null || claim.RejectedPackageState == ReturnRejectedPackageStates.None || claim.RejectedPackageState == ReturnRejectedPackageStates.AwaitingCargo))
                 : claims.Where(claim => claim.Status == ReturnClaimStatus.Requested || claim.Status == ReturnClaimStatus.AwaitingShipment
-                    || claim.Status == ReturnClaimStatus.InTransit || claim.Status == ReturnClaimStatus.ActionRequired || claim.Status == ReturnClaimStatus.Disputed);
+                    || claim.Status == ReturnClaimStatus.InTransit || claim.Status == ReturnClaimStatus.ActionRequired || claim.Status == ReturnClaimStatus.Disputed || claim.Status == ReturnClaimStatus.Suspended);
     }
 
     // How many Trendyol claims one run dates from their item audits, and how far back: a claim changed earlier than

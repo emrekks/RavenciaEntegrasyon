@@ -708,6 +708,9 @@ Alan grupları "Zorunlu" / "İsteğe Bağlı"; durum Tamam / Değerleri Eksik / 
 "Panel Özellikleri". Değer editöründe: **Yalnızca Eksikler**, **Birebir Eşle**, **Önerileri Getir**, **Hızlı Değer**, **Boş
 Değerleri Oluştur**, **Listeyi Yenile**, **Diğer Kategorilerde de Kullan**, **Onay Bekleyen Öneriler › Tümünü Onayla**.
 
+**Uzun seçim listeleri** (değer seçici, eksik alan penceresinin listesi, panel kategorisi seçimi): seçili satır listenin
+gösterdiği ilk satırların dışında kalsa bile en üstte durur, arama her satırı bulur (`chosen-row.ts` › `chosenFirst`).
+
 **Listede birden çok kez geçen ad** (N11 "Uzun Kol" ve "Uzun kol", Pazarama "MINT" ve "Mint", Hepsiburada "Pembe" ve sonu boşluklu
 "Pembe"): bu yüzden hiçbir değer boş bırakılmaz. **Tüm Değerleri Eşle**, **Aynı Adlıları Seç** (Eksikleri Gider'de de) ve **Birebir
 Eşle** sırayla şunu alır: panel değerinin zaten eşli olduğu, adı panel değeriyle harfi harfine aynı olan, mağazanın o alanda başka bir

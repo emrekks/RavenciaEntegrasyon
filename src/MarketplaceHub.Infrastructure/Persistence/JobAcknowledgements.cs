@@ -78,7 +78,7 @@ public static class JobAcknowledgements
         var filtered = JobOperationsService.FilteredJobs(db, tenantId, query with { Ids = null, Search = null, After = null, GroupByModel = false, HideSeen = false });
         if (filtered is null) return ServiceResult<JobAcknowledgeMatchingResult>.Ok(new(0, false));
         var failed = SeenMarks.JobStatuses;
-        var unseen = filtered.Where(job => failed.Contains(job.Status)).Where(SeenMarks.JobUnseen(db));
+        var unseen = filtered.Where(job => failed.Contains(job.Status)).Where(ReplacedJobs.IsNotReplaced).Where(SeenMarks.JobUnseen(db));
         var marked = 0;
         while (marked < JobAcknowledgeMatchingResult.MaximumMatching)
         {
