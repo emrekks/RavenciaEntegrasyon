@@ -4501,6 +4501,7 @@ export type PublicationReadinessRequest = {
   connectionIds?: null | string[]
   pricesFromCard?: boolean
   brandId?: null | string
+  bulk?: boolean
 }
 
 export type PublicationReadinessView = {

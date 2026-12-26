@@ -68,7 +68,16 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
     [InlineData("PAZARAMA")]
     public Task AnAttributeHeldBesideTheOption_DoesNotChangeTheSize(string platform) => SendAsync(platform, Inch, $"{Plain}|{Inch}", $"{Plain}|{Inch}", $"{Plain}|{Inch}", custom: false, held: true);
 
-    private async Task SendAsync(string platform, string panel, string mapped, string sizes, string expected, bool custom, bool held)
+    // The publish window's check runs the same rule: the size that cannot go is one finding, on its field and with where it is mapped, and
+    // the card's other finding is still listed beside it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    public Task TheCheckNamesTheSize_AndTheOtherFindings(string platform) => SendAsync(platform, Inch, Inch, $"{Plain}|M", "", custom: false, held: false, check: true);
+
+    private async Task SendAsync(string platform, string panel, string mapped, string sizes, string expected, bool custom, bool held, bool check = false)
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var connection = seeded.Connections.Single(x => x.PlatformCode == platform);
@@ -135,6 +144,25 @@ public sealed class InchSizeSendPostgreSqlTests(PostgreSqlTenantIsolationFixture
         db.ChangeTracker.Clear();
 
         var settings = new ConfigurationBuilder().Build();
+        if (check)
+        {
+            await db.ProductModels.Where(x => x.TenantId == tenantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Title, new string('a', 300)));
+            await db.ChannelListingProfiles.Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.TitleOverride, new string('a', 300)));
+            var run = new PublicationDryRun(new Dictionary<Guid, ChannelOffer>(), new PublicationSharedReads());
+            _ = platform switch
+            {
+                "TRENDYOL" => await new ProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                "HEPSIBURADA" => await new HepsiburadaProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                "N11" => await new N11ProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run),
+                _ => await new PazaramaProductPublicationComposer(db, settings, run.Shared).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None, run: run)
+            };
+            await transaction.RollbackAsync();
+            Assert.Equal([Stops, "PRODUCT_TITLE_INVALID"], run.Refusals.Select(x => x.Code).Order(StringComparer.Ordinal));
+            var gap = PublicationGapCatalog.Of(run.Refusals.Single(x => x.Code == Stops), null, null);
+            Assert.Equal((PublicationGapFixes.AttributeMapping, field, "Beden", (Guid?)own.Id, Plain), (gap.Fix, gap.ExternalAttributeId, gap.AttributeName, gap.LocalValueId, gap.ValueName));
+            Assert.Contains($"bu beden panelde '{Inch}' değeriyle duruyor", gap.Message, StringComparison.Ordinal);
+            return;
+        }
         var built = platform switch
         {
             "TRENDYOL" => await new ProductPublicationComposer(db, settings).BuildAsync(tenantId, card.Id, connection.Id, CancellationToken.None),

@@ -72,20 +72,11 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             {
                 // A family card the user did not select goes only where the family is one product.
                 if (!selectedIds.Contains(product.Id) && !SendsModelFamily(connections.Single(x => x.Id == connectionId).PlatformCode)) continue;
-                // A card already on this marketplace (a variant matched there, live, or still being published) is left as it is.
-                // One with a variant the marketplace no longer knows (Bulunamadı, Kısmen Yayında) goes again, unless a send
-                // of it is still running.
+                // A card already on this marketplace, or on its way there, is left as it is (BulkPublicationSkip, the bulk window's check too).
                 var profile = profiles.FirstOrDefault(x => x.ProductId == product.Id && x.ConnectionId == connectionId);
-                var cardLinks = links.Where(link => link.ConnectionId == connectionId && productVariants.Any(variant => variant.Id == link.VariantId)).ToList();
-                var hasMissingVariant = cardLinks.Any(link => ProductListingHealth.CountsAsMissing(link.HealthStatus, product.Status == ProductStatus.Archived, profile?.ActualStatus));
-                // A card the marketplace refused is not on it, though an import linked its variants: it goes again.
-                var refused = PublicationResend.Refused(profile?.ActualStatus);
-                // A card whose send or approval check still runs is left too, whatever its status says: a partly refused card
-                // (PARTIAL_FAILURE) still has its accepted variants under review (scan 2 Dec 2026, UK-2).
-                if (IsPlatformUpdateInProgress(profile?.ActualStatus)
-                    || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE")
-                    || running.Writes.Contains((connectionId, product.Id))
-                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && ApprovalCheckHolds(connections.Single(x => x.Id == connectionId).PlatformCode))
+                var cardLinks = links.Where(link => link.ConnectionId == connectionId && productVariants.Any(variant => variant.Id == link.VariantId)).Select(link => link.HealthStatus).ToList();
+                var working = PublicationCardStates.Working(running, connections.Single(x => x.Id == connectionId).PlatformCode, connectionId, product.Id, profile?.Id);
+                if (BulkPublicationSkip.StateOf(profile?.ActualStatus, cardLinks, product.Status == ProductStatus.Archived, working) is not null)
                 {
                     if (selectedIds.Contains(product.Id)) skipped++;
                     continue;
@@ -399,6 +390,7 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
             return (PublicationReadinessStates.Blocked, []);
         }
         if (states.InProgress(productId)) return (PublicationReadinessStates.InProgress, []);
+        if (states.BulkSkip(card) is { } passedOver) return (passedOver, []);
         // A card cut from the store is refused as there; PTT AVM and Shopify send the whole family again, so their composers never answer
         // "already there" and the card's record does.
         if (states.WhollyCut(productId) || SendsModelFamily(connection.PlatformCode) && states.Listed(productId) && !await HasMissingVariantAsync(tenantId, productId, connection.Id, cancellationToken)) return (PublicationReadinessStates.AlreadyThere, []);

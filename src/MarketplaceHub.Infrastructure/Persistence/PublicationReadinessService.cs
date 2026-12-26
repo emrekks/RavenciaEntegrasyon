@@ -38,7 +38,7 @@ internal sealed class PublicationReadinessService(AppDbContext db, CatalogPublic
         var running = await publication.RunningPublicationWorkAsync(tenantId, connectionIds, cancellationToken);
         foreach (var connection in connections)
         {
-            var states = await PublicationCardStates.LoadAsync(db, connection, running, productIds, scope.Variants, cancellationToken);
+            var states = await PublicationCardStates.LoadAsync(db, connection, running, productIds, scope.Variants, request.Bulk, cancellationToken);
             var plans = scope.Members.ToDictionary(member => member.Id, member => scope.Plan(connection, member, request.PricesFromCard));
             // PTT AVM and Shopify send a model family as one product: its cards share that one build, and nothing else.
             var sendsFamily = CatalogPublicationService.SendsModelFamily(connection.PlatformCode);

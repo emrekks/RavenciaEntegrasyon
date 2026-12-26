@@ -16,7 +16,7 @@ export type PublicationGap = PublicationReadinessItem['gaps'][number]
 // Under the readiness root, so every save that marks the publish check stale marks this read too.
 export const serverReadinessKey = (...parts: string[]) => queryKeys.publicationAttributeReadiness('server', ...parts)
 
-type ReadinessRequest = { productIds: readonly string[]; connectionIds: readonly string[]; pricesFromCard?: boolean; brandId?: string }
+type ReadinessRequest = { productIds: readonly string[]; connectionIds: readonly string[]; pricesFromCard?: boolean; brandId?: string; bulk?: boolean }
 
 // The server's limits for one request (PublicationReadinessPolicy): a model of more colour cards, or a panel of more stores, is asked in parts.
 export const readinessMaxProducts = 50
@@ -27,7 +27,7 @@ export async function readPublicationReadiness(request: ReadinessRequest, signal
   const asked = parts(request.connectionIds, readinessMaxConnections).flatMap(connectionIds => parts(request.productIds, readinessMaxProducts).map(productIds => ({ connectionIds, productIds })))
   const answers = await Promise.all(asked.map(({ connectionIds, productIds }) => hubApi<ApiAnswer<'postProductsPublicationReadiness'>>('/products/publication-readiness', {
     method: 'POST', read: true, signal,
-    body: JSON.stringify({ productIds, connectionIds, pricesFromCard: request.pricesFromCard ?? false, brandId: request.brandId || null })
+    body: JSON.stringify({ productIds, connectionIds, pricesFromCard: request.pricesFromCard ?? false, brandId: request.brandId || null, bulk: request.bulk ?? false })
   })))
   return answers.flatMap(answer => answer?.items ?? [])
 }
@@ -109,7 +109,7 @@ export function storeAnswer(items: readonly PublicationReadinessItem[], askedIds
   return blocked.length < asked.length ? { gaps: [], partial: unique, ...rest } : { gaps: unique, partial: [], ...rest }
 }
 
-// The bulk window asks about many records: one run of its check asks each once, `batchSize` a request, the whole selection up front
+// The bulk window asks about many records, as Toplu Yayınla sends them (`bulk`: a card that is there is left as it is): one run of its check asks each once, `batchSize` a request, the whole selection up front
 // (prefetch). A run keeps its answers for itself, so a recheck always asks again and never takes an answer an earlier run is still waiting
 // for. A record whose answer crossed one of the panel's own saves is asked once more: the answer may be from before it.
 export const readinessBatchSize = 25
@@ -137,7 +137,7 @@ export function serverReadinessBatcher(connectionIds: readonly string[]): Server
 
 function recordAnswers(connectionIds: readonly string[]) {
   const batcher = recordBatcher(async (productIds, signal) => {
-    const items = await readPublicationReadiness({ productIds, connectionIds }, signal)
+    const items = await readPublicationReadiness({ productIds, connectionIds, bulk: true }, signal)
     return productId => items.filter(answer => answer.productId === productId)
   }, readinessBatchSize, readinessRequestsAtOnce)
   // `after`: the writes ended when the answer was asked for, then those it is known to follow.

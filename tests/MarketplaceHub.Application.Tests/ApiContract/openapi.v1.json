@@ -51171,6 +51171,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "bulk": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

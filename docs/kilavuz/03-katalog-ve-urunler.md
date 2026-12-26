@@ -883,7 +883,8 @@ eşler; Shopify dışındaki her pazaryerinde):
     (ya da tersi) gönderim o panel değerinin eşlemelerinden yalnız varyantın kendi bedeniyle aynı yazılanı kullanır: 34, pazaryerinin 34'ü olarak,
     34" pazaryerinin 34"si olarak gider; öyle bir eşleme yoksa beden için değer eşlemesi istenir (serbest metin kabul eden alana varyantın kendi yazısı
     gider). Aynı kartta 34 ve 34" birlikteyse ikisi aynı değerle gitmez: kendi yazılışı eşli olmayan bedende gönderim durur. 34/36, 34+ ve 34½ ayrı
-    bedendir (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `Option`, `VariantOptionRows.cs` › `OfCardAsync`).
+    bedendir (Trendyol, Hepsiburada, n11 ve Pazarama; `SizeMarks.cs` › `Option`, `VariantOptionRows.cs` › `OfCardAsync`). Yayın kontrolü aynı kuralla
+    önceden söyler: bedenin panelde hangi değerle durduğunu ve o değere hangi pazaryeri değerinin de eşleneceğini yazar (`PublicationValueRefusal.cs` › `Option`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
@@ -1024,7 +1025,8 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
     Eksikleri Gider'de adımların altında ayrı bölümdedir ve adım sayılmaz. Hiçbir varyant gidemiyorsa aynı nedenler zorunlu eksiktir. Sonuç
     da (tekli ve toplu) gönderilmeyen varyantları nedeniyle yazar (`PublicationDryRun.cs` › `LeaveOut`, `BulkPublicationResult.LeftOut`,
     `publication-left-out-variants.ts`). Toplu Yayınla, pazaryerinde duran kartı yeniden göndermez; yalnız bir varyantı orada bulunamayan
-    ya da reddedilen kartı gönderir, bu uyarı orada o kartlarda çıkar.
+    ya da reddedilen kartı gönderir, bu uyarı orada o kartlarda çıkar. Toplu pencerenin kontrolü de aynı kuralı okur: bağlantısı koparılmış
+    ya da eşli varyantı olan karta yeni varyant eklenmişse kart hazır değil, zaten orada sayılır (`BulkPublicationSkip.cs` › `StateOf`).
   - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
     kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
   - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü

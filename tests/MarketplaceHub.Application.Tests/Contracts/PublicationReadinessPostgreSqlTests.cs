@@ -63,11 +63,11 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         return new(seeded.Tenant.Id, [.. seeded.Cards.Select(x => x.Id)], brandId, connection);
     }
 
-    private async Task<PublicationReadinessItem> ReadAsync(Store store, bool pricesFromCard = false)
+    private async Task<PublicationReadinessItem> ReadAsync(Store store, bool pricesFromCard = false, bool bulk = false)
     {
         await using var db = fixture.CreateContext();
         var service = new PublicationReadinessService(db, new CatalogPublicationService(db, Configuration(), new FrozenClock(Start)));
-        var read = await service.ReadAsync(store.TenantId, new([store.CardIds[0]], [store.Connection.Id], pricesFromCard), CancellationToken.None);
+        var read = await service.ReadAsync(store.TenantId, new([store.CardIds[0]], [store.Connection.Id], pricesFromCard, Bulk: bulk), CancellationToken.None);
         Assert.True(read.Succeeded, read.Error?.Message);
         return Assert.Single(read.Value!.Items);
     }
@@ -402,6 +402,33 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(["CHANNEL_OFFER_INVALID", "DESI_REQUIRED"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
         Assert.All(read.Gaps, gap => Assert.Equal((PublicationGapSeverities.Block, null), (gap.Severity, gap.VariantSku)));
         Assert.Equal(read.Gaps[0].Code, (await PublishAsync(store)).Error!.Code);
+    }
+
+    // Toplu Yayınla leaves a card that is there as it is, new variants or not, where Yayınla of the card adds them: each window reads its own
+    // send's answer. links: how the card's older variants stand; status: the card's listing there.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unlinked, null, PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, null, PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, "LIVE", PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, "APPROVAL_PENDING", PublicationReadinessStates.InProgress)]
+    [InlineData(MarketplaceVariantLinkHealth.NotFound, "LIVE", PublicationReadinessStates.Ready)]
+    [InlineData(null, "REJECTED", PublicationReadinessStates.Ready)]
+    public async Task TheBulkCheckPassesOverTheCardsTheBulkSendDoes(string? links, string? status, string state)
+    {
+        var (store, _, _) = await AddingStoreAsync();
+        await WriteAsync(async db =>
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.HealthStatus, links).SetProperty(x => x.LastSeenAt, Start));
+            if (status is not null) await db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id && x.ProductId == store.CardIds[0]).ExecuteUpdateAsync(s => s.SetProperty(x => x.ActualStatus, status));
+        });
+        Assert.Equal(PublicationReadinessStates.Ready, (await ReadAsync(store)).State);
+        var read = await ReadAsync(store, bulk: true);
+        Assert.Equal((state, 0), (read.State, read.Gaps.Count));
+
+        await using var db = fixture.CreateContext();
+        var catalog = CatalogServiceGraph.Create(db, null!, Configuration(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        var sent = (await catalog.EnqueueBulkPublicationAsync(store.TenantId, Guid.CreateVersion7(), new([store.CardIds[0]], [store.Connection.Id]), "bulk-skip", "corr", CancellationToken.None)).Value!;
+        Assert.True((sent.Queued, sent.Skipped) == (state == PublicationReadinessStates.Ready ? (1, 0) : (0, 1)), JsonSerializer.Serialize(sent));
     }
 
     // Closed writes are one sentence, whether the card is published or updated.

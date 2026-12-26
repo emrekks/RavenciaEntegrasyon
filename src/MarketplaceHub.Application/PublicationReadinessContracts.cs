@@ -5,8 +5,9 @@ namespace MarketplaceHub.Application;
 // ProductIds: at most PublicationReadinessPolicy.MaxProducts cards (a model's colour cards, or a slice of a bulk selection).
 // PricesFromCard: the editor and its publish popup write the card's prices and KDV to the store just before they send, so the
 // check reads the prices they would write; without it (the bulk window) a price row already there is read as it is.
+// Bulk: Toplu Yayınla asks. It leaves a card that is there as it is, where Yayınla of one card adds its new variants (BulkPublicationSkip).
 // BrandId: the brand of a form not saved yet (a new product has no ProductIds); only what hangs on it is answered.
-public sealed record PublicationReadinessRequest(IReadOnlyList<Guid>? ProductIds, IReadOnlyList<Guid>? ConnectionIds, bool PricesFromCard = false, Guid? BrandId = null);
+public sealed record PublicationReadinessRequest(IReadOnlyList<Guid>? ProductIds, IReadOnlyList<Guid>? ConnectionIds, bool PricesFromCard = false, Guid? BrandId = null, bool Bulk = false);
 
 public sealed record PublicationReadinessView(IReadOnlyList<PublicationReadinessItem> Items);
 
