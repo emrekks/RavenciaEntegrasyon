@@ -987,9 +987,9 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     `alert-settings-sync.sh --print` ile önce paneli sorar (`GET /internal/alert-settings`, loopback üzerinden;
     Caddy ve API bunu yalnız sunucunun kendi ağlarına ve `deploy/secrets/alert_sync_token.txt`'teki belirteçle
     açar), cevap gelirse `/var/lib/ravencia-alerts/alert_smtp.txt` önbelleğini yeniler; gelmezse önbelleği, o da yoksa
-    `deploy/secrets/alert_smtp.txt`'i kullanır. Geçici dosya yazılamadığında (dolu ya da salt okunur disk) panel sorulamaz,
-    alarm aynı kopyalarla gider. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
-    aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
+    `deploy/secrets/alert_smtp.txt`'i kullanır. Soru, cevap ve belirteç yalnız bellekte ve borudadır: disk dolu ya da salt okunurken
+    de panel sorulur ve alarm gider, yalnız host kopyaları yenilenmez. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
+    aynı yapar; kopyalar yazılamazsa uyarı basar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
     API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur. Yenileme: RUNBOOK-OLAY.md bölüm 2.8.
@@ -1011,7 +1011,7 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   e-postanın toplamı en çok 50 sn sürer (`email_budget`). Sohbet webhook'u e-postadan önce gönderilir, e-postanın sonucuna bağlı değildir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
-  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
+  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`. Adres bot anahtarını taşıdığı için curl'e o da boruyla verilir, komut satırında görünmez.
 
 Sohbet iletisi en çok 900 karakterdir; uzunsa son tam cümleden sonra kesilir. Hata veren birimin alarmı (`ravencia-alert@.service`)
 birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık gelen metni yazar, metin okunamazsa ilk argümanı gönderir.
@@ -1019,7 +1019,8 @@ birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık ge
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
 kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
-sayılmaz (dosya var ama okunamıyor, ya da geçici dosya yazılamıyor ve kopya da yok): `send-alert.sh` `The alert e-mail
+sayılmaz (dosya var ama okunamıyor, ya da panel kullanılabilir bir cevap vermiyor ve host'ta kopya da yok; panelin "ayar yok" cevabı
+ya da belirteçsiz, kopyasız sunucu ise kanal yokluğudur): `send-alert.sh` `The alert e-mail
 settings could not be read …` yazıp 1 ile çıkar, healthwatch alarmı gönderilmiş saymaz ve sonraki turda yeniden dener.
 
 Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start ravencia-alert@deneme.service` ve
@@ -1030,7 +1031,7 @@ düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türk�
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
 biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaçları bellekte
 (`/run/ravencia-healthwatch`) tutar, alarm kuralları aynı kalır (iki tur, saatte bir, ulaşmayanı yeniden deneme) ve API'yi yeniden başlatmaz; disk
-yeniden yazılınca değerler durum klasörüne döner. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+yeniden yazılınca değerler durum klasörüne döner. Uyarının yolu (healthwatch, `send-alert.sh`, `alert-settings-sync.sh`) hiçbir dosyaya yazmak zorunda değildir. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
 **Her çalışma `last.txt` yazar; dolu diskte yazılabilen son kayıt kalır, zamanına bakın** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız

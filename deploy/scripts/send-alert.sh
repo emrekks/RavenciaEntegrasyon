@@ -17,8 +17,9 @@ set -Eeuo pipefail
 # When neither exists the alert is skipped with a note on stderr (exit 0), so the units work before an
 # operator configures a channel; every deploy warns about it until one is configured. A channel whose settings could not
 # be read (a full disk, an unreadable file) is not "none": it counts as a failed channel, so the caller tries again.
-# Never prints the URL or the password: the SMTP credentials reach curl through a pipe (--config <(...)), neither on its
-# command line (so they do not show in ps) nor in a temporary file (so a full disk does not stop the alert that reports it).
+# Never prints the URL or the password: the webhook URL (it carries the bot's token) and the SMTP credentials reach curl through
+# a pipe (--config <(...)), not on its command line, where ps would show them. Nothing here writes to a disk, so a full or
+# read-only one does not stop the alert that reports it.
 # Test hooks: RAVENCIA_ALERT_URL_FILE, RAVENCIA_ALERT_SMTP_FILE, RAVENCIA_ALERT_SMTP_URL, RAVENCIA_ALERT_EMAIL_DIR.
 
 message="${1:?usage: send-alert.sh <message> [<failed unit>]}"
@@ -68,19 +69,27 @@ fi
 channels=0
 failed=0
 
+# config_value <text>: a value inside double quotes in a curl config file.
+config_value() {
+  local value="${1//\\/\\\\}"
+  printf '%s' "${value//\"/\\\"}"
+}
+
 send_webhook() {
-  local url="$1" chat_id escaped
+  local url="$1" chat_id escaped chat_pattern='[?&]chat_id=([^&]+)'
   local -a curl_common=(curl --silent --show-error --fail --max-time 15 --retry 2 --retry-delay 5 --output /dev/null)
   [[ "$url" == https://* ]] || { echo "alert_webhook_url.txt must contain an https:// URL; webhook alert skipped." >&2; return 1; }
   if [[ "$url" == https://api.telegram.org/* ]]; then
-    chat_id="$(sed -nE 's/.*[?&]chat_id=([^&]+).*/\1/p' <<<"$url")"
-    [[ -n "$chat_id" ]] || { echo "Telegram alert URL needs ?chat_id=<id>; alert skipped." >&2; return 1; }
-    "${curl_common[@]}" --data-urlencode "chat_id=$chat_id" --data-urlencode "text=$text" "${url%%\?*}" \
+    [[ "$url" =~ $chat_pattern ]] || { echo "Telegram alert URL needs ?chat_id=<id>; alert skipped." >&2; return 1; }
+    chat_id="${BASH_REMATCH[1]}"
+    "${curl_common[@]}" --config <(printf 'url = "%s"\n' "$(config_value "${url%%\?*}")") --data-urlencode "chat_id=$chat_id" \
+      --data-urlencode "text=$text" \
       || { echo "Telegram alert could not be delivered." >&2; return 1; }
   else
     escaped="${text//\\/\\\\}"
     escaped="${escaped//\"/\\\"}"
-    "${curl_common[@]}" -H 'Content-Type: application/json' --data "{\"text\":\"$escaped\"}" "$url" \
+    "${curl_common[@]}" --config <(printf 'url = "%s"\n' "$(config_value "$url")") -H 'Content-Type: application/json' \
+      --data "{\"text\":\"$escaped\"}" \
       || { echo "Webhook alert could not be delivered." >&2; return 1; }
   fi
 }
@@ -164,7 +173,7 @@ send_email() {
   local from="$1" recipients_line="$2" password="$3" subject encoded_subject mail status recipient delivered=0
   local address_pattern='^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'
   local -a recipients
-  IFS=',' read -r -a recipients <<<"$recipients_line"
+  IFS=',' read -r -a recipients < <(printf '%s\n' "$recipients_line")
   for recipient in "${recipients[@]}"; do
     [[ "$recipient" =~ $address_pattern ]] || { recipients=(); break; }
   done
@@ -173,10 +182,6 @@ send_email() {
   subject="[Ravencia] ${clean_message:0:80}"
   # RFC 2047: the subject may carry Turkish letters.
   encoded_subject="=?UTF-8?B?$(printf '%s' "$subject" | base64 | tr -d '\n')?="
-  # curl config syntax: a quoted value with backslash and double quote escaped.
-  local user_value="$from:$password"
-  user_value="${user_value//\\/\\\\}"
-  user_value="${user_value//\"/\\\"}"
   mail="$(
     printf 'From: Ravencia <%s>\n' "$from"
     printf 'To: %s\n' "$(printf '<%s>, ' "${recipients[@]}" | sed 's/, $//')"
@@ -192,7 +197,7 @@ send_email() {
     (( remaining > 0 )) || { echo "E-mail alert: its $email_budget s were used up; the remaining recipient(s) were not tried." >&2; break; }
     status=0
     printf '%s\n' "$mail" | timeout "$remaining" curl --silent --show-error --max-time 20 --retry 1 --retry-delay 5 --ssl-reqd --crlf \
-      --config <(printf 'user = "%s"\n' "$user_value") --url "$smtp_url" --mail-from "$from" --mail-rcpt "$recipient" --upload-file - || status=$?
+      --config <(printf 'user = "%s"\n' "$(config_value "$from:$password")") --url "$smtp_url" --mail-from "$from" --mail-rcpt "$recipient" --upload-file - || status=$?
     case "$status" in
       0) delivered=$((delivered + 1)) ;;
       # The server was not reached, did not answer in time or refused the sign-in (124: the time above ran out): the next
@@ -231,7 +236,7 @@ fi
 if (( smtp_read != 0 )); then
   channels=$((channels + 1))
   failed=$((failed + 1))
-  echo "The alert e-mail settings could not be read (disk full or read-only, or an unreadable file); e-mail alert not sent." >&2
+  echo "The alert e-mail settings could not be read (no answer from the panel and no copy on the host, or an unreadable file); e-mail alert not sent." >&2
 elif [[ -n "$smtp_settings" ]]; then
   channels=$((channels + 1))
   # The first three lines (missing ones empty), without any white space (a CR included).
