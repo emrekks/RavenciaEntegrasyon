@@ -1,3 +1,4 @@
+Saat: 11:21
 Kategori: Ürünler ve Katalog
 Tür: Düzeltme
 Başlık: Görsel Güncellemesi Özellik Gönderimi Sayılmaz

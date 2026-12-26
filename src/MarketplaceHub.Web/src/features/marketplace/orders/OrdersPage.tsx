@@ -33,7 +33,7 @@ import { ManualResendDialog } from './ManualResendDialog'
 import { orderCountText, orderTabCount, summaryCards, summaryMetric, withSummaryCards, type OrderFacets } from './order-summary'
 import { orderExportNotice, ordersToExport, readAllOrderPages } from './order-export'
 import { applyFilterPatch } from './order-filter-apply'
-import { isCancelTab, tabDateFilters, tabKind } from './order-date-filters'
+import { isCancelTab, tabFilters, tabKind } from './order-date-filters'
 import { cancellationStores, dailyCancellationCounts, storeCounts, storeUnits } from './daily-cards'
 import { Connection, IntegrationFeedback, Order, Page, ReturnColumnPop, ReturnHeadCell, ReturnPlatformPop, Shipment, displayOrderNumber, orderDisplayShipment, productLineQuantity } from '../shared'
 import { insideSelector, useDismissable } from '../../../shared/hooks/useDismissable'
@@ -62,7 +62,7 @@ const orderPageSizes = [20, 50, 100, 200]
 function orderListFromUrl(params: URLSearchParams) {
   const status = resolveOrderStatusTab(params.get('status'))
   const filters: OrderFilters = { ...initialOrderFilters, search: readUrlText(params, 'search'), status, listing: readUrlText(params, 'listing', 'ALL'), cargo: readUrlText(params, 'cargo', 'ALL'), invoice: readUrlText(params, 'invoice', 'ALL'), invoiceType: readUrlText(params, 'invoiceType', 'ALL'), invoiceRegion: readUrlText(params, 'invoiceRegion', 'ALL'), label: readUrlText(params, 'label', 'ALL'), sort: keepSort(status, initialSort('orders', orderSorts, 'DATE_DESC', params.get('sort'))), dateFrom: readUrlText(params, 'from'), dateTo: readUrlText(params, 'to'), cancelFrom: readUrlText(params, 'cancelFrom'), cancelTo: readUrlText(params, 'cancelTo'), cancelPart: readUrlText(params, 'cancelPart', 'ALL'), kind: readUrlText(params, 'kind', 'ALL') }
-  return { filters: { ...filters, ...tabDateFilters(status, filters), kind: tabKind(status, filters.kind) }, platforms: readUrlList(params, 'platforms'), pageSize: readUrlNumber(params, 'size', storedPageSize('orders', orderPageSizes, 50), orderPageSizes), page: readUrlNumber(params, 'page', 1) }
+  return { filters: { ...filters, ...tabFilters(status, filters), kind: tabKind(status, filters.kind) }, platforms: readUrlList(params, 'platforms'), pageSize: readUrlNumber(params, 'size', storedPageSize('orders', orderPageSizes, 50), orderPageSizes), page: readUrlNumber(params, 'page', 1) }
 }
 const keepSort = (status: string, sort: OrderFilters['sort']): OrderFilters['sort'] => dueSortTabs.includes(status) || (sort !== 'DUE_ASC' && sort !== 'DUE_DESC') ? sort : 'DATE_DESC'
 const initialOrderFilters: OrderFilters = { search: '', status: 'ALL', platform: 'ALL', platforms: [], listing: 'ALL', cargo: 'ALL', invoice: 'ALL', invoiceType: 'ALL', invoiceRegion: 'ALL', label: 'ALL', sort: 'DATE_DESC', dateFrom: '', dateTo: '', cancelFrom: '', cancelTo: '', cancelPart: 'ALL', kind: 'ALL' }
@@ -116,7 +116,7 @@ function orderFilterParams(filters: OrderFilters) {
   // Orders with a line cancelled on these Istanbul days (the dashboard's İptaller card opens today's).
   if (filters.cancelFrom) params.set('cancelFrom', istanbulDayBoundary(filters.cancelFrom))
   if (filters.cancelTo) params.set('cancelTo', istanbulDayBoundary(filters.cancelTo, true))
-  // Orders with some products cancelled, open or closed (a delivered one is not in the Kısmi İptal tab).
+  // The Kısmi İptal tab's orders, in any tab.
   if (filters.cancelPart === 'PARTIAL') params.set('partialCancel', 'true')
   // Trendyol micro-export orders: the orders the row's flag icon marks (the summary card counts the same ones).
   if (filters.kind === 'MICRO') params.set('micro', 'true')
@@ -243,7 +243,7 @@ export function OrdersPage() {
   const hasFiltersToClear = (selectedPlatforms ?? []).length > 0 || [filters, filterForm].some(form => (Object.keys(initialOrderFilters) as Array<keyof OrderFilters>).some(key => key !== 'platform' && key !== 'platforms' && key !== 'sort' && form[key] !== initialOrderFilters[key]))
   const resetFilters = () => { const next = { ...initialOrderFilters, sort: filters.sort }; setFilterForm(next); setFilters(next); setSelectedPlatforms([]); setPage(1); setColumnFilterOpen(null) }
   const clearInvoiceFilters = () => { const next = applyFilterPatch(filters, filterForm, { invoice: 'ALL', invoiceType: 'ALL', invoiceRegion: 'ALL' }); setFilterForm(next.form); setFilters(next.applied); setPage(1) }
-  const selectStatus = (requestedStatus: string) => { const status = resolveOrderStatusTab(requestedStatus); const next = { ...filterForm, ...tabDateFilters(status, filterForm), kind: tabKind(status, filterForm.kind), status, sort: keepSort(status, filterForm.sort) }; setFilterForm(next); setFilters(current => ({ ...current, ...tabDateFilters(status, current), kind: tabKind(status, current.kind), status, sort: keepSort(status, current.sort) })); setPage(1) }
+  const selectStatus = (requestedStatus: string) => { const status = resolveOrderStatusTab(requestedStatus); const next = { ...filterForm, ...tabFilters(status, filterForm), kind: tabKind(status, filterForm.kind), status, sort: keepSort(status, filterForm.sort) }; setFilterForm(next); setFilters(current => ({ ...current, ...tabFilters(status, current), kind: tabKind(status, current.kind), status, sort: keepSort(status, current.sort) })); setPage(1) }
   // A tab's counter under the list's filters; a failed summary or a counter it does not give reads "—" (never 0, never
   // the dashboard's unfiltered total).
   const tabCount = (tab: string) => orderTabCount(tab, summary.data)
@@ -305,7 +305,7 @@ export function OrdersPage() {
     const next = ordersQuery.data?.nextCursor
     if (next) rememberCursor(page + 1, next)
   }, [ordersQuery.data?.nextCursor, page, rememberCursor])
-  // A link opened while the list is on screen (a notice, "Kalan ürün", the menu) shows its own list, as on a fresh opening:
+  // A link opened while the list is on screen (a notice, the menu) shows its own list, as on a fresh opening:
   // tab, search and every filter from the address, nothing left of the list before.
   const openLink = (params: URLSearchParams) => { const list = orderListFromUrl(params); setFilterForm(list.filters); setFilters(list.filters); setSelectedPlatforms(list.platforms); setPageSize(list.pageSize); setPage(list.page) }
   useListUrlSync({ search: filters.search, status: filters.status, platforms: selectedPlatforms, listing: filters.listing, cargo: filters.cargo, invoice: filters.invoice, invoiceType: filters.invoiceType, invoiceRegion: filters.invoiceRegion, label: filters.label, sort: filters.sort, from: filters.dateFrom, to: filters.dateTo, cancelFrom: filters.cancelFrom, cancelTo: filters.cancelTo, cancelPart: filters.cancelPart, kind: filters.kind, size: pageSize, page }, { status: 'ALL', listing: 'ALL', cancelPart: 'ALL', kind: 'ALL', cargo: 'ALL', invoice: 'ALL', invoiceType: 'ALL', invoiceRegion: 'ALL', label: 'ALL', sort: 'DATE_DESC', size: 50, page: 1 }, openLink)
@@ -375,7 +375,10 @@ export function OrdersPage() {
     previewImage: preview => setPreviewImage(preview)
   })
   const picked = new Set(selectedIds)
-  const orderRows = progressiveOrders.rows.map(item => <OrderListRow item={item} key={item.id} actions={rowActions} noBuyer={noBuyer} selected={picked.has(item.id)} processing={processingOrderId === item.id} openMenu={menu?.orderId === item.id ? menu.kind : null} labelSettings={labelSettings} printedLabels={printedLabels} tab={filters.status} showCancelled={filters.cancelPart === 'PARTIAL'} />)
+  // Every row of the Kısmi İptal tab and of the Ürün İptali filter is a partly cancelled order (not the list before it,
+  // which stays on screen while the new one loads).
+  const partlyCancelledRows = !ordersQuery.isPlaceholderData && (filters.status === 'PARTIALLY_CANCELLED' || filters.cancelPart === 'PARTIAL')
+  const orderRows = progressiveOrders.rows.map(item => <OrderListRow item={item} key={item.id} actions={rowActions} noBuyer={noBuyer} selected={picked.has(item.id)} processing={processingOrderId === item.id} openMenu={menu?.orderId === item.id ? menu.kind : null} labelSettings={labelSettings} printedLabels={printedLabels} tab={filters.status} showCancelled={filters.cancelPart === 'PARTIAL'} partlyCancelled={partlyCancelledRows} />)
   return <section className="content f3 rr rr-orders">
     <div className="rr-ph"><div><div className="rr-crumb">Pazaryeri Operasyonu</div><h1>Siparişler</h1></div><div className="rr-acts"><UnreadableOrdersLink /><button type="button" className="rr-btn" disabled={readOnly || !items.length || exporting} aria-busy={exporting} title={readOnly ? READONLY_EXPORT_NOTE : exporting ? 'Dışa Aktarılıyor…' : undefined} onClick={() => void exportOrders()}><RrIcon name="export" />Dışa Aktar</button><button type="button" className="rr-btn" onClick={() => setShopifyCsvImportOpen(true)}><RrIcon name="import" />İçe Aktar</button><button type="button" className="rr-btn rr-primary" onClick={() => setSingleSyncOpen(true)}><RrIcon name="refresh" />Sipariş Aktar</button></div></div>
     <OrderMetricCards newOrders={cardSource(summaryMetric(summary, value => value.new))} newUnits={newUnits?.units} newRows={newUnits?.rows} newCargo={summary.data?.newByCargo} processing={cardSource(summaryMetric(summary, value => value.processing))} processingUnits={processingUnits?.units} processingRows={processingUnits?.rows} processingCargo={summary.data?.processingByCargo} late={cardSource(summaryMetric(summary, value => value.late))} microExport={cardSource(summaryMetric(cards, value => value.microExport))} microCountries={cards.isError ? undefined : cards.data?.microExportCountries ?? undefined} resent={cardSource(summaryMetric(cards, value => value.resent))} resentRows={resentStores} resentReminder={resendReminder.count} onOpenResentRecords={() => setManualResendOpen(true)} lateRows={lateStores} cancelledRows={cancelStores} cancelled={cardSource(todayCancellationMetric(counts => counts.whole + counts.partial))} cancelledUnits={todayCancellations?.wholeUnits} partiallyCancelled={todayCancellationMetric(counts => counts.partial)} partialUnits={todayCancellations?.partialUnits} />
@@ -392,7 +395,7 @@ export function OrdersPage() {
         {sheetField('Fatura Türü', filterForm.invoiceType, invoiceTypeOptions, value => applyFilterValue('invoiceType', value))}
         {sheetField('Fatura Bölgesi', filterForm.invoiceRegion, invoiceRegionOptions, value => applyFilterValue('invoiceRegion', value))}
         {sheetField('Etiket Durumu', filterForm.label, labelOptions, value => applyFilterValue('label', value))}
-        {sheetField('Ürün İptali', filterForm.cancelPart, cancelPartOptions, value => applyFilterValue('cancelPart', value))}
+        {filters.status !== 'CANCELLED' && sheetField('Ürün İptali', filterForm.cancelPart, cancelPartOptions, value => applyFilterValue('cancelPart', value))}
         {sheetField('Sipariş Türü', filterForm.kind, kindOptions, value => applyFilterValue('kind', value))}
         {sheetField('Sipariş Durumu', filters.status, statusOptions, selectStatus)}
         <div className="rr-fbtns"><button type="button" className="rr-btn rr-clear" onClick={resetFilters} disabled={!hasFiltersToClear}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => { setFilters(filterForm); setPage(1) }}>Filtrele</button></div>
@@ -405,7 +408,7 @@ export function OrdersPage() {
         <thead><tr>
           <ReturnHeadCell label="Sipariş Bilgileri" active={selectedPlatforms.length > 0} extra={<input type="checkbox" className="rr-cb" checked={allPageSelected} disabled={!selectablePageItems.length} onChange={event => togglePageSelection(event.target.checked)} aria-label="Sayfadaki siparişleri seç" style={{ marginRight: 8 }} />} pop={() => <ReturnPlatformPop title="Platform" options={platformOptions} counts={facetCounts('platforms')} selected={selectedPlatforms} onChange={setSelectedPlatforms} />} />
           {!noBuyer && <ReturnHeadCell label="Alıcı" active={filters.kind !== 'ALL'} pop={close => <ReturnColumnPop label="Sipariş Türü" options={kindOptions} value={filterForm.kind} onPick={value => { applyFilterValue('kind', value); close() }} />} />}
-          <ReturnHeadCell label="Bilgiler" active={filters.cancelPart !== 'ALL'} pop={close => <ReturnColumnPop label="Ürün İptali" options={cancelPartOptions} value={filterForm.cancelPart} onPick={value => { applyFilterValue('cancelPart', value); close() }} />} />
+          <ReturnHeadCell label="Bilgiler" active={filters.cancelPart !== 'ALL'} pop={filters.status === 'CANCELLED' ? undefined : close => <ReturnColumnPop label="Ürün İptali" options={cancelPartOptions} value={filterForm.cancelPart} onPick={value => { applyFilterValue('cancelPart', value); close() }} />} />
           <ReturnHeadCell label="Birim Fiyat" />
           <ReturnHeadCell label="Kargo" active={filters.cargo !== 'ALL'} pop={close => <ReturnColumnPop label="Kargo Firması" width={280} options={cargoOptions} counts={facetCounts('cargos')} value={filterForm.cargo} onPick={value => { applyFilterValue('cargo', value); close() }} />} />
           <ReturnHeadCell label="Fatura" active={filters.invoice !== 'ALL' || filters.invoiceType !== 'ALL' || filters.invoiceRegion !== 'ALL'} pop={invoicePop} />

@@ -19,10 +19,11 @@ internal static class PublicationUnsentVariants
         (await PresenceAsync(db, tenantId, connectionId, variantIds, cancellationToken)).Present;
 
     // Present as above; Awaiting: those present only because the marketplace still reviews them (no link it knows, no
-    // LIVE listing), which İşlem Takibi names as waiting for approval (review of 2 Dec 2026, item 5b).
-    internal static async Task<(HashSet<Guid> Present, HashSet<Guid> Awaiting)> PresenceAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
+    // LIVE listing), which İşlem Takibi names as waiting for approval (review of 2 Dec 2026, item 5b). Unanswered: those present
+    // only because their last send ended without an answer (ResultUnknownStatus): not known to wait for an approval (L37-04).
+    internal static async Task<(HashSet<Guid> Present, HashSet<Guid> Awaiting, HashSet<Guid> Unanswered)> PresenceAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
-        if (variantIds.Count == 0) return ([], []);
+        if (variantIds.Count == 0) return ([], [], []);
         var links = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
             .Select(link => new { link.VariantId, link.HealthStatus })
@@ -39,7 +40,10 @@ internal static class PublicationUnsentVariants
         present.UnionWith(liveListings.Where(listing => !broken.Contains(listing.VariantId)).Select(listing => listing.VariantId));
         var live = liveListings.Where(listing => listing.ActualStatus == "LIVE").Select(listing => listing.VariantId).ToHashSet();
         var awaiting = present.Where(variantId => !linked.Contains(variantId) && !live.Contains(variantId)).ToHashSet();
-        return (present, awaiting);
+        var unanswered = liveListings.Where(listing => listing.ActualStatus == ProductBatchResultPolicy.ResultUnknownStatus).Select(listing => listing.VariantId).ToHashSet();
+        unanswered.IntersectWith(awaiting);
+        awaiting.ExceptWith(unanswered);
+        return (present, awaiting, unanswered);
     }
 
     // The card's variants still to send; the whole card when none is there. Null when every variant is there already.
@@ -60,14 +64,18 @@ internal static class PublicationUnsentVariants
     internal static async Task<ServiceError?> CutRefusalAsync(AppDbContext db, Guid tenantId, Guid productId, Guid connectionId, bool sendRefused, CancellationToken cancellationToken)
     {
         var variants = db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived);
-        var cut = await variants.CountAsync(x => db.MarketplaceVariantLinks.Any(link => link.TenantId == tenantId && link.ConnectionId == connectionId
-            && link.VariantId == x.Id && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked), cancellationToken);
+        var reasons = await db.MarketplaceVariantLinks.AsNoTracking().Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId
+            && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && variants.Any(x => x.Id == link.VariantId)).Select(link => link.HealthReason).ToListAsync(cancellationToken);
+        var cut = reasons.Count;
         if (cut == 0) return null;
         var whole = cut == await variants.CountAsync(cancellationToken);
         if (!whole && !sendRefused) return null;
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var name = ListingVerificationPolicy.PlatformName(platformCode ?? "");
         var said = whole ? $"Bu ürünün {name} bağlantısını sen kopardın." : $"Bu ürünün {cut} varyantının {name} bağlantısını sen kopardın; öteki varyantlar zaten orada.";
+        // Cut by "Eşleştirmeyi Dene", not by the owner's hand.
+        if (reasons.All(reason => MarketplaceVariantLinkHealth.IsCutByLookup(MarketplaceVariantLinkHealth.Unlinked, reason)))
+            said = $"{(whole ? "Bu ürün" : $"Bu ürünün {cut} varyantı")} {NoticeTurkish.Locative(name)} bulunamadı, bağlantısı koparıldı.";
         return new ServiceError("PRODUCT_ALREADY_LIVE", $"{said} Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan.", 409);
     }
 

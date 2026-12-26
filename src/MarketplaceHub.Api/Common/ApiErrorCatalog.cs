@@ -113,6 +113,7 @@ public static class ApiErrorCatalog
         new("MFA_ATTEMPTS_EXCEEDED", 401, "Doğrulama tamamlanamadı ve oturum kapatıldı; yeniden giriş yapın."),
         new("MFA_CHALLENGE_INVALID", 400, "Doğrulama kodu veya kurtarma kodu geçersiz."),
         new("MFA_CODE_INVALID", 400, "Doğrulama kodu geçersiz."),
+        new("MFA_DISABLE_NOT_ALLOWED", 409, "Bu hesap için iki adımlı doğrulama zorunlu; kapatılamaz."),
         new("MFA_ENROLLMENT_NOT_PENDING", 409, "Bekleyen bir doğrulayıcı kurulumu yok."),
         new("MFA_ENROLLMENT_REQUIRED", 403, "Yönetici rolleri için iki adımlı doğrulama zorunludur; değişiklik yapmadan önce Güvenlik ayarlarından kurun."),
         new("MFA_NOT_ENABLED", 409, "İki adımlı doğrulama açık değil."),

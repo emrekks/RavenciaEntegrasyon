@@ -204,9 +204,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
                 await ProductModelLinks.ReconcileTenantAsync(db, tenantId, timeProvider.GetUtcNow(), cancellationToken);
             await ReportAsync(tenantId, jobId, steps, steps.Count - 2, cancellationToken);
             await DropUnusedFilesAsync(tenantId, full ? null : files, cancellationToken);
-            // A full reset leaves this session signed in and ends the others.
-            if (full)
-                await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM iam.user_sessions WHERE "TenantId" = {tenantId} AND "Id" IS DISTINCT FROM CAST({payload.KeepSessionId} AS uuid)""", cancellationToken);
+            if (full) await EndOtherSessionsAsync(tenantId, payload.KeepSessionId, cancellationToken);
 
             // When, by whom, which categories and how many records of each: the audit log itself never goes in a reset
             // (SEC-002), so this row stands beside the earlier trail.
@@ -249,6 +247,17 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             // Released in reverse. The connection the locks share stays open here (it closes with the DbContext).
             for (var index = locks.Count - 1; index >= 0; index--) await locks[index].DisposeAsync();
         }
+    }
+
+    // A full reset leaves this session signed in and ends the others, with the phones they registered: both or neither.
+    private async Task EndOtherSessionsAsync(Guid tenantId, Guid? keepSessionId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var ended = await db.Database.SqlQuery<Guid>($"""
+            DELETE FROM iam.user_sessions WHERE "TenantId" = {tenantId} AND "Id" IS DISTINCT FROM CAST({keepSessionId} AS uuid) RETURNING "Id" AS "Value"
+            """).ToListAsync(cancellationToken);
+        await PushDeviceStore.RemoveForTenantSessionsAsync(db, tenantId, ended, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     // One table of the tenant, in batches; a table that points at itself goes in one statement, so a parent never

@@ -111,7 +111,7 @@ public sealed class PayoutTrendyolEstimateTests
         Assert.Equal(1225.60m - 295.02m - 98.34m - 39.57m - 27.68m - 14.61m, day.Amount);
     }
 
-    // Live payouts 79184295, 79332591, 79390131 (Nov-Dec 2026): a "Bugün Kargoda" (SameDayShipping) package pays 5.99 TL.
+    // Live payouts 79000003, 79000005, 79000006 (Nov-Dec 2026): a "Bugün Kargoda" (SameDayShipping) package pays 5.99 TL.
     [Fact]
     public void A_same_day_package_on_a_turkiye_payout_day_pays_the_lower_platform_fee()
     {
@@ -158,7 +158,10 @@ public sealed class PayoutTrendyolEstimateTests
     public void A_sale_without_its_vat_rate_is_left_out_of_the_withholding_tax_and_counted_as_missing()
     {
         var day = Assert.Single(PayoutBuilder.Build([Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12)], [], Stores, Today, 90, [], forecast: Forecast()).Upcoming);
-        Assert.DoesNotContain(day.Estimates!, x => x.Kind == "STOPPAGE");
+        // Nothing is taken off for it, and the day says so instead of losing the estimate silently (L83-2).
+        var tax = Assert.Single(day.Estimates!, x => x.Kind == "STOPPAGE");
+        Assert.Equal((0m, 1), (tax.Amount, tax.Missing));
+        Assert.Equal(863.50m - 98.34m - 13.19m, day.Amount);
     }
 
     [Fact]

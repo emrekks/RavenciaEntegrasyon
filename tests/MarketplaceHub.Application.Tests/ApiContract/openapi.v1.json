@@ -6073,6 +6073,13 @@
             }
           },
           {
+            "name": "mappingPreview",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "X-CSRF-TOKEN",
             "in": "header",
             "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
@@ -19110,7 +19117,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PriceStockLostLinksCommand"
+                "$ref": "#/components/schemas/PriceStockLostLinksLookupCommand"
               }
             }
           },
@@ -19287,6 +19294,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PriceStockLostLinksUnlinkView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/price-stock-monitor/{connectionId}/unmatched-variants/lookup": {
+      "post": {
+        "tags": [
+          "price-stock-monitor"
+        ],
+        "operationId": "postPriceStockMonitorByConnectionIdUnmatchedVariantsLookup",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceStockLostLinksCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceStockLostLinksLookupView"
                 }
               }
             }
@@ -35602,6 +35691,18 @@
               "null",
               "string"
             ]
+          },
+          "closedFrequency": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closedCycleMode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -45637,6 +45738,13 @@
             "type": "number",
             "format": "double"
           },
+          "collected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
           "nextCursor": {
             "type": [
               "null",
@@ -46704,6 +46812,25 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "PriceStockLostLinksLookupCommand": {
+        "required": [
+          "variantIds"
+        ],
+        "type": "object",
+        "properties": {
+          "variantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "cutNotFound": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -48129,6 +48256,13 @@
             "format": "int32"
           },
           "unlinkedVariantCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unlinkedByLookupVariantCount": {
             "type": [
               "null",
               "integer"
@@ -52089,7 +52223,9 @@
           "returnBilled",
           "returnBilledOrders",
           "returnOperationFees",
-          "returnOperationRecords"
+          "returnOperationRecords",
+          "platformReal",
+          "platformBilledOrders"
         ],
         "type": "object",
         "properties": {
@@ -52173,6 +52309,16 @@
             "default": 0
           },
           "returnOperationRecords": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "platformReal": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "platformBilledOrders": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -52411,6 +52557,16 @@
             "type": "number",
             "format": "double",
             "default": 0
+          },
+          "trendyol": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportCostShareView"
+              }
+            ]
           }
         }
       },
@@ -52457,6 +52613,33 @@
           "records": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ReportCostShareView": {
+        "required": [
+          "amount",
+          "records",
+          "orderLinked",
+          "estimated"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "records": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderLinked": {
+            "type": "number",
+            "format": "double"
+          },
+          "estimated": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -53094,7 +53277,8 @@
           "salesVat",
           "productCostVat",
           "expenseVat",
-          "net"
+          "net",
+          "unknownCountryOrders"
         ],
         "type": "object",
         "properties": {
@@ -53113,6 +53297,11 @@
           "net": {
             "type": "number",
             "format": "double"
+          },
+          "unknownCountryOrders": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -56371,7 +56560,8 @@
       "SecurityStatusView": {
         "required": [
           "totpState",
-          "recoveryCodesRemaining"
+          "recoveryCodesRemaining",
+          "mfaRequired"
         ],
         "type": "object",
         "properties": {
@@ -56381,6 +56571,9 @@
           "recoveryCodesRemaining": {
             "type": "integer",
             "format": "int32"
+          },
+          "mfaRequired": {
+            "type": "boolean"
           }
         }
       },

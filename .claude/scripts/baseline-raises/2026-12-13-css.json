@@ -1,5 +1,4 @@
 {
-  "about": "Every raise of a number in css-growth-baseline.json, with its reason. Validate's ops job (.claude/scripts/css-baseline-raise-gate.sh) fails a push that raises a number without adding an entry here (same file and metric, to = the new number, a reason). Lowering needs no entry. The first four were recorded afterwards (13 Dec 2026): their commits gave no reason.",
   "raises": [
     {
       "file": "src/styles/components/rr-components.css",

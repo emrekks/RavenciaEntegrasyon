@@ -58,9 +58,22 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   BarkodKontrol on a panel variant stock code answered no product (300 lookups a night, all UNKNOWN). The nightly
   LISTING_VERIFY therefore saw 20 of 3,017 linked codes from 30 Oct to 6 Nov 2026 (only products without variants):
   StokKontrolListesi returns 204 products, paging was not the cause. Since 6 Nov 2026 a linked panel variant of a
-  listed model counts as seen when the model lists its colour and size values (the rule `MapPttAvmProduct` links it
-  by), and its sale state is the model's Aktif (`MarketplaceJobProcessor.MarkPttAvmModelLinksSeen`).
-- The same shape kept variant products without a listing profile (live 12 Dec 2026: 20 profiles for 822 linked
+  listed model counts as seen when the model lists its colour and size values (`PttAvmVariantMatch.MissingOptionValues`), and its sale state is the model's Aktif (`MarketplaceJobProcessor.MarkPttAvmModelLinksSeen`).
+- Since about 22 Dec 2026 GetProductsWithVariants gives the variants WITH their barcodes (live MZ015U: 1 Dec 27 barcoded rows and
+  15 value rows, 22-24 Dec 36 barcoded rows, no value row). PTT AVM's colour names are its own (MZ015U29: panel İndigo, PTT AVM
+  "Lacivert / XL"). Which field carries the names there (`VariantName`, `Variant1Deger`/`Variant2Deger` or attributes) was not checked:
+  the panel reads all three and links nothing it cannot read.
+- Ürün Eşleme (`PttAvmProductMapping`, `PttAvmVariantMatch`, since 25 Dec 2026): a listed barcode links the one active panel variant that
+  holds it as barcode or stock code; an unlisted variant is never linked; a barcode held or listed twice links nothing. A
+  list of values links only where one colour or one size is listed. When the variant list cannot be read
+  (`PTTAVM_VARIANT_LIST_UNAVAILABLE`) the products come as if they had no variants: only a one-variant model is linked. The price-stock
+  and product sends name a variant by colour and size, never by barcode, so a link whose PTT AVM name differs keeps it
+  (`MarketplaceVariantLink.ExternalOptionSignature`) and the sends use it. A variant of a draft card is not linked. A
+  new link's offer takes the status of the model's other offers (PTT AVM takes price and stock of a closed product) and is not marked
+  as sent even when PTT AVM shows the same values, so the usual pass sends it once. No two variants of a model are linked under one
+  name; should two still share one, that product alone stays out of the send (`PTTAVM_VARIANT_NAME_REPEATED`). `mappingPreview` on the job writes nothing and
+  reports what would be linked.
+- The value-only shape kept variant products without a listing profile (live 12 Dec 2026: 20 profiles for 822 linked
   products, all link `ExternalId` = panel stock code, none `MODEL/VariantId`): the profile step matched the read's codes
   (`MODEL/VariantId`, no barcode) against the links. Since 12 Dec 2026 a scan or product sync also gives a profile to the
   colour cards whose linked variants the listed model shows by colour and size, by the same rule
@@ -180,6 +193,17 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   "still waiting" and a missing flag meant live.
 - A price/stock tracking answer that leaves a product out settles that line UNKNOWN (not sent; it goes again with the
   next change), the job asks for a look (PRICE_INVENTORY_LINES_UNCONFIRMED) (report item 14).
+- A tracking answer "Ürün bilgilerinde herhangi bir değişiklik tespit edilemedi." (status CANCELLED in our test data,
+  `Fixtures/PttAvm/GetProductsTrackingResultResult.xml`; the official document's example leaves status and message empty and
+  defines Cancelled as a failed update, `pttavm-api-son.md:940`, which is why it is measured) counts as success, whatever its status (`PttAvmPriceInventoryRules.Tracking`,
+  `SaysNoChange`): the price/stock line is APPLIED and its values become the last confirmed ones (`LastSent*`).
+  - Measured, one Information line per job that got it, in the worker log:
+    `PTTAVM_NO_CHANGE_MEASURE ConnectionId: …, JobId: …, Lines: …, PriceChanged: …, StockChanged: …, NeverConfirmed: …`.
+    `Lines`: price/stock lines (variants) answered so. `PriceChanged`/`StockChanged`: of those, the value sent differed
+    from the one confirmed before this send (a line can be in both). `NeverConfirmed`: a value sent had no confirmed one
+    of the same code to compare with; such a line is in neither of the two. No barcode, code or name
+    (`src/MarketplaceHub.Infrastructure/Persistence/PttAvmNoChangeMeasure.cs`). A line whose offer was not read is
+    left out and told in one warning (`PTTAVM_NO_CHANGE_MEASURE could not be taken`); the measurement never fails the send.
 
 ## Job types
 PTTAVM_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC, _ORDER_RECOVERY_SYNC, _ORDER_STATUS_SYNC.

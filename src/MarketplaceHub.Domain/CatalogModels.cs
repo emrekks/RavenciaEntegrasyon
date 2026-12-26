@@ -607,6 +607,9 @@ public sealed class MarketplaceVariantLink : IConcurrencyVersioned
     // differ from the panel's: writes address the marketplace by its own codes.
     public string? ExternalBarcode { get; set; }
     public string? ExternalSku { get; set; }
+    // PttAVM's own colour and size of a variant linked by its barcode, where they differ from the panel's ("Renk: Lacivert |
+    // Beden: XL"): PttAVM names a variant only by them, so its sends carry these. Null: the panel's names are used.
+    public string? ExternalOptionSignature { get; set; }
     // Whether the code still holds at the marketplace, from signals the panel already gets: the last product import
     // that saw it, a full scan that no longer did (NOT_FOUND) or a price/stock push refused for an unknown code
     // (REJECTED). Null status is healthy; a link never seen is unverified (see MarketplaceVariantLinkHealth).
@@ -669,9 +672,18 @@ public static class MarketplaceVariantLinkHealth
     public const string Unlinked = "UNLINKED";
     public const string UnlinkedReasonPrefix = "Eşleştirme sahibin isteğiyle kaldırıldı; bu varyanta otomatik gönderim yapılmaz. Önceki durum: ";
 
-    // The state "Eşleştirmeyi Geri Al" brings back (kept at the end of the reason); NOT_FOUND when it cannot be read.
+    // Cut by "Eşleştirmeyi Dene" because the marketplace answered that it does not hold the code (owner, 25 Dec 2026), not by the owner's
+    // "Bağlantıyı Kopar". It gets no sends either, but it stays a lost link: the press asks about it again, the night's run too, and a read
+    // that sees the code there heals it (MarkSeen), as it heals NOT_FOUND. What the owner cut himself is left alone by all of them.
+    public const string UnlinkedByLookupReasonPrefix = "Eşleştirme denemesinde pazaryerinde bulunamadı, bağlantı koparıldı; bu varyanta otomatik gönderim yapılmaz. Önceki durum: ";
+    public static readonly Expression<Func<MarketplaceVariantLink, bool>> CutByLookupRule = link =>
+        link.HealthStatus == Unlinked && link.HealthReason != null && link.HealthReason.StartsWith(UnlinkedByLookupReasonPrefix);
+    public static bool IsCutByLookup(string? healthStatus, string? reason) =>
+        healthStatus == Unlinked && reason?.StartsWith(UnlinkedByLookupReasonPrefix, StringComparison.Ordinal) == true;
+
+    // The state "Eşleştirmeyi Geri Al" brings back (kept at the end of either reason); NOT_FOUND when it cannot be read.
     public static string UnlinkedPrevious(string? reason) =>
-        reason?.StartsWith(UnlinkedReasonPrefix, StringComparison.Ordinal) == true && reason[UnlinkedReasonPrefix.Length..] == Rejected ? Rejected : NotFound;
+        reason is UnlinkedReasonPrefix + Rejected or UnlinkedByLookupReasonPrefix + Rejected ? Rejected : NotFound;
 
     // A Hepsiburada product the approval check took as matched (its import line MATCHED, or the documented "Can not update
     // product in matched or in catalog progress status") whose listing the listing service has not shown yet: the code
@@ -703,11 +715,11 @@ public static class MarketplaceVariantLinkHealth
     public static string? RemoteVariantId(string? externalId) => IsListingPlaceholder(externalId) ? null : externalId;
 
     // A link the marketplace's product listing showed again is healthy, whatever it was before; one the owner removed
-    // (UNLINKED) stays removed unless the owner's own publication answered it (revive).
+    // (UNLINKED) stays removed unless the owner's own publication answered it (revive); one a lookup cut is healed like NOT_FOUND.
     public static void MarkSeen(MarketplaceVariantLink link, DateTimeOffset seenAt, bool revive = false)
     {
         link.LastSeenAt = seenAt;
-        if (link.HealthStatus is null || link.HealthStatus == Unlinked && !revive) return;
+        if (link.HealthStatus is null || link.HealthStatus == Unlinked && !revive && !IsCutByLookup(link.HealthStatus, link.HealthReason)) return;
         link.HealthStatus = null;
         link.HealthReason = null;
         link.HealthChangedAt = seenAt;
@@ -795,6 +807,7 @@ public sealed class ChannelListingProfile : IConcurrencyVersioned
     public string? ExternalCategoryId { get; set; }
     public string? ExternalBrandId { get; set; }
     public int? DeliveryTimeDays { get; set; }
+    // CargoProfile and PackageContent are unused: nothing reads or writes them; the columns stay.
     public string? CargoProfile { get; set; }
     public string? Origin { get; set; }
     public string? Warranty { get; set; }

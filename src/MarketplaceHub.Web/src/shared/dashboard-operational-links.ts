@@ -11,8 +11,9 @@ export const dashboardOperationalLinks = {
   dueInvoices: '/invoices?tab=DUE_SOON'
 } as const
 
-// The day's cancellations open the İptal tab on the orders cancelled that Istanbul day (the list's cancel-date filter).
-export const dayCancellationsLink = (day: string) => `/orders?${new URLSearchParams({ status: 'CANCELLED', cancelFrom: day, cancelTo: day })}`
+// The day's cancellations open the tab that lists them, İptal (whole) or Kısmi İptal (partial), on the orders cancelled
+// that Istanbul day (the list's cancel-date filter); a store's own row on its platform alone.
+export const dayCancellationsLink = (day: string, partial = false, platform = '') => `/orders?${new URLSearchParams({ status: partial ? 'PARTIALLY_CANCELLED' : 'CANCELLED', cancelFrom: day, cancelTo: day, ...(platform && { platforms: platform }) })}`
 
 const returnStatusValues = ['ALL', 'REQUESTED', 'SHIPPING', 'ACTION_REQUIRED', 'APPROVED', 'REJECTED', 'REVIEW', 'DISPUTED', 'SUSPENDED'] as const
 const invoiceTabValues = ['ALL', 'REVIEW', 'UNINVOICED', 'INVOICED', 'DUE_SOON', 'CANCELLED', 'RETURNS'] as const

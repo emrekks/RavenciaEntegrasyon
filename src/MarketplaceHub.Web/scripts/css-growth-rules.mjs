@@ -1,5 +1,5 @@
 // The rules of the CSS growth barrier in one place, used alike by the check (check-css-growth.mjs), the baseline writer
-// (check-css-growth.mjs --write-baseline) and Validate's raise gate (.claude/scripts/css-baseline-raise-gate.sh), so the three
+// (check-css-growth.mjs --write-baseline) and Validate's raise gate (.claude/scripts/baseline-raise-gate.sh), so the three
 // read a number of css-growth-baseline.json the same way. No packages: the ops job imports it without npm ci. The counting
 // itself (postcss) is in css-growth-lib.mjs.
 //
@@ -13,7 +13,7 @@
 //     and the gate stopped those branches for numbers they had not changed. Once such a file holds no unlayered rule, the writer
 //     drops its mark and the file is held at 0 like a new one.
 // The writer only lowers (`lowerBaseline`): it never adds a file, a mark or a higher number. A raise is written by hand, with its
-// reason in css-baseline-raises.json, which the gate demands (`raises`).
+// reason in a file under .claude/scripts/baseline-raises/, which the gate demands (`raises`).
 
 /**
  * The old global stylesheets (ARC-015 / UX-007, O4): the design-round patch sheets, the shared design system and the phone /

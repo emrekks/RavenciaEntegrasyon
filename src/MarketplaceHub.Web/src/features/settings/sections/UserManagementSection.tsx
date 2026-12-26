@@ -15,6 +15,7 @@ import {
   invitationSentMessage,
   isEmailAddress,
   reauthBody,
+  roleChangeEndsSessions,
   userLockReason,
   userRoleHints,
   userRoleLabel,
@@ -27,7 +28,7 @@ import {
 } from '../user-management'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { type SettingsIconName, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, ReauthFields } from '../settings-ui'
+import { type SettingsIconName, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, ReauthFields, SettingsError, SettingsCallout } from '../settings-ui'
 
 type UserDialog = { kind: 'add' } | { kind: 'manage'; userId: string }
 type OneTimePassword = { title: string; email: string | null; password: string }
@@ -40,7 +41,7 @@ const userActionCopy: Record<UserAction, { label: string; hint: string; icon: Se
     icon: 'lock',
     confirm: 'Şifreyi Sıfırla',
     danger: true,
-    warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Yeni parola yalnız bir kez gösterilir.'
+    warning: 'Mevcut parolası geçersiz olur ve bütün oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Yeni parola yalnız bir kez gösterilir.'
   },
   'mfa-reset': {
     label: 'İki Adımlı Doğrulamayı Sıfırla',
@@ -48,19 +49,28 @@ const userActionCopy: Record<UserAction, { label: string; hint: string; icon: Se
     icon: 'shield',
     confirm: 'Doğrulamayı Sıfırla',
     danger: true,
-    warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Kullanıcı girişten sonra yeniden kurabilir.'
+    warning: 'Authenticator ve kurtarma kodları silinir, bütün oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Kullanıcı girişten sonra yeniden kurabilir.'
   },
-  sessions: { label: 'Oturumları Kapat', hint: 'Bu çalışma alanındaki açık oturumlarını sonlandırır.', icon: 'logout', confirm: 'Oturumları Kapat', danger: true, warning: 'Kullanıcının açık oturumları kapanır; yeniden giriş yapması gerekir.' },
+  sessions: {
+    label: 'Oturumları Kapat',
+    hint: 'Bu çalışma alanındaki açık oturumlarını sonlandırır.',
+    icon: 'logout',
+    confirm: 'Oturumları Kapat',
+    danger: true,
+    warning: 'Kullanıcının açık oturumları kapanır; yeniden giriş yapması gerekir. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
+  },
   disable: {
     label: 'Pasife Al',
     hint: 'Bu çalışma alanına girişini durdurur.',
     icon: 'logout',
     confirm: 'Pasife Al',
     danger: true,
-    warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.'
+    warning: 'Kullanıcı bu çalışma alanına giremez ve açık oturumları kapanır. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez. Kayıtları silinmez; dilediğiniz an etkinleştirebilirsiniz.'
   },
   enable: { label: 'Etkinleştir', hint: 'Bu çalışma alanına yeniden girebilir.', icon: 'reset', confirm: 'Etkinleştir' }
 }
+
+const roleSessionsWarning = 'Rolü değişince bu çalışma alanındaki açık oturumları kapanır; yeniden giriş yapması gerekir. Bu oturumlardan kayıtlı telefonlara bildirim de gitmez.'
 
 const managedDesc = (user: ManagedUser) => [user.email, userRoleLabel(user.role)].filter(Boolean).join(', ')
 
@@ -186,6 +196,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
   }
 
   const actionCopy = step ? userActionCopy[step] : null
+  const actionWarning = step === 'role' && managed && roleChangeEndsSessions(managed.role, role) ? roleSessionsWarning : actionCopy?.warning
   const lockReason = managed ? userLockReason(managed, actorRole) : null
   const actions = managed ? availableUserActions(managed, actorRole) : []
   const activeCount = list?.items.filter(user => user.active).length ?? 0
@@ -198,8 +209,8 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
       list && !forbidden ? <button type="button" className="ss-btn is-primary" onClick={() => open({ kind: 'add' })}><SettingsIcon name="plus" />Kullanıcı Ekle</button> : undefined
     } />
     {query.isPending ? <div className="ss-body"><LoadingState>Kullanıcılar yükleniyor…</LoadingState></div>
-      : forbidden ? <div className="ss-body"><div className="ss-callout" role="alert"><SettingsIcon name="lock" /><span>Kullanıcıları yalnız hesap sahibi ve yöneticiler görür ve yönetir.</span></div></div>
-        : query.isError || !list ? <div className="ss-body"><div className="ss-callout is-danger" role="alert"><SettingsIcon name="alert" /><span>Kullanıcılar alınamadı.</span></div></div>
+      : forbidden ? <div className="ss-body"><SettingsCallout icon="lock" role="alert">Kullanıcıları yalnız hesap sahibi ve yöneticiler görür ve yönetir.</SettingsCallout></div>
+        : query.isError || !list ? <div className="ss-body"><SettingsCallout tone="danger" role="alert">Kullanıcılar alınamadı.</SettingsCallout></div>
           : <div className="ss-body is-flush">
             <div className="ss-sess-sub">Etkin <span className="ss-count">{activeCount}</span>
               {list.items.length > activeCount ? <>, Pasif <span className="ss-count">{list.items.length - activeCount}</span></> : null}
@@ -273,7 +284,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
         </div>
         <div className="ss-fld"><small>Rol</small><PanelSelect ariaLabel="Rol" value={role} onChange={setRole} options={roles.map(value => ({ value, label: userRoleLabels[value] }))} /><span className="ss-help">{userRoleHints[role]}</span></div>
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
-        {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
+        <SettingsError>{error}</SettingsError>
       </form>
     </Modal>
 
@@ -303,7 +314,7 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
           <div><SettingsGlyph state={managed.openSessions ? 'done' : 'none'} /><span>Açık Oturum</span><span className="ss-sum-r">{managed.openSessions}</span></div>
           <div><SettingsGlyph state={managed.lastLoginAt ? 'done' : 'none'} /><span>Son Giriş</span><span className="ss-sum-r">{managed.lastLoginAt ? formatSettingsDate(managed.lastLoginAt) : 'Hiç Girmedi'}</span></div>
         </div>
-        {lockReason ? <div className="ss-callout" role="note"><SettingsIcon name="lock" /><span>{lockReason}</span></div>
+        {lockReason ? <SettingsCallout icon="lock" role="note">{lockReason}</SettingsCallout>
           : <div className="ss-users-actions"
             role="group"
             aria-label="Kullanıcı işlemleri">
@@ -335,9 +346,9 @@ export function UserManagementSection({ mfa }: { mfa: boolean }) {
             <span className="ss-help">{userRoleHints[role]}</span>
           </div>
         }
-        {actionCopy.warning && <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span>{actionCopy.warning}</span></div>}
+        {actionWarning && <SettingsCallout tone="warn">{actionWarning}</SettingsCallout>}
         <ReauthFields password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} />
-        {error && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{error}</span>}
+        <SettingsError>{error}</SettingsError>
       </form>}
     </RrModal>}
 
@@ -372,8 +383,8 @@ export function OneTimePasswordModal({ oneTime, onCopy, onClose }: { oneTime: On
     {
       oneTime && <>
         <div className="ss-codes ss-users-otp"><code>{oneTime.password}</code></div>
-        <div className="ss-callout is-warn"><SettingsIcon name="alert" /><span><b>Bu parola yalnız şimdi gösterilir.</b> Kullanıcıya güvenli bir yoldan iletin; ilk girişte kendi parolasını belirlemesi istenir.</span></div>
-        {note && <span className="ss-ferr" role="alert"><SettingsGlyph state="bad" />{note}</span>}
+        <SettingsCallout tone="warn"><b>Bu parola yalnız şimdi gösterilir.</b> Kullanıcıya güvenli bir yoldan iletin; ilk girişte kendi parolasını belirlemesi istenir.</SettingsCallout>
+        <SettingsError>{note}</SettingsError>
       </>
     }
   </Modal>

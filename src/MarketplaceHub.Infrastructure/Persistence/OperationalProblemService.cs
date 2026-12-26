@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (OFFER_UNSENDABLE) of the tenant, of no connection (a tenant-wide job) or of a connection not deleted. Open: not resolved; it counts while nobody marked it "Görüldü" (owner, 3 Dec 2026).
 public static class OperationalProblems
 {
-    public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff];
+    public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff,
+        OperationalIssueKinds.InvoiceResendFailed];
 
     // "Diğer" (review 3 Dec 2026): the open issues of the older writers (no kind: a held Trendyol price, an order not imported
     // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
@@ -159,6 +160,8 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial when code is not null && JobErrorMessages.Messages.ContainsKey(code.Trim().ToUpperInvariant())
             => OperationalProblemText.JobReason(issue.Kind, code, null),
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial => OperationalProblemText.JobReason(issue.Kind, null, issue.Summary),
+        // The row names the model above the sentence.
+        OperationalIssueKinds.StockShortfall => StockShortfallNotices.ModelSentence,
         null => OperationalProblemText.Turkish(VariantIssueText.Compact(OperationalIssueShownText.Of(issue.Summary))) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
         _ => OperationalProblemText.Turkish(OperationalIssueShownText.Of(issue.Summary)) ?? OperationalIssueShownText.Of(issue.Summary)
     };

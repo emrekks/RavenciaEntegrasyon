@@ -19,7 +19,7 @@ public sealed class TrendyolPlatformFeeTests
     public void A_marked_package_pays_the_lower_fee_only_when_handed_over_on_its_order_day()
     {
         static TrendyolSameDay State(string? snapshot, DateTimeOffset ordered, string? storeFront = "TR") => TrendyolPlatformFee.Of(snapshot, storeFront, ordered).State;
-        // Live orders 11809380666, 11729626839 and 11820840571.
+        // Live orders 11800000001, 11700000001 and 11800000002.
         Assert.Equal(TrendyolSameDay.SameDay, State(Snapshot(Istanbul(11, 10, 14, 28)), Istanbul(11, 10, 7, 28)));
         Assert.Equal(TrendyolSameDay.Late, State(Snapshot(Istanbul(10, 21, 14, 21)), Istanbul(10, 20, 12, 15)));
         Assert.Equal(TrendyolSameDay.Late, State(Snapshot(Istanbul(11, 13, 13, 57)), Istanbul(11, 12, 11, 52)));
@@ -68,15 +68,15 @@ public sealed class TrendyolPlatformFeeTests
 
     // The 9 live payouts with marked packages: packages, same-day ones, what Trendyol billed.
     [Theory]
-    [InlineData("78619772", 60, 1, 784.20)]
-    [InlineData("78687485", 35, 1, 454.45)]
-    [InlineData("79184295", 86, 7, 1083.94)]
-    [InlineData("79332591", 56, 1, 731.44)]
-    [InlineData("79390131", 57, 4, 723.03)]
-    [InlineData("79538065", 54, 1, 705.06)]
-    [InlineData("79689616", 83, 6, 1051.57)]
-    [InlineData("79840150", 146, 9, 1860.94)]
-    [InlineData("79889871", 92, 26, 1026.28)]
+    [InlineData("78000003", 60, 1, 784.20)]
+    [InlineData("78000004", 35, 1, 454.45)]
+    [InlineData("79000003", 86, 7, 1083.94)]
+    [InlineData("79000005", 56, 1, 731.44)]
+    [InlineData("79000006", 57, 4, 723.03)]
+    [InlineData("79000008", 54, 1, 705.06)]
+    [InlineData("79000009", 83, 6, 1051.57)]
+    [InlineData("79000010", 146, 9, 1860.94)]
+    [InlineData("79000011", 92, 26, 1026.28)]
     public void Every_package_of_a_live_payout_gets_exactly_its_tariff(string payout, int packages, int sameDay, double billed)
     {
         var total = (decimal)billed;
@@ -93,9 +93,9 @@ public sealed class TrendyolPlatformFeeTests
     [Fact]
     public void A_remainder_the_tariff_does_not_explain_is_spread_by_tariff_and_the_shares_still_add_up()
     {
-        // Live 78995937: 51 packages, 52 fees on three invoices (13.19 + 13.19 + 659.50), here with one same-day package.
-        var (lines, marked) = Payout("78995937", 51, 1);
-        var split = ReportFeeAllocation.SplitAll([Fee("A", "78995937", 13.19m), Fee("B", "78995937", 13.19m), Fee("C", "78995937", 652.30m)], lines, marked);
+        // Live 78000005: 51 packages, 52 fees on three invoices (13.19 + 13.19 + 659.50), here with one same-day package.
+        var (lines, marked) = Payout("78000005", 51, 1);
+        var split = ReportFeeAllocation.SplitAll([Fee("A", "78000005", 13.19m), Fee("B", "78000005", 13.19m), Fee("C", "78000005", 652.30m)], lines, marked);
 
         var shares = ByOrder(split);
         Assert.Equal(678.68m, shares.Values.Sum());

@@ -943,7 +943,7 @@
 =1
 ~          "Text": "Trendyol siparişin en az bir ürün satırında KDV oranını bildirmedi ve satırın ürün kartında da KDV oranı yok (KDV Oranı Bilinmiyor). KDV oranı bilinmeyen satırla fatura kesilmez; ürün kartına KDV oranını girip önizlemeyi yeniden açın ya da faturayı E-Faturam portalında doğru KDV ile düzenleyip siparişe manuel belge olarak ekleyin.",
 =25
-~          "5700513A7732 SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"",
+~          "A70B9128123C SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSig",
 ~          "298AF72BAB87 SELECT p.\"Id\", p.\"Barcode\", p.\"BarcodeNormalized\", p.\"CostPrice\", p.\"CreatedAt\", p.\"Defaul"
 -          "507F2927DB0F SELECT p.\"Id\", p.\"AllocatedQuantity\", p.\"CancelledQuantity\", p.\"DeliveredQuantity\", p.\"Ord",
 -          "A21C263B4F8A SELECT r.\"OrderLineId\", r.\"Quantity\", r.\"RawStatus\", r1.\"Status\" AS \"ClaimStatus\" FROM sal"

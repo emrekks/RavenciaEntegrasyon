@@ -36,7 +36,7 @@
 ~            "NotFound": 0,
 -            "Found": 1,
 -            "NotFound": 1,
-=71  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
+=73  Tables[MarketplaceVariantLink].Rows[1].HealthChangedAt
 ~          "HealthChangedAt": "T+00:00:11",
 ~          "HealthReason": "Son tam ürün taramasında görülmedi.",
 ~          "HealthStatus": "SUSPECT",
@@ -45,7 +45,7 @@
 ~          "LastLookupOutcome": null,
 =8  Tables[MarketplaceVariantLink].Rows[1].Version
 ~          "Version": 1
-=7  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
+=8  Tables[MarketplaceVariantLink].Rows[2].HealthChangedAt
 ~          "HealthChangedAt": "T-5.00:00:00",
 ~          "HealthReason": "Art arda iki tam ürün taramasında pazaryerinde bulunamadı.",
 ~          "HealthStatus": "NOT_FOUND",

@@ -5,7 +5,7 @@ import { hubApi, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { useLacksElevatedRole } from '../../elevated-role'
-import { fullStockFlow, keepClosedSchedule, reopenedSchedule, type FullStockFlow, type FullStockOverview } from './full-stock-reconcile'
+import { fullStockFlow, reopenedSchedule, type FullStockFlow, type FullStockOverview } from './full-stock-reconcile'
 
 export type FullStockFlowState = { item: FullStockOverview; flow: FullStockFlow; saving: boolean; setEnabled: (enabled: boolean) => Promise<unknown> }
 
@@ -26,13 +26,11 @@ export function useFullStockFlow(connectionId: string, active: boolean): FullSto
   const save = useMutation({
     mutationFn: async ({ item, enabled }: { item: FullStockOverview; enabled: boolean }) => {
       const schedule = item.schedule
-      const { frequency, cycleMode } = enabled ? reopenedSchedule(connectionId, schedule) : { frequency: 'OFF' }
-      const saved = await hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(
+      const { frequency, cycleMode } = enabled ? reopenedSchedule(schedule) : { frequency: 'OFF' }
+      return hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(
         `/connections/${connectionId}/full-stock-reconcile/schedule`,
         { method: 'PUT', body: JSON.stringify({ frequency, hour: schedule.hour, minute: schedule.minute ?? 0, dayOfWeek: schedule.dayOfWeek, ...(cycleMode ? { cycleMode } : {}) }) }
       )
-      keepClosedSchedule(connectionId, schedule, saved)
-      return saved
     },
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.fullStockReconcile(connectionId) })
   })

@@ -42,7 +42,7 @@
 -                "ExternalVariantId": null,
 =13  Tables[IntegrationJob].Rows[0].PayloadJson.Trigger
 ~            "Trigger": "PRICE_EDIT",
-=146  Tables[PriceStockSendLog].Rows[0].NewQuantity
+=148  Tables[PriceStockSendLog].Rows[0].NewQuantity
 ~          "NewQuantity": null,
 =3  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
 -          "PreviousListPrice": 150.0000,

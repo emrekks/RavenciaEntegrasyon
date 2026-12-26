@@ -96,6 +96,7 @@
 =9  Tables[MarketplaceVariantLink].Rows[0].ExternalBarcode
 ~          "ExternalBarcode": "8690000000110",
 ~          "ExternalId": "8690000000110",
+=1  Tables[MarketplaceVariantLink].Rows[0].ExternalSku
 ~          "ExternalSku": "TE-A",
 =4  Tables[MarketplaceVariantLink].Rows[0].Id
 ~          "Id": "link-TE-A",
@@ -104,6 +105,7 @@
 =4  Tables[MarketplaceVariantLink].Rows[1].ExternalBarcode
 ~          "ExternalBarcode": "8690000000120",
 ~          "ExternalId": "8690000000120",
+=1  Tables[MarketplaceVariantLink].Rows[1].ExternalSku
 ~          "ExternalSku": "TE-B",
 =4  Tables[MarketplaceVariantLink].Rows[1].Id
 ~          "Id": "link-TE-B",

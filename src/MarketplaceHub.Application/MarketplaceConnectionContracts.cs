@@ -266,7 +266,9 @@ public static class PriceStockOfferIssueCodes
     public const string PazaramaBarcodeInvalid = "PAZARAMA_BARCODE_INVALID";
     // A PttAVM product with variants whose product code the panel does not hold: one issue per product, on its first variant.
     public const string PttAvmProductCodeMissing = "PTTAVM_PRODUCT_CODE_MISSING";
-    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing];
+    // Two variants of a PttAVM product would go under one colour and size, so the product stays out: one issue, on the first of the two.
+    public const string PttAvmVariantNameRepeated = "PTTAVM_VARIANT_NAME_REPEATED";
+    public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, PazaramaBarcodeInvalid, PttAvmProductCodeMissing, PttAvmVariantNameRepeated];
     public static bool IsOfferProblem(string? code) => code is not null && All.Contains(code);
 }
 
@@ -320,6 +322,8 @@ public sealed record PriceStockLostLinkView(Guid VariantId, Guid? ProductId, str
 public sealed record PriceStockLostLinksView(IReadOnlyList<PriceStockLostLinkView> Items, int Page, int PageSize, int TotalCount, int UnseenCount = 0);
 // The lost-links window's row actions, over variants of one connection (at most PriceStockLostLinkActionLimit).
 public sealed record PriceStockLostLinksCommand(IReadOnlyList<Guid> VariantIds);
+// CutNotFound: the link of a code the marketplace says it does not hold is cut; left out, the lookup only heals.
+public sealed record PriceStockLostLinksLookupCommand(IReadOnlyList<Guid> VariantIds, bool CutNotFound = false);
 // "Görüldü" / its "Geri Al": Changed rows marked or unmarked, Unchanged already so, NotBroken named variants whose link is
 // healthy or gone (nothing to mark).
 public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchanged, int NotBroken);
@@ -334,8 +338,14 @@ public sealed record PriceStockLostLinksLookupView(Guid? JobId, int Asked, int A
 public interface ILostLinkLookupService
 {
     // Asks the marketplace once more, by the nightly lookup's own rules, whether it holds the named broken links of the connection.
-    // A read: one LISTING_LOOKUP job, nothing is written to the marketplace. A repeat while it is open answers with that job.
-    Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, string correlationId, CancellationToken cancellationToken);
+    // One LISTING_LOOKUP job, nothing is written to the marketplace; with cutNotFound a code it says it does not hold has
+    // its link cut in the panel. A repeat while it is open answers with that job.
+    Task<ServiceResult<PriceStockLostLinksLookupView>> RequestAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool cutNotFound, string correlationId, CancellationToken cancellationToken);
+
+    // The same press on variants that have no link there: the marketplace is asked for the panel's codes and what Ürün Eşleme's rules link
+    // is linked. Nothing is sent, no product, price or stock of the panel is written. NotAskable: variants with a link, cut ones too, of a
+    // draft card, or whose publication is on its way.
+    Task<ServiceResult<PriceStockLostLinksLookupView>> RequestMatchAsync(Guid tenantId, Guid userId, Guid connectionId, IReadOnlyList<Guid> variantIds, string correlationId, CancellationToken cancellationToken);
 }
 
 public interface IPriceStockMonitorService

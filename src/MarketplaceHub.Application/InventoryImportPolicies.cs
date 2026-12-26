@@ -175,6 +175,10 @@ public static class ProductImportScanPolicy
     // the archived (and draft) products, since a product unchanged since the last read never appears in a
     // modified-since page again. Until 12 Nov 2026 the API forced the archive choice on for mapping, which made every
     // mapping full; the choice is the owner's now ("Arşiv Ürünlerini Dahil Et" shows in Ürün Eşleme too).
+    // "Yalnız Eşleme Özeti": an Ürün Eşleme job that reads the marketplace and says what it would link, writing no link.
+    public const string MappingPreviewFlag = "mappingPreview";
+    public const string MappingPreviewUnsupported = "Eşleme özeti yalnız PttAVM'de ve Ürün Eşleme kapsamında çıkarılabilir.";
+
     public static bool RequiresFullCatalogForMapping(bool mappingOnly, bool includeArchived, bool includeDrafts) =>
         mappingOnly;
 

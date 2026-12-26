@@ -1852,7 +1852,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     }
 
     // Live 2 Nov 2026: refusals of Trendyol split parents kept recurring (4080000001, whose child 4080000002 was read) or
-    // stayed open for a parent Trendyol removed (4040543346). Superseded or no longer listed, they are resolved.
+    // stayed open for a parent Trendyol removed (4040000001). Superseded or no longer listed, they are resolved.
     [PostgreSqlFact]
     public async Task OperationalIssueRetention_ResolvesQuantityRefusalsOfSupersededOrRemovedTrendyolPackages()
     {
@@ -6745,7 +6745,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     }
 
     // O8: a split parent Trendyol lists again under another status than UnPacked (live: 4080000001, 4110000001,
-    // 4140000001, 4148938175, refused on every run) is known by the stored child that names it as its origin: the read is
+    // 4140000001, 4140000002, refused on every run) is known by the stored child that names it as its origin: the read is
     // skipped without a refusal, the parent is not opened and the order keeps its quantities.
     [PostgreSqlFact]
     public async Task TrendyolOrderSync_SkipsAKnownSplitParentQuietly()
@@ -10928,6 +10928,7 @@ public static class PostgreSqlLane
 public sealed class PostgreSqlFactAttribute : FactAttribute, Xunit.Sdk.ITraitAttribute
 {
     public string? Lane { get; set; }
+    public bool Unprivileged { get; set { field = value; if (value && UnprivilegedFactAttribute.IsRoot) Skip ??= UnprivilegedFactAttribute.RootReason; } }
 
     public PostgreSqlFactAttribute()
     {

@@ -214,14 +214,18 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
                     && !PayoutBuilder.AwaitsRead(x.Row, x.Line, unread) && PayoutBuilder.Expect(x.Row, x.Line, today, lastPaid) is var expect
                     && expect.Day == query.Day && (query.Kind is null || expect.Kind == query.Kind)
                     && (query.Region is null || expect.Region == query.Region))
-            .Select(x => x.Line)
             // A day's open records stand in the region whose payout takes them (Expect above); a paid day's in their own.
-            .Where(line => query.Region is null || !string.IsNullOrEmpty(search) || !string.IsNullOrEmpty(query.PayoutId) || query.Kind != "PAID_DAY" || line.Region == query.Region)
+            .Where(x => query.Region is null || !string.IsNullOrEmpty(search) || !string.IsNullOrEmpty(query.PayoutId) || query.Kind != "PAID_DAY" || x.Line.Region == query.Region)
             .ToList();
+        // A paid day's records add up to the day's amount, so a refund Pazarama collected is listed last, outside their sum.
+        var paidDay = query.Kind == "PAID_DAY" && string.IsNullOrEmpty(search) && string.IsNullOrEmpty(query.PayoutId);
+        bool Apart(PayoutRow row) => paidDay && PayoutBuilder.IsPazaramaCollected(row);
+        decimal? collected = all.Any(x => Apart(x.Row)) ? all.Where(x => Apart(x.Row)).Sum(x => x.Line.Net) : null;
+        var net = all.Where(x => !Apart(x.Row) && x.Line.Currency == PayoutBuilder.Lira).Sum(x => x.Line.Net);
         var page = Math.Max(0, query.Page);
         // The cursor form may ask for a smaller page; the numbered form keeps its hundred.
         var size = Math.Clamp(query.PageSize, 1, LinesPageSize);
-        return ServiceResult<PayoutLinesPage>.Ok(new(all.Skip(page * size).Take(size).ToList(), all.Count, page, size, all.Where(x => x.Currency == PayoutBuilder.Lira).Sum(x => x.Net)));
+        return ServiceResult<PayoutLinesPage>.Ok(new(all.OrderBy(x => Apart(x.Row)).Skip(page * size).Take(size).Select(x => x.Line).ToList(), all.Count, page, size, net, collected));
     }
 
     private IQueryable<PayoutRow> Rows(Guid tenantId, Guid[] ids) =>

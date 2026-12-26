@@ -97,10 +97,10 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
     }
 
     // An order with some products cancelled stays open with the rest: it is in its own tab and in Kısmi İptal (a
-    // delivered one too), its cancelled products are in İptal, every line goes to the list (the panel strikes the
-    // cancelled ones), and Tümü finds them with the partial-cancel filter.
+    // delivered one too), not in İptal, every line goes to the list (the panel strikes the cancelled ones), and Tümü
+    // finds them with the partial-cancel filter.
     [PostgreSqlFact]
-    public async Task APartlyCancelledOrderIsInItsOwnTabInKismiIptalAndItsCancelledProductsInIptal()
+    public async Task APartlyCancelledOrderIsInItsOwnTabAndInKismiIptalNotInIptal()
     {
         var tenantId = await SeedAsync("ol-part");
         Guid open, delivered;
@@ -130,15 +130,18 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
             var service = NewService(db);
             async Task<List<Guid>> Ids(OrderListQuery query) => (await service.OrdersAsync(tenantId, 50, 1, null, query, CancellationToken.None)).Items.Select(x => x.Id).ToList();
 
-            Assert.Equal(new[] { open, delivered }.OrderBy(x => x), (await Ids(new OrderListQuery(Status: "PARTIALLY_CANCELLED"))).OrderBy(x => x));
+            // The seed's split order goes on with a new and a delivered package beside its cancelled one.
+            var split = await db.Orders.Where(x => x.TenantId == tenantId && x.OrderNumber == "ol-part-split").Select(x => x.Id).SingleAsync();
+            Assert.Equal(new[] { open, delivered, split }.OrderBy(x => x), (await Ids(new OrderListQuery(Status: "PARTIALLY_CANCELLED"))).OrderBy(x => x));
             Assert.Contains(open, await Ids(new OrderListQuery(Status: "NEW")));
             var cancelledTab = await Ids(new OrderListQuery(Status: "CANCELLED"));
-            Assert.Contains(open, cancelledTab);
-            Assert.Contains(delivered, cancelledTab);
-            Assert.Equal(new[] { open, delivered }.OrderBy(x => x), (await Ids(new OrderListQuery(PartialCancel: true))).OrderBy(x => x));
+            Assert.DoesNotContain(open, cancelledTab);
+            Assert.DoesNotContain(delivered, cancelledTab);
+            Assert.DoesNotContain(split, cancelledTab);
+            Assert.Equal(new[] { open, delivered, split }.OrderBy(x => x), (await Ids(new OrderListQuery(PartialCancel: true))).OrderBy(x => x));
 
             var summary = await service.OrderSummaryAsync(tenantId, new OrderListQuery(), CancellationToken.None);
-            Assert.Equal(2, summary.PartiallyCancelled);
+            Assert.Equal(3, summary.PartiallyCancelled);
             Assert.Equal(summary.Cancelled, (await Ids(new OrderListQuery(Status: "CANCELLED"))).Count);
 
             var row = (await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Status: "PARTIALLY_CANCELLED"), CancellationToken.None)).Items.Single(x => x.Id == open);
@@ -153,7 +156,7 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
-    // Hepsiburada 4240894023 (26 Nov 2026): the customer cancelled the line, the order turned CANCELLED, and its package
+    // Hepsiburada 4200000001 (26 Nov 2026): the customer cancelled the line, the order turned CANCELLED, and its package
     // still read Open (ReadyToShip) until Hepsiburada unpacked it minutes later. Meanwhile İşleme Alınanlar (and Yeni,
     // for a package still new) must not list or count it; İptal does.
     [PostgreSqlFact]

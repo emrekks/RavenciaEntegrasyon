@@ -166,6 +166,7 @@
 +          "ConnectionId": "connection",
 +          "ExternalBarcode": "869100000001",
 +          "ExternalId": "869100000001",
++          "ExternalOptionSignature": null,
 +          "ExternalSku": "869100000001",
 +          "FulfilledByMarketplace": null,
 +          "HealthChangedAt": null,
@@ -184,8 +185,8 @@
 +          "VariantId": "variant-LV-SEEN",
 +          "Version": 1
 +        },
-@ 181-202 "869100000001"→"869100000002"  Tables[MarketplaceVariantLink].Rows[1]
-=6
+@ 181-203 "869100000001"→"869100000002"  Tables[MarketplaceVariantLink].Rows[1]
+=7
 ~          "HealthChangedAt": "T+00:01:16",
 ~          "HealthReason": "Pazaryeri tekil sorguda bu kodu bulamadı.",
 ~          "HealthStatus": "NOT_FOUND",
@@ -197,8 +198,8 @@
 ~          "VariantId": "variant-LV-MISSED",
 ~          "Version": 2
 =1
-@ 181-202 "869100000001"→"869100000003"  Tables[MarketplaceVariantLink].Rows[2]
-=6
+@ 181-203 "869100000001"→"869100000003"  Tables[MarketplaceVariantLink].Rows[2]
+=7
 ~          "HealthChangedAt": "T+00:01:18",
 =2
 ~          "Id": "link-LV-BROKEN",
@@ -291,13 +292,13 @@
 +          "Version": 1,
 +          "WarrantyMonths": 0
 +        },
-@ 305-328 "id5"→"id6"  Tables[Product].Rows[1]
+@ 308-331 "id5"→"id6"  Tables[Product].Rows[1]
 =11
 ~          "Id": "product-LV-MISSED",
 =3
 ~          "Title": "Ürün LV-MISSED",
 =8
-@ 329-352 "id6"→"id7"  Tables[Product].Rows[2]
+@ 332-355 "id6"→"id7"  Tables[Product].Rows[2]
 =11
 ~          "Id": "product-LV-SEEN",
 =3
@@ -306,7 +307,7 @@
 ~        }
 +      ]
 +    },
-@ 302-378 "Product"→"ProductModel"  Tables[ProductModel]
+@ 305-381 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -378,7 +379,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 450-472 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
+@ 453-475 "869100000001"→"869100000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-LV-MISSED",
 =2
@@ -387,7 +388,7 @@
 ~          "Sku": "LV-MISSED",
 ~          "SkuNormalized": "LV-MISSED",
 =8
-@ 473-495 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
+@ 476-498 "869100000002"→"869100000003"  Tables[ProductVariant].Rows[2]
 =8
 ~          "Id": "variant-LV-BROKEN",
 =2
@@ -430,7 +431,7 @@
 +          "TenantId": "tenant",
 +          "Version": 3
 +        },
-@ 524-551 "id8"→"id9"  Tables[SyncCursor].Rows[1]
+@ 527-554 "id8"→"id9"  Tables[SyncCursor].Rows[1]
 =6
 ~          "LastAttemptAt": "T+00:01:22",
 =9
@@ -445,7 +446,7 @@
 =1
 ~          "Version": 5
 =1
-@ 552-579 "id9"→"id10"  Tables[SyncCursor].Rows[2]
+@ 555-582 "id9"→"id10"  Tables[SyncCursor].Rows[2]
 =6
 ~          "LastAttemptAt": null,
 =1

@@ -342,15 +342,41 @@ tutar istemez (`own-price-amount.ts` › `ownPriceAmountsDue`).
   varyant varken ve altı pazaryerinde; yalnız Sahip ve Yönetici; `PlatformLinkFlow.tsx` › `PlatformLinkFlow`): ikisi de modelin o an kopuk (Bulunamadı ya
   da reddedilmiş) bağlarına uygulanır, sağlıklı bağa dokunmaz, pazaryerine bir şey yazmaz.
   **Eşleştirmeyi Dene** bağın kendi koduyla bir tekil sorgu işi kuyruğa koyar (`LostLinkLookupService.cs` › `RequestAsync`; tür `LISTING_LOOKUP`, bir
-  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner, bulunamayan ya da net yanıt gelmeyen olduğu gibi
-  kalır; sonuç kaç varyantın bulunduğunu yazar. Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
+  istekte en çok 300 varyant): bulunan kodun bağı yeniden sağlıklı olur ve otomatik gönderimlere döner. Pazaryerinin
+  "yok" dediği varyantın bağı Bağlantıyı Kopar'ın yaptığıyla koparılır (sahip isteği, 25 Ara 2026; `LostLinkRemoval.cs` › `ChangeAsync`; bağ kaydı
+  `UNLINKED` olur, Bağlantıyı Geri Al geçerlidir); hepsi kopunca simge gri "Bağlantısı Koparıldı" olur.
+  O ilanın Sorunlar'daki açık "panelde eşleşmedi" uyarısı da kapanır; kendin kopardığında açık kalır. Hata, kota, okunamayan satır ve net olmayan yanıt koparmaz; gece ve
+  saatlik turlar hiçbir bağı koparmaz. Hepsiburada'da koparmadan önce ilan stok koduyla da sorulur: yeni bir hbSku altında açıldıysa bağ o koda taşınır,
+  tek bir ilan seçilemiyorsa yanıt net sayılmaz (`ListingVerificationPolicy.cs` › `StockCodeLookup`). Denemenin kopardığı bağ kendi nedeniyle saklanır
+  (`CatalogModels.cs` › `UnlinkedByLookupReasonPrefix`): Eşleştirmeyi Dene onu yeniden sorar, gece taraması kodu görürse kendiliğinden yeniden bağlar ve
+  menü "Pazaryerinde bulunamadı, bağlantı koparıldı" yazar. Bağlantıyı Kopar ile kendin kopardığın bağa ikisi de dokunmaz. Sonuç kaçının bulunduğunu, kaçının koparıldığını yazar, bildirimde Geri Al durur;
+  arama yarıda kalırsa bildirim o ana kadar koparılmış olabileceğini yazar ve Geri Al'ı yine verir.
+  Arama sürerken simgenin üstünde halka döner ve ipucu "eşleştirme aranıyor" yazar; iz bu sekmede tutulur, sayfa yenilenince sürer (`link-wait.ts` ›
+  `startLinkSearch`). Kopya ilana bağlanmaz. Aynı varyant aynı bağlantıda 15 dakika içinde ikinci kez aranmaz, otomatik
   sorgunun son 5 dakikada sorduğu kod da beklenir (`ListingVerificationPolicy.cs` › `ManualLookupDueAt`); düğme bekleme sırasında kalan
   süreyi yazar, süren aramaya ikinci basış aynı işi döner. Elle arama otomatik sorgunun 6 saatlik sayacına ve gece kontrolüne dokunmaz.
+  **Hiç eşleşmemiş varyantta Eşleştirmeyi Dene** (sahip isteği, 25 Ara 2026; modelin satıştaki kartlarında "eşleşmedi" sayılan varyant varken): onaydan sonra yalnız o
+  modelin bağı olmayan varyantları aranır ve bulunan Ürün Eşleme'nin kuralıyla bağlanır (`LostLinkLookupService.cs` › `RequestMatchAsync`,
+  `ModelMatchJob.cs` › `RunAsync`; aynı iş türü). Bağlı ve koparılmış varyanta, taslak ya da satışa kapalı karta, gönderimi süren varyanta
+  dokunulmaz; panelde ürün, stok ve fiyat yazılmaz, pazaryerine bir şey gönderilmez, Sorunlar'a kayıt açılmaz.
+  Gönderim teklif satırından başlar: N11, Pazarama ve PttAVM'de eşleme teklifi de açar (N11 ve Pazarama'da 15 dakikalık geçiş farklı stoğu gönderir, ilk fiyatı tutar;
+  PttAVM'de ürün fiyatıyla bütün gider); Trendyol, Hepsiburada ve Shopify'da bu düğme, bağla aynı işlemde, yalnız bağladığı varyantlar için
+  Eksik Teklifleri Aç'ın yaptığını yapar (sahip kararı, 25 Ara 2026; `PanelPriceOffers.cs` › `OpenAsync`): teklif panel fiyatıyla açılır ve "gönderilmiş" sayılır, var olan teklife dokunulmaz.
+  Böyle açılan teklifi 15 dakikalık geçiş göndermez; Stok ve Fiyat Kontrolü açıksa farklı stoğu değişiklik beklemeden gönderir (saatlik tur pazaryerindeki stok panelden yüksekse ilk
+  güvenilir okumada, gece turu iki yönde), yani panelde stoğu 0 olan beden orada da 0 olur. Fiyatı kontroller tutar; panel fiyatı ilk anlık stok ya da fiyat değişikliğiyle (bir sipariş dahil) gider.
+  Panel fiyatı ya da KDV'si eksikse bağ kalır, sonuç varyantı ve nedenini yazar (`UnmatchedVariants.cs` › `Summary`).
+  Düğme arşivdeki, kapalı, onaydaki ya da taslak ilanı bağlamaz ve nedenini yazar; arşivdekileri Ürün Eşleme'de Arşiv Ürünlerini Dahil Et ile bağlarsın (N11 ve Pazarama'da
+  onaydaki ilan bağlanır). Yalnız PttAVM'de satışa kapalı ürün bağlanır, teklifi kapalı açılır (`PlatformProfile.cs` › `TakesArchived`). Kodu birebir tutan ilan önce işlenir (`ModelMatchJob.cs` › `OwnCodesFirst`).
+  Bütün liste okunmaz (`ModelListingReader.cs`): Trendyol model kodu, sonra 50'şer barkod; n11 model kodu, sonra stok kodu; Pazarama barkod ve stok kodu; Hepsiburada
+  stok kodu; Shopify stok kodu olarak model kodu, barkod ve stok kodu; PttAVM ürün kodu, varyant listesinin o barkodlar için verdiği ürünler ve barkod. Sonuç kaç
+  varyantın bağlandığını, kaçının bulunamadığını, kaçının neden bağlanmadığını yazar. Hepsiburada her bedeni ayrı ürün verir: bu düğme orada
+  her varyantı yalnız kendi stok kodu ya da barkoduyla bağlar, ürün bağı kurmaz ve var olana dokunmaz (`LinksByOwnCodeOnly`); toplu Ürün Eşleme değişmez. Bekleme 15 dakikadır; bağlantı kapalıyken ve taslakta düğme nedenini yazarak kapalı durur.
   **Bağlantıyı Kopar** onay ister ve Sorunlar'daki Eşleştirmeyi Kaldır'ın aynısını yapar (`PriceStockMonitorService.cs` › `UnlinkLostLinksAsync`): bağ silinmez,
   UNLINKED olur, stok ve fiyat gönderilmez, hiçbir okuma onu geri açmaz, Bulunamayan İlan sorunu kapanır, denetim kaydı yazılır; teklif ve yayın kaydı
   değişmez. Bildirimdeki **Geri Al** eski durumu getirir. Sonradan aynı menüde, koparılmış varyant durdukça görünen **Bağlantıyı Geri Al** aynısını yapar
   (`RelinkLostLinksAsync`; süre sınırı yok): bağ koparılmadan önceki durumuna döner (Bulunamadı ya da reddedilmiş), pazaryerine bir şey gönderilmez.
-  **Yayınla bütünü koparılmış kartı geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" diye reddedilir
+  **Yayınla bütünü koparılmış kartı geri açmaz**: kartın bütün varyantları koparılmışsa tekil yayın altı pazaryerinde de "bağlantısını sen kopardın" (denemenin
+  kopardığında "bulunamadı, bağlantısı koparıldı") diye reddedilir
   (`PublicationUnsentVariants.cs` › `CutRefusalAsync`); toplu yayın penceresinde kart **Bağlantısı Koparıldı** görünür, mağaza yalnız böyle kartlar
   için seçilemez. Trendyol, Hepsiburada, n11 ve Pazarama'da kartın bir bölümü koparılmışsa yalnız öteki yeni varyantlar gider.
   PttAVM ve Shopify modeli tek ürün olarak alır: modelin başka bir varyantı yayınlanırsa koparılmış varyant da yeniden gidebilir; koparma onayı bunu yazar.
@@ -734,12 +760,12 @@ Trendyol ve Pazarama'da** çekilir ve **tam liste** alınır, ada göre arama ya
 değer listeleri yalnız eşlenmiş kategoriler için okunur.
 
 **Küçülen liste uygulanmaz** (marka, kategori, alan ve değer listeleri; `ReferenceListShrink.cs` › `AllowedDrop`): okunan liste
-kayıtlı olandan en çok 50 kayıt ya da (hangisi büyükse) %20 (en çok 2.000; 100.000'den büyük listede %2) eksik olabilir, boş liste hiç
-uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
+kayıtlı olandan markada en çok 50, kategori, alan ve değer listesinde en çok 5 kayıt ya da (hangisi büyükse) %20 (en çok 2.000;
+100.000'den büyük listede %2) eksik olabilir, boş liste hiç uygulanmaz. Fazlası eksikse hiçbir kayıt silinmez, eşlemeler arşive gitmez; iş 45 dakika arayla iki kez daha okur, sonunda
 `REFERENCE_LIST_SHRANK` sorunu açılır. Küçülme gerçekse sahip ya da yönetici Kategori Eşleme'de (markada Marka Eşleme'de) **Küçülmeyi
 Onayla** der; onay 48 saat geçerlidir, sonraki okuma bir kez uygular. Ürün çekimi sırasında okunan kısa liste de uygulanmaz, çekim
-kayıtlı listeyle sürer. En çok 50 kaydın eksik gelmesini
-bu koruma yakalamaz; 50 kayıttan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
+kayıtlı listeyle sürer. Bu sınırın altında kalan eksik (markada en çok 50, ötekilerde en çok 5 kayıt ya da beşte bir) yakalanmaz;
+sınırdan kısa listede yalnız boş yanıt yakalanır. Shopify'ın ürün
 türleri mağazanın kendi listesidir, kuralın dışındadır.
 
 ## 3.11 Platformdan Ürün Çek
@@ -761,8 +787,38 @@ Hepsiburada, N11, Pazarama, PttAVM; durum `ACTIVE` ya da `VERIFIED`. Yöntem: **
 
 **Ürün Eşleme nasıl eşler** (`CatalogImportService.ProductImportMapping.cs` › `MapExistingCatalogProduct`): önce barkod, sonra stok kodu, ikisi bulamazsa model
 kodu + renk + beden. Tek varyanta inmeyen model kodu asla seçilmez. N11/Pazarama'da çapraz bakılır (uzak stok kodu ↔ panel
-barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır. Sonuç: Eşlenen · Zaten eşli · Panelde karşılığı
-yok · Çakışma.
+barkodu); Shopify barkod önceliklidir; PttAVM'nin kendi eşleyicisi vardır (aşağıda). Sonuç: Eşlenen · Zaten eşli · Panelde
+karşılığı yok · Çakışma.
+
+**PttAVM'de Ürün Eşleme** (`PttAvmProductMapping.cs` › `PttAvmProductMapping`, karar `PttAvmVariantMatch.cs` › `PttAvmVariantMatch`):
+
+- **Önce barkod:** PttAVM'nin listede barkoduyla verdiği seçenek, aynı barkodu (ya da stok kodunu) taşıyan etkin panel seçeneğine
+  bağlanır; iki tarafın renk adı farklı olabilir (PttAVM "Lacivert", panel "İndigo").
+- **Listede olmayan seçenek bağlanmaz.** PttAVM ürünün seçenek listesini vermezse yalnız tek seçenekli model bağlanır.
+- **Barkod yoksa renk ve beden adı** yalnız kesin olduğunda bağlar: listede tek renk ya da tek beden vardır ve model o renk ile bedeni
+  bir kez taşır.
+- **Belirsizse bağlanmaz, Sorunlar'a yazılır** (`PRODUCT_MAPPING_UNMATCHED`): aynı barkod iki panel seçeneğinde ya da PttAVM'de iki
+  yerde, barkod başka modelde, PttAVM'nin verdiği renk ve beden adı okunamıyor ya da modelin başka bir seçeneğiyle aynı. Seçenek sonra
+  bağlanınca uyarı kapanır.
+- **Var olan bağ değişmez**; listede olmasa da kalır. Sahibin kestiği bağ açılmaz.
+- PttAVM gönderimde seçeneği renk ve beden adıyla tanır: adı panelden farklı olan yeni bağ PttAVM'nin adını saklar
+  (`MarketplaceVariantLink.ExternalOptionSignature`), fiyat, stok ve ürün gönderimleri o adla gider. Tam Katalog Taraması ve Tek
+  Ürün Çekimi de kurduğu yeni bağda bu adı saklar.
+- **Bir modelde aynı ad iki seçeneğe verilmez:** PttAVM iki seçeneği aynı adla listeliyorsa Ürün Eşleme de ürün çekimi de ikinci bağı
+  kurmaz, bağlı seçeneğin adını da başka seçeneğin adına çevirmez; ikisi de Sorunlar'a yazılır. Yine de iki bağlı seçenek aynı adla
+  gidecekse yalnız o ürün gönderilmez (`PTTAVM_VARIANT_NAME_REPEATED`, 2. bölüm).
+- **Taslak ürün bağlanmaz:** kartı Taslak olan seçenek özette "Taslak" sayısında, Çekilen Kayıtlar'da adıyla görünür; Sorunlar'a
+  yazılmaz.
+- **Yeni bağın teklifi modelinin durumunu alır:** modelin PttAVM'deki öteki teklifleri etkinse ürün PttAVM'de satışa kapalı olsa da
+  etkin açılır (PttAVM kapalı ürüne de fiyat ve stok alır), hepsi duraklatılmışsa duraklatılmış açılır. Modelin orada başka teklifi
+  yoksa PttAVM'nin durumu geçerlidir: kapalı ürünün teklifi duraklatılmış açılır ve kendiliğinden gönderilmez (özet bunları ayrıca sayar).
+- **Yeni bağ bir kez mutlaka gönderilir:** fiyatı ve stoğu PttAVM ile aynı olsa da gönderilmiş sayılmaz, çünkü PttAVM'nin hiç
+  onaylamadığı fiyat gece kontrolünde bütün ürünü bekletir. İlk fiyat ve stok olağan gönderimle ("Bekleyen Stok ve Fiyat Gönderimi")
+  gider; ürün bütün gittiği için ürün fiyatı bağlı seçeneklerin en düşüğüdür, ötekiler farkla yazılır.
+- **Yalnız Eşleme Özeti** (Gelişmiş Seçenekler; Ürün Eşleme'de, seçilenler arasında PttAVM varsa; pencere **işaretli** açılır):
+  PttAVM'yi okur, bağ, teklif ve uyarı yazmaz. Düğme işaretliyken **Özeti Al**, değilken **Eşlemeyi Başlat** yazar. PttAVM ile
+  birlikte başka pazaryeri seçiliyse özet yalnız PttAVM içindir, ötekilerde eşleme yapılır. İş yarıda kalıp yeniden başlarsa özet
+  baştan sayılır. İşlem Takibi'nde adı **Eşleme Özeti**'dir; iş kaç seçeneğin bağlanacağını, Çekilen Kayıtlar her modelin seçeneklerini ve bağlanmayanın nedenini yazar.
 
 **Gelişmiş Seçenekler** (`product-import-options.ts` › `ProductImportOptionVisibility`):
 
@@ -772,6 +828,7 @@ yok · Çakışma.
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |
+| **Yalnız Eşleme Özeti** | açık | Ürün Eşleme, seçilenler arasında PttAVM varsa: PttAVM'de hiçbir şey bağlanmaz, iş özeti ne bağlanacağını yazar; işaret kalkınca bağlar |
 | **Onay Bekleyen Ürünleri Dahil Et** | kapalı | Trendyol onay sürecindeki ürünler; N11/Pazarama/PttAVM'de her zaman dahil |
 
 - Yalnız Fiyat ve/veya Stok işaretli, içerik kutusu kapalıysa **yalnız fiyat/stok** yazılır; kategori, özellik, görsel,
@@ -800,6 +857,12 @@ eşler; Shopify dışındaki her pazaryerinde):
   Hepsiburada, N11, Pazarama ve PttAVM'de de yapılır; çekimin **açtığı** ürün eşlenen kategoriyi alır, var olan ürünün
   kategorisine dokunulmaz (`ObservedProductCategory`). Kök kategori adları tekildir (aynı adla ikinci kök açılmaz;
   `RootCategoryNamesUnique`, 13 Kas 2026).
+- **Kaldırılan özellik, değer ve marka** (sahip kararı 24 Ara 2026): panelde kaldırılmış özellik, değer ya da kapatılmış marka yalnız **Mevcut
+  Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır (listede ya da ilanda geçiyorsa); işaretsiz çekimde kapalı kalır, aynı adla
+  ikincisi açılmaz. Kapalı kalan Renk ya da Beden varyantın seçeneğini değiştirmez; ilan kaldırılmış bir değeri taşıyorsa kartın o özellikteki
+  ataması (ortak ve varyanta özel) olduğu gibi kalır ve sorun kaydı açılmaz (`CatalogAttributeService.Attributes.cs` › `LeftToTheCardAsync`;
+  `ImportedAttributeDefinition.cs` › `LeftClosedAsync`;
+  `CatalogAttributeService.cs` › `EnsureAttributeValuesAsync`; `PanelBrandByName.cs` › `ReopenAsync`).
 - **Özellik**: aynı adlı etkin panel özelliği kullanılır, yoksa açılır; değerler Trendyol listesinden yazılır. "Web Color"
   değerleri panel değeri olarak eklenmez.
   - **Değer eşlemesi**: panel değeri o alanda güncel listedeki bir değere zaten eşliyse çekim aynı adlı ikinci bir eşleme eklemez ve var olan
@@ -809,7 +872,9 @@ eşler; Shopify dışındaki her pazaryerinde):
     kartta biri zaten varsa öteki de ona bağlanır ve onun adıyla görünür (`CatalogImportService.ProductImportOptions.cs` › `UpsertCatalogOptions`). Kelime arasındaki + beden işareti sayılmaz
     ("Düğme + Fermuar" ile "Düğme - Fermuar" aynı değerdir). Panel ikisini tek
     değerde tuttuğundan çekim panel değerini yalnız kendi bedenine eşler; ötekini eşlemez, panel değerinin adını da değiştirmez. Öteki
-    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir.
+    beden için **Kategori Özellikleri** penceresinde ayrı adla (ör. "36 inç") bir panel değeri açılıp eşlenir. Trendyol'a gönderimde panel değeri
+    (36) hem 36'ya hem 36"ya eşliyse kendi yazılışındaki beden gider; başka adlı bir panel değerinde ("36 inç") en son yapılan eşleme gider
+    (`SizeMarks.cs` › `OwnSize`; `ProductPublicationComposer.cs` › `ChooseExternalValue`).
 - **Seçenek**: Renk/Beden panel seçeneği ve değerleri açılır ya da yeniden kullanılır.
 - **Marka** (sahip kararı 12 Kas 2026): çekim ilanın markasını **kategori gibi kendisi kurar**, pazaryerine ayrıca soru sormadan, yalnız
   ilanın taşıdığından (`ImportedBrandRule.cs` › `ImportedBrandRule`; `CatalogImportService.ProductImportUpsert.cs` › `ImportBrandId`):
@@ -819,7 +884,7 @@ eşler; Shopify dışındaki her pazaryerinde):
   - Eşleme yalnız marka numarası taşıyan ilanda yazılır (Trendyol). Hepsiburada, N11, Pazarama, PttAVM ve Shopify ilanları
     yalnız marka adı taşır (PttAVM hiç taşımaz): çekimin açtığı üründe marka panelde ada göre bulunur ya da açılır,
     **eşleme yazılmaz**.
-  - Kapatılmış panel markası yeniden açılmaz; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
+  - Kapatılmış panel markası yalnız **Mevcut Ürün Bilgilerini Güncelle** işaretli çekimde yeniden açılır, işaretsizken ürün markasız kalır; bir pazaryeri markası iki panel markasına eşliyse ya da aynı adlı panel
     markası başka bir markaya eşliyse ürün markasız kalır ve marka **Eşlenmemiş {Platform} Markaları** listesine düşer
     ("…çekimde eşlenemedi: … Eşleştirmeler › Marka Eşleme'de kontrol edin.", `ImportedBrandRule.cs` › `UnusableSummary`).
   - Marka bir model alanıdır (3.1): çekim **var olan** modelin markasını değiştirmez; farklı markayla gelen renk modelin
@@ -921,6 +986,9 @@ _Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; onay 
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
 atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da sürüyor sayılır, yeniden gönderilmez;
   `publication-status.ts` › `isPublicationStatusPending`) (`product-publication-submit.ts` › `marketplacePublishLines`; `ProductEditorSaveService.cs` › `UpdateProductAsync`).
+Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
+"önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
+(`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify
@@ -1012,8 +1080,10 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
   ve zile bildirim gelir (`ProductApprovalReconciliationPolicy.cs` › `PendingRecheckDelay`).
   Süre dolunca yazılan ileti mağazanın kendi adını ve aranacak anahtarı söyler (`ProductApprovalReconciliationPolicy.cs` ›
   `DeadlineExpiredMessage`): Trendyol, Pazarama ve PttAVM'de barkod, Hepsiburada, N11 ve Shopify'da stok kodu; Hepsiburada'da bakılacak yer
-  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla kaydedilmiş eski ileti Sorunlar'da ve iş
-  ekranlarında Hepsiburada'nın iletisi olarak gösterilir; kayıt değiştirilmez (`OperationalIssueShownText.cs` › `ForMarketplace`).
+  Merchant Panel > Aksiyon Bekleyen Ürünler'dir. Hepsiburada için "Trendyol" adıyla, N11 ve Shopify için
+  "Barkodu" diyerek kaydedilmiş eski ileti Sorunlar'da, işin listesinde ve ayrıntısında, Kuyruk ve Kota ile API Sağlık hata
+  pencerelerinde ve Panel'in Entegrasyon Durumu'nda mağazanın bugünkü iletisiyle gösterilir; kayıt değiştirilmez
+  (`OperationalIssueShownText.cs` › `ForMarketplace`).
 - **Aynı içerikle yeniden Yayınla**: önceki başarılı gönderim hâlâ geçerliyse yeni iş açılmaz. Pazaryeri kartı sonradan reddettiyse, kart
   arada başka içerikle gönderildiyse ya da varyantı pazaryerinde bulunamıyorsa yeniden gönderilir (`PublicationResend.cs` ›
   `PublicationResend`). Shopify'da Güncelle her zaman yeni iş açar; ürün Shopify'daki içerikle aynıysa üstüne yazılmaz.

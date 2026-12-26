@@ -190,15 +190,15 @@ jobs:
           PURITY_SKIP_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
         run: bash .claude/scripts/move-purity-gate.sh "$PURITY_BASE" "$PURITY_HEAD"
 
-      # A raised number in the web's css-growth-baseline.json needs an entry with its reason in css-baseline-raises.json, added in the
-      # same push (seventh scoring, 13 Dec 2026). The gate reads the baseline with check:css's own rules (css-growth-rules.mjs), so only
-      # held numbers count. Off main the branch is compared with its merge base on main.
-      - name: CSS baseline raises carry a reason
+      # A raised number in any ratchet's baseline (the list: .claude/scripts/baseline-raise-rules.mjs) needs an entry with its reason
+      # in a file of its own under .claude/scripts/baseline-raises/, added in the same push. Off main
+      # the branch is compared with its merge base on main.
+      - name: Baseline raises carry a reason
         env:
-          CSS_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          CSS_GATE_HEAD: ${{ github.sha }}
-          CSS_GATE_OFF_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
-        run: bash .claude/scripts/css-baseline-raise-gate.sh "$CSS_GATE_BASE" "$CSS_GATE_HEAD"
+          BASELINE_GATE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASELINE_GATE_HEAD: ${{ github.sha }}
+          BASELINE_GATE_OFF_MAIN: ${{ github.ref != 'refs/heads/main' && '1' || '' }}
+        run: bash .claude/scripts/baseline-raise-gate.sh "$BASELINE_GATE_BASE" "$BASELINE_GATE_HEAD"
 
       # Real systemd on the runner: the sandbox settings of every deploy/systemd/ravencia-*.service unit are given to a
       # transient unit (systemd-run) that runs the basic host commands the units' scripts use (tar, cp, sha256sum, flock,
@@ -1090,6 +1090,9 @@ jobs:
       - name: The edge image names the iOS app for its saved passwords
         run: bash tests/ops/edge-app-association.sh marketplacehub-edge:ci-build
 
+      - name: The edge image keeps the host token out of its logs
+        run: bash tests/ops/edge-log-secrets.sh marketplacehub-edge:ci-build
+
       - name: Scan edge image (CRITICAL, fixable)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -1214,13 +1217,42 @@ jobs:
 
       # Every release-notes/*.md follows its rules (name, one to three lines, at most 90 characters, no middle dot; from 26 Dec 2026
       # on also Kategori, Tür, Başlık and Ayrıntı; the build only reads the notes). A codex/* branch that changes what the owner sees in the web source adds a release-notes/*.md file, or says
-      # "Release note: none" in one of its commit messages (internal refactors only); off a codex/* branch that part passes.
+      # "Release note: none" in the message of every commit that changes it (internal refactors only); off a codex/* branch that part passes.
       - name: Check the branch has a release note
         working-directory: src/MarketplaceHub.Web
         run: npm run check:release-note
 
+      # age for src/features/settings/age-cli.test.ts: the panel opens a copy the age program made, as the server makes it
+      # (deploy/backup/offsite-copy.sh). The same step as in backup-chain.
+      - name: Install age
+        run: |
+          set -Eeuo pipefail
+          # The Ubuntu mirrors fail now and then (apt-get exit code 100): update + install are tried up to 5 times with
+          # growing waits (10, 20, 40, 60 s). The last attempt's output and exit code are shown as they are.
+          # age comes from the Ubuntu archive, so the runner's other package sources are switched off first: one of them
+          # being down fails apt-get update on every attempt (packages.microsoft.com, 15 Dec 2026). A warning, not a stop.
+          export DEBIAN_FRONTEND=noninteractive
+          bash "$GITHUB_WORKSPACE/.claude/scripts/ci-apt-ubuntu-only.sh" \
+            || echo "::warning::Could not switch off the package sources this job does not use; apt runs with all of them"
+          waits=(10 20 40 60)
+          for attempt in 1 2 3 4 5; do
+            status=0
+            sudo -E apt-get -o Acquire::Retries=3 update && \
+              sudo -E apt-get -o Acquire::Retries=3 install -y --no-install-recommends age || status=$?
+            [[ "$status" -ne 0 ]] || break
+            if [[ "$attempt" -eq 5 ]]; then
+              echo "Installing age failed on attempt 5 (exit code $status)." >&2
+              exit "$status"
+            fi
+            echo "Installing age failed on attempt $attempt (exit code $status); trying again in ${waits[attempt-1]} s." >&2
+            sleep "${waits[attempt-1]}"
+          done
+          age --version
+
       - name: Test frontend
         working-directory: src/MarketplaceHub.Web
+        env:
+          AGE_REQUIRED: '1'
         run: npm test
 
       - name: Build frontend

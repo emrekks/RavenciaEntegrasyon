@@ -546,17 +546,24 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     private static string? JobResource(IntegrationJob job) =>
         job.JobType == MarketplaceJobTypes.StockReconciliation && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal)
             ? FullStockRoundResource
+            : job.JobType == MarketplaceJobTypes.ListingLookup && job.JobDedupKey.Contains(LostLinkLookupService.MatchKey, StringComparison.Ordinal) ? ModelMatchResource
             : PayloadResource(job.PayloadJson);
 
+    // Ürün Eşleme as a summary (PRODUCT_SYNC, "Yalnız Eşleme Özeti"): it links nothing, so it is not shown as a product pull.
+    internal const string MappingPreviewResource = "MAPPING_PREVIEW";
+
+    // "Eşleştirmeyi Dene" on a product without a link: a LISTING_LOOKUP that links what it finds.
+    internal const string ModelMatchResource = "MODEL_MATCH";
+
     // The list the job works on (a reference sync reads CATEGORIES, BRANDS or CATEGORY_ATTRIBUTES), which tells two jobs of one type apart.
-    private static string? PayloadResource(string payloadJson)
+    internal static string? PayloadResource(string payloadJson)
     {
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
-            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                && document.RootElement.TryGetProperty("resourceType", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String
-                ? value.GetString() : null;
+            if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            if (document.RootElement.TryGetProperty(ProductImportScanPolicy.MappingPreviewFlag, out var preview) && preview.ValueKind == System.Text.Json.JsonValueKind.True) return MappingPreviewResource;
+            return document.RootElement.TryGetProperty("resourceType", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
         }
         catch (System.Text.Json.JsonException) { return null; }
     }

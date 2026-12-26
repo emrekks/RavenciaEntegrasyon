@@ -16,6 +16,15 @@ describe('job presentation', () => {
     expect(jobPresentation('STOCK_RECONCILIATION', 'FULL_STOCK_RECONCILE').direction).toBe(jobPresentation('STOCK_RECONCILIATION').direction)
   })
 
+  it('tells the PttAVM mapping summary from a product pull', () => {
+    expect(jobTitle('PRODUCT_SYNC', 'PttAVM', 'MAPPING_PREVIEW')).toBe('PttAVM Eşleme Özeti')
+    expect(jobSubtitle('PRODUCT_SYNC', 'MAPPING_PREVIEW')).toBe('Okuma: Eşleme Özeti Çıkarma')
+    expect(jobTitle('LISTING_LOOKUP', 'N11', 'MODEL_MATCH')).toBe('N11 Eşleştirme Denemesi')
+    expect(jobSubtitle('LISTING_LOOKUP', 'MODEL_MATCH')).toBe('Okuma: Bağlı Olmayan Varyantları Arama')
+    expect(jobTitle('LISTING_LOOKUP', 'N11')).toBe('N11 Varyant Arama')
+    expect(jobTitle('PRODUCT_SYNC', 'PttAVM')).toBe('PttAVM Ürünler')
+  })
+
   it('takes the platform of the connection for shared types and leaves the panel own work without one', () => {
     expect(jobTitle('ORDER_STATUS_SYNC', 'Shopify')).toBe('Shopify Açık Sipariş Takibi')
     expect(jobTitle('PRODUCT_MEDIA_ARCHIVE', 'Ravencia')).toBe('Görsel Arşivi')

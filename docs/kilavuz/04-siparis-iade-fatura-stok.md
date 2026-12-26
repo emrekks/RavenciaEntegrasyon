@@ -92,14 +92,23 @@ _Son doğrulama: 9 Aralık 2026._
 | İşleme Alınanlar | Processing ve ReadyToShip paketler |
 | Kargoda | Shipped paketler (teslim edilemeyen paket yalnız **Teslim Edilemedi**'de; `OrderQueryService.OrderList.cs` › `PackageStatusesForOrderTab`) |
 | Teslim Edildi | Delivered |
-| İptal | Tamamen iptal edilenler, iptal edilmiş bölünmüş paketler (Shopify hariç) ve iptal adedi olan satırlar |
+| İptal | Yalnız tamamı iptal edilen siparişler; kalanı süren sipariş burada görünmez (`OrderCancellationTabs.cs` › `Whole`) |
 | Yeniden Gönderimler | Trendyol'un "yeniden gönderim" işaretli paketleri ve sahibin elle eklediği yeniden gönderimler; filtre "Kargoya Verilmeyenler" |
 | Askıda | OnHold paketler ve askıdaki paketsiz Hepsiburada siparişleri |
-| Kısmi İptal | Tamamen iptal edilmemiş ama satırında iptal adedi olan her sipariş; teslim edilmişler dahil (1 Kas kararı) |
+| Kısmi İptal | Bir kısmı iptal edilip kalanı süren her sipariş, teslim edilmişler dahil: satırında iptal adedi ya da iptal edilmiş paketi olan. Paketin içeriği okunamadıysa da sipariş buradadır; hangi ürünün iptal edildiği bilinmez, yazılmaz. Bölünen ya da bozulan paket (`UnPacked`) ve Shopify'ın iptal edilen gönderimi iptal sayılmaz (`OrderCancellationTabs.cs` › `Partial`) |
 | Teslim Edilemedi | Undelivered |
 | İnceleme Gerekli | ManualReview paketler ve durumu okunamayan paketsiz siparişler |
 | **Bekleyen İşler** (sekme satırında Yeni'nin solunda her zaman durur) | Depo kuyruğu: NEW, PROCESSING, READY_TO_SHIP, PARTIALLY_CANCELLED, MANUAL_REVIEW; yalnız etkin (`ACTIVE`/`VERIFIED`/`CONNECTED`) bağlantılarınkiler. Menü rozeti ve Genel Bakış kartı açar (`DashboardModels.cs` › `DashboardMetricPolicy`; `DashboardReadService.cs` › `PendingOrderMetricsQuery`). |
 | **Geciken** | Bekleyen İşler içinden kargoya verme süresi (`ShipmentDueAt`) **geçmiş** olanlar (`DashboardReadService.cs` › `LateOrderMetricsQuery`) |
+
+Bir sipariş İptal ve Kısmi İptal'in ikisinde birden olmaz; sekme sayıları, listeler ve "Kısmi İptali Olanlar" süzgeci aynı kuralı okur.
+Kısmi İptal sekmesinde ve bu süzgeçte satır, pazaryeri adının yanında "Kısmi İptal" rozeti taşır (`OrdersPage.tsx` › `partlyCancelledRows`).
+Süzgeç İptal sekmesinde sunulmaz, o sekmeye geçince kalkar (`order-date-filters.ts` › `tabFilters`). İki istisna:
+
+- Durumu panelde elle verilmiş Shopify siparişi yalnız o durumun sekmesindedir: iptal adedi varsa "Kısmi İptali Olanlar" süzgecinde
+  çıkar, Kısmi İptal sekmesinde çıkmaz (`OrderQueryService.OrderList.cs` › `ApplyStatusFilter`).
+- İptal Tarihi süzgeci satırda iptal adedi ister: iptal edilen paketinin içeriği okunamayan, satırında iptal adedi olmayan sipariş tarih seçilince
+  listeden düşer (`OrderQueryService.OrderList.cs` › `ApplyDateFilters`).
 
 **İade Edildi, İadede, Ödeme Bekleniyor ve Doğrulanmadı sekmeleri yoktur** (sahip kararı, 13 Kas 2026): ödeme bekleyen
 (Trendyol) ve iadedeki siparişler ve sayıları **Tümü**'nde kalır; sunucu `RETURNED`, `RETURN_IN_TRANSIT`, `PAYMENT_PENDING`,
@@ -125,7 +134,7 @@ Bir sipariş durumu sekmede, satırdaki halkada, dışa aktarmada ve Shopify dur
 **Filtreler** (`OrdersPage.tsx`): Kargo; Fatura durumu (Fatura Bekliyor, Fatura İletiliyor, Fatura İletilemedi,
 İnceleme Gerekli, Faturası Mevcut, Fatura Oluşturulamadı ya da Alıcı Reddetti, Fatura Sonucu Belirsiz, Fatura İptal; yerine yenisi kesilmiş ret ya da iptal sayılmaz); Fatura Türü (Bireysel,
 Kurumsal, Kurumsal (Vergi No Yok), Kurumsal (Vergi No Belirsiz)); Bölge (Türkiye, Mikro İhracat, Belirsiz); Kısmi İptali Olanlar; Etiketi Yazdırılanlar /
-Yazdırılmayanlar. Sayfa açıkken basılan bir bağlantı (bildirim, "Kalan ürün") kendi listesini açar; önceki sekme, arama ve süzgeçler
+Yazdırılmayanlar. Sayfa açıkken basılan bir bağlantı (bildirim) kendi listesini açar; önceki sekme, arama ve süzgeçler
 kalmaz (`list-url-state.ts` › `useListUrlSync`). Arama: sipariş numarası, ürün adı, stok kodu, barkod. **Rakamlardan oluşan arama müşteri kaydında
 aranmaz** (kimlik ve telefon numarası güvenliği; `OrderQueryService.OrderList.cs` › `SearchesCustomerSnapshot`).
 
@@ -340,10 +349,16 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
   "Müşteri isteği bilinmiyor; göndermeden önce seçin." (`ReturnFinalizedWithChoice.tsx` › `ReturnFinalizedWithChoice`).
 - **Değişimle kapanan Hepsiburada talebi**: daha önce iletilmiş **aynı fatura linki** Hepsiburada'ya kendiliğinden yeniden
   gönderilir; yeni fatura kesilmez, E-Faturam'a gidilmez. Paket kesin bilinmiyorsa ya da fatura iletim anahtarı kapalıysa
-  hiçbir şey gönderilmez, sahibe not bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
+  hiçbir şey gönderilmez, kayıt bırakılır (`HepsiburadaExchangeInvoiceResend.cs` › `HepsiburadaExchangeInvoiceResend`).
   Hepsiburada'nın belgesine göre faturası olan pakete gönderilen link reddedilir (409, "Pakete ait fatura eklenmiş"); bu ret canlıda doğrulanmadı.
-  Hepsiburada reddederse ya da denemeler biterse iş İşlem Takibi › İşler'de, not Sorunlar'ın "Diğer (Sayılmaz)" türünde açık kalır; iş **Manuel Yeniden Dene**
-  ile yeniden gönderilebilir, başarılı gönderim ikisini de kapatır (`InvoiceDueScan.cs` › `CloseDeliveryJobsSettledElsewhere`).
+  Hepsiburada reddederse ya da denemeler biterse iş İşlem Takibi › İşler'de açık kalır; iş **Manuel Yeniden Dene**
+  ile yeniden gönderilebilir, başarılı gönderim işi ve kaydı kapatır (`InvoiceDueScan.cs` › `CloseDeliveryJobsSettledElsewhere`).
+  Reddedilen, sonucu alınamayan ya da paketi bilinmeyen gönderim Sorunlar'da sayılan **Yeniden Gönderilemeyen Fatura** türündedir, yaşından
+  kapanmaz; zil kayıt başına bir kez çalar (iş kendisi yeniden deniyorsa ancak denemeler bitince). İletim anahtarının kapalı olması sizin
+  ayarınızdır: sorun sayılmaz, zil çalmaz, notu "Diğer (Sayılmaz)" türünde kalır. Link gönderilince ya da yeniden sıraya alınınca kayıtla birlikte
+  bildirim de kapanır. İş yeniden denendiğinde talep değişimle kapanmış görünmüyorsa, fatura iptal sürecindeyse ya da sipariş tümden iptalse
+  link gönderilmez, kayıt ve bildirim "Artık Gerekmiyor" diye kapanır (`MarketplaceInvoiceDelivery.cs` › `NoLongerDueAsync`;
+  `ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
@@ -695,8 +710,12 @@ _Son doğrulama: 9 Aralık 2026._
   **sonradan da düşülmez**. İptalde önce eksik adet geri alınır, sonra düşülmüş adetler stoğa döner.
 - `STOCK_ORDER_CONSUMPTION_BLOCKED` sorunu satır stoktan tam düşülemediğinde açılır: "Sipariş stoğu kısmen düşürüldü: … N
   adet stoktan düşülemedi. Paneldeki stok sayısını kontrol edin. Rezervasyon tutulmaz; stok sıfırın altına inmedi (bilgi
-  amaçlı)." Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da o kalemin stoğunun
-  **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, uyarıyı kapatır
+  amaçlı)." Sorunlar'da ve zilde bu kayıtların yerine **model başına bir kayıt** görünür (sahip kararı, 25 Ara 2026; tür **Stok**, `STOCK_SHORTFALL`):
+  "MODEL KODU: stok olmadığı için stoktan düşülemedi. Bu modelin stoklarını kontrol et." Sayaca girer, zil model başına bir kez çalar;
+  Görüldü dedikten sonra aynı modelin yeni bir siparişi düşülemezse yeniden sayılır ve çalar (`OperationalIssueSync.cs` › `SyncStockShortfallsAsync`).
+  Panel varyantına eşleşmemiş satır düşüm denemediği için bu kaydı açmaz; model kodu olmayan ürünün kaydı Diğer'de eski metniyle durur.
+  Kapanma yolları: eksik adedin iptalle sıfırlanması (`OrderIngestionService.OrderLineAllocation.cs` › `StockShortfallNotices.DedupeKey`) ya da modelin herhangi bir rengi ya da bedeninin stoğunun
+  **elle** düzeltilmesi, belirlenmesi veya dosyadan yüklenmesi; elle sayım sahibin sayımıdır, modelin bütün uyarılarını kapatır, yaşlandığı için kapanmaz
   (`StockShortfallNotices.cs` › `ResolveForInventoryItemsAsync`; `InventoryService.cs` › `SetOnHandAsync`; `ProductTransferApplyRun.cs` › `StockMovementWriter.CloseShortfallNoticesAsync`).
 
 **Hareket türleri**: eldeki stoğu değiştirenler — sipariş, elle düzeltme, pazaryeri stoğu çekimi, açılış stoğu, iade
@@ -729,6 +748,17 @@ Hareketleri (3.14).
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
   gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
   (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
+- **Pazarama toplu fiyat gönderimi** (ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): Pazarama fiyat ve stok isteklerini 12,5 saniyede
+  bir alır. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada bekleyen aynı tür değişiklikleri kendi isteğine toplar (kendisiyle birlikte en
+  çok 500 iş). Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
+  gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
+  İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
+  satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
+  Pazarama toplu isteği bütünüyle reddederse istek ikiye bölünerek yeniden gönderilir, sağlam satırlar gider, yalnız tek başına da
+  reddedilen satır ret ve sorun kaydı alır. Bölme sınırına takılan satır reddedilmiş yazılmaz, kendi gönderimiyle yeniden gider (`PriceSendGathering.cs` › `LeaveToOwnSendsAsync`).
+  Bölme bir gönderimde en çok 24 ek istektir ("değer zaten aynı" bölmesi de bu sınırdadır; `PazaramaPriceStockPush.cs` › `MaxSplitRequests`). Bölme sürerken mağazanın öteki
+  gönderimleri, satış düşüşü de, bekler. Hesapla (istek arası 12,5 sn): 500 satırda bir bozuk satır yaklaşık 22 istek, 4,6 dakika; en çok 26 istek, 5,4 dakika. Bölmenin her adımı
+  sunucu günlüğüne "Pazarama toplu istek bölünüyor", sonu süresiyle "bölmesi bitti" diye yazılır; İşlem Takibi'nde iş "Pazarama toplu istek bölündü" özetiyle biter. Toplu gönderim bitmeden içindeki ürün silinemez; Pazarama'nın yanıtı 8 saate kadar beklenebilir (`PriceInventorySendPolicy.cs` › `PollDeadline`).
 
 **Otomatik fiyat/stok yazması** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs` › `AutomaticPriceStockWrites.OpenConnectionIdsAsync`). Kapalı bağlantıda stok dağıtım işi kuyruğa

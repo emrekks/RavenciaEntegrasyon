@@ -285,17 +285,10 @@ tiplerle (`PRODUCT_SYNC`, `PRICE_INVENTORY_SYNC`, `SHIPMENT_ACTION`, `INVOICE_MA
   - Varyantlar `GetProductsWithVariants(page, size)` ile okunur; sayfalar **1'den** başlar (canlı: "Page 0'dan büyük olmalıdır").
     Yanıttaki `TotalPage`'e kadar her sayfa okunur (29 Ekim, M-1); 100 sayfa sınırını aşan ya da sınırda bitmeyen liste
     eksik sayılır, önbelleğe yazılmaz; aile gönderimi bu durumda `PTTAVM_REMOTE_VARIANT_UNREADABLE` ile durur.
-  - Bu servis varyantı barkodsuz verir: `VariantId`, `VariantName` ("S"), `Quantity`, `PriceDifference`, `Limit`.
-    Varyant `FK4530/7101` kimliğiyle, `FK4530-S` stok koduyla, `FK4530` model koduyla okunur.
-  - **Eşleme (22 Ekim, değişti):** beden adı ve başlıktaki renkle tahmin yapılmaz. "Ürün Eşleme" modelin panel
-    varyantlarının barkodunu, tanımazsa stok kodunu `BarkodKontrol` ile PTT AVM'ye sorar; PTT AVM kodu bu model ürünü
-    (aynı `UrunId` ya da model barkodu) altında gösterirse varyant o kodla bağlanır. Fiyat, stok ve siparişler bu kodla
-    yürür. Tanınmayan varyant bağlanmaz, "Ürün eşlenemedi" uyarısına düşer. Daha önce `FK4530/7101` ile bağlanmış
-    varyantın bağı doğrulanan kodla değiştirilir; doğrulanmış bağlar yeniden sorulmaz. Sorgu okuma kotasını (30/dk)
-    kullanır; ilk eşleme büyük katalogda uzun sürebilir. Bir sorgu hata verirse çalıştırmanın kalanında sorulmaz
-    (`PTTAVM_CODE_CHECK_FAILED`).
-  - `BarkodKontrol`'ün bir varyant barkodu için model ürününü döndürdüğü canlıda doğrulanacak; döndürmezse varyantlar
-    eşlenmez (yanlış bağ kurulmaz).
+  - Bu servis varyantı yaklaşık 22 Aralık 2026'dan beri barkoduyla verir. Barkodsuz satır (`VariantId`, `VariantName` ("S"),
+    `Quantity`, `PriceDifference`, `Limit`) `FK4530/7101` kimliğiyle, `FK4530-S` stok koduyla, `FK4530` model koduyla okunur.
+  - **Eşleme:** "Ürün Eşleme" listedeki barkodu taşıyan panel varyantını bağlar; listede olmayan ya da kesin olmayan varyant
+    bağlanmaz (`docs/kilavuz/03-katalog-ve-urunler.md`, "PttAVM'de Ürün Eşleme").
   - Sipariş satırında `UrunBarkod` modelin barkodu, `VariantBarkod` satılan varyantın barkodudur (canlı: `RYP001` / `RYP00105`);
     satır `VariantBarkod` ile panel varyantına bağlanır.
   - Fiyat/stok gönderimi `FK4530/7101` gibi kimlikle bağlı varyantta panel barkodunu, barkodu olmayan varyantta stok kodunu

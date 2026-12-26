@@ -34,7 +34,7 @@ public static class AuthEndpoints
         group.MapPost("/mfa/setup", MfaSetupAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("each call issues a new authenticator secret").Produces<MfaSetupView>();
         group.MapPost("/mfa/confirm", MfaConfirmAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("issues new one-time recovery codes; a one-time code is accepted once").Produces<RecoveryCodesView>();
         group.MapPost("/mfa/challenge", MfaChallengeAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("a one-time code is accepted once; each attempt counts toward the lockout").Produces<SessionStateView>();
-        group.MapPost("/mfa/disable", MfaDisableAsync).RequireRateLimiting(StepRateLimit).Idempotent("turns the second factor off; a repeat finds it off").Produces(StatusCodes.Status204NoContent);
+        group.MapPost("/mfa/disable", MfaDisableAsync).RequireRateLimiting(StepRateLimit).Idempotent("turns the second factor off; a repeat is refused (409) and changes nothing").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/recovery-codes/regenerate", RecoveryRegenerateAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("each call replaces the recovery codes with new ones").Produces<RecoveryCodesView>();
         group.MapPost("/sessions/{id:guid}/revoke", RevokeSessionAsync).Idempotent("ends the named session; a repeat finds it ended").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/sessions/revoke-others", RevokeOthersAsync).Idempotent("ends the other sessions; a repeat ends none").Produces(StatusCodes.Status204NoContent);
@@ -175,7 +175,7 @@ public static class AuthEndpoints
         // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The new password is accepted, so
         // from here on nothing stops when the client disconnects. This session's row is locked before the phones, as a registration does.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        user.ForcePasswordChange = false; user.SessionVersion++;
+        user.ForcePasswordChange = false; user.BumpSessionVersion();
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session.Id} FOR UPDATE""", CancellationToken.None);
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
@@ -217,12 +217,13 @@ public static class AuthEndpoints
         return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired });
     }
 
-    private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db)
+    private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         var security = await db.UserSecurities.AsNoTracking().SingleAsync(x => x.UserId == session.UserId, context.RequestAborted);
         var remaining = await db.RecoveryCodes.CountAsync(x => x.UserId == session.UserId && x.BatchId == security.RecoveryBatchId && x.UsedAt == null && x.InvalidatedAt == null, context.RequestAborted);
-        return Results.Ok(new { totpState = security.TotpState.ToString().ToUpperInvariant(), recoveryCodesRemaining = remaining });
+        var mfaRequired = await securityPolicy.RequiresMfaOfUserAsync(configuration, session.UserId, context.RequestAborted);
+        return Results.Ok(new { totpState = security.TotpState.ToString().ToUpperInvariant(), recoveryCodesRemaining = remaining, mfaRequired });
     }
 
     private static async Task<IResult> SessionsAsync(HttpContext context, AppDbContext db)
@@ -276,9 +277,10 @@ public static class AuthEndpoints
         return Results.Ok(new { otpauthUri = uri, secret = GroupedKey(base32), qrSvg = svg, expiresAt = expires });
     }
 
-    // Confirming an authenticator ends every other session and replaces the recovery codes: earlier codes
-    // and sessions belong to the authenticator (or the state) being replaced.
-    private static async Task<IResult> MfaConfirmAsync(CodeRequest request, HttpContext context, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    // Confirming an authenticator ends every other session with its phone (UserSessionStore) and replaces the recovery codes:
+    // earlier codes and sessions belong to the authenticator (or the state) being replaced. Until then the old one stays in force.
+    // A wrong code counts and is recorded like the sign-in's (any of the person's sessions may confirm, also one that did not start it).
+    private static async Task<IResult> MfaConfirmAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == session.UserId, context.RequestAborted);
@@ -286,19 +288,22 @@ public static class AuthEndpoints
         var pendingExpiresAt = security.PendingEnrollmentExpiresAt ?? (security.TotpState == TotpState.Pending ? security.EnrollmentExpiresAt : null);
         if (pendingExpiresAt <= time.GetUtcNow() || pendingSecret is null) return Problem("MFA_ENROLLMENT_NOT_PENDING", "Bekleyen bir doğrulayıcı kurulumu yok.", 409);
         var secret = UnprotectTotp(protection, session.UserId, pendingSecret);
-        if (!totp.TryValidate(secret, request.Code ?? string.Empty, null, out var step)) return Problem("MFA_CODE_INVALID", "Doğrulama kodu geçersiz.", 400);
+        var user = await db.Users.SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
+        if (!totp.TryValidate(secret, request.Code ?? string.Empty, null, out var step) || await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true))
+            return await SecondFactorFailedAsync(session, user, users, db, context, time, "new-totp", Problem("MFA_CODE_INVALID", "Doğrulama kodu geçersiz.", 400));
+        MfaAttemptPolicy.RegisterSuccess(session);
+        await PasswordCheck.RegisterSuccessAsync(context, users, user);
         var now = time.GetUtcNow();
         var replacing = security.TotpState == TotpState.Enabled;
-        var user = await db.Users.SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
         security.TotpState = TotpState.Enabled; security.ProtectedTotpSecret = pendingSecret; security.EnrollmentExpiresAt = null;
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = step;
         security.BumpVersion();
-        user.SessionVersion++; session.SessionVersion = user.SessionVersion;
-        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.MfaConfirmAsync").Where(x => x.UserId == session.UserId && x.Id != session.Id && x.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), context.RequestAborted);
+        user.BumpSessionVersion(); session.SessionVersion = user.SessionVersion;
+        await db.SaveChangesAsync(context.RequestAborted);
+        var revoked = await UserSessionStore.EndOthersAsync(db, session.UserId, session.Id, now, context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == session.UserId && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
-        AuthAudit.Record(db, context, replacing ? AuthAudit.MfaReplaced : AuthAudit.MfaEnabled, session.UserId, session.TenantId, $"totp; previous-recovery-codes-invalidated; other-sessions-revoked={revoked}", now, session.Id);
+        AuthAudit.Record(db, context, replacing ? AuthAudit.MfaReplaced : AuthAudit.MfaEnabled, session.UserId, session.TenantId, $"totp; previous-recovery-codes-invalidated; other-sessions-revoked={revoked.Sessions}", now, session.Id);
         var codes = ReplaceRecoveryCodes(db, security, hasher, now); await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
         return Results.Ok(new { recoveryCodes = codes });
     }
@@ -327,11 +332,7 @@ public static class AuthEndpoints
         {
             var secret = UnprotectTotp(protection, session.UserId, security.ProtectedTotpSecret);
             if (totp.TryValidate(secret, request.Code ?? string.Empty, security.LastAcceptedTimeStep, out var step))
-            {
-                var updated = await db.UserSecurities.Where(x => x.UserId == session.UserId && (x.LastAcceptedTimeStep == null || x.LastAcceptedTimeStep < step))
-                    .ExecuteUpdateAsync(update => update.SetProperty(x => x.LastAcceptedTimeStep, step).SetProperty(x => x.Version, x => x.Version + 1), context.RequestAborted);
-                accepted = updated == 1;
-            }
+                accepted = await SpendStepAsync(db.UserSecurities, security, step, context.RequestAborted);
         }
         if (!accepted)
             return await SecondFactorFailedAsync(session, user, users, db, context, time, request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp",
@@ -390,26 +391,33 @@ public static class AuthEndpoints
         });
     }
 
+    // Refused while a workspace of the account requires the second factor of its role, before the password and the code are
+    // looked at (a code works once). Turning it off ends every other session with its phone; all of it is saved or none.
     private static async Task<IResult> MfaDisableAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users,
-        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+        AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, IConfiguration configuration, TenantSecurityPolicy securityPolicy)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
+        if (await securityPolicy.RequiresMfaOfUserAsync(configuration, session.UserId, context.RequestAborted))
+            return Problem("MFA_DISABLE_NOT_ALLOWED", "Bu hesap için iki adımlı doğrulama zorunlu; kapatılamaz.", 409);
         var user = await users.FindByIdAsync(session.UserId.ToString()); if (user is null || !await PasswordCheck.VerifyAsync(context, users, user, request.Password)) return await PasswordRecheckFailedAsync(session, user, users, db, context, time);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
-        if (security.TotpState == TotpState.Enabled && !await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
+        if (security.TotpState != TotpState.Enabled) return Problem("MFA_NOT_ENABLED", "İki adımlı doğrulama açık değil.", 409);
+        if (!await ValidateSecondFactorAsync(request, session.UserId, security, context, db, protection, totp, hasher, time))
             return await SecondFactorFailedAsync(session, user, users, db, context, time, SecondFactorMethod(request));
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
-        AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
         security.TotpState = TotpState.Disabled; security.ProtectedTotpSecret = null; security.EnrollmentExpiresAt = null;
         security.PendingProtectedTotpSecret = null; security.PendingEnrollmentExpiresAt = null; security.LastAcceptedTimeStep = null;
         security.RecoveryBatchId = null; security.BumpVersion();
-        await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, time.GetUtcNow()), context.RequestAborted);
-        user.SessionVersion++; session.SessionVersion = user.SessionVersion;
-        await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.MfaDisableAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
-                context.RequestAborted);
-        await db.SaveChangesAsync(context.RequestAborted); return Results.NoContent();
+        user.BumpSessionVersion(); session.SessionVersion = user.SessionVersion;
+        await db.SaveChangesAsync(context.RequestAborted);
+        await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, now), context.RequestAborted);
+        var revoked = await UserSessionStore.EndOthersAsync(db, user.Id, session.Id, now, context.RequestAborted);
+        AuthAudit.Record(db, context, AuthAudit.MfaDisabled, user.Id, session.TenantId, $"recovery-codes-invalidated; other-sessions-revoked={revoked.Sessions}", now, session.Id);
+        await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> RecoveryRegenerateAsync(ReauthenticateRequest request, HttpContext context,
@@ -426,6 +434,8 @@ public static class AuthEndpoints
         AuthAudit.Record(db, context, AuthAudit.RecoveryCodesRegenerated, user.Id, session.TenantId, "previous-codes-invalidated", time.GetUtcNow(), session.Id);
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
         await db.RecoveryCodes.Where(x => x.UserId == user.Id && x.InvalidatedAt == null).ExecuteUpdateAsync(x => x.SetProperty(c => c.InvalidatedAt, time.GetUtcNow()), context.RequestAborted);
+        // The version moves with the set: of two renewals at the same moment one is refused, so the codes a person was shown are the valid ones.
+        security.BumpVersion();
         var codes = ReplaceRecoveryCodes(db, security, hasher, time.GetUtcNow()); await db.SaveChangesAsync(context.RequestAborted); await transaction.CommitAsync(context.RequestAborted);
         return Results.Ok(new { recoveryCodes = codes });
     }
@@ -448,15 +458,9 @@ public static class AuthEndpoints
     private static async Task<IResult> RevokeOthersAsync(HttpContext context, AppDbContext db, TimeProvider time)
     {
         var current = RequireSession(context, SessionState.Active); if (current is null) return Forbidden(context);
-        // The ids name the phones that go: a session opened meanwhile keeps its own, one already closed otherwise is not ended here.
         await using var transaction = await db.Database.BeginTransactionAsync(context.RequestAborted);
-        var others = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync")
-            .Where(x => x.UserId == current.UserId && x.Id != current.Id && x.State != SessionState.Revoked).Select(x => x.Id).ToListAsync(context.RequestAborted);
-        var revoked = await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.RevokeOthersAsync").Where(x => others.Contains(x.Id) && x.State != SessionState.Revoked)
-            .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),
-                context.RequestAborted);
-        await PushDeviceStore.RemoveForSessionsAsync(db, current.UserId, others, context.RequestAborted);
-        AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked}", time.GetUtcNow(), current.Id);
+        var revoked = await UserSessionStore.EndOthersAsync(db, current.UserId, current.Id, time.GetUtcNow(), context.RequestAborted);
+        AuthAudit.Record(db, context, AuthAudit.OtherSessionsRevoked, current.UserId, current.TenantId, $"count={revoked.Sessions}", time.GetUtcNow(), current.Id);
         await db.SaveChangesAsync(context.RequestAborted);
         await transaction.CommitAsync(context.RequestAborted);
         return Results.NoContent();
@@ -488,6 +492,9 @@ public static class AuthEndpoints
     {
         var now = time.GetUtcNow();
         var challenge = session.State == SessionState.MfaChallenge;
+        // Counting writes the whole user row. A change confirmed while the code was being checked has moved its session version: written back
+        // from before, it would sign out the person who made the change. (ApplicationUser.BumpSessionVersion refuses what still slips in between.)
+        await db.Entry(user).ReloadAsync(CancellationToken.None);
         var failure = await PasswordCheck.RegisterFailureAsync(context, users, user);
         var ended = MfaAttemptPolicy.RegisterFailure(session, now);
         AuthAudit.Record(db, context, AuthAudit.MfaFailed, session.UserId, session.TenantId, $"{method}; attempt={session.MfaFailedAttempts}", now, session.Id);
@@ -565,10 +572,21 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(request.Code) || security.ProtectedTotpSecret is null) return false;
         var secret = UnprotectTotp(protection, userId, security.ProtectedTotpSecret);
         if (!totp.TryValidate(secret, request.Code, security.LastAcceptedTimeStep, out var step)) return false;
-        var updated = await db.UserSecurities.Where(x => x.UserId == userId && (x.LastAcceptedTimeStep == null || x.LastAcceptedTimeStep < step))
-            .ExecuteUpdateAsync(update => update.SetProperty(x => x.LastAcceptedTimeStep, step).SetProperty(x => x.Version, x => x.Version + 1), context.RequestAborted);
-        return updated == 1;
+        if (!await SpendStepAsync(db.UserSecurities, security, step, context.RequestAborted)) return false;
+        // The step went past the change tracker and moved the row's version: without reading it again the caller's own change to
+        // the row (a new, replaced or removed authenticator, new recovery codes) is refused as another session's (409).
+        // A replacement confirmed just before this read is seen here; one confirmed after it is refused by the version.
+        var checkedAgainst = security.ProtectedTotpSecret;
+        await db.Entry(security).ReloadAsync(context.RequestAborted);
+        return security.TotpState == TotpState.Enabled && security.ProtectedTotpSecret == checkedAgainst;
     }
+
+    // Spends the step of a code, once, and only while the authenticator the code was checked against is still the account's: one replaced or
+    // turned off since the row was read makes the code a wrong one. Not by the row's version: another sign-in meanwhile moves that too.
+    private static async Task<bool> SpendStepAsync(IQueryable<UserSecurity> rows, UserSecurity read, long step, CancellationToken cancellationToken) =>
+        await rows.Where(x => x.UserId == read.UserId && x.TotpState == TotpState.Enabled && x.ProtectedTotpSecret == read.ProtectedTotpSecret
+                && (x.LastAcceptedTimeStep == null || x.LastAcceptedTimeStep < step))
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.LastAcceptedTimeStep, step).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken) == 1;
 
     // Only a code of the current set counts: a code of an earlier set (before the authenticator was
     // replaced or the codes regenerated) is refused even if its row was somehow not invalidated.

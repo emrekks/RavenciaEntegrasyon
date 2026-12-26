@@ -2397,7 +2397,7 @@
 +      "WHERE p.\"TenantId\" = @p0 AND p.\"Id\" = ANY (@p1)"
 +    ],
 +    [
-+      "SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalSku\", m.\"FulfilledByMarketplace\", m.\"HealthChangedAt\", m.\"HealthReason\", m.\"HealthStatus\", m.\"LastLookupAt\", m.\"LastLookupOutcome\", m.\"LastSeenAt\", m.\"PanelSaleRequest\", m.\"PanelSaleRequestedAt\", m.\"SaleState\", m.\"SaleStateReadAt\", m.\"SaleStateReason\", m.\"TenantId\", m.\"VariantId\", m.\"Version\"",
++      "SELECT m.\"Id\", m.\"ConnectionId\", m.\"ExternalBarcode\", m.\"ExternalId\", m.\"ExternalOptionSignature\", m.\"ExternalSku\", m.\"FulfilledByMarketplace\", m.\"HealthChangedAt\", m.\"HealthReason\", m.\"HealthStatus\", m.\"LastLookupAt\", m.\"LastLookupOutcome\", m.\"LastSeenAt\", m.\"PanelSaleRequest\", m.\"PanelSaleRequestedAt\", m.\"SaleState\", m.\"SaleStateReadAt\", m.\"SaleStateReason\", m.\"TenantId\", m.\"VariantId\", m.\"Version\"",
 +      "FROM catalog.marketplace_variant_links AS m",
 +      "WHERE m.\"TenantId\" = @p0 AND m.\"ConnectionId\" = ANY (@p1) AND (upper(btrim(m.\"ExternalId\", E' \\t\\n\\r')) = ANY (@p2) OR (m.\"ExternalSku\" IS NOT NULL AND upper(btrim(m.\"ExternalSku\", E' \\t\\n\\r')) = ANY (@p2)))"
 +    ],

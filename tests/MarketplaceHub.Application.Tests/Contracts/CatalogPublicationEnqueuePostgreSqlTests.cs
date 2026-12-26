@@ -169,6 +169,9 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
 
         await using (var db = fixture.CreateContext(new FrozenClock(Start)))
         {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthReason, MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix + MarketplaceVariantLinkHealth.NotFound));
+            Assert.StartsWith($"Bu ürün {NoticeTurkish.Locative(name)} bulunamadı, bağlantısı koparıldı. ", (await PublicationUnsentVariants.CutRefusalAsync(db, seeded.Tenant.Id, card.Id, connection.Id, false, CancellationToken.None))!.Message);
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.HealthReason, MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + MarketplaceVariantLinkHealth.NotFound));
             var refused = await Catalog(db).EnqueuePublicationAsync(seeded.Tenant.Id, card.Id, connection.Id, IdempotencyKey, "golden", CancellationToken.None);
             Assert.Equal(("PRODUCT_ALREADY_LIVE", 409, $"Bu ürünün {name} bağlantısını sen kopardın. Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan."),
                 (refused.Error!.Code, refused.Error.Status, refused.Error.Message));

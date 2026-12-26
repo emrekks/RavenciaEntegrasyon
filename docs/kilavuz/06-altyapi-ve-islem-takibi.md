@@ -356,12 +356,12 @@ _Son doğrulama: 9 Aralık 2026._
 | `*_WEBHOOK_INGEST` | Anlık Bildirim İşleme | Bildirim | Webhook |
 | `SHIPMENT_ACTION` | Paket İşlemi Gönderme | Yazma | Kullanıcı |
 | `TRENDYOL_COMMON_LABEL` | Kargo Etiketi Oluşturma | Yazma | Kullanıcı |
-| `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
+| `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme; PttAVM eşleme özetinde Eşleme Özeti Çıkarma | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
 | `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Ürün Güncelleme / Ürünü Satışa Açma veya Kapatma | Yazma | Kullanıcı |
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından; kontrolsüz kalmış onay bekleyen kart için bakım geçişi) |
 | `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `MARKETPLACE_COMPARISON` | Elle Başlatılan Karşılaştırma | Okuma | Kullanıcı (Pazaryeri Karşılaştırması sekmesi; yalnız Sahip ve Yönetici) |
-| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici) |
+| `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300); Kullanıcı (Ürünler'de Eşleştirmeyi Dene; yalnız Sahip ve Yönetici; pazaryerinde bulunamayanın bağını panelde koparır; bağlı olmayan varyantları arayan iş "Eşleştirme Denemesi" adını taşır) |
 | `PRODUCT_MEDIA_ARCHIVE` / `PRODUCT_MEDIA_ARCHIVE_VERIFY` | Görsel Asıllarını Kopyalama / Görsel Arşivi Denetimi | Okuma | Zamanlayıcı (görsel arşivi) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
@@ -499,7 +499,7 @@ ready, queues, Worker sağlığı, TLS sertifikasının bitişine 14 günden az 
 sağlıksız ve veritabanı sağlıklıysa API yeniden başlatılır (en çok 30 dk'da bir). Alarm iki ardışık başarısız turdan sonra,
 sürdükçe saatte bir, düzelince bir "Düzeldi" iletisi. Aktif bir mağazada yeni sipariş okumasının durması (`/health/order-reads` 503) ayrı bir olaydır:
 iki ardışık turdan sonra bir alarm, düzelince bir "Düzeldi" gider, saatlik tekrar yoktur. Gönderilemeyen alarm sonraki turda
-yeniden denenir; disk dolup durum yazılamasa da alarm gider (her saatin ilk 5 dakikasındaki turda). Okuması hiç tamamlanmamış yeni mağazada
+yeniden denenir; disk dolup durum yazılamasa da alarm aynı kurallarla gider (sayaçlar bellekte tutulur). Okuması hiç tamamlanmamış yeni mağazada
 süre, ilk aktarımının bittiği andan sayılır; aktarım sürerken uyarı verilmez (`OrderReadStalls.cs` › `JudgeAsync`). Stok ve fiyat kontrolünün durması
 healthwatch alarmı değildir: panelde Sorunlar kaydı ve zil olarak görünür (Bölüm 2, "Duraklayan kontrol sonraki kontrolleri kilitlemez").
 
@@ -600,6 +600,15 @@ _Son doğrulama: 9 Aralık 2026._
 - **Sorunlar listesi** açık dururken menüdeki sayı gibi 60 sn'de bir ve sekmeye dönünce yenilenir (`ProblemsView.tsx` › `ProblemsList`).
 - **Sorunlar'da işlemler**: "Eşleştirmeyi Kaldır"ın **Geri Al** düğmesi geri alma tamamlanana kadar durur; liste üstündeki hata satırı yalnız son
   işlemi anlatır (`ProblemsView.tsx` › `useProblemActions`).
+- **Yeniden Gönderilemeyen Fatura** (Sorunlar türü): değişimle kapanan Hepsiburada iadesinde mevcut fatura linki yeniden gönderilemedi: Hepsiburada
+  reddetti, sonuç alınamadı ya da paket bilinmiyor (4.3). Fatura iletme anahtarının kapalı olması bu türe girmez, sayılmaz, zil çalmaz.
+  İade başına bir kayıttır, sayılır, mağazası ve sipariş numarası yazar; elle "Çözüldü" yapılmaz; artık gerekmiyorsa Görüldü işareti sayaçtan çıkarır.
+  Aynı duran işin kendi iş kaydı fatura işi olduğu için Sorunlar'da listelenmez ve sayılmaz (`OperationalProblemService.cs` › `OperationalProblems`). Zil fatura bildirimleri arasında bir kez çalar: Hepsiburada reddettiyse ya da denemeler
+  bittiyse hata, paket bilinmediği için gönderilmediyse uyarı. Yazılamayan bildirim sonraki okumada ya da denemede çalar. Bildirim açıkken aynı
+  duruş için ayrıca iş uyarısı gelmez
+  (`ExchangeInvoiceResendNoticeTexts.cs` › `ExchangeInvoiceResendNoticeTexts`; `JobFailureAlerts.cs` › `RaiseAsync`).
+- **Stok** (Sorunlar türü): stok yetmediği için siparişi stoktan düşülemeyen model; model başına bir kayıt, sayılır, zilde bir kez çalar (4.5).
+  Satırda model kodu ve ne yapılacağı yazar, düğmesi yalnız Görüldü'dür (`StockShortfallNotices.cs` › `OpenByModelAsync`).
 - **Sorunlar'da "Diğer"**: türü olmayan eski kayıtlar. Pazaryeri süzgeci ve mağaza penceresi bunları kaydın anahtarında adı geçen
   mağazayla bulur, satırda da o mağaza yazar; anahtarı mağaza söylemeyen kayıt yalnız süzgeçsiz listede, mağazasız görünür
   (`OtherIssueConnections.cs` › `OtherIssueConnections`). Kontrolün "N ürün pazaryerinde bulunamadı" özeti burada listelenmez:

@@ -163,10 +163,26 @@ const fullStockRound: Pick<JobPresentation,
   description: 'Stok ve Fiyat Kontrolü çalışmasının bir turu: sıradaki teklif grubunun stok ve fiyatı bir gönderim partisi olarak hazırlanır.'
 }
 
+// Ürün Eşleme with "Yalnız Eşleme Özeti" is a PRODUCT_SYNC job that links nothing (JobOperationsService.MappingPreviewResource).
+const mappingSummary: Pick<JobPresentation, 'title' | 'action' | 'description'> = {
+  title: 'Eşleme Özeti',
+  action: 'Eşleme Özeti Çıkarma',
+  description: 'Pazaryerindeki ürünler okunur; kaç seçeneğin bağlanacağı söylenir. Hiçbir şey bağlanmaz, panelde ve pazaryerinde hiçbir şey değişmez.'
+}
+
+// Eşleştirmeyi Dene on a product without a link there: a LISTING_LOOKUP that links what it finds (JobOperationsService.ModelMatchResource).
+const modelMatch: Pick<JobPresentation, 'title' | 'action' | 'description'> = {
+  title: 'Eşleştirme Denemesi',
+  action: 'Bağlı Olmayan Varyantları Arama',
+  description: 'Modelin bağlı olmayan varyantları aranır, bulunanlar bağlanır.'
+}
+
 /** The job's presentation; resource is the job's payload resourceType, which tells apart the lists a reference sync reads. */
 export function jobPresentation(jobType: string, resource?: string | null): JobPresentation {
   const base = catalogue[jobType.toUpperCase()] ?? unknownJob(jobType)
   if (jobType.toUpperCase() === 'STOCK_RECONCILIATION' && resource === 'FULL_STOCK_RECONCILE') return { ...base, ...fullStockRound }
+  if (jobType.toUpperCase() === 'PRODUCT_SYNC' && resource === 'MAPPING_PREVIEW') return { ...base, ...mappingSummary }
+  if (jobType.toUpperCase() === 'LISTING_LOOKUP' && resource === 'MODEL_MATCH') return { ...base, ...modelMatch }
   const reference = jobType.toUpperCase().endsWith('_REFERENCE_SYNC') && resource ? referenceResources[resource.trim().toUpperCase()] : undefined
   return reference ? { ...base, ...reference } : base
 }

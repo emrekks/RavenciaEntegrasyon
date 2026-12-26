@@ -1,6 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { cursorPageParams } from '../../shared/api/paging'
 import { formatMoney } from '../../shared/format-money'
+import { reportsNoPayoutAmount } from '../../shared/platform-names'
 import { parseTrNumber } from '../../shared/tr-number'
 // Hakediş (PayoutContracts.cs): what the marketplaces will pay and have paid, from their accounting records.
 // Expected is the balance (every record not paid yet); unknown, its overdue part, is never "unpaid".
@@ -130,6 +131,10 @@ export function payoutGap(group: PayoutGroup) {
   return gap === 0 ? null : gap
 }
 
+// A paid day of a marketplace that reports no payout amount: its amount is the records' sum, an estimate, and says so.
+export const summedPayoutNote = 'Pazarama ödeme tutarını bildirmiyor; bu, o günün ödendi denen kayıtlarının toplamı. Tahsil edilen iadenin hangi ödemeden alındığı bilinmiyor.'
+export const isSummedPayout = (group: Pick<PayoutGroup, 'kind' | 'platformCode'>) => group.kind === 'PAID_DAY' && reportsNoPayoutAmount(group.platformCode)
+
 export type PayoutDay = { day: string; total: number; groups: PayoutGroup[] }
 
 // Groups by day, in the given order of days; the day's total is its groups' sum.
@@ -226,6 +231,7 @@ export function estimateNote(group: Pick<PayoutGroup, 'estimates' | 'linesAmount
     const perPackage = item.kind === 'CARGO' || item.kind === 'RETURN_CARGO' || item.kind === 'PLATFORM_FEE'
     if (perPackage && item.rate === null) return `${what}: ${item.count} paket, tarife bilinmediği için düşülmedi`
     if (perPackage) return `${what} ${item.count} × ${money(item.rate ?? 0)} = ${money(item.amount)} ₺`
+    if (item.missing > 0 && item.amount === 0) return `${what} tahmin edilemedi (${item.missing} kaydın KDV oranı okunmamış)`
     return `${what} ${money(item.amount)} ₺${item.missing > 0 ? ` (KDV oranı okunmamış ${item.missing} kayıt hariç)` : ''}`
   })
   const total = group.estimates.reduce((sum, item) => sum + item.amount, 0)

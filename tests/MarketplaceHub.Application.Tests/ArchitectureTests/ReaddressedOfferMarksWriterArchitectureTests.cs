@@ -18,8 +18,8 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
     // Writer → the files whose save settles what it wrote (the save that follows the write in the same unit of work).
     private static readonly Dictionary<string, string[]> Writers = new(StringComparer.Ordinal)
     {
-        // MapExistingCatalogProduct (PTT AVM's model mapping) re-keys and removes links: the model's save (SaveImportedModel) settles them.
-        [Persistence + "JobProcessing/CatalogImportService.ProductImportMapping.cs"] = [ModelSave],
+        // PTT AVM's model mapping (PttAvmProductMapping.ApplyAsync, Refresh) re-keys and removes links: the model's save (SaveImportedModel) settles them.
+        [Persistence + "JobProcessing/PttAvmProductMapping.cs"] = [ModelSave],
         // The variant upsert moves a link to its variant and gives a "listing:" placeholder the read id (no re-address): the model's save.
         [Persistence + "JobProcessing/CatalogImportService.ProductImportVariants.cs"] = [ModelSave],
         // UnlinkMissingListingAsync removes the links of a card the marketplace no longer has; its caller settles before the save.
@@ -28,7 +28,8 @@ public sealed partial class ReaddressedOfferMarksWriterArchitectureTests
         // product link's id (ReplacePlaceholderProductLink) and EnsureLiveListingLink's "listing:" placeholder are no variant re-address.
         [Persistence + "JobProcessing/ProductJobService.ProductLinks.cs"] = [Persistence + "JobProcessing/ProductApprovalReconciler.cs"],
         // RekeyHepsiburadaVariantLinks settles before its own save; RecordVariantLinkCodes' barcodes and stock codes go with the model's save.
-        [Persistence + "JobProcessing/VariantLinkBookkeeping.cs"] = [Persistence + "JobProcessing/VariantLinkBookkeeping.cs", ModelSave],
+        // MoveToListedIdAsync (a Hepsiburada listing opened again under a new hbSku) is settled by the lookup that found it (RunListingLookups).
+        [Persistence + "JobProcessing/VariantLinkBookkeeping.cs"] = [Persistence + "JobProcessing/VariantLinkBookkeeping.cs", ModelSave, Persistence + "JobProcessing/ListingVerificationService.cs"],
         // The product editor's codes: the links it removes are settled before the save that removes them.
         [Persistence + "ProductMarketplaceCodesService.cs"] = [Persistence + "ProductMarketplaceCodesService.cs"],
     };

@@ -131,6 +131,9 @@ public sealed record ProductPlatformStatusView(
     // "Bağlantıyı Geri Al". Null (left out of the answer) when there are none.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? UnlinkedVariantCount { get; init; }
+    // Of those the ones "Eşleştirmeyi Dene" cut because the marketplace did not hold them: it may ask about them again.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? UnlinkedByLookupVariantCount { get; init; }
     // The owner's last "Satışa Aç / Kapat" here while the marketplace's list does not show it (PanelSaleRequests); null when he
     // asked for nothing or the list shows what he asked.
     public PlatformSaleRequestView? SaleRequest { get; init; }
@@ -462,7 +465,6 @@ public interface ICatalogService
 public sealed record InventoryItemView(Guid Id, Guid VariantId, string Sku, string LocationCode, decimal OnHand, decimal Reserved, decimal Available,
     long ProjectionVersion, DateTimeOffset? ReconciledAt, long Version, decimal? ObservedRemoteQuantity = null,
     DateTimeOffset? ObservedRemoteAt = null);
-public sealed record StockAdjustmentCommand(decimal QuantityDelta, string Reason, string SourceEventId);
 // Sets MAIN on-hand stock to an absolute value only while it still equals ExpectedOnHand (the value the user saw).
 // Relative: OnHand was counted as an amount added to or taken from ExpectedOnHand, so a stock that moved to that very number
 // meanwhile (5, take 1, an order sold 1: 4) is a changed stock, not a write already done.

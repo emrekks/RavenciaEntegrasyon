@@ -53,7 +53,7 @@
 ~                "HepsiburadaSku": null,
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1].QuantityOmitted
 ~                "QuantityOmitted": false,
-=120  Tables[OperationalIssue].Table
+=122  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {

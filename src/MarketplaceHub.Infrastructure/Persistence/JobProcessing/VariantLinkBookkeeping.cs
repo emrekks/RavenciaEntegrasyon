@@ -60,6 +60,20 @@ internal sealed class VariantLinkBookkeeping(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    // The marketplace does not hold the link's own id but lists the seller's stock code under another one (Hepsiburada: a listing opened
+    // again): the link moves to it as above, changes only (the caller saves, ChannelOfferSendMarks.SettleAsync right before). False: the
+    // read names no single id for the stock code, or another link holds it, so nothing is certain.
+    internal async Task<bool> MoveToListedIdAsync(MarketplaceVariantLink link, IReadOnlyList<RemoteCatalogProduct> listed, CancellationToken cancellationToken)
+    {
+        if (link.ExternalSku?.Trim() is not { Length: > 0 } sku || !OwnCreatedListingLinks.UniqueListings(listed).TryGetValue(sku, out var listedId)) return false;
+        var id = Short(listedId, 256);
+        if (await ExternalIdTaken(link.TenantId, link.ConnectionId, id, link.Id, cancellationToken)) return false;
+        var remote = listed.SelectMany(product => product.Variants).First(variant => variant.ExternalVariantId?.Trim() == listedId);
+        link.ExternalId = id;
+        link.ExternalBarcode = string.IsNullOrWhiteSpace(remote.Barcode) ? link.ExternalBarcode : Short(remote.Barcode.Trim(), 160);
+        return true;
+    }
+
     // One update per catalog page: a link whose code (its id, or the marketplace stock code or barcode beside it) is on
     // the page was seen now, and a broken one is healthy again. Matching more codes than the link's own only errs
     // towards "seen", never towards a false break.
@@ -84,7 +98,7 @@ internal sealed class VariantLinkBookkeeping(
         // may have ended the wait without a price, and a read that showed another price may be followed by one that shows this one.
         var awaited = recordsCreated
             ? await seen.AsNoTracking()
-                .Where(x => x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked
+                .Where(x => (x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked || x.HealthReason!.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix))
                     && db.ChannelOffers.Any(offer => offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.VariantId == x.VariantId && offer.LastSentSalePrice == null && offer.LastPriceHash == null))
                 .Select(x => new { x.VariantId, x.ExternalId }).ToListAsync(cancellationToken)
             : [];
@@ -92,10 +106,13 @@ internal sealed class VariantLinkBookkeeping(
         await seen
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.LastSeenAt, now)
-                // A link the owner removed (UNLINKED) stays removed: seeing its code never reopens it.
-                .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? now : x.HealthChangedAt)
-                .SetProperty(x => x.HealthReason, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? null : x.HealthReason)
-                .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked ? MarketplaceVariantLinkHealth.Unlinked : null), cancellationToken);
+                // A link the owner removed (UNLINKED) stays removed: seeing its code never reopens it. One a lookup cut heals (MarkSeen).
+                .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus == null || x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked
+                    && !(x.HealthReason != null && x.HealthReason.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix)) ? x.HealthChangedAt : now)
+                .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked
+                    && !(x.HealthReason != null && x.HealthReason.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix)) ? MarketplaceVariantLinkHealth.Unlinked : null)
+                .SetProperty(x => x.HealthReason, x => x.HealthStatus == null || x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked
+                    && !(x.HealthReason != null && x.HealthReason.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix)) ? x.HealthReason : null), cancellationToken);
         if (awaited.Count > 0)
             await CreatedOfferPrices.RecordSeenAsync(db, tenantId, connectionId, [.. awaited.Select(x => CreatedOfferPrices.Listed(x.VariantId, x.ExternalId, page))], cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);

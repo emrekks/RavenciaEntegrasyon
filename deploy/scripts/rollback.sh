@@ -8,7 +8,7 @@ set -Eeuo pipefail
 #
 # Usage: deploy/scripts/rollback.sh <revision> [--build] [--skip-backup] [--allow-schema-drift]
 #   <revision>            commit SHA (12+ hex characters) to run again
-#   --build               build the images from that revision when its manual-* tags are gone
+#   --build               build the image (app or edge) of that revision whose manual-* tag is gone
 #   --skip-backup         do not take the fresh verified backup first (only when the database is down)
 #   --allow-schema-drift  proceed although migrations were added after <revision>
 
@@ -46,22 +46,9 @@ source "$script_dir/lib.sh"
 # shellcheck source=/dev/null
 source "$script_dir/release-scope.sh"
 
-# One release change at a time: the lock ci-entrypoint.sh holds for a whole deploy (and monthly maintenance for its run). Taken
-# before HEAD is read, because the deploy waited for moves it. The automatic rollback runs inside that deploy and has
-# inherited the lock on descriptor 9; opening the file again would make it wait for its own parent.
-# deploy_state_dir is set by lib.sh:
-# shellcheck disable=SC2154
-deploy_lock="${RAVENCIA_DEPLOY_LOCK:-$deploy_state_dir/.lock}"
 lock_wait_seconds="${RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS:-3600}"
 [[ "$lock_wait_seconds" =~ ^[0-9]+$ ]] || { echo "RAVENCIA_ROLLBACK_LOCK_WAIT_SECONDS must be a whole number." >&2; exit 2; }
-if [[ ! /proc/self/fd/9 -ef "$deploy_lock" ]]; then
-  mkdir -p -- "$(dirname -- "$deploy_lock")"
-  exec 9>>"$deploy_lock"
-fi
-if ! flock --nonblock 9; then
-  echo "A deploy or the monthly maintenance is running; waiting up to ${lock_wait_seconds}s for it to finish (Ctrl+C to give up)."
-  flock --wait "$lock_wait_seconds" 9 || { echo "It is still running after ${lock_wait_seconds}s; nothing was rolled back." >&2; exit 75; }
-fi
+take_deploy_lock "$lock_wait_seconds" "nothing was rolled back."
 
 require_secret_files
 
@@ -97,15 +84,33 @@ elif ! git diff --quiet "$full_target" "$current_head" -- "${repair_paths[@]}"; 
 fi
 
 image_exists() { "${sudo_cmd[@]}" docker image inspect "$1" >/dev/null 2>&1; }
-if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
+# When only web releases lie between the target and the serving release, both are the same app build: the serving image gets the
+# target's tag (as fast-deploy.sh does), because an image built anew has another ID and would recreate api and worker.
+app_image_source=""
+if ! image_exists "$app_image"; then
+  app_image_source=build
+  serving_release="$(running_release_revision)"
+  if [[ -n "$serving_release" ]] && serving_full="$(git rev-parse --verify --quiet "$serving_release^{commit}")" \
+    && web_only_change "$full_target" "$serving_full"; then
+    app_image_source="marketplacehub-app:manual-$serving_release"
+  fi
+fi
+if [[ "$app_image_source" == build ]] || ! image_exists "$edge_image"; then
   [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the last three releases are kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
   build_root="$(mktemp -d)"
   trap 'rm -rf -- "$build_root"' EXIT
   # Build from an exported tree so the checkout (and the CI fast-forward path) stays untouched.
   git archive "$full_target" | tar -x -C "$build_root"
-  "${sudo_cmd[@]}" docker build --pull=false -t "$app_image" -f "$build_root/Dockerfile" "$build_root"
-  "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
+  if [[ "$app_image_source" == build ]]; then
+    "${sudo_cmd[@]}" docker build --pull=false -t "$app_image" -f "$build_root/Dockerfile" "$build_root"
+  fi
+  if ! image_exists "$edge_image"; then
+    # The times beside the release notes are the server's own record (release-note-times.sh), not part of the exported tree.
+    cp -- "$repository_root/src/MarketplaceHub.Web/release-notes/.times.json" "$build_root/src/MarketplaceHub.Web/release-notes/" 2>/dev/null || true
+    "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
+  fi
 fi
+[[ "$app_image_source" != marketplacehub-app:* ]] || "${sudo_cmd[@]}" docker tag "$app_image_source" "$app_image"
 
 external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
@@ -154,6 +159,8 @@ verify_stack "${MARKETPLACEHUB_SITE_ADDRESS:-https://panel.ravencia.com}"
 record_release rollback "$full_target" "$app_image" "$edge_image"
 record_last_success "$full_target"
 # Scheduled/automatic deploys must not bring the rolled-back revision back.
+# deploy_state_dir is set by lib.sh:
+# shellcheck disable=SC2154
 hold_file="$deploy_state_dir/.hold"
 if [[ "$current_head" != "$full_target" ]]; then
   printf '%s\n' "$current_head" > "$hold_file"

@@ -37,6 +37,8 @@ export const personalStorageKeyPrefixes = [
   'rv-mfa-reminder-later',
   // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
   'rv-answer-drafts',
+  // sessionStorage: the "Eşleştirmeyi Dene" lookups this tab follows (features/catalog/products/link-wait.ts).
+  'rv-link-searches',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
   'ravencia.reset-marketplace-rows',
   // This phone's notification token in the iOS app, and the one the server confirmed (shared/native-push-device.ts): after sign-out notifications are turned on again.
@@ -59,7 +61,7 @@ export const personalStorageKeyPrefixes = [
 export const deviceStorageKeyPrefixes = [
   'ravencia.sidebarPinned', 'ravencia.rememberedEmail', 'ravencia.rememberMe', 'ravencia.visualTheme',
   'ravencia.shippingLabelSettings', 'ravencia.shippingLabelTemplates', 'ravencia.printedShippingLabels',
-  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-brand-library-open', 'rv-option-library-open', 'rv-attribute-library-open', 'rv-height:', 'rv-full-stock:',
+  'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-brand-library-open', 'rv-option-library-open', 'rv-attribute-library-open', 'rv-height:',
   // The last sort picked on each list page, per person (tenant and user in the key): it outlasts sign-out on purpose.
   'rv-sort:', 'rv-page-size:',
   // The releases a person has opened in Sürüm Notları (shared/release-notes-seen.ts), tenant and user in the key: signing in again brings no dots back.

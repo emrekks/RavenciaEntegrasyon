@@ -64,6 +64,8 @@ internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, st
 internal sealed record PriceInventoryBuildOptions
 {
     public Guid? VariantId { get; init; }
+    // Only these variants (a gathered send, PriceSendGathering); the Pazarama build alone reads it.
+    public IReadOnlyCollection<Guid>? VariantIds { get; init; }
     public Guid? ProductId { get; init; }
     public bool Automatic { get; init; }
     public bool HoldPrice { get; init; }
@@ -120,6 +122,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         listingPending.Clear();
         saleClosed.Clear();
         saleOpening = options.SaleOpening;
+        onlyVariants = options.VariantIds?.ToArray();
         var resend = options.ResendVariantIds?.Distinct().ToArray();
         heldPrices = options.PriceHeldVariantIds is { Count: > 0 } held ? held.ToHashSet() : [];
         observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
@@ -176,6 +179,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal readonly List<(Guid VariantId, string Sku, string Reason, DateTimeOffset? LastSeenAt)> saleClosed = [];
     // The build under way is a "Satışa Aç" opening's own send (PriceInventoryBuildOptions.SaleOpening).
     internal bool saleOpening;
+    private Guid[]? onlyVariants;
 
     // The offers the last build left out, each with why: the invalid ones and those closed for good ("Stok ve Fiyatı Gönder" shows it per row).
     internal IReadOnlyList<InvalidPriceInventoryOffer> InvalidOrSaleClosed(string platformCode) =>
@@ -449,6 +453,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         bool resendPrice = false)
     {
         var force = resend is not null;
+        var only = resend ?? onlyVariants;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
                           join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                           join remoteLink in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { remoteLink.TenantId, remoteLink.ConnectionId, remoteLink.VariantId }
@@ -457,7 +462,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                           where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
                                && (variantId == null || offer.VariantId == variantId)
                                && (productScope == null || productScope.Contains(variant.ProductId))
-                               && (resend == null || resend.Contains(offer.VariantId))
+                               && (only == null || only.Contains(offer.VariantId))
                           orderby variant.Id
                           select new { Offer = offer, Variant = variant, Inventory = inventory, Barcode = remoteLink.ExternalId, Health = remoteLink.HealthStatus })
             .ToListAsync(cancellationToken);
@@ -659,6 +664,18 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
     internal static string PttAvmCodeRefusal(string sku) => $"'{sku}' {PttAvmCodeRefusalText}{PttAvmPriceInventoryRules.MaxBarcodeLength} karakterden uzun.";
     internal const string PttAvmAttributesRefusalText = "PttAVM varyantı renk ve beden değeriyle tanır, bu varyantta renk veya beden seçeneği yok.";
     internal static string PttAvmAttributesRefusal(string sku, string? productCode) => $"'{sku}' PttAVM'de {productCode} ürününün varyantı; {PttAvmAttributesRefusalText} Fiyat ve stok gönderilmedi.";
+
+    // OwnName: the variant goes under PTT AVM's own name (MarketplaceVariantLink.ExternalOptionSignature), which only the mapping
+    // renews from PTT AVM's list; the others go under the panel's colour and size.
+    internal static string PttAvmRepeatedNameRefusal(string productCode, IReadOnlyList<(string Sku, bool OwnName)> variants, IReadOnlyList<PttAvmPriceInventoryRules.VariantAttribute> name)
+    {
+        string Skus(bool ownName) => string.Join(" ve ", variants.Where(x => x.OwnName == ownName).Select(x => x.Sku));
+        var fixes = new List<string>();
+        if (Skus(false) is { Length: > 0 } panel) fixes.Add($"{panel} için paneldeki rengini ya da bedenini düzelt");
+        if (Skus(true) is { Length: > 0 } own) fixes.Add($"{own} için PttAVM'deki adı düzeltip Ürün Eşleme'yi yeniden çalıştır");
+        return $"PttAVM'de renk ve beden adı aynı: {productCode} modelinde {string.Join(" ve ", variants.Select(x => x.Sku))} seçenekleri {string.Join(", ", name.Select(x => $"{x.Definition}: {x.Value}"))} adıyla gidecekti. "
+            + $"PttAVM bunları ayıramadığı için bu modelin fiyatı ve stoğu gönderilmedi. Her seçeneğin adı farklı olmalı: {string.Join("; ", fixes)}.";
+    }
 
     // Whether a Trendyol, Hepsiburada or Shopify line is left out as CHANNEL_OFFER_INVALID: another currency than TRY, or on
     // Trendyol no price in force (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın"; a price without VAT whose model has no

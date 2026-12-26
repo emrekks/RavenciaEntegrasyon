@@ -15,7 +15,7 @@
 ~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
 =10  Tables[MarketplaceListingState].Rows[5].LastRejectionCode
 ~          "LastRejectionCode": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
-=1333  Tables[SyncCursor].Rows[0].LastError
+=1345  Tables[SyncCursor].Rows[0].LastError
 ~          "LastError": "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN",
 =1  Tables[SyncCursor].Rows[0].LastFailedCount
 ~          "LastFailedCount": 1,

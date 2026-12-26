@@ -45,7 +45,7 @@ internal sealed partial class CatalogAttributeService
         IDictionary<string, AttributeDefinition> importedAttributeLibrary,
         IDictionary<string, CategoryAttributeContext> cache,
         string correlationId,
-        CancellationToken cancellationToken, bool keepPanelRequirements = false)
+        CancellationToken cancellationToken, bool keepPanelRequirements = false, bool reopenClosed = true)
     {
         var externalCategoryId = Short(snapshot.CategoryExternalId, 256);
         if (string.IsNullOrWhiteSpace(externalCategoryId)) return null;
@@ -60,7 +60,7 @@ internal sealed partial class CatalogAttributeService
         if (categoryItem is null)
         {
             await RecordIssue(tenantId, $"product-category-reference:{connectionId}:{externalCategoryId}", "PRODUCT_CATEGORY_REFERENCE_MISSING",
-                "Ürünün kategori kimliği güncel pazar yeri snapshot'ında bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
+                "Ürünün kategorisi pazaryerinin güncel kategori listesinde bulunamadı; kategori özellikleri eşlenmedi.", cancellationToken);
             return null;
         }
 
@@ -109,21 +109,28 @@ internal sealed partial class CatalogAttributeService
 
         var localCategory = await EnsureMappedCategory(tenantId, connectionId, categorySnapshot, categoryItem, cancellationToken);
         var attributes = new Dictionary<string, LocalCategoryAttribute>(StringComparer.Ordinal);
-        foreach (var remoteAttribute in candidateRemoteAttributes.Where(x => valuesByAttribute.ContainsKey(x.ExternalId)))
+        var leftClosed = reopenClosed ? new Dictionary<string, AttributeDefinition>() : await ImportedAttributeDefinition.LeftClosedAsync(db, tenantId, categoryItem, candidateRemoteAttributes, cancellationToken);
+        foreach (var remoteAttribute in candidateRemoteAttributes.Where(x => valuesByAttribute.ContainsKey(x.ExternalId) && !leftClosed.ContainsKey(x.ExternalId)))
         {
             var values = valuesByAttribute[remoteAttribute.ExternalId];
-            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken, keepPanelRequirements: keepPanelRequirements);
+            var localAttribute = await EnsureMappedAttribute(tenantId, connectionId, localCategory, categoryItem, attributeSnapshot, remoteAttribute, values, importedAttributeLibrary, cancellationToken,
+                keepPanelRequirements: keepPanelRequirements, reopenClosed: reopenClosed);
             attributes[NormalizeCatalogKey(remoteAttribute.Name, 320)] = localAttribute;
             attributes.TryAdd(NormalizeCatalogKey(localAttribute.Definition.Name, 320), localAttribute);
         }
+        // A removed Renk or Beden stays removed, yet a size still has its colour and size: they are named as the panel named them.
+        foreach (var option in candidateRemoteAttributes.Where(x => leftClosed.ContainsKey(x.ExternalId) && valuesByAttribute.ContainsKey(x.ExternalId) && IsVariantOptionName(x.Name) && !IsWebColorOptionKey(x.Name)))
+            attributes[NormalizeCatalogKey(option.Name, 320)] = new(leftClosed[option.ExternalId], option, valuesByAttribute[option.ExternalId], "OPTION");
 
         // Hide stale requirements created by older importer versions when the
         // marketplace no longer provides any values for the mapped attribute.
         // Keep the row for audit/recovery, but remove it from the product
         // editor and required-attribute validation until values return. An observe-only read
-        // (keepPanelRequirements) leaves the category's rule as it is, this part included.
+        // (keepPanelRequirements) leaves the category's rule as it is, this part included. The rule of an attribute the owner removed is
+        // not hidden either: it counts again as it was when the attribute is opened again.
         var importedAttributeIds = await db.AttributeMappings.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED")
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == externalCategoryId && x.Status == "VERIFIED"
+                && db.AttributeDefinitions.Any(attribute => attribute.Id == x.LocalId && attribute.IsActive))
             .Select(x => x.LocalId)
             .ToListAsync(cancellationToken);
         var visibleAttributeIds = attributes.Values.Select(x => x.Definition.Id).ToHashSet();
@@ -143,7 +150,7 @@ internal sealed partial class CatalogAttributeService
             }
         }
 
-        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes);
+        var result = new CategoryAttributeContext(localCategory, externalCategoryId, attributes, reopenClosed);
         await EnsureObservedVariantAttributeValues(tenantId, result, snapshot, cancellationToken);
         await EnsureExactWebColorValueMappings(tenantId, connectionId, result, cancellationToken);
         cache[externalCategoryId] = result;
@@ -166,7 +173,7 @@ internal sealed partial class CatalogAttributeService
             // Renk attribute, but its marketplace values must never be added as
             // local option values. Only collect values from the real slicer
             // field (normally Trendyol's Renk/Color field).
-            if (IsWebColorOptionKey(mapped.Remote.Name)) continue;
+            if (IsWebColorOptionKey(mapped.Remote.Name) || !mapped.Definition.IsActive) continue;
             var remoteName = NormalizeCatalogKey(mapped.Remote.Name, 320);
             var axis = VariantOptionAxis(mapped.Remote.Name);
             var values = snapshot.Variants
@@ -195,12 +202,8 @@ internal sealed partial class CatalogAttributeService
                     ?? await db.AttributeValues.Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id
                         && valueKeys.Contains(x.NormalizedValue))
                         .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
-                if (value is not null)
-                {
-                    value.IsActive = true;
-                    continue;
-                }
-                db.AttributeValues.Add(new AttributeValue
+                if (value is not null) value.IsActive |= categoryContext.ReopensClosed;
+                else db.AttributeValues.Add(new AttributeValue
                 {
                     Id = Guid.CreateVersion7(),
                     TenantId = tenantId,
@@ -435,6 +438,12 @@ internal sealed partial class CatalogAttributeService
             {
                 valueId = localValue.Id;
             }
+            // A value the owner removed is no missing value: what the card holds for the attribute stays as it is, without a problem record.
+            else if (await LeftToTheCardAsync(tenantId, connectionId, categoryContext, product, mapped, mapped.Definition, remoteValue, pair.Value, cancellationToken))
+            {
+                sortOrder++;
+                continue;
+            }
             else if (mapped.Remote.AllowsCustomValue == true || mapped.Definition.DataType == AttributeDataType.Text)
             {
                 if (mapped.Definition.DataType == AttributeDataType.Number && RemoteNumberText.DotDecimal(pair.Value) is { } number) numberValue = number;
@@ -446,14 +455,6 @@ internal sealed partial class CatalogAttributeService
                 await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}",
                     "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED",
                     $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için güncel panel değeri bulunamadı; atama yapılmadı.", cancellationToken);
-                sortOrder++;
-                continue;
-            }
-            if (valueId is null && textValue is null && numberValue is null && booleanValue is null)
-            {
-                await RecordIssue(tenantId, $"product-attribute-value:{product.Id}:{variant.Id}:{mapped.Definition.Id}:{valueKey}",
-                    "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED",
-                    $"Pazar yeri ürün özelliği '{pair.Key}: {pair.Value}' için panel değeri eşlenemedi; atama yapılmadı.", cancellationToken);
                 sortOrder++;
                 continue;
             }
@@ -502,11 +503,7 @@ internal sealed partial class CatalogAttributeService
         CategoryAttributeContext categoryContext,
         CancellationToken cancellationToken)
     {
-        var webColor = categoryContext.Attributes.Values
-            .Where(item => IsWebColorOptionKey(item.Remote.Name))
-            .GroupBy(item => item.Definition.Id)
-            .Select(group => group.First())
-            .FirstOrDefault();
+        var webColor = categoryContext.Attributes.Values.FirstOrDefault(item => IsWebColorOptionKey(item.Remote.Name));
         var realColor = options.FirstOrDefault(pair => IsRealColorOptionKey(pair.Key));
         if (webColor is null || string.IsNullOrWhiteSpace(realColor.Key) || string.IsNullOrWhiteSpace(realColor.Value)) return;
         if (!TryGetMappedAttribute(categoryContext.Attributes, realColor.Key, out var colorAttribute)) return;
@@ -515,8 +512,9 @@ internal sealed partial class CatalogAttributeService
         var localColorValue = await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, colorAttribute, remoteColorValue, realColor.Value, cancellationToken);
         if (localColorValue is null)
         {
-            await RecordIssue(tenantId, $"product-web-color-value:{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
-                "PRODUCT_WEBCOLOR_VALUE_UNMAPPED",
+            if (await LeftToTheCardAsync(tenantId, connectionId, categoryContext, product, colorAttribute, webColor.Definition, remoteColorValue, realColor.Value, cancellationToken)) return;
+            await RecordIssue(tenantId, $"{WebColorIssues.ValuePrefix}{product.Id}:{variant.Id}:{NormalizeCatalogKey(realColor.Value, 320)}",
+                WebColorIssues.ValueUnmappedCode,
                 $"Pazar yeri Renk değeri '{realColor.Value}' için panel Renk değeri bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
@@ -524,11 +522,12 @@ internal sealed partial class CatalogAttributeService
         var webColorExternalId = await ResolveWebColorExternalIdAsync(tenantId, connectionId, categoryContext, webColor, localColorValue, cancellationToken);
         if (string.IsNullOrWhiteSpace(webColorExternalId))
         {
-            await RecordIssue(tenantId, $"product-web-color-mapping:{product.Id}:{variant.Id}:{localColorValue.Id}",
-                "PRODUCT_WEBCOLOR_MAPPING_REQUIRED",
+            await RecordIssue(tenantId, $"{WebColorIssues.MappingPrefix}{product.Id}:{variant.Id}:{localColorValue.Id}",
+                WebColorIssues.MappingRequiredCode,
                 $"Panel Renk değeri '{localColorValue.Value}' için Web Color eşlemesi bulunamadı; Web Color atanmadı.", cancellationToken);
             return;
         }
+        await webColorIssues.ResolveOfVariantAsync(db, tenantId, product.Id, variant.Id, timeProvider.GetUtcNow(), cancellationToken);
 
         var assignment = db.ProductAttributeAssignments.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == variant.Id && x.AttributeId == webColor.Definition.Id)
             ?? await db.ProductAttributeAssignments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == variant.Id && x.AttributeId == webColor.Definition.Id, cancellationToken);
@@ -627,6 +626,12 @@ internal sealed partial class CatalogAttributeService
             var global = db.ProductAttributeAssignments.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == null && x.AttributeId == attributeId)
                 ?? await db.ProductAttributeAssignments.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == product.Id && x.VariantId == null && x.AttributeId == attributeId, cancellationToken);
 
+            // A size carried a value the owner removed: the listing says nothing about the shared one (LeftToTheCardAsync).
+            if (categoryContext.LeftToTheCard.Contains((product.Id, attributeId)))
+            {
+                db.ProductAttributeAssignments.RemoveRange(assignments.Where(x => x.AttributeId == attributeId && global is not null && db.Entry(x).State == EntityState.Added && SameImportedAttributeValue(global, x)));
+                continue;
+            }
             if (!isCommon)
             {
                 if (global is not null) db.ProductAttributeAssignments.Remove(global);
@@ -674,6 +679,19 @@ internal sealed partial class CatalogAttributeService
         && left.NumberValue == right.NumberValue
         && left.BooleanValue == right.BooleanValue;
 
+    // Whether the listing's value is one the owner removed in the panel (VD3-2): the card's own assignments of the attribute, shared and
+    // per size, are then left as they are. mapped: the attribute the value is looked up under; kept: the one whose assignments stay
+    // (Web Color is written from the Renk value).
+    private async Task<bool> LeftToTheCardAsync(Guid tenantId, Guid connectionId, CategoryAttributeContext categoryContext, Product product, LocalCategoryAttribute mapped, AttributeDefinition kept,
+        ReferenceItem? remoteValue, string remoteValueText, CancellationToken cancellationToken)
+    {
+        if (!ImportedAttributeDefinition.TakesListValues(mapped.Definition)
+            || await ResolveMappedAttributeValue(tenantId, connectionId, categoryContext, mapped, remoteValue, remoteValueText, cancellationToken, removed: true) is null) return false;
+        categoryContext.LeftToTheCard.Add((product.Id, kept.Id));
+        return true;
+    }
+
+    // removed: the value the owner removed in the panel instead of one in use.
     internal async Task<AttributeValue?> ResolveMappedAttributeValue(
         Guid tenantId,
         Guid connectionId,
@@ -681,7 +699,7 @@ internal sealed partial class CatalogAttributeService
         LocalCategoryAttribute mapped,
         ReferenceItem? remoteValue,
         string remoteValueText,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool removed = false)
     {
         var valueScope = $"{categoryContext.ExternalCategoryId}/{mapped.Remote.ExternalId}";
         if (remoteValue is not null)
@@ -701,11 +719,11 @@ internal sealed partial class CatalogAttributeService
             {
                 var localIds = mappings.Select(mapping => mapping.LocalId).ToArray();
                 var mappedValues = db.AttributeValues.Local
-                    .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && x.AttributeId == mapped.Definition.Id && x.IsActive)
+                    .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && x.AttributeId == mapped.Definition.Id && x.IsActive != removed)
                     .ToList();
                 var trackedIds = mappedValues.Select(x => x.Id).ToHashSet();
                 mappedValues.AddRange(await db.AttributeValues.AsNoTracking()
-                    .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && !trackedIds.Contains(x.Id) && x.AttributeId == mapped.Definition.Id && x.IsActive)
+                    .Where(x => x.TenantId == tenantId && localIds.Contains(x.Id) && !trackedIds.Contains(x.Id) && x.AttributeId == mapped.Definition.Id && x.IsActive != removed)
                     .ToListAsync(cancellationToken));
                 var remoteKey = NormalizeCatalogKey(remoteValue.Name, 320);
                 var chosen = mappedValues.FirstOrDefault(value => CatalogKeyNormalizer.SameKey(value.NormalizedValue, remoteKey, 320))
@@ -722,7 +740,7 @@ internal sealed partial class CatalogAttributeService
         if (IsWebColorOptionKey(mapped.Remote.Name))
         {
             var localValues = await db.AttributeValues.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive)
+                .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive != removed)
                 .ToListAsync(cancellationToken);
             foreach (var fallbackKey in CatalogColorMappingPolicy.FallbackKeys(remoteValueText))
             {
@@ -732,19 +750,23 @@ internal sealed partial class CatalogAttributeService
         }
         var normalizedKeys = CatalogLookupKeys(remoteValueText, 320);
         // The panel value of the same key, unless it is another size (a listing's 90+ is not the panel's 90).
-        var named = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
+        var named = db.AttributeValues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive != removed && CatalogKeyNormalizer.SameKey(x.NormalizedValue, normalized, 320))
             ?? await db.AttributeValues.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive
+                .Where(x => x.TenantId == tenantId && x.AttributeId == mapped.Definition.Id && x.IsActive != removed
                     && normalizedKeys.Contains(x.NormalizedValue))
                 .OrderBy(x => x.NormalizedValue == normalized ? 0 : 1).ThenBy(x => x.Id).FirstOrDefaultAsync(cancellationToken);
         return named is not null && SizeMarks.Same(named.Value, remoteValueText) ? named : null;
     }
 
-    internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes)
+    internal sealed class CategoryAttributeContext(Category LocalCategory, string ExternalCategoryId, IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes, bool reopensClosed = true)
     {
         public Category LocalCategory { get; } = LocalCategory;
         public string ExternalCategoryId { get; } = ExternalCategoryId;
         public IReadOnlyDictionary<string, LocalCategoryAttribute> Attributes { get; } = Attributes;
+        // Whether this pull opens what the owner removed again ("Mevcut Ürün Bilgilerini Güncelle" ticked, VD3-2).
+        public bool ReopensClosed { get; } = reopensClosed;
+        // The attributes of a card whose listing carries a value the owner removed (LeftToTheCardAsync).
+        public HashSet<(Guid ProductId, Guid AttributeId)> LeftToTheCard { get; } = [];
         public HashSet<string> ObservedVariantValueKeys { get; } = new(StringComparer.Ordinal);
         public HashSet<Guid> ExactWebColorInitializedAttributeIds { get; } = [];
         public HashSet<Guid> ExactWebColorValueIds { get; } = [];

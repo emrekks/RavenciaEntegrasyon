@@ -110,7 +110,7 @@
 =58  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": null,
 ~            "SubmittedAt": null,
-=137  Tables[Product].Table
+=139  Tables[Product].Table
 -      "Table": "PriceStockSendLog",
 -      "Rows": [
 -        {

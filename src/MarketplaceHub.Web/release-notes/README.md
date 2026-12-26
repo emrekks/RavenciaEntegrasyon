@@ -21,6 +21,7 @@ Adresinde başka bir ülke yazan alıcının faturasına artık Türkiye yazılm
 - `Kategori`, şunlardan biri: Siparişler, İadeler, Faturalar, Ürünler ve Katalog, Stok ve Fiyat, Entegrasyonlar ve Eşleştirmeler, Raporlar ve Hakediş, Sorunlar ve İşlem Takibi, Ayarlar ve Güvenlik, Mobil Uygulama, Genel.
 - `Tür`: Yeni, İyileştirme ya da Düzeltme.
 - `Başlık`: en çok 70 karakter, Her Kelime Büyük Harfle (ve, ile, ya, da, de gibi bağlaçlar küçük kalır).
+- `Saat` isteğe bağlıdır (İstanbul saati, `SS:DD`; notun gününden sonraki bir gün yayınlandıysa `26.12 00:59` gibi gün de yazılır). Pencerede notun yanındaki saati sunucu yayında kendisi yazar (`deploy/scripts/release-note-times.sh`: notun panele eklendiği an); `Saat` yalnız sunucunun kaydı yoksa gösterilir. Yazmana gerek yok.
 - Kısa satırlar: bir ile üç satır, cümle düzeninde, satır başına en çok 90 karakter.
 - `Ayrıntı:` ne değişti, nerede görünür, sahibi için ne anlama gelir; en az bir paragraf, uzunluğu serbest. Metin "Ayrıntı:" ile aynı satırda da başlayabilir. Paragrafları boş satır ayırır. Yalnız doğru olduğu bilinen yazılır.
 
@@ -28,4 +29,6 @@ Adındaki tarih 2026-12-26 ve sonrası olan notta `Kategori`, `Tür`, `Başlık`
 
 Derleme (`scripts/release-notes.mjs`) dosyaları yalnız okur, kurala uymayanda uyarı yazar ve `dist/release-notes-all.json` dosyasını üretir (bütün notlar, her şeyiyle). Kuralları Validate'teki `npm run check:release-note` denetler ve uymayan not dosyasında kırmızı döner. Uzunluk harf sayısıdır (ş, ü, İ birer karakter), bayt değil.
 
-Validate'teki `check:release-note` denetimi, panelin kaynağında (`src/`) test dışı bir `.ts`, `.tsx` ya da `.css` dosyasını değiştiren her `codex/*` dalından yeni bir not dosyası bekler. Yalnız iç yeniden düzenlemeler ve kimsenin görmediği değişiklikler için dalın bir commit mesajına `Release note: none` satırı yazılır.
+Validate'teki `check:release-note` denetimi, panelin kaynağında (`src/`) test dışı bir `.ts`, `.tsx` ya da `.css` dosyasını değiştiren her `codex/*` dalından yeni bir not dosyası bekler. Yalnız iç yeniden düzenlemeler ve kimsenin görmediği değişiklikler için commit mesajına `Release note: none` satırı yazılır; satır yalnız o commit'in değişikliklerini muaf tutar. Dalın kendi geri aldığı değişiklik (dosya `main`'deki ya da o değişiklikten önceki hâline dönmüşse) not istemez; dosyada izi kalan her görünür değişiklik ister. Yeniden adlandırılan dosyada (adı `main` değiştirse de) eski addaki commit'ler sayılır. Satırsız gönderilmiş bir commit için sonraki bir commit mesajına `Release note: none <sha>` yazılır.
+
+Yayın treninde denetim notu dala eşlemez: trendeki bir dalın notu, başka bir dalın eksik notunu trenin kendi denetiminde gizler. Eksik notu her dalın kendi Validate'i yakalar: o koşu kırmızı olunca dal trenden çıkar (tren o koşunun bitmesini beklemez).

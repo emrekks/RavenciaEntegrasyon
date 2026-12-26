@@ -43,7 +43,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     '/connections/h1/write-permission': { connectionId: 'h1', platformCode: 'HEPSIBURADA', evaluatedAt: at, lines: [], note: '' } satisfies ApiAnswer<'getConnectionsByIdWritePermission'>,
     '/connections/h1/full-reset': { items: [], keptProducts: 0, job: null } satisfies ApiAnswer<'getConnectionsByIdFullReset'>,
     '/price-stock-monitor': { generatedAt: at, connections: [] } satisfies ApiAnswer<'getPriceStockMonitor'>,
-    '/auth/security-status': { totpState: 'DISABLED', recoveryCodesRemaining: 0 } satisfies ApiAnswer<'getAuthSecurityStatus'>,
+    '/auth/security-status': { totpState: 'DISABLED', recoveryCodesRemaining: 0, mfaRequired: false } satisfies ApiAnswer<'getAuthSecurityStatus'>,
     '/connections/full-stock-reconcile?connectionId=h1': [] satisfies ApiAnswer<'getConnectionsFullStockReconcile'>
   }
   const api = vi.fn(async (path: string, init?: RequestInit) => {

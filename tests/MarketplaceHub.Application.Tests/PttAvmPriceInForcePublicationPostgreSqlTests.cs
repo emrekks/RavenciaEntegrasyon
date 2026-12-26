@@ -81,5 +81,13 @@ public sealed class PttAvmPriceInForcePublicationPostgreSqlTests(PostgreSqlTenan
         var cards = await PriceInventoryComposer.CardPanelPricesAsync(db, tenant.Id, [card.Id], CancellationToken.None);
         var offers = db.ChannelOffers.Where(x => x.TenantId == tenant.Id).ToList();
         Assert.Equal([100m, 150m], variants.Select(variant => PriceInventoryComposer.PttAvmPriceInForce(offers.Single(x => x.VariantId == variant.Id), variant, cards)));
+
+        // A variant linked under PTT AVM's own colour name goes with that name, as its price-stock send does (25 Dec 2026).
+        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variants[0].Id, ExternalId = variants[0].Sku, ExternalOptionSignature = "Renk: Gece | Beden: M", Version = 1 });
+        await db.SaveChangesAsync();
+        var renamed = await new PttAvmProductPublicationComposer(db, new ConfigurationBuilder().Build()).BuildAsync(tenant.Id, card.Id, connection.Id, CancellationToken.None);
+        Assert.True(renamed.Succeeded, renamed.Error?.Message);
+        var colours = JsonNode.Parse(renamed.Value!.PayloadJson)!["variants"]!.AsArray().ToDictionary(x => x!["size"]!.GetValue<string>(), x => x!["color"]!.GetValue<string>());
+        Assert.Equal(("Gece", "Siyah"), (colours["M"], colours["L"]));
     }
 }

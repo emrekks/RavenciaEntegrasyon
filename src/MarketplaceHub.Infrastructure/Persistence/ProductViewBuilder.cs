@@ -9,7 +9,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = null)
 {
     // A variant's link to a marketplace listing as the views read it.
-    private sealed record LinkRow(Guid ConnectionId, Guid VariantId, string? HealthStatus, string? SaleState, string? SaleStateReason, DateTimeOffset? SaleStateReadAt, string? SaleRequest, DateTimeOffset? SaleRequestedAt);
+    private sealed record LinkRow(Guid ConnectionId, Guid VariantId, string? HealthStatus, string? SaleState, string? SaleStateReason, DateTimeOffset? SaleStateReadAt, string? SaleRequest, DateTimeOffset? SaleRequestedAt, bool CutByLookup = false);
 
     // A variant's listing under a card's marketplace profile.
     private sealed record ListingRow(Guid ProfileId, Guid VariantId, string ActualStatus, string? RejectionCode);
@@ -59,7 +59,8 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
     // One card's variants, profiles and links on the page, as its variant and platform marks read them.
     // GoneLinks: the missing ones and those the owner removed (UNLINKED), which read as not linked; Links leaves the removed out.
     private sealed record CardRows(List<CatalogVariant> Variants, HashSet<Guid> VariantIds, List<ChannelListingProfile> Profiles, List<LinkRow> Links,
-        HashSet<(Guid VariantId, Guid ConnectionId)> MissingLinks, HashSet<(Guid VariantId, Guid ConnectionId)> GoneLinks);
+        HashSet<(Guid VariantId, Guid ConnectionId)> MissingLinks, HashSet<(Guid VariantId, Guid ConnectionId)> GoneLinks,
+        ILookup<Guid, Guid> CutByLookup);
 
     // listShape: the products list's slim card (GET /products). It carries what the list screens show (the card's platform
     // marks and sale state, prices, stock, options, the first picture) and leaves out what only the product editor reads
@@ -129,7 +130,8 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         var variantLinks = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId))
             .KnownOnMarketplace(db, tenantId)
-            .Select(x => new LinkRow(x.ConnectionId, x.VariantId, x.HealthStatus, x.SaleState, x.SaleStateReason, x.SaleStateReadAt, x.PanelSaleRequest, x.PanelSaleRequestedAt))
+            .Select(x => new LinkRow(x.ConnectionId, x.VariantId, x.HealthStatus, x.SaleState, x.SaleStateReason, x.SaleStateReadAt, x.PanelSaleRequest, x.PanelSaleRequestedAt,
+                x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && x.HealthReason != null && x.HealthReason.StartsWith(MarketplaceVariantLinkHealth.UnlinkedByLookupReasonPrefix)))
             .ToListAsync(cancellationToken);
         var profileIds = profiles.Select(x => x.Id).ToArray();
         var listingVariants = await db.ChannelListingVariants.AsNoTracking()
@@ -273,7 +275,8 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             .Where(x => ProductListingHealth.CountsAsMissing(x.HealthStatus, productArchived, productProfiles.FirstOrDefault(profile => profile.ConnectionId == x.ConnectionId)?.ActualStatus))
             .Select(x => (x.VariantId, x.ConnectionId))
             .ToHashSet();
-        return new CardRows(productVariants, productVariantIds, productProfiles, productLinks, missingLinks, [.. missingLinks, .. removedLinks]);
+        return new CardRows(productVariants, productVariantIds, productProfiles, productLinks, missingLinks, [.. missingLinks, .. removedLinks],
+            page.LinksByProduct[product.Id].Where(x => x.CutByLookup).ToLookup(x => x.ConnectionId, x => x.VariantId));
     }
 
     private static ProductVariantView BuildVariantView(CatalogVariant variant, CardRows card, PageRows page, bool listShape)
@@ -393,6 +396,7 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
             ReviewVariantCount = reviewVariantCount,
             ListedActiveVariantCount = saleLinks.Count(x => x.SaleState == null && x.SaleStateReason == ListingSaleState.ListedActive) is > 0 and var listedActive ? listedActive : null,
             UnlinkedVariantCount = unlinkedVariantCount > 0 ? unlinkedVariantCount : null,
+            UnlinkedByLookupVariantCount = card.CutByLookup[connectionId].Count(productVariantIds.Contains) is > 0 and var cutByLookup ? cutByLookup : null,
             SaleRequest = OpenSaleRequest(connection.PlatformCode, saleLinks)
         };
     }

@@ -39,7 +39,7 @@
 ~          "LastSentSalePrice": 100.0000,
 =11  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
-=262  Tables[OperationalIssue].Table
+=264  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",
 +      "Rows": [
 +        {

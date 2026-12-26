@@ -499,135 +499,29 @@
 +      ") OR NOT EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.order_status_history AS o1",
-+      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (o.\"DerivedStatus\" = 'CANCELLED' OR (NOT EXISTS (",
++      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = 'CANCELLED'))"
++    ]
++  },
+@ 835-858 "CANCELLED"→"PARTIALLY_CANCELLED"  [status PARTIALLY_CANCELLED]
+=5
++      "-- @p2='0e7d0000-0000-7000-8000-000000000001'",
+=16
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
 +      "    SELECT 1",
-+      "    FROM integration.platform_connections AS p1",
-+      "    WHERE p1.\"TenantId\" = o.\"TenantId\" AND p1.\"Id\" = o.\"ConnectionId\" AND p1.\"PlatformCode\" = 'SHOPIFY') AND EXISTS (",
++      "    FROM sales.order_lines AS o2",
++      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0) OR EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.shipment_packages AS s",
 +      "    WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
 +      "        SELECT 1",
-+      "        FROM integration.platform_connections AS p2",
-+      "        WHERE p2.\"TenantId\" = s.\"TenantId\" AND p2.\"Id\" = s.\"ConnectionId\" AND p2.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        FROM integration.platform_connections AS p1",
++      "        WHERE p1.\"TenantId\" = s.\"TenantId\" AND p1.\"Id\" = s.\"ConnectionId\" AND p1.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s0",
 +      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s1",
-+      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = 'Cancelled')) OR EXISTS (",
-+      "    SELECT 1",
-+      "    FROM sales.order_lines AS o2",
-+      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0))))"
-+    ]
-+  },
-@ 835-876 "CANCELLED"→"PARTIALLY_CANCELLED"  [status PARTIALLY_CANCELLED]
-=21
-~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
-=1
--      "    FROM integration.platform_connections AS p1",
--      "    WHERE p1.\"TenantId\" = o.\"TenantId\" AND p1.\"Id\" = o.\"ConnectionId\" AND p1.\"PlatformCode\" = 'SHOPIFY') AND EXISTS (",
--      "    SELECT 1",
-=3
-~      "        FROM integration.platform_connections AS p1",
-~      "        WHERE p1.\"TenantId\" = s.\"TenantId\" AND p1.\"Id\" = s.\"ConnectionId\" AND p1.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
-=5
-~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = 'PartiallyCancelled') OR EXISTS (",
-=5
-+  {
-+    "Name": "status PENDING",
-+    "Sql": [
-+      "-- @p0='0e7d0000-0000-7000-8000-000000000001'",
-+      "-- @p1={ 'NEW', 'PROCESSING', 'READY_TO_SHIP', 'PARTIALLY_CANCELLED', 'MANUAL_REVIEW' } (DbType = Object)",
-+      "-- @p2={ 'NEW', 'PROCESSING', 'READY_TO_SHIP', 'PARTIALLY_CANCELLED', 'MANUAL_REVIEW' } (DbType = Object)",
-+      "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
-+      "FROM sales.orders AS o",
-+      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND ((o.\"TenantId\" = @p0 AND o.\"ConnectionId\" IN (",
-+      "    SELECT p.\"Id\"",
-+      "    FROM integration.platform_connections AS p",
-+      "    WHERE p.\"TenantId\" = @p0 AND p.\"PlatformCode\" = 'SHOPIFY'",
-+      ") AND EXISTS (",
-+      "    SELECT 1",
-+      "    FROM sales.order_status_history AS o0",
-+      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o0.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o0.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\") AND o.\"DerivedStatus\" = ANY (@p1)) OR ((o.\"TenantId\" <> @p0 OR o.\"ConnectionId\" NOT IN (",
-+      "    SELECT p0.\"Id\"",
-+      "    FROM integration.platform_connections AS p0",
-+      "    WHERE p0.\"TenantId\" = @p0 AND p0.\"PlatformCode\" = 'SHOPIFY'",
-+      ") OR NOT EXISTS (",
-+      "    SELECT 1",
-+      "    FROM sales.order_status_history AS o1",
-+      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = ANY (@p2)))"
-+    ]
-+  },
-@ 877-915 "PARTIALLY_CANCELLED"→"NEW"  [status NEW]
-=5
-+      "-- @p2={ 'New' } (DbType = Object)",
-+      "-- @p3='0e7d0000-0000-7000-8000-000000000001'",
-+      "-- @p4='2026-11-13T09:30:00.0000000+00:00' (DbType = DateTime)",
-=28
-~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2)) OR EXISTS (",
-=1
-~      "    FROM sales.orders AS o2",
-~      "    WHERE o2.\"TenantId\" = @p3 AND o2.\"DerivedStatus\" = 'NEW' AND o2.\"OrderedAt\" >= @p4 AND EXISTS (",
-+      "        SELECT 1",
-+      "        FROM integration.platform_connections AS p2",
-+      "        WHERE p2.\"TenantId\" = @p3 AND p2.\"Id\" = o2.\"ConnectionId\" AND p2.\"PlatformCode\" = 'HEPSIBURADA' AND (p2.\"Status\" = 'ACTIVE' OR p2.\"Status\" = 'VERIFIED')) AND NOT EXISTS (",
-+      "        SELECT 1",
-+      "        FROM sales.shipment_packages AS s2",
-+      "        WHERE s2.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s2.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
-+      "            SELECT 1",
-+      "            FROM integration.platform_connections AS p3",
-+      "            WHERE p3.\"TenantId\" = s2.\"TenantId\" AND p3.\"Id\" = s2.\"ConnectionId\" AND p3.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
-+      "            SELECT 1",
-+      "            FROM sales.shipment_packages AS s3",
-+      "            WHERE s3.\"TenantId\" = s2.\"TenantId\" AND s3.\"ConnectionId\" = s2.\"ConnectionId\" AND s3.\"OrderId\" = s2.\"OrderId\" AND s3.\"ExternalPackageId\" <> '0' AND s3.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
-+      "            SELECT 1",
-+      "            FROM sales.shipment_packages AS s4",
-+      "            WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = @p3 AND s2.\"OrderId\" = o2.\"Id\" AND s2.\"Status\" <> 'Cancelled') AND o2.\"Id\" = o.\"Id\"))))"
-=2
-@ 877-915 "PARTIALLY_CANCELLED"→"PROCESSING"  [status PROCESSING]
-=4
-~      "-- @p1={ 'PROCESSING', 'READY_TO_SHIP' } (DbType = Object)",
-+      "-- @p2={ 'Processing', 'ReadyToShip' } (DbType = Object)",
-=16
-~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND EXISTS (",
-=11
-~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2))))"
--      "    SELECT 1",
--      "    FROM sales.order_lines AS o2",
--      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0))))"
-=2
-@ 998-1034 "PROCESSING"→"SHIPPED"  [status SHIPPED]
-=4
-~      "-- @p1={ 'SHIPPED' } (DbType = Object)",
-~      "-- @p2={ 'Shipped' } (DbType = Object)",
-=16
-~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND EXISTS (",
-=14
-@ 941-997 "NEW"→"DELIVERED"  [status DELIVERED]
-=5
-~      "-- @p2={ 'Delivered' } (DbType = Object)",
-=18
-~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (EXISTS (",
-=32
-@ 1072-1128 "DELIVERED"→"ON_HOLD"  [status ON_HOLD]
-=5
-~      "-- @p2={ 'OnHold' } (DbType = Object)",
-=51
-@ 1035-1071 "SHIPPED"→"RETURNED"  [status RETURNED]
-=5
-~      "-- @p2={ 'Returned' } (DbType = Object)",
-=31
-@ 1186-1222 "RETURNED"→"RETURN_IN_TRANSIT"  [status RETURN_IN_TRANSIT]
-=5
-~      "-- @p2={ 'ReturnInTransit' } (DbType = Object)",
-=31
-@ 1223-1259 "RETURN_IN_TRANSIT"→"MANUAL_REVIEW"  [status MANUAL_REVIEW]
-=5
-~      "-- @p2={ 'ManualReview' } (DbType = Object)",
-=16
-~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (EXISTS (",
-=11
-~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2)) OR (o.\"DerivedStatus\" = 'MANUAL_REVIEW' AND NOT EXISTS (",
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = 'PartiallyCancelled') OR (EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.shipment_packages AS s2",
 +      "    WHERE s2.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s2.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
@@ -639,13 +533,115 @@
 +      "        WHERE s3.\"TenantId\" = s2.\"TenantId\" AND s3.\"ConnectionId\" = s2.\"ConnectionId\" AND s3.\"OrderId\" = s2.\"OrderId\" AND s3.\"ExternalPackageId\" <> '0' AND s3.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s4",
-+      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" <> 'Cancelled')))))"
++      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" = 'Cancelled' AND upper(btrim(replace(s2.\"RawStatus\", '_', ''), E' \\t\\n\\r')) <> 'UNPACKED') AND o.\"ConnectionId\" NOT IN (",
++      "    SELECT p3.\"Id\"",
++      "    FROM integration.platform_connections AS p3",
++      "    WHERE p3.\"TenantId\" = @p2 AND p3.\"PlatformCode\" = 'SHOPIFY'",
++      ")))))"
 =2
-@ 1223-1259 "RETURN_IN_TRANSIT"→"PAYMENT_PENDING"  [status PAYMENT_PENDING]
+@ 835-858 "CANCELLED"→"PENDING"  [status PENDING]
+=4
+~      "-- @p1={ 'NEW', 'PROCESSING', 'READY_TO_SHIP', 'PARTIALLY_CANCELLED', 'MANUAL_REVIEW' } (DbType = Object)",
++      "-- @p2={ 'NEW', 'PROCESSING', 'READY_TO_SHIP', 'PARTIALLY_CANCELLED', 'MANUAL_REVIEW' } (DbType = Object)",
+=16
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = ANY (@p2)))"
+=2
+@ 859-914 "PARTIALLY_CANCELLED"→"NEW"  [status NEW]
+=5
+~      "-- @p2={ 'New' } (DbType = Object)",
++      "-- @p3='0e7d0000-0000-7000-8000-000000000001'",
++      "-- @p4='2026-11-13T09:30:00.0000000+00:00' (DbType = DateTime)",
+=18
+-      "    FROM sales.order_lines AS o2",
+-      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0) OR EXISTS (",
+-      "    SELECT 1",
+=10
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2)) OR EXISTS (",
+=1
+~      "    FROM sales.orders AS o2",
+~      "    WHERE o2.\"TenantId\" = @p3 AND o2.\"DerivedStatus\" = 'NEW' AND o2.\"OrderedAt\" >= @p4 AND EXISTS (",
+=2
+~      "        WHERE p2.\"TenantId\" = @p3 AND p2.\"Id\" = o2.\"ConnectionId\" AND p2.\"PlatformCode\" = 'HEPSIBURADA' AND (p2.\"Status\" = 'ACTIVE' OR p2.\"Status\" = 'VERIFIED')) AND NOT EXISTS (",
+=1
+~      "        FROM sales.shipment_packages AS s2",
+~      "        WHERE s2.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s2.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
+~      "            SELECT 1",
+~      "            FROM integration.platform_connections AS p3",
+~      "            WHERE p3.\"TenantId\" = s2.\"TenantId\" AND p3.\"Id\" = s2.\"ConnectionId\" AND p3.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
+~      "            SELECT 1",
+~      "            FROM sales.shipment_packages AS s3",
+~      "            WHERE s3.\"TenantId\" = s2.\"TenantId\" AND s3.\"ConnectionId\" = s2.\"ConnectionId\" AND s3.\"OrderId\" = s2.\"OrderId\" AND s3.\"ExternalPackageId\" <> '0' AND s3.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
+~      "            SELECT 1",
++      "            FROM sales.shipment_packages AS s4",
++      "            WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = @p3 AND s2.\"OrderId\" = o2.\"Id\" AND s2.\"Status\" <> 'Cancelled') AND o2.\"Id\" = o.\"Id\"))))"
+=2
+@ 915-939 "PENDING"→"PROCESSING"  [status PROCESSING]
+=4
+~      "-- @p1={ 'PROCESSING', 'READY_TO_SHIP' } (DbType = Object)",
+~      "-- @p2={ 'Processing', 'ReadyToShip' } (DbType = Object)",
+=16
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" <> 'CANCELLED' AND EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s",
++      "    WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p1",
++      "        WHERE p1.\"TenantId\" = s.\"TenantId\" AND p1.\"Id\" = s.\"ConnectionId\" AND p1.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s0",
++      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s1",
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2))))"
+=2
+@ 997-1033 "PROCESSING"→"SHIPPED"  [status SHIPPED]
+=4
+~      "-- @p1={ 'SHIPPED' } (DbType = Object)",
+~      "-- @p2={ 'Shipped' } (DbType = Object)",
+=16
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND EXISTS (",
+=14
+@ 940-996 "NEW"→"DELIVERED"  [status DELIVERED]
+=5
+~      "-- @p2={ 'Delivered' } (DbType = Object)",
+=18
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (EXISTS (",
+=32
+@ 1071-1127 "DELIVERED"→"ON_HOLD"  [status ON_HOLD]
+=5
+~      "-- @p2={ 'OnHold' } (DbType = Object)",
+=51
+@ 1034-1070 "SHIPPED"→"RETURNED"  [status RETURNED]
+=5
+~      "-- @p2={ 'Returned' } (DbType = Object)",
+=31
+@ 1185-1221 "RETURNED"→"RETURN_IN_TRANSIT"  [status RETURN_IN_TRANSIT]
+=5
+~      "-- @p2={ 'ReturnInTransit' } (DbType = Object)",
+=31
+@ 859-914 "PARTIALLY_CANCELLED"→"MANUAL_REVIEW"  [status MANUAL_REVIEW]
+=5
+~      "-- @p2={ 'ManualReview' } (DbType = Object)",
+=16
+~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND (EXISTS (",
+=1
+-      "    FROM sales.order_lines AS o2",
+-      "    WHERE o2.\"TenantId\" = o.\"TenantId\" AND o2.\"OrderId\" = o.\"Id\" AND o2.\"CancelledQuantity\" > 0.0) OR EXISTS (",
+-      "    SELECT 1",
+=10
+~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = ANY (@p2)) OR (o.\"DerivedStatus\" = 'MANUAL_REVIEW' AND NOT EXISTS (",
+=11
+~      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" <> 'Cancelled')))))"
+-      "    SELECT p3.\"Id\"",
+-      "    FROM integration.platform_connections AS p3",
+-      "    WHERE p3.\"TenantId\" = @p2 AND p3.\"PlatformCode\" = 'SHOPIFY'",
+-      ")))))"
+=2
+@ 1222-1258 "RETURN_IN_TRANSIT"→"PAYMENT_PENDING"  [status PAYMENT_PENDING]
 =5
 ~      "-- @p2={ 'PaymentPending' } (DbType = Object)",
 =31
-@ 1260-1308 "MANUAL_REVIEW"→"UNDELIVERED"  [status UNDELIVERED]
+@ 1259-1307 "MANUAL_REVIEW"→"UNDELIVERED"  [status UNDELIVERED]
 =5
 ~      "-- @p2={ 'Undelivered' } (DbType = Object)",
 =28
@@ -660,7 +656,7 @@
 +      "        FROM integration.platform_connections AS p3",
 +      "        WHERE p3.\"TenantId\" = o.\"TenantId\" AND p3.\"Id\" = o.\"ConnectionId\" AND p3.\"PlatformCode\" = 'SHOPIFY'))))))))"
 =2
-@ 1309-1345 "PAYMENT_PENDING"→"RESENT"  [status RESENT]
+@ 1308-1344 "PAYMENT_PENDING"→"RESENT"  [status RESENT]
 =4
 ~      "-- @p1={  } (DbType = Object)",
 ~      "-- @p2={ 'transfer', 'resend', 'replacement' } (DbType = Object)",
@@ -675,18 +671,17 @@
 +      "    FROM sales.manual_resends AS m",
 +      "    WHERE m.\"TenantId\" = o.\"TenantId\" AND m.\"OrderId\" = o.\"Id\"))))"
 =2
-@ 916-940 "PENDING"→"UNVERIFIED"  [status UNVERIFIED]
-=4
-~      "-- @p1={ 'UNVERIFIED' } (DbType = Object)",
-~      "-- @p2='UNVERIFIED'",
+@ 835-858 "CANCELLED"→"UNVERIFIED"  [status UNVERIFIED]
+=5
++      "-- @p2='UNVERIFIED'",
 =16
 ~      "    WHERE o1.\"TenantId\" = o.\"TenantId\" AND o1.\"OrderId\" = o.\"Id\" AND o1.\"RawStatus\" LIKE 'MANUAL\\_SHOPIFY\\_STATUS:%' AND o1.\"CanonicalStatus\" = o.\"DerivedStatus\" AND o1.\"OccurredAt\" >= o.\"LastRemoteModifiedAt\")) AND o.\"DerivedStatus\" = @p2))"
 =2
-@ 941-997  [status  new ]
+@ 940-996  [status  new ]
 =1
 ~    "Name": "status  new ",
 =55
-@ 1401-1443 "RESENT"→"RESENT not shipped"  [status RESENT not shipped]
+@ 1400-1442 "RESENT"→"RESENT not shipped"  [status RESENT not shipped]
 =34
 ~      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"OriginExternalPackageId\" IS NOT NULL AND s.\"Status\" <> 'Cancelled' AND s.\"CreatedBy\" IS NOT NULL AND s.\"CreatedBy\" = ANY (@p2) AND s.\"Status\" IN ('New', 'Processing', 'ReadyToShip')) OR EXISTS (",
 =2
@@ -766,19 +761,19 @@
 +      "    WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED') AND p.\"PlatformCode\" = ANY (@p0))"
 +    ]
 +  },
-@ 1635-1646 "platforms"→"platform"  [platform]
+@ 1634-1645 "platforms"→"platform"  [platform]
 =3
 ~      "-- @p0='N11'",
 =5
 ~      "    WHERE p.\"TenantId\" = o.\"TenantId\" AND p.\"Id\" = o.\"ConnectionId\" AND p.\"Status\" IN ('ACTIVE', 'VERIFIED') AND p.\"PlatformCode\" = @p0)"
 =2
-@ 1627-1634 "search blank"→"platform ALL"  [platform ALL]
+@ 1626-1633 "search blank"→"platform ALL"  [platform ALL]
 =8
-@ 1659-1666 "platform ALL"→"listing OPEN"  [listing OPEN]
+@ 1658-1665 "platform ALL"→"listing OPEN"  [listing OPEN]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" NOT IN ('DELIVERED', 'CANCELLED', 'RETURNED')"
 =2
-@ 1667-1674 "OPEN"→"CLOSED"  [listing CLOSED]
+@ 1666-1673 "OPEN"→"CLOSED"  [listing CLOSED]
 =5
 ~      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" IN ('DELIVERED', 'CANCELLED', 'RETURNED')"
 =2
@@ -787,12 +782,41 @@
 +  {
 +    "Name": "partial-cancel",
 +    "Sql": [
++      "-- @p0='0e7d0000-0000-7000-8000-000000000001'",
 +      "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
 +      "FROM sales.orders AS o",
-+      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" <> 'CANCELLED' AND EXISTS (",
++      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.order_lines AS o0",
-+      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"CancelledQuantity\" > 0.0)"
++      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"CancelledQuantity\" > 0.0) OR EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s",
++      "    WHERE s.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p",
++      "        WHERE p.\"TenantId\" = s.\"TenantId\" AND p.\"Id\" = s.\"ConnectionId\" AND p.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s0",
++      "        WHERE s0.\"TenantId\" = s.\"TenantId\" AND s0.\"ConnectionId\" = s.\"ConnectionId\" AND s0.\"OrderId\" = s.\"OrderId\" AND s0.\"ExternalPackageId\" <> '0' AND s0.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s1",
++      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"Status\" = 'PartiallyCancelled') OR (EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s2",
++      "    WHERE s2.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s2.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p0",
++      "        WHERE p0.\"TenantId\" = s2.\"TenantId\" AND p0.\"Id\" = s2.\"ConnectionId\" AND p0.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s3",
++      "        WHERE s3.\"TenantId\" = s2.\"TenantId\" AND s3.\"ConnectionId\" = s2.\"ConnectionId\" AND s3.\"OrderId\" = s2.\"OrderId\" AND s3.\"ExternalPackageId\" <> '0' AND s3.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s4",
++      "        WHERE s4.\"TenantId\" = s2.\"TenantId\" AND s4.\"ConnectionId\" = s2.\"ConnectionId\" AND s4.\"OrderId\" = s2.\"OrderId\" AND s4.\"OriginExternalPackageId\" = s2.\"ExternalPackageId\" AND s4.\"ExternalPackageId\" <> s2.\"ExternalPackageId\") AND s2.\"TenantId\" = o.\"TenantId\" AND s2.\"OrderId\" = o.\"Id\" AND s2.\"Status\" = 'Cancelled' AND upper(btrim(replace(s2.\"RawStatus\", '_', ''), E' \\t\\n\\r')) <> 'UNPACKED') AND o.\"ConnectionId\" NOT IN (",
++      "    SELECT p1.\"Id\"",
++      "    FROM integration.platform_connections AS p1",
++      "    WHERE p1.\"TenantId\" = @p0 AND p1.\"PlatformCode\" = 'SHOPIFY'",
++      ")))"
 +    ]
 +  },
 +  {
@@ -816,9 +840,9 @@
 +      "        WHERE s1.\"TenantId\" = s.\"TenantId\" AND s1.\"ConnectionId\" = s.\"ConnectionId\" AND s1.\"OrderId\" = s.\"OrderId\" AND s1.\"OriginExternalPackageId\" = s.\"ExternalPackageId\" AND s1.\"ExternalPackageId\" <> s.\"ExternalPackageId\") AND s.\"TenantId\" = o.\"TenantId\" AND s.\"OrderId\" = o.\"Id\" AND s.\"CargoProviderExternalId\" IS NOT NULL AND s.\"CargoProviderExternalId\" = ANY (@p0))"
 +    ]
 +  },
-@ 1659-1666 "platform"→"cargo"  [cargo ALL]
+@ 1658-1665 "platform"→"cargo"  [cargo ALL]
 =8
-@ 1743-1763 "cargo"→"cargo company"  [cargo company]
+@ 1771-1791 "cargo"→"cargo company"  [cargo company]
 =3
 ~      "-- @p0={ 'PTT Kargo', 'PTT Kargo Marketplace', 'ptt' } (DbType = Object)",
 =17
@@ -832,7 +856,7 @@
 +      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"OrderedAt\" >= @p0 AND o.\"OrderedAt\" <= @p1"
 +    ]
 +  },
-@ 1647-1658 "platform"→"cancel range"  [cancel range]
+@ 1646-1657 "platform"→"cancel range"  [cancel range]
 =3
 ~      "-- @p0='2026-11-30T21:00:00.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 +      "-- @p1='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
@@ -840,7 +864,7 @@
 ~      "    FROM sales.order_lines AS o0",
 ~      "    WHERE o0.\"TenantId\" = o.\"TenantId\" AND o0.\"OrderId\" = o.\"Id\" AND o0.\"CancelledQuantity\" > 0.0 AND (o0.\"CancelledAt\" IS NOT NULL OR o0.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") >= @p0 AND COALESCE(o0.\"CancelledAt\", o0.\"CancelSeenAt\") <= @p1)"
 =2
-@ 1803-1815 "range"→"from"  [cancel from]
+@ 1831-1843 "range"→"from"  [cancel from]
 =4
 -      "-- @p1='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 =5
@@ -864,11 +888,12 @@
 +      "-- @p10='TRENDYOL'",
 +      "-- p2='0e7d0000-0000-7000-8000-000000000001'",
 +      "-- p3='1'",
-+      "-- @p11={ 'ARAS' } (DbType = Object)",
-+      "-- @p12='2026-11-30T21:00:00.0000000+00:00' (DbType = DateTime)",
-+      "-- @p13='2026-12-10T20:59:59.0000000+00:00' (DbType = DateTime)",
-+      "-- @p14='2026-11-30T21:00:00.0000000+00:00' (Nullable = true) (DbType = DateTime)",
-+      "-- @p15='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
++      "-- @p11='0e7d0000-0000-7000-8000-000000000001'",
++      "-- @p12={ 'ARAS' } (DbType = Object)",
++      "-- @p13='2026-11-30T21:00:00.0000000+00:00' (DbType = DateTime)",
++      "-- @p14='2026-12-10T20:59:59.0000000+00:00' (DbType = DateTime)",
++      "-- @p15='2026-11-30T21:00:00.0000000+00:00' (Nullable = true) (DbType = DateTime)",
++      "-- @p16='2026-12-10T20:59:59.0000000+00:00' (Nullable = true) (DbType = DateTime)",
 +      "SELECT o.\"Id\", o.\"BuyerType\", o.\"ConnectionId\", o.\"CreatedAt\", o.\"CreatedByJobId\", o.\"Currency\", o.\"CustomerSearchName\", o.\"CustomerSearchStamp\", o.\"CustomerSnapshotJson\", o.\"DerivedStatus\", o.\"DiscountAmount\", o.\"ExternalOrderId\", o.\"GrossAmount\", o.\"InvoiceAddressSnapshotJson\", o.\"LabelPrintedAt\", o.\"LastRemoteModifiedAt\", o.\"NetAmount\", o.\"OrderNumber\", o.\"OrderedAt\", o.\"ShipmentAddressSnapshotJson\", o.\"ShipmentDueAt\", o.\"StoreFrontCode\", o.\"TenantId\", o.\"UpdatedAt\", o.\"Version\"",
 +      "FROM sales.orders AS o",
 +      "WHERE o.\"TenantId\" = '0e7d0000-0000-7000-8000-000000000001' AND o.\"LabelPrintedAt\" IS NULL AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
@@ -966,7 +991,7 @@
 +      "            SELECT o.\"Id\", o.\"StoreFrontCode\" AS sf, c.\"PlatformCode\" AS platform, (o.\"CustomerSnapshotJson\" || '') AS t",
 +      "            FROM sales.orders AS o",
 +      "            LEFT JOIN integration.platform_connections AS c ON c.\"Id\" = o.\"ConnectionId\"",
-+      "            WHERE o.\"TenantId\" = @p16",
++      "            WHERE o.\"TenantId\" = @p17",
 +      "            OFFSET 0) AS b",
 +      "        CROSS JOIN LATERAL (",
 +      "            SELECT CASE WHEN b.platform = 'TRENDYOL' AND strpos(b.t, '\\u0000') = 0 AND pg_input_is_valid(b.t, 'json')",
@@ -995,7 +1020,7 @@
 +      "                            OR f.types ~ '(?:[mM][iI][cC][rR][oO]|İ[hH][rR][aA][cC])'",
 +      "                            OR (f.names ~ '[pP][mM]3' AND f.names ~ '[aA][rR][vV][aA][tT][oO]')",
 +      "                          THEN 2 ELSE 0 END",
-+      "            ELSE 2 END) = @p17",
++      "            ELSE 2 END) = @p18",
 +      "    ) AS s17",
 +      ") AND ((o.\"TenantId\" = @p0 AND o.\"ConnectionId\" IN (",
 +      "    SELECT p8.\"Id\"",
@@ -1052,7 +1077,7 @@
 +      "            SELECT o.\"Id\", o.\"StoreFrontCode\" AS sf, c.\"PlatformCode\" AS platform, (o.\"CustomerSnapshotJson\" || '') AS t",
 +      "            FROM sales.orders AS o",
 +      "            LEFT JOIN integration.platform_connections AS c ON c.\"Id\" = o.\"ConnectionId\"",
-+      "            WHERE o.\"TenantId\" = @p18",
++      "            WHERE o.\"TenantId\" = @p19",
 +      "            OFFSET 0) AS b",
 +      "        CROSS JOIN LATERAL (",
 +      "            SELECT CASE WHEN b.platform = 'TRENDYOL' AND strpos(b.t, '\\u0000') = 0 AND pg_input_is_valid(b.t, 'json')",
@@ -1081,12 +1106,12 @@
 +      "                            OR f.types ~ '(?:[mM][iI][cC][rR][oO]|İ[hH][rR][aA][cC])'",
 +      "                            OR (f.names ~ '[pP][mM]3' AND f.names ~ '[aA][rR][vV][aA][tT][oO]')",
 +      "                          THEN 2 ELSE 0 END",
-+      "            ELSE 2 END) = @p19",
++      "            ELSE 2 END) = @p20",
 +      "    ) AS s21",
-+      ") AND o.\"DerivedStatus\" <> 'CANCELLED' AND EXISTS (",
++      ") AND o.\"DerivedStatus\" <> 'CANCELLED' AND (EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.order_lines AS o4",
-+      "    WHERE o4.\"TenantId\" = o.\"TenantId\" AND o4.\"OrderId\" = o.\"Id\" AND o4.\"CancelledQuantity\" > 0.0) AND EXISTS (",
++      "    WHERE o4.\"TenantId\" = o.\"TenantId\" AND o4.\"OrderId\" = o.\"Id\" AND o4.\"CancelledQuantity\" > 0.0) OR EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.shipment_packages AS s22",
 +      "    WHERE s22.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s22.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
@@ -1098,10 +1123,38 @@
 +      "        WHERE s23.\"TenantId\" = s22.\"TenantId\" AND s23.\"ConnectionId\" = s22.\"ConnectionId\" AND s23.\"OrderId\" = s22.\"OrderId\" AND s23.\"ExternalPackageId\" <> '0' AND s23.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
 +      "        SELECT 1",
 +      "        FROM sales.shipment_packages AS s24",
-+      "        WHERE s24.\"TenantId\" = s22.\"TenantId\" AND s24.\"ConnectionId\" = s22.\"ConnectionId\" AND s24.\"OrderId\" = s22.\"OrderId\" AND s24.\"OriginExternalPackageId\" = s22.\"ExternalPackageId\" AND s24.\"ExternalPackageId\" <> s22.\"ExternalPackageId\") AND s22.\"TenantId\" = o.\"TenantId\" AND s22.\"OrderId\" = o.\"Id\" AND s22.\"CargoProviderExternalId\" IS NOT NULL AND s22.\"CargoProviderExternalId\" = ANY (@p11)) AND o.\"OrderedAt\" >= @p12 AND o.\"OrderedAt\" <= @p13 AND EXISTS (",
++      "        WHERE s24.\"TenantId\" = s22.\"TenantId\" AND s24.\"ConnectionId\" = s22.\"ConnectionId\" AND s24.\"OrderId\" = s22.\"OrderId\" AND s24.\"OriginExternalPackageId\" = s22.\"ExternalPackageId\" AND s24.\"ExternalPackageId\" <> s22.\"ExternalPackageId\") AND s22.\"TenantId\" = o.\"TenantId\" AND s22.\"OrderId\" = o.\"Id\" AND s22.\"Status\" = 'PartiallyCancelled') OR (EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s25",
++      "    WHERE s25.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s25.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p13",
++      "        WHERE p13.\"TenantId\" = s25.\"TenantId\" AND p13.\"Id\" = s25.\"ConnectionId\" AND p13.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s26",
++      "        WHERE s26.\"TenantId\" = s25.\"TenantId\" AND s26.\"ConnectionId\" = s25.\"ConnectionId\" AND s26.\"OrderId\" = s25.\"OrderId\" AND s26.\"ExternalPackageId\" <> '0' AND s26.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s27",
++      "        WHERE s27.\"TenantId\" = s25.\"TenantId\" AND s27.\"ConnectionId\" = s25.\"ConnectionId\" AND s27.\"OrderId\" = s25.\"OrderId\" AND s27.\"OriginExternalPackageId\" = s25.\"ExternalPackageId\" AND s27.\"ExternalPackageId\" <> s25.\"ExternalPackageId\") AND s25.\"TenantId\" = o.\"TenantId\" AND s25.\"OrderId\" = o.\"Id\" AND s25.\"Status\" = 'Cancelled' AND upper(btrim(replace(s25.\"RawStatus\", '_', ''), E' \\t\\n\\r')) <> 'UNPACKED') AND o.\"ConnectionId\" NOT IN (",
++      "    SELECT p14.\"Id\"",
++      "    FROM integration.platform_connections AS p14",
++      "    WHERE p14.\"TenantId\" = @p11 AND p14.\"PlatformCode\" = 'SHOPIFY'",
++      "))) AND EXISTS (",
++      "    SELECT 1",
++      "    FROM sales.shipment_packages AS s28",
++      "    WHERE s28.\"RawStatus\" <> 'UNPACKED_BY_PANEL' AND (s28.\"ExternalPackageId\" <> '0' OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM integration.platform_connections AS p15",
++      "        WHERE p15.\"TenantId\" = s28.\"TenantId\" AND p15.\"Id\" = s28.\"ConnectionId\" AND p15.\"PlatformCode\" = 'TRENDYOL') OR NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s29",
++      "        WHERE s29.\"TenantId\" = s28.\"TenantId\" AND s29.\"ConnectionId\" = s28.\"ConnectionId\" AND s29.\"OrderId\" = s28.\"OrderId\" AND s29.\"ExternalPackageId\" <> '0' AND s29.\"ExternalPackageId\" <> '')) AND NOT EXISTS (",
++      "        SELECT 1",
++      "        FROM sales.shipment_packages AS s30",
++      "        WHERE s30.\"TenantId\" = s28.\"TenantId\" AND s30.\"ConnectionId\" = s28.\"ConnectionId\" AND s30.\"OrderId\" = s28.\"OrderId\" AND s30.\"OriginExternalPackageId\" = s28.\"ExternalPackageId\" AND s30.\"ExternalPackageId\" <> s28.\"ExternalPackageId\") AND s28.\"TenantId\" = o.\"TenantId\" AND s28.\"OrderId\" = o.\"Id\" AND s28.\"CargoProviderExternalId\" IS NOT NULL AND s28.\"CargoProviderExternalId\" = ANY (@p12)) AND o.\"OrderedAt\" >= @p13 AND o.\"OrderedAt\" <= @p14 AND EXISTS (",
 +      "    SELECT 1",
 +      "    FROM sales.order_lines AS o5",
-+      "    WHERE o5.\"TenantId\" = o.\"TenantId\" AND o5.\"OrderId\" = o.\"Id\" AND o5.\"CancelledQuantity\" > 0.0 AND (o5.\"CancelledAt\" IS NOT NULL OR o5.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") >= @p14 AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") <= @p15)"
++      "    WHERE o5.\"TenantId\" = o.\"TenantId\" AND o5.\"OrderId\" = o.\"Id\" AND o5.\"CancelledQuantity\" > 0.0 AND (o5.\"CancelledAt\" IS NOT NULL OR o5.\"CancelSeenAt\" IS NOT NULL) AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") >= @p15 AND COALESCE(o5.\"CancelledAt\", o5.\"CancelSeenAt\") <= @p16)"
 +    ]
 +  },
 +  {

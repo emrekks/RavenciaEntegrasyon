@@ -180,9 +180,9 @@
 ~          "TriggerType": "user",
 =44  Tables[MarketplaceVariantLink].Rows[0].ExternalId
 ~          "ExternalId": "HBV00001GOLDEN",
-=21  Tables[MarketplaceVariantLink].Rows[1].ExternalId
+=22  Tables[MarketplaceVariantLink].Rows[1].ExternalId
 ~          "ExternalId": "HBV00002GOLDEN",
-=26  Tables[PlatformConnection].Rows[0].DisplayName
+=27  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "HEPSIBURADA",
 ~          "Environment": "STAGE",
 =6  Tables[PlatformConnection].Rows[0].PlatformCode

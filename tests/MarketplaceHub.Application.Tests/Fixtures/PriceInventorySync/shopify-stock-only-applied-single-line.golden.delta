@@ -96,12 +96,13 @@
 -          "Version": 1
 =9  Tables[MarketplaceVariantLink].Rows[0].ExternalId
 ~          "ExternalId": "gid://shopify/ProductVariant/70001",
-=17  Tables[MarketplaceVariantLink].Rows[0]
+=18  Tables[MarketplaceVariantLink].Rows[0]
 -        },
 -        {
 -          "ConnectionId": "connection",
 -          "ExternalBarcode": "869200000002",
 -          "ExternalId": "869200000002",
+-          "ExternalOptionSignature": null,
 -          "ExternalSku": "PS-2",
 -          "FulfilledByMarketplace": null,
 -          "HealthChangedAt": null,

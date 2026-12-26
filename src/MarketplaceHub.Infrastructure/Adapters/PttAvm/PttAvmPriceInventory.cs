@@ -242,6 +242,9 @@ public static class PttAvmPriceInventoryRules
         catch (JsonException) { return null; }
     }
 
+    // What PTT AVM tells two variants of a product apart by; a request that names one twice is refused whole (Items).
+    internal static string NameKey(IReadOnlyList<VariantAttribute> attributes) => string.Join("|", attributes.Select(a => $"{a.Definition.Trim()}={a.Value.Trim()}".ToUpperInvariant()));
+
     private static List<VariantItem>? Variants(JsonElement list)
     {
         var variants = new List<VariantItem>();
@@ -262,7 +265,7 @@ public static class PttAvmPriceInventoryRules
             if (attributes.Count == 0 || quantity is not (>= 0 and <= MaxQuantity) || entry.TryGetProperty("price", out _) && price is null) return null;
             variants.Add(new(attributes, quantity.Value, price is { } difference ? Price(difference) : null));
         }
-        var keys = variants.Select(x => string.Join("|", x.Attributes.Select(a => $"{a.Definition}={a.Value}".ToUpperInvariant()))).ToList();
+        var keys = variants.Select(x => NameKey(x.Attributes)).ToList();
         return variants.Count is > 0 and <= MaxVariantsPerProduct && keys.Distinct(StringComparer.Ordinal).Count() == keys.Count ? variants : null;
     }
 
@@ -299,6 +302,10 @@ public static class PttAvmPriceInventoryRules
         return xml.ToString();
     }
 
+    // PTT AVM's "Ürün bilgilerinde herhangi bir değişiklik tespit edilemedi.", whatever status comes with it. A succeeded line carries the
+    // answer's text as its Status, so the same words name it there (PttAvmNoChangeMeasure).
+    internal static bool SaysNoChange(string? text) => text is not null && PttAvmOrderMapper.Fold(text).Contains("degisiklik tespit edilemedi", StringComparison.Ordinal);
+
     // GetProductsTrackingResultResult {Status, Progress, ProductsSubTrackingResult{ProductBasedInfos{ProductBasedInfo*}}}.
     // Waiting/InProgress anywhere is IN_PROGRESS; otherwise every barcode is final and the operation is COMPLETED,
     // a line succeeding when PTT AVM completed it without a failure reason, or found nothing to change.
@@ -317,7 +324,7 @@ public static class PttAvmPriceInventoryRules
             if (status.Equals("Waiting", StringComparison.OrdinalIgnoreCase) || status.Equals("InProgress", StringComparison.OrdinalIgnoreCase)) pending = true;
             var message = PttAvmHttpClient.ContractValue(info, "Message");
             var reasons = info.Elements().FirstOrDefault(x => x.Name.LocalName == "FailureReasons")?.Elements().Select(x => x.Value.Trim()).Where(x => x.Length > 0).ToList() ?? [];
-            var unchanged = message is not null && PttAvmOrderMapper.Fold(message).Contains("degisiklik tespit edilemedi", StringComparison.Ordinal);
+            var unchanged = SaysNoChange(message);
             var succeeded = status.Equals("Completed", StringComparison.OrdinalIgnoreCase) && reasons.Count == 0 || unchanged;
             var text = string.Join(" ", new[] { message }.Concat(reasons).Where(x => !string.IsNullOrWhiteSpace(x)));
             lines.Add(new(barcode, succeeded, PttAvmHttpClient.ContractValue(info, "ProductId"),

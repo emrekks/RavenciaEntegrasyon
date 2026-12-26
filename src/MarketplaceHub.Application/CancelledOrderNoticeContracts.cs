@@ -8,8 +8,8 @@ namespace MarketplaceHub.Application;
 // - cancelled whole: the stored status moved into CancelledStatuses from a status the owner already had as work
 //   (anything but awaiting payment): an order cancelled while PAYMENT_PENDING was never announced as new and is not
 //   announced cancelled either; an order first seen already cancelled is not announced.
-// - "Kısmi İptal": the Siparişler İptal card's own rule (DashboardReadService.CancellationRows and the PartialCancel list
-//   filter): an order not cancelled whole with a line whose stored CancelledQuantity is above zero. Announced the first
+// - "Kısmi İptal": the Siparişler İptal card's own rule (DashboardReadService.CancellationRows): an order not
+//   cancelled whole with a line whose stored CancelledQuantity is above zero. Announced the first
 //   time its stored cancelled quantity goes from zero to above zero, under the same "already work" rule. Later lines
 //   cancelled of the same order are not announced again; cancelling the rest of it later announces it as cancelled.
 // Not announced either: a run of a first full import or a full read, a store whose order read has not caught up

@@ -20,6 +20,11 @@ const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
 const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: process.env.VISUAL_ME_ROLE || 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
 
 export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [], me: meOverride = {} } = {}) {
+  // The signed-in browser holds the panel's session hint (rv-boot-session, src/shared/boot.ts), as after a reload: main.tsx then loads
+  // the page's code with preloadRoute(). Without the hint every tool opened the page through React.lazy, and when its code came in at
+  // once lazyPage() mounted the page again on its next render (the first filter pick writes the address), closing what an act had opened:
+  // products-head-bulk waited 30 s for a panel that was gone (Validate, 25 Dec 2026). Set the page's clock before this call.
+  if (signedIn) await page.addInitScript(() => { try { localStorage.setItem('rv-boot-session', String(Date.now())) } catch { /* no storage */ } })
   await page.route('**/hubs/**', route => route.abort())
   await page.route('**/api/**', async route => {
     const request = route.request()

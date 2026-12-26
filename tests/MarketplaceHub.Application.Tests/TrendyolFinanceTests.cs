@@ -140,6 +140,8 @@ public sealed class TrendyolFinanceTests
     [InlineData("Return", 12.5, 0, 0, -12.5)]
     [InlineData("Discount", 3, 0, 0, -3)]
     [InlineData("CouponCancel", 2, 0, 0, 2)]
+    [InlineData("DeliveryFee", 4.5, 0, 0, 4.5)]
+    [InlineData("DeliveryFeeCancel", 4.5, 0, 0, -4.5)]
     [InlineData("CommissionPositive", 99, 10, 0, 10)]
     [InlineData("CommissionNegative", 99, 0, 4, -4)]
     [InlineData("SellerRevenuePositive", 99, 0, 0, 0)]
@@ -366,9 +368,13 @@ public sealed class TrendyolFinanceTests
         Assert.Equal(2, costs.FinanceOrders);
         Assert.Equal(1, costs.SettledOrders);
         Assert.Equal(0.5m, costs.Coverage);
-        Amount(costs, MarketplaceFinanceCategories.Commission, 17m);
-        // Only the cargo lines of the period's orders; the invoice read as a whole belongs to no order.
-        Amount(costs, MarketplaceFinanceCategories.Cargo, 44.24m);
+        // The settled order's records and the other's estimate, apart on the line; the profit's own views hold the same sums.
+        Assert.Equal((27.75m, 17m, 10.75m), costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.Commission) is var fees ? (fees.Amount, fees.OrderLinked, fees.Estimated) : default);
+        Assert.Equal((27.75m, 17m, 10.75m), (costs.Commission!.Combined, costs.Commission.Real, costs.Commission.EstimatedForUnsettled));
+        // Only the cargo lines of the period's orders; the invoice read as a whole belongs to no order. One way not billed
+        // yet is estimated at the store's 98.34.
+        Assert.Equal((142.58m, 98.34m), costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.Cargo) is var carried ? (carried.Amount, carried.Estimated) : default);
+        Assert.Equal((142.58m, 44.24m, 98.34m), (costs.Cargo!.Combined, costs.Cargo.Real, costs.Cargo.Estimated!.Value));
         // Trendyol ties no service fee or withholding tax to an order: both orders, settled or not, are estimated; the
         // invoices that cannot be split are covered by those estimates and never added on top.
         Amount(costs, MarketplaceFinanceCategories.ServiceFee, 2 * 13.19m);
@@ -473,7 +479,8 @@ public sealed class TrendyolFinanceTests
         Assert.Equal(alone.Costs.Lines, both.Costs.Lines);
         Assert.Equal(alone.Costs.Commission, both.Costs.Commission);
         Assert.Equal(alone.Costs.Cargo, both.Costs.Cargo);
-        Assert.Equal(alone.Costs.NetVat, both.Costs.NetVat);
+        // But the net VAT: the 5,000 TL of advertising is entered with its VAT, which is deducted (owner, 23 Dec 2026).
+        Assert.Equal(alone.Costs.NetVat! with { ExpenseVat = alone.Costs.NetVat.ExpenseVat + 833.33m, Net = alone.Costs.NetVat.Net - 833.33m }, both.Costs.NetVat);
         Assert.Equal(alone.Costs.RealCostTotal, both.Costs.RealCostTotal);
         Assert.Equal(alone.Costs.Channels.Select(channel => (channel.RealCommission, channel.EstimatedCommission, channel.EstimatedCargo, channel.Total)),
             both.Costs.Channels.Select(channel => (channel.RealCommission, channel.EstimatedCommission, channel.EstimatedCargo, channel.Total)));
@@ -485,8 +492,8 @@ public sealed class TrendyolFinanceTests
         // of the dated invoices: 2 × 13.19 and 1 % of 150.
         Assert.Equal((26.38m, 26.38m, 0m), Fee(both.Costs, MarketplaceFinanceCategories.ServiceFee));
         Assert.Equal((1.5m, 1.5m, 0m), Fee(both.Costs, MarketplaceFinanceCategories.Stoppage));
-        // VAT inside 21.50 + 10.75 commission (A's real 18 + B's estimate), 34.24 + 98.34 cargo and 2 × 13.19 fee.
-        Assert.Equal(Math.Round((18m + 10.75m + 34.24m + 98.34m + 26.38m) * 20m / 120m, 2, MidpointRounding.AwayFromZero), both.Costs.NetVat!.ExpenseVat);
+        // VAT inside 21.50 + 10.75 commission (A's real 18 + B's estimate), 34.24 + 98.34 cargo, 2 × 13.19 fee and the 5,000 of advertising.
+        Assert.Equal(Math.Round((18m + 10.75m + 34.24m + 98.34m + 26.38m + 5_000m) * 20m / 120m, 2, MidpointRounding.AwayFromZero), both.Costs.NetVat!.ExpenseVat);
 
         // Apart: every deduction tied to no order, with its total; the foreign sale is listed but is no deduction. The
         // service fee and withholding tax invoices, which name no payout to split them by, are covered by the orders'

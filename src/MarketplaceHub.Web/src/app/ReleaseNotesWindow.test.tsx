@@ -78,6 +78,13 @@ describe('the Sürüm Notları window', () => {
     expect(categoryOrder).toEqual(releaseNoteCategories)
   })
 
+  it('shows the time beside a note that has one and nothing beside one that has none', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{ ...history[0], time: '20:56' }, history[1]]))))
+    await open()
+    expect(row('Sürüm Penceresi').querySelector('time')!.textContent).toBe('20:56')
+    expect(row('Yurt Dışı Fatura').querySelector('time')).toBeNull()
+  })
+
   it('a pressed row opens its details in place and closes again; several stay open at once', async () => {
     await open()
     await press(row('Sürüm Penceresi'))

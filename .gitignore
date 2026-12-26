@@ -81,3 +81,6 @@ docs/tasarim-onerileri/
 # iOS app (mobile/): Xcode build output and the links `cap sync` makes to the plugins
 mobile/build/
 mobile/ios/App/CapApp-SPM/symlinks/
+
+# The server's own record of when each release note was added (deploy/scripts/release-note-times.sh).
+src/MarketplaceHub.Web/release-notes/.times.json*

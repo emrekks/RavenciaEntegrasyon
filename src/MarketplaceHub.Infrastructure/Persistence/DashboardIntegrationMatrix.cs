@@ -139,7 +139,7 @@ public static class DashboardIntegrationMatrix
                     var typeState = TypeState(measuredFrom, problem?.Status, period, now);
                     if (success is { } at && (cellSuccess is null || at > cellSuccess)) cellSuccess = at;
                     if (problem is not null && (cellProblem is null || problem.CreatedAt > cellProblem)) cellProblem = problem.CreatedAt;
-                    if (problem is not null && Failed.Contains(problem.Status)) issue ??= JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary);
+                    if (problem is not null && Failed.Contains(problem.Status)) issue ??= OperationalIssueShownText.ForMarketplace(JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary), connection.PlatformCode);
                     // The next try of a retry the cell shows (the earliest), for its title.
                     if (problem?.NextAttemptAt is { } next && (cellNextAttempt is null || next < cellNextAttempt)) cellNextAttempt = next;
                     if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status))) silent = true;

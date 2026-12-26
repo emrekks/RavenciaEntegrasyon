@@ -34,7 +34,9 @@ export const hepsiburadaTransactionLabels: Record<string, string> = {
 const otherTransactionLabels: Record<string, string> = {
   Sale: 'Satış', Return: 'İade', Refund: 'İade', Discount: 'İndirim', Coupon: 'Kupon', Cargo: 'Kargo', Shipping: 'Kargo', ServiceFee: 'Hizmet Bedeli',
   Penalty: 'Ceza', Advertising: 'Reklam', CashAdvance: 'Erken Ödeme', PaymentOrder: 'Ödeme Emri', DeductionInvoices: 'Kesinti Faturası',
-  DeductionInvoice: 'Kesinti Faturası', WireTransfer: 'Virman', IncomingTransfer: 'Gelen Havale', PayByLink: 'Linkle Satış', DeliveryFee: 'Teslimat Ücreti'
+  DeductionInvoice: 'Kesinti Faturası', WireTransfer: 'Virman', IncomingTransfer: 'Gelen Havale', PayByLink: 'Linkle Satış', DeliveryFee: 'Teslimat Ücreti',
+  // Pazarama's word for a refund it has taken off the seller.
+  'İade - Tahsil edildi': 'Tahsil Edilen İade'
 }
 
 // N11 sends the day's state on its lines, not a type: a line is the order item's settlement, or its return.

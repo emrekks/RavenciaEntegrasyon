@@ -67,23 +67,19 @@ import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime
 import { problemCountsQuery } from '../features/operations/problem-counts'
 import { dropBootLook, dropReadsOfOthers, forgetSessionHint, hasSessionHint, landingPath, recordReadsFor, rememberBootLook, touchSessionHint, watchPageLayout } from '../shared/boot'
 
-// Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
-// Once loaded it is rendered directly: through React.lazy even a loaded panel suspends on its first render,
-// and React holds a revealed Suspense boundary back ~300 ms, so the first open showed an empty box.
-let loadedNotificationPanel: typeof import('./NotificationPanel').NotificationPanel | null = null
-const loadNotificationPanel = () => import('./NotificationPanel').then(module => { loadedNotificationPanel = module.NotificationPanel; return module })
-const NotificationPanel = lazyPage(() => loadNotificationPanel().then(module => ({ default: module.NotificationPanel })))
+// Loaded ahead when the page is idle (NotificationPanel.preload() below), so the first open does not wait for it. Always drawn as this
+// one element: lazyPage draws a loaded panel directly, and an open panel is never mounted anew by the shell's next render.
+const NotificationPanel = lazyPage(() => import('./NotificationPanel').then(module => ({ default: module.NotificationPanel })))
 // API-GUVENLIK-6: the invitations of other workspaces, loaded only when the signed-in account has one.
 const WorkspaceInvitationsPrompt = lazyPage(() => import('./WorkspaceInvitationsPrompt').then(module => ({ default: module.WorkspaceInvitationsPrompt })))
 // The sign-in screens (AuthScreens.tsx) come in their own chunk: a browser with a session never shows them. With no session
 // hint (shared/boot.ts) a sign-in is the likely answer, so their download starts with the page, alongside the session check.
 const loadAuthScreens = () => import('./AuthScreens')
 const authWaiting = <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
-const Login = lazyPage(() => loadAuthScreens().then(module => ({ default: module.Login })), { waiting: authWaiting })
-const ChangePassword = lazyPage(() => loadAuthScreens().then(module => ({ default: module.ChangePassword })), { waiting: authWaiting })
-const MfaChallenge = lazyPage(() => loadAuthScreens().then(module => ({ default: module.MfaChallenge })), { waiting: authWaiting })
-if (!hasSessionHint()) void Login.preload()
-const signIn = (screen: ReactNode) => <Suspense fallback={authWaiting}>{screen}</Suspense>
+const AuthFlow = lazyPage(() => loadAuthScreens().then(module => ({ default: module.AuthFlow })), { waiting: authWaiting })
+if (!hasSessionHint()) void AuthFlow.preload()
+// Every sign-in step is this one tree, returned from App's root: the frame stays mounted from one step to the next.
+const signIn = (step: 'login' | 'password' | 'mfa', notice?: string) => <Suspense fallback={authWaiting}><AuthFlow step={step} notice={notice} /></Suspense>
 
 // The open page, kept apart from the shell's own state: opening the bell, the mobile menu or Hızlı Arama, hovering the
 // collapsed menu or the header hiding on scroll re-rendered the whole page under it (an İşlem Takibi or Genel Bakış page
@@ -277,7 +273,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
   useEffect(() => {
     // Sürüm Notları too: after a deploy the server no longer has this build's chunk, and the button must still open it then.
     // After the bell's panel, not beside it: a failure of that one may load the new build, one of this never does.
-    const load = () => void loadNotificationPanel().then(() => loadReleaseNotesWindow()).catch(() => undefined)
+    const load = () => void NotificationPanel.preload().then(() => loadReleaseNotesWindow()).catch(() => undefined)
     if (typeof window.requestIdleCallback === 'function') { const id = window.requestIdleCallback(load, { timeout: 4000 }); return () => window.cancelIdleCallback(id) }
     const timer = window.setTimeout(load, 2000)
     return () => window.clearTimeout(timer)
@@ -383,7 +379,7 @@ function Shell({ me, held }: { me: Me; held: boolean }) {
     </aside>
     <main ref={mainRef}>
       <header className={`rv-topbar${topbarHidden ? ' is-hidden' : ''}`}><div className="rv-topbar-leading"><button className="rv-mobile-menu-toggle rv-icon-button" type="button" aria-label="Ana menüyü aç" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><UiIcon name="menu" size={22} /></button>{phone && backTarget ? <div className="rv-topbar-backbar"><button type="button" className="rv-topbar-back" aria-label={backLabel(backTarget.label)} onClick={goBack}><UiIcon name="arrowLeft" size={18} /><span>{backTarget.label}</span></button><strong className="rv-topbar-back-title">{pageName}</strong></div> : <div className="rv-breadcrumb"><UiIcon name="layers" size={16} /><span>Operasyon Merkezi</span><UiIcon name="chevronRight" size={14} /><strong>{pageName}</strong></div>}</div><div className="rv-topbar-actions"><div ref={notificationRef} className="rv-topbar-notifications"><button type="button" className="rv-topbar-notification-trigger" aria-label="Bildirim geçmişini aç" aria-expanded={notificationsShown} aria-controls="rv-notification-history" onPointerEnter={() => void NotificationPanel.preload()} onFocus={() => void NotificationPanel.preload()} onClick={() => { if (notificationsShown) closeNotifications(); else openNotifications() }}><UiIcon name="bell" size={18} />{unreadNotificationCount > 0 && <span className="rv-topbar-notification-count" aria-label={`${unreadNotificationCount} okunmamış bildirim`}>{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}</button></div><ReleaseNotesButton /><RunningWorkButton onNavigate={href => navigate(href)} /><button type="button" className="rv-topbar-theme" aria-label={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} title={visualTheme === 'light' ? 'Koyu temaya geç' : 'Açık temaya geç'} aria-pressed={visualTheme === 'dark'} onClick={() => switchVisualThemeSmoothly(visualTheme === 'light' ? 'dark' : 'light')}><UiIcon name={visualTheme === 'light' ? 'moon' : 'sun'} size={18} /><span>{visualTheme === 'light' ? 'Koyu Tema' : 'Açık Tema'}</span></button><button className="rv-topbar-search rv-topbar-search-icon" type="button" aria-label="Hızlı aramayı aç" aria-keyshortcuts="Control+k Meta+k" onClick={() => setQuickSearchOpen(true)}><UiIcon name="search" size={20} /></button></div></header>
-      {notificationsShown && createPortal(<><div className="rv-notification-dim" aria-hidden="true" onClick={phone ? closeNotifications : undefined} /><div ref={notificationHistoryRef} id="rv-notification-history" className="rv-notification-history" role="dialog" aria-modal={phone || undefined} aria-label="Bildirim geçmişi" tabIndex={-1}>{(() => { const Panel = loadedNotificationPanel ?? NotificationPanel; return <ErrorBoundary title="Bildirimler Açılamadı"><Suspense fallback={null}><Panel notifications={notifications} onNavigate={href => { if (phone) notificationSheet.leaveTo(href); else { setNotificationsOpen(false); navigate(href) } }} onCleared={() => setNotifications([])} /></Suspense></ErrorBoundary> })()}</div></>, document.body)}
+      {notificationsShown && createPortal(<><div className="rv-notification-dim" aria-hidden="true" onClick={phone ? closeNotifications : undefined} /><div ref={notificationHistoryRef} id="rv-notification-history" className="rv-notification-history" role="dialog" aria-modal={phone || undefined} aria-label="Bildirim geçmişi" tabIndex={-1}><ErrorBoundary title="Bildirimler Açılamadı"><Suspense fallback={null}><NotificationPanel notifications={notifications} onNavigate={href => { if (phone) notificationSheet.leaveTo(href); else { setNotificationsOpen(false); navigate(href) } }} onCleared={() => setNotifications([])} /></Suspense></ErrorBoundary></div></>, document.body)}
       {invitations.data?.length && !invitationsClosed ? <ErrorBoundary fallback={null}>
         <Suspense fallback={null}><WorkspaceInvitationsPrompt invitations={invitations.data} onClose={closeInvitations} onSignOut={() => void signOut()} /></Suspense>
       </ErrorBoundary> : null}
@@ -448,8 +444,8 @@ export function App() {
     return () => document.removeEventListener('wheel', blurNumberInputOnWheel, { capture: true })
   }, [])
   const authPreview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('authPreview') : null
-  if (authPreview === 'password') return signIn(<ChangePassword />)
-  if (authPreview === 'mfa') return signIn(<MfaChallenge />)
+  if (authPreview === 'password') return signIn('password')
+  if (authPreview === 'mfa') return signIn('mfa')
   // A browser that holds a session asked for this check before its scripts loaded (shared/boot.ts): the shell's frame and the
   // page's blocks stand where they will be while it answers (a splash that gave way to the shell a moment later was a jump).
   if (me.isLoading) return hasSessionHint() ? <ShellSkeleton pathname={window.location.pathname} /> : <DelayedStatus title="Çalışma Alanı Hazırlanıyor" />
@@ -461,13 +457,13 @@ export function App() {
   // Only "not signed in" asks for the password; a server that is restarting or unreachable shows the error and tries again.
   // A session that is gone leaves nothing of itself for the next reload to show.
   if (me.isError && isSignedOut(me.error)) { clearQuerySnapshot(); forgetSessionHint(); dropBootLook(); takeSignOutFailure() }
-  if (me.isError) return isSignedOut(me.error) ? signIn(<Routes><Route path="*" element={<Login />} /></Routes>) : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
+  if (me.isError) return isSignedOut(me.error) ? signIn('login') : <SessionLoadError error={me.error} onRetry={() => void me.refetch()} />
   if (!me.data) return <Status title="Oturum Bilgisi Alınamadı" />
   // Browser-stored notification history and remembered counts belong to this tenant and user only.
   setStorageScope(me.data.tenantId, me.data.id)
-  if (me.data.state === 'REVOKED') return signIn(<Routes><Route path="*" element={<Login notice={sessionExpiredNotice} />} /></Routes>)
-  if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn(<ChangePassword />)
-  if (me.data.state === 'MFA_CHALLENGE') return signIn(<MfaChallenge />)
+  if (me.data.state === 'REVOKED') return signIn('login', sessionExpiredNotice)
+  if (me.data.state === 'PASSWORD_CHANGE_REQUIRED') return signIn('password')
+  if (me.data.state === 'MFA_CHALLENGE') return signIn('mfa')
   if (me.data.state !== 'ACTIVE') return <LockedSession />
   return workspace(me.data, false)
 }

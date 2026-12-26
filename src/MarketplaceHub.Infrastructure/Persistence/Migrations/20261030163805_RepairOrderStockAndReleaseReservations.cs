@@ -12,17 +12,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         // baseline, so it never left stock. Line id, inventory item id.
         internal static readonly (string LineId, string ItemId)[] MissedLines =
         [
-            ("01a1823a-c7cb-7a63-9a05-9a8532fa2e36", "01a178da-c96c-7d80-946c-27f684f4f1d4"), // 11757573145 MZ033HLK06
-            ("01a1823a-c7a4-7aed-8b7c-461f7f74b651", "01a178cf-8b7f-7dab-90ee-0e01b94d851b"), // 11757645037 MZ052BOD-33
-            ("01a1823a-c7a1-7445-90a7-731f0851f050", "01a178dc-28fd-7851-90b0-daef1dff8d5f"), // 11757771133 MZ034YS65-B
-            ("01a1823a-c79c-74a2-946e-850f94353219", "01a178d4-5b51-7ed1-b1d9-0612b31bfdae"), // 11757781395 MZ043DDC21
-            ("01a1823a-c7c2-77ab-850a-2b4ef98c4c6e", "01a178d0-f489-7a44-b9fc-1556b3f0c1e3"), // 11757839363 MZ049BOC-14
-            ("01a1823a-c7d5-7e92-95ce-6b81c08ceafe", "01a178e3-ede8-7e5e-bf04-4189e3e360f7"), // 11757862002 MZ019CD48B
-            ("01a1823a-c7d5-7db5-b083-9261fa1842f3", "01a178e3-e4cf-7f4f-bbd4-57c80079663a"), // 11757862002 MZ019CD36B
-            ("01a1823a-c7d5-7c99-923a-030295de7bd8", "01a178dd-7221-7dce-a928-d848598a949c"), // 11757862002 MZ029YD69-B
-            ("01a18cec-1bd4-7177-ab0a-ab1dd1a89620", "01a178ce-f922-7d9a-93c9-8f40636f1b85"), // 11764019364 RYP004-12
-            ("01a18cec-1bd2-7c2e-a8d6-5194ad0d1c6c", "01a178d1-cdf8-79ff-85f3-c5d7ea3b4289"), // 11764205286 MZDT005ECD01
-            ("01a18cec-1be6-7df5-9a77-8b11dd29e0e7", "01a178cf-ce5e-7d53-8ff2-69a694b9b52f"), // 11764254823 MZ052BOD-04
+            ("01a1823a-c7cb-7a63-9a05-9a8532fa2e36", "01a178da-c96c-7d80-946c-27f684f4f1d4"), // 11700000011 MZ033HLK06
+            ("01a1823a-c7a4-7aed-8b7c-461f7f74b651", "01a178cf-8b7f-7dab-90ee-0e01b94d851b"), // 11700000012 MZ052BOD-33
+            ("01a1823a-c7a1-7445-90a7-731f0851f050", "01a178dc-28fd-7851-90b0-daef1dff8d5f"), // 11700000013 MZ034YS65-B
+            ("01a1823a-c79c-74a2-946e-850f94353219", "01a178d4-5b51-7ed1-b1d9-0612b31bfdae"), // 11700000014 MZ043DDC21
+            ("01a1823a-c7c2-77ab-850a-2b4ef98c4c6e", "01a178d0-f489-7a44-b9fc-1556b3f0c1e3"), // 11700000015 MZ049BOC-14
+            ("01a1823a-c7d5-7e92-95ce-6b81c08ceafe", "01a178e3-ede8-7e5e-bf04-4189e3e360f7"), // 11700000016 MZ019CD48B
+            ("01a1823a-c7d5-7db5-b083-9261fa1842f3", "01a178e3-e4cf-7f4f-bbd4-57c80079663a"), // 11700000016 MZ019CD36B
+            ("01a1823a-c7d5-7c99-923a-030295de7bd8", "01a178dd-7221-7dce-a928-d848598a949c"), // 11700000016 MZ029YD69-B
+            ("01a18cec-1bd4-7177-ab0a-ab1dd1a89620", "01a178ce-f922-7d9a-93c9-8f40636f1b85"), // 11700000017 RYP004-12
+            ("01a18cec-1bd2-7c2e-a8d6-5194ad0d1c6c", "01a178d1-cdf8-79ff-85f3-c5d7ea3b4289"), // 11700000018 MZDT005ECD01
+            ("01a18cec-1be6-7df5-9a77-8b11dd29e0e7", "01a178cf-ce5e-7d53-8ff2-69a694b9b52f"), // 11700000019 MZ052BOD-04
         ];
 
         // Part 1: each missed line takes its units from stock now, as its first read should have (owner decision: an order

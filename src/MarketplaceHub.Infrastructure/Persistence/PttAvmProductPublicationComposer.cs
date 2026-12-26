@@ -136,7 +136,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var title = (profile.TitleOverride ?? product.Title).Trim();
         var description = (profile.DescriptionOverride ?? product.Description).Trim();
         if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength)
-            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; listing profilinde kısa bir başlık girin.", "title")) is { } refusal) return refusal;
+            if (run.Stops(Fail("PRODUCT_TITLE_INVALID", $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; ürün adını kısaltın.", "title")) is { } refusal) return refusal;
         if (description.Length == 0)
             if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", "PttAVM ürün açıklaması boş olamaz.")) is { } refusal) return refusal;
 
@@ -183,7 +183,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var title = (leadProfile?.TitleOverride ?? lead.Title).Trim();
         var description = (leadProfile?.DescriptionOverride ?? lead.Description).Trim();
         if (title.Length is < 1 or > PttAvmProductPayloadRules.MaxNameLength && run.Stops(Fail("PRODUCT_TITLE_INVALID",
-            $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının listing profilinde kısa bir başlık girin.",
+            $"PttAVM ürün adı 1-{PttAvmProductPayloadRules.MaxNameLength} karakter olmalıdır; '{lead.Title}' kartının adını kısaltın.",
             "title")) is { } titleRefusal) return titleRefusal;
         if (description.Length == 0)
             if (run.Stops(Fail("PRODUCT_DESCRIPTION_INVALID", $"PttAVM ürün açıklaması boş olamaz ('{lead.Title}' kartı).")) is { } refusal) return refusal;
@@ -209,11 +209,15 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var modelVatRates = members.ToDictionary(x => x.Id, x => DraftRate(x.VatRate, vatRequired));
         // The product price and each variant's difference from the price in force, as the price-stock send computes them.
         var cardPrices = await CardPricesAsync(db, tenantId, familyVariants.Select(x => x.ProductId), vatRequired, cancellationToken);
+        // A variant PTT AVM lists under its own colour or size name keeps that name (MarketplaceVariantLink.ExternalOptionSignature).
+        var ownNames = await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.ExternalOptionSignature != null)
+            .ToDictionaryAsync(x => x.VariantId, x => x.ExternalOptionSignature, cancellationToken);
         var rows = familyVariants.Select(variant =>
         {
             var offer = offers.GetValueOrDefault(variant.Id);
             var inventory = inventories.GetValueOrDefault(variant.Id);
-            var attributes = PriceInventoryComposer.PttAvmVariantAttributes(variant.OptionSignature);
+            var attributes = PriceInventoryComposer.PttAvmVariantAttributes(ownNames.GetValueOrDefault(variant.Id) ?? variant.OptionSignature);
             return new FamilyVariantRow(variant.Id, titles[variant.ProductId], variant.Sku, variant.Barcode, variant.ModelCode,
                 attributes.FirstOrDefault(x => x.Definition == "Renk")?.Value, attributes.FirstOrDefault(x => x.Definition == "Beden")?.Value, variant.Desi,
                 offer is null ? null : PriceInventoryComposer.PttAvmPriceInForce(offer, variant, cardPrices), offer?.Currency, modelVatRates[variant.ProductId],

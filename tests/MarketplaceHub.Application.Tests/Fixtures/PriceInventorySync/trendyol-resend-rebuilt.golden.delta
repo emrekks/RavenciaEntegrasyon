@@ -47,7 +47,7 @@
 =4  Tables[InventoryItem].Rows[0].OnHand
 ~          "OnHand": 4.0000,
 ~          "ProjectionVersion": 2,
-=101  Tables[PriceStockSendLog].Rows[0].CompletedAt
+=103  Tables[PriceStockSendLog].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:01:15",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:06",

@@ -469,7 +469,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   gitmez**; bedenin bir sonraki stok ya da fiyat gönderiminde stokla birlikte geçerli fiyat da gider. Yazması zaten açık bağlantıda aynı işi Entegrasyonlar ›
   Otomatik Dış Yazmalar altındaki **Eksik Teklifleri Aç** yapar (yalnız sahip/yönetici; denetim kaydı
   `CHANNEL_OFFERS_OPENED_AT_PANEL_PRICE`). Panel satış fiyatı yoksa ya da 0'sa, liste fiyatı satıştan küçükse ya da
-  KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Deploy, worker, tarama ve
+  KDV boşsa teklif **açılmaz** ve sayı gösterilir. Altı pazaryerinin hepsinde açılır. Trendyol, Hepsiburada ve Shopify'da
+  Ürünler'deki Eşleştirmeyi Dene de yalnız bağladığı bedenler için aynısını yapar (`ModelMatchJob.cs`). Bağını kopardığın bedene teklif açılmaz. Deploy, tarama ve
   migration teklif açmaz (`PanelPriceOffers.cs` › `OpenAsync`, `PanelPriceOfferPolicy.cs` › `OpensOffers`, `AutomaticPriceStockWrites.cs` › `MarkCurrentValuesSentAsync`).
 - **Bağı tutulan varyanta gönderim yok** (sahip kararları, 20 ve 21 Ara 2026; `ListingSendHold.cs`, `SaleClosedPriceStock.cs`): fiyat-stok
   gönderiminin her yolu (anlık gönderim, 15 dakikalık Bekleyen Stok ve Fiyat Gönderimi, saatlik ve gece kontrolü, Tam Stok Uzlaştırma,
@@ -555,7 +556,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   bir ürünün ürün kodu panelde yoksa değişikliği sessizce geçilmez: ürün başına bir sorun kaydı açılır ve değişiklik bekler
   (`PriceStockOfferIssueCodes.PttAvmProductCodeMissing`); ürünü taşıyan ilk gönderim kaydı kapatır.
   Ürün kodunu onay kontrolü açma isteğinden yazar; kodsuz kalan bağa, PttAVM listesi ile panelin başarılı açma isteği
-  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
+  aynı kodu gösteriyorsa Yayın Kontrolü yazar (`PttAvmCreatedProductCodes.cs`), sonraki geçiş ürünü gönderir. Bir PttAVM
+  ürününün iki seçeneği aynı renk ve beden adıyla gidecekse yalnız o ürün istekten çıkar ve sorun kaydı açılır
+  (`PTTAVM_VARIANT_NAME_REPEATED`); ad düzelip ürün gönderilince ya da kaydın bağı kesilir, bulunamaz veya reddedilirse kapanır. Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
 - **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
@@ -606,7 +609,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   okumasında değer yok" yazar (`NightlyReconcilePolicy.cs` › `NotProvenNotListed`). Hiçbiri Kapanmayan Fark'a sayılmaz.
 - **Kapanmayan fark** (Sorunlar › Gece Kontrolünde Kapanmayan Fark, bağlantı başına tek kayıt): okumanın gördüğü ama kapanmayan farklar üst üste
   iki gece sürerse açılır; pazaryeri başka değer gösteriyorsa, reddettiyse, sonucu belirsizse, parti gitmediyse ya da teklif gönderime
-  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Farkı okuyup kapandığını gören gece ya da açık fark
+  alınamadıysa sayılır (`NightlyReconcilePolicy.cs` › `CountsAsProblem`). Özeti gecenin açık bıraktığı ilk üç model kodunu yazar,
+  fazlasını sayar (`FullStockReconcileIssues.cs` › `OpenModelsAsync`). Farkı okuyup kapandığını gören gece ya da açık fark
   bulmayan saatlik tur kaydı kapatır. Saatlik turun okuyamadığı bir teklif (mağazada ilanı yok, yanıtta stok yok) kaydı ancak gecenin
   saydığı farklardansa açık tutar; kapanan kaydın özeti ilanı olmayanları okunamayanlardan ayrı yazar (`FullStockReconcileIssues.cs` › `CloseByHourlyAsync`). Farkı **okuyamayan gece kapatmaz**, kayıt "okunamadı, kapandığı bilinmiyor" diyerek açık kalır,
   kaç gece sürerse sürsün. Gece satırları ve kontrollerin okuma özetleri (her saat çalışan kontrolünkiler de) 30 gün saklanır
@@ -620,9 +624,11 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   saatinde başlayamazsa (worker kapalıysa) iki saat içinde yine başlar (`FullStockReconcileContracts.cs` › `DueSlot`). PttAVM'de stoğu
   okunamadığı için sunucu bunu reddeder. Saatlik tur pazaryerini okur ve panelle karşılaştırır. **Gölge (Yalnız Ölç)** (varsayılan)
   hiçbir şey göndermez, yalnız ne göndereceğini kaydeder; **Yalnız Farkı Gönder** güvenle gidebilecek farkları normal gönderim
-  hattından gönderir, ayrı kanıt okuması yapmaz. Kontrol kapatılıp aynı tarayıcıda yeniden açılınca kapatmadan önceki zamanlama ve saatlik
-  yöntem geri gelir; başka bir tarayıcıda ya da arada başkası zamanlamayı değiştirdiyse Günde Bir açılır (`full-stock-reconcile.ts` ›
-  `reopenedSchedule`). Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
+  hattından gönderir, ayrı kanıt okuması yapmaz. Aynı değer üst üste üç kez gönderilip yansımazsa ya da pazaryeri reddederse saatlik tur o teklifi
+  bırakır (**Pazaryeri Farklı Gösteriyor**); yarıda kesilen ya da yüklemesi başarısız olan gönderim ret sayılmaz, diziyi ne artırır ne bozar; günün derin kontrolü günde bir dener, paneldeki stok ya da fiyat değişince saatlik tur
+  yeniden gönderir (`HourlyReconcilePolicy.cs` › `NotReflectedStreak`). Kontrol kapatılıp yeniden açılınca kapatmadan önceki zamanlama ve saatlik
+  yöntem geri gelir; ikisi sunucuda saklandığı için hangi cihazdan açıldığı fark etmez (`FullStockReconcileService.cs` › `SetScheduleAsync`;
+  `full-stock-reconcile.ts` › `reopenedSchedule`). Saklanmış zamanlaması olmayan kapalı kontrol Günde Bir açılır. Turun özetinde ilanı olmayan teklifler (**İlanı Yok**: bütün liste güvenilir biçimde okundu ve bağlı ilan görülmedi, ya da teklifin
   bu mağazada bağlı ilanı yok) okunamayanlardan (**Okunamadı**: ilan var ya da olabilir, değeri okunamadı) ayrı sayılır; ikisi de saatlik turda
   gönderilmez. Okunan ilan sayısı son güvenilir okumaya göre çok düştüğü için duran turda görülmeyen bağlı ilan İlanı Yok değil
   Okunamadı sayılır; liste okuma sırasında kaydıysa ya da pazaryerinin bir sayfası eksik geldiyse de öyle (`MarketplaceComparisonJob.cs`).
@@ -647,7 +653,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   hiçbir şey göndermez. Günde bir tane olduğu için sorun ve iş uyarılarının günlük payından düşmez.
   - **Gönderildi ve kapandı**: turun gönderdiği ve o gün (00:00-24:00) sonraki okumada kapandığı görülen fark (`CLOSED`, `CLOSED_PANEL_MOVED`).
     Aynı beden günde iki kez farklı çıkıp kapandıysa iki fark sayılır.
-  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı için saatlik
+  - **Kapanmadı**: o günkü son yargısı "kapanmadı" olan (**Kapanmayan fark** ile aynı kural) ya da üç kez gönderilip yansımadığı ya da reddedildiği için saatlik
     gönderimi durdurulan ve günün son güvenilir okumasında hâlâ duran teklif.
   - İki sayıya da girmeyen: doğrulama ya da fiyat onayı bekleyen, sonucu okunmayan (derin kontrolden hemen önceki turun gönderdikleri
     dahil), yargılanan bir gönderim olmadan kaybolan fark, derin kontrolün kendi farkları ve fark sınırında duran turun beklettiği farklar

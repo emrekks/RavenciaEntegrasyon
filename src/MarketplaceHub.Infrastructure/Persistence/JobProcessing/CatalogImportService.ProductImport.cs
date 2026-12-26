@@ -223,6 +223,8 @@ internal sealed partial class CatalogImportService
             : mappingOnly && !isPttAvm ? ImportSummaryMode.Mapping
             : newOnly && !isShopify && !isHepsiburada && !flatCatalog ? ImportSummaryMode.NewOnly
             : ImportSummaryMode.Standard;
+        (run.PttAvmMapping.Preview, run.PttAvmMapping.ReadsPttAvm) = (ReadBoolean(payloadJson, ProductImportScanPolicy.MappingPreviewFlag), isPttAvm);
+        if (run.PttAvmMapping.Preview && !(isPttAvm && mappingOnly)) throw new JobProcessingException(JobExecutionResult.Blocked("PRODUCT_MAPPING_PREVIEW_UNSUPPORTED", ProductImportScanPolicy.MappingPreviewUnsupported));
         var completesListingProfiles = !newOnly && !mappingOnly && !optionsOnly && !focusedPriceStock && ImportedListingProfiles.Supported(connection.PlatformCode);
         (sync.FullScan, sync.NewOnly, sync.ExistingOnly, sync.MappingOnly, sync.OptionsOnly, sync.IncludeArchived) = (fullScan, newOnly, existingOnly, mappingOnly, optionsOnly, includeArchived);
         (sync.IncludePendingApproval, sync.UpdateExistingProducts, sync.UpdateExistingProductsRequested) = (includePendingApproval, updateExistingProducts, updateExistingProductsRequested);
@@ -264,7 +266,7 @@ internal sealed partial class CatalogImportService
             await db.ProductImportStagingRecords
                 .Where(x => x.TenantId == tenantId && x.JobId == importJobId)
                 .ExecuteDeleteAsync(cancellationToken);
-            if (jobId is { } finishedJob)
+            if (jobId is { } finishedJob && !run.PttAvmMapping.Preview)
                 await UpdateProductSyncProgressAsync(tenantId, finishedJob, importSession.ReceivedProducts, importSession.TotalProducts, 100, "Çekim tamamlandı", cancellationToken, keepExistingTotal: true);
             return true;
         }
@@ -458,25 +460,24 @@ internal sealed partial class CatalogImportService
             db.ProductImportStagingRecords.AddRange(stagedRows);
         }
         // Every code on the page counts as seen, archived and draft ones too: they still exist at the marketplace.
-        await MarkVariantLinksSeen(tenantId, connectionId, result.Value.Items, cancellationToken, fetchedAt: pageReadAt);
+        run.ListingsSeen.AddPage(sync.PageNumber, result.Value.Items);
+        if (!run.PttAvmMapping.Preview) await MarkVariantLinksSeen(tenantId, connectionId, result.Value.Items, cancellationToken, fetchedAt: pageReadAt);
         return pageSnapshots;
     }
 
     private async Task SaveProductPagePosition(ProductSync sync, ProductPageRead page, CancellationToken cancellationToken)
     {
-        var (tenantId, importJobId) = (sync.TenantId, sync.ImportJobId);
-        var result = page.Result;
-        var hasMore = result.Value!.HasMore;
-        if (hasMore && string.IsNullOrWhiteSpace(result.Value.NextCursor))
+        var (tenantId, importJobId, result, hasMore) = (sync.TenantId, sync.ImportJobId, page.Result.Value!, page.Result.Value!.HasMore);
+        if (hasMore && string.IsNullOrWhiteSpace(result.NextCursor))
             throw new InvalidOperationException("Pazar yeri ürün sayfası hasMore=true ancak nextPageToken boş döndü.");
         // ISLEYICI-11: a catalog that names the page just read as the next one, or never ends, stops with its own code
         // before this page's position is saved: the scan stays at the page saved before, so a retry reads on from there.
         // The page number is the session's (it survives a resumed scan).
-        if (hasMore && sync.NextCursor is not null && string.Equals(result.Value.NextCursor, sync.NextCursor, StringComparison.Ordinal))
+        if (hasMore && sync.NextCursor is not null && string.Equals(result.NextCursor, sync.NextCursor, StringComparison.Ordinal))
             throw PagedReadLoop.GuardFailure("PRODUCT_IMPORT_PAGE_REPEATED", "Pazaryeri ürün listesi okunan sayfayı yeniden sonraki sayfa olarak verdi; ürün aktarımı durduruldu.");
         if (hasMore && sync.PageNumber >= ProductImportPageCap)
             throw PagedReadLoop.GuardFailure("PRODUCT_IMPORT_PAGE_CAP", $"Pazaryeri ürün listesi {ProductImportPageCap} sayfayı aştı; ürün çekimi kaldığı sayfada durduruldu.");
-        sync.NextCursor = hasMore ? result.Value.NextCursor : null;
+        sync.NextCursor = hasMore ? result.NextCursor : null;
         var pageSession = await db.ProductImportSessions.SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);
         pageSession.NextCursor = sync.NextCursor;
         pageSession.ReceivedProducts = sync.ReceivedProducts;
@@ -516,15 +517,16 @@ internal sealed partial class CatalogImportService
 
     private async Task FinishProductScan(ProductSync sync, CancellationToken cancellationToken)
     {
-        var (tenantId, connectionId, jobId, connection, isShopify, isHepsiburada) = (sync.TenantId, sync.ConnectionId, sync.JobId, sync.Connection, sync.IsShopify, sync.IsHepsiburada);
+        var (tenantId, connectionId, jobId, connection) = (sync.TenantId, sync.ConnectionId, sync.JobId, sync.Connection);
         var (mappingOnly, includePendingApproval, effectiveFullScan, singleLookup) = (sync.MappingOnly, sync.IncludePendingApproval, sync.EffectiveFullScan, sync.SingleLookup);
         var (importJobId, importSession, scanRequired, modifiedAfter) = (sync.ImportJobId, sync.ImportSession, sync.ScanRequired, sync.ModifiedAfter);
         cancellationToken.ThrowIfCancellationRequested();
         // A whole, unfiltered catalog read to its last page is the only scan that can tell a code is gone. Trendyol
         // leaves listings awaiting approval out unless asked; flat catalogs link by the panel's codes, which their
         // listings need not carry, so they are left to the push signal.
-        if (scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null
-            && (isHepsiburada || isShopify || connection.PlatformCode == PlatformCodes.Trendyol && includePendingApproval))
+        var wholeCatalog = scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null && (connection.PlatformCode != PlatformCodes.Trendyol || includePendingApproval);
+        if (wholeCatalog && !run.PttAvmMapping.Preview) await UnmatchedListingIssues.ResolveGoneAsync(db, tenantId, connectionId, run.ListingsSeen, timeProvider.GetUtcNow(), cancellationToken);
+        if (wholeCatalog && !sync.FlatCatalog)
             await MarkMissingVariantLinks(tenantId, connectionId, connection.PlatformCode, importSession.CreatedAt, cancellationToken);
 
         var stagedSession = await db.ProductImportSessions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.JobId == importJobId, cancellationToken);
@@ -576,6 +578,11 @@ internal sealed partial class CatalogImportService
 
         await db.ProductImportSessions.Where(x => x.TenantId == tenantId && x.JobId == importJobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Phase, "FINALIZING").SetProperty(x => x.UpdatedAt, timeProvider.GetUtcNow()), cancellationToken);
         db.ChangeTracker.Clear();
+        if (run.PttAvmMapping.Preview)
+        {
+            await PttAvmProductMapping.RestageAsync(db, tenantId, importJobId, cancellationToken);
+            (run.ImportProcessedCount, run.ImportSkippedCount, run.ImportFailedCount) = (0, 0, 0);
+        }
         var modelKeys = await db.ProductImportStagingRecords.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.State == "STAGED")
             .GroupBy(x => x.ModelKey)
@@ -616,6 +623,7 @@ internal sealed partial class CatalogImportService
     {
         var (tenantId, connectionId, jobId, isHepsiburada, mappingOnly, importJobId) = (sync.TenantId, sync.ConnectionId, sync.JobId, sync.IsHepsiburada, sync.MappingOnly, sync.ImportJobId);
         var (categoryContexts, modelKeys) = (sync.CategoryContexts, sync.ModelKeys);
+        if (sync.IsPttAvm && mappingOnly) run.PttAvmMapping.RepeatedBarcodes = await PttAvmProductMapping.RepeatedBarcodesAsync(db, tenantId, importJobId, cancellationToken);
         foreach (var modelKey in modelKeys)
         {
             var stagingRows = await db.ProductImportStagingRecords.AsNoTracking()
@@ -693,15 +701,14 @@ internal sealed partial class CatalogImportService
 
     private async Task ImportOneSnapshot(ProductSync sync, ModelAttempt attempt, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
     {
-        var (tenantId, connectionId, isShopify, isPazarama, isPttAvm, flatCatalog) = (sync.TenantId, sync.ConnectionId, sync.IsShopify, sync.IsPazarama, sync.IsPttAvm, sync.FlatCatalog);
+        var (tenantId, connectionId, isShopify, isPttAvm, flatCatalog) = (sync.TenantId, sync.ConnectionId, sync.IsShopify, sync.IsPttAvm, sync.FlatCatalog);
         var (inventoryPolicy, newOnly, existingOnly, mappingOnly, optionsOnly) = (sync.InventoryPolicy, sync.NewOnly, sync.ExistingOnly, sync.MappingOnly, sync.OptionsOnly);
         var (focusedPriceStock, existingProductExternalIds, existingVariantExternalIds) = (sync.FocusedPriceStock, sync.ExistingProductExternalIds, sync.ExistingVariantExternalIds);
         var existingIdentityCodes = sync.ExistingIdentityCodes;
         if (mappingOnly)
         {
-            var mapped = await MapExistingCatalogProduct(tenantId, connectionId, snapshot, isShopify, cancellationToken, crossMatchCodes: flatCatalog, reportUnmatched: flatCatalog, seedOffers: flatCatalog, inventoryPolicy: inventoryPolicy, seedSource: isPazarama ? PlatformCodes.Pazarama : isPttAvm ? PlatformCodes.PttAvm : PlatformCodes.N11, pttAvm: isPttAvm);
-            if (!mapped) run.ImportSkippedCount++;
-            else run.ImportProcessedCount++;
+            if (await MapSnapshotAsync(tenantId, connectionId, sync.Connection.PlatformCode, snapshot, isShopify, isPttAvm, inventoryPolicy, cancellationToken)) run.ImportProcessedCount++;
+            else run.ImportSkippedCount++;
             return;
         }
         var productAlreadyLinked = existingProductExternalIds?.Contains(snapshot.ExternalProductId) == true;
@@ -793,8 +800,8 @@ internal sealed partial class CatalogImportService
         var (attemptAddedVariantIds, attemptWrittenProductIds) = (attempt.AddedVariantIds, attempt.WrittenProductIds);
         if (categoryReferencesWanted && !sync.CategoryReferencesLoaded) await LoadCategoryReferencesAsync(sync, cancellationToken);
         var categoryContext = sync.CategoryReferences is null ? null
-            : await EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken,
-                keepPanelRequirements: isShopify || isHepsiburada || flatCatalog);
+            : await catalogAttributes.EnsureCategoryAttributeContext(tenantId, connectionId, sync.CategoryReferences, snapshot, sync.CategoryItems, sync.ImportedAttributeLibrary, categoryContexts, correlationId, cancellationToken,
+                keepPanelRequirements: isShopify || isHepsiburada || flatCatalog, reopenClosed: run.RewriteUnchangedListings);
         (run.ProductUnaddedSizeCount, run.ProductImportedNewVariantCount) = (0, 0);
         var changed = await UpsertCatalogProduct(tenantId, connectionId, snapshot, categoryContext, inventoryPolicy, cancellationToken, saveChanges: false, onlyNewVariants: newOnly && productAlreadyLinked, observeOnly: isShopify || isHepsiburada || flatCatalog, preferBarcode: isShopify, matchBySku: isN11, onlyExistingVariants: existingOnly && isShopify, updateExistingProducts: updateExistingProducts, overwriteLocalChanges: ProductImportMergePolicy.OverwriteLocalChanges(updateExistingProducts, singleLookup, existingOnly, isShopify || isHepsiburada || flatCatalog, fullScanRequested: fullScan && updateExistingProductsRequested), updatePrices: updatePrices, updateStock: updateStock, isHepsiburada: isHepsiburada, observedPlatformName: isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : null, createdAt: CatalogImportOrdering.RemoteCreatedAt(snapshot, catalogOrderStamp) ?? catalogOrderStamp.AddMilliseconds(-sync.CatalogOrderPosition++), allowNewProduct: !existingOnly, onlyAddExternalVariantIds: newOnlyAddIds, brandMappedByExternalId: ConnectionReferencePlan.SupportsBrands(connection.PlatformCode));
         if (existingProductExternalIds?.Add(snapshot.ExternalProductId) == true) attemptAddedProductIds.Add(snapshot.ExternalProductId);
@@ -818,14 +825,15 @@ internal sealed partial class CatalogImportService
     {
         var (tenantId, connectionId, connection, isPttAvm, completesListingProfiles) = (sync.TenantId, sync.ConnectionId, sync.Connection, sync.IsPttAvm, sync.CompletesListingProfiles);
         var (importJobId, importFailurePrefix, openImportFailures, attemptWrittenProductIds) = (sync.ImportJobId, sync.ImportFailurePrefix, sync.OpenImportFailures, attempt.WrittenProductIds);
+        if (run.PttAvmMapping.Preview)
+        {
+            await CompleteStagedModel(tenantId, importJobId, modelKey, cancellationToken);
+            return;
+        }
         // PTT AVM lists colour and size rows, not variants; its mapping writes the variant codes itself. A new-only or
         // focused price/stock run records the codes of the links it made alone: the links the panel had stay as
         // they were. The links the model's mapping, variants and codes re-addressed unsend their offers right before its save (K-3).
-        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock);
-        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        // Model Kaydı Faz 2: each model's listing on this marketplace from the links just saved (MarketplaceModelLinks.ModelListings).
-        await MarketplaceModelLinks.RecordAsync(db, tenantId, connectionId, MarketplaceModelLinks.ModelListings(connection.PlatformCode, snapshotGroups), timeProvider.GetUtcNow(), cancellationToken);
+        await SaveModelLinksAsync(tenantId, connectionId, connection.PlatformCode, isPttAvm, snapshotGroups, run.ImportSummaryMode is ImportSummaryMode.NewOnly or ImportSummaryMode.FocusedPriceStock, cancellationToken);
         // The title, description and desi the marketplace gave for each variant these reads link on the connection, for the "Platformlarda
         // Güncelle" summary (MarketplaceKnownListingValueStore): every mode, dated with the read. A full import also records the fields Trendyol's
         // approved list shows on each card (CardAttributeReads); a focused one writes only its own field. Nothing of the panel card is written.
@@ -834,15 +842,11 @@ internal sealed partial class CatalogImportService
         if (completesListingProfiles) await CardAttributeReads.TryRecordAsync(db, tenantId, connectionId, connection.PlatformCode, snapshotGroups, MarketplaceStockReadAt(timeProvider.GetUtcNow()), cancellationToken);
         // Trendyol's waiting and refused products show as such, with the reasons it gave (ImportedApprovalStates).
         if (connection.PlatformCode == PlatformCodes.Trendyol) await RecordImportedApprovalStates(tenantId, connectionId, snapshotGroups, cancellationToken);
-        await db.ProductImportStagingRecords
-            .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.ModelKey == modelKey && x.State == "STAGED")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "COMPLETED").SetProperty(x => x.FinalizedAt, timeProvider.GetUtcNow()), cancellationToken);
+        await CompleteStagedModel(tenantId, importJobId, modelKey, cancellationToken);
         if (openImportFailures.Count > 0)
         {
-            var storedKeys = attemptWrittenProductIds
-                .Select(externalProductId => $"{importFailurePrefix}{Short(externalProductId, 256)}")
-                .Where(openImportFailures.Contains)
-                .ToArray();
+            var storedKeys = attemptWrittenProductIds.Select(externalProductId => $"{importFailurePrefix}{Short(externalProductId, 256)}")
+                .Where(openImportFailures.Contains).ToArray();
             if (storedKeys.Length > 0)
             {
                 var resolvedAt = timeProvider.GetUtcNow();
@@ -853,6 +857,20 @@ internal sealed partial class CatalogImportService
             }
         }
     }
+
+    internal async Task SaveModelLinksAsync(Guid tenantId, Guid connectionId, string platform, bool isPttAvm, List<RemoteCatalogProduct> snapshotGroups, bool onlyAdded, CancellationToken cancellationToken)
+    {
+        if (!isPttAvm) await variantLinks.RecordVariantLinkCodes(tenantId, connectionId, snapshotGroups, cancellationToken, onlyAdded: onlyAdded);
+        await ChannelOfferSendMarks.SettleAsync(db, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        // Model Kaydı Faz 2: each model's listing on this marketplace from the links just saved (MarketplaceModelLinks.ModelListings).
+        await MarketplaceModelLinks.RecordAsync(db, tenantId, connectionId, MarketplaceModelLinks.ModelListings(platform, snapshotGroups), timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    private Task CompleteStagedModel(Guid tenantId, Guid importJobId, string modelKey, CancellationToken cancellationToken) =>
+        db.ProductImportStagingRecords
+            .Where(x => x.TenantId == tenantId && x.JobId == importJobId && x.ModelKey == modelKey && x.State == "STAGED")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.State, "COMPLETED").SetProperty(x => x.FinalizedAt, timeProvider.GetUtcNow()), cancellationToken);
 
     private async Task ReadProductImportOutcome(ProductSync sync, CancellationToken cancellationToken)
     {
@@ -888,7 +906,7 @@ internal sealed partial class CatalogImportService
     {
         var (tenantId, connectionId, newOnly, existingOnly, mappingOnly, optionsOnly) = (sync.TenantId, sync.ConnectionId, sync.NewOnly, sync.ExistingOnly, sync.MappingOnly, sync.OptionsOnly);
         var (effectiveFullScan, singleLookup, importSession, failedModels) = (sync.EffectiveFullScan, sync.SingleLookup, sync.ImportSession, sync.FailedModels);
-        if (!singleLookup)
+        if (!singleLookup && !run.PttAvmMapping.Preview)
         {
             var completedCursor = await Cursor(tenantId, connectionId, "PRODUCTS", cancellationToken);
             SyncCursorWrites.SetCursor(completedCursor, null);
@@ -921,6 +939,7 @@ internal sealed partial class CatalogImportService
     private async Task CompleteProductImportSession(ProductSync sync, CancellationToken cancellationToken)
     {
         var (tenantId, jobId, mappingOnly, importJobId) = (sync.TenantId, sync.JobId, sync.MappingOnly, sync.ImportJobId);
+        run.PttAvmMapping.Log(logger, sync.ConnectionId);
         await db.SaveChangesAsync(cancellationToken);
         await db.ProductImportSessions
             .Where(x => x.TenantId == tenantId && x.JobId == importJobId)
@@ -938,26 +957,6 @@ internal sealed partial class CatalogImportService
         return keepExistingTotal
             ? query.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProgressCurrent, current).SetProperty(x => x.ProgressPercent, percent).SetProperty(x => x.ProgressLabel, label).SetProperty(x => x.ProgressReceived, current).SetProperty(x => x.ProgressProcessed, run.ImportProcessedCount).SetProperty(x => x.ProgressSkipped, run.ImportSkippedCount).SetProperty(x => x.ProgressFailed, run.ImportFailedCount), cancellationToken)
             : query.ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ProgressCurrent, current).SetProperty(x => x.ProgressTotal, total).SetProperty(x => x.ProgressPercent, percent).SetProperty(x => x.ProgressLabel, label).SetProperty(x => x.ProgressReceived, current).SetProperty(x => x.ProgressProcessed, run.ImportProcessedCount).SetProperty(x => x.ProgressSkipped, run.ImportSkippedCount).SetProperty(x => x.ProgressFailed, run.ImportFailedCount), cancellationToken);
-    }
-
-    private string ProductImportProgressLabel(int? total, int received, bool mappingOnly)
-    {
-        // Label and count pairs as a comma list ("Alınan: 120, İşlenen: 118, …"; no " · ", owner 18 Dec 2026).
-        var failedPart = $", Hatalı: {TrCount(run.ImportFailedCount)}";
-        switch (run.ImportSummaryMode)
-        {
-            case ImportSummaryMode.FocusedPriceStock:
-                return $"Alınan: {TrCount(received)}, Fiyatı değişen: {TrCount(run.PriceChangedVariantIds.Count)} varyant, Stoğu değişen: {TrCount(run.StockChangedVariantIds.Count)} varyant, Değişmeyen: {TrCount(run.UnchangedVariantCount)}, Yeni beden: {TrCount(run.UnaddedSizeCount)}{failedPart}";
-            case ImportSummaryMode.NewOnly:
-                return $"Alınan: {TrCount(received)}, Yeni ürün: {TrCount(run.NewProductCount)}, Yeni beden: {TrCount(run.NewSizeCount)}, Zaten panelde: {TrCount(run.AlreadyInPanelCount)}{failedPart}";
-            case ImportSummaryMode.Mapping:
-                // "Eşlenen" also tells the panel's job card to name its counters for mapping.
-                return $"Alınan: {TrCount(received)}, Eşlenen: {TrCount(run.MappedCount)}, Zaten eşli: {TrCount(run.AlreadyMappedCount)}, Panelde karşılığı yok: {TrCount(run.NoCounterpartCount)}, Çakışma: {TrCount(run.MappingConflictCount)}{failedPart}";
-        }
-        var processedLabel = mappingOnly ? "Eşlenen" : "İşlenen";
-        var skippedLabel = mappingOnly ? "Eşleşmeyen" : "Atlanan";
-        var unaddedPart = run.UnaddedSizeCount > 0 ? $", Eklenmeyen yeni beden: {TrCount(run.UnaddedSizeCount)}" : "";
-        return $"Alınan: {TrCount(received)}, {processedLabel}: {TrCount(run.ImportProcessedCount)}, {skippedLabel}: {TrCount(run.ImportSkippedCount)}, Hatalı: {TrCount(run.ImportFailedCount)}{unaddedPart}";
     }
 
     private async Task RecordProductImportFailure(Guid tenantId, Guid connectionId, RemoteCatalogProduct snapshot, Exception exception, CancellationToken cancellationToken, string? conflictRows = null)

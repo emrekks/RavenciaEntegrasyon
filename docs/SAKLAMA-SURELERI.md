@@ -18,7 +18,7 @@ Süreler koddadır, ayarı yoktur. Aynı saatlik tur siler (`WorkerUpkeepLoops.c
 
 | Tablo | Süre |
 |---|---|
-| `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, oturumunu elle kapatmak, 5. yanlış kod, parola değişikliği ve Pasife Al daha önce siler; başka yolla kapanan ya da kaydı silinen oturumun telefonunu bildirim gönderen tur siler (15 sn'de bir, `PushDeviceStore.RemoveOfEndedSessionsAsync`). Süresi dolan oturum telefonu silmez (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
+| `ops.push_devices` | Telefon **180 gün** görülmezse silinir (`PushDeviceStore.Retention`; uygulama her açılışta kaydını yeniler). Çıkış, oturumunun elle ya da yönetici tarafından kapatılması, Authenticator’ı kurmak, değiştirmek ya da kapatmak (diğer oturumların telefonları), 5. yanlış kod, parola değişikliği ve Pasife Al daha önce siler; kapanmış ya da kaydı silinmiş oturumdan kalan telefonu bildirim gönderen tur siler (15 sn'de bir, `PushDeviceStore.RemoveOfEndedSessionsAsync`). Süresi dolan oturum telefonu silmez (`docs/kilavuz/07-sistem-ayarlari.md` 7.1) |
 | `ops.push_claims`, `ops.push_deliveries` | Bağlı oldukları bildirimle birlikte (bildirim merkezi, 7 gün); telefon silinince gönderimleri de gider |
 | `ops.push_kind_preferences` | Süresiz; kullanıcı ayarı |
 
@@ -47,7 +47,9 @@ silinmez. Sorun sayaçlarının hâlâ saydığı hatalı iş, yaşına bakılma
 (`INVOICE_PROVIDER_UUID_MISMATCH`) bunun dışındadır: yaşlandığı için kapanmaz ve silinmez. Panel "E-Faturam'da bulunamadı" yanıtına o
 bağlantıda güvenmemesi gerektiğini bu kayıttan bilir; kayıt silinse aynı siparişe ikinci fatura kesilebilirdi.
 "Fatura Düzeltme Gerekli" (`INVOICE_ADJUSTMENT_REQUIRED`) ve "İade Belgesi Gerekli" (`INVOICE_RETURN_DOCUMENT_REQUIRED`) yaşlandığı için
-kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir.
+kapanmaz; iş bitip kapandıktan sonra ötekiler gibi silinir. Eşleşmeyen pazaryeri ürünü (`PRODUCT_MAPPING_UNMATCHED`), boş kalan Web Color
+(`PRODUCT_WEBCOLOR_MAPPING_REQUIRED`, `PRODUCT_WEBCOLOR_VALUE_UNMAPPED`) ve stoktan düşülemeyen sipariş (`STOCK_ORDER_CONSUMPTION_BLOCKED`)
+kayıtları da düzelene kadar açık kalır (sahip kararı, 25 Aralık 2026).
 
 ## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
 

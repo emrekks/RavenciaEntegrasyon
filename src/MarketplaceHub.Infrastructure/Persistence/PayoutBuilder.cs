@@ -197,7 +197,8 @@ internal static class PayoutBuilder
         foreach (var store in list.Where(row => row.Source == PazaramaFinanceSyncJobHandler.Source && !IsPazaramaNotListed(row)).GroupBy(row => row.ConnectionId).ToList())
         {
             var days = store.Where(row => row.PaymentDate is not null).GroupBy(row => Day(row.PaymentDate!.Value))
-                .Select(group => (Day: group.Key, Paid: group.Any(row => Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();
+                // A refund taken back does not say that its day's payout was made.
+                .Select(group => (Day: group.Key, Paid: group.Any(row => !IsPazaramaCollected(row) && Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();
             foreach (var row in store.Where(row => row.Debt > row.Credit))
             {
                 if (CargoDebt(row.PazaramaRawJson) is not { } debt || debt == 0m) continue;
@@ -255,6 +256,12 @@ internal static class PayoutBuilder
         return row.Credit - row.Debt;
     }
 
+    // A Pazarama refund already taken off the seller, "İade - Tahsil edildi" as a whole (another word stays unknown): closed.
+    // Pazarama's own panel showed no refund waiting while two such records stood here (25 Dec 2026).
+    // Which payout it came off is not known, so it stands in no day's amount: the day's records list it apart (LinesAsync).
+    internal static bool IsPazaramaCollected(PayoutRow row) =>
+        row.Source == PazaramaFinanceSyncJobHandler.Source && TrendyolFinanceCategorizer.Fold(row.TransactionType) == "iade - tahsil edildi";
+
     // Paid once a payout carries the record (Pazarama: as it says); expected while its due day is to come; unknown
     // when the day has passed with no payout seen (the payout may not be read yet: never "unpaid").
     public static string Status(PayoutRow row, DateOnly today, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid = null)
@@ -264,18 +271,21 @@ internal static class PayoutBuilder
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);
             if (text.Contains("odeme yapildi", StringComparison.Ordinal)) return Paid;
+            if (IsPazaramaCollected(row)) return Paid;
             if (text.Contains("bekliyor", StringComparison.Ordinal)) return Expected;
             // A "Satış" or "İade" row names no state: its due day still to come is expected (as n11); past and unpaid stays unknown.
             return row.PaymentDate is { } pazaramaDue && Day(pazaramaDue) >= today ? Expected : Unknown;
         }
-        // n11 names a day's state in a word its WSDL does not list; a word that says paid or waiting decides.
+        // n11 names a day's state in a word its WSDL does not list. Only a whole word that says paid or sent (live: Success)
+        // makes it paid ("unpaid", "Başarısız" do not); any other (live: Wait_Remittance) is expected until its due day and unknown once past it: n11 has not said
+        // the money went.
         if (row.Source == N11SettlementSyncJobHandler.Source)
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);
-            if (text.Contains("odendi", StringComparison.Ordinal) || text.Contains("odeme yapildi", StringComparison.Ordinal) || text.Contains("paid", StringComparison.Ordinal)) return Paid;
-            if (text.Contains("bekl", StringComparison.Ordinal) || text.Contains("waiting", StringComparison.Ordinal)) return Expected;
-            // Otherwise its payment day tells: past, n11 sent the money.
-            return DueDay(row) is { } paid && paid < today ? Paid : Expected;
+            var word = text.Replace('_', ' ').Trim();
+            if (word is "odendi" or "odeme yapildi" or "paid") return Paid;
+            if (DueDay(row) is not { } n11Due || n11Due >= today) return Expected;
+            return word is "success" or "basarili" ? Paid : Unknown;
         }
         // Hepsiburada says it: Paid, or WillBePaid (expected until its due day, then overdue).
         if (row.Source == HepsiburadaFinanceSyncJobHandler.Source && string.Equals(row.TransactionSubType, "Paid", StringComparison.OrdinalIgnoreCase)) return Paid;
@@ -391,9 +401,9 @@ internal static class PayoutBuilder
         : due;
 
     // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa's payout takes only part of the
-    // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78384221 of 26 Oct took
-    // a record due 15:17 and 79153977 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
-    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79153977 and 18
+    // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78000001 of 26 Oct took
+    // a record due 15:17 and 79000002 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
+    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79000002 and 18
     // (net 5,514.70) were left out and read overdue. Inferred from that one precedent (26 Oct), a record due on a payout
     // day whose payout has been read since (LastPaid) without taking it is expected on the next payout day; the screen
     // marks the day as estimated (PAYOUT_DAY). A record due before that day and left out stays overdue.
@@ -503,10 +513,10 @@ internal static class PayoutBuilder
                     Day(payout.PayoutDate!.Value), payout.Amount, read?.Net, read?.Count ?? 0, Paid);
             })
             // Pazarama's paid agreements, n11's and Hepsiburada's paid records, a store's day at a time; a Hepsiburada payout shows its
-            // own TotalPayment figure, its records' sum beside it.
+            // own TotalPayment figure, its records' sum beside it. A refund Pazarama collected is no payout: it is in no day's amount.
             .Concat(lines.Where(x =>
                 x.Row.Source is PazaramaFinanceSyncJobHandler.Source or N11SettlementSyncJobHandler.Source or HepsiburadaFinanceSyncJobHandler.Source
-                && x.Line.Status == Paid && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
+                && x.Line.Status == Paid && !IsPazaramaCollected(x.Row) && x.Line.DueDay is { } day && day >= today.AddDays(-daysBack))
                 .GroupBy(x => (x.Row.ConnectionId, Day: x.Line.DueDay!.Value))
                 .Select(group => Group($"paid:{group.Key.ConnectionId:N}:{group.Key.Day:yyyy-MM-dd}", "PAID_DAY", stores, group.Key.ConnectionId, NoRegion, null, group.Key.Day,
                     totals.TryGetValue((group.Key.ConnectionId, group.Key.Day), out var total) ? total :
@@ -695,7 +705,8 @@ internal static class PayoutBuilder
             var known = domestic.Where(row => Vat(row) is not null).ToList();
             var vatFree = known.Sum(row => (row.Credit - row.Debt) / (1m + Vat(row)!.Value / 100m));
             var amount = MoneyRounding.Round(vatFree * ReportCosts.StoppageRate) + MoneyRounding.Round(abroadNet * ReportCosts.StoppageRate);
-            if (amount > 0) result.Add(new("STOPPAGE", settlements.Count, amount, ReportCosts.StoppageRate, domestic.Count - known.Count));
+            // With no VAT rate known at all the tax is not estimated, and said so (Amount 0 with Missing), not left out unsaid.
+            if (amount > 0 || known.Count < domestic.Count) result.Add(new("STOPPAGE", settlements.Count, Math.Max(0m, amount), ReportCosts.StoppageRate, domestic.Count - known.Count));
         }
         return result;
     }

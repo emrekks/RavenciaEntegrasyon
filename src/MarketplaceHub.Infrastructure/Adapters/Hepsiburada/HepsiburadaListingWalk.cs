@@ -33,9 +33,17 @@ internal static class HepsiburadaListingWalk
             sized ? string.Create(CultureInfo.InvariantCulture, $"{offset}:{limit}") : offset.ToString(CultureInfo.InvariantCulture);
     }
 
+    // The code a filter asks for and the queries tried in turn for it: a stock code alone (Sku) is one query.
+    internal static (string? Code, string?[] Queries) Lookup(ProductReadFilter filter)
+    {
+        if (filter.Sku?.Trim() is { Length: > 0 } stockCode) return (stockCode, [$"merchantSkuList={Uri.EscapeDataString(stockCode)}"]);
+        var code = !string.IsNullOrWhiteSpace(filter.ProductMainId) ? filter.ProductMainId : filter.Barcode;
+        return (code, HepsiburadaHttpClient.ListingLookupQueries(code) is { Count: > 0 } queries ? [.. queries] : [null]);
+    }
+
     internal static bool Covers(ProductReadFilter filter) =>
         filter is { CatalogStructure: false, ModifiedAfter: null, ArchivedOnly: false, Barcodes: null }
-        && string.IsNullOrWhiteSpace(filter.ProductMainId) && string.IsNullOrWhiteSpace(filter.Barcode)
+        && string.IsNullOrWhiteSpace(filter.ProductMainId) && string.IsNullOrWhiteSpace(filter.Barcode) && string.IsNullOrWhiteSpace(filter.Sku)
         && string.IsNullOrWhiteSpace(filter.ContentId) && string.IsNullOrWhiteSpace(filter.ProductUrl);
 
     internal static string Query(int offset, int limit) => string.Create(CultureInfo.InvariantCulture, $"offset={offset}&limit={limit}");
@@ -74,7 +82,7 @@ internal static class HepsiburadaListingWalk
         catch (JsonException)
         {
             return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new(AdapterErrorClass.ContractViolation, "HEPSIBURADA_LISTING_CONTRACT_INVALID",
-                "Hepsiburada listing yanıtı beklenen sayfa sözleşmesiyle eşleşmiyor.", (int)HttpStatusCode.BadGateway, null, null));
+                "Hepsiburada ilan yanıtı beklenen biçimde değil.", (int)HttpStatusCode.BadGateway, null, null));
         }
     }
 
