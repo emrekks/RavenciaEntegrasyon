@@ -72,6 +72,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         public Dictionary<string, RemoteOperationLine> LineAnswers { get; } = new(StringComparer.Ordinal);
         // Every later operation answered with this line (a lasting cut).
         public RemoteOperationLine? EveryLine { get; set; }
+        // Added to the time a request is taken at, for a test that moves its clock on between sends.
+        public TimeSpan Later { get; set; }
         public int RepeatRefusals { get; private set; }
         public GoldenMarketplace Port { get; } = new();
 
@@ -99,7 +101,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
                 }
                 else id = $"op-{number}";
                 Operations.Add(id);
-                return AdapterResult<RemoteOperationRef>.Success(new(id, "PRICE_INVENTORY", Start.AddMinutes(number)));
+                return AdapterResult<RemoteOperationRef>.Success(new(id, "PRICE_INVENTORY", Start.AddMinutes(number) + Later));
             };
             Port.Answers["products.GetOperation"] = args =>
             {
@@ -1348,6 +1350,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
             seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
             Assert.Null(await CatchUpAsync(seed, marketplace, $"later-{scan}"));
         }
+        marketplace.Later = TimeSpan.FromMinutes(3 * 65);
         Assert.Equal(pushes, marketplace.Operations.Count);
 
         await SetSafetyStockAsync(seed, 2m);
