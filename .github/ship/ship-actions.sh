@@ -140,6 +140,14 @@ refused_workflow() {
   line="$(grep -m1 -E 'refusing to allow .* to create or update workflow' <<<"$1")" || return 1
   if [[ "$line" =~ (\.github/workflows/[A-Za-z0-9._-]+) ]]; then echo "${BASH_REMATCH[1]}"; else echo "a file under .github/workflows"; fi
 }
+# refused_push <git push's output>: 0 when GitHub said no to the push itself (a protected branch, a rule, a missing permission), so that
+# shipping again alone cannot help. A ref that was locked or an error on GitHub's side also comes as "[remote rejected]" but passes by
+# itself; that, a connection that failed and every answer not known here are no refusal.
+refused_push() {
+  grep -qiE 'cannot lock ref|failed to update ref|internal server error' <<<"$1" && return 1
+  grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403' <<<"$1"
+}
+
 # workflow_stop <file> <branch>: the result line of a ship whose merge with main holds a workflow file its token may not push.
 workflow_stop() { say "not pushed: the merge with main changes $1, which the ship token may not push; merge main into $2 by hand and ship again"; }
 
@@ -177,8 +185,10 @@ merge() {
       workflow_stop "$file" "$branch"
     elif grep -qE 'non-fast-forward|fetch first' <<<"$refusal"; then
       say "not pushed: $branch moved while shipping; ship again"
-    else
+    elif refused_push "$refusal"; then
       say "not pushed: GitHub refused the push to $branch; its answer is in the log"
+    else
+      say "not pushed: the push to $branch failed; its answer is in the log; ship again"
     fi
     return 1
   fi

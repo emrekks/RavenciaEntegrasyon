@@ -200,19 +200,42 @@ assert_eq "$late $main_before" "$(remote codex/topic) $(remote main)" "neither t
 assert_eq "" "$(cat "$outputs")" "no sha goes to the next steps"
 as_ship "$repository_root/.github/ship/queue.sh" leave > /dev/null
 assert_eq 0 "$(ship_refs)" "the ticket and the lock are given back"
-# Any other refusal is neither a workflow nor a branch that moved: it is called a refusal, and GitHub's own line stays in the log.
-for refusal in "remote: error: GH006: Protected branch update failed for refs/heads/codex/topic. ! [remote rejected] $late -> codex/topic (protected branch hook declined)" \
-  "remote: Permission to owner/repo.git denied to ship-bot. fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"; do
-  printf '#!/usr/bin/env bash\ncat >&2 <<"TEXT"\n%s\nTEXT\nexit 1\n' "$refusal" > "$work/origin.git/hooks/update"
-  status=0
-  out="$(step merge "$late" codex/topic)" || status=$?
-  assert_eq 1 "$status" "a push GitHub refuses stops the ship"
-  assert_contains "$out" "not pushed: GitHub refused the push to codex/topic; its answer is in the log" "and is called a refusal"
-  assert_contains "$out" "${refusal:0:60}" "with GitHub's own line"
-  assert_not_contains "$out" "ship token may not push" "it is not taken for a workflow refusal"
-  assert_not_contains "$out" "moved while shipping" "nor for a branch that moved"
-done
 rm "$work/origin.git/hooks/update"
+
+# Every other answer to the push of the merge: a refusal is called one, what may pass by itself says to ship again; GitHub's (or git's)
+# own line stays in the log. The words come from a git that answers every push with them.
+real_git="$(command -v git)"
+cat > "$work/bin/git" <<EOF
+#!/usr/bin/env bash
+[[ "\$1" == push && -n "\${PUSH_ANSWER:-}" ]] || exec "$real_git" "\$@"
+printf '%s\\n' "\$PUSH_ANSWER" >&2
+exit 1
+EOF
+chmod +x "$work/bin/git"
+hash -r
+push_answer() { # push_answer <refused | failed> <what it is> <the answer>
+  local line="not pushed: the push to codex/topic failed; its answer is in the log; ship again"
+  [[ "$1" == refused ]] && line="not pushed: GitHub refused the push to codex/topic; its answer is in the log"
+  status=0
+  out="$(PUSH_ANSWER="$3" step merge "$late" codex/topic)" || status=$?
+  assert_eq "1 $line" "$status $(grep '^not pushed' <<<"$out")" "$2: $1"
+  assert_contains "$out" "$3" "(the answer is in the log)"
+}
+rejected=" ! [remote rejected] $late -> codex/topic"
+push_answer refused "a protected branch" "remote: error: GH006: Protected branch update failed for refs/heads/codex/topic.
+$rejected (protected branch hook declined)"
+push_answer refused "a repository rule" "remote: error: GH013: Repository rule violations found for refs/heads/codex/topic."
+push_answer refused "a missing permission" "remote: Permission to owner/repo.git denied to ship-bot."
+push_answer refused "a 403" "fatal: unable to access 'https://github.com/owner/repo/': The requested URL returned error: 403"
+push_answer failed "no connection" "fatal: unable to access 'https://github.com/owner/repo/': Failed to connect to github.com port 443 after 21 ms: Couldn't connect to server"
+push_answer failed "a timeout" "fatal: unable to access 'https://github.com/owner/repo/': Operation timed out after 300000 milliseconds"
+push_answer failed "a 502" "error: RPC failed; HTTP 502 curl 22 The requested URL returned error: 502"
+push_answer failed "an error on GitHub's side" "$rejected (Internal Server Error)"
+push_answer failed "a locked ref" "$rejected (cannot lock ref 'refs/heads/codex/topic': is at 1111111 but expected 2222222)"
+push_answer failed "a ref that was not updated" "$rejected (failed to update ref)"
+push_answer failed "an answer nobody knows" "fatal: the remote end hung up unexpectedly"
+rm "$work/bin/git"
+hash -r
 
 # A conflict with main stops the ship; nothing is pushed and the clone is left clean.
 git checkout --quiet codex/topic

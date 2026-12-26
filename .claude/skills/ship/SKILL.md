@@ -119,7 +119,9 @@ changes: commit first (English message, no attribution lines).
      Ship run names the files and stops on generated files too): resolve it, re-test, ship again. `not pushed: the merge with main changes
      .github/workflows/<file>, which the ship token may not push` (Ship run): merge `origin/main` into the branch yourself and ship
      again. `not pushed: GitHub refused the push to codex/<topic>; its answer is in the log` (Ship run): read GitHub's line in the run's
-     log (a protected branch, a missing permission); shipping again alone does not help. `not pushed: main moved outside ship`: someone pushed to main without this
+     log (a protected branch, a rule, a missing permission); shipping again alone does not help. `not pushed: the push to codex/<topic>
+     failed; its answer is in the log; ship again` (Ship run): no connection, an error on GitHub's side or a locked ref; ship again.
+     `not pushed: main moved outside ship`: someone pushed to main without this
      script; ship again. Never force-push.
    - `live: …`: the edge, api and worker images all run the commit, or (a web-only release, preceded by
      `web-only release: api/worker keep <rev>`) the edge runs it and every api and worker copy kept the one unchanged image.
