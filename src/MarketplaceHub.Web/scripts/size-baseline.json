@@ -98,7 +98,7 @@
     "src/shared/ui/rr-components.tsx": 11
   },
   "functions": {
-    "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 390,
+    "src/features/catalog/products/ProductQuickEditModal.tsx#ProductQuickEditModal": 388,
     "src/features/catalog/products/ProductsPage.tsx#ProductsPage": 452,
     "src/features/invoicing/InvoicesPage.test.tsx#file/<anonymous>": 764,
     "src/features/invoicing/pages.tsx#InvoicesPage": 345,
