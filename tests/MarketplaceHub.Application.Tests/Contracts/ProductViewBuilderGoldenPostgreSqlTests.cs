@@ -30,7 +30,7 @@ public sealed partial class ProductViewBuilderGoldenPostgreSqlTests(PostgreSqlTe
         var cards = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).ToListAsync();
         var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).ToListAsync();
 
-        var editor = await builder.BuildProductViewsAsync(tenantId, cards, variants, CancellationToken.None, variantAttributeProductId: editorCardId);
+        var editor = await builder.BuildProductViewsAsync(tenantId, cards, variants, CancellationToken.None, variantAttributeProductIds: [editorCardId]);
         var list = await builder.BuildProductViewsAsync(tenantId, cards, variants, CancellationToken.None, listShape: true);
         var single = await builder.BuildProductViewsAsync(tenantId, [cards[1]], [.. variants.Where(x => x.ProductId == cards[1].Id)], CancellationToken.None);
         Assert.Equal(cards.Count, editor.Count);

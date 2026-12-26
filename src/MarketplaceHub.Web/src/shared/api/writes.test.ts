@@ -40,7 +40,8 @@ describe('the writes the panel counts', () => {
   it('only the server’s read-only POSTs are called reads', () => {
     const readOnly = [
       '/catalog/variant-codes/taken', '/connections/full-stock-reconcile/preview', '/invoice-workspace/preview', '/products/bulk-field/preview', '/products/delete-preview',
-      '/products/publication-readiness', '/products/sale-status/preview', '/products/stock-resend/preview', '/products/update-preview', '/products/update-readiness'
+      '/products/publication-readiness', '/products/sale-status/preview', '/products/stock-resend/preview', '/products/update-preview', '/products/update-readiness',
+      '/products/views'
     ]
     const sources = import.meta.glob<string>(['../../**/*.ts', '../../**/*.tsx', '!../../**/*.test.ts', '!../../**/*.test.tsx', '!./client.ts'], { query: '?raw', import: 'default', eager: true })
     const marked = Object.values(sources).flatMap(text => [...text.matchAll(/method: 'POST', read: true/g)].map(match => [...text.slice(0, match.index).matchAll(/hubApi<[^\n]*?\('([^']+)'/g)].at(-1)?.[1] ?? 'unknown'))

@@ -14,7 +14,7 @@ describe('gap texts', () => {
     expect(imageGapText({ variantCount: 33, missingCount: 20 })).toBe("33 varyantın 20'sinde görsel yok")
     expect(imageGapText({ variantCount: 0, missingCount: 0 })).toBe('Ürün görseli yok')
     // Nothing to assign from: the pictures are uploaded on the product's page first.
-    expect(imageGapText({ variantCount: 33, missingCount: 33, noPicture: true })).toBe('Ürün görseli yok; önce ürün sayfasında görsel yükleyin')
+    expect(imageGapText({ variantCount: 33, missingCount: 33, noPicture: true })).toBe('Ürün görseli yok; önce ürünün formunda görsel yükleyin')
   })
 })
 

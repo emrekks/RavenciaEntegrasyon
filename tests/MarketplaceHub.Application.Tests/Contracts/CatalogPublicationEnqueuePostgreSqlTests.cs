@@ -177,6 +177,23 @@ public sealed class CatalogPublicationEnqueuePostgreSqlTests(PostgreSqlTenantIso
                 (refused.Error!.Code, refused.Error.Status, refused.Error.Message));
         }
         Assert.Empty(await JobsAsync(seeded.Tenant.Id));
+
+        // The publish window's check reads the cut cards many at a time (WhollyCutCardsAsync) and says of each what the send does.
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var check = new PublicationReadinessService(db, new CatalogPublicationService(db, PublicationReadinessPostgreSqlTests.Configuration(), new FrozenClock(Start)));
+            Assert.Equal(PublicationReadinessStates.AlreadyThere, Assert.Single((await check.ReadAsync(seeded.Tenant.Id, new([card.Id], [connection.Id]), CancellationToken.None)).Value!.Items).State);
+            async Task<(bool Check, bool Send)> WhollyCutAsync()
+            {
+                var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).ToListAsync();
+                return ((await PublicationUnsentVariants.WhollyCutCardsAsync(db, seeded.Tenant.Id, connection.Id, [card.Id], variants, CancellationToken.None)).Contains(card.Id),
+                    await PublicationUnsentVariants.CutRefusalAsync(db, seeded.Tenant.Id, card.Id, connection.Id, false, CancellationToken.None) is not null);
+            }
+            Assert.Equal((true, true), await WhollyCutAsync());
+            var one = await db.ProductVariants.Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == card.Id).Select(x => x.Id).FirstAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == connection.Id && x.VariantId == one).ExecuteDeleteAsync();
+            Assert.Equal((false, false), await WhollyCutAsync());
+        }
     }
 
     // Some variants cut, the others there: nothing is left to send, and the refusal counts the cut ones.

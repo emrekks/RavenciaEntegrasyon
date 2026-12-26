@@ -135,6 +135,10 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
         logger.LogWarning("Tenant filter shadow: a query on {Entity} was compiled without a TenantId condition, asked by {Caller}", entity, caller);
     }
 
+    // The publish check's shared reads only pass a query on: the method that wrote it is the one judged, by its own name, as in a send.
+    private static bool IsSharedRead(Type type) =>
+        type == typeof(PublicationSharedReads) || type == typeof(PublicationSharedReadExtensions) || type.DeclaringType is { } outer && IsSharedRead(outer);
+
     // The method that asked for the query: the innermost frame of the stack in one of our own assemblies, outside this shadow, with the
     // compiler's names for async state machines and lambdas turned back into the method's own.
     internal static (string Label, string Origin) Caller()
@@ -145,7 +149,7 @@ public sealed class TenantFilterShadow(ILogger<TenantFilterShadow>? logger = nul
         {
             var method = frame.GetMethod();
             var type = method?.DeclaringType;
-            if (method is null || type is null || type.Namespace is null || !type.Namespace.StartsWith("MarketplaceHub.", StringComparison.Ordinal) || type == typeof(TenantFilterShadow)) continue;
+            if (method is null || type is null || type.Namespace is null || !type.Namespace.StartsWith("MarketplaceHub.", StringComparison.Ordinal) || type == typeof(TenantFilterShadow) || IsSharedRead(type)) continue;
             return (Label(method), type.Assembly.GetName().Name ?? "");
         }
         return ("(unknown)", "");

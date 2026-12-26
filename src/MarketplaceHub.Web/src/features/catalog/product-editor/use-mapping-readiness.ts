@@ -5,6 +5,7 @@ import type { PublicationAttributeSelection } from '../publication-attribute-rea
 import { READINESS_WAIT_POLL_MS, attributeListFetchingText, isAttributeListFetching, useFreshMappingSave } from '../publication-readiness-wait'
 import { loadPublicationAttributeIssues, publicationReadinessQueryKey } from './publication-readiness'
 import { publishPlatformName } from './editor-helpers'
+import { answerAwaited, waitsForConnection } from './readiness-checking'
 
 // A publish card's mapping check (category mapping, the marketplace's required attributes, value mappings). Right after a category mapping
 // save the attribute list may still be on its way (publication-readiness-wait.ts): the check then looks again by itself (3 s, up to 90 s;
@@ -20,14 +21,16 @@ export function useMappingReadiness(
   selection: { selected: boolean; onDeselect: () => void }
 ) {
   const freshSave = useFreshMappingSave()
+  const queryKey = publicationReadinessQueryKey(card.connection.id, categoryId, selectedAttributes)
   const query = useQuery({
-    queryKey: publicationReadinessQueryKey(card.connection.id, categoryId, selectedAttributes),
+    queryKey,
     queryFn: () => loadPublicationAttributeIssues(client, card.connection, card.name, categoryId, selectedAttributes, categoryName),
     enabled,
     retry: false,
     staleTime: 15_000
   })
   const failed = enabled && query.isError
+  const awaited = enabled && answerAwaited(client, queryKey, query)
   const listMissing = failed && isAttributeListFetching(query.error)
   const fetching = listMissing && freshSave.open
   const { selected, onDeselect } = selection
@@ -46,6 +49,8 @@ export function useMappingReadiness(
     data: enabled && !query.isError ? query.data : undefined,
     failed,
     pending: enabled && query.isPending,
+    // Being read again because a mapping was saved: what is shown is from before it.
+    checking: awaited, offline: waitsForConnection(awaited, query),
     fetching,
     waitedOut: listMissing && !fetching,
     fetchingLine: attributeListFetchingText(publishPlatformName(card.connection.platformCode)),

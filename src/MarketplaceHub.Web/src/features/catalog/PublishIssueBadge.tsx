@@ -26,7 +26,9 @@ function windowInFront(wrapper: Element | null) {
 // `variant="steps"`: a publish card's whole status is the trigger (`trigger`, named by `label`): hover or focus shows
 // the popover, a press pins it (never a shortcut to one fix). The popover then opens with `lead` (the state and its
 // reason in words) and ends with `actions`; `emptyText` (null for none) says no gap is left.
-export function PublishIssueBadge({ id, label, heading, rows, requiredCount, optionalHeading, optionalRows = [], optionalCount, moreText, variant = 'pill', onOpenChange, trigger: triggerContent, lead, actions = [], emptyText = 'Eksik kalmadı.' }: {
+export function PublishIssueBadge({
+  id, label, heading, rows, requiredCount, optionalHeading, optionalRows = [], optionalCount, leftOut, moreText, variant = 'pill', onOpenChange, trigger: triggerContent, lead, actions = [], emptyText = 'Eksik kalmadı.'
+}: {
   variant?: 'pill' | 'steps'
   trigger?: ReactNode
   lead?: ReactNode
@@ -41,6 +43,8 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
   optionalHeading?: string
   optionalRows?: PublishIssueRow[]
   optionalCount?: number
+  // The variants a send goes without (publication-left-out-variants.ts), under a heading of their own: a chip a reason, with its sentence.
+  leftOut?: { heading: string; rows: PublishIssueRow[] }
   moreText?: string
   onOpenChange?: (open: boolean) => void
 }) {
@@ -58,9 +62,9 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
   useEffect(() => { latestOpenChange.current?.(open) }, [open])
   useDismissable(open, [wrapper], () => setOpen(false), { triggerRef: trigger, stayOpen: () => windowInFront(wrapper.current) })
   const chips = publishIssueChips(rows, optionalRows)
-  const empty = !chips.required.length && !chips.optional.length
+  const empty = !chips.required.length && !chips.optional.length && !leftOut
   const steps = variant === 'steps'
-  const shortcut = !steps && chips.required.length === 1 && !chips.optional.length && chips.required[0].onRun ? chips.required[0].onRun : null
+  const shortcut = !steps && chips.required.length === 1 && !chips.optional.length && !leftOut && chips.required[0].onRun ? chips.required[0].onRun : null
   const tone = rows.length ? 'danger' : empty ? 'success' : 'warning'
 
   // Measured while shown, then placed below, above, or cut to the room (it scrolls).
@@ -105,7 +109,7 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
     setReturnWatch(value => value + 1)
     row.onRun?.()
   }
-  const list = (items: PublishIssueRow[]) => <ul className="publish-issue-chips">{items.map(row => {
+  const list = (items: PublishIssueRow[], sentences = false) => <ul className={`publish-issue-chips${sentences ? ' has-sentences' : ''}`}>{items.map(row => {
     const text = publishIssueChipText(row)
     const described = [row.title, ...publishIssueTipLines(row)].join('. ')
     const tipProps = { 'aria-label': described, 'data-chip-key': row.key }
@@ -113,6 +117,7 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
       {row.onRun ? <button type="button" className="publish-issue-chip is-fixable" {...tipProps} onClick={() => run(row)}>{text}</button>
         : row.href ? <a className="publish-issue-chip is-fixable" href={row.href} target="_blank" rel="noreferrer" {...tipProps} onClick={() => setOpen(false)}>{text}</a>
           : <span className="publish-issue-chip" role="note" {...tipProps}>{text}</span>}
+      {sentences && <small aria-hidden="true">{row.detail}</small>}
     </li>
   })}</ul>
   const runAction = (action: PublishIssueAction) => {
@@ -152,13 +157,15 @@ export function PublishIssueBadge({ id, label, heading, rows, requiredCount, opt
       {steps ? triggerContent : <>
         <i aria-hidden="true" /><span className="publish-issue-label">{label}</span>
         {requiredCount ? <span className="publish-issue-count" aria-label={`${requiredCount} zorunlu eksik`}>{requiredCount}</span> : null}
-        {optionalCount ? <span className="publish-issue-count is-optional" aria-label={`${optionalCount} isteğe bağlı uyarı`}>{optionalCount}</span> : null}
+        {optionalCount ? <span className="publish-issue-count is-optional" aria-label={`${optionalCount} uyarı`}>{optionalCount}</span> : null}
         <UiIcon name="chevronDown" size={12} />
       </>}
     </button>
-    <div ref={panel} id={id} className={`publish-issue-tooltip is-${tone}${open ? ' is-open' : ''}`} role={open ? 'dialog' : 'tooltip'} aria-label={steps ? label : rows.length ? heading : empty ? 'Eksik kalmadı' : optionalHeading}>
+    <div ref={panel} id={id} className={`publish-issue-tooltip is-${tone}${open ? ' is-open' : ''}`} role={open ? 'dialog' : 'tooltip'}
+      aria-label={steps ? label : rows.length ? heading : empty ? 'Eksik kalmadı' : leftOut?.heading ?? optionalHeading}>
       {lead && <div className="publish-issue-lead">{lead}</div>}
       {chips.required.length > 0 && <section className="publish-issue-required"><strong>{heading}</strong>{list(chips.required)}{moreText && <p className="publish-issue-more">{moreText}</p>}</section>}
+      {leftOut && <section className="publish-issue-optional publish-issue-left-out"><strong>{leftOut.heading}</strong>{list(leftOut.rows, true)}</section>}
       {chips.optional.length > 0 && <section className="publish-issue-optional"><strong>{optionalHeading}</strong>{list(chips.optional)}</section>}
       {empty && emptyText && <p className="publish-issue-empty" role="status"><UiIcon name="check" size={14} />{emptyText}</p>}
       {

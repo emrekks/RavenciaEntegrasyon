@@ -295,9 +295,9 @@ describe('publish gap chips open the category fields window', () => {
     expect(all.map(item => item.textContent)).toEqual(expect.arrayContaining(['Açıklama', 'Garanti Süresi', 'Ürün Görseli']))
     expect(all.map(item => item.textContent)).not.toContain('Web Color')
     expect(all.filter(item => !item.matches('button, a[href]')).map(item => item.textContent)).toEqual([])
-    // A field only the form takes is fixed there: from the publish popup a new tab on that field of the product's page.
-    expect(chip('required', 'Açıklama').getAttribute('href')).toBe('/products/p1?alan=description')
-    expect(chip('required', 'Ürün Görseli').getAttribute('href')).toBe('/products/p1?alan=images')
+    // A field only the form takes is fixed there: from the publish popup in the form's own window on that field, never a page.
+    expect(chip('required', 'Açıklama').matches('button')).toBe(true)
+    expect(chip('required', 'Ürün Görseli').matches('button')).toBe(true)
     // One the panel can ask for right here opens its window.
     expect(chip('required', 'Garanti Süresi').matches('button')).toBe(true)
   })

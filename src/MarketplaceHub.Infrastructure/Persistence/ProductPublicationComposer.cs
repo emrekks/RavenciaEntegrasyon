@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -13,22 +12,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed record PublicationVariantDraft(Guid VariantId, string Sku, string Barcode);
-internal sealed record ProductPublicationDraft(Guid ProfileId, string ExternalCategoryId, string ExternalBrandId, string PayloadHash, string PayloadJson, IReadOnlyList<PublicationVariantDraft> Variants)
-{
-    // salesDataOptional builds only: the first variant whose price offer or stock row cannot be sent (none, inactive, a zero
-    // price, a VAT rate Trendyol does not take). Its item carries no price, VAT or quantity; the update composer refuses
-    // with this error only when the update sends one of them.
-    public ServiceError? SalesDataIssue { get; init; }
-    // An adding send (onlyUnsentVariants on a card already there): the variants left out, each with its reason.
-    public IReadOnlyList<PublicationSkippedVariant> SkippedVariants { get; init; } = [];
-    // The send adds barcodes to a card already on the marketplace (some of its variants are there).
-    public bool AddsToListing { get; init; }
-    // Optional fields' values left out (no current Trendyol value), as refusals: an update sending the attribute list stops. Not stored.
-    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<PublicationLeftOutValue> LeftOutValues { get; init; } = [];
-}
-
-internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration)
+internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration configuration, PublicationSharedReads? shared = null)
 {
     internal const int MaximumPublicationImageCount = 8;
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -52,24 +36,24 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         PublicationDryRun? run = null, RequiredAttributeGaps? gaps = null, bool vatRequired = true)
     {
         readValueMappings.Clear(); // kept for one build only
-        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
+        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, shared, cancellationToken);
         if (product is null) return NotFound<ProductPublicationDraft>();
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
 
-        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(shared, cancellationToken);
         var profile = run.ProfileOf(await db.ChannelListingProfiles.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId, cancellationToken), tenantId, productId, connectionId);
         if (profile is null) return Fail("LISTING_PROFILE_REQUIRED", ImportedListingProfiles.MissingPublicationMessage(ListingVerificationPolicy.PlatformName(platformCode)));
         if (!profile.Enabled) return Fail("LISTING_PROFILE_DISABLED", "Bu mağazadaki yayın kaydı devre dışı; yayın işi oluşturulamaz.");
         if (platformCode == PlatformCodes.Hepsiburada)
-            return await new HepsiburadaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, gaps, vatRequired);
+            return await new HepsiburadaProductPublicationComposer(db, configuration, shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run, gaps, vatRequired);
         if (platformCode == PlatformCodes.N11)
-            return await new N11ProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
+            return await new N11ProductPublicationComposer(db, configuration, shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         if (platformCode == PlatformCodes.Pazarama)
-            return await new PazaramaProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run);
+            return await new PazaramaProductPublicationComposer(db, configuration, shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, onlyUnsentVariants, run);
         if (platformCode == PlatformCodes.PttAvm)
-            return await new PttAvmProductPublicationComposer(db, configuration).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
+            return await new PttAvmProductPublicationComposer(db, configuration, shared).BuildAsync(tenantId, productId, connectionId, cancellationToken, run);
         // Trendyol: the stages below run in this order, each stopping the build with its refusal.
         var state = new TrendyolDraftState(tenantId, productId, connectionId, product, profile, onlyUnsentVariants, contentSplitAllowed, desiRequired, salesDataOptional) { Run = run, Gaps = gaps };
         if (await CheckTrendyolMappingsAsync(state, cancellationToken) is { } mappingFailure) return mappingFailure;
@@ -79,82 +63,21 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return await ComposeTrendyolItemsAsync(state, cancellationToken);
     }
 
-    private sealed record MediaRow(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath);
-
-    // What the Trendyol stages share. Each stage reads what the stages before it set; Variants, SalesDataIssue, Skipped,
-    // Items and DraftVariants change as the stages run.
-    private sealed class TrendyolDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, ChannelListingProfile profile, bool onlyUnsentVariants, bool contentSplitAllowed, bool desiRequired, bool salesDataOptional)
-    {
-        public Guid TenantId { get; } = tenantId;
-        public Guid ProductId { get; } = productId;
-        public Guid ConnectionId { get; } = connectionId;
-        public CatalogCard Product { get; } = product;
-        public ChannelListingProfile Profile { get; } = profile;
-        public bool OnlyUnsentVariants { get; } = onlyUnsentVariants;
-        public bool ContentSplitAllowed { get; } = contentSplitAllowed;
-        public bool DesiRequired { get; } = desiRequired;
-        public bool SalesDataOptional { get; } = salesDataOptional;
-        public PublicationDryRun? Run { get; init; }
-        public RequiredAttributeGaps? Gaps { get; init; }
-        public CategoryMapping CategoryMapping { get; set; } = null!;
-        public BrandMapping BrandMapping { get; set; } = null!;
-        public long ExternalCategoryId { get; set; }
-        public long ExternalBrandId { get; set; }
-        public List<ReferenceItem> RemoteAttributes { get; set; } = [];
-        public Dictionary<Guid, IReadOnlyList<AttributeMapping>> MappingByLocalId { get; set; } = [];
-        public HashSet<string> RequiredExternalIds { get; set; } = [];
-        public Dictionary<string, Dictionary<string, object?>> AttributeDefaults { get; set; } = [];
-        public IReadOnlyList<ProductFieldSources.FieldDefault> FieldDefaults { get; set; } = [];
-        public List<ProductAttributeAssignment> Assignments { get; set; } = [];
-        // The assignments of an optional field whose value has no current Trendyol value, with the refusal that names it: left out of every item.
-        public Dictionary<Guid, PublicationLeftOutValue> LeftOutAssignments { get; } = [];
-        public List<AttributeDefinition> MappedLocalAttributes { get; set; } = [];
-        public List<AttributeValue> MappedLocalValues { get; set; } = [];
-        public List<CatalogVariant> CardVariants { get; set; } = [];
-        public string ProductMainId { get; set; } = "";
-        public List<CatalogVariant> Variants { get; set; } = [];
-        public IReadOnlySet<Guid> Present { get; set; } = new HashSet<Guid>();
-        public bool AddsToListing { get; set; }
-        public List<PublicationSkippedVariant> Skipped { get; } = [];
-        public List<VariantOptionRow> OptionRows { get; set; } = [];
-        public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
-        public Dictionary<Guid, InventoryItem> Inventories { get; set; } = [];
-        public ServiceError? SalesDataIssue { get; set; }
-        public Guid? SizeChartAssetId { get; set; }
-        public PublicationColours Colours { get; set; } = null!;
-        public List<MediaRow> Media { get; set; } = [];
-        public MediaRow? ChartRow { get; set; }
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
-        public int? DeliveryDays { get; set; }
-        public List<Dictionary<string, object?>> Items { get; set; } = [];
-        public List<PublicationVariantDraft> DraftVariants { get; set; } = [];
-
-        // Yayınla adding to a card already there sorts the variants (owner, 11.11.2026: "ayrımları yapabilsin"): one that
-        // cannot go (its barcode, stock code, price, stock, desi, pictures or attributes) is left out with its reason and
-        // the others go; only when none can go does the send stop, with the first reason. A first send stays whole.
-        public bool Keep(CatalogVariant variant, string? code, string? message)
-        {
-            if (code is null) return true;
-            Skipped.Add(new(variant.Sku.Trim(), code, message!));
-            return false;
-        }
-    }
-
     // The category, brand and attribute mappings of the current snapshots, and every attribute the card uses mapped.
     private async Task<ServiceResult<ProductPublicationDraft>?> CheckTrendyolMappingsAsync(TrendyolDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, product, profile, run) = (state.TenantId, state.ProductId, state.ConnectionId, state.Product, state.Profile, state.Run);
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == categoryId && x.Status == "VERIFIED")
-                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping).SingleOrDefaultAsync(cancellationToken)
+                .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent),
+                    mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => mapping).SingleOrDefaultAsync(shared, cancellationToken)
             : null;
         if (categoryMapping is null)
         {
-            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Trendyol", cancellationToken);
+            var unmapped = await CategoryMappingRequirement.MessageAsync(db, tenantId, connectionId, product.CategoryId, "Trendyol", cancellationToken, shared);
             if (run.Stops(Fail(CategoryMappingRequirement.Code, unmapped, "categoryId")) is { } refusal) return refusal;
         }
-        var (brandMapping, brandRefusal) = await BrandMappingRequirement.ReadAsync(db, tenantId, connectionId, product.BrandId, "Trendyol", cancellationToken);
+        var (brandMapping, brandRefusal) = await BrandMappingRequirement.ReadAsync(db, tenantId, connectionId, product.BrandId, "Trendyol", cancellationToken, shared);
         if (brandMapping is null && run.Stops(Fail(BrandMappingRequirement.Code, brandRefusal!, "brandId")) is { } unbranded) return unbranded;
         if (categoryMapping is null) return null;
         long externalBrandId = 0;
@@ -169,12 +92,14 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (mappingConflict is not null && run.Stops(Fail("LISTING_MAPPING_CONFLICT", mappingConflict, status: 409)) is { } conflicting) return conflicting;
         (state.CategoryMapping, state.BrandMapping, state.ExternalCategoryId, state.ExternalBrandId) = (categoryMapping, brandMapping!, externalCategoryId, externalBrandId);
 
-        var attributeSnapshot = await db.ReferenceSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, cancellationToken);
+        var attributeSnapshot = await db.ReferenceSnapshots.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.ScopeExternalId == categoryMapping.ExternalId && x.IsCurrent, shared, cancellationToken);
         if (attributeSnapshot is null)
             return run.Stops(Fail("ATTRIBUTE_SNAPSHOT_REQUIRED",
                 "Seçili Trendyol kategorisinin güncel özellik listesi gereklidir; Eşleştirmeler › Kategori Eşleme'de kategorinin özelliklerini Pazaryerinden Güncelle ile okuyun."));
-        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(cancellationToken);
-        var attributeMappings = await db.AttributeMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == attributeSnapshot.Id && x.Status == "VERIFIED").ToListAsync(cancellationToken);
+        var remoteAttributes = await db.ReferenceEntriesOf(tenantId).Where(x => x.TenantId == tenantId && x.SnapshotId == attributeSnapshot.Id && x.ResourceType == "CATEGORY_ATTRIBUTES" && x.IsActive).ToListAsync(shared, cancellationToken);
+        var attributeMappings = await db.AttributeMappings.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ScopeExternalId == categoryMapping.ExternalId && x.SnapshotId == attributeSnapshot.Id && x.Status == "VERIFIED").ToListAsync(shared, cancellationToken);
         if (AttributeFieldConflict.Find(attributeMappings) is { } conflict)
             return run.Stops(await AttributeFieldConflict.RefusalAsync<ProductPublicationDraft>(db, tenantId, connectionId, "Trendyol", categoryMapping.ExternalId, conflict, remoteAttributes, cancellationToken));
         var mappingByExternalId = attributeMappings.ToDictionary(x => x.ExternalId, StringComparer.Ordinal);
@@ -189,19 +114,19 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         // Connection defaults (e.g. Menşei = TR) cover the attributes a product leaves empty, so a
         // required attribute with a usable default needs no panel attribute mapping.
         var attributeDefaults = await ResolveAttributeDefaultsAsync(tenantId, connectionId, categoryMapping.ExternalId, remoteAttributes, cancellationToken);
-        var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken);
+        var fieldDefaults = await ProductFieldSources.LoadAsync(db, tenantId, connectionId, remoteAttributes, cancellationToken, shared);
         foreach (var remote in remoteAttributes.Where(x => missingRequiredExternalIds.Contains(x.ExternalId) && !attributeDefaults.ContainsKey(x.ExternalId) && fieldDefaults.All(field => field.ExternalAttributeId != x.ExternalId)))
         {
             if (state.Gaps is { } gaps) gaps.Unmapped(remote.Name);
-            else if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Trendyol özelliği '{remote.Name}' eşlenmemiş.")) is { } refusal) return refusal;
+            else if (run.Stops(Fail("REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", $"Zorunlu Trendyol özelliği '{remote.Name}' eşlenmemiş.").On(remote)) is { } refusal) return refusal;
         }
 
         // A panel attribute the marketplace category has no field for (Cep on Hepsiburada Bluz) is not sent: only mapped
         // attributes travel. Required marketplace fields are still checked above and per variant.
-        var assignments = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(cancellationToken))
+        var assignments = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId).OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(shared, cancellationToken))
             .Where(x => mappingByLocalId.ContainsKey(x.AttributeId)).ToList();
-        var mappedLocalAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingByLocalId.Keys.Contains(x.Id)).ToListAsync(cancellationToken);
-        var mappedLocalValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(cancellationToken);
+        var mappedLocalAttributes = await db.AttributeDefinitions.AsNoTracking().Where(x => x.TenantId == tenantId && mappingByLocalId.Keys.Contains(x.Id)).ToListAsync(shared, cancellationToken);
+        var mappedLocalValues = await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && mappingByLocalId.Keys.Contains(x.AttributeId) && x.IsActive).ToListAsync(shared, cancellationToken);
         (state.RemoteAttributes, state.MappingByLocalId, state.RequiredExternalIds, state.AttributeDefaults, state.FieldDefaults) = (remoteAttributes, mappingByLocalId, requiredExternalIds, attributeDefaults, fieldDefaults);
         (state.Assignments, state.MappedLocalAttributes, state.MappedLocalValues) = (assignments, mappedLocalAttributes, mappedLocalValues);
         foreach (var assignment in assignments)
@@ -217,18 +142,19 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (!mappingByLocalId.TryGetValue(assignment.AttributeId, out var localMappings)) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Üründe kullanılan her özellik seçili Trendyol kategorisinin güncel alan listesinde eşlenmelidir.");
         var attributeMapping = SelectMappingForLocal(localMappings, remoteAttributes);
         var remote = remoteAttributes.SingleOrDefault(x => x.ExternalId == attributeMapping.ExternalId);
-        if (remote is null) return Fail("ATTRIBUTE_MAPPING_REQUIRED", "Özellik eşlemesi kategorinin güncel alan listesinde bulunamadı.");
+        if (remote is null) return Fail("ATTRIBUTE_MAPPING_REQUIRED", $"'{state.MappedLocalAttributes.FirstOrDefault(x => x.Id == assignment.AttributeId)?.Name}' özelliğinin eşlendiği alan Trendyol kategorisinin güncel alan listesinde bulunamadı.")
+            .On(attributeMapping.ExternalId, state.MappedLocalAttributes.FirstOrDefault(x => x.Id == assignment.AttributeId)?.Name);
         if (TrendyolColorValuePolicy.UsesCustomPanelColorValue(remote.Name))
         {
             if (assignment.ValueId is Guid colorValueId && !mappedLocalValues.Any(value => value.AttributeId == assignment.AttributeId && value.Id == colorValueId))
-                return Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen panel renk değeri bulunamadı.");
+                return Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen panel renk değeri bulunamadı.").On(remote);
             if (assignment.ValueId is null && string.IsNullOrWhiteSpace(CustomValue(assignment)))
-                return Fail("ATTRIBUTE_CUSTOM_VALUE_REQUIRED", $"'{remote.Name}' için boş olmayan renk değeri gerekir.");
+                return Fail("ATTRIBUTE_CUSTOM_VALUE_REQUIRED", $"'{remote.Name}' için boş olmayan renk değeri gerekir.").On(remote);
             return null;
         }
         if (assignment.ValueId is not Guid valueId)
         {
-            if (remote.AllowsCustomValue != true) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, CustomValue(assignment)));
+            if (remote.AllowsCustomValue != true) return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.FreeValue(remote.Name, CustomValue(assignment))).On(remote, value: CustomValue(assignment));
             return null;
         }
         // No current Trendyol value: a required field refuses the card, an optional one is left out (owner, 19 Dec 2026; PublicationValueRefusal).
@@ -236,8 +162,8 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var valueMappings = await VerifiedValueMappingsAsync(tenantId, connectionId, valueScope, valueId, cancellationToken);
         var valueLabel = mappedLocalValues.FirstOrDefault(value => value.Id == valueId)?.Value ?? "seçili değer";
         if (valueMappings.Usable.Count > 0) return null;
-        if (!requiredExternalIds.Contains(remote.ExternalId)) { state.LeftOutAssignments[assignment.Id] = new(remote.ExternalId, remote.Name, valueLabel, valueMappings.All.Count > 0); return null; }
-        return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0));
+        if (!requiredExternalIds.Contains(remote.ExternalId)) { state.LeftOutAssignments[assignment.Id] = new(remote.ExternalId, remote.Name, valueLabel, valueMappings.All.Count > 0, valueId); return null; }
+        return Fail(PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", remote.Name, valueLabel, stale: valueMappings.All.Count > 0)).On(remote, valueId, valueLabel);
     }
 
     // The card's variants, its productMainId, and the variants this send carries (an adding send leaves out the ones there
@@ -245,12 +171,12 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     private async Task<ServiceResult<ProductPublicationDraft>?> SelectTrendyolVariantsAsync(TrendyolDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, connectionId, product, profile, run) = (state.TenantId, state.ProductId, state.ConnectionId, state.Product, state.Profile, state.Run);
-        var cardVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var cardVariants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(shared, cancellationToken);
         if (cardVariants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
         state.CardVariants = cardVariants;
         // productMainId is the whole card's model code, so the variants a matched card adds join its Trendyol product.
         // KATALOG-14 phase D5b: the model's code (EffectiveCatalog.CardModelCodesAsync).
-        var modelCodes = await EffectiveCatalog.CardModelCodesAsync(db, tenantId, productId, cardVariants.Select(x => x.ModelCode), cancellationToken);
+        var modelCodes = await EffectiveCatalog.CardModelCodesAsync(db, tenantId, productId, cardVariants.Select(x => x.ModelCode), cancellationToken, shared: shared);
         if (modelCodes.Count != 1 || string.IsNullOrWhiteSpace(modelCodes[0]) || modelCodes[0]!.Length > 40)
             if (run.Stops(Fail("MODEL_CODE_REQUIRED", "Varyant grubu tek bir ortak ve en fazla 40 karakterlik model kodu kullanmalıdır.")) is { } refusal) return refusal;
         // Model Kaydı Faz 2b: the productMainId the model link holds (TrendyolProductMainIdAsync).
@@ -282,7 +208,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 if (state.Keep(variant, taken is null ? null : "BARCODE_DUPLICATE", taken is null ? null : ConnectionDuplicateMessage(taken))) free.Add(variant);
             }
             state.Variants = free;
-            if (state.Variants.Count == 0) return SkippedAll(state.Skipped);
+            if (state.Variants.Count == 0) return SkippedAll(state);
         }
         var variants = state.Variants;
         if (variants.Any(x => string.IsNullOrWhiteSpace(x.Barcode) || x.Barcode.Trim().Length > 40 || !IsValidBarcode(x.Barcode.Trim()))) return Fail("BARCODE_INVALID", "Tüm varyantlarda en fazla 40 karakterlik; yalnız Türkçe karakter içermeyen harf, rakam, nokta, tire veya alt çizgiden oluşan barkod bulunmalıdır.");
@@ -300,7 +226,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     {
         var (tenantId, productId, connectionId) = (state.TenantId, state.ProductId, state.ConnectionId);
         var variantIds = state.Variants.Select(x => x.Id).ToArray();
-        state.OptionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken);
+        state.OptionRows = await VariantOptionRows.OfCardAsync(db, tenantId, productId, cancellationToken, shared);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         state.Run.OffersOf(offers, variantIds);
         OfferModelVat.Apply(offers, state.Product.VatRate);
@@ -311,7 +237,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             state.Variants = [.. state.Variants.Where(x => state.Keep(x,
                 !offers.ContainsKey(x.Id) ? "CHANNEL_OFFER_REQUIRED" : !inventories.ContainsKey(x.Id) ? "INVENTORY_REQUIRED" : null,
                 !offers.ContainsKey(x.Id) ? "Etkin Trendyol fiyatı yok." : "MAIN stok kaydı yok."))];
-            if (state.Variants.Count == 0) return SkippedAll(state.Skipped);
+            if (state.Variants.Count == 0) return SkippedAll(state);
         }
         if (state.Variants.Any(x => !offers.ContainsKey(x.Id))) state.SalesDataIssue = new("CHANNEL_OFFER_REQUIRED", "Her varyant için etkin Trendyol fiyat teklifi gerekir.", 422);
         else if (state.Variants.Any(x => !inventories.ContainsKey(x.Id))) state.SalesDataIssue = new("INVENTORY_REQUIRED", "Her varyant için MAIN stok kaydı gerekir.", 422);
@@ -324,17 +250,17 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     private async Task<ServiceResult<ProductPublicationDraft>?> LoadTrendyolMediaAsync(TrendyolDraftState state, CancellationToken cancellationToken)
     {
         var (tenantId, productId, product, cardVariants) = (state.TenantId, state.ProductId, state.Product, state.CardVariants);
-        var sizeChartAssetId = state.SizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, cardVariants, cancellationToken);
+        var sizeChartAssetId = state.SizeChartAssetId = await SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenantId, product, cardVariants, cancellationToken, shared: shared);
         // Every size of a colour goes with the colour's pictures (PublicationVariantMedia, colour rule).
-        var colours = state.Colours = await PublicationColours.LoadAsync(db, tenantId, product, cardVariants, cancellationToken);
+        var colours = state.Colours = await PublicationColours.LoadAsync(db, tenantId, product, cardVariants, cancellationToken, shared: shared);
         var media = state.Media = await (from productMedia in db.ProductMedia.AsNoTracking()
                                          join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
                                          where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                                          orderby productMedia.SortOrder, productMedia.Id
-                                         select new MediaRow(productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath)).ToListAsync(cancellationToken);
+                                         select new TrendyolMediaRow(productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath)).ToListAsync(shared, cancellationToken);
         // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
         var modelChart = await SizeCharts.SizeChartPlacement.MissingAssetAsync(db, tenantId, sizeChartAssetId, media.Select(x => x.Id), cancellationToken);
-        state.ChartRow = modelChart is null ? null : new MediaRow(null, int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath);
+        state.ChartRow = modelChart is null ? null : new TrendyolMediaRow(null, int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath);
         if (state.AddsToListing)
         {
             var cardVariantIds = cardVariants.Select(x => x.Id).ToArray();
@@ -342,7 +268,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                                           join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
                                           join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
                                           where option.TenantId == tenantId && option.ProductId == productId && cardVariantIds.Contains(variantOption.VariantId)
-                                          select new { variantOption.VariantId, option.Label, ValueLabel = optionValue.Label }).ToListAsync(cancellationToken))
+                                          select new { variantOption.VariantId, option.Label, ValueLabel = optionValue.Label }).ToListAsync(shared, cancellationToken))
                 .Where(x => TrendyolColorValuePolicy.UsesCustomPanelColorValue(x.Label) && !string.IsNullOrWhiteSpace(x.ValueLabel))
                 .GroupBy(x => x.VariantId)
                 .ToDictionary(group => group.Key, group => group.First().ValueLabel);
@@ -350,7 +276,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             state.Variants = [.. state.Variants.Where(x => state.Keep(x,
                 withoutPictures.Contains(x.Id) ? PublicationUnsentVariants.NewColourPicturesRequiredCode : null,
                 withoutPictures.Contains(x.Id) ? PublicationUnsentVariants.NewColourPicturesRequiredMessage(colourByVariant[x.Id]) : null))];
-            if (state.Variants.Count == 0) return SkippedAll(state.Skipped);
+            if (state.Variants.Count == 0) return SkippedAll(state);
         }
         return null;
     }
@@ -376,16 +302,15 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         state.DraftVariants = new List<PublicationVariantDraft>(state.Variants.Count);
         foreach (var variant in state.Variants)
         {
-            if (await AddTrendyolItemAsync(state, variant, cancellationToken) is not { } itemFailure) continue;
-            if (!state.AddsToListing)
-            {
-                if (state.Run.StopsVariant(itemFailure, variant.Sku) is { } refusal) return refusal;
-                continue;
-            }
-            state.Keep(variant, itemFailure.Error!.Code, itemFailure.Error.Message);
+            // In a check the variant has a run of its own: what it finds keeps a first send back, and leaves only this variant out of an adding one.
+            var run = state.Run is null ? null : new PublicationDryRun(new Dictionary<Guid, ChannelOffer>());
+            if (await AddTrendyolItemAsync(state, run, variant, cancellationToken) is not { } itemFailure) continue;
+            if (run.StopsVariant(itemFailure, variant.Sku) is { } refusal && !state.AddsToListing) return refusal;
+            if (state.AddsToListing) state.LeaveOut(variant, run?.Refusals ?? [itemFailure.Error!]);
+            else foreach (var reason in run!.Refusals) state.Run!.NoteVariant(reason, variant.Sku);
         }
         if (state.Run.Found<ProductPublicationDraft>() is { } found) return found;
-        if (items.Count == 0) return SkippedAll(state.Skipped);
+        if (items.Count == 0) return SkippedAll(state);
 
         var payloadJson = JsonSerializer.Serialize(new Dictionary<string, object?> { ["items"] = items }, JsonOptions);
         var payloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payloadJson)));
@@ -399,7 +324,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     }
 
     // One variant's item, added to the send; its failure otherwise (nothing added).
-    private async Task<ServiceResult<ProductPublicationDraft>?> AddTrendyolItemAsync(TrendyolDraftState state, CatalogVariant variant, CancellationToken cancellationToken)
+    private async Task<ServiceResult<ProductPublicationDraft>?> AddTrendyolItemAsync(TrendyolDraftState state, PublicationDryRun? run, CatalogVariant variant, CancellationToken cancellationToken)
     {
         var (sizeChartAssetId, profile) = (state.SizeChartAssetId, state.Profile);
         var offer = state.Offers.GetValueOrDefault(variant.Id);
@@ -409,36 +334,46 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         // D11: Trendyol accepts only the Turkish VAT rates.
         else if (offer is { VatRate: null }) offerIssue = new(OfferModelVat.RequiredCode, OfferModelVat.RequiredMessage(variant.Sku), 422);
         else if (offer is { VatRate: { } vatRate } && !IsTrendyolVatRate(vatRate)) offerIssue = new("VAT_RATE_INVALID", $"'{variant.Sku}' için KDV oranı {vatRate.ToString("0.##", CultureInfo.InvariantCulture)}; Trendyol için 0, 1, 10 veya 20 olmalıdır.", 422);
-        if (offerIssue is not null && !state.SalesDataOptional && state.Run.StopsVariant(Fail(offerIssue.Code, offerIssue.Message), variant.Sku) is { } priceRefusal) return priceRefusal;
+        if (offerIssue is not null && !state.SalesDataOptional && run.StopsVariant(Fail(offerIssue.Code, offerIssue.Message), variant.Sku) is { } priceRefusal) return priceRefusal;
         state.SalesDataIssue ??= offerIssue;
         // The price and VAT rate go only from a usable offer, the quantity only with its stock row too; without them
         // (salesDataOptional) the item leaves them out.
         var salesOffer = offerIssue is null ? offer : null;
         // D7 (K20): Trendyol prices the cargo by dimensionalWeight; a guessed 1 desi bills the wrong shipping cost.
-        if (state.DesiRequired && !HasDesi(variant.Desi) && state.Run.StopsVariant(Fail("DESI_REQUIRED", DesiMissingMessage(variant.Sku)), variant.Sku) is { } desiRefusal) return desiRefusal;
+        if (state.DesiRequired && !HasDesi(variant.Desi) && run.StopsVariant(Fail("DESI_REQUIRED", DesiMissingMessage(variant.Sku)), variant.Sku) is { } desiRefusal) return desiRefusal;
 
         // Explicit variant media replaces the product gallery for that
         // variant. This keeps marketplace colors from receiving every
         // product image while preserving the old product-level fallback.
         var relevantMedia = PublicationVariantMedia.For(state.Media, variant.Id, x => x.VariantId, x => x.Id, sizeChartAssetId, state.Colours, state.ChartRow);
         var relevantUrls = relevantMedia.Where(x => x.Classification == "PRODUCT_MEDIA_URL").Select(x => x.RelativePath.Trim()).ToList();
-        if (relevantUrls.Any(url => !IsPublicHttpsUrl(url))) return Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için kayıtlı tüm PRODUCT_MEDIA_URL değerleri geçerli HTTPS adresi olmalıdır.");
+        if (relevantUrls.Any(url => !IsPublicHttpsUrl(url)))
+            if (run.StopsVariant(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", $"'{variant.Sku}' için kayıtlı tüm PRODUCT_MEDIA_URL değerleri geçerli HTTPS adresi olmalıdır."), variant.Sku) is { } refusal) return refusal;
         var pictureUrls = relevantMedia
             .Select(item => (item.Id, Url: item.Classification == "PRODUCT_MEDIA_URL"
                 ? item.RelativePath.Trim()
                 : BuildPublicProductMediaUrl(configuration["Marketplace:PublicBaseUrl"], item.Id)))
             .ToList();
         var imageUrls = SelectPublicationImageUrls(pictureUrls.Select(item => item.Url), PublicationVariantMedia.SizeChartUrl(pictureUrls, sizeChartAssetId));
-        if (imageUrls.Count == 0 && relevantMedia.Count > 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için yerel görseller HTTPS üzerinden sunulamıyor. Marketplace:PublicBaseUrl ayarını yapılandırın.");
-        if (imageUrls.Count == 0) return Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", $"'{variant.Sku}' için en az bir geçerli HTTPS görsel adresi gerekir.");
+        if (imageUrls.Count == 0)
+            if (run.StopsVariant(Fail("PRODUCT_MEDIA_PUBLIC_URL_REQUIRED", relevantMedia.Count > 0
+                ? $"'{variant.Sku}' için yerel görseller HTTPS üzerinden sunulamıyor. Marketplace:PublicBaseUrl ayarını yapılandırın."
+                : $"'{variant.Sku}' için en az bir geçerli HTTPS görsel adresi gerekir."), variant.Sku) is { } refusal) return refusal;
 
         var effectiveAssignments = VariantAttributeAssignments.ForVariant(state.Assignments, variant.Id).ToList();
         var payloadAttributes = new List<Dictionary<string, object?>>();
         var emittedRemoteAttributeIds = new HashSet<long>();
-        if (await AddManualWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } webColorFailure) return webColorFailure;
-        if (await AddAssignedAttributesAsync(state, variant, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
-        if (await AddOptionAttributesAsync(state, variant, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } optionFailure) return optionFailure;
-        if (AddFilledAttributes(state, variant, payloadAttributes, emittedRemoteAttributeIds) is { } filledFailure) return filledFailure;
+        // A check notes every field's own refusal and goes on; the field counts as filled then, so it is not called missing as well.
+        if (await AddManualWebColorAsync(state, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } webColorFailure)
+        {
+            if (run.StopsVariant(webColorFailure, variant.Sku) is { } refusal) return refusal;
+            foreach (var webColor in state.RemoteAttributes.Where(x => IsWebColorOptionName(x.Name)))
+                if (long.TryParse(webColor.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var webColorId)) emittedRemoteAttributeIds.Add(webColorId);
+        }
+        if (await AddAssignedAttributesAsync(state, run, variant, effectiveAssignments, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } assignedFailure) return assignedFailure;
+        if (await AddOptionAttributesAsync(state, run, variant, payloadAttributes, emittedRemoteAttributeIds, cancellationToken) is { } optionFailure) return optionFailure;
+        if (AddFilledAttributes(state, run, variant, payloadAttributes, emittedRemoteAttributeIds) is { } filledFailure && run.StopsVariant(filledFailure, variant.Sku) is { } unfilled) return unfilled;
+        if (run.Found<ProductPublicationDraft>() is { } found) return found;
 
         var item = new Dictionary<string, object?>
         {
@@ -474,9 +409,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var manualWebColorMapping = manualWebColor is null ? null : mappingByLocalId[manualWebColor.AttributeId]
                 .FirstOrDefault(item => IsWebColorOptionName(remoteAttributes.SingleOrDefault(remoteItem => remoteItem.ExternalId == item.ExternalId)?.Name));
             if (manualWebColor is null || manualWebColorMapping is null || !long.TryParse(manualWebColorMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var manualWebColorRemoteId))
-                return Fail("WEB_COLOR_MAPPING_REQUIRED", "Seçilen Web Color için Trendyol Web Color eşlemesi bulunamadı.");
+                return Fail("WEB_COLOR_MAPPING_REQUIRED", "Seçilen Web Color için Trendyol Web Color eşlemesi bulunamadı.")
+                    .On(remoteAttributes.FirstOrDefault(item => IsWebColorOptionName(item.Name))?.ExternalId, "Web Color", manualWebColorId, manualWebColor?.Value);
             var manualWebColorValue = await ExternalValueAsync(tenantId, connectionId, state.CategoryMapping.ExternalId, manualWebColorMapping.ExternalId, manualWebColor.Id, "Web Color", manualWebColor.Value, cancellationToken);
-            if (manualWebColorValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(manualWebColorValue.Error.Code, manualWebColorValue.Error.Message, manualWebColorValue.Error.Status, manualWebColorValue.Error.FieldErrors);
+            if (Relayed(manualWebColorValue) is { } unusable) return unusable;
             payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = manualWebColorRemoteId, ["attributeValueId"] = manualWebColorValue.Value });
             emittedRemoteAttributeIds.Add(manualWebColorRemoteId);
         }
@@ -492,7 +428,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     }
 
     // The card's (or the variant's own) attribute values, each under its mapped Trendyol attribute.
-    private async Task<ServiceResult<ProductPublicationDraft>?> AddAssignedAttributesAsync(TrendyolDraftState state, CatalogVariant variant, List<IGrouping<Guid, ProductAttributeAssignment>> effectiveAssignments,
+    private async Task<ServiceResult<ProductPublicationDraft>?> AddAssignedAttributesAsync(TrendyolDraftState state, PublicationDryRun? run, CatalogVariant variant, List<IGrouping<Guid, ProductAttributeAssignment>> effectiveAssignments,
         List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, remoteAttributes, mappingByLocalId, mappedLocalValues) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.RemoteAttributes, state.MappingByLocalId, state.MappedLocalValues);
@@ -503,15 +439,26 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             var localMappings = mappingByLocalId[group.Key];
             var mapping = SelectMappingForLocal(localMappings, remoteAttributes);
             var remote = remoteAttributes.Single(x => x.ExternalId == mapping.ExternalId);
-            if (!long.TryParse(mapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteAttributeId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol özellik kimlikleri sayısal olmalıdır.");
+            if (!long.TryParse(mapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var remoteAttributeId))
+            {
+                if (run.StopsVariant(Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol özellik kimlikleri sayısal olmalıdır."), variant.Sku) is { } refusal) return refusal;
+                continue;
+            }
             // The values left out (an optional field's unmapped ones) are not sent; with none left the field goes empty and stays so:
             // no connection default or product field fills a field the product did give a value.
             var values = group.Where(value => !state.LeftOutAssignments.ContainsKey(value.Id)).ToList();
             if (values.Count == 0) { emittedRemoteAttributeIds.Add(remoteAttributeId); continue; }
             var customColorValue = TrendyolColorValuePolicy.UsesCustomPanelColorValue(remote.Name);
-            if (customColorValue && values.Count > 1) return Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{remote.Name}' için aynı varyantta tek renk değeri gönderilebilir.");
-            if (values.Count > 1 && remote.AllowsMultipleValues != true) return Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{remote.Name}' birden fazla değer kabul etmiyor.");
-            if (values.Count > 1 && values.Any(x => x.ValueId is null)) return Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", $"'{remote.Name}' çoklu kullanımında yalnız eşlenmiş seçim değerleri kullanılabilir.");
+            var ambiguous = values.Count < 2 ? null
+                : customColorValue ? $"'{remote.Name}' için aynı varyantta tek renk değeri gönderilebilir."
+                : remote.AllowsMultipleValues != true ? $"'{remote.Name}' birden fazla değer kabul etmiyor."
+                : values.Any(x => x.ValueId is null) ? $"'{remote.Name}' çoklu kullanımında yalnız eşlenmiş seçim değerleri kullanılabilir." : null;
+            if (ambiguous is not null)
+            {
+                if (run.StopsVariant(Fail("ATTRIBUTE_ASSIGNMENT_AMBIGUOUS", ambiguous).On(remote), variant.Sku) is { } refusal) return refusal;
+                emittedRemoteAttributeIds.Add(remoteAttributeId);
+                continue;
+            }
 
             var attribute = new Dictionary<string, object?> { ["attributeId"] = remoteAttributeId };
             if (values.Count > 1)
@@ -520,7 +467,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 foreach (var value in values)
                 {
                     var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, value.ValueId!.Value, remote.Name, mappedLocalValues.FirstOrDefault(item => item.Id == value.ValueId!.Value)?.Value ?? "seçili değer", cancellationToken);
-                    if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
+                    if (Relayed(externalValue) is { } unusable && run.StopsVariant(unusable, variant.Sku) is { } refusal) return refusal;
                     remoteValues.Add(externalValue.Value);
                 }
                 attribute["attributeValueIds"] = remoteValues;
@@ -530,21 +477,35 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 if (customColorValue)
                 {
                     var colorValue = mappedLocalValues.SingleOrDefault(value => value.AttributeId == group.Key && value.Id == valueId);
-                    if (colorValue is null) return Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen panel renk değeri bulunamadı.");
+                    if (colorValue is null)
+                    {
+                        if (run.StopsVariant(Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için seçilen panel renk değeri bulunamadı.").On(remote), variant.Sku) is { } refusal) return refusal;
+                        emittedRemoteAttributeIds.Add(remoteAttributeId);
+                        continue;
+                    }
                     if (!TrendyolColorValuePolicy.TrySetCustomPanelColorValue(attribute, remote.Name, colorValue.Value))
-                        return Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için renk değeri özel alana dönüştürülemedi.");
+                    {
+                        if (run.StopsVariant(Fail("ATTRIBUTE_VALUE_INVALID", $"'{remote.Name}' için renk değeri özel alana dönüştürülemedi.").On(remote), variant.Sku) is { } refusal) return refusal;
+                        emittedRemoteAttributeIds.Add(remoteAttributeId);
+                        continue;
+                    }
                 }
                 else
                 {
                     var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, mapping.ExternalId, valueId, remote.Name, mappedLocalValues.FirstOrDefault(item => item.Id == valueId)?.Value ?? "seçili değer", cancellationToken);
-                    if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
+                    if (Relayed(externalValue) is { } unusable && run.StopsVariant(unusable, variant.Sku) is { } refusal) return refusal;
                     attribute["attributeValueId"] = externalValue.Value;
                 }
             }
             else
             {
                 var customValue = CustomValue(values[0]);
-                if (string.IsNullOrWhiteSpace(customValue)) return Fail("ATTRIBUTE_CUSTOM_VALUE_REQUIRED", $"'{remote.Name}' için boş olmayan serbest değer gerekir.");
+                if (string.IsNullOrWhiteSpace(customValue))
+                {
+                    if (run.StopsVariant(Fail("ATTRIBUTE_CUSTOM_VALUE_REQUIRED", $"'{remote.Name}' için boş olmayan serbest değer gerekir.").On(remote), variant.Sku) is { } refusal) return refusal;
+                    emittedRemoteAttributeIds.Add(remoteAttributeId);
+                    continue;
+                }
                 if (!TrendyolColorValuePolicy.TrySetCustomPanelColorValue(attribute, remote.Name, customValue))
                     attribute["customAttributeValue"] = customValue;
             }
@@ -555,7 +516,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     }
 
     // The variant's options (Renk, Beden), each under its mapped Trendyol attribute, and the Web Color its colour maps to.
-    private async Task<ServiceResult<ProductPublicationDraft>?> AddOptionAttributesAsync(TrendyolDraftState state, CatalogVariant variant,
+    private async Task<ServiceResult<ProductPublicationDraft>?> AddOptionAttributesAsync(TrendyolDraftState state, PublicationDryRun? run, CatalogVariant variant,
         List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId, categoryMapping, remoteAttributes, mappingByLocalId, mappedLocalValues) = (state.TenantId, state.ConnectionId, state.CategoryMapping, state.RemoteAttributes, state.MappingByLocalId, state.MappedLocalValues);
@@ -563,21 +524,37 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         {
             var localAttribute = state.MappedLocalAttributes.FirstOrDefault(x => NormalizeLabel(x.Name) == NormalizeLabel(option.Label));
             if (localAttribute is null || !mappingByLocalId.TryGetValue(localAttribute.Id, out var optionMappings))
-                return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneği için güncel Trendyol özellik eşlemesi bulunamadı.");
+            {
+                if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneği için güncel Trendyol özellik eşlemesi bulunamadı.").On(null, option.Label), variant.Sku) is { } refusal) return refusal;
+                emittedRemoteAttributeIds.UnionWith(remoteAttributes.Where(x => NormalizeLabel(x.Name) == NormalizeLabel(option.Label) && long.TryParse(x.ExternalId, out _)).Select(x => long.Parse(x.ExternalId, CultureInfo.InvariantCulture)));
+                continue;
+            }
             var optionMapping = SelectMappingForLocal(optionMappings, remoteAttributes);
-            if (!long.TryParse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var optionRemoteId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol seçenek kimlikleri sayısal olmalıdır.");
+            if (!long.TryParse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var optionRemoteId))
+            {
+                if (run.StopsVariant(Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol seçenek kimlikleri sayısal olmalıdır."), variant.Sku) is { } refusal) return refusal;
+                continue;
+            }
             var optionRemote = remoteAttributes.SingleOrDefault(x => x.ExternalId == optionMapping.ExternalId);
-            if (optionRemote is null) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan kategorinin güncel alan listesinde bulunamadı.");
+            if (optionRemote is null)
+            {
+                if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan kategorinin güncel alan listesinde bulunamadı.")
+                    .On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return refusal;
+                emittedRemoteAttributeIds.Add(optionRemoteId);
+                continue;
+            }
             var match = SizeMarks.Option(mappedLocalValues, localAttribute.Id, option, state.OptionRows);
             // A value found by the inch mark alone, with no mapping of the variant's own size, says nothing: as without a value.
-            if (match is { InchOnly: true } && !await HasExternalValueAsync(tenantId, connectionId, $"{categoryMapping.ExternalId}/{optionMapping.ExternalId}", match, cancellationToken)) match = null;
-            var localValue = match?.Value;
+            var localValue = match is { InchOnly: true } && !await HasExternalValueAsync(tenantId, connectionId, $"{categoryMapping.ExternalId}/{optionMapping.ExternalId}", match, cancellationToken) ? null : match?.Value;
             var optionPayload = new Dictionary<string, object?> { ["attributeId"] = optionRemoteId };
             var hasCustomColorValue = TrendyolColorValuePolicy.TrySetCustomPanelColorValue(optionPayload, optionRemote.Name, option.ValueLabel);
             if (!hasCustomColorValue && localValue is not null)
             {
                 var externalValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, option.Label, option.ValueLabel, cancellationToken, match);
-                if (externalValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(externalValue.Error.Code, externalValue.Error.Message, externalValue.Error.Status, externalValue.Error.FieldErrors);
+                var refused = externalValue.Error?.Code == SizeMarks.OptionRefusal
+                    ? Fail(SizeMarks.OptionRefusal, PublicationValueRefusal.Option("Trendyol", option, match)).On(optionRemote, localValue.Id, option.ValueLabel)
+                    : Relayed(externalValue);
+                if (refused is { } unusable && run.StopsVariant(unusable, variant.Sku) is { } refusal) return refusal;
                 optionPayload["attributeValueId"] = externalValue.Value;
             }
             else if (!hasCustomColorValue && optionRemote.AllowsCustomValue == true)
@@ -586,14 +563,18 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             }
             else if (!hasCustomColorValue)
             {
-                return Fail("OPTION_VALUE_MAPPING_REQUIRED", $"'{option.Label}: {option.ValueLabel}' seçeneği için doğrulanmış Trendyol değer eşlemesi bulunamadı.");
+                {
+                    if (run.StopsVariant(Fail("OPTION_VALUE_MAPPING_REQUIRED", PublicationValueRefusal.Option("Trendyol", option, match)).On(optionRemote, match?.Value.Id, option.ValueLabel), variant.Sku) is { } refusal) return refusal;
+                    emittedRemoteAttributeIds.Add(optionRemoteId);
+                    continue;
+                }
             }
             if (emittedRemoteAttributeIds.Add(optionRemoteId)) payloadAttributes.Add(optionPayload);
             var webColorMapping = optionMappings.FirstOrDefault(item => IsWebColorOptionName(remoteAttributes.SingleOrDefault(remoteItem => remoteItem.ExternalId == item.ExternalId)?.Name));
             if (localValue is not null && webColorMapping is not null && webColorMapping.ExternalId != optionMapping.ExternalId && long.TryParse(webColorMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var webColorRemoteId) && emittedRemoteAttributeIds.Add(webColorRemoteId))
             {
                 var webColorValue = await ExternalValueAsync(tenantId, connectionId, categoryMapping.ExternalId, webColorMapping.ExternalId, localValue.Id, "Web Color", option.ValueLabel, cancellationToken);
-                if (webColorValue.Error is not null) return ServiceResult<ProductPublicationDraft>.Fail(webColorValue.Error.Code, webColorValue.Error.Message, webColorValue.Error.Status, webColorValue.Error.FieldErrors);
+                if (Relayed(webColorValue) is { } unusable && run.StopsVariant(unusable, variant.Sku) is { } refusal) return refusal;
                 payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = webColorRemoteId, ["attributeValueId"] = webColorValue.Value });
             }
         }
@@ -601,7 +582,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     }
 
     // The connection defaults and product fields that fill what the product left empty, then the required check.
-    private static ServiceResult<ProductPublicationDraft>? AddFilledAttributes(TrendyolDraftState state, CatalogVariant variant, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds)
+    private static ServiceResult<ProductPublicationDraft>? AddFilledAttributes(TrendyolDraftState state, PublicationDryRun? run, CatalogVariant variant, List<Dictionary<string, object?>> payloadAttributes, HashSet<long> emittedRemoteAttributeIds)
     {
         var (requiredExternalIds, remoteAttributes, title) = (state.RequiredExternalIds, state.RemoteAttributes, state.Title);
         // Defaults only fill attributes the product and its variant options left empty.
@@ -613,15 +594,22 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         foreach (var field in state.FieldDefaults)
         {
             if (!long.TryParse(field.ExternalAttributeId, NumberStyles.None, CultureInfo.InvariantCulture, out var fieldAttributeId) || emittedRemoteAttributeIds.Contains(fieldAttributeId)) continue;
-            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue) return Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field));
+            if (ProductFieldSources.Value(field.Field, variant, title) is not { } fieldValue)
+            {
+                if (run.StopsVariant(Fail("PRODUCT_FIELD_EMPTY", ProductFieldSources.MissingValueMessage(variant.Sku, field)).On(field.ExternalAttributeId, field.AttributeName), variant.Sku) is { } refusal) return refusal;
+                emittedRemoteAttributeIds.Add(fieldAttributeId);
+                continue;
+            }
             emittedRemoteAttributeIds.Add(fieldAttributeId);
             payloadAttributes.Add(new Dictionary<string, object?> { ["attributeId"] = fieldAttributeId, ["customAttributeValue"] = fieldValue });
         }
         if (requiredExternalIds.Any(id => !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredRemoteId) || !emittedRemoteAttributeIds.Contains(requiredRemoteId)))
         {
-            var missingRequired = requiredExternalIds.Where(id => !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredRemoteId) || !emittedRemoteAttributeIds.Contains(requiredRemoteId)).Select(id => remoteAttributes.FirstOrDefault(item => item.ExternalId == id)?.Name ?? id).Distinct().ToList();
-            if (state.Gaps is { } gaps) { gaps.Empty(missingRequired); return null; }
-            return Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Trendyol'un zorunlu özellikleri eksik: {string.Join(", ", missingRequired)}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.");
+            var missingRequired = requiredExternalIds.Where(id => !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var requiredRemoteId) || !emittedRemoteAttributeIds.Contains(requiredRemoteId))
+                .Select(id => remoteAttributes.First(item => item.ExternalId == id)).ToList();
+            if (state.Gaps is { } gaps) { gaps.Empty(missingRequired.Select(item => item.Name).Distinct()); return null; }
+            return Fail("REQUIRED_ATTRIBUTE_MISSING", $"'{variant.Sku}' için Trendyol'un zorunlu özellikleri eksik: {string.Join(", ", missingRequired.Select(item => item.Name).Distinct())}. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değerlerini eşleyin.")
+                .On(missingRequired);
         }
         return null;
     }
@@ -634,8 +622,15 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 : (null, null);
 
     // Every variant of an adding send was left out: the send stops with the first reason, naming how many could not go.
-    private static ServiceResult<ProductPublicationDraft> SkippedAll(IReadOnlyList<PublicationSkippedVariant> skipped) =>
-        Fail(skipped[0].Code, skipped.Count == 1 ? $"{skipped[0].Sku}: {skipped[0].Message}" : $"Gönderilecek {skipped.Count} varyantın hiçbiri gönderilemedi. {skipped[0].Sku}: {skipped[0].Message}");
+    private static ServiceResult<ProductPublicationDraft> SkippedAll(TrendyolDraftState state)
+    {
+        var skipped = state.Skipped;
+        state.Run?.NoVariantCanGo();
+        return state.Run.Found<ProductPublicationDraft>() ?? Fail(skipped[0].Code, skipped.Count == 1 ? $"{skipped[0].Sku}: {skipped[0].Message}" : $"Gönderilecek {skipped.Count} varyantın hiçbiri gönderilemedi. {skipped[0].Sku}: {skipped[0].Message}");
+    }
+
+    private static ServiceResult<ProductPublicationDraft>? Relayed<T>(ServiceResult<T> read) =>
+        read.Error is { } error ? ServiceResult<ProductPublicationDraft>.Fail(error.Code, error.Message, error.Status, error.FieldErrors) : null;
 
     // Connection defaults this category can use, as ready payload entries keyed by attribute id. A
     // list default counts only while its value is active in the category's current value snapshot;
@@ -645,7 +640,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var resolved = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
         var defaults = await db.ConnectionAttributeDefaults.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         foreach (var attributeDefault in defaults)
         {
             var remote = remoteAttributes.FirstOrDefault(x => x.ExternalId == attributeDefault.ExternalAttributeId);
@@ -655,7 +650,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                 if (!long.TryParse(attributeDefault.ExternalValueId, NumberStyles.None, CultureInfo.InvariantCulture, out var valueId)) continue;
                 var scope = $"{categoryExternalId}/{attributeDefault.ExternalAttributeId}";
                 var offered = await db.ReferenceListEntriesOf(tenantId).AnyAsync(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent
-                    && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive, cancellationToken);
+                    && item.ExternalId == attributeDefault.ExternalValueId && item.IsActive, shared, cancellationToken);
                 if (offered) resolved[attributeDefault.ExternalAttributeId] = new() { ["attributeId"] = attributeId, ["attributeValueId"] = valueId };
             }
             else if (!string.IsNullOrWhiteSpace(attributeDefault.CustomValue) && remote.AllowsCustomValue == true)
@@ -671,10 +666,11 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     {
         var scope = $"{categoryExternalId}/{attributeExternalId}";
         var mappings = await VerifiedValueMappingsAsync(tenantId, connectionId, scope, localValueId, cancellationToken);
-        var listed = await SizeMarks.ListedAlikeAsync(db, tenantId, connectionId, scope, match, mappings.Named.Select(item => item.Name), cancellationToken);
+        var listed = await SizeMarks.ListedAlikeAsync(db, tenantId, connectionId, scope, match, mappings.Named.Select(item => item.Name), shared, cancellationToken);
         return ChooseUsableExternalValue(match is null ? mappings.Usable : mappings.Taken(name => match.Takes(name, listed))) is { } usable
             ? ServiceResult<long>.Ok(usable)
-            : ServiceResult<long>.Fail(listed ? SizeMarks.OptionRefusal : PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0 && mappings.Usable.Count == 0), 422);
+            : ServiceResult<long>.Fail(listed ? SizeMarks.OptionRefusal : PublicationValueRefusal.Code, PublicationValueRefusal.For("Trendyol", attribute, value, stale: mappings.All.Count > 0 && mappings.Usable.Count == 0), 422)
+                .On(attributeExternalId, attribute, localValueId, value);
     }
 
     private async Task<bool> HasExternalValueAsync(Guid tenantId, Guid connectionId, string scope, SizeMarks.OptionMatch match, CancellationToken cancellationToken) =>
@@ -752,12 +748,12 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     {
         var all = await db.AttributeValueMappings.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.LocalId == localValueId && x.ScopeExternalId == scope && x.Status == "VERIFIED")
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         if (all.Count == 0) return new(all, 0, [], null);
         var currentSnapshotIds = await db.ReferenceSnapshots.AsNoTracking()
             .Where(snapshot => snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "ATTRIBUTE_VALUES" && snapshot.ScopeExternalId == scope && snapshot.IsCurrent)
             .Select(snapshot => snapshot.Id)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         var current = all.Where(mapping => currentSnapshotIds.Contains(mapping.SnapshotId)).ToList();
         if (current.Count == 0) return new(all, 0, [], null);
         var snapshotIds = current.Select(mapping => mapping.SnapshotId).Distinct().ToArray();
@@ -765,12 +761,12 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         var active = (await db.ReferenceEntriesOf(tenantId)
                 .Where(item => item.TenantId == tenantId && snapshotIds.Contains(item.SnapshotId) && item.ResourceType == "ATTRIBUTE_VALUES" && externalIds.Contains(item.ExternalId) && item.IsActive)
                 .Select(item => new { item.SnapshotId, item.ExternalId, item.Name })
-                .ToListAsync(cancellationToken))
+                .ToListAsync(shared, cancellationToken))
             .GroupBy(item => (item.SnapshotId, item.ExternalId))
             .ToDictionary(group => group.Key, group => group.First().Name);
         var named = current.Where(mapping => active.ContainsKey((mapping.SnapshotId, mapping.ExternalId))).Select(mapping => (mapping, active[(mapping.SnapshotId, mapping.ExternalId)])).ToList();
         var panelValue = named.Count < 2 ? null
-            : await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == localValueId).Select(x => x.Value).SingleOrDefaultAsync(cancellationToken);
+            : await db.AttributeValues.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == localValueId).Select(x => x.Value).SingleOrDefaultAsync(shared, cancellationToken);
         return new(all, current.Count, named, panelValue);
     }
 
@@ -891,7 +887,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     public static bool IsPublicHttpsUrl(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || uri.IsLoopback || !ProductMediaRules.IsPublicHost(uri.Host)) return false;
-        return !IPAddress.TryParse(uri.Host, out var address) || IsPublicAddress(address);
+        return !IPAddress.TryParse(uri.Host, out var address) || PublicInternetAddress.Allows(address);
     }
 
     internal static string? BuildPublicProductMediaUrl(string? publicBaseUrl, Guid assetId)
@@ -924,17 +920,6 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray(), limit, sizeChartUrl);
 
-    private static bool IsPublicAddress(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.None) || address.Equals(IPAddress.IPv6None)) return false;
-        if (address.AddressFamily == AddressFamily.InterNetworkV6) return !address.IsIPv6LinkLocal && !address.IsIPv6SiteLocal && !address.IsIPv6Multicast;
-        var bytes = address.GetAddressBytes();
-        return bytes[0] is not 0 and not 10 and not 127
-            && !(bytes[0] == 169 && bytes[1] == 254)
-            && !(bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
-            && !(bytes[0] == 192 && bytes[1] == 168)
-            && bytes[0] < 224;
-    }
     private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
     private static ServiceResult<ProductPublicationDraft> Fail(string code, string message, string? field = null, string? fieldMessage = null, int status = 422) => ServiceResult<ProductPublicationDraft>.Fail(code, message, status, field is null ? null : new Dictionary<string, string[]> { [field] = [fieldMessage ?? message] });
 }

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MarketplaceHub.Application;
+using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -66,11 +67,12 @@ public sealed partial class PublicationGapCatalogTests
         var body = source[start..end];
         Assert.Contains("BuildSendAsync(", body, StringComparison.Ordinal);
         var own = Regex.Matches(body, """\.Fail\((?<first>[^,]+),""").Select(match => match.Groups["first"].Value).Distinct().ToList();
-        // cutCard and partlyCut are CutRefusalAsync's answers: the window's check asks the same method and reads the card as there.
+        // cutCard and partlyCut are CutRefusalAsync's answers: the window's check reads the same rule for many cards at once
+        // (WhollyCutCardsAsync, held to it by APublicationOfACutCard_IsRefusedWithWhoCutIt_AndQueuesNothing) and shows the card as there.
         Assert.All(own, first => Assert.Contains(first, new[] { "PublicationWriteInProgressCode", "update.Error!.Code", "draftResult.Error!.Code", "cutCard.Code", "partlyCut.Code" }));
         var check = source.IndexOf("LeftOut)> CheckAsync(", StringComparison.Ordinal);
         Assert.True(check > 0);
-        Assert.Contains("PublicationUnsentVariants.CutRefusalAsync(", source[check..source.IndexOf("\n    }\n", check, StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Contains("states.WhollyCut(productId)", source[check..source.IndexOf("\n    }\n", check, StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -96,6 +98,87 @@ public sealed partial class PublicationGapCatalogTests
     [InlineData("PRODUCT_APPROVAL_CONTENT_SPLIT")]
     public void ARefusalOfTheCardItselfIsNotTheStores(string code) =>
         Assert.Equal(PublicationGapScopes.Product, PublicationGapCatalog.Of(new(code, "x", 409), null, null).Scope);
+
+    // Where each gap is fixed and what the answer must carry for that window to open on the right place (live 22 Dec 2026: a value gap
+    // came without its field, so it was shown twice and opened on another one). A new code has to be put in one of the rows.
+    [Fact]
+    public void EveryCodeSaysWhatItsFixOpens()
+    {
+        var expected = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            // The Marka Eşle window: the gap's brandId (the card's own).
+            [PublicationGapFixes.BrandMapping] = ["BRAND_MAPPING_REQUIRED"],
+            // The Kategori Eşle window: the gap's categoryId.
+            [PublicationGapFixes.CategoryMapping] = ["CATEGORY_LEAF_REQUIRED", "CATEGORY_MAPPING_INVALID", "CATEGORY_MAPPING_REQUIRED"],
+            // The category fields window: externalAttributeId and attributeName (TheRefusalNamesItsField; the two without are listed there).
+            [PublicationGapFixes.AttributeMapping] = ["ATTRIBUTE_IMPORT_KEY_INVALID", "ATTRIBUTE_MAPPING_AMBIGUOUS", "ATTRIBUTE_MAPPING_REQUIRED", "ATTRIBUTE_MAPPING_STALE", "ATTRIBUTE_SNAPSHOT_REQUIRED",
+                "OPTION_MAPPING_REQUIRED", "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED", "WEB_COLOR_MAPPING_REQUIRED"],
+            // The same window, and the value of it: localValueId and valueName too.
+            [PublicationGapFixes.ValueMapping] = ["ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS", "ATTRIBUTE_VALUE_MAPPING_REQUIRED"],
+            // The Varyant Görselleri step.
+            [PublicationGapFixes.VariantImage] = ["NEW_COLOUR_PICTURES_REQUIRED"],
+            // Entegrasyonlar.
+            [PublicationGapFixes.ConnectionSetting] = ["ACTIVE_CONNECTION_REQUIRED", "ENVIRONMENT_INVALID", "EXTERNAL_WRITES_DISABLED", "HEPSIBURADA_AUTHENTICATION_UNVERIFIED",
+                "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "N11_SHIPMENT_TEMPLATE_REQUIRED", PttAvmManualWritePolicy.DisabledCode, "SHOPIFY_PUBLICATION_SCOPES_REQUIRED"]
+        };
+        var gaps = PublicationGapCatalog.Codes.Select(code => PublicationGapCatalog.Of(new(code, "x", 422), Guid.NewGuid(), Guid.NewGuid())).ToLookup(gap => gap.Fix);
+        foreach (var (fix, codes) in expected) Assert.Equal(codes.Order(StringComparer.Ordinal), gaps[fix].Select(gap => gap.Code).Order(StringComparer.Ordinal));
+        // Everything else is the product's own form, on the gap's field, or has nothing to open.
+        Assert.Equal(PublicationGapCatalog.Codes.Count - expected.Values.Sum(codes => codes.Length), gaps[PublicationGapFixes.ProductField].Count() + gaps[PublicationGapFixes.None].Count());
+        Assert.All(gaps[PublicationGapFixes.ProductField], gap => Assert.NotEqual("", gap.Field));
+        Assert.All(gaps[PublicationGapFixes.ValueMapping].Concat(gaps[PublicationGapFixes.AttributeMapping]), gap => Assert.Equal(PublicationGapScopes.Mapping, gap.Scope));
+    }
+
+    // Every refusal about a field of the store's category says which one (PublicationRefusalTarget.On), on every marketplace that maps fields.
+    [Fact]
+    public void TheRefusalNamesItsField()
+    {
+        // No field to name: the category's field list itself is not here, and a panel attribute without any mapping (its rows are left out before).
+        string[] withoutField = ["ATTRIBUTE_SNAPSHOT_REQUIRED", "ATTRIBUTE_MAPPING_REQUIRED"];
+        var aboutFields = PublicationGapCatalog.Codes.Where(code => PublicationGapCatalog.Of(new(code, "x", 422), Guid.NewGuid(), Guid.NewGuid()).Field is "attributes" or "attributeValues").Append("OPTION_VALUE_MAPPING_REQUIRED").Except(withoutField).ToHashSet(StringComparer.Ordinal);
+        var seen = 0;
+        var silent = new List<string>();
+        foreach (var file in PublishPath.Where(file => file.EndsWith("Composer.cs", StringComparison.Ordinal)))
+        {
+            var source = Read(file);
+            var refusals = RefusalCode().Matches(source).Where(match => aboutFields.Contains(match.Groups["code"].Value)).Select(match => (match.Index, Code: match.Groups["code"].Value))
+                .Concat(Regex.Matches(source, @"Fail\(PublicationValueRefusal\.Code,").Select(match => (match.Index, Code: PublicationValueRefusal.Code)));
+            foreach (var match in refusals)
+            {
+                seen++;
+                var end = source.IndexOf(";\n", match.Index, StringComparison.Ordinal);
+                if (!source[match.Index..end].Contains(".On(", StringComparison.Ordinal)) silent.Add($"{file}:{source[..match.Index].Count(letter => letter == '\n') + 1} {match.Code}");
+            }
+        }
+        Assert.True(seen >= 30, $"only {seen} refusals seen; the pattern no longer matches");
+        Assert.True(silent.Count == 0, "These refusals do not say which field they are about (.On(field, …)), so the publish window cannot open it:\n" + string.Join("\n", silent));
+    }
+
+    [Fact]
+    public void ARefusalOverSeveralFieldsIsAGapForEach()
+    {
+        var refusal = new ServiceError("REQUIRED_ATTRIBUTE_MISSING", "Kumaş ve Yaka eksik.", 422, new Dictionary<string, string[]>
+        {
+            [PublicationRefusalFields.ExternalAttribute] = ["12", "34"],
+            [PublicationRefusalFields.AttributeName] = ["Kumaş", "Yaka"]
+        });
+        Assert.Equal([("12", "Kumaş"), ("34", "Yaka")], PublicationGapCatalog.AllOf(refusal, null, null).Select(gap => (gap.ExternalAttributeId, gap.AttributeName)));
+        Assert.Single(PublicationGapCatalog.AllOf(new("REQUIRED_ATTRIBUTE_MISSING", "x", 422), null, null));
+    }
+
+    // A typed value the store does not list has no panel value to map: the product's form chooses a listed one; a value beside it is mapped.
+    [Fact]
+    public void ATypedValueIsFixedOnTheProduct()
+    {
+        var value = Guid.NewGuid();
+        var refusal = new ServiceError("ATTRIBUTE_VALUE_MAPPING_REQUIRED", "x", 422, new Dictionary<string, string[]>
+        {
+            [PublicationRefusalFields.ExternalAttribute] = ["12", "34"],
+            [PublicationRefusalFields.AttributeName] = ["Kumaş", "Yaka"],
+            [PublicationRefusalFields.LocalValue] = ["", value.ToString()]
+        });
+        Assert.Equal([("12", PublicationGapFixes.ProductField), ("34", PublicationGapFixes.ValueMapping)], PublicationGapCatalog.AllOf(refusal, null, null).Select(gap => (gap.ExternalAttributeId, gap.Fix)));
+    }
 
     // The store checks and the shared build of CatalogPublicationService.
     private static string PublishMethods()

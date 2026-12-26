@@ -16,7 +16,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
 
-    private static IConfiguration Configuration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    internal static IConfiguration Configuration() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["FeatureFlags:ExternalWrites"] = "true",
         ["Hepsiburada:AuthenticationMode"] = "BASIC"
@@ -25,7 +25,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
     internal sealed record Store(Guid TenantId, IReadOnlyList<Guid> CardIds, Guid BrandId, PlatformConnection Connection);
 
     // A store that can take a first publication: writes on with their evidence, no link and no listing of the cards there.
-    private async Task<Store> ReadyStoreAsync(string platform)
+    internal async Task<Store> ReadyStoreAsync(string platform)
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         var connection = seeded.Connections.Single(x => x.PlatformCode == platform);
@@ -63,11 +63,11 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         return new(seeded.Tenant.Id, [.. seeded.Cards.Select(x => x.Id)], brandId, connection);
     }
 
-    private async Task<PublicationReadinessItem> ReadAsync(Store store, bool pricesFromCard = false)
+    private async Task<PublicationReadinessItem> ReadAsync(Store store, bool pricesFromCard = false, bool bulk = false)
     {
         await using var db = fixture.CreateContext();
         var service = new PublicationReadinessService(db, new CatalogPublicationService(db, Configuration(), new FrozenClock(Start)));
-        var read = await service.ReadAsync(store.TenantId, new([store.CardIds[0]], [store.Connection.Id], pricesFromCard), CancellationToken.None);
+        var read = await service.ReadAsync(store.TenantId, new([store.CardIds[0]], [store.Connection.Id], pricesFromCard, Bulk: bulk), CancellationToken.None);
         Assert.True(read.Succeeded, read.Error?.Message);
         return Assert.Single(read.Value!.Items);
     }
@@ -203,7 +203,7 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(["BRAND_MAPPING_REQUIRED", "DESI_REQUIRED", "PRODUCT_TITLE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
         var brand = read.Gaps.Single(x => x.Code == "BRAND_MAPPING_REQUIRED");
         Assert.Equal(("Marka Eşlemesi", PublicationGapFixes.BrandMapping, store.BrandId), (brand.Title, brand.Fix, brand.BrandId!.Value));
-        Assert.Equal("Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.", brand.Message);
+        Assert.Equal("Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.", brand.Message);
         Assert.Equal(brand.Message, (await PublishAsync(store)).Error!.Message);
 
         // The bulk publication answers the same gap object.
@@ -353,6 +353,82 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         var read = await ReadAsync(store);
         Assert.Equal(["BRAND_MAPPING_REQUIRED", "PRODUCT_TITLE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
         await SendsAsReadAsync(store, new() { [0] = read });
+    }
+
+    // A card on Trendyol with two new sizes, MZ300-3XL and MZ300-4XL, that nothing keeps back yet: Yayınla adds them to it.
+    internal async Task<(Store Store, Guid First, Guid Second)> AddingStoreAsync()
+    {
+        var store = await ReadyStoreAsync("TRENDYOL");
+        await using var db = fixture.CreateContext();
+        var added = store.CardIds[0];
+        var template = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == added).OrderBy(x => x.Id).FirstAsync();
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.VariantId == template.Id && x.ConnectionId == store.Connection.Id);
+        foreach (var size in new[] { "3XL", "4XL" })
+        {
+            var variant = (ProductVariant)db.Entry(template).CurrentValues.ToObject();
+            variant.Id = Guid.CreateVersion7();
+            (variant.Sku, variant.SkuNormalized, variant.Barcode, variant.BarcodeNormalized, variant.OptionSignature) = ($"MZ300-{size}", $"MZ300-{size}", $"8699{size}", $"8699{size}", $"Renk: Bordo | Beden: {size}");
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = store.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 5m, Available = 5m, ProjectionVersion = 1, Version = 1 });
+            var price = (ChannelOffer)db.Entry(offer).CurrentValues.ToObject();
+            (price.Id, price.VariantId) = (Guid.CreateVersion7(), variant.Id);
+            db.ProductVariants.Add(variant);
+            db.ChannelOffers.Add(price);
+        }
+        foreach (var id in await db.ProductVariants.Where(x => x.ProductId == added).Select(x => x.Id).ToListAsync())
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, VariantId = id, ExternalId = id.ToString("N"), Version = 1 });
+        await db.SaveChangesAsync();
+        var ids = await db.ProductVariants.Where(x => x.ProductId == added && x.Sku.EndsWith("XL")).OrderBy(x => x.Sku).Select(x => x.Id).ToListAsync();
+        return (store, ids[0], ids[1]);
+    }
+
+    // Yayınla adding to a card already there leaves out only the variant that cannot go: the check says ready when another can, and lists
+    // every reason of every variant when none can.
+    [PostgreSqlFact]
+    public async Task AnAddingSendIsBlockedOnlyWhenNoVariantCanGo()
+    {
+        var (store, first, _) = await AddingStoreAsync();
+        await using var db = fixture.CreateContext();
+        await db.ChannelOffers.Where(x => x.VariantId == first).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 0m));
+        var read = await ReadAsync(store);
+        Assert.True(read.State == PublicationReadinessStates.Ready, JsonSerializer.Serialize(read));
+        // Ready, and it says which variant stays behind and why (PublicationLeftOutVariantsPostgreSqlTests: every reason).
+        var warning = Assert.Single(read.Gaps);
+        Assert.Equal((PublicationGapSeverities.Warn, "MZ300-3XL", "CHANNEL_OFFER_INVALID", PublicationGapFixes.ProductField), (warning.Severity, warning.VariantSku, warning.Code, warning.Fix));
+        Assert.Contains("'MZ300-3XL' için TRY para birimi", warning.Message, StringComparison.Ordinal);
+
+        // Neither can go: the first for its price, both for the desi of the model.
+        await db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, (decimal?)null));
+        read = await ReadAsync(store);
+        Assert.Equal(["CHANNEL_OFFER_INVALID", "DESI_REQUIRED"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
+        Assert.All(read.Gaps, gap => Assert.Equal((PublicationGapSeverities.Block, null), (gap.Severity, gap.VariantSku)));
+        Assert.Equal(read.Gaps[0].Code, (await PublishAsync(store)).Error!.Code);
+    }
+
+    // Toplu Yayınla leaves a card that is there as it is, new variants or not, where Yayınla of the card adds them: each window reads its own
+    // send's answer. links: how the card's older variants stand; status: the card's listing there.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceVariantLinkHealth.Unlinked, null, PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, null, PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, "LIVE", PublicationReadinessStates.AlreadyThere)]
+    [InlineData(null, "APPROVAL_PENDING", PublicationReadinessStates.InProgress)]
+    [InlineData(MarketplaceVariantLinkHealth.NotFound, "LIVE", PublicationReadinessStates.Ready)]
+    [InlineData(null, "REJECTED", PublicationReadinessStates.Ready)]
+    public async Task TheBulkCheckPassesOverTheCardsTheBulkSendDoes(string? links, string? status, string state)
+    {
+        var (store, _, _) = await AddingStoreAsync();
+        await WriteAsync(async db =>
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.HealthStatus, links).SetProperty(x => x.LastSeenAt, Start));
+            if (status is not null) await db.ChannelListingProfiles.Where(x => x.ConnectionId == store.Connection.Id && x.ProductId == store.CardIds[0]).ExecuteUpdateAsync(s => s.SetProperty(x => x.ActualStatus, status));
+        });
+        Assert.Equal(PublicationReadinessStates.Ready, (await ReadAsync(store)).State);
+        var read = await ReadAsync(store, bulk: true);
+        Assert.Equal((state, 0), (read.State, read.Gaps.Count));
+
+        await using var db = fixture.CreateContext();
+        var catalog = CatalogServiceGraph.Create(db, null!, Configuration(), new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+        var sent = (await catalog.EnqueueBulkPublicationAsync(store.TenantId, Guid.CreateVersion7(), new([store.CardIds[0]], [store.Connection.Id]), "bulk-skip", "corr", CancellationToken.None)).Value!;
+        Assert.True((sent.Queued, sent.Skipped) == (state == PublicationReadinessStates.Ready ? (1, 0) : (0, 1)), JsonSerializer.Serialize(sent));
     }
 
     // Closed writes are one sentence, whether the card is published or updated.

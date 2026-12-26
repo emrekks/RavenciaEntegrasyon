@@ -79,6 +79,17 @@ internal static class PublicationUnsentVariants
         return new ServiceError("PRODUCT_ALREADY_LIVE", $"{said} Yeniden bağlamak için platform menüsünden Bağlantıyı Geri Al'ı kullan.", 409);
     }
 
+    // The cards CutRefusalAsync refuses whole, of many at once (the publish check): every variant that is not archived is cut there.
+    internal static async Task<HashSet<Guid>> WhollyCutCardsAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> productIds, IEnumerable<ProductVariant> variants, CancellationToken cancellationToken)
+    {
+        var cards = variants.Where(variant => productIds.Contains(variant.ProductId) && variant.Status != ProductStatus.Archived).ToLookup(variant => variant.ProductId, variant => variant.Id);
+        var ids = cards.SelectMany(card => card).ToArray();
+        var cut = (await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.HealthStatus == MarketplaceVariantLinkHealth.Unlinked && ids.Contains(link.VariantId))
+            .Select(link => link.VariantId).ToListAsync(cancellationToken)).ToHashSet();
+        return [.. cards.Where(card => card.All(cut.Contains)).Select(card => card.Key)];
+    }
+
     internal const string NewColourPicturesRequiredCode = "NEW_COLOUR_PICTURES_REQUIRED";
 
     // The colours a send adds to a card already on the marketplace (no present variant of that colour) whose variants

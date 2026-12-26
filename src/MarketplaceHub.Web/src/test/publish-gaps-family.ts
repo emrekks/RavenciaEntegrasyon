@@ -7,6 +7,7 @@
 // variant lacks a picture; `taba` adds a seventh RYP004 colour card, Taba, with no picture. `bare` adds model MZ070 (two colour cards) with
 // no picture at all. PUT /files/product-media-reconcile writes a
 // variant's own pictures.
+import { everyCardReady, productViews } from './publication-readiness-answers'
 import { testProduct, testVariant } from './product'
 import type { Product } from '../features/catalog/shared'
 
@@ -57,9 +58,11 @@ export function cardView(id: string): Product {
   })
 }
 
-function respond(original: ApiModule, path: string, init?: RequestInit) {
+function respond(original: ApiModule, path: string, init?: RequestInit): unknown {
   const url = new URL(path, 'http://x')
   const method = init?.method ?? 'GET'
+  if (url.pathname === '/products/publication-readiness') return everyCardReady(init)
+  if (url.pathname === '/products/views') return productViews(init, productId => respond(original, `/products/${productId}`))
   family.calls.push(`${method} ${url.pathname}`)
   if (url.pathname === '/files/product-media-reconcile' && method === 'PUT') {
     const body = JSON.parse(String(init!.body)) as { productId: string; variantId: string; items: Array<{ url: string; sortOrder: number }> }

@@ -67,22 +67,22 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
     // through GET /products/{id}: the description, the card attributes and options, the card's picture strip and size
     // chart, each variant's per-marketplace offers (platformStatuses) and every variant picture past the first. A
     // 20-family page was 2.45 MB with them (9 Nov 2026).
-    internal async Task<IReadOnlyList<ProductView>> BuildProductViewsAsync(Guid tenantId, IReadOnlyList<CatalogCard> products, IReadOnlyList<ProductVariant> storedVariants, CancellationToken cancellationToken, Guid? variantAttributeProductId = null, bool listShape = false)
+    internal async Task<IReadOnlyList<ProductView>> BuildProductViewsAsync(Guid tenantId, IReadOnlyList<CatalogCard> products, IReadOnlyList<ProductVariant> storedVariants, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? variantAttributeProductIds = null, bool listShape = false)
     {
         if (products.Count == 0) return [];
         // KATALOG-14 D5 step B2a: every view shows the model's desi (EffectiveCatalog), never the variant's copy.
         var variants = await EffectiveCatalog.WithModelDesiAsync(db, tenantId, storedVariants, cancellationToken);
-        var page = await LoadPageAsync(tenantId, products, variants, variantAttributeProductId, listShape, cancellationToken);
+        var page = await LoadPageAsync(tenantId, products, variants, variantAttributeProductIds, listShape, cancellationToken);
         return products.Select(product => BuildProductView(product, page, listShape)).ToList();
     }
 
     // The page's rows in the order they were always read, then the lookups every card is built from.
-    private async Task<PageRows> LoadPageAsync(Guid tenantId, IReadOnlyList<CatalogCard> products, List<CatalogVariant> variants, Guid? variantAttributeProductId, bool listShape, CancellationToken cancellationToken)
+    private async Task<PageRows> LoadPageAsync(Guid tenantId, IReadOnlyList<CatalogCard> products, List<CatalogVariant> variants, IReadOnlyCollection<Guid>? variantAttributeProductIds, bool listShape, CancellationToken cancellationToken)
     {
         var productIds = products.Select(x => x.Id).ToArray();
         var variantIds = variants.Select(x => x.Id).ToArray();
         var listing = await LoadListingRowsAsync(tenantId, productIds, variantIds, cancellationToken);
-        var catalog = await LoadCatalogRowsAsync(tenantId, productIds, variantIds, variantAttributeProductId, listShape, cancellationToken);
+        var catalog = await LoadCatalogRowsAsync(tenantId, productIds, variantIds, variantAttributeProductIds, listShape, cancellationToken);
         var marketplaceCodes = PlatformProfile.MarketplaceCodes;
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED") && marketplaceCodes.Contains(x.PlatformCode))
@@ -141,16 +141,16 @@ internal sealed class ProductViewBuilder(AppDbContext db, TimeProvider? clock = 
         return new ListingRows(inventories, offers, profiles, variantLinks, listingVariants);
     }
 
-    // The card attributes and options (the editor's only), the asked card's variant attributes and each variant's options.
-    private async Task<CatalogRows> LoadCatalogRowsAsync(Guid tenantId, Guid[] productIds, Guid[] variantIds, Guid? variantAttributeProductId, bool listShape, CancellationToken cancellationToken)
+    // The card attributes and options (the editor's only), the asked cards' variant attributes and each variant's options.
+    private async Task<CatalogRows> LoadCatalogRowsAsync(Guid tenantId, Guid[] productIds, Guid[] variantIds, IReadOnlyCollection<Guid>? variantAttributeProductIds, bool listShape, CancellationToken cancellationToken)
     {
         var productAttributes = listShape ? [] : await db.ProductAttributeAssignments.AsNoTracking()
             .Where(x => x.TenantId == tenantId && productIds.Contains(x.ProductId) && x.VariantId == null)
             .OrderBy(x => x.SortOrder)
             .ToListAsync(cancellationToken);
-        var variantAttributeRows = variantAttributeProductId is Guid attributeProductId
+        var variantAttributeRows = variantAttributeProductIds is { Count: > 0 } attributeProductIds
             ? await db.ProductAttributeAssignments.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ProductId == attributeProductId && x.VariantId != null && variantIds.Contains(x.VariantId.Value))
+                .Where(x => x.TenantId == tenantId && attributeProductIds.Contains(x.ProductId) && x.VariantId != null && variantIds.Contains(x.VariantId.Value))
                 .OrderBy(x => x.SortOrder)
                 .Select(x => new { VariantId = x.VariantId!.Value, Assignment = new ProductAttributeAssignmentView(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue, x.SortOrder) })
                 .ToListAsync(cancellationToken)

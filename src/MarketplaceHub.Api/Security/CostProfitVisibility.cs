@@ -27,6 +27,10 @@ public static class CostProfitVisibility
     public static ServiceResult<ProductView> ForRole(ServiceResult<ProductView> result, string? role) =>
         CanSee(role) || result.Value is null ? result : ServiceResult<ProductView>.Ok(ForRole(result.Value, role));
 
+    public static ServiceResult<ProductViewsAnswer> ForRole(ServiceResult<ProductViewsAnswer> result, string? role) =>
+        CanSee(role) || result.Value is not { } answer ? result : ServiceResult<ProductViewsAnswer>.Ok(new([.. answer.Items.Select(product => ForRole(product, role))],
+            [.. answer.Siblings.Select(card => card with { Variants = [.. card.Variants.Select(variant => variant with { CostPrice = null })] })]));
+
     public static PageResult<ProductActivityView> ForRole(PageResult<ProductActivityView> page, string? role) =>
         CanSee(role) ? page : page with
         {

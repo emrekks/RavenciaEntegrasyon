@@ -70,6 +70,8 @@ internal static class SizeMarks
         public bool Takes(string name, bool listed = false) => InchOnly ? Alike(name) : !(BothSizes || listed) || !OtherInch(name, Label);
         public bool Alike(string name) => WithoutInch(name) == WithoutInch(Label) && Same(name, Label);
         public bool OtherSpelling(string name) => OtherInch(name, Label);
+        // The refusal says that the variant's own size is what has to be mapped (PublicationValueRefusal.Option).
+        public bool OwnSizeUnmapped(ServiceError? error) => error?.Code == OptionRefusal || InchOnly && error?.Code == PublicationValueRefusal.Code;
     }
 
     // The refusal of a size mapped only to the other spelling while the marketplace lists its own.
@@ -78,13 +80,13 @@ internal static class SizeMarks
     // Whether the marketplace's current list has the value written like the variant's size while a mapping points at the other spelling
     // (panel 34" mapped to 34, and the list has 34"). Asked only then. A mapping counts only in the current list, so without a list there
     // is no mapped value either and the send stops before this, as for any unmapped value.
-    public static async Task<bool> ListedAlikeAsync(AppDbContext db, Guid tenantId, Guid connectionId, string scope, OptionMatch? match, IEnumerable<string> mapped, CancellationToken cancellationToken)
+    public static async Task<bool> ListedAlikeAsync(AppDbContext db, Guid tenantId, Guid connectionId, string scope, OptionMatch? match, IEnumerable<string> mapped, PublicationSharedReads? shared, CancellationToken cancellationToken)
     {
         if (match is null or { LabelDecides: true } || !mapped.Any(match.OtherSpelling)) return false;
         var names = await db.ReferenceListEntriesOf(tenantId).AsNoTracking()
             .Where(item => item.ConnectionId == connectionId && item.ResourceType == "ATTRIBUTE_VALUES" && item.SnapshotScopeExternalId == scope && item.SnapshotIsCurrent && item.IsActive)
             .Select(item => item.Name)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         return names.Any(match.Alike);
     }
 

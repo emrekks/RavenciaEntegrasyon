@@ -1,5 +1,5 @@
 // A marketplace card of the editor's publish step, with its status, gaps, refresh and job.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import { UiIcon } from '../../../shared/components'
@@ -18,6 +18,9 @@ import { CategoryMappingDialog } from '../CategoryMappingDialog'
 import { attributeListWaitedOutNote } from '../publication-readiness-wait'
 import { useMappingReadiness } from './use-mapping-readiness'
 import { useSendCheck, warningsHeading } from './use-send-check'
+import type { CheckingState } from './readiness-checking'
+import { leftOutCountText } from '../publication-left-out-variants'
+import { restReason } from './publish-rest-reason'
 import { mappingFixOf } from '../mapping-fix'
 import { CategoryFieldsFixWindow } from '../CategoryFieldsFixWindow'
 import { PublishIssueBadge, type PublishIssueAction } from '../PublishIssueBadge'
@@ -73,6 +76,10 @@ export function PublishPlatformCardSkeletons() {
   </article>)}</>
 }
 
+// A card's gaps for a screen reader, each a sentence of its own.
+const spokenLeftOut = (leftOut?: { heading: string; rows: ReadonlyArray<{ detail?: string }> }) => leftOut ? `${leftOut.heading}: ${leftOut.rows.map(row => row.detail).join(' ')} ` : ''
+const spokenIssues = (issues: ReadonlyArray<{ attribute: string; detail: string }>) => issues.map(issue => `${issue.attribute}: ${issue.detail.trim().replace(/[.\s]+$/, '')}.`).join(' ')
+
 // What a card says of its mapping gaps besides their names: the values with no marketplace value, and what is wrong with the field.
 const mappingInfo = (issues: readonly PublicationAttributeIssue[]) => ({
   values: [...new Set(issues.flatMap(issue => issue.fix?.valueLabel ?? []))],
@@ -95,6 +102,23 @@ function useShopifyWriteCapabilities({ mode, connection }: { mode: 'PUBLISH' | '
     retry: false
   })
   return { capabilities, pending: enabled && capabilities.isPending }
+}
+
+// What the page learns of the card. A card with a required gap cannot be published: its toggle goes off as soon as the gap is known (a
+// card picked before its check finished included), and the page learns the gap so Yayınla names it instead of saying nothing.
+function useReportedState({ requiredGaps, checking, offline, selected, onDeselect, onBlockedChange, onCheckingChange }: {
+  requiredGaps: number; checking: boolean; offline: boolean; selected: boolean; onDeselect: () => void
+  onBlockedChange?: (requiredGaps: number) => void; onCheckingChange?: (checking: CheckingState | null) => void
+}) {
+  useEffect(() => {
+    if (requiredGaps > 0 && selected) onDeselect()
+  }, [requiredGaps, onDeselect, selected])
+  useEffect(() => {
+    onBlockedChange?.(requiredGaps)
+  }, [requiredGaps, onBlockedChange])
+  useLayoutEffect(() => {
+    onCheckingChange?.(!checking ? null : offline ? 'offline' : 'checking')
+  }, [checking, offline, onCheckingChange])
 }
 
 // The other colour cards' statuses are read only where the card's state rests on them: this card is live but no variant of the model
@@ -121,11 +145,13 @@ function useFamilyStatuses(ids: string[], connectionId: string, { decides, refre
   return { familyDecides: decides, familyStatuses: statuses }
 }
 
-export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, unsaved = false, brandId = '', familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onFeedback: emitFeedback, fixGap }: {
+export function PublishPlatformCard({ card, selected, settling: pageSettling = false, productId, unsaved = false, brandId = '', familyProductIds, variantLinks, lookupKeys, categoryId, categoryName = '', productChecks, selectedAttributes, onSelect, onDeselect, onBlockedChange, onCheckingChange, onFeedback: emitFeedback, fixGap }: {
   /** Where a gap of the product's own data is fixed (usePublishGapFixes); without it the gap links to its field on the product's page. */
   fixGap?: (issue: PublishGapIssue, platformName: string) => PublishGapFix
   /** The card's required gaps once known (0 when none, or while it is still reading them), so Yayınla can say why it left the card out. */
   onBlockedChange?: (requiredGaps: number) => void
+  // Whether the card's readiness is being worked out: Yayınla waits for a chosen card's (the rule is stated in use-send-check.tsx).
+  onCheckingChange?: (checking: CheckingState | null) => void
   /** The form holds edits not saved yet: the send's own answer is about the saved product, so only its brand is asked. */
   unsaved?: boolean
   brandId?: string
@@ -258,6 +284,8 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const saleClosed = allLinked && Boolean(saleSummary?.allClosed)
   const salePartlyClosed = allLinked && Boolean(saleSummary) && !saleSummary?.allClosed
   const saleLabel = saleClosed && saleSummary ? saleSummary.label : salePartlyClosed ? 'Kısmen Satışta' : null
+  // The closed variants are why such a card's frame is not green: said in the head, which every width shows.
+  const liveLine = saleSummary ? saleClosed ? 'Zaten yayında, satışa kapalı' : `Zaten yayında, ${saleSummary.closed}/${saleSummary.matched} varyant satışa kapalı` : 'Zaten yayında, yeniden seçilemez'
   const saleTone = saleSummary?.blocking ? 'danger' : 'warning'
   const familyPartial = !noneFound && (someLinked || (!allLinked && ownLive && otherFamilyIds.length > 0 && familyLiveCount < familyTotal && familyStatuses.every(status => !status.isPending)))
   const alreadyPublished = missingCount === 0 && (allLinked || (ownLive && !familyPartial))
@@ -297,9 +325,10 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   // The send's own answer (Yayınla's build, run without sending): a store it refuses cannot be chosen, whatever the checks above know.
   const sendCheck = useSendCheck({
     card, brandId, unsaved: unsaved || !productId, productIds: productId ? [productId, ...otherFamilyIds] : [],
-    enabled: card.mode === 'PUBLISH' && !pageSettling && !alreadyPublished && (!productId || !publication.isPending) && !isPublicationStatusJobRunning(publication.data?.lastJobStatus),
+    enabled: card.mode === 'PUBLISH' && !statusSettling && !alreadyPublished && !isPublicationStatusJobRunning(publication.data?.lastJobStatus),
     onMapCategory: categoryId ? () => setCategoryFixOpen(true) : undefined,
-    onMapField: fieldsWindowPlatform && categoryId ? (issue, gap) => setFieldsFix({ externalAttributeId: gap.externalAttributeId ?? undefined, missing: { title: issue.attribute, detail: issue.detail } }) : undefined,
+    onMapField: fieldsWindowPlatform && categoryId
+      ? (issue, gap) => setFieldsFix({ externalAttributeId: gap.externalAttributeId ?? undefined, fieldName: gap.attributeName ?? undefined, missing: { title: issue.attribute, detail: issue.detail } }) : undefined,
     onProductGap: issue => fixGap?.(issue, platformName) ?? (productId ? { href: productGapHref(productId, issue.field ?? '') } : {}),
     onSaved: (title, message) => { setFixNoticeTitle(title); setValueFixNotice(message) }
   })
@@ -333,24 +362,20 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
   const ownIssues = publicationBlockingIssues(missingChecks, shopifyCapabilityIssues(card.connection.platformCode, shopifyWriteCapabilities.data, shopifyWriteCapabilities.isError), requiredMappingIssues, mappingCheckFailed && !mappingFetching ? mappingReadiness.error : null, card.name)
     .map(issue => mappingWaitedOut && issue.attribute === `${card.name} özellik kontrolü` ? { ...issue, detail: `${issue.detail} ${attributeListWaitedOutNote}` } : issue)
   const blockedIssues = sendCheck.withSendGaps(ownIssues)
-  const selectionBlocked = blockedIssues.length > 0 || mappingCheckPending || shopifyCapabilityCheckPending || mappingFetching || sendCheck.pending
+  // What is shown stays on screen while it is worked out again after a save; it cannot be chosen, or sent by, until then.
+  const checking = card.mode === 'PUBLISH' && (settling || mappingFetching || readiness.checking || sendCheck.checking)
+  const selectionBlocked = blockedIssues.length > 0 || checking
   const issueListId = `publish-issues-${card.connection.id}`
   const issueDescriptionIds = [
     blockedIssues.length ? `${issueListId}-required` : '',
     mappingCheckPending || mappingFetching ? `${issueListId}-pending` : '',
     shopifyCapabilityCheckPending ? `${issueListId}-shopify-pending` : '',
-    optionalMappingWarnings.length ? `${issueListId}-optional` : ''
+    optionalMappingWarnings.length || sendCheck.leftOut ? `${issueListId}-optional` : ''
   ].filter(Boolean).join(' ') || undefined
   const hasRequiredPublicationBlock = blockedIssues.length > 0 && !alreadyPublished
-  // A card with a required gap cannot be published: its toggle goes off as soon as the gap is known (a card picked
-  // before its check finished included), and the page learns the gap so Yayınla names it instead of saying nothing.
   const requiredGaps = !settling && card.mode === 'PUBLISH' && hasRequiredPublicationBlock ? blockedIssues.length : 0
-  useEffect(() => {
-    if (requiredGaps > 0 && selected) onDeselect()
-  }, [requiredGaps, onDeselect, selected])
-  useEffect(() => {
-    onBlockedChange?.(requiredGaps)
-  }, [requiredGaps, onBlockedChange])
+  const offline = checking && (sendCheck.offline || readiness.offline)
+  useReportedState({ requiredGaps, checking, offline, selected, onDeselect, onBlockedChange, onCheckingChange })
   // Each gap chip of the badge's popover is one field and opens its own fix: the category, the category fields window on the
   // gap's marketplace field (where the store has one), the value mappings, a new check, or (a field of the product itself)
   // what `fixGap` says: a small window that asks for the value, or the field in the form. The optional warnings (attributes
@@ -376,8 +401,10 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     if (issue.mappings.length) return mappingFix(issue.mappings[0])
     return categoryMappingGap && categoryId ? { onRun: () => setCategoryFixOpen(true) } : { href: '/mappings/categories' }
   }
-  const warningCount = optionalMappingWarnings.length + sendCheck.partialRows.length
-  const optionalBadgeProps = { optionalCount: warningCount || undefined, optionalHeading: warningsHeading(optionalMappingWarnings.length, sendCheck.partialRows.length),
+  const { leftOut, leftOutVariants } = sendCheck
+  const leftOutNote = leftOutVariants ? `, ${leftOutCountText(leftOutVariants)}` : ''
+  const warningCount = optionalMappingWarnings.length + sendCheck.partialRows.length + leftOutVariants
+  const optionalBadgeProps = { leftOut, optionalCount: warningCount || undefined, optionalHeading: warningsHeading(optionalMappingWarnings.length, sendCheck.partialRows.length),
     optionalRows: [...sendCheck.partialRows, ...optionalMappingWarnings.map((issue, index) => ({ key: `${issue.attribute}-${index}`, title: issue.attribute, detail: issue.detail, ...mappingInfo([issue]), ...mappingFix(issue) }))] }
   // Partly live: the Yayında step is a ring of the live share and the pill reads "21/42"; the popover's top line says what
   // the rest would meet if sent, read from the same publish check: "Kalan 21 varyant yayına hazır", or "Kalan 21
@@ -432,8 +459,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     missingVariantsTitle && !noneFound ? { key: 'missing', text: missingVariantsTitle, tone: 'danger' } : null,
     saleSummary && !saleClosed ? { key: 'sale', text: saleSummary.allClosed ? `Yayındaki ${saleSummary.matched} varyantın tümü satışa kapalı${saleSummary.reasonLabel ? ` (${saleSummary.reasonLabel})` : ''}` : saleSummary.label, tone: saleTone } : null,
     saleClosed && saleSummary ? { key: 'sale', text: `Pazaryeri bu ürünü satışa kapalı gösteriyor${saleSummary.reasonLabel ? ` (${saleSummary.reasonLabel})` : ''}`, tone: saleTone } : null,
-    partialReady ? { key: 'rest', text: `Kalan ${partialRest} ${partialUnit} yayına hazır`, tone: 'success' } : null,
-    partialBlocked && partialRest > 0 ? { key: 'rest', text: `Kalan ${partialRest} ${partialUnit}${partialUnit === 'renk' ? 'te' : 'ta'} ${blockedIssues.length} eksik`, tone: 'danger' } : null
+    restReason({ ready: partialReady, blocked: partialBlocked, rest: partialRest, unit: partialUnit, gaps: blockedIssues.length, leftOut: leftOutVariants })
   ].filter((reason): reason is { key: string; text: string; tone: string } => Boolean(reason))
   const leadTitle = familyPartial && someLinked ? `${linkedCount}/${linkedTotal} varyant yayında` : displayedPublicationLabel
   const statusLead = <><strong>{leadTitle}</strong>{leadReasons.map(reason => <span key={reason.key} className={`is-${reason.tone}`}>{reason.text}</span>)}</>
@@ -464,7 +490,7 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     <div className="publish-platform-card-top">
     <button type="button" className={`publish-platform-card-head${refreshAction ? ' has-refresh' : ''}`} onClick={onSelect} aria-pressed={selected} aria-describedby={issueDescriptionIds} title={card.mode === 'READ_ONLY' ? readOnlyTitle(card.connection.platformCode) : alreadyPublished ? 'Ürün bu platformda zaten yayında.' : undefined} disabled={settling || card.mode === 'READ_ONLY' || isPublicationSelectionDisabled(selectionStatus, selected, publicationCheckPending, publicationCheckUnavailable, selectionBlocked)}>
       <span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span>
-      <span><strong>{card.name}</strong><small>{settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı, yayın kuyruğu devre dışı' : alreadyPublished ? 'Zaten yayında, yeniden seçilemez' : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : selected ? 'Yayın için seçildi' : mappingCheckPending ? 'Zorunlu alanlar kontrol ediliyor…' : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : 'Yayın için seçilmedi'}</small></span>
+      <span><strong>{card.name}</strong><small>{offline ? 'Bağlantı yok, kontrol bekliyor' : settling ? 'Yayın durumu yükleniyor' : mappingFetching ? fetchingLine : card.mode === 'READ_ONLY' ? 'Dış yazma kapalı, yayın kuyruğu devre dışı' : alreadyPublished ? liveLine : publicationCheckPending ? 'Yayın durumu kontrol ediliyor…' : publicationCheckUnavailable ? 'Yayın durumu doğrulanamadı' : shopifyCapabilityCheckPending ? 'Shopify yazma izinleri kontrol ediliyor…' : checking ? 'Zorunlu alanlar kontrol ediliyor…' : selected ? `Yayın için seçildi${leftOutNote}` : selectionBlocked ? 'Zorunlu eksikler giderilmeden seçilemez' : pttAvmRetry ? "Tekrar denemek için seçip Yayınla'ya basın" : `Yayın için seçilmedi${leftOutNote}`}</small></span>
       {refreshAction && <span className="publish-platform-head-gap" aria-hidden="true" />}
       <i className={`publish-platform-toggle ${selected && !settling ? 'on' : ''}`} aria-hidden="true"><b /></i>
     </button>
@@ -484,10 +510,10 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     {valueFixNotice && <NoticeToast kind="success" title={fixNoticeTitle} message={valueFixNotice} onClose={() => setValueFixNotice('')} durationMs={5500} />}
     {card.mode === 'READ_ONLY' && <div className="publish-platform-warning" role="note"><UiIcon name="alert" /><div><strong>Shopify Dış Yazması Kapalı</strong><p>Ürün yayınını açmak için Entegrasyonlar bölümünde Shopify dış yazma anahtarını etkinleştirin; bağlantı testinde write_products, write_inventory, read_publications ve write_publications izinleri doğrulanmalıdır.</p></div></div>}
     {shopifyCapabilityCheckPending && <span id={`${issueListId}-shopify-pending`} className="sr-only">Shopify izinleri kontrol ediliyor.</span>}
-    {blockedIssues.length > 0 && <span id={`${issueListId}-required`} className="sr-only">{blockedIssues.map(issue => `${issue.attribute}: ${issue.detail}`).join('. ')}</span>}
+    {blockedIssues.length > 0 && <span id={`${issueListId}-required`} className="sr-only">{spokenIssues(blockedIssues)}</span>}
     {mappingCheckPending && <span id={`${issueListId}-pending`} className="sr-only">Yayın gereksinimleri kontrol ediliyor. Güncel zorunlu özellik eşlemeleri doğrulanıyor.</span>}
     {mappingFetching && <span id={`${issueListId}-pending`} className="sr-only">{fetchingLine}</span>}
-    {optionalMappingWarnings.length > 0 && <span id={`${issueListId}-optional`} className="sr-only">{optionalMappingWarnings.map(issue => `${issue.attribute}: ${issue.detail}`).join('. ')}</span>}
+    {(optionalMappingWarnings.length > 0 || leftOut) && <span id={`${issueListId}-optional`} className="sr-only">{spokenLeftOut(leftOut)}{spokenIssues(optionalMappingWarnings)}</span>}
     
   </article>
 }

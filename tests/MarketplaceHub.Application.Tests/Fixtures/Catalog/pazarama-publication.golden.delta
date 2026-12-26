@@ -207,7 +207,7 @@
 =5
 @ 904-911 "category not a leaf"→"no brand mapping"  [no brand mapping]
 =2
-~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin. brandId=[Pazarama markası eşlenmemiş: Eşleştirmeler › Marka Eşleme'de Pazarama bağlantısında 'Ravencia' markasını eşleyin; marka listesi boşsa önce listeyi yenileyin.]",
+~    "Refusal": "BRAND_MAPPING_REQUIRED 422: Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin. brandId=[Pazarama markası eşlenmemiş: 'Ravencia' markasını yayın kartındaki Marka Eşle penceresinde ya da Eşleştirmeler › Marka Eşleme'de eşleyin.]",
 =5
 @ 912-919 "no brand mapping"→"brand id not a GUID"  [brand id not a GUID]
 =2
@@ -225,7 +225,7 @@
 =5
 @ 1089-1096 "attribute snapshot not current"→"a mapping to a field not in the snapshot"  [a mapping to a field not in the snapshot]
 =2
-~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: Özellik eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.",
+~    "Refusal": "ATTRIBUTE_MAPPING_STALE 409: 'Eski' özelliğinin eşlendiği alan Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin. externalAttributeId=[a1000000-0000-4000-8000-000000000099];attributeName=[Eski]",
 =5
 @ 1097-1104 "not in the snapshot"→"whose id is not a GUID"  [a mapping to a field whose id is not a GUID]
 =2
@@ -233,7 +233,7 @@
 =5
 @ 1105-1112 "a mapping to a field whose id is not a GUID"→"required field unmapped"  [required field unmapped]
 =2
-~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Pazarama özelliği 'Kumaş' eşlenmemiş.",
+~    "Refusal": "REQUIRED_ATTRIBUTE_MAPPING_REQUIRED 422: Zorunlu Pazarama özelliği 'Kumaş' eşlenmemiş. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş]",
 =5
 @ 936-1088 "listing category and brand agree"→"required field unmapped, a connection default fills it"  [required field unmapped, a connection default fills it]
 =9
@@ -437,57 +437,57 @@
 =73
 @ 1966-1973 "linked picture address too long"→"one panel attribute on two fields"  [one panel attribute on two fields]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Detayı' alanı: 'Bisiklet' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Yaka Detayı: Bisiklet' için doğrulanmış Pazarama değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Pazarama değeriyle eşleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000006];attributeName=[Yaka Detayı];localValueId=[5a2a0d13-0000-7000-8000-000000000030];valueName=[Bisiklet]",
 =5
 @ 2310-2317 "one panel attribute on two fields"→"two values of one attribute"  [two values of one attribute]
 =2
-~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: Pazarama 'Yaka Tipi' özelliği için tek değer kabul eder.",
+~    "Refusal": "ATTRIBUTE_MULTIVALUE_UNSUPPORTED 422: Pazarama 'Yaka Tipi' özelliği için tek değer kabul eder. externalAttributeId=[a1000000-0000-4000-8000-000000000005];attributeName=[Yaka Tipi]",
 =5
 @ 2318-2325 "two values of one"→"free text on an"  [free text on an attribute]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Pazarama 'Yaka Tipi' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: Pazarama 'Yaka Tipi' serbest değer kabul etmiyor; listeden bir değer seçilmeli ve doğrulanmış değer eşlemesi olmalı. externalAttributeId=[a1000000-0000-4000-8000-000000000005];attributeName=[Yaka Tipi]",
 =5
 @ 2326-2333 "free text on an attribute"→"attribute value no longer active"  [attribute value no longer active]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı.",
+~    "Refusal": "ATTRIBUTE_VALUE_INVALID 422: 'Kumaş' için seçilen yerel değer bulunamadı. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş]",
 =5
 @ 2334-2341 "no longer active"→"without a value mapping"  [attribute value without a value mapping]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Pamuk' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için doğrulanmış Pazarama değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Pazarama değeriyle eşleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş];localValueId=[5a2a0d13-0000-7000-8000-000000000022];valueName=[Pamuk]",
 =5
 @ 2342-2349 "value without a value mapping"→"value's value snapshot not current"  [attribute value's value snapshot not current]
 =8
 @ 2350-2357 "value snapshot not current"→"mapped value gone from the list"  [attribute value's mapped value gone from the list]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Pamuk' için eşlenen Pazarama değeri güncel listede bulunamadı.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Kumaş: Pamuk' için Pazarama değer eşlemesi güncel değer listesinde yok veya değer artık etkin değil. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini güncel bir Pazarama değeriyle yeniden eşleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş];localValueId=[5a2a0d13-0000-7000-8000-000000000022];valueName=[Pamuk]",
 =5
 @ 2358-2365 "value's mapped value gone from the list"→"value mapped to two values"  [attribute value mapped to two values]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Pamuk' panel değeri birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Kumaş: Pamuk' birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş];localValueId=[5a2a0d13-0000-7000-8000-000000000022];valueName=[Pamuk]",
 =5
 @ 2366-2373 "attribute value mapped to two values"→"option without a mapped panel attribute"  [option without a mapped panel attribute]
 =2
-~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Pazarama özellik eşlemesi gerekir.",
+~    "Refusal": "OPTION_MAPPING_REQUIRED 422: 'Renk Tonu' varyant seçeneği için Pazarama özellik eşlemesi gerekir. attributeName=[Renk Tonu]",
 =5
 @ 2374-2381 "without a mapped panel attribute"→"value without a panel value"  [option value without a panel value]
 =2
-~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden:  L ' seçeneği için güncel Pazarama değer eşlemesi gerekir.",
+~    "Refusal": "OPTION_VALUE_MAPPING_REQUIRED 422: 'Beden: L' seçeneği panelin etkin değerleri arasında yok. Ürün Varyantları adımında listeden bir değer seçin ya da bu değeri listeye ekleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000003];attributeName=[Beden];valueName=[L]",
 =5
 @ 2382-2389 "panel value"→"value mapping"  [option value without a value mapping]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Siyah' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Renk: Siyah' için doğrulanmış Pazarama değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Pazarama değeriyle eşleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000002];attributeName=[Renk];localValueId=[5a2a0d13-0000-7000-8000-000000000024];valueName=[Siyah]",
 =5
 @ 2390-2397 "without a value mapping"→"mapped to two values"  [option value mapped to two values]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'L' panel değeri birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_AMBIGUOUS 422: 'Beden: L' birden fazla Pazarama değerine eşlenmiş. Ürün gönderimi için eşlemeyi tek bir karşılığa indirin. externalAttributeId=[a1000000-0000-4000-8000-000000000003];attributeName=[Beden];localValueId=[5a2a0d13-0000-7000-8000-000000000028];valueName=[L]",
 =5
 @ 2398-2405 "value mapped to two values"→"value's mapping not verified"  [option value's mapping not verified]
 =2
-~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'L' değeri güncel Pazarama değer listesinde eşlenmemiş.",
+~    "Refusal": "ATTRIBUTE_VALUE_MAPPING_REQUIRED 422: 'Beden: L' için doğrulanmış Pazarama değer eşlemesi yok. Eşleştirmeler › Kategori Eşleme'de kategorinin Kategori Özellikleri penceresinden bu panel değerini bir Pazarama değeriyle eşleyin. externalAttributeId=[a1000000-0000-4000-8000-000000000003];attributeName=[Beden];localValueId=[5a2a0d13-0000-7000-8000-000000000028];valueName=[L]",
 =5
 @ 2406-2413 "option value's mapping not verified"→"required field left empty"  [required field left empty]
 =2
-~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' MZ700-001 ' için Pazarama'nın zorunlu özellikleri eksik: Kumaş. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın.",
+~    "Refusal": "REQUIRED_ATTRIBUTE_MISSING 422: ' MZ700-001 ' için Pazarama'nın zorunlu özellikleri eksik: Kumaş. Ürünün kategori özelliklerinde bu alanlara değer seçin ve değer eşlemelerini doğrulayın. externalAttributeId=[a1000000-0000-4000-8000-000000000001];attributeName=[Kumaş]",
 =5
 @ 1636-1788 "stock under the safety stock"→"variant's own attribute value"  [variant's own attribute value]
 =9

@@ -363,7 +363,9 @@ public sealed record BulkPublicationJob(Guid ProductId, Guid ConnectionId, Guid 
 /// <summary>A variant Yayınla left out of a send that adds to a card already on the marketplace, with its reason.</summary>
 public sealed record PublicationSkippedVariant(string Sku, string Code, string Message);
 public sealed record PublicationEnqueued(Guid JobId, IReadOnlyList<PublicationSkippedVariant> SkippedVariants);
-public sealed record BulkPublicationResult(int Queued, int Skipped, IReadOnlyList<BulkPublicationFailure> Failed, IReadOnlyList<BulkPublicationJob>? Jobs = null);
+/// <summary>The variants a queued card went without (PublicationSkippedVariant): the card is counted in Queued, these are not on their way.</summary>
+public sealed record BulkPublicationLeftOut(Guid ProductId, string ProductTitle, Guid ConnectionId, IReadOnlyList<PublicationSkippedVariant> Variants);
+public sealed record BulkPublicationResult(int Queued, int Skipped, IReadOnlyList<BulkPublicationFailure> Failed, IReadOnlyList<BulkPublicationJob>? Jobs = null, IReadOnlyList<BulkPublicationLeftOut>? LeftOut = null);
 public sealed record UpdateProductCommand(string Title, string Description, Guid? BrandId, Guid? CategoryId,
     IReadOnlyList<ProductAttributeCommand>? Attributes = null, IReadOnlyList<CreateVariantCommand>? VariantsToCreate = null,
     IReadOnlyList<UpdateVariantCommand>? VariantUpdates = null, string? Status = null, decimal? DefaultListPrice = null,
