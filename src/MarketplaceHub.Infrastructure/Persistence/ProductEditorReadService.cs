@@ -8,27 +8,78 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // card of its model, the model's eight fields and attributes, the family's pictures) and a card's listing profile. Reads
 // only. DI builds one a scope (AddCatalogClasses) over the scope's DbContext and product view builder; ProductEditorSaveService answers a
 // save with its view.
-internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuilder viewBuilder)
+internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuilder viewBuilder) : IProductViewsReader
 {
     private readonly ProductViewBuilder _viewBuilder = viewBuilder;
 
     public async Task<ServiceResult<ProductView>> GetProductAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var product = await CatalogQueries.VisibleProducts(db, tenantId).SingleOrDefaultAsync(x => x.Id == id, cancellationToken); if (product is null) return CatalogResults.NotFound<ProductView>();
-        var ownVariants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == id)
-            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(cancellationToken);
-        var modelCode = ownVariants.Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+        var modelCode = (await ModelCodesAsync(tenantId, [id], cancellationToken)).GetValueOrDefault(id);
+        return ServiceResult<ProductView>.Ok(await OpenedAsync(tenantId, id, await LoadFamilyAsync(tenantId, product, modelCode, [id], cancellationToken), cancellationToken));
+    }
+
+    // Many cards, each model read once (IProductViewsReader): cards with the same brand, model record and code are one family.
+    public async Task<ServiceResult<ProductViewsAnswer>> ReadManyAsync(Guid tenantId, ProductViewsRequest request, CancellationToken cancellationToken)
+    {
+        var ids = (request.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count is 0 or > PublicationReadinessPolicy.MaxProducts) return CatalogResults.Invalid<ProductViewsAnswer>("productIds", $"Tek seferde 1-{PublicationReadinessPolicy.MaxProducts} ürün kartı okunur.");
+        var cards = await CatalogQueries.VisibleProducts(db, tenantId).Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
+        var codes = await ModelCodesAsync(tenantId, ids, cancellationToken);
+        var items = new List<ProductView>();
+        var siblings = new Dictionary<Guid, ProductSiblingVariants>();
+        foreach (var group in cards.GroupBy(card => (card.BrandId, card.FamilyId, Code: codes.GetValueOrDefault(card.Id), Alone: codes.ContainsKey(card.Id) || card.FamilyId is not null ? Guid.Empty : card.Id)))
+        {
+            Family? shared = null;
+            foreach (var card in group)
+            {
+                if (shared is null || shared.Views.All(view => view.Id != card.Id)) shared = await LoadFamilyAsync(tenantId, card, group.Key.Code, [.. group.Select(x => x.Id)], cancellationToken);
+                var view = await OpenedAsync(tenantId, card.Id, shared, cancellationToken);
+                items.Add(view with { Variants = [.. view.Variants.Where(variant => variant.ProductId == card.Id)] });
+                foreach (var sibling in shared.Views.Where(sibling => !ids.Contains(sibling.Id))) siblings.TryAdd(sibling.Id, new(sibling.Id, sibling.Variants));
+            }
+        }
+        return ServiceResult<ProductViewsAnswer>.Ok(new([.. items.OrderBy(item => ids.IndexOf(item.Id))], [.. siblings.Values]));
+    }
+
+    // A model family as every card of it is read: its cards oldest first with their views, and its pictures.
+    private sealed record Family(IReadOnlyList<CatalogCard> Products, IReadOnlyList<ProductView> Views, IReadOnlyList<CatalogFamilyMedia.Row> MediaRows);
+
+    // Each card's model code: the first of its variants that has one.
+    private async Task<Dictionary<Guid, string>> ModelCodesAsync(Guid tenantId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId))
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => new { x.ProductId, x.ModelCode }).ToListAsync(cancellationToken))
+            .Where(x => !string.IsNullOrWhiteSpace(x.ModelCode)).DistinctBy(x => x.ProductId).ToDictionary(x => x.ProductId, x => x.ModelCode!.Trim());
+
+    // askedIds: the cards whose variants come with their own attributes.
+    private async Task<Family> LoadFamilyAsync(Guid tenantId, CatalogCard product, string? modelCode, IReadOnlyCollection<Guid> askedIds, CancellationToken cancellationToken)
+    {
         var familyProductIds = await CatalogQueries.VisibleFamilyProductIdsAsync(db, tenantId, product.BrandId, modelCode, cancellationToken, product.FamilyId);
-        if (!familyProductIds.Contains(id)) familyProductIds.Add(id);
+        if (!familyProductIds.Contains(product.Id)) familyProductIds.Add(product.Id);
         var familyProducts = await CatalogQueries.VisibleProducts(db, tenantId)
             .Where(x => familyProductIds.Contains(x.Id))
-            .OrderBy(x => x.Id == id ? 0 : 1)
-            .ThenBy(x => x.CreatedAt)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
             .ToListAsync(cancellationToken);
         var familyVariants = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && familyProductIds.Contains(x.ProductId))
             .ToListAsync(cancellationToken);
-        var familyViews = await _viewBuilder.BuildProductViewsAsync(tenantId, familyProducts, familyVariants, cancellationToken, id);
+        var familyViews = await _viewBuilder.BuildProductViewsAsync(tenantId, familyProducts, familyVariants, cancellationToken, askedIds);
+        var familyMediaRows = await (from item in db.ProductMedia.AsNoTracking()
+                                     join asset in db.FileAssets.AsNoTracking() on new { item.TenantId, item.FileAssetId } equals new { asset.TenantId, FileAssetId = asset.Id }
+                                     where item.TenantId == tenantId && familyProductIds.Contains(item.ProductId) && item.Status == "ACTIVE" && asset.Status == "ACTIVE"
+                                         && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                                     orderby item.SortOrder, item.ProductId, item.Id
+                                     select new { MediaId = item.Id, item.ProductId, item.VariantId, item.SortOrder, AssetId = asset.Id, asset.Classification, Url = asset.RelativePath }).ToListAsync(cancellationToken);
+        return new(familyProducts, familyViews, [.. familyMediaRows.Select(item => new CatalogFamilyMedia.Row(item.MediaId, item.ProductId, item.VariantId, item.SortOrder, CatalogMediaDisplay.Url(item.AssetId, item.Classification, item.Url)))]);
+    }
+
+    // The family as the editor shows it from one of its cards: that card first, only its variants with their own attributes.
+    private async Task<ProductView> OpenedAsync(Guid tenantId, Guid id, Family family, CancellationToken cancellationToken)
+    {
+        List<CatalogCard> familyProducts = [.. family.Products.OrderBy(x => x.Id == id ? 0 : 1)];
+        List<ProductView> familyViews = [.. family.Views.OrderBy(x => x.Id == id ? 0 : 1)
+            .Select(view => view.Id == id ? view : view with { Variants = [.. view.Variants.Select(variant => variant.Attributes is null ? variant : variant with { Attributes = null })] })];
+        var familyRows = family.MediaRows;
         var primaryView = familyViews.First(x => x.Id == id);
         var allVariants = familyViews.SelectMany(x => x.Variants).ToList();
         var allOptions = familyViews.SelectMany(x => x.Options ?? [])
@@ -41,14 +92,7 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
                     .Select(value => value.First())
                     .ToList()))
             .ToList();
-        var familyMediaRows = await (from item in db.ProductMedia.AsNoTracking()
-                                     join asset in db.FileAssets.AsNoTracking() on new { item.TenantId, item.FileAssetId } equals new { asset.TenantId, FileAssetId = asset.Id }
-                                     where item.TenantId == tenantId && familyProductIds.Contains(item.ProductId) && item.Status == "ACTIVE" && asset.Status == "ACTIVE"
-                                         && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
-                                     orderby item.SortOrder, item.ProductId, item.Id
-                                     select new { MediaId = item.Id, item.ProductId, item.VariantId, item.SortOrder, AssetId = asset.Id, asset.Classification, Url = asset.RelativePath }).ToListAsync(cancellationToken);
         var familyProductTitles = familyProducts.ToDictionary(item => item.Id, item => item.Title);
-        var familyRows = familyMediaRows.Select(item => new CatalogFamilyMedia.Row(item.MediaId, item.ProductId, item.VariantId, item.SortOrder, CatalogMediaDisplay.Url(item.AssetId, item.Classification, item.Url))).ToList();
         // The family's cards oldest first, whichever colour row was opened: the strip and each card's pictures read the
         // same from every row of the model (owner, 11.11.2026).
         var familyCardOrder = familyProducts.OrderBy(item => item.CreatedAt).ThenBy(item => item.Id).Select(item => item.Id).ToList();
@@ -61,16 +105,16 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
         var openedColor = familyCardFields.First(card => card.ProductId == id).Color;
         // Model Kaydı Faz 2: the model record's values when the editor saved them after every card's last change (they are
         // then the cards' own values); the cards' majority otherwise.
-        var today = await ProductModelSavedValues.SavedFieldsAsync(db, tenantId, product.FamilyId, familyProducts, openedColor, cancellationToken)
+        var today = await ProductModelSavedValues.SavedFieldsAsync(db, tenantId, familyProducts[0].FamilyId, familyProducts, openedColor, cancellationToken)
             ?? ProductFamilySharedFields.ModelValues(familyCardFields, openedColor);
         // KATALOG-14 phase C: from the model record where it holds the cards' one value; today's value otherwise.
-        var model = await ProductModelValues.RecordFieldsAsync(db, tenantId, product.FamilyId, familyProducts, familyCardFields, openedColor, today, cancellationToken) ?? today;
-        var modelAttributes = await SavedModelAttributesAsync(tenantId, product.FamilyId, familyProducts, primaryView, cancellationToken)
+        var model = await ProductModelValues.RecordFieldsAsync(db, tenantId, familyProducts[0].FamilyId, familyProducts, familyCardFields, openedColor, today, cancellationToken) ?? today;
+        var modelAttributes = await SavedModelAttributesAsync(tenantId, familyProducts[0].FamilyId, familyProducts, primaryView, cancellationToken)
             ?? await ModelAttributesAsync(tenantId, familyCardViews, primaryView, cancellationToken);
         // Every card's size chart closes the strip, in the strip's own order: no chart stands among the colours' pictures,
         // and the opened card's is not singled out.
         IReadOnlyList<string> FamilyStripWithChartsLast(IReadOnlyList<string> urls) => SizeCharts.SizeChartPlacement.LastAll(urls, familyChartUrls);
-        return ServiceResult<ProductView>.Ok(primaryView with
+        return primaryView with
         {
             Title = model.Title,
             Description = model.Description,
@@ -92,7 +136,7 @@ internal sealed class ProductEditorReadService(AppDbContext db, ProductViewBuild
             FamilyProductIds = familyViews.Select(view => view.Id).ToList(),
             FamilyVersions = familyViews.ToDictionary(view => view.Id, view => view.Version),
             FamilyGalleries = CatalogFamilyMedia.Galleries(familyRows, familyCardOrder, familyViews.ToDictionary(view => view.Id, view => view.SizeChartUrl))
-        });
+        };
     }
 
     // A colour card's model-row fields with its colour (its variants' Renk), for the model's shared fields.

@@ -3,6 +3,7 @@
 import { UiIcon, StickyActionBar } from '../../../shared/components'
 import { manualPriceStockNote } from './PlatformUpdateDialog'
 import type { EditorContext } from './editor-context'
+import { editorFormId } from './editor-gap-target'
 import { editorStep, INFO_STEP, PUBLISH_STEP, VARIANTS_STEP, type EditorWizardStep } from './editor-steps'
 
 export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
@@ -59,6 +60,8 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
   // previous step, from Kategori Özellikleri on.
   const next = editorStep(Math.min(wizardStep + 1, PUBLISH_STEP) as EditorWizardStep)
   const toPublish = next.step === PUBLISH_STEP
+  // In the window over a publish window the product is only completed and saved: publishing goes on underneath.
+  const inWindow = editor.windowField !== undefined
   const previous = wizardStep > INFO_STEP && wizardStep < PUBLISH_STEP ? editorStep((wizardStep - 1) as EditorWizardStep) : null
   const headline = editingDraftProduct ? 'Taslak ürün, Kaydet ile satışa açılır'
     : missingRequiredFields.length > 0 ? `${missingRequiredFields.length} zorunlu alan eksik`
@@ -76,6 +79,8 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
       dockOpen={
       wizardStep !== PUBLISH_STEP
     }
+      // The phone's dock is under the window: its bar stays in it.
+      dock={!inWindow}
       info={
       { start: hasStart ? start : null, end: [editingDraftProduct ? 'Taslak Ürün, Kaydet İle Satışa Açılır' : '', `${variantRows.length || 1} Satış Satırı`, `${selectedChannelIds.length} Kanal`].filter(Boolean).join(', ') }
     }
@@ -125,7 +130,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             className="secondary product-submit-draft"
             data-submit-intent="draft"
             formNoValidate
-            form="product-creation-form"
+            form={editorFormId(editor.publishOnly)}
             disabled={
             submitting || Boolean(modelCodeCreateBlock)
           }
@@ -143,7 +148,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             className="secondary"
             data-submit-intent="save"
             data-dock-primary
-            form="product-creation-form"
+            form={editorFormId(editor.publishOnly)}
             disabled={
             submitting
           }
@@ -163,7 +168,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             className="secondary"
             data-submit-intent="create"
             data-dock-primary
-            form="product-creation-form"
+            form={editorFormId(editor.publishOnly)}
             disabled={
             submitting || Boolean(modelCodeCreateBlock)
           }
@@ -180,7 +185,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
           </button>
         }
         {
-          editProductId && !editingDraftProduct && <div className="platform-update-split"
+          editProductId && !editingDraftProduct && !inWindow && <div className="platform-update-split"
             role="group"
             aria-label="Platform güncelleme">
             <button type="button"
@@ -221,7 +226,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
             </button>
           </div>
         }
-        <button type="button"
+        {!(inWindow && toPublish) && <button type="button"
           onClick={
           () => { if (!toPublish) setWizardStep(next.step); else if (!blockedByVariantCodeRules() && !blockedByRequiredFields() && !(publishTakesVariantPictures && blockedByVariantPictures())) setWizardStep(PUBLISH_STEP) }
         }
@@ -243,7 +248,7 @@ export function EditorSubmitBar({ editor }: { editor: EditorContext }) {
         }>
           <span className="submit-label-long">{next.next}</span>
           <span className="submit-label-short">{next.short}</span> <UiIcon name="arrowRight" />
-        </button>
+        </button>}
       </div>
     </StickyActionBar>
   </>

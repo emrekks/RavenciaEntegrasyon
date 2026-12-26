@@ -3,9 +3,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { READINESS_WAIT_LIMIT_MS, READINESS_WAIT_POLL_MS } from '../publication-readiness-wait'
 import type { Product } from '../shared'
-import { bulkReadinessConcurrency, checkProductReadiness, runLimited, summarizeConnectionReadiness, type BulkConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun } from './bulk-publish-readiness'
+import {
+  bulkReadinessConcurrency, checkProductReadiness, isOnEveryStore, runLimited, summarizeConnectionReadiness, type BulkConnectionReadiness, type BulkProductReadiness, type CheckedRecord, type Connection, type ReadinessRun
+} from './bulk-publish-readiness'
 import type { ReadinessResults, RecheckTarget } from './bulk-publish-recheck'
 import { serverReadinessBatcher } from '../publication-server-readiness'
+import { productViewsReader } from '../product-views'
+import { productFamilyKey } from './product-family-key'
 
 export type BulkReadiness = ReturnType<typeof useBulkPublicationReadiness>
 const recheckPlace = (connectionId: string, categoryId: string) => `${connectionId}:${categoryId}`
@@ -30,11 +34,26 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
   const listById = useRef(new Map<string, Product>())
   listById.current = useMemo(() => new Map((listRecords ?? []).filter((record): record is Product => record !== null).map(record => [record.id, record])), [listRecords])
   const connectionKey = connections.map(connection => connection.id).join(',')
-  const newRun = useCallback((): ReadinessRun => ({
+  // `stores`: the ones a recheck is about; the send is asked about those alone.
+  const newRun = useCallback((stores?: readonly string[]): ReadinessRun => ({
     missingLists: new Map(),
-    server: serverReadinessBatcher(connectionKey ? connectionKey.split(',') : []),
+    product: productViewsReader(),
+    server: serverReadinessBatcher(stores ?? (connectionKey ? connectionKey.split(',') : [])),
     fresh: (connectionId, categoryId) => (waits.current.get(recheckPlace(connectionId, categoryId)) ?? 0) > Date.now()
   }), [connectionKey])
+
+  // What a run reads of the records themselves goes out at once, in full requests, a model's cards together (their family is read once);
+  // the records are then checked a few at a time as the answers come.
+  const prefetch = useCallback((run: ReadinessRun, ids: readonly string[]) => {
+    const recordOf = (id: string) => listById.current.get(id) ?? null
+    const models = new Map<string, string[]>()
+    for (const id of ids) { const key = productFamilyKey(recordOf(id) ?? undefined, id); models.set(key, [...models.get(key) ?? [], id]) }
+    const ordered = [...models.values()].flat()
+    run.product.prefetch(ordered)
+    run.server.prefetch(ordered.filter(id => !isOnEveryStore(recordOf(id), connections)))
+    return ordered
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionKey])
 
   const productKey = productIds.join(',')
   useEffect(() => {
@@ -47,13 +66,13 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     let drawn = 0
     const draw = () => { timer = 0; drawn = Date.now(); if (!stopped) setResults(new Map(state.results)) }
     const readiness = newRun()
-    void runLimited(productIds, bulkReadinessConcurrency, async productId => {
+    void runLimited(prefetch(readiness, productIds), bulkReadinessConcurrency, async productId => {
       state.results.set(productId, await checkProductReadiness(client, productId, listById.current.get(productId) ?? null, connections, readiness, record => state.records.set(productId, record)))
       if (stopped) return
       if (state.results.size === productIds.length || Date.now() - drawn >= drawEveryMs) { window.clearTimeout(timer); draw() }
       else if (!timer) timer = window.setTimeout(draw, drawEveryMs)
     }, () => stopped)
-    return () => { stopped = true; window.clearTimeout(timer); work.current = newWork() }
+    return () => { stopped = true; readiness.product.stop(); readiness.server.stop(); window.clearTimeout(timer); work.current = newWork() }
     // The selection and the connections are the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, productKey, connectionKey])
@@ -78,7 +97,7 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     try {
       const { recheckTargets } = await import('./bulk-publish-recheck')
       await recheckTargets({
-        client, records: state.records, results: state.results, connections, targets, run: newRun(), stopped,
+        client, records: state.records, results: state.results, connections, targets, run: newRun(stores), stopped,
         apply: (place, connectionId, entries) => { if (!turns.has(place) || state.places.get(place) === turns.get(place)) apply(entries.map(entry => [connectionId, entry] as const)) }
       })
     } finally {
@@ -87,7 +106,7 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apply, client, connectionKey, newRun])
 
-  // Products that could not be read, were opened in their own tab or were filled from here: read again, on every store. Two of these can
+  // Products that could not be read, were changed in their own window or were filled from here: read again, on every store. Two of these can
   // run at once (a second save in the window that fills them); the stores are free when the last one is done.
   const productRuns = useRef(0)
   const recheckProducts = useCallback(async (ids: readonly string[]) => {
@@ -97,14 +116,14 @@ export function useBulkPublicationReadiness(productIds: string[], connections: C
     const checked: Array<readonly [string, BulkProductReadiness]> = []
     setRechecking(new Set(connections.map(connection => connection.id)))
     productRuns.current += 1
-    await runLimited([...ids], bulkReadinessConcurrency, async id => {
+    await runLimited(prefetch(readiness, ids), bulkReadinessConcurrency, async id => {
       for (const entry of await checkProductReadiness(client, id, listById.current.get(id) ?? null, connections, readiness, record => state.records.set(id, record))) checked.push(entry)
     }, () => work.current !== state).finally(() => { productRuns.current -= 1 })
     if (work.current !== state) return
     apply(checked)
     if (!productRuns.current) setRechecking(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apply, client, connectionKey, newRun])
+  }, [apply, client, connectionKey, newRun, prefetch])
 
   const done = results.size >= productIds.length
   const byConnection = useMemo(

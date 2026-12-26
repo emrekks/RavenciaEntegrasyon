@@ -15,7 +15,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // A model-code family (the colour cards of one brand and model code) is one Shopify product: every card's variants
 // go under one handle with the cards' options merged (Renk + Beden). productSet replaces the variant list, so every
 // publication of a card carries the whole family; a card's own job then records only its own variants.
-internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfiguration configuration)
+internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfiguration configuration, PublicationSharedReads? shared = null)
 {
     internal const string MetafieldNamespace = "marketplacehub";
     internal const string ProductIdMetafieldKey = "ravencia_product_id";
@@ -32,7 +32,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
 
     public async Task<ServiceResult<ProductPublicationDraft>> BuildAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken, PublicationDryRun? run = null)
     {
-        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
+        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, shared, cancellationToken);
         if (product is null) return Fail("PRODUCT_NOT_FOUND", "Ürün kaydı bulunamadı.", 404);
         if (product.Status == ProductStatus.Archived) return Fail("PRODUCT_ARCHIVED", "Arşivlenmiş ürün yayınlanamaz.");
         if (product.Status == ProductStatus.Draft) return Fail(ProductDraftPolicy.SendBlockedCode, ProductDraftPolicy.SendBlockedMessage);
@@ -46,18 +46,18 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
             .Select(x => x.ModelCode)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(shared, cancellationToken);
         var familyKey = ProductFamilyKeyPolicy.FamilyKey(productId, product.BrandId, modelCode);
         // Model Kaydı Faz 2: the family by the card's model (FamilyId), with the model-code rule for cards not linked yet.
         var familyIds = await ProductModelLinks.FamilyAwareAsync(db, tenantId, product.FamilyId,
-            await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken),
-            db.Products.AsNoTracking(), cancellationToken);
+            await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, shared: shared),
+            db.Products.AsNoTracking(), cancellationToken, shared: shared);
         if (!familyIds.Contains(productId)) familyIds.Add(productId);
         // Card order is creation order (the id breaks a tie), so the colours keep one order on every publication.
         var members = await EffectiveCatalog.Products(db)
             .Where(x => x.TenantId == tenantId && familyIds.Contains(x.Id) && x.Status == ProductStatus.Active) // never an archived card or a draft
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         var lead = members[0];
         var memberIds = members.Select(x => x.Id).ToArray();
         if (await ShopifyMovedAddress.IsMovedAsync(db, tenantId, connectionId, memberIds, ShopifyHandle(productId, familyKey), cancellationToken))
@@ -68,7 +68,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         // The product type sent is the one the panel category is mapped to on this store (Eşleştirmeler › Kategori Eşleme ›
         // Shopify), like every other marketplace's category; without a mapping nothing is sent and nothing is mapped here
         // (owner decision 14 Nov 2026: the panel category name went out as the product type before).
-        var productType = lead.CategoryId is Guid leadCategoryId ? await MappedProductTypeAsync(db, tenantId, connectionId, leadCategoryId, cancellationToken) : null;
+        var productType = lead.CategoryId is Guid leadCategoryId ? await MappedProductTypeAsync(db, tenantId, connectionId, leadCategoryId, cancellationToken, shared) : null;
         if (productType is null)
             if (run.Stops(Fail(CategoryMappingRequiredCode, CategoryMappingRequiredMessage, field: "categoryId")) is { } refusal) return refusal;
 
@@ -82,7 +82,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         var memberIndex = members.Select((member, index) => (member.Id, index)).ToDictionary(x => x.Id, x => x.index);
         var variants = (await db.ProductVariants.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && memberIds.Contains(x.ProductId) && x.Status != ProductStatus.Archived)
-                .ToListAsync(cancellationToken))
+                .ToListAsync(shared, cancellationToken))
             .OrderBy(x => memberIndex[x.ProductId]).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToList();
         if (VariantsError(members, variants) is { } variantsError) return variantsError;
@@ -93,7 +93,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                                 join optionValue in db.ProductOptionValues.AsNoTracking() on new { variantOption.TenantId, variantOption.OptionValueId } equals new { optionValue.TenantId, OptionValueId = optionValue.Id }
                                 where variantOption.TenantId == tenantId && variantIds.Contains(variantOption.VariantId) && memberIds.Contains(option.ProductId)
                                 select new { variantOption.VariantId, option.ProductId, option.Label, OptionSort = option.SortOrder, ValueLabel = optionValue.Label, ValueSort = optionValue.SortOrder })
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
+        List<ShopifyOptionPlanError>? broken = run is null ? null : [];
         var optionPlan = PlanOptions(variants.Select(variant =>
         {
             var values = optionRows.Where(row => row.VariantId == variant.Id && row.ProductId == variant.ProductId)
@@ -104,7 +105,9 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                 variant.Sku.Trim(),
                 memberIndex[variant.ProductId],
                 values.Count > 0 ? values : SignatureOptionValues(variant.OptionSignature, variant.SortOrder));
-        }).ToList());
+        }).ToList(), broken);
+        foreach (var each in broken ?? [])
+            if (run.StopsVariant(Fail(each.Code, each.Message, field: "variants"), each.Sku) is { } eachRefusal) return eachRefusal;
         if (optionPlan.Error is { } optionError && run.Stops(Fail(optionError.Code, optionError.Message, field: "variants")) is { } optionRefusal) return optionRefusal;
 
         var offers = await db.ChannelOffers.AsNoTracking()
@@ -121,7 +124,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             if (run.Stops(Fail("INVENTORY_REQUIRED", $"Shopify için her varyantta MAIN stok kaydı gerekir; '{unstocked.Sku}' ({MemberTitle(members, unstocked.ProductId)}) için yok.")) is { } unrecorded) return unrecorded;
 
         var brand = lead.BrandId is Guid brandId
-            ? await db.Brands.AsNoTracking().Where(item => item.TenantId == tenantId && item.Id == brandId).Select(item => item.Name).SingleOrDefaultAsync(cancellationToken)
+            ? await db.Brands.AsNoTracking().Where(item => item.TenantId == tenantId && item.Id == brandId).Select(item => item.Name).SingleOrDefaultAsync(shared, cancellationToken)
             : null;
 
         var mediaRows = await (from media in db.ProductMedia.AsNoTracking()
@@ -131,7 +134,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
                                    && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                                orderby media.SortOrder, media.Id
                                select new { media.ProductId, media.VariantId, media.SortOrder, asset.Id, asset.Classification, asset.RelativePath })
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         if (mediaRows.Where(media => media.Classification == "PRODUCT_MEDIA_URL").Any(media => !ProductPublicationComposer.IsPublicHttpsUrl(media.RelativePath.Trim())))
             if (run.Stops(Fail("PRODUCT_MEDIA_PUBLIC_URL_INVALID", "Shopify görsellerinin tamamı güvenli ve herkese açık HTTPS adresi olmalıdır.", field: "images")) is { } refusal) return refusal;
         var mediaUrls = mediaRows.Select(media => (media.Id, Row: new ShopifyMediaRow(media.ProductId, media.VariantId, media.SortOrder, media.Classification == "PRODUCT_MEDIA_URL"
@@ -218,7 +221,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
 
     // The store's product type the panel category is mapped to: a verified mapping on the current CATEGORIES list whose
     // entry (a flat product type) is still active, sent exactly as the store holds it; null when there is none.
-    internal static Task<string?> MappedProductTypeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid categoryId, CancellationToken cancellationToken) =>
+    internal static Task<string?> MappedProductTypeAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid categoryId, CancellationToken cancellationToken, PublicationSharedReads? shared = null) =>
         (from mapping in db.CategoryMappings.AsNoTracking()
          join snapshot in db.ReferenceSnapshots.AsNoTracking() on mapping.SnapshotId equals snapshot.Id
          join item in db.ReferenceEntriesOf(tenantId) on new { mapping.SnapshotId, mapping.ExternalId } equals new { item.SnapshotId, item.ExternalId }
@@ -226,7 +229,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
              && snapshot.TenantId == tenantId && snapshot.ConnectionId == connectionId && snapshot.ResourceType == "CATEGORIES" && snapshot.IsCurrent
              && item.TenantId == tenantId && item.ResourceType == "CATEGORIES" && item.IsActive && item.ParentExternalId == null
          select (string?)item.ExternalId)
-        .FirstOrDefaultAsync(cancellationToken);
+        .FirstOrDefaultAsync(shared, cancellationToken);
 
     // The same handle and the same variant SKUs: prices and stock may have moved since, the variant list has not.
     internal static bool SameVariantSkus(string queuedPayloadJson, string currentPayloadJson)
@@ -277,7 +280,8 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
 
     // Shopify admin groups the variant list by the product's first option, so the colour option (Renk/Color, the
     // same names the option signature puts first) goes first; the other options keep the panel's order.
-    internal static ShopifyOptionPlanResult PlanOptions(IReadOnlyList<ShopifyVariantOptionRow> rows)
+    // found: a check's list of every variant's broken option; a send (null) ends at the first.
+    internal static ShopifyOptionPlanResult PlanOptions(IReadOnlyList<ShopifyVariantOptionRow> rows, List<ShopifyOptionPlanError>? found = null)
     {
         var names = rows.SelectMany(row => row.Values)
             .Where(value => !string.IsNullOrWhiteSpace(value.Option))
@@ -305,14 +309,25 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
             {
                 var matches = row.Values.Where(value => string.Equals(value.Option.Trim(), name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value.Value)).ToList();
                 if (matches.Count != 1)
-                    return new(null, new("SHOPIFY_VARIANT_OPTIONS_REQUIRED", $"'{row.Sku}' için '{name}' seçeneğinde tek bir değer bulunmalıdır; model ailesinin tüm kartları aynı seçenekleri taşımalıdır."));
+                {
+                    var error = new ShopifyOptionPlanError("SHOPIFY_VARIANT_OPTIONS_REQUIRED", $"'{row.Sku}' için '{name}' seçeneğinde tek bir değer bulunmalıdır; model ailesinin tüm kartları aynı seçenekleri taşımalıdır.", row.Sku);
+                    if (found is null) return new(null, error);
+                    found.Add(error);
+                    continue;
+                }
                 values.Add((name, matches[0].Value.Trim()));
             }
+            if (values.Count < names.Count) continue;
             var combination = string.Join(" / ", values.Select(value => value.Value));
             if (!combinations.TryAdd(combination, row.Sku))
-                return new(null, new("SHOPIFY_VARIANT_OPTIONS_DUPLICATE", $"'{combinations[combination]}' ve '{row.Sku}' aynı seçenek değerlerini taşıyor ({combination}); Shopify bunları ayrı varyant olarak açamaz."));
+            {
+                var error = new ShopifyOptionPlanError("SHOPIFY_VARIANT_OPTIONS_DUPLICATE", $"'{combinations[combination]}' ve '{row.Sku}' aynı seçenek değerlerini taşıyor ({combination}); Shopify bunları ayrı varyant olarak açamaz.");
+                if (found is null) return new(null, error);
+                found.Add(error);
+            }
             variantValues[row.VariantId] = values;
         }
+        if (found is { Count: > 0 }) return new(null, found[0]);
 
         var options = names.Select(name => (Name: name, Values: (IReadOnlyList<string>)rows
             .SelectMany(row => row.Values
@@ -418,5 +433,5 @@ internal sealed record ShopifyMetafieldInput(string Namespace, string Key, strin
 internal sealed record ShopifyOptionValue(string Option, int OptionSort, string Value, int ValueSort);
 internal sealed record ShopifyVariantOptionRow(Guid VariantId, string Sku, int MemberIndex, IReadOnlyList<ShopifyOptionValue> Values);
 internal sealed record ShopifyOptionPlan(IReadOnlyList<(string Name, IReadOnlyList<string> Values)> Options, IReadOnlyDictionary<Guid, IReadOnlyList<(string OptionName, string Value)>> VariantValues);
-internal sealed record ShopifyOptionPlanError(string Code, string Message);
+internal sealed record ShopifyOptionPlanError(string Code, string Message, string Sku = "");
 internal sealed record ShopifyOptionPlanResult(ShopifyOptionPlan? Plan, ShopifyOptionPlanError? Error);

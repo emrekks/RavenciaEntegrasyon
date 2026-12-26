@@ -21407,6 +21407,76 @@
         }
       }
     },
+    "/api/v1/products/views": {
+      "post": {
+        "tags": [
+          "products"
+        ],
+        "operationId": "postProductsViews",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductViewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductViewsAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/products/{id}": {
       "get": {
         "tags": [
@@ -48300,6 +48370,25 @@
           }
         }
       },
+      "ProductSiblingVariants": {
+        "required": [
+          "productId",
+          "variants"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantView"
+            }
+          }
+        }
+      },
       "ProductSummaryView": {
         "required": [
           "totalCount",
@@ -50459,6 +50548,42 @@
           }
         }
       },
+      "ProductViewsAnswer": {
+        "required": [
+          "items",
+          "siblings"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductView"
+            }
+          },
+          "siblings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductSiblingVariants"
+            }
+          }
+        }
+      },
+      "ProductViewsRequest": {
+        "type": "object",
+        "properties": {
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "PromotionOfferDetail": {
         "required": [
           "offer"
@@ -50878,6 +51003,25 @@
             "format": "uuid"
           },
           "externalAttributeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attributeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "localValueId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "valueName": {
             "type": [
               "null",
               "string"

@@ -13,7 +13,7 @@ import type { NotificationDetail } from '../../../shared/notifications'
 import { DraftLeaveDialog } from '../../../shared/draft-edits'
 import type { MarketplaceConnection, Product } from '../shared'
 import { addBulkPublicationResult, bulkPublishFailureDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationResult } from './bulk-publish-run'
-import { bulkPublishPlan, nothingToSend } from './bulk-publish-readiness'
+import { bulkPublishPlan, nothingToSend, type BulkConnectionReadiness } from './bulk-publish-readiness'
 import { useBulkPublicationReadiness } from './use-bulk-readiness'
 import { bulkPublishModelTooltip, bulkPublishPlatformName, summarizeBulkPublishModels, summarizeBulkPublishStatus } from './bulk-publish-status'
 import { BulkPublishTabs, type BulkPublishTab } from './BulkPublishTabs'
@@ -31,6 +31,7 @@ export type BulkPublishNotice = { title: string; message: string; kind: 'success
 const BulkPublishPlatformCard = lazyPage(() => import('./BulkPublishPlatformCard').then(module => ({ default: module.BulkPublishPlatformCard })))
 const PublishGapsTab = lazyPage(() => import('./publish-gaps/PublishGapsTab'))
 
+const noneLeftOut = (own: BulkConnectionReadiness | undefined) => !own || own.blocked.length + own.unread.length === 0
 const emptyResult: BulkPublicationResult = { queued: 0, skipped: 0, failed: [] }
 
 // Product list "Platformlara Yayınla" for several cards: the same popup as a single product's "Platformlarda Yayınla"
@@ -83,7 +84,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   // The editor's publish checks on every selected record; the cards stay masked until all are checked.
   const readiness = useBulkPublicationReadiness(productIds, connections, selectedRecords)
   const checking = !readiness.done || readiness.rechecking.size > 0
-  // A store nothing would go to (every record held back, there already or cut) is not published to, also when it was picked before they said so.
+  // A store nothing would go to (every record held back, unread, there already or cut) is not published to, also when it was picked before they said so.
   const connectionIds = pickedIds.filter(id => !nothingToSend(readiness.byConnection.get(id)))
   const selectedModels = modelCodesText(knownRecords)
   const models = scope === 'filter' && selectedModels ? `Filtredeki ${selectedModels.replace(' model seçili:', ' model:')}` : selectedModels
@@ -174,7 +175,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   // "Tümünü Seç" picks every platform a card can be selected on: one where the selected records are not all live yet and
   // some record would go.
   const selectableIds = connections.filter(connection => !summaries.get(connection.id)?.allLive && !nothingToSend(readiness.byConnection.get(connection.id))).map(connection => connection.id)
-  const partlyHeldBack = connectionIds.some(id => (readiness.byConnection.get(id)?.blocked.length ?? 0) > 0)
+  const partlyHeldBack = connectionIds.some(id => noneLeftOut(readiness.byConnection.get(id)) === false)
   const allSelectableSelected = selectableIds.length > 0 && selectableIds.every(id => connectionIds.includes(id))
   const toggleAll = () => setPickedIds(allSelectableSelected ? [] : selectableIds)
   return createPortal(
@@ -194,7 +195,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
             ? <div className="publish-platform-grid" role="group" aria-label="Yayın platformları"><Suspense fallback={null}>{connections.map(connection => <BulkPublishPlatformCard key={connection.id} connection={connection}
               summary={summaries.get(connection.id) ?? null} modelTip={modelTips.get(connection.id) ?? null} selected={connectionIds.includes(connection.id)} locked={locked}
               readiness={!readiness.done || readiness.rechecking.has(connection.id) ? null : readiness.byConnection.get(connection.id) ?? null}
-              onToggle={() => toggle(connection.id)} onShowGaps={() => showGaps(connection.id)} onMappingsSaved={() => void readiness.recheckStore(connection.id)} />)}</Suspense></div>
+              onToggle={() => toggle(connection.id)} onShowGaps={() => showGaps(connection.id)} onRetryUnread={ids => void readiness.recheckProducts(ids)} onMappingsSaved={() => void readiness.recheckStore(connection.id)} />)}</Suspense></div>
             : <div className="publish-connections-empty"><strong>Aktif Bağlantı Bulunamadı</strong><p>Yayınlama için önce Entegrasyonlar sayfasından aktif bir bağlantı oluşturun.</p></div>}
           {error && <div className="publish-platform-warning" role="alert"><UiIcon name="alert" /><div><strong>Yayın İşleri Oluşturulamadı</strong><p>{error}</p></div></div>}
           {missingVat > 0 && !result && <div className="bulk-publish-vat" role="note">
@@ -203,7 +204,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
           </div>}
         </div></div></section></div></div>
         <footer className="bulk-publish-foot">
-          <div><strong>{result ? `${result.queued} kuyruğa alındı, ${result.skipped} atlandı, ${result.failed.length} gönderilemedi` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking && readiness.done ? 'Yeniden kontrol ediliyor…' : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
+          <div><strong>{result ? `${result.queued} kuyruğa alındı, ${result.skipped} atlandı, ${result.failed.length} gönderilemedi` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking && readiness.done ? 'Yeniden kontrol ediliyor…' : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ya da durumu okunamayan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
           {!selectedCount && !result && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
           {!result && (checking || selectableIds.length > 0) && <button type="button" className="secondary" disabled={locked || checking} onClick={toggleAll}>{allSelectableSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>}
           {resumable

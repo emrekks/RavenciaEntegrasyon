@@ -1,11 +1,45 @@
 import { describe, expect, it } from 'vitest'
 import { collectPublishGaps, filterPublishGaps, productGapsHolding, productsFilter } from './collect-gaps'
+import type { PublicationGap } from '../../publication-server-readiness'
 import { publicationBlockingIssues } from '../../product-editor/publication-readiness'
 import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../../../../test/publish-gaps'
 
 const stores = [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }, { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada' }, { id: 'n11', platformCode: 'N11', displayName: 'N11' }]
+// A gap only the send names (POST /products/publication-readiness), as the server answers it: the store's field and the panel value by id and name.
+const sent = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'attributeValues', title: 'Değer Eşlemesi', fix: 'VALUE_MAPPING',
+  message: "'Standart Kol' değeri güncel Pazarama değer listesinde eşlenmemiş.", brandId: null, categoryId: null, externalAttributeId: 'kol', attributeName: 'Kol Tipi', localValueId: 'standart', valueName: 'Standart Kol', ...changes })
 const gomlek = { categoryId: 'gomlek', categoryName: 'Gömlek', categoryScope: '20', categoryScopeName: 'Gömlek' }
 const cellStates = (row: ReturnType<typeof collectPublishGaps>['categories'][number]) => Object.fromEntries([...row.cells].map(([id, cell]) => [id, cell.state]))
+
+// Live, 22 Dec 2026 (Pazarama and N11): a missing value stood beside its own row as a required field "Değer Eşlemesi" that "is not mapped".
+describe('a gap only the send names', () => {
+  const kol = { attribute: 'Kol Tipi', detail: '“Standart Kol” için değer eşlemesi yok.', state: 'values' as const, externalAttributeId: 'kol', localValueId: 'standart', fix: { externalAttributeId: 'kol', attributeName: 'Kol Tipi', localValueId: 'standart', valueLabel: 'Standart Kol' } }
+
+  it('is one value row with the window’s own finding of it, never a field that is not mapped', () => {
+    const gaps = collectPublishGaps(readinessOf({ n11: [entry('a1', 'A', { mappingIssues: [kol] }), entry('b1', 'B', { serverGaps: [sent({})] })] }), stores)
+    expect(gaps.fields).toEqual([])
+    expect(gaps.total).toBe(1)
+    expect(gaps.values.map(gap => [gap.name, gap.fieldName, gap.externalAttributeId, gap.localValueId, gap.valueLabel, gap.models.map(model => model.key)])).toEqual([['Kol Tipi', 'Kol Tipi', 'kol', 'standart', 'Standart Kol', ['A', 'B']]])
+  })
+
+  it('keeps two values of one field, and the same value of two fields, apart', () => {
+    const gaps = collectPublishGaps(readinessOf({ n11: [entry('a1', 'A', { serverGaps: [sent({}), sent({ localValueId: 'uzun', valueName: 'Uzun Kol' }), sent({ externalAttributeId: 'manset', attributeName: 'Manşet' })] })] }), stores)
+    expect(gaps.values.map(gap => [gap.name, gap.valueLabel]).sort()).toEqual([['Kol Tipi', 'Standart Kol'], ['Kol Tipi', 'Uzun Kol'], ['Manşet', 'Standart Kol']])
+  })
+
+  it('names the field that is not mapped and opens it; without its name it claims none', () => {
+    const field = { code: 'REQUIRED_ATTRIBUTE_MISSING', field: 'attributes', title: 'Özellik Eşlemesi', fix: 'ATTRIBUTE_MAPPING', message: 'x', localValueId: null, valueName: null }
+    const gaps = collectPublishGaps(readinessOf({ n11: [entry('a1', 'A', { serverGaps: [sent({ ...field, externalAttributeId: 'yaka', attributeName: 'Yaka' }), sent({ ...field, externalAttributeId: null, attributeName: null })] })] }), stores)
+    expect(gaps.fields.map(gap => [gap.fieldName, gap.externalAttributeId, gap.unnamed])).toEqual([['Yaka', 'yaka', undefined], ['Özellik Eşlemesi', undefined, true]])
+  })
+
+  it('leads to the product when only its form can give the field a value the store lists', () => {
+    const gaps = collectPublishGaps(readinessOf({ n11: [entry('a1', 'A', { serverGaps: [sent({ fix: 'PRODUCT_FIELD', localValueId: null, valueName: null }), sent({ fix: 'PRODUCT_FIELD', externalAttributeId: 'yaka', attributeName: 'Yaka', localValueId: null })] })] }), stores)
+    expect(gaps.products.map(gap => [gap.label, gap.opens])).toEqual([['Kol Tipi', 'attributeValues'], ['Yaka', 'attributeValues']])
+    // Refused by the send, so not said to be the panel's own required field.
+    expect(gaps.products.map(gap => [gap.panel, gap.asking, gap.sent])).toEqual(Array.from({ length: 2 }, () => [false, [], sent({}).message]))
+  })
+})
 
 describe('collectPublishGaps', () => {
   it('counts decisions: one category over many products and colours is one row per store', () => {

@@ -10,10 +10,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (ProductModelLinks.FamilyAwareAsync); a card without a model keeps the rule alone.
 public static class ProductFamilyScope
 {
-    public static async Task<List<Guid>> ProductIdsAsync(AppDbContext db, Guid tenantId, Guid? brandId, string? modelCode, IQueryable<ProductVariant> variants, CancellationToken cancellationToken, Guid? familyId = null)
+    public static async Task<List<Guid>> ProductIdsAsync(AppDbContext db, Guid tenantId, Guid? brandId, string? modelCode, IQueryable<ProductVariant> variants, CancellationToken cancellationToken,
+        Guid? familyId = null, PublicationSharedReads? shared = null)
     {
-        var ruleIds = await RuleProductIdsAsync(db, tenantId, brandId, modelCode, variants, cancellationToken);
-        return familyId is null ? ruleIds : await ProductModelLinks.FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking(), cancellationToken);
+        var ruleIds = await RuleProductIdsAsync(db, tenantId, brandId, modelCode, variants, shared, cancellationToken);
+        return familyId is null ? ruleIds : await ProductModelLinks.FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking(), cancellationToken, shared);
     }
 
     // A card's family, itself included: by its brand, its model code (its first coded variant's) and its model.
@@ -31,7 +32,7 @@ public static class ProductFamilyScope
         return ids;
     }
 
-    private static async Task<List<Guid>> RuleProductIdsAsync(AppDbContext db, Guid tenantId, Guid? brandId, string? modelCode, IQueryable<ProductVariant> variants, CancellationToken cancellationToken)
+    private static async Task<List<Guid>> RuleProductIdsAsync(AppDbContext db, Guid tenantId, Guid? brandId, string? modelCode, IQueryable<ProductVariant> variants, PublicationSharedReads? shared, CancellationToken cancellationToken)
     {
         if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return [];
         // KATALOG-8: only the brand's cards that may hold the key are read (ModelCodeOwnership.ProductIdsWithKeys), not
@@ -44,7 +45,7 @@ public static class ProductFamilyScope
                 && db.Products.Any(product => product.TenantId == tenantId && product.Id == variant.ProductId && product.BrandId == brandId))
             .Select(variant => new { variant.ProductId, variant.ModelCode })
             .Distinct()
-            .ToListAsync(cancellationToken);
+            .ToListAsync(shared, cancellationToken);
         return rows
             .Where(row => ProductFamilyKeyPolicy.SameFamily(brandId, row.ModelCode, brandId, modelCode))
             .Select(row => row.ProductId)

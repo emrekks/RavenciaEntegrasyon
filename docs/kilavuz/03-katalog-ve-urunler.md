@@ -984,7 +984,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 
 ## 3.13 Yayınlama ve güncelleme
 
-_Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir; onay kontrolünün takibi ve Trendyol'da bulunamayan ürün; değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
+_Son doğrulama: 22 Aralık 2026 (yayın kontrolü gönderimin kendisidir, her eksik bir kez yazılır ve kendi alanını açar; onay kontrolünün takibi ve Trendyol'da bulunamayan ürün; değer kuralı tek; Trendyol'da isteğe bağlı alanın eşlenmemiş değeri sarı uyarı, gönderilmez; silme kontrolü önce kartın son okumasına bakar)._
 
 **Yayınla** (4. adım): mağaza kartları seçilir; düğme **Yayınla** (yeni kartta **Ürünü Oluştur**). Sıra: ürünü kaydeder →
 seçili mağazalara kanal fiyatı yazar → her renk kartı için yayın işi açar; zaten yayında ya da yayını sürmekte olan kart
@@ -1022,8 +1022,19 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
     Eski üründe modelin başka renkleri de duruyorsa o ürün silinmez, kodlar geri alınır. Dosyayla modelin yalnız bir rengini başka model
     koduna ayırmak da, renk Shopify'da yayındaysa (kendi gönderimiyle ya da kardeş rengin gönderimiyle gitmiş olsun) bu engele takılır.
   - **Durum Okunamadı**: sunucudan bir kart için yanıt gelmediyse mağaza hazır sayılmaz ve seçilemez; çipe basınca yeniden sorulur.
+    Toplu yayında okunamayan kayıt eksik sayılmaz: kartta ayrı yazar ("1 hazır, 1 eksik, 1 okunamadı"), **Yeniden Dene** yalnız
+    onları yeniden sorar, Yayınla onları göndermez (`bulk-publish-readiness.ts` › `summarizeConnectionReadiness`).
+  - Her neden hangi pazaryeri alanı ve hangi panel değeri için olduğunu kimliği ve adıyla söyler (`PublicationRefusalTarget.cs`):
+    pencerenin kendi kontrolünün de bulduğu eksik bir kez yazılır, çipi o alanı açar ("Kol Tipi"). Alana serbest metin yazılmışsa
+    eşlenecek değer yoktur, düzeltme ürünün formundadır. Varyant seçeneğinin (Beden: 4XL) panelin etkin değerleri arasında karşılığı
+    yoksa da eşlenecek değer yoktur: çip **Ürün Varyantları** adımını açar; panel değeri olup mağazada eşlenmemişse değer eşlemesini açar.
+    Aynı nedenden birkaç tane varsa (güncel listede kalmamış iki özellik eşlemesi, iki beden) her biri ayrı yazılır.
+  - Her kart sunucuya bir kez sorulur. Toplu yayında istek başına 25 kayıt gider, aynı anda en çok 4 istek; ürünler de 25'er 25'er
+    okunur (`POST /products/views`, yalnız okur).
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
-    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`).
+    sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`). Yeni yanıt gelene kadar seçili kart
+    "Zorunlu alanlar kontrol ediliyor…" yazar ve **Yayınla** kapalıdır (`use-send-check.tsx`); yanıt alınamazsa eskisi geçerli sayılmaz,
+    kart "Durum Okunamadı" olur. Toplu yayında mağaza, onu soran son kontrol bitince açılır (`use-bulk-readiness.ts`).
   - Dış yazma kapalıyken Yayınla ve Platformlarda Güncelle aynı cümleyi yazar (`CatalogPublicationService.cs` › `WritesClosedMessage`).
   - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
     hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.
@@ -1073,7 +1084,9 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
     diğer değişiklikler kalır ve normal **Kaydet** kaydeder. Ürünler listesinden açılan **Platformlarda Yayınla** penceresinde
     değer modelin bütün renklerine kaydedilir ve kart yeniden kontrol edilir.
   - Yalnız formda doldurulan alan (ürün adı, açıklama, görseller, varyantlar, fiyat, kodlar, kategori) düzenleyicide kendi
-    adımındaki alana götürür; pencereden ürünü yeni sekmede o alanda açar (`/products/{id}?alan=…`, `editor-gap-target.ts` › `productGapHref`).
+    adımındaki alana götürür; pencereden ürünün formunu yayın penceresinin üstünde, o alanda açar (`ProductEditorWindow.tsx` ›
+    `ProductEditorWindow`): **Kaydet** ürünü kaydeder, yayın penceresi altta kalır ve yeniden kontrol eder; kaydedilmemiş
+    değişiklik varken kapatmak sorar. Bu pencerede yayın adımı ve Hızlı Güncelle yoktur.
   - İşletme rolü modelin tümüne yazamaz (3.8); pencerede bütün çipleri ürünün formuna gider.
   - **Eşleme çipi** (kırmızı ya da sarı) her yayın penceresinde aynı pencereyi, o alanda ve yayın penceresinin üstünde açar
     (`mapping-fix.ts` › `mappingFixOf`, `CategoryFieldsFixWindow.tsx` › `CategoryFieldsFixWindow`); sekme değişmez, seçimler kalır,
@@ -1145,9 +1158,11 @@ mağaza süzgecindeki sayılar ürünü değil **kararı** sayar (`collect-gaps.
 - **Boş Ürün Bilgileri**: ürünün kendi eksiği; kaç model, kategori ve mağaza isterse istesin alan başına bir satır. **Doldur**,
   yayın kartının çipindeki küçük pencereyi satırın bütün modelleriyle açar (`FieldFillWindow.tsx` › `FieldFillWindow`): **Hepsine Aynı
   Değer** ya da **Modele Göre**. Kaydedince yalnız yazılan modellerin seçili kayıtları yeniden kontrol edilir; yazılamayan model
-  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, yeni sekmede açılır;
-  dönünce o ürün yeniden kontrol edilir. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
-- **Varyant Görselleri**: model başına bir satır, **Ürünü Aç** görsel alanında açar.
+  nedeniyle satırında kalır. Yalnız formda doldurulan alan (açıklama, fiyat, kodlar) **Ürünü Aç** ile o alanda, bu pencerenin üstünde
+  açılır; seçim ve yapılan eşlemeler kalır, kaydedip kapatınca o modelin kayıtları yeniden kontrol edilir. Yeni sekmede açılan iki
+  yer kaldı: kategorinin alan tanımı (**Eşleştirmeleri Aç**) ve mağazanın kendi ayarı (Entegrasyonlar); ikisi de tek ürünün değil,
+  bütün panelin ayarıdır. Doldur sahip ve yöneticinindir, Operasyon bütün satırlarda Ürünü Aç görür.
+- **Varyant Görselleri**: model başına bir satır, **Görsel Ata** burada atar; hiç görseli olmayan ürünü **Ürünü Aç** bu pencerenin üstünde, görsel alanında açar.
 - Eksikler yayın kartındaki çiplerle aynı adı taşır; mağazanın alan adı başkaysa alt satırda parantez içinde yazar.
 - **Bağlantı ve Kontrol**: Shopify izni gibi mağazanın kendi sorunu, gönderimin reddedeceği öteki nedenler ve okunamayan kontroller.
   Kartın kendi yayın kaydı ya da eşleşmesi yüzünden olan ret mağazanın sorunu sayılmaz, model koduyla yazılır.

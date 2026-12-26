@@ -6,6 +6,12 @@ import { testConnection } from '../../../../test/connection'
 
 vi.mock('../../../../shared/api', async original => (await import('../../../../test/publish-gaps-family')).familyApi(await original<typeof import('../../../../shared/api')>()))
 
+// The product's own form has its tests (ProductEditorWindow.test.tsx); here only which product and field it opens on, and its closing after a save.
+vi.mock('../../product-editor/ProductEditorWindow', () => ({
+  default: ({ productId, field, onClose }: { productId: string; field: string; onClose: (saved: boolean) => void }) =>
+    <div role="dialog" aria-modal="true" className="editor-window" data-place={`${productId}:${field}`}><button type="button" onClick={() => onClose(true)}>Kaydedip Kapat</button></div>
+}))
+
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { cardIds, family, picture, resetFamily } from '../../../../test/publish-gaps-family'
 import { WithToasts, panel, step, toasts } from '../../../../test/publish-gaps-ui'
@@ -114,21 +120,22 @@ describe('Eksikleri Gider › Görsel Ata', () => {
     expect(row('MZ067-05')!.textContent).toContain("33 varyantın 3'ünde görsel yok")
   })
 
-  it('leaves a role that may not write the catalog the product link only', async () => {
+  it("leaves a role that may not write the catalog the product's form only", async () => {
     await open('ACCOUNTING')
     expect(assign('MZ067-05')).toBeNull()
-    expect(hint()).toBe('Ürün yeni sekmede açılır, bu pencere açık kalır.')
-    const link = row('MZ067-05')!.querySelector<HTMLAnchorElement>('a.pg-button')!
-    expect([link.textContent, link.getAttribute('href'), link.target]).toEqual(['Ürünü Aç', '/products/mz067-siyah?alan=variantImages', '_blank'])
+    expect(hint()).toBe('Ürünün formu bu pencerenin üstünde açılır; kaydedip kapatınca yeniden kontrol edilir.')
+    await press(row('MZ067-05')!.querySelector<HTMLButtonElement>('button.pg-button')!)
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('mz067-siyah:variantImages')
   })
 
-  it('sends a model with no picture at all to its product page to upload them first', async () => {
+  it('opens the form of a model with no picture at all to upload them first', async () => {
     resetFamily({ bare: true })
     await open()
-    expect(row('MZ070')!.textContent).toContain('Ürün görseli yok; önce ürün sayfasında görsel yükleyin')
+    expect(row('MZ070')!.textContent).toContain('Ürün görseli yok; önce ürünün formunda görsel yükleyin')
     expect(assign('MZ070')).toBeNull()
-    expect(row('MZ070')!.querySelector<HTMLAnchorElement>('a.pg-button')!.getAttribute('href')).toBe('/products/mz070-siyah?alan=images')
     expect(assign('MZ067-05')).not.toBeNull()
-    expect(hint()).toBe('Görsel Ata ile burada atanır; görseli olmayan ürün yeni sekmede açılır.')
+    expect(hint()).toBe('Görsel Ata ile burada atanır; görseli olmayan ürünün formu bu pencerenin üstünde açılır.')
+    await press(row('MZ070')!.querySelector<HTMLButtonElement>('button.pg-button')!)
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('mz070-siyah:images')
   })
 })

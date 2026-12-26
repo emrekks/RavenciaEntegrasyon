@@ -5,6 +5,7 @@ import { publishCardVariantLinks } from './publish-card-variants'
 import { PublishPlatformCardSkeletons, PublishPlatformCard } from './PublishPlatformCard'
 import type { EditorContext } from './editor-context'
 import { editorStep, PUBLISH_STEP, VARIANTS_STEP } from './editor-steps'
+import { editorFormId } from './editor-gap-target'
 import { usePublishGapFixes } from './use-publish-gap-fixes'
 
 export function EditorPublishStep({ editor }: { editor: EditorContext }) {
@@ -37,6 +38,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     editorOpened
   } = editor
   const gapFixes = usePublishGapFixes(editor)
+  if (editor.windowField !== undefined) return null
   return <>
     {gapFixes.dialog}
     <section className="product-publish-step" aria-label={editProductId ? 'Ürün yayınlama ve güncelleme' : 'Ürün yayınlama'}>
@@ -93,7 +95,7 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
             </>
           }>
             <button type="submit"
-              form="product-creation-form"
+              form={editorFormId(publishOnly)}
               data-dock-primary
               disabled={
               submitting || Boolean(modelCodeCreateBlock)

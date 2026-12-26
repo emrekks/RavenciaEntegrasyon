@@ -20,6 +20,11 @@ const fixture = vi.hoisted(() => {
   return { base, values, product: base(), writes: [] as Array<{ method: string; path: string; body: Record<string, unknown> }>, refusal: '' }
 })
 
+// The product's own form over the popup has its tests (ProductEditorWindow.test.tsx); here only which product and field it opens on.
+vi.mock('./ProductEditorWindow', () => ({
+  default: ({ productId, field, onClose }: { productId: string; field: string; onClose: (saved: boolean) => void }) =>
+    <div role="dialog" aria-modal="true" className="editor-window" data-place={`${productId}:${field}`}><button type="button" onClick={() => onClose(false)}>Kapat</button></div>
+}))
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const material = { id: 'mat', code: 'mat', name: 'Materyal', dataType: 'SINGLE_SELECT', isActive: true, version: 1, values: fixture.values }
@@ -138,16 +143,22 @@ describe('publish gaps filled in the publish popup', () => {
     expect(names()).toContain('Desi')
   })
 
-  it('opens the product on the field the form alone takes', async () => {
+  it('opens the product’s form over the popup on the field the form alone takes', async () => {
     await open({ popup: true })
-    expect(chip('Açıklama').getAttribute('href')).toBe('/products/p1?alan=description')
-    expect(chip('Açıklama').getAttribute('target')).toBe('_blank')
+    expect(chip('Açıklama').matches('button')).toBe(true)
+    await press(chip('Açıklama'))
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p1:description')
+    await press(document.querySelector<HTMLElement>('.editor-window button')!)
+    expect(document.querySelector('.editor-window')).toBeNull()
   })
 
   it('leads a role that may not write whole models to the form for every field', async () => {
     await open({ popup: true, role: 'OPERATIONS' })
-    expect(chip('Materyal').getAttribute('href')).toBe(`/products/p1?alan=${encodeURIComponent('attribute:mat')}`)
-    expect(chip('Desi').getAttribute('href')).toBe('/products/p1?alan=desi')
+    await press(chip('Materyal'))
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p1:attribute:mat')
+    await press(document.querySelector<HTMLElement>('.editor-window button')!)
+    await press(chip('Desi'))
+    expect(document.querySelector<HTMLElement>('.editor-window')!.dataset.place).toBe('p1:desi')
   })
 })
 

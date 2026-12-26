@@ -67,7 +67,7 @@ export function useEditorState(c: EditorProps) {
   const initializedEditOptionsKey = useRef<string | null>(null)
   const initializedEditWebColorKey = useRef<string | null>(null)
   const [wizardStep, setWizardStep] = useState<EditorWizardStep>(() => {
-    const gapField = publishOnly ? null : new URLSearchParams(c.location.search).get(GAP_FIELD_PARAM)
+    const gapField = publishOnly ? null : c.windowField ?? new URLSearchParams(c.location.search).get(GAP_FIELD_PARAM)
     return gapField ? gapFieldStep(gapField) : initialWizardStep(publishOnly, routeState?.wizardStep)
   })
   const [platformUpdateDialogOpen, setPlatformUpdateDialogOpen] = useState(false)

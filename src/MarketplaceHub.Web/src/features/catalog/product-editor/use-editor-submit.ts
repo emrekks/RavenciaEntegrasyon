@@ -4,6 +4,7 @@
 // separate (WEB-SAYFALAR-10): the product write (submit-product-payload.ts), the pictures (submit-media-step.ts), the
 // stock (submit-stock-step.ts), the marketplace prices (submit-offer-writes.ts) and the sends (editor-marketplace-sends.ts).
 import { useRef, useState, type FormEvent } from 'react'
+import { editorFormId } from './editor-gap-target'
 import { priceJumps } from '../price-jump'
 import { editorPriceChanges } from './editor-price-jumps'
 import { ApiRequestError } from '../../../shared/api'
@@ -62,7 +63,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
   function confirmPriceJump() {
     const pending = priceJumpConfirm
     setPriceJumpConfirm(null)
-    const formElement = document.getElementById('product-creation-form')
+    const formElement = document.getElementById(editorFormId(c.publishOnly))
     if (!pending || !(formElement instanceof HTMLFormElement)) return
     priceJumpConfirmed.current = true
     pendingPlatformUpdate.current = pending.platformUpdate

@@ -12,7 +12,7 @@ export function ofThem(value: number) {
 
 // A model with no picture at all has nothing to assign from: its pictures are uploaded on the product's page first.
 export function imageGapText(gap: Pick<VariantImageGap, 'variantCount' | 'missingCount' | 'noPicture'>) {
-  if (gap.noPicture) return 'Ürün görseli yok; önce ürün sayfasında görsel yükleyin'
+  if (gap.noPicture) return 'Ürün görseli yok; önce ürünün formunda görsel yükleyin'
   return gap.variantCount && gap.missingCount ? `${count(gap.variantCount)} varyantın ${ofThem(gap.missingCount)} görsel yok` : 'Ürün görseli yok'
 }
 

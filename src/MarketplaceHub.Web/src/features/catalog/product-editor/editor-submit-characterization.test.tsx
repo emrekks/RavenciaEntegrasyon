@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { settleUntilQuiet, until } from '../../../test/render'
+import { settleUntilQuiet, settleWhileBusy, until } from '../../../test/render'
 import { ToastStackContext, type ToastStackApi } from '../../../shared/components/toast-stack-context'
 
 // WEB-SAYFALAR-10 (scan 2026-11-15): pins what Kaydet / Ürünü Oluştur / Taslak / Yayınla send, written against the
@@ -233,6 +233,8 @@ async function renderAt(path: string, state?: unknown, page?: React.ReactNode) {
     </Routes>}</main></MemoryRouter></QueryClientProvider></ToastStackContext.Provider>)
   })
   await settle()
+  // A publish card asks the send once its question has stood for a moment (use-send-check.tsx).
+  if (page) await settleWhileBusy(client)
 }
 
 function need<T extends Element>(element: T | null | undefined, what: string): T {
