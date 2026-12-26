@@ -156,7 +156,8 @@ veritabanında çalışınca tek kopyada kalması gereken işler ve kopyalar ara
   değişmedi, eski aramalar (ör. `"Unknown":[1-9]`) aynı çalışır; `prod-logs logs worker` iki kopyanın satırlarını zamana göre birleştirir.
 - **İzleme** (A7): healthwatch her worker kopyasının sağlığına, çalışan kopya sayısına (`worker copies running N of M`) ve tek
   zamanlayıcı liderine (`scheduler leaders N (expected 1)`, lider kilidini tutan oturum sayısı) bakar; dağıtım (`lib.sh` ›
-  `wait_for_worker_health`) her kopyanın sağlıklı olmasını bekler. Betikler kopyaları adla değil compose etiketiyle bulur.
+  `wait_for_worker_health`) her kopyanın sağlıklı olmasını ve istenen sayıda kopyanın çalışmasını bekler; `production.env`'deki sayı
+  okunamazsa sayıya bakmaz. Betikler kopyaları adla değil compose etiketiyle bulur.
 
 ## 6.2 Deploy ve ship akışı
 _Son doğrulama: 9 Aralık 2026._
