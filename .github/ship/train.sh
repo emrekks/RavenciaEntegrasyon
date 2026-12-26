@@ -16,12 +16,13 @@
 # behind). One commit with origin/main and every ship's commit as parents (the tree of merging them in turn, git merge-tree:
 # nothing is checked out) goes to codex/train-<time>-<run>-<round> and is validated once. While that runs a ship whose own Validate turns
 # red, or that stopped (its offer is gone), is dropped and the train is built again without it. A ship whose commit conflicts
-# is dropped and ships alone. A red train drops the ships whose own Validate is red and goes again; when none is red, the
+# is dropped and ships alone; so is one whose merge gives a workflow file a content of its own (new_workflow: GitHub would refuse the
+# whole train branch for it). A red train drops the ships whose own Validate is red and goes again; when none is red, the
 # train disbands. Green: main is pushed once (only when main is its ancestor, never forced) and every ship taken along gets
 # pushed/<train sha>; each then prints "pushed (train: ...)" and waits for the Deploy and the live images of that commit
 # itself, without another Validate. A branch Validate of these ships that still waits or runs is cancelled (cancel_shipped). Main moved outside ship, a lost lock or a failed push disbands the train and stops this
 # ship, as without a train; no time for another round (SHIP_TRAIN_DEADLINE) disbands it too. This ship's own conflict with
-# main or its own red Validate stops it and releases the others, who wait for the lock again and may go in the next train.
+# main, a workflow file its merge with main gives a new content or its own red Validate stops it and releases the others, who wait for the lock again and may go in the next train.
 # The marks are refs like the queue's: they point at main's commit (never at a shipped one) and are removed by queue.sh leave.
 # SHIP_TRAIN=0 (the dispatch input train=false): this ship neither offers itself nor takes anyone along.
 # The repository is public: only states, shas, counts and branch names are printed (common.sh).
@@ -55,6 +56,7 @@ declare -A vrun=() vfinal=()
 reason_text() {
   case "$1" in
     conflict) echo "merging it conflicts" ;;
+    workflow) echo "merging it changes a workflow file the ship token may not push" ;;
     validate) echo "the train failed Validate" ;;
     red-branch) echo "its own Validate is red" ;;
     main-moved) echo "main moved outside ship" ;;
@@ -252,7 +254,22 @@ collect() {
   done <<<"$others"
 }
 
-# merge_into <sha>: merges the commit into the train being built (current, tree, parents); 1 on a conflict (files names them).
+# new_workflow <tree before> <tree after> <sha> <tip>: 0 when merging <sha> gave a file under .github/workflows a content (or mode) that
+# neither <sha> nor main's tip has; prints its name. The ship token may not push such a content, while one that a commit already on
+# GitHub holds passes, a deletion too (then <sha> has no such file either). A file an earlier ship changed is the same before and after.
+new_workflow() {
+  local file entry
+  while IFS= read -r -d '' file; do
+    entry="$(git ls-tree "$2" -- "$file")"
+    [[ "$entry" == "$(git ls-tree "$3" -- "$file")" || "$entry" == "$(git ls-tree "$4" -- "$file")" ]] && continue
+    printf '%s' "$file"
+    return 0
+  done < <(git diff-tree -r -z --name-only --no-renames "$1" "$2" -- .github/workflows)
+  return 1
+}
+
+# merge_into <sha> <tip>: merges the commit into the train being built (current, tree, parents); 1 on a conflict (files names them),
+# 2 when a workflow file gets a new content (files names it). The train is unchanged then.
 current="" tree="" parents=() files=""
 merge_into() {
   local out
@@ -261,6 +278,7 @@ merge_into() {
     files="$(sed 1d <<<"$out" | head -20 | tr '\n' ' ')"
     return 1
   fi
+  files="$(new_workflow "$tree" "$(head -n 1 <<<"$out")" "$1" "$2")" && return 2
   tree="$(head -n 1 <<<"$out")"
   current="$(git commit-tree "$tree" -p "$current" -p "$1" -m "train step")" || return 1
   parents+=(-p "$1")
@@ -351,14 +369,27 @@ holder() {
     git fetch -q origin main
     tip="$(git rev-parse origin/main)"
     current="$tip" tree="$(git rev-parse "$tip^{tree}")" parents=() included=()
-    if ! merge_into "$ship_sha"; then
+    status=0
+    merge_into "$ship_sha" "$tip" || status=$?
+    if ((status == 2)); then
+      release
+      workflow_stop "$files" "$ship_branch"
+      return 3
+    fi
+    if ((status != 0)); then
       release
       say "not pushed: merge conflict with main (${files% }); merge it on the branch and ship again, or ship with SHIP_LOCAL=1 ship.sh"
       return 3
     fi
     for i in "${!m_ticket[@]}"; do
       [[ -n "${m_ticket[$i]}" ]] || continue
-      if ! merge_into "${m_sha[$i]}"; then drop_member "$i" conflict "merging ${m_sha[$i]:0:12} conflicts"; continue; fi
+      status=0
+      merge_into "${m_sha[$i]}" "$tip" || status=$?
+      if ((status == 2)); then
+        drop_member "$i" workflow "merging ${m_sha[$i]:0:12} changes $files, which the ship token may not push"
+        continue
+      fi
+      if ((status != 0)); then drop_member "$i" conflict "merging ${m_sha[$i]:0:12} conflicts"; continue; fi
       included+=("$i")
     done
     if ((${#included[@]} == 0 || ${#parents[@]} == 0)); then

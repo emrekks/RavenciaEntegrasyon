@@ -98,7 +98,8 @@ changes: commit first (English message, no attribution lines).
      or `the ship that took it along stopped`. Each ship goes on as without a train; read its later lines as usual.
    - `train: the ship that took this one along stopped; waiting for the lock again`: that ship ended without an answer;
      this one queues again and may still go in another train.
-   - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, or its own Validate turned red),
+   - Ship run only: `train: codex/<other> dropped (<reason>): it ships alone` (a conflict, its own Validate turned red, or `merging
+     <sha> changes .github/workflows/<file>, which the ship token may not push`: merge `origin/main` into that branch by hand),
      `train: codex/<other> stopped; the train goes on without it` (its run ended), `train: codex/<other> left behind: its
      Validate is red`, `train: released …` (this ship stops on its own conflict or red Validate; the others wait for the next
      train), `train: nobody left to take along; shipping alone`, `pushed (main already carries <sha>)`.
