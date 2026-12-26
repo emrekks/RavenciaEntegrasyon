@@ -1254,11 +1254,12 @@ Betik oturumdan önce root olarak koşar ve sürümleri `main`'deki dosyalardan 
 - .NET SDK (`global.json`) ve kilit dosyalarının NuGet paketleri;
 - PostgreSQL imajı (`deploy/compose/compose.yaml`);
 - web'in `node_modules`'ü (`package-lock.json`); oturum başı betiği onu klona taşır;
-- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri.
+- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri: web'in paketleri kurulunca, onların Playwright'ıyla, oturumun baktığı
+  klasöre (`PLAYWRIGHT_BROWSERS_PATH`; verilmemişse makinedeki `/opt/pw-browsers`).
 
-Adımlar yan yana ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız kurulum yaklaşık 5 dakikada biterse
-saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270 saniyede (`SETUP_LIMIT_SECONDS`)
-bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
+Adımlar yan yana (Chromium'unkiler sırayla) ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız
+kurulum yaklaşık 5 dakikada biterse saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270
+saniyede (`SETUP_LIMIT_SECONDS`) bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
 `/opt/ravencia/logs` içindedir; oturum başı çıktısı özeti "Environment setup" satırında yazar. Ağ ayarı: Limited, paket yöneticileri
 açık, ek adresler `builds.dotnet.microsoft.com`, `cdn.playwright.dev`, `playwright.download.prss.microsoft.com`.
 
@@ -1273,7 +1274,9 @@ iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle 
   kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
 - `dotnet restore --locked-mode` ve `dotnet tool restore` koşar;
 - sığ klonun git geçmişini tamamlar (`main` ile karşılaştıran testler ortak atayı ister);
-- klona `main`'e itmeyi reddeden bir pre-push kancası koyar.
+- klona `main`'e itmeyi reddeden bir pre-push kancası koyar;
+- "Playwright" satırında web'in Playwright'ının istediği Chromium'un (başsız kabuğu dahil) kurulu olup olmadığını, eksikse kuran komutu
+  yazar. Makinenin hazır Chromium'u başka bir sürüm olabilir; görsel denetimler eksikte ona geçer ve Validate'ten farklı ölçebilir.
 
 Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz. Bulut oturumu root olarak çalışır; klasör izni deneyen testler
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
