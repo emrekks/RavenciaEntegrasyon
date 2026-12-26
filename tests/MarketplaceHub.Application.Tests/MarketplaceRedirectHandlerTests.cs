@@ -7,7 +7,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// L30-2: a marketplace's keys never follow a redirect to another address.
+// L30-2: the keys of a marketplace or of E-Faturam never follow a redirect to another address.
 public sealed class MarketplaceRedirectHandlerTests
 {
     [Fact]
@@ -52,6 +52,7 @@ public sealed class MarketplaceRedirectHandlerTests
     [InlineData("Pazarama")]
     [InlineData("PttAvm")]
     [InlineData("PttAvmRestProbe")]
+    [InlineData("TrendyolEFaturam")]
     public void EveryMarketplaceClient_IsBuiltOnIt(string client)
     {
         using var provider = MarketplaceClients();
