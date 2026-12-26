@@ -91,7 +91,7 @@ assert_eq "" "$(git -C "$repo" status --porcelain)" "the clone is unchanged"
 remote_run() {
   status=0
   out="$(env CLAUDE_CODE_REMOTE=true HOME="$home" CLAUDE_PROJECT_DIR="$repo" CLAUDE_ENV_FILE="$work/env" \
-    RAVENCIA_NODE24_BIN="$work/no-node24" PATH="$stubs:$PATH" bash "$script" 2>&1)" || status=$?
+    RAVENCIA_NODE24_BIN="$work/no-node24" RAVENCIA_SETUP_DIR="$work/prepared" PATH="$stubs:$PATH" bash "$script" 2>&1)" || status=$?
 }
 calls() { grep -c "$1" "$STUB_LOG" || true; }
 
@@ -103,6 +103,7 @@ assert_contains "$out" "- .NET: dotnet restore and tool restore done; SDK 10.0.3
 assert_contains "$out" "- Push guard: pre-push hook refuses a push to main" "the push guard is installed"
 assert_contains "$(cat "$STUB_LOG")" "docker run -d --name ravencia-test-pg -p 127.0.0.1:55432:5432" "the container publishes on 127.0.0.1:55432 only"
 assert_contains "$(grep '^docker run' "$STUB_LOG")" " $pinned " "with the image compose.yaml pins, digest included, from Docker Hub"
+assert_contains "$out" "- Environment setup: no record on this machine" "a machine without the environment's setup is said"
 assert_contains "$out" "- Git history: full" "a full clone is left as it is"
 assert_contains "$(cat "$STUB_LOG")" "dotnet restore MarketplaceHub.sln --locked-mode" "restore runs in locked mode, as Validate"
 # shellcheck disable=SC2016 # expanded by the inner bash
@@ -126,6 +127,29 @@ assert_eq "1" "$(calls '^dotnet restore')" "dotnet restore is skipped while its 
 assert_eq "1" "$(calls '^docker run')" "the running container is reused"
 assert_eq "1" "$(grep -c '^# ravencia-cloud-env begin$' "$work/env")" "the variables file holds one block"
 assert_contains "$out" "npm ci skipped" "and the skip is reported"
+
+# The node_modules that the environment's setup (cloud-setup.sh) prepared is moved in when it belongs to the clone's two files, and only then.
+prepared_web="$work/prepared/repo/src/MarketplaceHub.Web"
+prepare() {
+  mkdir -p "$prepared_web/node_modules/prepared"
+  (cd "$1" && sha256sum package.json package-lock.json) >"$prepared_web/node_modules/.cloud-npm-ci.sha256"
+  printf '2026-12-26T10:00:00Z, 100 s, home /root\nweb: ok, 20 s\n' >"$work/prepared/summary"
+}
+clone_web="$repo/src/MarketplaceHub.Web"
+printf '{ "lockfileVersion": 3, "moved": true }\n' >"$clone_web/package-lock.json"
+prepare "$clone_web"
+remote_run
+assert_contains "$out" "- Web: node_modules of the environment's setup moved in" "the prepared node_modules is used"
+assert_contains "$out" "- Environment setup: 2026-12-26T10:00:00Z, 100 s, home /root; web: ok, 20 s" "the setup's own summary is shown"
+assert_eq "1" "$(calls '^npm ci')" "without npm ci"
+assert_dir "$clone_web/node_modules/prepared" "in the clone"
+remote_run
+assert_contains "$out" "node_modules up to date" "the next start keeps it"
+prepare "$clone_web"
+printf '{ "lockfileVersion": 3, "newer": true }\n' >"$clone_web/package-lock.json"
+remote_run
+assert_contains "$out" "- Web: npm ci done" "a clone with another lock file installs its own packages"
+assert_eq "2" "$(calls '^npm ci')" "with npm ci"
 
 # A failing install and an SDK global.json does not accept are reported; the session still starts.
 printf '{ "lockfileVersion": 3, "changed": true }\n' >"$repo/src/MarketplaceHub.Web/package-lock.json"

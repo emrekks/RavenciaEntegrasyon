@@ -82,11 +82,14 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Work in the session's own clone, on `codex/<topic>` (Validate runs only there): no worktree, no `link-web-deps.sh`. With
   `MARKETPLACEHUB_TEST_CONNECTION` set always pass `--filter` to `dotnet test`; `test-pg.sh` is for local machines (it would pick PostgreSQL 16).
 - Hooks do not format there: run `dotnet format` on the changed C# files and `npx eslint` on the changed web files before the commit.
-- Commit, then run `bash .claude/scripts/ready.sh` (about 5 minutes; in the background, a long change takes longer) and fix what it reports before the ship is
-  dispatched: the PostgreSQL lanes and the design checks run only on the release train, where a red one costs everybody a round.
-- The owner's request in the chat is the go-ahead: ship the finished change yourself with the computer off. Push
-  `codex/<topic>`, dispatch `ship.yml` for its sha and follow the run to `live:` (commands: `docs/CI-CD-DEPLOY.md` "Bulut oturumları"), then check live and report. Never push `main`, never run `ship.sh`.
+- `bash .claude/scripts/ready.sh` (about 5 minutes, a wide change longer; in the background) must be green before the ship: the PostgreSQL lanes and the
+  design checks run only on the release train, where a red one costs everybody a round. The ship command below runs it before the push: fix what it reports,
+  commit, give the command again; run it alone only to check earlier.
+- The owner's request in the chat is the go-ahead: ship the finished, committed change yourself with the computer off, with one command:
+  `bash .claude/scripts/cloud-ship.sh <topic>` (push, Ship run, its result, live check; exit 0 only on `live:`). Cut off: the same command or
+  `--follow <run id>` goes on, never a second dispatch. Then report. Never push `main`, never run `ship.sh`.
 - Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money.
+- The machine's tools and caches come from `.claude/scripts/cloud-setup.sh` on `main` (the environment's setup box only downloads and runs it).
 - No ssh, `/prod-sql` or `/prod-logs`: live is read through `live-check.yml`. The repository and its run logs are public, so no
   customer data, server address or secret goes into code, commits, branch names or logs.
 
