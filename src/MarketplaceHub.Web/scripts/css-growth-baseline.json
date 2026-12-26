@@ -36,7 +36,7 @@
     "legacy": true
   },
   "src/features/catalog/product-editor/product-editor-design-system.css": {
-    "important": 1,
+    "important": 0,
     "rootBumps": 0,
     "classRepeats": 3,
     "legacy": true
