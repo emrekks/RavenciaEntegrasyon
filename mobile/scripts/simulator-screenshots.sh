@@ -13,7 +13,7 @@ log="$out/$name.log" build_log="$out/$name-build.log"
 fail() {
   echo "$1" >&2
   tail -n 80 "$2" >&2
-  xcrun simctl io "$device" screenshot "$out/$name-failed.png" || true
+  bash scripts/simulator-picture.sh "$device" "$out/$name-failed.png" || true
   exit 1
 }
 
@@ -26,6 +26,9 @@ xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug
 # Booted after the build: a freshly booted simulator indexes for minutes and starves the compiler.
 echo "Booting"
 xcrun simctl bootstatus "$device" -b
+# The sign-in page moves all the time, and the simulator draws without a graphics card on a hosted runner: it fell so far behind that a
+# picture took minutes. The panel stands still for a phone with Reduce Motion on.
+xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 echo "Installing"
 xcrun simctl uninstall "$device" com.ravencia.panel || true
 xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimulator/App.app
@@ -49,7 +52,7 @@ wait_for() {
 }
 
 sleep 1
-xcrun simctl io "$device" screenshot "$out/$name-launch.png"
+bash scripts/simulator-picture.sh "$device" "$out/$name-launch.png"
 wait_for "$expected" "WebView loaded" 360 || fail "No page loaded within three minutes:" "$log"
 sleep 8 # the page draws itself after its load event
-xcrun simctl io "$device" screenshot "$out/$name.png"
+bash scripts/simulator-picture.sh "$device" "$out/$name.png"

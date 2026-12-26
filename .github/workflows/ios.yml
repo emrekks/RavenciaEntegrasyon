@@ -73,12 +73,12 @@ jobs:
           RAVENCIA_PANEL_URL: https://panel.invalid
         run: bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" offline "failed provisional navigation"
 
-      # Last: the animated sign-in page is heavy for the simulator on a hosted runner.
+      # Last: the sign-in page is heavy for the simulator on a hosted runner, also with Reduce Motion on (simulator-screenshots.sh).
       - name: Open the panel
         timeout-minutes: 10
         env:
           UDID: ${{ steps.device.outputs.udid }}
-          SIMCTL_CHILD_PANEL_SCRIPT: "console.log('Plugins on the page: ' + Object.keys(Capacitor.Plugins).sort().join(', '))"
+          SIMCTL_CHILD_PANEL_SCRIPT: "console.log('Plugins on the page: ' + Object.keys(Capacitor.Plugins).sort().join(', ')); console.log('Reduced motion: ' + matchMedia('(prefers-reduced-motion: reduce)').matches)"
         run: |
           set -Eeuo pipefail
           bash mobile/scripts/simulator-screenshots.sh "$UDID" "$RUNNER_TEMP/screenshots" sign-in
@@ -89,7 +89,8 @@ jobs:
           fi
 
       # A printed document, the lock cover (switcher: as the app switcher shows it) and the status bar over a light page (the app
-      # arguments stand for the saved setting), then the top of a scrolled page in both themes, the light one also on a phone set to dark: iOS fades it into the scroll view's background.
+      # arguments stand for the saved setting), then the top of a scrolled page in both themes, the light one also on a phone set to
+      # dark: iOS fades it into the scroll view's background.
       - name: Print sheet, lock cover, light theme and scrolled pages
         timeout-minutes: 15
         env:

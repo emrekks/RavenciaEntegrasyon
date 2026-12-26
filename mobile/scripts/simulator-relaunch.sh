@@ -13,10 +13,10 @@ until grep -qF -- "$expected" "$out/$name.log"; do
   if ((SECONDS >= deadline)); then
     echo "$name: no \"$expected\" in the app's log within 90 seconds:" >&2
     tail -n 40 "$out/$name.log" >&2
-    xcrun simctl io "$device" screenshot "$out/$name-failed.png" || true
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/simulator-picture.sh" "$device" "$out/$name-failed.png" || true
     exit 1
   fi
   sleep 1
 done
 sleep 12 # the page's own drawing and the script's effect
-xcrun simctl io "$device" screenshot "$out/$name.png"
+bash "$(dirname -- "${BASH_SOURCE[0]}")/simulator-picture.sh" "$device" "$out/$name.png"
