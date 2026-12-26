@@ -125,18 +125,18 @@ function quickEditLayout(products: Product[]) {
 // the stock used to be written without the cost and the prices (39-3).
 const loadCostWriter = () => import('./quick-edit-cost-write').catch(() => null)
 const costWriterGone = 'Başarısız: Hiçbir şey kaydedilmedi. Sayfayı yenileyip yeniden yazın.'
-// False once the window is gone, for work that ends after it.
-function useShownRef() {
-  const shown = useRef(true)
-  useEffect(() => { shown.current = true; return () => { shown.current = false } }, [])
-  return shown
+// For work that ends after a wait: false once the window is gone, or while it asks whether to close.
+function useWantedRef(now: boolean) {
+  const wanted = useRef(now)
+  useEffect(() => { wanted.current = now; return () => { wanted.current = false } }, [now])
+  return wanted
 }
 // The editor window's Varyantlara Uygula: the cells and the values below are checked, then handed to the editor with the
-// switches flipped here. Returns why nothing was applied, or null. A window closed while the code was downloading applies
-// nothing when it arrives.
-async function handToEditor(shown: { readonly current: boolean }, draft: QuickEditDraft, values: Record<string, QuickEditDraftValues>, targets: string[], typed: { list: string; sale: string; cost: string; stock: string } | undefined, stockAction: 'SET' | 'ADD' | 'SUBTRACT', customDrafts: Record<string, boolean>, channelChanges: QuickEditChannelChange[]) {
+// switches flipped here. Returns why nothing was applied, or null. Code that arrives when the window is closed, or is asking
+// whether to close, applies nothing.
+async function handToEditor(wanted: { readonly current: boolean }, draft: QuickEditDraft, values: Record<string, QuickEditDraftValues>, targets: string[], typed: { list: string; sale: string; cost: string; stock: string } | undefined, stockAction: 'SET' | 'ADD' | 'SUBTRACT', customDrafts: Record<string, boolean>, channelChanges: QuickEditChannelChange[]) {
   const applier = await loadDraftApply()
-  if (!shown.current) return null
+  if (!wanted.current) return null
   if (!applier) return 'Hiçbir şey uygulanmadı. Yeniden deneyin.'
   const bulk = { listPrice: typed?.list ?? '', salePrice: typed?.sale ?? '', costPrice: typed?.cost ?? '', stockAction, stockAmount: typed?.stock ?? '' }
   const result = applier.applyQuickEditDraft(draft.rows, values, new Set(targets), bulk, row => variantAxisParts(row.optionSignature).map(part => part.value).join(', ') || row.sku || 'Varyant')
@@ -322,8 +322,9 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     return { ok: true, changes }
   }
   // The editor's window: one press at a time, the lock held while a press still downloads its code (a second one ran the
-  // editor's switches twice). The window can still be closed meanwhile, so only the button is busy, not the window.
-  const [applying, setApplying] = useState(false); const shown = useShownRef()
+  // editor's switches twice). The window can still be closed meanwhile; what is applied is what was on screen at the press,
+  // so the table and the fields take no input until then (inert).
+  const [applying, setApplying] = useState(false); const wanted = useWantedRef(!confirmClose)
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (saving) return
     if (draft) {
@@ -331,8 +332,8 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       const channelResult = collectChannelChanges()
       if (!channelResult.ok) { setNotice(`Başarısız: ${channelResult.message}`); return }
       if (saveOnce.held) return; setApplying(true)
-      const refused = await saveOnce.run(() => handToEditor(shown, draft, draftValues, targetIds, bulk.draft, stockAction, customDrafts, channelResult.changes)).finally(() => setApplying(false))
-      if (!shown.current) return
+      const refused = await saveOnce.run(() => handToEditor(wanted, draft, draftValues, targetIds, bulk.draft, stockAction, customDrafts, channelResult.changes)).finally(() => setApplying(false))
+      if (!wanted.current) return
       if (refused) setNotice(`Başarısız: ${refused}`); else onClose()
       return
     }
@@ -605,7 +606,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     {previewOpen && headImage && <Suspense fallback={null}><ImageLightboxModal image={{ url: headImage, title: contextTitle, modelCode: contextModelCode || null }} onClose={() => setPreviewOpen(false)} /></Suspense>}
     {confirmClose && unsaved && <DraftLeaveDialog count={draft ? undefined : draftCount} onStay={() => setConfirmClose(false)} onLeave={onClose} />}
     {draft && <UnsavedChangesGuard when={unsaved} message="Toplu Düzenleme penceresinde uygulanmamış değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur." />}
-    <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply}>
+    <form id="product-quick-edit-form" style={{ display: 'contents' }} onSubmit={apply} inert={applying}>
       <section className="rr-step"><header><span className="rr-stepn">1</span><div className="rr-h3">Varyantları Seç</div><small className="rr-lead">Satıra basarak seçin, {valueNoun} kutuya yazın.</small></header>
         <QuickEditCards rows={matrix.rows} sizes={matrix.sizes} cells={matrix.cells} idOf={item => item.variant.id} labelOf={itemLabel} barcodeOf={item => item.variant.barcode} selection={selection} renderCell={renderCell} caption={`${contextTitle}: renk ve beden varyantları`} heads={valueHeads} boxPx={valueKind === 'stock' ? 64 : priceBoxPx} head={<div className="rr-mx-tabs"><div className="rr-mx-pickfld"><PanelSelect ariaLabel="Düzenlenen Değer" value={activeTab?.id ?? ''} onChange={changeValue} width={240} options={valueOptions} triggerLabel={<span className="rr-mx-trig"><span className="rr-mx-trigk">Değer:</span>{activeTab ? valueText(activeTab) : ''}{valueTabs.some(tabHasDraft) && <i className="rr-mx-dot" aria-label="Kaydedilmemiş değişiklik var" />}</span>} /></div>
           {activeDraftChannel && <div className="rr-mx-switchrow"><label className={`rr-qt-custom${activeDraftChannel.custom ? ' rr-on' : ''}`} title={activeDraftChannel.custom ? `${activeDraftChannel.name}: kendi fiyatıyla satılır; panel fiyatı değişince değişmez.` : `${activeDraftChannel.name}: panel fiyatını izliyor; kendi fiyatını yazmak için açın.`}><input type="checkbox" role="switch" className="rr-qt-switch" checked={activeDraftChannel.custom} onChange={() => activeDraftChannel.onToggleCustom()} aria-label={`${activeDraftChannel.name} özel fiyat`} /><span>Özel Fiyat</span></label></div>}
@@ -613,7 +614,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
       </section>
       {!draft && selection.nothing && <p className="rr-note rr-qe-none" role="status">{scopeText}</p>}
       <Suspense fallback={null}><QuickEditBar open={Boolean(draft) || activeSelection.length > 1} count={activeSelection.length} lead={draft && !activeSelection.length ? 'Seçim Yok' : undefined} hideApply={Boolean(draft)} two={valueKind !== 'stock'}
-        summary={activeSelection.length ? selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])) : `${targetIds.length} varyantın tümüne`} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving}
+        summary={activeSelection.length ? selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])) : `${targetIds.length} varyantın tümüne`} fields={valueKind === 'stock' ? stockFields : valueFields} canApply={targetIds.length > 0 && canApply} busy={saving} locked={applying}
           onClear={() => selection.clear()}
           notes={<>{mirrorShown && <MirrorListCheck checked={mirrorList} onChange={setMirrorList} />}<p className="rr-qe-applied" role="status" aria-live="polite">{applied.split('\n').map((line, index) => index ? <small key={line}>{line}</small> : <span key={line}>{line}</span>)}</p>{stepValue === 'price' ? <AdjustNotes operation={priceOperation} sale={salePrice} list={listApplied} takesListPrice={showListPrice} columnId={priceConnectionId} items={targetIds.flatMap(id => itemById.get(id) ?? [])}
           draftOf={id => { const key = priceKey(id, priceConnectionId); const entry = priceDrafts.get(key); return entry && livePriceDraft(key, entry).value }} /> : null}</>} /></Suspense>
