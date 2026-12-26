@@ -18,22 +18,29 @@ mkdir -p "$bin" "$calls" "$work/tmp"
 cat > "$bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
-# The panel sync (alert-settings-sync.sh) is answered from $FAKE_PANEL_FILE (200) or with 204, and logged apart.
+# The stub keeps its own records also while the script under test may write no file (no_disk).
+ulimit -S -f hard 2>/dev/null || true
+# The panel sync (alert-settings-sync.sh) is answered from $FAKE_PANEL_FILE (200) or with 204, or with
+# FAKE_PANEL_STATUS (000: nobody answers; "cut": the connection breaks inside a 200), and logged apart.
 if printf '%s\n' "$@" | grep -q '/internal/alert-settings'; then
-  out=""; previous=""
+  previous=""
   for arg in "$@"; do
-    [[ "$previous" != --output ]] || out="$arg"
-    [[ "$previous" != --data-binary ]] || cp -- "${arg#@}" "$FAKE_CURL_DIR/../imported.txt"
-    [[ "$previous" != --config ]] || cp -- "$arg" "$FAKE_CURL_DIR/../sync-config.txt"
+    [[ "$previous" != --data-binary ]] || cat > "$FAKE_CURL_DIR/../imported.txt"
+    if [[ "$previous" == --config ]]; then
+      if [[ -p "$arg" ]]; then echo pipe; else echo file; fi > "$FAKE_CURL_DIR/../sync-config-kind.txt"
+      cat -- "$arg" > "$FAKE_CURL_DIR/../sync-config.txt"
+    fi
     previous="$arg"
   done
   printf '%s\n' "$*" >> "$FAKE_CURL_DIR/../sync.log"
-  if printf '%s\n' "$@" | grep -q '/import$'; then printf '201'; exit 0; fi
-  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then
-    # curl itself exits 23 with the status printed when the answer cannot be written.
-    printf '200'
-    cp -- "$FAKE_PANEL_FILE" "$out" 2>/dev/null || exit 23
-  else printf '204'; fi
+  # The body, then what --write-out '\n%{http_code}' adds.
+  if printf '%s\n' "$@" | grep -q '/import$'; then printf '\n201'; exit 0; fi
+  case "${FAKE_PANEL_STATUS:-}" in
+    000) printf '\n000'; exit 7 ;;
+    cut) head -n 2 -- "$FAKE_PANEL_FILE"; printf '\n200'; exit 18 ;;
+    ?*) printf 'no\n%s' "$FAKE_PANEL_STATUS"; exit 0 ;;
+  esac
+  if [[ -n "${FAKE_PANEL_FILE:-}" ]]; then cat -- "$FAKE_PANEL_FILE"; printf '\n200'; else printf '\n204'; fi
   exit 0
 fi
 n=$(find "$FAKE_CURL_DIR" -mindepth 1 -maxdepth 1 -type d | wc -l)
@@ -64,13 +71,14 @@ smtp="$work/alert_smtp.txt"
 webhook="$work/alert_webhook_url.txt"
 password="abcdefghijklmnop"
 
+# NO_DISK=1: no process may write a byte to any file (a file size limit of 0, which pipes do not know), as on a full disk.
 run_alert() {
   local status=0
   rm -rf -- "${calls:?}"/*
-  output="$(PATH="${EXTRA_BIN:-$bin}:$bin:$PATH" TMPDIR="${ALERT_TMPDIR:-$work/tmp}" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
-    RAVENCIA_ALERT_CACHE_FILE="$work/cache/alert_smtp.txt" RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" \
+  output="$(PATH="${EXTRA_BIN:-$bin}:$bin:$PATH" TMPDIR="${ALERT_TMPDIR:-$work/tmp}" NO_DISK="${NO_DISK:-}" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE="$smtp" RAVENCIA_ALERT_URL_FILE="$webhook" \
+    RAVENCIA_ALERT_CACHE_FILE="${ALERT_CACHE:-$work/cache/alert_smtp.txt}" RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" \
     RAVENCIA_ALERT_SYNC_URL="https://panel.example.invalid/internal/alert-settings" \
-    bash "$script" "$@" 2>&1)" || status=$?
+    bash -c '[[ -z "$NO_DISK" ]] || { trap "" XFSZ; ulimit -S -f 0; }; exec bash "$@"' _ "$script" "$@" 2>&1)" || status=$?
   exit_code="$status"
   call_count="$(find "$calls" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 }
@@ -202,7 +210,15 @@ rm -f -- "$smtp"
 run_alert "Webhook only"
 assert_eq 0 "$exit_code" "webhook only: exit 0"
 assert_eq 1 "$call_count" "webhook only: one curl call"
-assert_contains "$(cat "$calls/0/argv")" "https://hooks.slack.com/services/T000/B000/XXXX" "webhook only: webhook URL"
+assert_contains "$(cat "$calls/0/config")" 'url = "https://hooks.slack.com/services/T000/B000/XXXX"' "webhook only: webhook URL"
+assert_eq pipe "$(cat "$calls/0/config_kind")" "webhook only: the URL comes through a pipe"
+assert_not_contains "$(cat "$calls/0/argv")" "T000" "webhook only: the URL is not on the command line"
+printf 'https://api.telegram.org/bot12:SECRET/sendMessage?chat_id=-100&x=1\n' > "$webhook"
+run_alert "Telegram"
+assert_eq 0 "$exit_code" "Telegram: exit 0"
+assert_eq 'url = "https://api.telegram.org/bot12:SECRET/sendMessage"' "$(cat "$calls/0/config")" "Telegram: the bot's URL"
+assert_contains "$(cat "$calls/0/argv")" $'chat_id=-100\n' "Telegram: the chat"
+assert_not_contains "$(cat "$calls/0/argv")" "SECRET" "Telegram: the bot's token is not on the command line"
 
 printf 'not-an-address\nowner@example.com\n%s\n' "$password" > "$smtp"
 rm -f -- "$webhook"
@@ -243,6 +259,7 @@ assert_contains "$(cat "$calls/1/stdin")" "To: <first@example.com>, <second@exam
 assert_contains "$(cat "$calls/0/stdin")" "To: <first@example.com>, <second@example.com>" "panel settings: both recipients in To"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$work/cache/alert_smtp.txt")" "panel settings: cache refreshed"
 assert_eq "$(cat "$work/panel.txt")" "$(cat "$smtp")" "panel settings: host file refreshed"
+assert_eq same "$(if cmp -s -- "$work/panel.txt" "$smtp"; then echo same; else echo different; fi)" "panel settings: byte for byte, so an unchanged answer is not written again"
 # Git Bash on Windows mounts without permission bits (every file reads 644 whatever the umask), so there is nothing to measure.
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) echo "  skip panel settings: cache is 0600 (no permission bits in Git Bash on Windows)" ;;
@@ -258,19 +275,62 @@ run_alert "API down"
 assert_eq 0 "$exit_code" "API down: exit 0"
 assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "API down: cached panel settings used"
 
-# No temporary file can be written (a full or read-only disk): the panel cannot be asked, the copies still send the alert.
-echo "no temporary file"
+# No disk to write to (full or read-only): no temporary folder, and neither copy on the host can be made. The panel is asked all
+# the same and its settings go straight to the mail server.
+echo "no writable disk"
 printf '%s\n' "$token" > "$work/alert_sync_token.txt"
 export FAKE_PANEL_FILE="$work/panel.txt"
-rm -f -- "$work/sync.log"
-ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
-assert_eq 0 "$exit_code" "cache: exit 0 ($output)"
-assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "cache: the alert goes with the cached settings"
-assert_contains "$(cat "$calls/0/config")" "qrstuvwxyzabcdef" "cache: with the credentials"
+rm -rf -- "$work/sync.log" "$work/cache" "$smtp"
+sent_with_the_panel_settings() {
+  assert_eq 0 "$exit_code" "$1: exit 0 ($output)"
+  assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "$1: the alert goes with the panel's settings"
+  assert_contains "$(cat "$calls/0/config")" "qrstuvwxyzabcdef" "$1: with the credentials"
+  assert_contains "$(mail_part text/plain)" "$2" "$1: the whole message"
+  assert_contains "$(mail_part text/html)" 'src="cid:ravencia-logo@ravencia.com"' "$1: in its design"
+  assert_not_contains "$(cat "$calls/0/argv" "$work/sync.log")" "qrstuvwxyzabcdef" "$1: password not on a command line"
+  assert_not_contains "$(cat "$calls/0/argv" "$work/sync.log")" "$token" "$1: token not on a command line"
+  assert_eq pipe "$(cat "$work/sync-config-kind.txt")" "$1: the token comes through a pipe, not a file"
+  assert_not_contains "$output" "qrstuvwxyzabcdef" "$1: password not printed"
+}
+real_smtp="$smtp"
+smtp=/dev/full/alert_smtp.txt
+ALERT_TMPDIR="$work/no-such-dir" ALERT_CACHE=/dev/full/alerts/alert_smtp.txt run_alert "Disk full"
+sent_with_the_panel_settings "nowhere to write" "Disk full"
+smtp="$real_smtp"
+# The strict form: no process may write one byte to any file. Git Bash has no such limit, so there only CI shows it.
+if (trap '' XFSZ; ulimit -S -f 0 && ! printf x > "$work/probe") 2>/dev/null; then
+  printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
+  NO_DISK=1 run_alert "Yedek metin" "ravencia-backup.service"
+  assert_eq 3 "$call_count" "no byte to a file: the webhook and both recipients"
+  assert_contains "$(cat "$calls/0/config")" "https://hooks.slack.com/services/T000/B000/XXXX" "no byte to a file: the webhook goes"
+  rm -rf -- "${calls:?}/0"; mv -- "$calls/1" "$calls/0"; rm -f -- "$webhook"
+  sent_with_the_panel_settings "no byte to a file" "Panelin yedeği alınamadı"
+  assert_eq "" "$(find "$work/cache" "$smtp" -type f -size +0 2>/dev/null)" "no byte to a file: no copy was written"
+else
+  echo "  SKIPPED: no file size limit here (Git Bash); the strict form of the full disk is shown by CI."
+fi
+rm -rf -- "$work/cache" "$smtp"
+
+# A deploy runs the sync alone: copies it could not write are said, and the password is not.
+sync_status=0
+sync_output="$(PATH="$bin:$PATH" FAKE_CURL_DIR="$calls" RAVENCIA_ALERT_SMTP_FILE=/dev/full/alert_smtp.txt RAVENCIA_ALERT_CACHE_FILE=/dev/full/alerts/alert_smtp.txt \
+  RAVENCIA_ALERT_TOKEN_FILE="$work/alert_sync_token.txt" RAVENCIA_ALERT_SYNC_URL="https://panel.example.invalid/internal/alert-settings" \
+  bash "$repository_root/deploy/scripts/alert-settings-sync.sh" 2>&1)" || sync_status=$?
+assert_eq 1 "$sync_status" "deploy sync, copies not written: exit 1"
+assert_contains "$sync_output" "could not be written to the host" "deploy sync, copies not written: says so"
+assert_not_contains "$sync_output" "qrstuvwxyzabcdef" "deploy sync, copies not written: password not printed"
+
+# The panel gives no usable answer: the copies are used.
+export FAKE_PANEL_STATUS=000
+mkdir -p "$work/cache"; cp -- "$work/panel.txt" "$work/cache/alert_smtp.txt"
+printf 'host@gmail.com\nowner@example.com\n%s\n' "$password" > "$smtp"
+run_alert "Panel down"
+assert_eq 0 "$exit_code" "panel down, cache: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "panel@gmail.com" "panel down: the alert goes with the cached settings"
 rm -f -- "$work/cache/alert_smtp.txt"
-ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
-assert_eq 0 "$exit_code" "host file: exit 0 ($output)"
-assert_contains "$(cat "$calls/0/argv")" "host@gmail.com" "host file: the alert goes with it when there is no cache"
+run_alert "Panel down"
+assert_eq 0 "$exit_code" "panel down, host file: exit 0 ($output)"
+assert_contains "$(cat "$calls/0/argv")" "host@gmail.com" "panel down: the alert goes with the host file when there is no cache"
 
 # No copy either: whether a channel exists is unknown, so the alert failed; it is not "no channel configured".
 rm -f -- "$smtp"
@@ -280,24 +340,26 @@ unread() {
   assert_not_contains "$output" "No alert channel is configured" "$1: not taken for no channel"
   assert_not_contains "$output" "Alert sent to" "$1: nothing claimed"
 }
-ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
-unread "no temporary folder"
-# The folder can be made, but every write into it answers ENOSPC: the token's file, then the panel's answer.
-mkdir -p "$work/full-bin"
-for full in curl.conf panel.txt; do
-  cat > "$work/full-bin/mktemp" <<STUB
-#!/usr/bin/env bash
-mkdir -p "$work/full-$full" && ln -sfn /dev/full "$work/full-$full/$full" && echo "$work/full-$full"
-STUB
-  chmod +x "$work/full-bin/mktemp"
-  EXTRA_BIN="$work/full-bin" run_alert "Disk full"
-  unread "$full cannot be written"
+for answer in 000 401 502 200 cut; do
+  FAKE_PANEL_STATUS="$answer" run_alert "Disk full"
+  unread "panel answer $answer, no copy"
 done
 printf 'https://hooks.slack.com/services/T000/B000/XXXX\n' > "$webhook"
-ALERT_TMPDIR="$work/no-such-dir" run_alert "Disk full"
+run_alert "Disk full"
 assert_eq 1 "$exit_code" "unread settings and a webhook: exit 1"
 assert_contains "$output" "Alert delivered to 1 of 2 channel(s)." "unread settings and a webhook: the webhook took it"
 rm -f -- "$webhook"
+# No token to ask with: a cache that is there but holds no settings is a failed read, no cache at all is no channel.
+mv -- "$work/alert_sync_token.txt" "$work/token.off"
+printf 'broken\n' > "$work/cache/alert_smtp.txt"
+run_alert "Disk full"
+unread "broken cache"
+rm -f -- "$work/cache/alert_smtp.txt"
+run_alert "No channel"
+assert_eq 0 "$exit_code" "no token, no copy: exit 0"
+assert_contains "$output" "No alert channel is configured" "no token, no copy: no channel"
+mv -- "$work/token.off" "$work/alert_sync_token.txt"
+unset FAKE_PANEL_STATUS
 
 # The panel answers that it has none and there is no host file: really no channel.
 unset FAKE_PANEL_FILE
@@ -334,7 +396,7 @@ for smtp_exit in 28 7 67; do
   run_alert "Disk dolu"
   assert_eq 1 "$exit_code" "mail server fails ($smtp_exit): the e-mail channel failed (exit 1)"
   assert_eq 2 "$call_count" "mail server fails ($smtp_exit): the webhook and one e-mail attempt, not one per recipient"
-  assert_contains "$(cat "$calls/0/argv")" "https://hooks.slack.com/services/T000/B000/XXXX" "mail server fails ($smtp_exit): the webhook went first"
+  assert_contains "$(cat "$calls/0/config")" "https://hooks.slack.com/services/T000/B000/XXXX" "mail server fails ($smtp_exit): the webhook went first"
   assert_contains "$(cat "$calls/1/argv")" "owner@example.com" "mail server fails ($smtp_exit): the first recipient was tried"
   assert_contains "$output" "the other recipient(s) were not tried" "mail server fails ($smtp_exit): said so"
 done

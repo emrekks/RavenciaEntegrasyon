@@ -265,6 +265,28 @@ assert_eq "20270129 20270228 20270330 20270429 20270529 20270628 " \
 assert_eq "" "$(find "$work" -mindepth 1 -maxdepth 1 \( -name '2026*' \) -printf '%f ')" "months older than six are gone"
 assert_eq "5" "$(find "$work" -mindepth 1 -maxdepth 1 -name '20270[1-5]*' | wc -l | tr -d ' ')" "one set per month, not more"
 
+# --- from the state a server is in when the monthly rule arrives: no set older than about a month ---
+# 26 December 2026: two sets a day for a week, then one a week back to 22 November. Then a set every third evening until 11 March 2027.
+rm -rf -- "${work:?}"/*
+for day in 20 21 22 23 24 25; do make_sets "202612${day}T085900Z" "202612${day}T203000Z"; done
+make_sets 20261122T203000Z 20261129T203000Z 20261206T203000Z 20261213T203000Z
+simulation_start="$(date -u -d '2026-12-26 20:30:00 UTC' +%s)"
+(
+  # shellcheck source=deploy/backup/backup.sh
+  source "$repository_root/deploy/backup/backup.sh"
+  for ((day = 0; day <= 75; day += 3)); do
+    # shellcheck disable=SC2030 # deliberately scoped to this subshell: backup.sh reads it
+    BACKUP_NOW_EPOCH=$((simulation_start + day * 86400))
+    make_sets "$(date -u -d "@$BACKUP_NOW_EPOCH" +%Y%m%dT%H%M%SZ)"
+    prune_expired_backups
+  done
+) >/dev/null
+assert_eq "20261129 20261229 20270131 20270227 " \
+  "$(for month in 202611 202612 202701 202702; do find "$work" -mindepth 1 -maxdepth 1 -name "${month}*" -printf '%f\n' | sort | tail -n 1 | cut -c1-8; done | tr '\n' ' ')" \
+  "from a server with a month of sets: the newest set of November, December, January and February is there on 11 March"
+assert_eq "20261129 20261229 " "$(find "$work" -mindepth 1 -maxdepth 1 -name '2026*' -printf '%f\n' | sort | cut -c1-8 | tr '\n' ' ')" \
+  "and beyond the weekly window it is one set per month"
+
 # --- backup_set_epoch accepts only set names ------------------------------
 epoch_of() {
   (
