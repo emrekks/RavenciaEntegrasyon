@@ -70,14 +70,25 @@ internal sealed class PushSenderWorld : IDisposable
     }
 
     // Registered an hour ago unless the story says otherwise.
-    public async Task<PushDevice> DeviceAsync(Guid tenantId, Guid userId, DateTimeOffset? at = null, string environment = PushEnvironments.Production)
+    public async Task<PushDevice> DeviceAsync(Guid tenantId, Guid userId, DateTimeOffset? at = null, string environment = PushEnvironments.Production, Guid? sessionId = null)
     {
         await using var db = Db();
         var created = at ?? Clock.Now.AddHours(-1);
-        var device = new PushDevice { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = userId, DeviceToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), Environment = environment, CreatedAt = created, LastSeenAt = created };
+        var device = new PushDevice { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = userId, DeviceToken = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)), Environment = environment, SessionId = sessionId, CreatedAt = created, LastSeenAt = created };
         db.PushDevices.Add(device);
         await db.SaveChangesAsync();
         return device;
+    }
+
+    // Runs out in a week unless the story says when.
+    public async Task<Guid> SessionAsync(Guid tenantId, Guid userId, SessionState state = SessionState.Active, DateTimeOffset? expiresAt = null)
+    {
+        await using var db = Db();
+        var end = expiresAt ?? Clock.Now.AddDays(7);
+        var session = new UserSession { Id = Guid.CreateVersion7(), TenantId = tenantId, UserId = userId, State = state, TokenHash = Guid.NewGuid().ToString("N"), SessionVersion = 1, IssuedAt = Clock.Now.AddDays(-30), ExpiresAt = end, AbsoluteExpiresAt = end, RevokedAt = state == SessionState.Revoked ? Clock.Now : null };
+        db.UserSessions.Add(session);
+        await db.SaveChangesAsync();
+        return session.Id;
     }
 
     public async Task<(Guid Tenant, Guid User, PushDevice Device)> OwnerWithPhoneAsync()
