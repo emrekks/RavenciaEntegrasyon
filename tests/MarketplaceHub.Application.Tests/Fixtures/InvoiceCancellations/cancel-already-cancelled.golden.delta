@@ -143,6 +143,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:07",
+=1  Tables[Invoice].Rows[0].Version
 ~          "Version": 3
 =9  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-b2",
@@ -156,6 +157,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:11",
+=1  Tables[Invoice].Rows[1].Version
 ~          "Version": 2
 =9  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-b3",
@@ -171,6 +173,7 @@
 ~          "Status": "Cancelled",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:15",
+=1  Tables[Invoice].Rows[2].Version
 -          "Version": 1
 -        },
 -        {
@@ -205,6 +208,7 @@
 -          "TaxTotal": 20.0000,
 -          "TenantId": "tenant",
 -          "UpdatedAt": "T+00:00:09",
+-          "VatRateChoicesJson": null,
 =11  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-b1",
 ~          "Id": "pdf-b1",

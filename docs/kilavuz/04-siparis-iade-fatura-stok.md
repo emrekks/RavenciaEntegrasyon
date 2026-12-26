@@ -493,7 +493,7 @@ _Son doğrulama: 9 Aralık 2026._
   yalnız böyle siparişleri dışarıda bırakır. Bölünen paketin yenisi henüz okunmadıysa ya da pazaryeri paketi iptal
   göstermiyorsa bu kural uygulanmaz, uyarı eskisi gibi sorar (`InvoiceNoInvoiceDueReader.cs` › `EveryPackageCancelledAsync`).
 - **Son kontrol** (sağlayıcıya gitmeden hemen önce; `InvoicePreIssueCheck.cs` › `InvoicePreIssueCheck`): sipariş ya da paket iptal, iade,
-  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
+  teslim edilmemiş ya da ödeme bekliyor; KDV bilinmiyor ya da uyuşmuyor; satır, adet, fiyat, toplam ya da **alıcı** (tür, ad, vergi ya da T.C. kimlik
   numarası, vergi dairesi, adres, e-posta, telefon; faturaya yazılacak hâliyle) onaylanandan farklıysa kesim durur
   ve **yeniden sahip onayı** istenir. Panel kalan tutarla kendi başına fatura kesmez. Denetim her kesim yolunda aynıdır: ilk kesim, otomatik
   yeniden deneme, fatura detayındaki **E-Faturam'a Gönder** ve İşlem Takibi'ndeki yeniden deneme.
@@ -564,6 +564,21 @@ yine bilinmelidir (`InvoiceAmounts.cs` › `TryCalculatePackage`; `InvoiceDraftS
 `product.vatRate`, PttAVM `KdvOrani`, Shopify `taxLines.rate`); 2) yoksa ürün modelinin KDV'si (yalnız 0, 1, 8, 10, 20); 3) ikisi de yoksa **fatura
 durur** ("KDV Oranı Bilinmiyor"). Oran asla 0 varsayılmaz; tahmini, 0 olan ya da eski okumadan kalmış oran da "bilinmiyor".
 Metin olarak gelen oran, siparişi okuyan kod onu okuyabildiyse bildirilmiş sayılır (`RemoteNumberText.cs`): "20" ve "20.00" evet, "20,00" yalnız Hepsiburada'da.
+
+**KDV oranı uyuşmuyorsa fatura durur ve sahibe sorulur** (sahip kararı, 26 Ara 2026; `InvoiceIssuePolicy.cs` › `LineVatRateConflictOf`): pazaryerinin
+satıra bildirdiği oran siparişte kayıtlı orandan ya da ürün modelinin KDV'sinden farklıysa (dört ondalıkla karşılaştırılır) fatura kesilmez. Modelin KDV'si boşsa ya da
+0, 1, 8, 10, 20 dışındaysa bilinmiyor sayılır; ne uyuşmazlık çıkarır ne seçenek olur. Faturaya girmeyen (iptal ya da tümü iade) satıra bakılmaz.
+
+- **Soru**: "Fatura Oluşturma Önizlemesi" penceresinde **KDV Oranı Uyuşmuyor** bölümü satır başına oranları sunar: "Pazaryerinin Bildirdiği", "Ürün Kartındaki",
+  ikisinden de farklıysa "Siparişte Kayıtlı". Siparişte kayıtlı 0, pazaryeri ya da ürün kartı da 0 demiyorsa sunulmaz (bilinmeyen KDV %0 sayılmaz); fatura yine durur ve
+  tek seçenek kalsa da sorulur. Hiçbiri seçili gelmez; her satır seçilene kadar tutar gösterilmez ve onay verilmez. Seçince
+  tutarlar o oranla yeniden hesaplanır; hesap sunucudan dönmezse seçim alınmamış görünür, onay verilmez ve yeniden denenir. Sunulmayan bir oran kabul edilmez
+  (`InvoiceVatRateConflictPolicy.Offered`). Fatura başka bir nedenle zaten kesilemiyorsa oran sorulmaz, o neden yazar.
+- **Seçimin ömrü** (`InvoiceVatRateConflicts.cs` › `InvoiceVatRateConflictPolicy`): seçim, aralarından seçildiği oranlarla birlikte faturada saklanır
+  (`billing.invoices.VatRateChoicesJson`) ve yalnız o oranlar aynı kaldıkça geçerlidir; biri değişirse fatura yine durur ve yeniden sorar.
+  Seçim yalnız o faturayı belirler: ürünün KDV Oranı, sipariş satırı ve pazaryeri değişmez.
+- **Her yolda aynı**: tek ve toplu kesim, yeniden gönderim, taslak denetimi ve son kontrol (`ORDER_LINE_VAT_RATE_CONFLICT`). Toplu kesimde yalnız uyuşmayan sipariş
+  dışarıda kalır. Tek istisna: siparişe değil tek pakete bağlı eski faturanın son kontrolü oranlara bakmaz. Uyuşmazlık onaydan sonra çıkarsa E-Faturam'a bir şey gönderilmez, fatura bu nedenle bekler; önizlemesi açılıp oran seçilince sürer.
 
 **Fatura linki iletimi**: dosya değil, **link** iletilir. Hangi linkin gideceğini `MarketplaceInvoiceLinkPolicy` seçer
 (sahip kararı, 17 Kas 2026):

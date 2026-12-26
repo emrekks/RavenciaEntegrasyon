@@ -174,7 +174,7 @@
 ~          "IdempotencyKey": "golden:v1",
 =10  Tables[Invoice].Rows[0].OrderId
 ~          "OrderId": "order-v1",
-=19  Tables[Invoice].Rows[1].EttnUuid
+=20  Tables[Invoice].Rows[1].EttnUuid
 ~          "EttnUuid": "uuid-v2",
 =1  Tables[Invoice].Rows[1].Id
 ~          "Id": "invoice-v2",
@@ -185,7 +185,7 @@
 ~          "OrderId": "order-v2",
 =9  Tables[Invoice].Rows[1].UpdatedAt
 ~          "UpdatedAt": "T+00:00:18",
-=9  Tables[Invoice].Rows[2].EttnUuid
+=10  Tables[Invoice].Rows[2].EttnUuid
 ~          "EttnUuid": null,
 ~          "ExternalReference": "uuid-v4",
 ~          "Id": "invoice-v4",
@@ -201,7 +201,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:39",
-=10  Tables[Invoice].Rows[3].ExternalReference
+=11  Tables[Invoice].Rows[3].ExternalReference
 ~          "ExternalReference": null,
 ~          "Id": "invoice-v3",
 ~          "IdempotencyKey": "golden:v3",
@@ -214,7 +214,7 @@
 ~          "Status": "UnknownResult",
 =3  Tables[Invoice].Rows[3].UpdatedAt
 ~          "UpdatedAt": "T+00:00:29",
-=10  Tables[Invoice].Rows[4].ExternalReference
+=11  Tables[Invoice].Rows[4].ExternalReference
 ~          "ExternalReference": null,
 ~          "Id": "invoice-v5",
 ~          "IdempotencyKey": "golden:v5",
@@ -229,7 +229,7 @@
 ~          "Status": "Rejected",
 =3  Tables[Invoice].Rows[4].UpdatedAt
 ~          "UpdatedAt": "T+00:00:49",
-=1  Tables[Invoice].Rows[4]
+=2  Tables[Invoice].Rows[4]
 +        },
 +        {
 +          "CreatedAt": "T-03:00:00",
@@ -263,6 +263,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T-02:00:00",
++          "VatRateChoicesJson": null,
 +          "Version": 1
 =9  Tables[InvoiceLine].Rows[0].Id
 ~          "Id": "invoice-line-v1",

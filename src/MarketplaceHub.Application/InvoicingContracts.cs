@@ -425,11 +425,15 @@ public sealed record RemoteCancelledOrderLine(string OrderNumber, string? LineIt
 // AcknowledgeNoInvoiceDue: the owner confirmed "Yine de Kes" on the warning "Bu Sipariş İçin Fatura Gerekmiyor"
 // (InvoiceNoInvoiceDuePolicy). Without it an order whose every unit was returned (INVOICE_ORDER_FULLY_RETURNED)
 // or cancelled (INVOICE_ORDER_FULLY_CANCELLED) is refused; with it the whole original sale is invoiced.
-public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false, bool AcknowledgeNoInvoiceDue = false);
+// VatRateChoices: the rates the owner picked for the lines whose reported VAT rate is not the panel's (InvoiceVatRateConflictPolicy).
+public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false, bool AcknowledgeNoInvoiceDue = false,
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
 public sealed record InvoiceWorkspacePreviewRequest(IReadOnlyList<InvoiceWorkspacePreviewTarget> Items, bool IncludeInternetSalesInfo = false);
-public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false);
+public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false,
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
 public sealed record InvoiceWorkspacePreviewConfirmRequest(IReadOnlyList<InvoiceWorkspacePreviewConfirmation> Items, bool IncludeInternetSalesInfo = false);
-public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest, bool AcknowledgeNoInvoiceDue = false);
+public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest, bool AcknowledgeNoInvoiceDue = false,
+    IReadOnlyList<InvoiceVatRateChoice>? VatRateChoices = null);
 // The invoice draft's line as E-Faturam receives it (TrendyolEFaturamInvoicePayload.Figures): InvoiceUnitPrice the VAT-exclusive
 // unit price before the discount, LineExtensionAmount quantity times it, TaxableAmount after the discount (the VAT base).
 // UnitPrice stays the order's VAT-inclusive price.
@@ -497,7 +501,10 @@ public sealed record InvoiceWorkspacePreviewItem(
     string? InvoiceTypeCode = null,
     string? ProviderName = null,
     // Every package of the order was cancelled (owner, 23 Dec 2026): the warning offers no "Yine de Kes", no request opens it.
-    bool NoInvoiceDueForGood = false);
+    bool NoInvoiceDueForGood = false,
+    // "KDV Oranı Uyuşmuyor": the lines whose rate the owner is asked, each with his pick once the request carried one that
+    // stands; null when there are none. While one is open CanConfirm is false and Lines, Totals carry no draft.
+    IReadOnlyList<InvoiceVatRateConflict>? VatRateConflicts = null);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);

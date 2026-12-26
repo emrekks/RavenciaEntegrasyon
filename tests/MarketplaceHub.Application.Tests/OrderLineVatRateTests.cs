@@ -1,8 +1,10 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 using MarketplaceHub.Infrastructure.Adapters.N11;
 using MarketplaceHub.Infrastructure.Adapters.Pazarama;
+using MarketplaceHub.Infrastructure.Persistence;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -78,7 +80,8 @@ public sealed class OrderLineVatRateTests
         foreach (var (platform, line) in new[] { ("N11", n11), ("TRENDYOL", trendyol) })
         {
             Assert.Equal((decimal?)expected, InvoiceIssuePolicy.ResolveLineVatRate(platform, line.SourceSnapshotJson, line.VatRate ?? 0m, null));
-            Assert.Equal((decimal?)expected ?? 1m, InvoiceIssuePolicy.ResolveLineVatRate(platform, line.SourceSnapshotJson, line.VatRate ?? 0m, 1m));
+            // A readable 20 against a card of 1 is a conflict (owner, 26 Dec 2026), so the owner is asked.
+            Assert.Equal(expected is null ? 1m : null, InvoiceIssuePolicy.ResolveLineVatRate(platform, line.SourceSnapshotJson, line.VatRate ?? 0m, 1m));
         }
     }
 
@@ -143,7 +146,9 @@ public sealed class OrderLineVatRateTests
     // O1: an unreported rate is taken from the product card; with neither, the line has no rate and nothing is issued.
     [Theory]
     [InlineData("""{"id":"1","vatRate":10}""", null, 10.0)]
-    [InlineData("""{"id":"1","vatRate":10}""", 20.0, 10.0)]
+    // Owner, 26 Dec 2026: a card that says another rate than the reported one stops the invoice until he picks.
+    [InlineData("""{"id":"1","vatRate":10}""", 20.0, null)]
+    [InlineData("""{"id":"1","vatRate":10}""", 10.0, 10.0)]
     [InlineData("""{"id":"1"}""", 20.0, 20.0)]
     [InlineData(null, 1.0, 1.0)]
     [InlineData("""{"id":"1"}""", null, null)]
@@ -158,6 +163,91 @@ public sealed class OrderLineVatRateTests
     {
         var resolved = InvoiceIssuePolicy.ResolveLineVatRate("HEPSIBURADA", snapshot, storedLineVatRate: snapshot is null ? 0m : 10m, productCardVatRate: (decimal?)cardRate);
         Assert.Equal((decimal?)expected, resolved);
+    }
+
+    // Reported against stored and card, on all six marketplaces: percentages as numbers or text, Shopify's fractions added up,
+    // compared at the four decimals a line stores. An empty card rate, or one the panel does not take, is no other rate.
+    [Theory]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":10.0}""", 10.0, 10.0, false)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":20}""", 20.0, 10.0, true)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":20}""", 20.0, 18.0, false)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":20}""", 20.0, 0.1, false)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":20}""", 20.0, 0.0, true)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":8.33333}""", 8.3333, null, false)]
+    [InlineData("TRENDYOL", """{"lineId":"1","vatRate":8.33333}""", 8.3334, null, true)]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":10}""", 0.0, null, true)]
+    [InlineData("HEPSIBURADA", """{"id":"1","vatRate":"20,00"}""", 20.0, 20.0, false)]
+    [InlineData("HEPSIBURADA", """{"id":"1","VatRate":0}""", 0.0, null, false)]
+    [InlineData("N11", """{"orderLineId":"1","vatRate":"20.00"}""", 20.0, null, false)]
+    [InlineData("N11", """{"orderLineId":"1","vatRate":"20.00"}""", 20.0, 10.0, true)]
+    [InlineData("PAZARAMA", """{"product":{"vatRate":10}}""", 0.0, 10.0, true)]
+    [InlineData("PAZARAMA", """{"product":{"vatRate":10}}""", 10.0, 10.0, false)]
+    [InlineData("PTTAVM", """{"KdvOrani":"10"}""", 10.0, null, false)]
+    [InlineData("PTTAVM", """{"KdvOrani":"10"}""", 10.0, 20.0, true)]
+    [InlineData("SHOPIFY", """{"taxLines":[{"rate":0.08},{"rate":0.02}]}""", 10.0, 10.0, false)]
+    [InlineData("SHOPIFY", """{"taxLines":[{"rate":0.1}]}""", 0.1, null, true)]
+    [InlineData("SHOPIFY", """{"taxLines":[{"rate":"0.2"}]}""", 20.0, 10.0, true)]
+    // Nothing reported, nothing to differ from: the card's rate, as before.
+    [InlineData("TRENDYOL", """{"lineId":"1"}""", 0.0, 20.0, false)]
+    public void AReportedRateThatIsNotThePanelsIsAConflict(string platformCode, string snapshot, double stored, double? card, bool conflict)
+    {
+        var line = new OrderLine { Id = Guid.CreateVersion7(), ExternalLineId = "1", Sku = "S", TitleSnapshot = "Ürün", SourceSnapshotJson = snapshot, VatRate = (decimal)stored, RawStatus = "" };
+        Assert.Equal(conflict, InvoiceIssuePolicy.IsLineVatRateConflicting(platformCode, snapshot, (decimal)stored, (decimal?)card));
+        Assert.Equal(conflict, InvoiceIssuePolicy.LineVatRateConflictOf(platformCode, line, (decimal?)card) is not null);
+        if (conflict) Assert.Null(InvoiceIssuePolicy.ResolveLineVatRate(platformCode, snapshot, (decimal)stored, (decimal?)card));
+    }
+
+    // A pick stands for its own line, between exactly the rates it was made between, and only as one of them.
+    [Fact]
+    public void APickStandsOnlyBetweenTheRatesItWasMadeBetween()
+    {
+        var conflict = new InvoiceVatRateConflict(Guid.CreateVersion7(), "Ürün", "S", 20m, 1m, 10m);
+        var pick = new InvoiceVatRateChoice(conflict.OrderLineId, 10m, 20m, 1m, 10m);
+        decimal? Chosen(params InvoiceVatRateChoice[] picks) => InvoiceVatRateConflictPolicy.Answer(conflict, picks).ChosenRate;
+        Assert.Equal((10m, 20m, 1m), (Chosen(pick), Chosen(pick with { VatRate = 20m }), Chosen(pick with { VatRate = 1m })));
+        Assert.Equal(10m, Chosen(pick, pick));
+        foreach (var other in new[] { pick with { VatRate = 8m }, pick with { ReportedRate = 1m }, pick with { StoredRate = 20m }, pick with { CardRate = null }, pick with { OrderLineId = Guid.CreateVersion7() } })
+            Assert.Null(Chosen(other));
+        Assert.Null(Chosen(pick, pick with { VatRate = 20m }));
+        Assert.Null(Chosen());
+
+        var answered = InvoiceVatRateConflictPolicy.Answer(conflict, [pick]);
+        Assert.Equal([pick], InvoiceVatRateConflictPolicy.Read(InvoiceVatRateConflictPolicy.Write([answered])));
+        Assert.Null(InvoiceVatRateConflictPolicy.Write([conflict]));
+        Assert.Empty(InvoiceVatRateConflictPolicy.Read("{}"));
+    }
+
+    // What may be picked. An unknown VAT is never 0% (owner): a stored 0 nobody else says is not offered, and not taken either.
+    // InvoiceWorkspacePreviewModal.vat-conflict.test.tsx names the same cases.
+    [Theory]
+    [InlineData(20, 20, 10.0, new[] { 20, 10 })]
+    [InlineData(20, 10, 10.0, new[] { 20, 10 })]
+    [InlineData(20, 1, 10.0, new[] { 20, 10, 1 })]
+    [InlineData(20, 0, 10.0, new[] { 20, 10 })]
+    [InlineData(10, 0, 10.0, new[] { 10 })]
+    [InlineData(10, 0, null, new[] { 10 })]
+    [InlineData(10, 0, 0.0, new[] { 10, 0 })]
+    [InlineData(0, 10, null, new[] { 0, 10 })]
+    [InlineData(0, 0, 10.0, new[] { 0, 10 })]
+    public void AStoredZeroNobodyElseSaysIsNotOffered(int reported, int stored, double? card, int[] offered)
+    {
+        var conflict = new InvoiceVatRateConflict(Guid.CreateVersion7(), "Ürün", "S", reported, stored, (decimal?)card);
+        Assert.Equal(offered.Select(rate => (decimal)rate), conflict.OfferedRates);
+        Assert.Null(conflict.ChosenRate);
+        foreach (var rate in new decimal[] { 0m, 1m, 8m, 10m, 20m })
+            Assert.Equal(offered.Contains((int)rate) ? rate : null,
+                InvoiceVatRateConflictPolicy.Answer(conflict, [new(conflict.OrderLineId, rate, reported, stored, (decimal?)card)]).ChosenRate);
+    }
+
+    // The refusal names the marketplace and the way out: the preview, where the rate is picked.
+    [Fact]
+    public void TheConflictRefusalSendsTheOwnerToThePreview()
+    {
+        var refusal = InvoiceIssuePolicy.LineVatRateConflictFor("N11");
+        Assert.StartsWith("N11 siparişin", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("KDV Oranı Uyuşmuyor", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("önizlemesini aç", InvoiceIssuePolicy.DescribeValidationCode(refusal.Code), StringComparison.Ordinal);
+        Assert.True(InvoiceDeliveryPolicies.CanRetryPreProviderFailure(InvoiceStatus.ManualReview, refusal.Code, null));
     }
 
     [Fact]

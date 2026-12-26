@@ -85,7 +85,7 @@
 ~          "OrderId": "order-i1",
 =5  Tables[Invoice].Rows[0].Status
 ~          "Status": "Ready",
-=14  Tables[Invoice].Rows[1].ExternalReference
+=15  Tables[Invoice].Rows[1].ExternalReference
 ~          "ExternalReference": "remote-i2",
 ~          "Id": "invoice-i2",
 ~          "IdempotencyKey": "golden:i2",
@@ -93,7 +93,7 @@
 ~          "OrderId": "order-i2",
 =5  Tables[Invoice].Rows[1].Status
 ~          "Status": "UnknownResult",
-=14  Tables[Invoice].Rows[2].ExternalReference
+=15  Tables[Invoice].Rows[2].ExternalReference
 ~          "ExternalReference": "remote-i3",
 ~          "Id": "invoice-i3",
 ~          "IdempotencyKey": "golden:i3",
@@ -101,6 +101,7 @@
 ~          "OrderId": "order-i3",
 =9  Tables[Invoice].Rows[2].UpdatedAt
 ~          "UpdatedAt": "T+00:00:06",
+=1  Tables[Invoice].Rows[2].Version
 ~          "Version": 2
 +        },
 +        {
@@ -135,6 +136,7 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:09",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 =10  Tables[InvoiceDocument].Rows[0].FileAssetId
 ~          "FileAssetId": "asset-i1",
@@ -183,7 +185,7 @@
 +          "Status": "CONFIRMED",
 +          "TenantId": "tenant"
 +        },
-@ 376-392 "02"→"06"  Tables[MarketplaceDelivery].Rows[1]
+@ 380-396 "02"→"06"  Tables[MarketplaceDelivery].Rows[1]
 =7
 ~          "ExternalIdempotencyKey": "delivery:invoice-i3:package-i3",
 =1

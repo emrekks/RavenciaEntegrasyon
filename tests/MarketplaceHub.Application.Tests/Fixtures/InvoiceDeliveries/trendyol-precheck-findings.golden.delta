@@ -145,9 +145,10 @@
 +          "TaxTotal": 20.0000,
 +          "TenantId": "tenant",
 +          "UpdatedAt": "T+00:00:02",
++          "VatRateChoicesJson": null,
 +          "Version": 2
 +        },
-@ 256-289 "f1"→"f2"  Tables[Invoice].Rows[1]
+@ 256-290 "f1"→"f2"  Tables[Invoice].Rows[1]
 =12
 ~          "InvoiceNumber": "DAP2030000000002",
 =3
@@ -156,22 +157,22 @@
 ~          "Status": "ManualReview",
 =3
 ~          "UpdatedAt": "T+00:00:05",
-=2
-@ 290-323 "f2"→"f3"  Tables[Invoice].Rows[2]
+=3
+@ 291-325 "f2"→"f3"  Tables[Invoice].Rows[2]
 =12
 ~          "InvoiceNumber": "DAP2030000000003",
 =3
 ~          "LastErrorCode": "PLATFORM_INVOICE_STATUS_NOT_CLEAR",
 =14
 ~          "UpdatedAt": "T+00:00:08",
-=2
-@ 290-323 "f2"→"f4"  Tables[Invoice].Rows[3]
+=3
+@ 291-325 "f2"→"f4"  Tables[Invoice].Rows[3]
 =12
 ~          "InvoiceNumber": "DAP2030000000004",
 =18
 ~          "UpdatedAt": "T+00:00:10",
-=2
-@ 358-391 "f4"→"f5"  Tables[Invoice].Rows[4]
+=3
+@ 361-395 "f4"→"f5"  Tables[Invoice].Rows[4]
 =12
 ~          "InvoiceNumber": "DAP2030000000005",
 =3
@@ -180,19 +181,19 @@
 ~          "Status": "MarketplacePending",
 =3
 ~          "UpdatedAt": "T+00:00:13",
-=2
-@ 358-391 "f4"→"f6"  Tables[Invoice].Rows[5]
+=3
+@ 361-395 "f4"→"f6"  Tables[Invoice].Rows[5]
 =12
 ~          "InvoiceNumber": "DAP2030000000006",
 =18
 ~          "UpdatedAt": "T+00:00:16",
-=2
-@ 324-357 "f3"→"f7"  Tables[Invoice].Rows[6]
+=3
+@ 326-360 "f3"→"f7"  Tables[Invoice].Rows[6]
 =12
 ~          "InvoiceNumber": "DAP2030000000007",
 =18
 ~          "UpdatedAt": "T+00:00:19",
-=1
+=2
 ~        }
 +      ]
 +    },
@@ -210,17 +211,17 @@
 +          "Sha256": "<sha256>",
 +          "TenantId": "tenant"
 +        },
-@ 499-509 "f1"→"f2"  Tables[InvoiceDocument].Rows[1]
+@ 506-516 "f1"→"f2"  Tables[InvoiceDocument].Rows[1]
 =11
-@ 510-520 "f2"→"f3"  Tables[InvoiceDocument].Rows[2]
+@ 517-527 "f2"→"f3"  Tables[InvoiceDocument].Rows[2]
 =11
-@ 521-531 "f3"→"f4"  Tables[InvoiceDocument].Rows[3]
+@ 528-538 "f3"→"f4"  Tables[InvoiceDocument].Rows[3]
 =11
-@ 532-542 "f4"→"f5"  Tables[InvoiceDocument].Rows[4]
+@ 539-549 "f4"→"f5"  Tables[InvoiceDocument].Rows[4]
 =11
-@ 543-553 "f5"→"f6"  Tables[InvoiceDocument].Rows[5]
+@ 550-560 "f5"→"f6"  Tables[InvoiceDocument].Rows[5]
 =11
-@ 554-564 "f6"→"f7"  Tables[InvoiceDocument].Rows[6]
+@ 561-571 "f6"→"f7"  Tables[InvoiceDocument].Rows[6]
 =10
 ~        }
 +      ]
@@ -284,7 +285,7 @@
 +        }
 +      ]
 +    },
-@ 615-636 "MarketplaceDelivery"→"MarketplaceDeliveryState"  Tables[MarketplaceDeliveryState]
+@ 622-643 "MarketplaceDelivery"→"MarketplaceDeliveryState"  Tables[MarketplaceDeliveryState]
 =12
 ~          "Id": "id2",
 -          "IdempotencyKey": "delivery-event:id2:1",
@@ -326,7 +327,7 @@
 +          "UpdatedAt": "T+00:00:00",
 +          "Version": 1
 +        },
-@ 664-691 "id3"→"id4"  Tables[Order].Rows[1]
+@ 671-698 "id3"→"id4"  Tables[Order].Rows[1]
 =12
 ~          "ExternalOrderId": "f2",
 =1
@@ -334,7 +335,7 @@
 =4
 ~          "OrderNumber": "f2",
 =8
-@ 692-719 "id4"→"id5"  Tables[Order].Rows[2]
+@ 699-726 "id4"→"id5"  Tables[Order].Rows[2]
 =12
 ~          "ExternalOrderId": "f3",
 =1
@@ -342,7 +343,7 @@
 =4
 ~          "OrderNumber": "f3",
 =8
-@ 720-747 "id5"→"id6"  Tables[Order].Rows[3]
+@ 727-754 "id5"→"id6"  Tables[Order].Rows[3]
 =12
 ~          "ExternalOrderId": "f4",
 =1
@@ -350,7 +351,7 @@
 =4
 ~          "OrderNumber": "f4",
 =8
-@ 748-775 "id6"→"id7"  Tables[Order].Rows[4]
+@ 755-782 "id6"→"id7"  Tables[Order].Rows[4]
 =12
 ~          "ExternalOrderId": "f5",
 =1
@@ -358,7 +359,7 @@
 =4
 ~          "OrderNumber": "f5",
 =8
-@ 776-803 "id7"→"id8"  Tables[Order].Rows[5]
+@ 783-810 "id7"→"id8"  Tables[Order].Rows[5]
 =12
 ~          "ExternalOrderId": "f6",
 =1
@@ -366,7 +367,7 @@
 =4
 ~          "OrderNumber": "f6",
 =8
-@ 804-831 "id8"→"id9"  Tables[Order].Rows[6]
+@ 811-838 "id8"→"id9"  Tables[Order].Rows[6]
 =12
 ~          "ExternalOrderId": "f7",
 =1
@@ -400,21 +401,21 @@
 +          "UpdatedAt": "<now>",
 +          "UserId": null
 +        },
-@ 865-884 "f2"→"f3"  Tables[PanelNotification].Rows[1]
+@ 872-891 "f2"→"f3"  Tables[PanelNotification].Rows[1]
 =8
 ~          "Id": "id11",
 ~          "Message": "Trendyol siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryeri fatura durumunu net bildirmedi. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin; yeni fatura kesilmez.",
 ~          "Payload": "{\"id\":\"invoice-problem:invoice-f3:review-required:\",\"message\":\"Trendyol sipari\\u015Finin faturas\\u0131 E-Faturam\\u0027da kesildi ve incelemenizi bekliyor. Neden: Pazaryeri fatura durumunu net bildirmedi. Pazaryeri panelinde kontrol edin. Faturalar sayfas\\u0131nda inceleyin; yeni fatura kesilmez.\",\"kind\":\"warning\",\"createdAt\":\"<now>\",\"read\":false,\"title\":\"Fatura \\u0130nceleme Gerekiyor\",\"operation\":\"Fatura takibi\",\"href\":\"/invoices?tab=ALL\\u0026q=f3\",\"actionLabel\":\"Faturaya Git\",\"platformCode\":\"TRENDYOL\",\"storeName\":\"TRENDYOL\",\"subject\":{\"kind\":\"invoice\",\"id\":\"invoice-f3\",\"label\":\"#f3\",\"href\":\"/invoices?tab=ALL\\u0026q=f3\"},\"groupKey\":\"invoice-problem:invoice-f3:review-required:\",\"recorded\":true,\"source\":\"Otomatik\",\"code\":\"PLATFORM_INVOICE_STATUS_NOT_CLEAR\"}",
 =9
-@ 865-884 "f2"→"f4"  Tables[PanelNotification].Rows[2]
+@ 872-891 "f2"→"f4"  Tables[PanelNotification].Rows[2]
 =8
 ~          "Id": "id12",
 =11
-@ 905-924 "f4"→"f6"  Tables[PanelNotification].Rows[3]
+@ 912-931 "f4"→"f6"  Tables[PanelNotification].Rows[3]
 =8
 ~          "Id": "id13",
 =11
-@ 885-904 "f3"→"f7"  Tables[PanelNotification].Rows[4]
+@ 892-911 "f3"→"f7"  Tables[PanelNotification].Rows[4]
 =8
 ~          "Id": "id14",
 =10
@@ -442,7 +443,7 @@
 +          "TenantId": "tenant",
 +          "Version": 1
 +        },
-@ 970-987 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
+@ 977-994 "1.0.0"→"V1"  Tables[PlatformConnection].Rows[1]
 =3
 ~          "DisplayName": "TRENDYOL",
 =1
@@ -488,7 +489,7 @@
 +          "UpdatedAt": "T+00:00:02",
 +          "Version": 2
 +        },
-@ 1011-1040 "f1"→"f2"  Tables[ShipmentPackage].Rows[1]
+@ 1018-1047 "f1"→"f2"  Tables[ShipmentPackage].Rows[1]
 =12
 ~          "MarketplaceInvoiceNumber": "OTHER-NO",
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:05",
@@ -497,7 +498,7 @@
 =9
 ~          "UpdatedAt": "T+00:00:05",
 =2
-@ 1041-1070 "f2"→"f3"  Tables[ShipmentPackage].Rows[2]
+@ 1048-1077 "f2"→"f3"  Tables[ShipmentPackage].Rows[2]
 =12
 ~          "MarketplaceInvoiceNumber": null,
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:08",
@@ -508,7 +509,7 @@
 =9
 ~          "UpdatedAt": "T+00:00:08",
 =2
-@ 1071-1100 "f3"→"f4"  Tables[ShipmentPackage].Rows[3]
+@ 1078-1107 "f3"→"f4"  Tables[ShipmentPackage].Rows[3]
 =11
 ~          "ManualInvoiceStatus": "UPLOADED",
 =1
@@ -518,11 +519,11 @@
 ~          "UpdatedAt": "T+00:00:00",
 ~          "Version": 1
 =1
-@ 1101-1130 "f4"→"f5"  Tables[ShipmentPackage].Rows[4]
+@ 1108-1137 "f4"→"f5"  Tables[ShipmentPackage].Rows[4]
 =11
 ~          "ManualInvoiceStatus": null,
 =18
-@ 1071-1100 "f3"→"f6"  Tables[ShipmentPackage].Rows[5]
+@ 1078-1107 "f3"→"f6"  Tables[ShipmentPackage].Rows[5]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:16",
 ~          "MarketplaceInvoiceRawStatus": "Received",
@@ -531,7 +532,7 @@
 =10
 ~          "UpdatedAt": "T+00:00:16",
 =2
-@ 1161-1190 "f6"→"f7"  Tables[ShipmentPackage].Rows[6]
+@ 1168-1197 "f6"→"f7"  Tables[ShipmentPackage].Rows[6]
 =13
 ~          "MarketplaceInvoiceObservedAt": "T+00:00:19",
 ~          "MarketplaceInvoiceRawStatus": "Rejected",
