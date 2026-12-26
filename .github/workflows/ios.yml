@@ -103,7 +103,7 @@ jobs:
           relaunch switcher -ShowSwitcherCover YES
           WAIT_FOR="Light theme" SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== 'light') { localStorage.setItem('ravencia.visualTheme', 'light'); location.reload() } else console.log('Light theme')" relaunch light
           scrolled() {
-            WAIT_FOR="Scrolled to" SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== '$1') { localStorage.setItem('ravencia.visualTheme', '$1'); location.reload() } else setTimeout(() => { document.activeElement?.blur(); document.body.style.paddingBottom = '150vh'; scrollTo(0, 330); console.log('Scrolled to ' + scrollY) }, 9000)" relaunch "$2"
+            WAIT_FOR="Scrolled to" SIMCTL_CHILD_PANEL_SCRIPT="if (localStorage.getItem('ravencia.visualTheme') !== '$1') { localStorage.setItem('ravencia.visualTheme', '$1'); location.reload() } else setTimeout(() => { document.body.style.paddingBottom = '150vh'; scrollTo(0, 330); console.log('Scrolled to ' + scrollY) }, 9000)" relaunch "$2"
           }
           scrolled light scrolled-light
           xcrun simctl ui "$UDID" appearance dark
