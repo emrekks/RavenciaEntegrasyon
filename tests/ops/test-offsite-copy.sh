@@ -88,12 +88,13 @@ assert_eq 0 "$status" "uploads when configured"
 assert_contains "$output" "Skipping backup set 20261103T085900Z" "skips a set whose checksum does not match"
 assert_contains "$output" "20261102T085900Z written to gdrive:ravencia-yedek/20261102T085900Z.tar.age" "uploads the newest verified set"
 uploaded="$remote/ravencia-yedek/20261102T085900Z.tar.age"
-if [[ -s "$uploaded" ]] && head -n 1 "$uploaded" | grep -qx 'AGE-ENCRYPTED'; then
+if [[ -s "$uploaded" ]] && grep -qx 'AGE-ENCRYPTED' <<<"$(head -n 1 "$uploaded")"; then
   pass "the uploaded object went through age"
 else
   fail "the uploaded object went through age"
 fi
-if tail -n +2 "$uploaded" | tar -tf - | grep -qx '20261102T085900Z/database.dump'; then
+# The whole listing first: grep -q leaves at its match, and under pipefail a tar still writing then fails the pipeline.
+if grep -qx '20261102T085900Z/database.dump' <<<"$(tail -n +2 "$uploaded" | tar -tf -)"; then
   pass "the object is a tar of the set directory"
 else
   fail "the object is a tar of the set directory"
@@ -116,7 +117,8 @@ printf 'truncated' > "$uploaded"
 status=0; output="$(run_copy)" || status=$?
 assert_eq 0 "$status" "uploads again over a copy that does not match its record"
 assert_contains "$output" "does not match its record" "says the copy did not match its record"
-if tail -n +2 "$uploaded" | tar -tf - | grep -qx '20261102T085900Z/database.dump'; then
+# The whole listing first: grep -q leaves at its match, and under pipefail a tar still writing then fails the pipeline.
+if grep -qx '20261102T085900Z/database.dump' <<<"$(tail -n +2 "$uploaded" | tar -tf -)"; then
   pass "the copy uploaded again is whole"
 else
   fail "the copy uploaded again is whole"
