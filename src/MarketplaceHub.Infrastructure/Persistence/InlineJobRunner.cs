@@ -7,7 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // ARC-007 (9 Dec 2026): the one way the API runs a job inside a request that has asked for it (the panel's connection test, the
 // instant order refresh): the job is added already leased to the request (IJobLeaseService.AddLeased), the work runs, and the
-// job is closed with the outcome. The caller is answered with the work's own result, unchanged.
+// job is closed with the outcome. The caller is answered with the work's own result; only a text that promises another try, true
+// of a queued job, says instead that nothing repeats this one (InlineAdapterMessages).
 //
 // Why leased from the start and not queued and then leased (as InvoiceInlineRunner does): a queued, runnable job wakes the
 // worker's lanes at once (the insert trigger notifies), and a worker that leases it first would run the work where the caller
@@ -56,6 +57,9 @@ internal sealed class InlineJobRunner(AppDbContext db, IJobLeaseService leases, 
             await CompleteQuietlyAsync(leased, JobExecutionResult.Retry(FaultCode, FaultSummary));
             throw;
         }
+
+        if (result.Kind != JobCompletionKind.Succeeded && result.ErrorSummary is { } summary)
+            result = result with { ErrorSummary = InlineAdapterMessages.Translate(summary, result.RetryAfter) };
 
         // What goes into the queue is the result with the run's secret values masked (a marketplace's refusal can quote what it was
         // sent); the caller is answered with the result as it came.

@@ -13,7 +13,7 @@ log="$out/$name.log" build_log="$out/$name-build.log"
 fail() {
   echo "$1" >&2
   tail -n 80 "$2" >&2
-  xcrun simctl io "$device" screenshot "$out/$name-failed.png" || true
+  bash scripts/simulator-picture.sh "$device" "$out/$name-failed.png" || true
   exit 1
 }
 
@@ -32,6 +32,8 @@ xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimula
 
 # Debug builds print Capacitor's log to the console; "WebView loaded" is written when a page has finished loading.
 echo "Starting"
+still="$(cat scripts/simulator-still.js)"
+export SIMCTL_CHILD_PANEL_SCRIPT="$still${SIMCTL_CHILD_PANEL_SCRIPT:-}"
 : > "$log"
 xcrun simctl launch --console-pty "$device" com.ravencia.panel < /dev/null > "$log" 2>&1 &
 trap 'kill %1 2>/dev/null || true' EXIT
@@ -49,7 +51,7 @@ wait_for() {
 }
 
 sleep 1
-xcrun simctl io "$device" screenshot "$out/$name-launch.png"
+bash scripts/simulator-picture.sh "$device" "$out/$name-launch.png"
 wait_for "$expected" "WebView loaded" 360 || fail "No page loaded within three minutes:" "$log"
 sleep 8 # the page draws itself after its load event
-xcrun simctl io "$device" screenshot "$out/$name.png"
+bash scripts/simulator-picture.sh "$device" "$out/$name.png"

@@ -11,8 +11,8 @@
 =2  Runs[archive-0].Result.Continues
 ~        "Continues": true
 =2  Runs[archive-0].Calls[0]
-~        "products.Archive key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0 \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"archived\\\":true},{\\\"barcode\\\":\\\"869000000111\\\",\\\"archived\\\":true}]}\"",
-+        "products.GetOperation key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0:result \"product-op-1\""
+~        "products.Archive key=pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>:card-0 \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"archived\\\":true},{\\\"barcode\\\":\\\"869000000111\\\",\\\"archived\\\":true}]}\"",
++        "products.GetOperation key=pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>:card-0:result \"product-op-1\""
 =3  Runs[archive-1].Run
 ~      "Run": "archive-1",
 ~      "JobType": "PRODUCT_ARCHIVE",
@@ -23,7 +23,7 @@
 =4  Runs[archive-1].Result.Succeeded
 ~        "Succeeded": true,
 =3  Runs[archive-1].Calls[0]
-~        "products.ListCatalog key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0:read {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869000000011\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
+~        "products.ListCatalog key=pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>:card-0:read {\"Cursor\":null,\"Limit\":100} {\"ModifiedAfter\":null,\"Barcode\":\"869000000011\",\"ProductMainId\":null,\"ContentId\":null,\"ProductUrl\":null,\"IncludePendingApproval\":false,\"CatalogStructure\":false,\"InventoryLevels\":false,\"ArchivedOnly\":false,\"Barcodes\":null}"
 =38  Tables[AuditLog].Table
 +      "Table": "AuditLog",
 +      "Rows": [
@@ -125,13 +125,13 @@
 ~          "CreatedAt": "T+00:00:04",
 ~          "EffectType": "PRODUCT_ARCHIVE",
 =2  Tables[ExternalEffectRecord].Rows[0].IdempotencyKey
-~          "IdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0",
+~          "IdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>:card-0",
 =2  Tables[ExternalEffectRecord].Rows[0].SentAt
 ~          "SentAt": "T+00:00:06",
 =59  Tables[IntegrationJob].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PAZARAMA",
 =2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
-~          "EffectIdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>",
+~          "EffectIdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>",
 =1  Tables[IntegrationJob].Rows[0].Id
 ~          "Id": "archive-job",
 ~          "JobDedupKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:archive-job",

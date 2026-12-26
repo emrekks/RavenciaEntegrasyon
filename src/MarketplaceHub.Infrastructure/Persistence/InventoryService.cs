@@ -23,19 +23,17 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
         return Page(rows, limit, x => x.Id);
     }
 
-    // K6: a stock write that kept colliding with the worker's order and reservation writes wrote nothing.
-    private static ServiceResult<InventoryItemView> StockWriteCollided() =>
-        ServiceResult<InventoryItemView>.Fail("STOCK_CHANGED", "Stok aynı anda başka bir işlemle (ör. yeni sipariş) değiştiği için kaydedilemedi. Sayfayı yenileyip tekrar deneyin.", 409);
 
     // A manual stock write sent again under its key answers with the item as it is now. A key another movement (a return
-    // restock, an order row) already holds is refused: before, it was answered as done and the stock never changed
-    // (SIPARIS-STOK-8).
-    private async Task<ServiceResult<InventoryItemView>?> ReplayAsync(Guid tenantId, string idempotencyKey, CancellationToken cancellationToken)
+    // restock, an order row) or another manual write (another variant, another count) already holds is refused: before, it was
+    // answered as done and the stock never changed (SIPARIS-STOK-8, B23).
+    private async Task<ServiceResult<InventoryItemView>?> ReplayAsync(Guid tenantId, Guid userId, Guid variantId, decimal change, string reason, string sourceEventId, string idempotencyKey,
+        CancellationToken cancellationToken)
     {
         var existing = await db.StockLedgerEntries.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existing is null) return null;
-        if (existing.MovementType != ManualMovementType)
-            return ManualStockSets.KeyReused();
+        var itemId = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && x.VariantId == variantId && x.LocationCode == "MAIN").Select(x => (Guid?)x.Id).SingleOrDefaultAsync(cancellationToken);
+        if (!ManualStockSets.SameRequest(existing, itemId, userId, change, reason, sourceEventId)) return ManualStockSets.KeyReused();
         var prior = await FindItemAsync(tenantId, existing.InventoryItemId, cancellationToken);
         return prior is null ? NotFound<InventoryItemView>() : ServiceResult<InventoryItemView>.Ok(prior);
     }
@@ -51,8 +49,8 @@ public sealed partial class InventoryService(AppDbContext db, CursorCodec cursor
     public async Task<ServiceResult<InventoryItemView>> SetOnHandAsync(Guid tenantId, Guid userId, Guid variantId, StockSetCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         if (ManualStockSets.Refusal(command) is { } invalid) return invalid;
-        if (await ReplayAsync(tenantId, idempotencyKey, cancellationToken) is { } replay) return replay;
-        return await SerializableWriteRetry.RunAsync(db, token => SetOnHandOnceAsync(tenantId, userId, variantId, command, idempotencyKey, correlationId, token), StockWriteCollided, cancellationToken);
+        return await ManualStockSets.WriteUnderKeyAsync(db, () => ReplayAsync(tenantId, userId, variantId, ManualStockSets.ChangeOf(command), command.Reason, command.SourceEventId, idempotencyKey, cancellationToken),
+            token => SetOnHandOnceAsync(tenantId, userId, variantId, command, idempotencyKey, correlationId, token), cancellationToken);
     }
 
     // Run again by SetOnHandAsync after a collision: the compare-and-set then reads the fresh on-hand, so a sale in

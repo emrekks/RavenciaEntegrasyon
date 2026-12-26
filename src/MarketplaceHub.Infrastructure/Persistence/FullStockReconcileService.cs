@@ -252,12 +252,17 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // The owner may run the nightly SHADOW or DIFF way by hand to see it at once; FULL (the default) is as before.
         var mode = request.Mode is null ? FullStockReconcileModes.Full : FullStockReconcileModes.Parse(request.Mode);
         if (mode is null) return ServiceResult<FullStockReconcileStarted>.Fail("VALIDATION_FAILED", "Yöntem Tam Gönderim, Gölge ya da Yalnız Farkı Gönder olmalıdır.", 422);
-        var requestKey = FullStockReconcileRuns.RequestKeyHash(idempotencyKey);
+        var keyHash = FullStockReconcileRuns.RequestKeyHash(idempotencyKey);
+        var requestKey = RequestKeyMatches.ReconcileStart(keyHash, request.ConnectionIds, mode);
         var now = timeProvider.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // One start at a time per tenant: the open-run check and the insert cannot interleave.
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
-        var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.RequestKey == requestKey).ToListAsync(cancellationToken);
+        var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && (x.RequestKey == keyHash || x.RequestKey.StartsWith(keyHash + ":"))).ToListAsync(cancellationToken);
+        // Its runs answer the press again, a store it had to skip included; other stores or another way under the key are another
+        // start, refused. A run from before the list was kept has none: only a start of exactly its stores is taken for the same.
+        if (replay.Any(run => run.RequestKey == keyHash ? run.Mode != mode : run.RequestKey != requestKey)
+            || replay.Any(run => run.RequestKey == keyHash) && !replay.Select(run => run.ConnectionId).ToHashSet().SetEquals(request.ConnectionIds)) return SalesResults.KeyConflict<FullStockReconcileStarted>("stok ve fiyat kontrolü");
         if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcilePolicy.AssumedBatchMinutes)).ToList(), [], true));
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
         // PTT AVM runs FULL or SHADOW only (FullStockReconcileModes.Allowed): a DIFF start for it is refused, nothing starts.

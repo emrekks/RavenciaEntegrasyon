@@ -13,7 +13,7 @@ set +x -Eeuo pipefail
 # A second run replaces what differs. api and worker read the key at their start, and Compose re-creates them only when a setting changed:
 # the fingerprint is one, so every change (another key under the same Key ID too) is effective with the next deploy.
 # Refused while a deploy runs (it holds ~/deploy-logs/.lock).
-# production.env is part of the secrets escrow: where that is switched on it is made anew at the end (lib.sh refresh_secrets_escrow); a
+# production.env and an installed key are part of the secrets escrow: where that is switched on it is made anew at the end (lib.sh refresh_secrets_escrow); a
 # failure there is a warning, the key stays installed.
 # Prints "installed" or "removed" with the Key ID, and never the key.
 

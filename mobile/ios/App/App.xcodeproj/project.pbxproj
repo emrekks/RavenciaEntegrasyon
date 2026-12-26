@@ -22,6 +22,7 @@
 		A1C0DE0130F0000000000001 /* RavenciaShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000000000002 /* RavenciaShellPlugin.swift */; };
 		A1C0DE0130F0000000000007 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000000000008 /* AppLock.swift */; };
 		A1C0DE0130F0000000000009 /* PushTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F000000000000A /* PushTaps.swift */; };
+		A1C0DE0130F000000000000C /* LockCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F000000000000D /* LockCover.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +43,7 @@
 		A1C0DE0130F0000000000008 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
 		A1C0DE0130F000000000000A /* PushTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushTaps.swift; sourceTree = "<group>"; };
 		A1C0DE0130F000000000000B /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		A1C0DE0130F000000000000D /* LockCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockCover.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -83,6 +85,7 @@
 				A1C0DE0130F0000000000004 /* RavenciaViewController.swift */,
 				A1C0DE0130F0000000000002 /* RavenciaShellPlugin.swift */,
 				A1C0DE0130F0000000000008 /* AppLock.swift */,
+				A1C0DE0130F000000000000D /* LockCover.swift */,
 				A1C0DE0130F000000000000A /* PushTaps.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -184,6 +187,7 @@
 				A1C0DE0130F0000000000001 /* RavenciaShellPlugin.swift in Sources */,
 				A1C0DE0130F0000000000009 /* PushTaps.swift in Sources */,
 				A1C0DE0130F0000000000007 /* AppLock.swift in Sources */,
+				A1C0DE0130F000000000000C /* LockCover.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

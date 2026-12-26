@@ -64,6 +64,11 @@ public sealed class IdempotencyMiddlewareGoldenPostgreSqlTests(PostgreSqlTenantI
         yield return ("server-error-unknown", [], [new Call(Endpoint: ServerError), new Call(Endpoint: ServerError)]);
         yield return ("endpoint-throws-unknown", [], [new Call(Endpoint: Throws), new Call(Endpoint: Created)]);
         yield return ("bad-request-forgets-the-key", [], [new Call(Endpoint: BadRequest), new Call(Endpoint: Created)]);
+        // A key belongs to the path it was issued for (B23): refused on another, free again once its record's day is over.
+        yield return ("key-of-another-path-refused", [], [new Call(Endpoint: Created), new Call(Path: "/api/v1/catalog/brands", Endpoint: Created)]);
+        yield return ("key-running-on-another-path-refused", [new Seed("/api/v1/catalog/brands", "golden-key", "IN_PROGRESS", TimeSpan.FromMinutes(5))], [new Call(Endpoint: Created)]);
+        yield return ("key-of-another-path-expired", [new Seed("/api/v1/catalog/brands", "golden-key", "COMPLETED", TimeSpan.FromMinutes(-1), ResponseStatus: 201, ResponseBody: "{}")],
+            [new Call(Endpoint: Created)]);
         yield return ("expired-completed-runs-again", [new Seed(Path, "golden-key", "COMPLETED", TimeSpan.FromMinutes(-1), ResponseStatus: 201, ResponseBody: "{}")],
             [new Call(Endpoint: Created)]);
         yield return ("expired-in-progress-becomes-unknown", [new Seed(Path, "golden-key", "IN_PROGRESS", TimeSpan.FromMinutes(-1))], [new Call(Endpoint: Created)]);

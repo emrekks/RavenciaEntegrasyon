@@ -1,4 +1,5 @@
 import { ApiRequestError, clientTimeoutCode, type HubRequestInit } from '../../../shared/api'
+import { isFinishedEarlier } from '../../../shared/idempotency'
 
 // "Oluştur" sends one generate request per drawing under one Idempotency-Key (SizeChartDialog): a press after a dropped
 // connection sends the same key, so the server replays the chart it drew, or answers that it is still drawing, instead
@@ -19,13 +20,18 @@ export function sizeChartGenerateInit(key: string, body: string, signal: AbortSi
 
 const unknownCodes = new Set(['IDEMPOTENCY_RESULT_UNKNOWN', 'IDEMPOTENCY_IN_PROGRESS', clientTimeoutCode])
 
+export const finishedSizeChartMessage = 'Beden tablosu çizildi ama yanıtı saklanmadı; tabloyu görmek için sayfayı yenileyin.'
+
+/** The drawing's answer is not at hand, though a chart may exist (or does: isFinishedEarlier): the newest one is asked for. */
 export function isUnknownSizeChartOutcome(reason: unknown): boolean {
+  if (isFinishedEarlier(reason)) return true
   if (reason instanceof ApiRequestError) return unknownCodes.has(reason.code ?? '') || (!reason.code && [502, 503, 504].includes(reason.status))
   return reason instanceof TypeError
 }
 
 export function sizeChartFailureMessage(reason: unknown): string {
   if (reason instanceof ApiRequestError && reason.code === clientTimeoutCode) return sizeChartTimeoutMessage
+  if (isFinishedEarlier(reason)) return finishedSizeChartMessage
   if (isUnknownSizeChartOutcome(reason)) return unknownSizeChartOutcomeMessage
   return reason instanceof Error && reason.message ? reason.message : 'Beden tablosu oluşturulamadı.'
 }

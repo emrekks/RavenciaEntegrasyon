@@ -164,7 +164,7 @@ internal sealed partial class ReturnQueryService
         var result = await returns.ReturnShipmentCompaniesAsync(context, cancellationToken);
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Ok(result.Value!)
-            : ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Fail(result.Error!.Code, result.Error.SafeMessage, result.Error.HttpStatus ?? 502);
+            : ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Fail(result.Error!.Code, result.Error.InlineMessage(), result.Error.HttpStatus ?? 502);
     }
 
     // A claim's amounts over all its return lines: a line whose order line is missing counts as one without amounts.
@@ -204,6 +204,6 @@ internal sealed partial class ReturnQueryService
         var result = await returns.IssueReasonsAsync(context, cancellationToken);
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<ReturnIssueReason>>.Ok(result.Value!)
-            : ServiceResult<IReadOnlyList<ReturnIssueReason>>.Fail(result.Error!.Code, result.Error.SafeMessage, result.Error.HttpStatus ?? 502);
+            : ServiceResult<IReadOnlyList<ReturnIssueReason>>.Fail(result.Error!.Code, result.Error.InlineMessage(), result.Error.HttpStatus ?? 502);
     }
 }

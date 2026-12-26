@@ -137,7 +137,7 @@ internal sealed partial class ShipmentService
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<RemoteCargoCompany>>.Ok(result.Value!)
             : ServiceResult<IReadOnlyList<RemoteCargoCompany>>
-                .Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.SafeMessage
+                .Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.InlineMessage()
                     ?? "Hepsiburada kargo firmaları okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
     }
 
@@ -186,6 +186,8 @@ internal sealed partial class ShipmentService
         var existing = await db.ExternalEffectRecords.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.IdempotencyKey == normalizedKey && x.EffectType.StartsWith(effectPrefix), cancellationToken);
         if (existing is not null)
         {
+            // What the key asked for (kept once Hepsiburada accepted it): other lines, carrier, desi or parcels under it are another package.
+            if (!RequestKeyMatches.Package(existing.ExpectedValue, command)) return KeyConflict<CreateOrderPackageResult>("paket isteği");
             if (existing.CompletedAt is null) return ServiceResult<CreateOrderPackageResult>.Fail("EXTERNAL_EFFECT_AMBIGUOUS", "Önceki paket oluşturma isteğinin sonucu kesinleşmedi; sipariş eşitlemesini bekleyin.", 409);
             var packageNumber = existing.EffectType[(effectPrefix.Length + 1)..];
             return packageNumber.Length > 0
@@ -230,7 +232,7 @@ internal sealed partial class ShipmentService
         var eligible = await orders.GetPackageableLineItemsAsync(new AdapterContext(tenantId, connection.Id, correlationId, $"{normalizedKey}:eligible", timeProvider.GetUtcNow().AddSeconds(30)), seed.LineItemId, cancellationToken);
         if (!eligible.IsSuccess && eligible.Error?.Class != AdapterErrorClass.NotFound)
             return ServiceResult<CreateOrderPackageResult>
-                .Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.SafeMessage ?? "Paketlenebilir kalemler okunamadı.",
+                .Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.InlineMessage() ?? "Paketlenebilir kalemler okunamadı.",
                     eligible.Error?.HttpStatus is >= 400 and <= 599 ? eligible.Error.HttpStatus.Value : 502);
         // Hepsiburada returns 404 when no *additional* lines can join the seed.
         // The seed itself can still be packaged, so preserve it as eligible.
@@ -262,13 +264,15 @@ internal sealed partial class ShipmentService
             var error = sent.Error;
             if (sent.Outcome == ExternalEffectSendOutcome.Uncertain) return await VerifyLaterAsync<CreateOrderPackageResult>(effect, cancellationToken);
             await effects.ReleaseAsync(effect, cancellationToken);
-            return ServiceResult<CreateOrderPackageResult>.Fail(error.Code, error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
+            return ServiceResult<CreateOrderPackageResult>.Fail(error.Code, error.InlineMessage(), error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 
         // No local projection here (only the effect row is written): the new package reaches the
         // order through the queued order read, which takes the "orders" lock itself.
         effect.EffectType = $"{effectPrefix}:{Uri.EscapeDataString(sent.Value.PackageNumber)}";
         effect.IdempotencyKey = normalizedKey;
+        // The package count it held only served the check of an unclear send; the request tells a repeat of this key from another one.
+        effect.ExpectedValue = RequestKeyMatches.PackageOf(command);
         await db.SaveChangesAsync(cancellationToken);
         _ = await EnqueueOrderSyncAsync(tenantId, connection.Id, order.OrderNumber, false, correlationId, cancellationToken);
         return ServiceResult<CreateOrderPackageResult>.Ok(sent.Value);
@@ -298,7 +302,7 @@ internal sealed partial class ShipmentService
         // The same request again (same key): it was applied; answer with the order as it is.
         var replay = await db.OrderStatusHistory.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId && x.SourceEventId.EndsWith(ShopifyManualStatusPolicy.KeySuffix(idempotencyKey)))
             .Select(x => x.CanonicalStatus).FirstOrDefaultAsync(cancellationToken);
-        if (replay is not null) return ServiceResult<ShopifyOrderStatusResult>.Ok(new(order.Id, order.DerivedStatus, order.Version));
+        if (replay is not null) return replay == normalizedStatus ? ServiceResult<ShopifyOrderStatusResult>.Ok(new(order.Id, order.DerivedStatus, order.Version)) : KeyConflict<ShopifyOrderStatusResult>("sipariş durumu");
         if (order.Version != expectedVersion) return Precondition<ShopifyOrderStatusResult>(order.Version);
 
         var now = timeProvider.GetUtcNow();
