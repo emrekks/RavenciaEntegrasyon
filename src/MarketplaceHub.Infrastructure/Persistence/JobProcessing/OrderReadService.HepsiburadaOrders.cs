@@ -283,7 +283,7 @@ internal sealed partial class OrderReadService
                     {
                         if (details.Error?.HttpStatus == 404)
                         {
-                            await RecordIssue(tenantId, $"package-status-order:{connectionId}:{orderPackagesForOrder.Key}",
+                            await RecordIssue(tenantId, OrderRefusalNotes.StatusOrderKey(connectionId, orderPackagesForOrder.Key),
                                 "HEPSIBURADA_STATUS_ORDER_DETAIL_NOT_FOUND",
                                 "Hepsiburada paket durumunda sipariş var ancak detay servisi siparişi bulamadı; paket durumu bu turda uygulanmadı.",
                                 cancellationToken);
@@ -298,7 +298,7 @@ internal sealed partial class OrderReadService
                 if (mergedOrder is null)
                 {
                     await RecordIssue(tenantId,
-                        $"package-order-snapshot:{connectionId}:{orderPackagesForOrder.Key}:{state.WindowIndex}:{state.Offset}",
+                        OrderRefusalNotes.OrderKey(OrderRefusalNotes.SnapshotKind, connectionId, orderPackagesForOrder.Key, orderPackagesForOrder.Select(item => item.Package), orderPackagesForOrder.Max(item => item.Package.OccurredAt)),
                         "HEPSIBURADA_PACKAGE_ORDER_SNAPSHOT_MISSING",
                         "Hepsiburada paket yanıtından bağlı sipariş satırları oluşturulamadı; paket yerel siparişe uygulanmadı.", cancellationToken);
                     continue;

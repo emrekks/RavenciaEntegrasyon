@@ -172,6 +172,46 @@ public sealed class AuditOpsFixes20261114PostgreSqlTests(PostgreSqlTenantIsolati
         Assert.False(await verification.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.Status != IssueStatus.Resolved && (x.Code == OperationalIssueRetentionService.OrderNotImportedCode || x.Code == "ORDER_LINE_COVERAGE_INVALID")));
     }
 
+    // L26-3: an order the panel has, a read of it refused whole. The read that takes the refused package closes the record; a
+    // read of its other package, an older one or another order's does not, and neither does it touch a record written before
+    // the key named the package.
+    [PostgreSqlFact]
+    public async Task ARefusedReadOfAStoredOrderClosesWithTheReadThatTakesItsPackage()
+    {
+        var (tenant, connection) = await SeedAsync("TRENDYOL");
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(fixture.Now.ToUnixTimeMilliseconds());
+        RemoteOrder Read(string number, int minute, string package, bool covered = true) => new(number, number, at.AddDays(-1), at.AddMinutes(minute), "TRY", 100, 0, 100, "{}", "{}", "{}",
+            [new RemoteOrderLine($"{number}-{package}-L", "S", null, "P", 1, 100, 20, "Created")],
+            [new RemotePackage(package, null, "Created", at.AddMinutes(minute), null, null, covered ? [new RemotePackageAllocation($"{number}-{package}-L", 1, 0, 0, 0, 0)] : [])], "{}");
+        async Task ApplyAsync(params RemoteOrder[] orders)
+        {
+            foreach (var order in orders)
+            {
+                await using var db = fixture.CreateContext();
+                await Processor(db, null!).UpsertOrders(tenant.Id, connection.Id, [order], CancellationToken.None);
+                await db.SaveChangesAsync();
+            }
+        }
+        async Task<IssueStatus[]> StatusesAsync()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Code == "ORDER_LINE_COVERAGE_INVALID").OrderBy(x => x.DedupeKey.Contains(":packages=")).Select(x => x.Status).ToArrayAsync();
+        }
+
+        await ApplyAsync(Read("7001", 0, "P-1"), Read("7001", 1, "P-2"), Read("7002", 0, "P-9"));
+        await using (var db = fixture.CreateContext())
+        {
+            db.OperationalIssues.Add(Issue(tenant.Id, $"order-coverage:{connection.Id}:7001:{at.AddMinutes(2).ToUnixTimeMilliseconds()}", "ORDER_LINE_COVERAGE_INVALID"));
+            await db.SaveChangesAsync();
+        }
+        await ApplyAsync(Read("7001", 5, "P-2", covered: false));
+        Assert.Equal([IssueStatus.Open, IssueStatus.Open], await StatusesAsync());
+        await ApplyAsync(Read("7001", 6, "P-1"), Read("7001", 4, "P-2"), Read("7002", 6, "P-9"));
+        Assert.Equal([IssueStatus.Open, IssueStatus.Open], await StatusesAsync());
+        await ApplyAsync(Read("7001", 7, "P-2"));
+        Assert.Equal([IssueStatus.Open, IssueStatus.Resolved], await StatusesAsync());
+    }
+
     // Live, 14 Nov 2026: five RETURN_LINE_ORDER_LINE_NOT_FOUND notices stayed open although every line was linked to its
     // order line by a later read. The read that links the line closes its notice, and the retention pass closes one
     // whose claim is not read again.

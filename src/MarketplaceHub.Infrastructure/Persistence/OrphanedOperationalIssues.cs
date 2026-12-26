@@ -301,9 +301,9 @@ public static class OrphanedOperationalIssues
             {KeyStarts("variant-link-rejected:")} AND {Connection} IS NOT NULL AND {Part(3)} = ''
             AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."HealthStatus" = '{MarketplaceVariantLinkHealth.Rejected}')
             """),
-        // order-contract / order-lines / order-coverage:{connection}:{order}:{event ms} (a stored order's read refused whole) has no rule:
-        // its key names the order, not the package that was refused, and the order row's date also moves with a sibling package's read
-        // or a status read without lines, so nothing stored proves that what was refused was taken since.
+        // order-contract / order-lines / order-coverage:{connection}:{order}:... (a stored order's read refused whole) has no rule: the order
+        // row's date also moves with a sibling package's read or a status read without lines, so nothing stored proves that what was
+        // refused was taken since. The read that takes it closes it, by the packages its key names (OrderRefusalNotes.Takes).
         // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
         // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
         new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""

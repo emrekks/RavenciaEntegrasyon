@@ -83,7 +83,9 @@ sipariş numarasıyla eşleşen siparişlerin tutarını, alıcı ve adresini, s
   olarak sayılır (`ShopifyHttpClient.OrderMapping.cs` › `MoneyAmount`, `IsReadableOrderLine`).
 - **Okuma sayfasında reddedilen sipariş** (her pazaryeri): sorun kaydı, siparişi ya da paketi yeniden alan ilk okumayla kendiliğinden
   kapanır; panelde zaten olan sipariş için de. İade talebinden kurulan sipariş ve Hepsiburada'nın satırsız paket durumu bu
-  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`).
+  okuma sayılmaz (`OrderRefusalNotes.cs` › `ClosePageRefusalsAsync`). Panelde olan siparişin bütünüyle reddedilen okuması (satırı, adedi
+  ya da paket dağılımı eksik) da kapanır: aynı siparişin daha yeni ve kabul edilen okuması reddedilen paketlerin hepsini getirdiğinde
+  (`OrderRefusalNotes.cs` › `Takes`). Yalnız başka bir paketini getiren okuma kapatmaz; 26 Aralık 2026'dan eski, paketini yazmayan kayıt 30 günde kapanır.
 
 ## 4.2 Siparişler sayfası
 _Son doğrulama: 9 Aralık 2026._

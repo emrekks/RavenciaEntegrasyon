@@ -321,7 +321,7 @@ internal sealed partial class OrderIngestionService
         if ((!isTrendyol && remote.Lines.Count == 0 && !keptWithUnreadableLines) || remote.Packages.Count == 0 && !isHepsiburada)
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_CONTRACT_INVALID", platformCode, cancellationToken);
-            await RecordIssue(tenantId, $"order-contract:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+            await RecordIssue(tenantId, OrderRefusalNotes.OrderKey("order-contract", connectionId, remote.ExternalOrderId, remote.Packages, remote.LastModifiedAt),
                 "ORDER_CONTRACT_INVALID", "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.",
                 cancellationToken);
             return false;
@@ -332,7 +332,7 @@ internal sealed partial class OrderIngestionService
             if (remote.Lines.Count > 0 && !PackageIngestionSafety.TryGetOrderedQuantities(remote.Lines, out remoteLineQuantities))
             {
                 await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
-                await RecordIssue(tenantId, $"order-lines:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+                await RecordIssue(tenantId, OrderRefusalNotes.OrderKey("order-lines", connectionId, remote.ExternalOrderId, remote.Packages, remote.LastModifiedAt),
                     "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "Sipariş satır kimliği veya miktarı geçersizdi; olayın hiçbir parçası uygulanmadı.",
                     cancellationToken);
                 return false;
@@ -361,7 +361,7 @@ internal sealed partial class OrderIngestionService
         if (remoteLineQuantities.Count > 0 && detailedPackages.Length > 0 && remoteLineQuantities.Keys.Any(lineId => !allocatedLineIds.Contains(lineId)))
         {
             await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_COVERAGE_INVALID", platformCode, cancellationToken);
-            await RecordIssue(tenantId, $"order-coverage:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}",
+            await RecordIssue(tenantId, OrderRefusalNotes.OrderKey("order-coverage", connectionId, remote.ExternalOrderId, remote.Packages, remote.LastModifiedAt),
                 "ORDER_LINE_COVERAGE_INVALID",
                 "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.", cancellationToken);
             return false;
