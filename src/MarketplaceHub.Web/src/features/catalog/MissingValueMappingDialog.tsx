@@ -8,6 +8,7 @@ import type { PublicationValueMappingFix } from './publication-attribute-readine
 import { rankValueCandidates } from './value-mapping-suggestions'
 import { ValuePicker, pickerOptions, type PickerOption } from '../marketplace/mappings/ValuePicker'
 import { mappingSaveErrorMessage, refreshMappingConflicts, saveAllMappings } from '../marketplace/mappings/mapping-refresh'
+import { referenceListMissing } from './reference-unread'
 import './missing-value-mapping-dialog.css'
 import { queryKeys } from '../../shared/api/query-keys'
 import { saveAttributeValueMapping } from './mapping-saves'
@@ -105,7 +106,9 @@ export function MissingValueMappingDialog({ connectionId, platformName, category
               {chosenName ? <em>{chosenName}</em> : <span className="missing-value-mapping-pending">{platformName} değeri seçilmedi</span>}
             </div>
             {list?.isLoading ? <p className="missing-value-mapping-state">{platformName} değer listesi yükleniyor…</p>
-              : list?.isError ? <p className="missing-value-mapping-state is-error">{platformName} değer listesi henüz alınmamış. Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.</p>
+              : list?.isError ? <p className="missing-value-mapping-state is-error">
+                {referenceListMissing(list.error) ? `${platformName} değer listesi henüz alınmamış. Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.`
+                : `${platformName} değer listesi okunamadı; birkaç dakika sonra pencereyi yeniden açın.`}</p>
                 : <ValuePicker value={chosen ?? ''} options={options} label={`${fix.valueLabel || fix.attributeName} için ${platformName} değeri`} placeholder={`${platformName} Değeri Seçin`} fitOptions
                   suggest={() => likelyValues(fix.valueLabel, options)} onChange={externalId => setChoices(current => ({ ...current, [key]: externalId }))} />}
           </div>

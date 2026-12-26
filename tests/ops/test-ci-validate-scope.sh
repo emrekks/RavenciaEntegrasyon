@@ -67,7 +67,7 @@ assert_eq "BootReadAllowlistTests.cs DocReferenceTests.cs EnumNameInputTests.cs 
   "$cs_readers" "the C# tests that read web, docs or .claude files are the known ones"
 web_readers="$(cd "$repository_root/src/MarketplaceHub.Web" && grep -rlE 'MarketplaceHub\.(Api|Application|Domain|Infrastructure|Worker)/|\.\./\.\./src/MarketplaceHub\.' src scripts tests --include='*.ts' --include='*.tsx' --include='*.mjs' --include='*.js' | sed 's#.*/##' | sort | tr '\n' ' ')"
 # check-release-note.test.mjs and required-fields.ts only name a C# path (in a case and a comment); the other four read one.
-assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts required-fields.ts validate-editor.test.ts " \
+assert_eq "check-release-note.test.mjs data-reset-inventory.test.ts hepsiburada-narrow-content.test.ts job-categories.test.ts job-outcome.test.ts required-fields.ts validate-editor.test.ts " \
   "$web_readers" "the web tests that read C# files are the known ones"
 # The marker keys: a changed cross-read file changes the key of the side whose tests read it, so the marker of the unchanged inputs is
 # never found for it. Run on the real files with a scratch index, so HEAD and the work tree stay as they are.

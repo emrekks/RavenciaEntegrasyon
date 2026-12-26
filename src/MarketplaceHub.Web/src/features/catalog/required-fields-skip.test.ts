@@ -29,7 +29,7 @@ describe('required fields skip notice (owner, 13 Nov 2026: "Eksik olanı atlası
 
   it('counts the skipped cards apart from the opened ones in Toplu Satışa Aç', () => {
     const result = { doneIds: ['a', 'b', 'c'], remainingIds: [], error: null }
-    expect(bulkStatusResultMessage('Aktif', result, 1)).toEqual({ title: 'Ürün Durumları Kısmen Güncellendi', message: '2 ürün “Aktif” olarak güncellendi.', kind: 'error' })
+    expect(bulkStatusResultMessage('Aktif', result, 1)).toEqual({ title: 'Ürün Durumları Kısmen Güncellendi', message: '2 renk kartı “Aktif” olarak güncellendi.', kind: 'error' })
     expect(bulkStatusResultMessage('Aktif', result, 3).title).toBe('Ürün Durumları Güncellenemedi')
     expect(bulkStatusResultMessage('Aktif', result).kind).toBe('success')
   })

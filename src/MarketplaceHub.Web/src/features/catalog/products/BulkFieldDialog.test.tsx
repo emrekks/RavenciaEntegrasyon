@@ -98,7 +98,7 @@ describe('BulkFieldDialog', () => {
     await pick('Atanacak Alan', 'Marka')
     await settle()
     await pick('Marka', 'Ravencia')
-    expect(summary()).toBe('2 ürün (6 varyant) için Marka = Ravencia yalnız boş olanlara atanacak')
+    expect(summary()).toBe('2 renk kartı (6 varyant) için Marka = Ravencia yalnız boş olanlara atanacak')
     await act(async () => { trigger('Marka').click() })
     expect([...document.body.querySelectorAll('[role="option"]')].map(item => item.textContent?.trim())).not.toContain('Eski Marka')
 
@@ -109,13 +109,13 @@ describe('BulkFieldDialog', () => {
   it('names the value in the footer and sends only the chosen field, whole models per request', async () => {
     const onDone = await renderDialog()
     await pick('Atanacak Alan', 'Desi')
-    expect(summary()).toBe('2 ürün (6 varyant) için Desi = — yalnız boş olanlara atanacak')
+    expect(summary()).toBe('2 renk kartı (6 varyant) için Desi = — yalnız boş olanlara atanacak')
     await apply()
     expect(document.body.querySelector('.rr-err')?.textContent).toContain('Desi sıfırdan büyük')
     expect(apiState.calls).toHaveLength(0)
 
     await typeInto(document.body.querySelector<HTMLInputElement>('input[aria-label="Desi"]')!, '0,5')
-    expect(summary()).toBe('2 ürün (6 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
+    expect(summary()).toBe('2 renk kartı (6 varyant) için Desi = 0,5 yalnız boş olanlara atanacak')
     await apply()
     expect(apiState.calls).toEqual([{ path: '/products/bulk-field', body: { productIds: ['p1', 'p2', 'p3'], field: 'desi', value: '0.5', overwrite: false } }])
     expect(onDone).toHaveBeenCalledTimes(1)
@@ -135,7 +135,7 @@ describe('BulkFieldDialog', () => {
     await renderDialog()
     await pick('Atanacak Alan', 'Satış Durumu')
     await pick('Satış Durumu', 'Satışa Kapalı')
-    expect(summary()).toBe('2 ürün (6 varyant) için Satış Durumu = Satışa Kapalı atanacak')
+    expect(summary()).toBe('2 renk kartı (6 varyant) için Satış Durumu = Satışa Kapalı atanacak')
     await apply()
     expect(apiState.calls[0].body).toEqual({ productIds: ['p1', 'p2', 'p3'], field: 'status', value: 'ARCHIVED', overwrite: false })
   })
@@ -173,7 +173,7 @@ describe('BulkFieldDialog', () => {
       expect(previews()).toEqual([{ path: '/products/bulk-field/preview', body: { productIds: ['p1', 'p2', 'p3'], field: 'vatRate', value: '20' } }])
       expect(note()).toBe('2 modelin dolu değerinin üzerine yazılacak.')
       expect(document.body.querySelector('.bf-overwrite > em')?.className).toBe('is-warn')
-      expect(summary()).toBe('2 ürün (6 varyant) için KDV Oranı = %20 atanacak; dolu olanların üzerine yazılacak')
+      expect(summary()).toBe('2 renk kartı (6 varyant) için KDV Oranı = %20 atanacak; dolu olanların üzerine yazılacak')
       expect(apiState.calls.filter(call => call.path === '/products/bulk-field')).toHaveLength(0)
 
       await apply()

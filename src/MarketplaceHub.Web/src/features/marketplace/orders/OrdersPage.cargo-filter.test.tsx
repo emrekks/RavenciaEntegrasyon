@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     requested.push(path)
     if (path.startsWith('/orders?')) return { items: [order(1, 'PTT Kargo Marketplace'), order(2, 'ptt'), order(3, 'Aras Kargo Marketplace')], nextCursor: null, hasMore: false, totalCount: 3 }
     if (path.startsWith('/orders/facets')) return facets
-    if (path.startsWith('/orders/summary')) return { tabCounts: {} }
+    if (path.startsWith('/orders/summary')) return {}
     if (path.startsWith('/dashboard/cancellations')) return { stores: [] }
     if (path.startsWith('/dashboard/bootstrap')) return { channels: [] }
     if (path.startsWith('/settings/shipping-label')) return { settings: null, version: 0 }

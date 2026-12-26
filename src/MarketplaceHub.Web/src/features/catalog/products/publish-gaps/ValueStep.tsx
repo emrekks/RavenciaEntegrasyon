@@ -9,6 +9,7 @@ import { ValuePicker, pickerOptions, type PickerOption } from '../../../marketpl
 import { planWithStoreUsage } from '../../../marketplace/attribute-value-mapping'
 import { readUsedValueIds } from '../../../marketplace/mappings/value-field-queries'
 import { rankValueCandidates } from '../../value-mapping-suggestions'
+import { referenceListMissing } from '../../reference-unread'
 import { CategoryPath, GapNote, StepSave, type GapStore } from './GapParts'
 import { categoriesText, count, valuesSavedText, yourValueText } from './gap-texts'
 import type { MappedCategory, ValueGap } from './gap-types'
@@ -103,8 +104,10 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
       setMatched(plan.mappings.length
         ? { text: `${count(plan.mappings.length)} değer aynı adlı ${store.name} değeriyle seçildi; kontrol edip Kaydet’e basın.`, tone: 'info', picked: true }
         : { text: `Aynı adlı ${store.name} değeri bulunamadı; değerleri listeden seçin.`, tone: 'info' })
-    } catch {
-      setMatched({ tone: 'error', text: listRead ? 'Aynı adlı değerler seçilemedi; yeniden deneyin.' : `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.` })
+    } catch (error) {
+      setMatched({ tone: 'error', text: listRead ? 'Aynı adlı değerler seçilemedi; yeniden deneyin.'
+        : !referenceListMissing(error) ? `${store.name} değer listesi okunamadı; biraz sonra yeniden deneyin.`
+        : `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden deneyin ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.` })
     } finally { setMatching(false) }
   }
   const where = paths && (paths.length === 1 ? <>Kategori: <CategoryPath category={paths[0]} /></> : `Kategori: ${categoriesText(categoryNames)}`)
@@ -117,7 +120,7 @@ function ValueGroup({ values, step, store, work, canSave, busy, paths }: {
     {matched && <p className={`pg-note is-${matched.tone}`} role="status">{matched.text}</p>}
     <div className="pg-vtable">
       <div className="pg-vrow is-head" aria-hidden="true"><span>{yourValueText(step.name)}</span><span>{locative(store.name)}ki Karşılığı{step.fieldName !== step.name && ` (${step.fieldName})`}</span></div>
-      {values.map(gap => <ValueRow key={gap.key} gap={gap} store={store} list={choices} listState={isError && !list.isFetching ? 'missing' : 'loading'} choice={keptFor(work.choices, gap)}
+      {values.map(gap => <ValueRow key={gap.key} gap={gap} store={store} list={choices} listState={isError && !list.isFetching ? referenceListMissing(list.error) ? 'missing' : 'unread' : 'loading'} choice={keptFor(work.choices, gap)}
         saved={keptFor(work.saved, gap) === true} refusal={keptFor(work.refusals, gap)} canSave={canSave} busy={busy} onOpen={open} onChoose={work.choose} />)}
     </div>
   </div>
@@ -127,7 +130,7 @@ type ValueRowProps = {
   gap: ValueGap
   store: GapStore
   list: ValueChoices | undefined
-  listState: 'loading' | 'missing'
+  listState: 'loading' | 'missing' | 'unread'
   choice: GapChoice | undefined
   saved: boolean
   refusal: string | undefined
@@ -154,6 +157,7 @@ function ValueCell({ gap, store, list, listState, choice, saved, canSave, busy, 
     placeholder={gap.stale ? 'Yeniden Seçin' : 'Seçin'} disabled={busy} onOpen={onOpen}
     suggest={() => likelyValues(gap.valueLabel, list)}
     notice={list ? undefined : <p className="vp-none">{listState === 'loading' ? `${store.name} değer listesi yükleniyor…`
+      : listState === 'unread' ? `${store.name} değer listesi okunamadı; biraz sonra yeniden açın.`
       : `${store.name} değer listesi henüz alınmamış. Biraz sonra yeniden açın ya da Eşleştirmeler sayfasından bu özelliğin değerlerini eşitleyin.`}</p>}
     onChange={externalId => onChoose(gap, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.label ?? externalId, snapshotId: list.snapshotId } : null)} />
 }

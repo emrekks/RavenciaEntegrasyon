@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The "Deploy to server" step of .github/workflows/deploy.yml, which exists in three jobs (deploy, deploy-retry-1, deploy-retry-2):
-# an SSH connection that never reached the server (TCP timeout or refusal, no banner, DNS) is tried again up to 3 times with
-# growing waits (20 and 40 s); any other failure, a session that dropped after login included, is NOT repeated (the server's
+# an SSH connection that never reached the server (TCP timeout or refusal, no banner, DNS) is tried once in round 1 and up to 3 times with
+# growing waits (20 and 40 s) in the later rounds; any other failure, a session that dropped after login included, is NOT repeated (the server's
 # deploy may be running, so it must not run twice). When a round never connected, the step ends green with unreachable=true and
 # the next job tries again on a NEW runner (waiting on the same runner does not help when its path to the host is down); the
 # last job turns that into a failure in its own step "SSH never connected", which ship.sh reads from the run's step list. The
@@ -103,14 +103,21 @@ mkdir -p "${@: -1}"
 STUB
 chmod +x "$work/bin/ssh" "$work/bin/sleep" "$work/bin/install"
 
+round_attempts="$(sed -n 's/^ *DEPLOY_ATTEMPTS: "\([0-9]*\)"$/\1/p' "$workflow")"
+round_timeouts="$(sed -n 's/^ *DEPLOY_CONNECT_TIMEOUT: "\([0-9]*\)"$/\1/p' "$workflow")"
+connect_timeouts="$(tr '\n' ' ' <<<"$round_timeouts")"
+connect_timeouts="${connect_timeouts% }"
 # Runs round $1 of the step; sets status, output and the step's outputs (unreachable). The fake ssh's counters keep counting.
 run_round() {
   local round="$1"
   : > "$work/github-output"
   status=0
+  # The step's own env values for this round.
+  local attempts timeout
+  attempts="$(sed -n "${round}p" <<<"$round_attempts")" timeout="$(sed -n "${round}p" <<<"$round_timeouts")"
   output="$(HOME="$work/home" PATH="$work/bin:$PATH" STUB_DIR="$work" STUB_PLAN="$work/plan" GITHUB_OUTPUT="$work/github-output" \
     DEPLOY_USER=deploy DEPLOY_HOST=203.0.113.9 DEPLOY_SSH_KEY="not a real key" DEPLOY_KNOWN_HOSTS="203.0.113.9 ssh-ed25519 AAAA" \
-    REQUEST="${request-0123456789abcdef0123456789abcdef01234567}" DEPLOY_ROUND="$round" \
+    REQUEST="${request-0123456789abcdef0123456789abcdef01234567}" DEPLOY_ROUND="$round" DEPLOY_ATTEMPTS="$attempts" DEPLOY_CONNECT_TIMEOUT="$timeout" \
     bash "$work/deploy-step-$round.sh" 2>&1)" || status=$?
   unreachable="no"
   if grep -q '^unreachable=true$' "$work/github-output"; then unreachable="yes"; fi
@@ -145,7 +152,15 @@ run_chain() {
 
 timeout_line='255|ssh: connect to host 203.0.113.9 port 22: Connection timed out'
 
-echo "-- one round (the first: it hands over instead of failing)"
+echo "-- the first round tries once and hands over instead of failing or waiting"
+run_step "$timeout_line"
+assert_eq "0 yes 1 0" "$status $unreachable $calls $deliveries" "one attempt, green, unreachable=true, nothing delivered"
+assert_eq "" "$waits" "without a wait: a fresh runner is the better second attempt"
+assert_eq "10 20 20" "$connect_timeouts" "round 1 gives the connection 10 s, the later rounds 20 s"
+assert_contains "$output" "never reached the server in 1 attempts; nothing ran on the server" "the hand-over is announced"
+
+echo "-- a later round"
+ROUND=2
 run_step "$timeout_line"
 assert_eq "0" "$status" "a round that never reaches the server ends green"
 assert_eq "yes" "$unreachable" "and says so in its output unreachable=true"
@@ -183,7 +198,8 @@ assert_contains "$output" "::error::No valid deploy request; the server was not 
 request="$sha40 redeploy"
 ROUND=2 run_step "0|"
 assert_eq "0 1" "$status $deliveries" "a redeploy request goes through in a retry round"
-unset request ROUND
+unset request
+ROUND=2
 
 echo "-- the last round ends like the others; its job fails in the next step"
 ROUND=3 run_step "$timeout_line"
@@ -224,22 +240,23 @@ run_step "$timeout_line" "$timeout_line" "255|Connection to 203.0.113.9 closed b
 assert_eq "255" "$status" "a drop in the last attempt fails the round"
 assert_eq "no" "$unreachable" "and is not handed over: the deploy may be running"
 
+unset ROUND
 echo "-- the three rounds together: the request is delivered at most once"
 run_chain "$timeout_line"
 assert_eq "3" "$rounds_run" "a host that never answers uses all three rounds, each on its own runner"
 assert_eq "1" "$status" "and fails the run"
-assert_eq "9" "$calls" "after 9 attempts in all"
+assert_eq "7" "$calls" "after 7 attempts in all"
 assert_eq "0" "$deliveries" "none of which reached the server"
 assert_contains "$output" "never reached the server in 3 attempts" "the last round says so"
 
 # Round 1 times out, round 2 connects: one delivery, no round 3.
-run_chain "$timeout_line" "$timeout_line" "$timeout_line" "0|"
+run_chain "$timeout_line" "0|"
 assert_eq "2" "$rounds_run" "a fresh runner that connects ends the chain"
 assert_eq "0" "$status" "green"
 assert_eq "1" "$deliveries" "with exactly one delivery"
 
 # Round 1 times out, round 2 reaches the server but the session drops: no round 3.
-run_chain "$timeout_line" "$timeout_line" "$timeout_line" "255|client_loop: send disconnect: Broken pipe"
+run_chain "$timeout_line" "255|client_loop: send disconnect: Broken pipe"
 assert_eq "2" "$rounds_run" "a drop after login in round 2 stops the chain"
 assert_eq "255" "$status" "and fails the run"
 assert_eq "1" "$deliveries" "with one delivery that is not repeated"

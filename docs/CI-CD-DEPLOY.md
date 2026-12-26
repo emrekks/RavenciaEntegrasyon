@@ -248,8 +248,9 @@ bu kural ona engel olmaz).
 Ship ve Live check iş akışlarının gizli değerleri (`SHIP_TOKEN`, `RAVENCIA_RO_SSH_KEY`, `RAVENCIA_RO_KNOWN_HOSTS`) ayrı bir `ship`
 environment'ında durur: "Buluttan yayın ve canlı denetim".
 
-Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) bir turda en çok 3 kez
-dener; denemeler arasında 20 ve 40 sn beklenir. Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) yeniden
+dener: ilk tur bir kez (10 sn) dener ve hemen yeni bir çalıştırıcıya devreder, sonraki iki tur en çok 3 kez dener (20 ve 40 sn
+aralarla). Oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy
 sürüyor olabilir), bu yüzden dağıtım iki kez koşmaz.
 
 ### SSH bağlantısı kurulamazsa: yeni çalıştırıcıda yeniden deneme (11 Aralık 2026)
@@ -1320,9 +1321,10 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar: önce tren işaretine, işaret
    yoksa `main`'in kendisine (`pushed (main already carries <sha>)`). Kilidi tutan yayın trenindeki
    yayınları, sayılarına göre, aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
-   bilet olan yayın 130, en arkadaki 60, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 455, on
-   yayın birlikte 980. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
+   bilet olan yayın 130, en arkadaki 60, kilidi tutan 257 (iki yayınlı tren) ile 309 (dokuz yayınlı) arası; üç yayın birlikte 468, on
+   yayın birlikte 993. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
    sayısını `tests/ops/test-ship-actions-queue.sh` sabitler.
+   Beklenen Validate'e 30 sn arayla, genellikle bittiği dakikalarda (3,5–7. dakika) 10 sn arayla bakılır; Deploy'a sahibin anahtarıyla 10 sn arayla.
 4. **Tren** (`.github/ship/train.sh`, 21 Aralık 2026): kilidi alan yayın arkasında bekleyenleri yanına alır, en eski önce, en çok
    `SHIP_TRAIN_MAX` (repo değişkeni, varsayılan 10). Her yayın kuyruğa girerken kendini `ship-train/<bilet>/want/<sha>/<konu>`
    işaretiyle sunar; trene yalnız kendini sunan, tek başına gitmesi istenmemiş (`solo/…`) ve dal Validate'i yeşil, sürmekte ya da
@@ -1521,7 +1523,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 ## Hız
 
 - `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-analyze`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
-  (26 şerit, 13 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+  (28 şerit, 14 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (10 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
   `--no-build` ile test eder. Bu derleme ve sunucudaki imaj derlemesi çözümleyicileri (analyzer) çalıştırmaz (`-p:RunAnalyzers=false`);
   aynı kaynağı çözümleyicilerle `backend-analyze` derler, bir uyarı onu kırmızı yapar ve `gate` onu da ister. Backend testleri
@@ -1582,6 +1584,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `main`'in önbelleğine yazılır. Önceki koşu ancak şunların hepsi doğruysa sayılır: aynı `head_sha` (dolayısıyla aynı ağaç ve aynı `ci.yml`),
   bu deponun kendi `push` koşusu (`main` ya da `codex/**`; pull request, çatal ve elle başlatılan koşu sayılmaz), `success` ile bitmiş.
   Başka sha (birleştirme commit'i, değişen `ci.yml`), kırmızı ya da iptal edilmiş koşu ve üç denemede cevap vermeyen GitHub: her şey koşar.
+  `ops` aynı soruyu kendisi sorar ve `plan`'ı beklemeden onunla birlikte başlar.
   `tests/ops/test-ci-prior-validate.sh` ve `test-ci-gate.sh` sınar.
 - `ops` işi deploy, ship ve CI (`.github/scripts/`) betiklerini `bash -n` + `shellcheck` ile denetler ve `tests/ops/run.sh`'ı çalıştırır:
   çerçevesiz bash testleri (yedek saklama kuralları, `ci-entrypoint.sh` karar tablosu,
@@ -1697,7 +1700,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `ui-design` (tasarım taraması, telefon katmanları ve pencereleri, Genel Bakış ipucu katmanı, CSS basamak denetimi) de **zorunludur**
   (12 Aralık 2026; bağımsız denetim Test ve UX işlerinin önündeki engel saydı): `gate`'in `needs` listesindedir, ön yüz işareti ona da bağlıdır,
   `continue-on-error` yoktur. Tek iş olarak Linux'ta 22–30 dk sürüyordu (tarama 10,7 dk, telefon katmanları 12 dk, telefon pencereleri 5,3 dk;
-  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 8 paralel dilime dağıtılır
+  derleme 1–2 sn, kurulum yaklaşık 1 dk), bu yüzden `tests/visual/routes.mjs` rotaları ölçülen rota süresine göre 10 paralel dilime dağıtılır
   (`ui-design` matrisi, `tests/visual/route-shard.mjs <dilim> <sayı>`; dilim sayısı `strategy.job-total`'dır, ikinci bir sayı yok):
   her dilim kendi derlemesini yapar (1–2 sn, paylaşılan artefakt gerekmez) ve yalnız kendi rotalarında tarama, telefon katmanları ve telefon
   pencerelerini koşar (`--only`); dilim 0 ayrıca Genel Bakış ipucu katmanını ve CSS basamak denetimini koşar. Rota süreleri

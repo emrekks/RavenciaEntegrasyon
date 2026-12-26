@@ -58,7 +58,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     requested.push({ path, init })
     if (path.startsWith('/orders?')) return { items: Array.from({ length: 50 }, (_, index) => order(index + 1)), nextCursor: null, hasMore: false, totalCount: 50 }
     if (path.startsWith('/orders/facets')) return { platforms: {}, cargos: {} }
-    if (path.startsWith('/orders/summary')) return { new: 50, processing: 0, tabCounts: {} }
+    if (path.startsWith('/orders/summary')) return { new: 50, processing: 0 }
     if (path.startsWith('/dashboard/cancellations')) return { stores: [] }
     if (path.startsWith('/dashboard/bootstrap')) return { channels: [] }
     if (path.startsWith('/settings/shipping-label')) return { settings: null, version: 0 }

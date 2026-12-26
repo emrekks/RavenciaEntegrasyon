@@ -657,9 +657,9 @@ purpose (`TurkeyTime.cs`).
   snapshot is decoded once (`json` + `json_to_record`, one `regexp_count`), ~1.6x the old regex on 50k orders.
 
 ## Job types
-TRENDYOL_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (60 s), _ORDER_RECOVERY_SYNC (15 min),
+TRENDYOL_CONNECTION_TEST, _REFERENCE_SYNC, _ORDER_SYNC (120 s; 8 min while notifications are healthy), _ORDER_RECOVERY_SYNC (15 min),
 _ORDER_CARGO_INFO_RECONCILIATION, _FINANCE_SYNC (every 6 h since 4 Nov 2026, `MarketplaceSync:TrendyolFinance:IntervalSeconds` 21600 in `ScheduledJobProducer`; 90-day first read, 3-day overlap, 15-day windows),
-_WEBHOOK_INGEST, _COMMON_LABEL, _CAPABILITY_PROBE, _STAGE_TEST_ORDER; plus shared ORDER_STATUS_SYNC (3 min),
+_WEBHOOK_INGEST, _COMMON_LABEL, _CAPABILITY_PROBE, _STAGE_TEST_ORDER; plus shared ORDER_STATUS_SYNC (1800 s; hourly while notifications are healthy),
 ORDER_INVOICE_RECONCILIATION (15 min), RETURN_SYNC (10 min, 20–30 min while no claim is open; ReturnCadencePolicy;
 15-min overlap), RETURN_STATUS_SYNC (open claims only, claimIds batched), PRODUCT_SYNC. The webhook carries order
 packages only, no claim events.

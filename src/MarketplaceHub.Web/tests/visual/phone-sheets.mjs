@@ -13,7 +13,7 @@ import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { readWaitingPanels, waitForLayerAtRest, waitForStill } from './settle.mjs'
-import { checkScrolledLayers } from './phone-scrolled-layers.mjs'
+import { checkScrolledLayer, scrolledLayerParts } from './phone-scrolled-layers.mjs'
 import { groupsOf, runPool } from './work-pool.mjs'
 
 const argv = process.argv.slice(2)
@@ -22,7 +22,7 @@ const flag = name => argv.includes(`--${name}`)
 const root = resolve(import.meta.dirname, '../..')
 const only = option('only')?.split(',')
 const sizes = (option('sizes') ?? '402x874').split(',').map(size => size.split('x').map(Number))
-const workers = Number(option('workers') ?? 6)
+const workers = Number(option('workers') ?? 8)
 const shots = option('shots') ? resolve(option('shots')) : null
 if (shots) mkdirSync(shots, { recursive: true })
 // The API is a mock, so a press writes nothing; only what leaves the page, prints or downloads is skipped.
@@ -463,10 +463,12 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
 // order) that opened a window.
 const openersPerPage = 8
 const jobs = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => ({ route, size })))
-async function run({ route, size, group }, add) {
+async function run({ route, size, group, synthetic: rebuilt, scrolled }, add) {
+  if (rebuilt) return runSynthetic(size)
   const [name, path] = route, [width, height] = size
   const { context, page, phone } = await newPage(width, height)
   try {
+    if (scrolled) return await checkScrolledLayer({ browser, context, page, load, path, name, width, ...scrolled, records, failures })
     await load(page, path)
     if (phone && !group) {
       const end = await page.evaluate(measurePageEnd)
@@ -543,9 +545,12 @@ async function run({ route, size, group }, add) {
       } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
     }
     shared.groupsLeft -= 1
-    if (phone && !shared.groupsLeft && !flag('no-scrolled')) await checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener: shared.windowOpener, records, failures })
+    if (phone && !shared.groupsLeft && !flag('no-scrolled')) {
+      const parts = await scrolledLayerParts({ context, page, load, path, name, width, windowOpener: shared.windowOpener, records })
+      add(parts.map(scrolled => ({ route, size, scrolled })))
+    }
   } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
-  await context.close()
+  finally { await context.close() }
 }
 // Windows the fixtures cannot reach (they need a selection, a publish flow...) are rebuilt from the real classes and measured in a real
 // page: footers of one to four buttons, short and long labels, with and without a status note. Runs every time, with --only too (CI always passes it): it is the check's own test.
@@ -561,29 +566,27 @@ const synthetic = {
 }
 // A real window holds the page through useScrollLock, which marks <html data-rv-layer> (the mark the top bar's dim waits for); a rebuilt one has no React
 // behind it, so the harness sets the same mark while it is in the page and takes it away with it.
-async function runSynthetic() {
-  for (const [width, height] of sizes) {
-    const { context, page, phone } = await newPage(width, height)
-    try {
-      await load(page, '/orders')
-      for (const [name, html] of Object.entries(synthetic)) {
-        await page.evaluate(markVisible)
-        await page.evaluate(markup => { const holder = document.createElement('div'); holder.id = 'synthetic-window'; holder.innerHTML = markup; document.body.append(holder); document.documentElement.setAttribute('data-rv-layer', '') }, html)
-        await page.waitForTimeout(300)
-        await waitForLayerAtRest(page, { lock: true })
-        const windows = await page.evaluate(measureWindows, { phone })
-        if (!windows.length) failures.push(`synthetic "${name}" did not render as a window`)
-        for (const window_ of windows) {
-          records.push({ route: 'synthetic', size: `${width}x${height}`, opener: name, ...window_ })
-          if (name.startsWith('seeded:')) { if (!window_.problems.some(problem => problem.startsWith('no strip of the page above'))) failures.push(`seeded check "${name}" did not fail: an unmarked full-screen sheet passed the gate`); continue }
-          for (const problem of window_.problems) failures.push(`synthetic@${width} "${name}" -> ${window_.sig}: ${problem}`)
-          if (shots) await page.screenshot({ path: resolve(shots, `synthetic-${slug(name)}.png`) }).catch(() => undefined)
-        }
-        await page.evaluate(() => { document.getElementById('synthetic-window')?.remove(); document.documentElement.removeAttribute('data-rv-layer') })
+async function runSynthetic([width, height]) {
+  const { context, page, phone } = await newPage(width, height)
+  try {
+    await load(page, '/orders')
+    for (const [name, html] of Object.entries(synthetic)) {
+      await page.evaluate(markVisible)
+      await page.evaluate(markup => { const holder = document.createElement('div'); holder.id = 'synthetic-window'; holder.innerHTML = markup; document.body.append(holder); document.documentElement.setAttribute('data-rv-layer', '') }, html)
+      await page.waitForTimeout(300)
+      await waitForLayerAtRest(page, { lock: true })
+      const windows = await page.evaluate(measureWindows, { phone })
+      if (!windows.length) failures.push(`synthetic "${name}" did not render as a window`)
+      for (const window_ of windows) {
+        records.push({ route: 'synthetic', size: `${width}x${height}`, opener: name, ...window_ })
+        if (name.startsWith('seeded:')) { if (!window_.problems.some(problem => problem.startsWith('no strip of the page above'))) failures.push(`seeded check "${name}" did not fail: an unmarked full-screen sheet passed the gate`); continue }
+        for (const problem of window_.problems) failures.push(`synthetic@${width} "${name}" -> ${window_.sig}: ${problem}`)
+        if (shots) await page.screenshot({ path: resolve(shots, `synthetic-${slug(name)}.png`) }).catch(() => undefined)
       }
-    } catch (error) { failures.push(`synthetic@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
-    await context.close()
-  }
+      await page.evaluate(() => { document.getElementById('synthetic-window')?.remove(); document.documentElement.removeAttribute('data-rv-layer') })
+    }
+  } catch (error) { failures.push(`synthetic@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
+  await context.close()
 }
 // Above 760 px the phone sheet rules must not leak: the order detail stays the full-screen sheet recorded on main (a box as big as the
 // window at 0/0, square corners, no dimmed layer behind it). Its opener is hidden there, so it is pressed through the DOM.
@@ -613,8 +616,7 @@ async function checkDesktopOrderDetail() {
   }
 }
 try {
-  await runPool(jobs, workers, run)
-  await runSynthetic()
+  await runPool([...jobs, ...sizes.map(size => ({ size, synthetic: true }))], workers, run)
   if (flag('synthetic') || !only || only.includes('orders')) await checkDesktopOrderDetail()
 } finally { await browser.close(); await server.close() }
 if (option('json')) writeFileSync(option('json'), JSON.stringify(records, null, 1))
