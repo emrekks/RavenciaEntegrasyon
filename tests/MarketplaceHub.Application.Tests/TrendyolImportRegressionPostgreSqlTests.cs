@@ -988,6 +988,60 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.Equal((Colours.Length, 0), (job.ProgressProcessed, job.ProgressFailed));
     }
 
+    // 25-9: a mapping-only pull that reads a model again after a version conflict counts its codes once, not once per attempt.
+    [PostgreSqlFact]
+    public async Task VersionConflictInAMappingOnlyPull_CountsEachCodeOnce()
+    {
+        var seed = await SeedAsync();
+        var port = new TrendyolCatalogPort(Read(Colours.Select(entry => Spec(entry.Colour))));
+        await RunAsync(seed, port, "{\"full\":true}");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await db.MarketplaceProductLinks.Where(row => row.TenantId == seed.TenantId).ExecuteDeleteAsync();
+        }
+        var conflict = new ConflictOnLinkSave();
+        var jobId = await QueueFinishedJobAsync(seed, "{\"mappingOnly\":true}");
+        await RunAsync(seed, port, "{\"mappingOnly\":true}", saveInterceptor: conflict, jobId: jobId);
+
+        Assert.True(conflict.Thrown);
+        await using var check = fixture.CreateContext();
+        var codes = Colours.Length * Sizes.Length;
+        Assert.Equal(codes, await check.MarketplaceVariantLinks.CountAsync(row => row.TenantId == seed.TenantId));
+        var label = (await check.IntegrationJobs.AsNoTracking().SingleAsync(row => row.Id == jobId)).ProgressLabel;
+        Assert.Contains($"Eşlenen: {codes}, Zaten eşli: 0, Panelde karşılığı yok: 0, Çakışma: 0", label);
+    }
+
+    // 25-9: the run died after it read the last page (READY) and before it marked the links the catalog no longer holds. The next run reads
+    // nothing again and marks them.
+    [PostgreSqlFact]
+    public async Task ARunThatDiedAfterTheLastPage_StillMarksTheMissingLinks()
+    {
+        const string payload = "{\"full\":true,\"includePendingApproval\":true}";
+        var seed = await SeedAsync();
+        var port = new TrendyolCatalogPort(Read(Colours.Select(entry => Spec(entry.Colour))));
+        await RunAsync(seed, port, payload);
+        var jobId = await QueueFinishedJobAsync(seed, payload);
+        var scannedAt = fixture.Now.ToUniversalTime().AddHours(-1);
+        Guid missing;
+        await using (var db = fixture.CreateContext())
+        {
+            var links = db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId);
+            missing = await links.OrderBy(row => row.Id).Select(row => row.Id).FirstAsync();
+            await links.ExecuteUpdateAsync(set => set.SetProperty(row => row.LastSeenAt, row => row.Id == missing ? scannedAt.AddDays(-1) : scannedAt.AddMinutes(1)).SetProperty(row => row.HealthChangedAt, (DateTimeOffset?)null));
+            db.ProductImportSessions.Add(new ProductImportSession { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobId = jobId, Phase = "READY", PageNumber = 1, CreatedAt = scannedAt, UpdatedAt = scannedAt, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        port.Filters.Clear();
+
+        await RunAsync(seed, port, payload, jobId: jobId);
+
+        Assert.Empty(port.Filters);
+        await using var check = fixture.CreateContext();
+        var marked = await check.MarketplaceVariantLinks.AsNoTracking().Where(row => row.TenantId == seed.TenantId && row.HealthStatus != null).ToListAsync();
+        Assert.Equal((missing, MarketplaceVariantLinkHealth.Suspect), (Assert.Single(marked).Id, marked[0].HealthStatus));
+    }
+
     // Review (17 Nov 2026): a new colour of a model whose listing carries no VAT got an offer without it and an OFFER_VAT_UNKNOWN
     // warning saying the card had none, though the model held one (the card's copy is filled from the model only at the
     // save). The offer now takes the model's VAT and nothing is warned.
@@ -1418,7 +1472,29 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    private sealed class ConflictOnLinkSave : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public bool Thrown { get; private set; }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Thrown || !eventData.Context!.ChangeTracker.Entries<MarketplaceVariantLink>().Any(entry => entry.State == EntityState.Added)) return ValueTask.FromResult(result);
+            Thrown = true;
+            throw new DbUpdateConcurrencyException("simulated version conflict");
+        }
+    }
+
     // --- helpers ---
+
+    // A finished job row the run reports its progress on, so no lease test in this database takes it.
+    private async Task<Guid> QueueFinishedJobAsync(Seed seed, string payload)
+    {
+        var jobId = Guid.CreateVersion7();
+        await using var db = fixture.CreateContext();
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductSync, PayloadJson = payload, PayloadHash = "h", JobDedupKey = $"product-sync:{jobId:N}", EffectIdempotencyKey = $"product-sync:{jobId:N}", CorrelationId = "trendyol-import-regression", ResourceType = "products", OperationType = "read", TriggerType = "user", Status = JobStatus.Succeeded, AvailableAt = fixture.Now.ToUniversalTime(), CreatedAt = fixture.Now.ToUniversalTime() });
+        await db.SaveChangesAsync();
+        return jobId;
+    }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, Guid BrandId, Guid CategoryId)
     {
