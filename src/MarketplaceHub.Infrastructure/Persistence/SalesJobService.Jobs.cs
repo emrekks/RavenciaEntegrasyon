@@ -308,6 +308,9 @@ internal sealed partial class SalesJobService
                 return ServiceResult<Guid>.Fail("PRODUCT_SYNC_ALREADY_RUNNING", "Bu bağlantıda başka bir ürün çekimi sürüyor. Bitmesini bekleyin ya da onu durdurup yeniden başlatın.", 409);
             conflictingJobs.Clear();
         }
+        // L23-1's rule for returns (26 Dec 2026): the full read "İade Senkronizasyonu" asks for is not what the scheduled read under way
+        // does; it was answered with that job's number and never ran. It is queued behind it; the same request open already was found above.
+        else if (type is MarketplaceJobTypes.ReturnSync or MarketplaceJobTypes.HepsiburadaReturnSync) conflictingJobs.Clear();
         var conflicting = fullScanRequest
             ? conflictingJobs.FirstOrDefault(x => FullOrderSyncConflictPolicy.Resolve(
                 type,

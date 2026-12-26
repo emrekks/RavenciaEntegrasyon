@@ -359,6 +359,9 @@ yalnız aşağıdaki `RETURN_CLAIM_CANCELLED_WITH_HISTORY` açılır.
   bildirim de kapanır. İş yeniden denendiğinde talep değişimle kapanmış görünmüyorsa, fatura iptal sürecindeyse ya da sipariş tümden iptalse
   link gönderilmez, kayıt ve bildirim "Artık Gerekmiyor" diye kapanır (`MarketplaceInvoiceDelivery.cs` › `NoLongerDueAsync`;
   `ExchangeInvoiceResendNotices.cs` › `ExchangeInvoiceResendNotices`; 6. bölüm, Sorunlar).
+- **İade Senkronizasyonu** (sayfanın sağ üstü): her etkin mağaza için iadelerin tam okumasını sıraya alır. Mağazanın zamanlanmış iade okuması
+  sürüyorsa bu tam okuma onun ardına ayrı iş olarak girer; aynı düğmeye yeniden basılırsa sıradaki iş geçerlidir, ikincisi açılmaz
+  (`SalesJobService.Jobs.cs` › `EnqueueReturnSyncAsync`).
 - **Pazaryeri talebi iptal ederse**: karar, kanıt ya da stok hareketi yoksa kayıt silinir; varsa "iptal" olarak saklanır ve
   `RETURN_CLAIM_CANCELLED_WITH_HISTORY` sorunu açılır ("…Stoğa eklenen adetleri kontrol edin."); kapatılan sorun yeniden
   açılmaz (`CancelledReturnClaimCleanup.cs` › `RemoveOrRetainAsync`).
