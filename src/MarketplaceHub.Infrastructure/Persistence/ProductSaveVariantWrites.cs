@@ -432,16 +432,10 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             UPDATE sales.order_lines SET "VariantId"=NULL
             WHERE "TenantId"={{tenantId}} AND "VariantId" IN (SELECT "Id" FROM purge_variant_ids);
 
-            DELETE FROM catalog.external_identifier_aliases a
-            WHERE a."TenantId"={{tenantId}} AND a."EntityType"='VARIANT' AND a."LocalId" IN (SELECT "Id" FROM purge_variant_ids);
-
             DELETE FROM inventory.channel_price_history h
             USING inventory.channel_offers o, purge_variant_ids v
             WHERE h."TenantId"={{tenantId}} AND h."OfferId"=o."Id" AND o."VariantId"=v."Id";
             DELETE FROM inventory.channel_offers o
-            USING purge_variant_ids v
-            WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id";
-            DELETE FROM inventory.channel_inventory_observations o
             USING purge_variant_ids v
             WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id";
             DELETE FROM inventory.stock_reservations r
@@ -463,9 +457,6 @@ internal sealed class ProductSaveVariantWrites(AppDbContext db, TimeProvider tim
             DELETE FROM catalog.marketplace_variant_links l
             USING purge_variant_ids v
             WHERE l."TenantId"={{tenantId}} AND l."VariantId"=v."Id";
-            DELETE FROM catalog.channel_media_order o
-            USING catalog.product_media m, purge_variant_ids v
-            WHERE o."TenantId"={{tenantId}} AND o."MediaId"=m."Id" AND m."VariantId"=v."Id";
             DELETE FROM catalog.product_media m
             USING purge_variant_ids v
             WHERE m."TenantId"={{tenantId}} AND m."VariantId"=v."Id";

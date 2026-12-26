@@ -124,7 +124,7 @@ public static class PanelFactoryResetInventory
         D("sales.marketplace_questions", Questions), D("integration.marketplace_question_sync_states", Questions),
         D("sales.marketplace_cargo_invoice_items", Finance), D("sales.marketplace_finance_transactions", Finance), D("sales.marketplace_payout_orders", Finance),
         D("integration.marketplace_finance_sync_states", Finance),
-        K("sales.cargo_provider_mappings", "bağlantının kargo firması eşleşmeleri (bağlantı ayarı)"),
+        K("sales.cargo_provider_mappings", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
         D("sales.marketplace_question_templates", QuestionTemplates),
 
         // inventory
@@ -132,7 +132,7 @@ public static class PanelFactoryResetInventory
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),
-        K("inventory.connection_location_mappings", "bağlantının depo eşleşmeleri (bağlantı ayarı)"),
+        K("inventory.connection_location_mappings", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
 
         // catalog: options, products and what hangs on them
         D("catalog.product_options", Options), D("catalog.product_option_values", Options), D("catalog.variant_option_values", Options),
@@ -294,6 +294,16 @@ public static class PanelFactoryResetInventory
     // still runs with this code on a 2b database (the deploy overlap, a code-only rollback 2b -> 2a). A table missing from
     // the database is simply not in the plan (BuildPlan reads the tables that exist). Release 2b empties this list.
     public static readonly string[] CreatedByALaterRelease = ["catalog.product_field_copies_archive"];
+
+    // Empty tables no code uses any more (UnusedTablesTests), dropped by the next release's migration. This release still lists them, as
+    // the database has them, but counts none of them: Ayarlar › Veri and a reset work with this code on a database without them too
+    // (the deploy overlap, a code-only rollback). The release that drops them removes this list with their rows above.
+    public static readonly string[] DroppedByTheNextRelease =
+    [
+        "catalog.channel_media_order", "catalog.external_identifier_aliases", "catalog.channel_listing_attributes",
+        "sales.cargo_provider_mappings", "inventory.connection_location_mappings", "inventory.channel_inventory_observations",
+        "dashboard.revenue_daily", "dashboard.low_stock", "dashboard.sync_status",
+    ];
 
     // The schemas a reset inspects for tables.
     public static readonly string[] Schemas = ["billing", "catalog", "dashboard", "iam", "integration", "inventory", "ops", "sales", "public"];

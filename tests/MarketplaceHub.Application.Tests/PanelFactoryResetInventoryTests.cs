@@ -118,6 +118,23 @@ public sealed class PanelFactoryResetInventoryTests
         Assert.Contains("catalog.product_field_copies_archive", PanelFactoryResetInventory.CreatedByALaterRelease);
     }
 
+    // The next release drops the nine empty tables no code uses (UnusedTablesTests). While it migrates, and after a code-only rollback
+    // to this release, this code runs without them: the reset plans with the rest and Ayarlar › Veri counts none of them.
+    [Fact]
+    public void ATableTheNextReleaseDrops_StopsNeitherAResetNorTheCounts_OnceItIsGone()
+    {
+        var (tables, tenant, keys) = Schema();
+        var dropped = PanelFactoryResetInventory.DroppedByTheNextRelease;
+        Assert.Equal(9, dropped.Length);
+        Assert.Empty(dropped.Except(tables));
+        Assert.DoesNotContain(keys, x => dropped.Contains(x.Parent) && !dropped.Contains(x.Child));
+        Assert.DoesNotContain(PanelFactoryResetService.CountedTables(), x => dropped.Contains(x.Name));
+        var with = PanelFactoryResetService.BuildPlan(tables, tenant, keys, PanelFactoryResetInventory.Groups);
+        var without = PanelFactoryResetService.BuildPlan([.. tables.Except(dropped)], tenant, [.. keys.Where(x => !dropped.Contains(x.Child))], PanelFactoryResetInventory.Groups);
+        Assert.Null(without.Problem);
+        Assert.Equal(with.Order.Where(x => !dropped.Contains(x.Name)), without.Order);
+    }
+
     [Fact]
     public void ThePlan_StopsOnAnUnknownTable_AndOnAKeptTablePointingAtADeletedOne()
     {

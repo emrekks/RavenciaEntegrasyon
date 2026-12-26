@@ -59,8 +59,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         db.ReturnClaims.Add(claim);
         var lineIds = new List<Guid>();
         var returnLines = new List<ReturnLine>();
-        var profiles = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id).ToListAsync();
-        var media = await db.ProductMedia.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
         foreach (var (card, index) in seeded.Cards.Select((card, index) => (card, index)))
         {
             var sold = variants.Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).First();
@@ -69,12 +67,7 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             lineIds.Add(line.Id);
             returnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claim.Id, OrderLineId = line.Id, ExternalLineId = $"k4-return-{index}", Quantity = 1m });
             // What an import, the marketplace reads and the dashboard leave behind for a card.
-            db.ExternalIdentifierAliases.AddRange(
-                new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "PRODUCT", LocalId = card.Id, ExternalId = $"k4-product-{card.Id:N}", CreatedAt = Start },
-                new ExternalIdentifierAlias { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, EntityType = "VARIANT", LocalId = sold.Id, ExternalId = $"k4-variant-{sold.Id:N}", CreatedAt = Start });
-            db.ChannelInventoryObservations.Add(new ChannelInventoryObservation { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, VariantId = sold.Id, ExternalLocationId = "MAIN", Quantity = 5m, ObservedAt = Start, Version = 1 });
             db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = card.Id, Kind = "STATUS", PreviousStatus = "DRAFT", NewStatus = "ACTIVE", Source = "EDITOR", CorrelationId = "k4", OccurredAt = Start });
-            db.ChannelMediaOrders.Add(new ChannelMediaOrder { Id = Guid.CreateVersion7(), TenantId = tenantId, ProfileId = profiles.Single(x => x.ProductId == card.Id).Id, MediaId = media.Single(x => x.ProductId == card.Id).Id, SortOrder = 0 });
         }
         db.ReturnLines.AddRange(returnLines);
         await db.SaveChangesAsync();
@@ -108,10 +101,8 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["return_stock_dispositions"] = await db.ReturnStockDispositions.Where(x => x.TenantId == tenantId && itemIds.Contains(x.InventoryItemId)).Select(x => x.Id).ToArrayAsync(),
             ["channel_offers"] = offerIds,
             ["channel_price_history"] = await db.ChannelPriceHistory.Where(x => x.TenantId == tenantId && offerIds.Contains(x.OfferId)).Select(x => x.Id).ToArrayAsync(),
-            ["channel_inventory_observations"] = await db.ChannelInventoryObservations.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
             ["channel_listing_profiles"] = profileIds,
             ["channel_listing_variants"] = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && (profileIds.Contains(x.ProfileId) || variantIds.Contains(x.VariantId))).Select(x => x.Id).ToArrayAsync(),
-            ["channel_media_order"] = await db.ChannelMediaOrders.Where(x => x.TenantId == tenantId && (mediaIds.Contains(x.MediaId) || profileIds.Contains(x.ProfileId))).Select(x => x.Id).ToArrayAsync(),
             ["marketplace_listing_states"] = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
             ["marketplace_variant_links"] = await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
             ["marketplace_product_links"] = await db.MarketplaceProductLinks.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
@@ -121,7 +112,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["product_options"] = optionIds,
             ["product_option_values"] = await db.ProductOptionValues.Where(x => x.TenantId == tenantId && optionIds.Contains(x.OptionId)).Select(x => x.Id).ToArrayAsync(),
             ["variant_option_values"] = await db.VariantOptionValues.Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId)).Select(x => x.Id).ToArrayAsync(),
-            ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.Where(x => x.TenantId == tenantId && (x.EntityType == "PRODUCT" && x.LocalId == productId || x.EntityType == "VARIANT" && variantIds.Contains(x.LocalId))).Select(x => x.Id).ToArrayAsync(),
             ["product_change_entries"] = await db.ProductChangeEntries.Where(x => x.TenantId == tenantId && x.ProductId == productId).Select(x => x.Id).ToArrayAsync(),
         };
     }
@@ -140,10 +130,8 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["return_stock_dispositions"] = await db.ReturnStockDispositions.CountAsync(x => rows["return_stock_dispositions"].Contains(x.Id)),
             ["channel_offers"] = await db.ChannelOffers.CountAsync(x => rows["channel_offers"].Contains(x.Id)),
             ["channel_price_history"] = await db.ChannelPriceHistory.CountAsync(x => rows["channel_price_history"].Contains(x.Id)),
-            ["channel_inventory_observations"] = await db.ChannelInventoryObservations.CountAsync(x => rows["channel_inventory_observations"].Contains(x.Id)),
             ["channel_listing_profiles"] = await db.ChannelListingProfiles.CountAsync(x => rows["channel_listing_profiles"].Contains(x.Id)),
             ["channel_listing_variants"] = await db.ChannelListingVariants.CountAsync(x => rows["channel_listing_variants"].Contains(x.Id)),
-            ["channel_media_order"] = await db.ChannelMediaOrders.CountAsync(x => rows["channel_media_order"].Contains(x.Id)),
             ["marketplace_listing_states"] = await db.MarketplaceListingStates.CountAsync(x => rows["marketplace_listing_states"].Contains(x.Id)),
             ["marketplace_variant_links"] = await db.MarketplaceVariantLinks.CountAsync(x => rows["marketplace_variant_links"].Contains(x.Id)),
             ["marketplace_product_links"] = await db.MarketplaceProductLinks.CountAsync(x => rows["marketplace_product_links"].Contains(x.Id)),
@@ -153,7 +141,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
             ["product_options"] = await db.ProductOptions.CountAsync(x => rows["product_options"].Contains(x.Id)),
             ["product_option_values"] = await db.ProductOptionValues.CountAsync(x => rows["product_option_values"].Contains(x.Id)),
             ["variant_option_values"] = await db.VariantOptionValues.CountAsync(x => rows["variant_option_values"].Contains(x.Id)),
-            ["external_identifier_aliases"] = await db.ExternalIdentifierAliases.CountAsync(x => rows["external_identifier_aliases"].Contains(x.Id)),
             ["product_change_entries"] = await db.ProductChangeEntries.CountAsync(x => rows["product_change_entries"].Contains(x.Id)),
         };
     }
@@ -172,10 +159,8 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["return_stock_dispositions"] = 1,
         ["channel_offers"] = 12,
         ["channel_price_history"] = 2,
-        ["channel_inventory_observations"] = 1,
         ["channel_listing_profiles"] = 6,
         ["channel_listing_variants"] = 12,
-        ["channel_media_order"] = 1,
         ["marketplace_listing_states"] = 2,
         ["marketplace_variant_links"] = 4,
         ["marketplace_product_links"] = 1,
@@ -185,7 +170,6 @@ public sealed class ProductDeleteCharacterizationPostgreSqlTests(PostgreSqlTenan
         ["product_options"] = 1,
         ["product_option_values"] = 1,
         ["variant_option_values"] = 1,
-        ["external_identifier_aliases"] = 2,
         ["product_change_entries"] = 1,
     };
 

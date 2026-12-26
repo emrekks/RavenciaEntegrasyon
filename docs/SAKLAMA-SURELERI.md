@@ -69,8 +69,8 @@ yanıtlarında maskeli görür (SEC-009); bu yalnız yanıtı etkiler, veritaban
   Tamamen Sıfırla da öyle. Loglar şunları siler: API istek kayıtları (`ops.api_idempotency_records`), yapay zekâ kullanım
   logu (`ops.ai_usage_logs`), ürün etkinlik logu / Ürün Hareketleri (`catalog.product_change_entries`), fiyat/stok gönderim
   logu (`integration.price_stock_send_log`) ve gelen webhook kayıtları (`integration.inbox_messages`).
-- Hiçbir sıfırlama çalışma ayarlarına dokunmaz (sahip kuralı, 12 Kasım 2026): bağlantıların stok, kargo ve eşitleme
-  kuralları, depo eşleşmeleri ve kontrol zamanlamaları listede "kalır" olarak durur.
+- Hiçbir sıfırlama çalışma ayarlarına dokunmaz (sahip kuralı, 12 Kasım 2026): bağlantıların stok ve eşitleme
+  kuralları, depo tanımları ve kontrol zamanlamaları listede "kalır" olarak durur.
 
 ## Ayar
 
