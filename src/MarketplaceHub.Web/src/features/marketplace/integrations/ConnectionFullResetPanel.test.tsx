@@ -99,6 +99,8 @@ describe('ConnectionFullResetPanel', () => {
     expect(text).toContain('E-Faturam’da ve GİB’de geçerli kalır')
     expect(text).toContain('15 ürün başka bir bağlantıda kullanıldığı ya da panelde oluşturulduğu için korunur')
     expect(text).not.toContain('Mali Arşiv')
+    // What the server keeps (ConnectionDataInventory.Kept and the connection's own row), nothing the panel no longer has.
+    expect(text).toContain('Bağlantı ayarları korunur: kimlik bilgileri, Dış Yazma ve Fatura Oluşturma seçimleri, eşitleme akışları, Stok ve Fiyat Kontrolü zamanı, stok kuralları, bildirim aboneliği.')
     // The product links name products already counted; the total leaves them out.
     expect(container.querySelector('.drl-total')!.textContent).toContain('12.680 kayıt')
   })
