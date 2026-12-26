@@ -164,7 +164,7 @@
     "src/features/invoicing/InvoiceManualConfirmationModal.tsx": 5,
     "src/features/invoicing/InvoiceReferenceActionsMenu.tsx": 3336,
     "src/features/invoicing/InvoiceWorkspaceParts.tsx": 1526,
-    "src/features/invoicing/InvoiceWorkspacePreviewModal.tsx": 2555,
+    "src/features/invoicing/InvoiceWorkspacePreviewModal.tsx": 2523,
     "src/features/invoicing/invoice-failure-reasons.ts": 36,
     "src/features/invoicing/invoice-link-revocation.ts": 19,
     "src/features/invoicing/pages.tsx": 31597,
