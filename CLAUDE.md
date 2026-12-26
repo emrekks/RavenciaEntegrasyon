@@ -17,6 +17,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
   not only the part that changed, and each change on live by itself.
 
 ## Checks
+- Before a ship: `bash .claude/scripts/ready.sh` picks from the changed files the checks of Validate they are most likely to break
+  (goldens of a changed table among them), runs them and exits 1 on a failure; `--plan` only says what and why. It is a
+  selection, not the suite: its last line names what is left to Validate. On this computer one heavy command at a time, browser checks only with `--browser`.
 - Backend: `dotnet build MarketplaceHub.sln`, `dotnet test tests/MarketplaceHub.Application.Tests`,
   `dotnet format MarketplaceHub.sln --verify-no-changes --include <files>`.
 - Web (in `src/MarketplaceHub.Web`): `npm run typecheck` (it is `tsc -b` on TypeScript 7 via the `typescript-7` alias; eslint and scripts stay on `typescript` 6; `tsc -p .` misses project references),
@@ -79,6 +82,8 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Work in the session's own clone, on `codex/<topic>` (Validate runs only there): no worktree, no `link-web-deps.sh`. With
   `MARKETPLACEHUB_TEST_CONNECTION` set always pass `--filter` to `dotnet test`; `test-pg.sh` is for local machines (it would pick PostgreSQL 16).
 - Hooks do not format there: run `dotnet format` on the changed C# files and `npx eslint` on the changed web files before the commit.
+- Commit, then run `bash .claude/scripts/ready.sh` (about 5 minutes; in the background, a long change takes longer) and fix what it reports before the ship is
+  dispatched: the PostgreSQL lanes and the design checks run only on the release train, where a red one costs everybody a round.
 - The owner's request in the chat is the go-ahead: ship the finished change yourself with the computer off. Push
   `codex/<topic>`, dispatch `ship.yml` for its sha and follow the run to `live:` (commands: `docs/CI-CD-DEPLOY.md` "Bulut oturumları"), then check live and report. Never push `main`, never run `ship.sh`.
 - Ask first only before deleting live data, a migration that cannot be undone, a bulk write to a marketplace, or spending money.

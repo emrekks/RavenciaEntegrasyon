@@ -1257,6 +1257,23 @@ Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz.
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
 `SSL_CERT_FILE` ile verdiği CA paketi uygulamanın gizli dosyası sayılmaz (yukarıdaki bölüm).
 
+**Yayından önce.** Oturum değişikliğini commit'ler, sonra `bash .claude/scripts/ready.sh` koşar. Betik, `origin/main` ile ortak atadan beri
+değişen dosyalara bakıp Validate'in bu değişiklikle en kolay kırılacak denetimlerini seçer, yan yana koşar, her biri için bir satır
+(`ok`, `FAILED`, `skipped`) ve düşenin çıktısının sonunu basar; biri düşerse çıkış kodu 1'dir. `--plan` hiçbir şey koşmadan neyi neden
+seçtiğini söyler. Seçim kuralları `.claude/scripts/ready-rules.mjs` dosyasındadır; yarıları `.github/scripts/validate-scope.sh`, sınıf
+sürelerini `.github/scripts/ci-lanes.json`, ekranları `tests/visual/routes.mjs` verir:
+
+- her dalda: ölçüm kodu, saf taşıma ve taban yükseltme kapıları; değişen betiklerde `bash -n`, shellcheck ve onları anan `tests/ops` testleri;
+- C# değişince: boşluk biçimi, derleme, değişikliğe yakın ya da kaynak okuyan birim testleri; PostgreSQL sınıflarından değişenler, altın
+  dosyası (golden) şekli değişen tabloyu okuyanlar, değişen türü ananlar ve kalan altın dosya sınıfları (yakından uzağa);
+- web değişince: `check:fast`, tip denetimi, değişen dosyalarda eslint, değişen modülü yükleyen ya da kaynağı metin olarak okuyan vitest
+  dosyaları, derleme ve paket bütçesi; değişikliğin dokunduğu ekranlarda yerleşim ve tasarım denetimleri.
+
+Süre bütçesi 5 dakikadır (`--budget <dakika>`). Sığmayanı betik adıyla ve süresiyle yazar, `--all` onları da koşar; değişikliğin kendi
+denetimleri bütçeyi aşıyorsa bunu baştan söyler. Bulutta her PostgreSQL kolu kendi geçici sunucusunda koşar. Sahibin bilgisayarında aynı anda
+tek ağır komut çalışır, PostgreSQL için `test-pg.sh` kullanılır, tarayıcı denetimleri yalnız `--browser` ile koşar. Son satır yalnız
+yayının Validate'inde koşanları sayar: yeşil bir `ready.sh` bütün testlerin geçtiği anlamına gelmez.
+
 **Yayın.** Bulutta `gh workflow run` ve `gh run watch` yerine REST kullanılır:
 
 ```bash
