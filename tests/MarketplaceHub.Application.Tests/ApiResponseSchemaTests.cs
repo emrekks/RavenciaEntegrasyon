@@ -58,7 +58,7 @@ public sealed partial class ApiResponseSchemaTests(ApiEndToEndFixture fixture) :
         using (signIn)
         {
             await run.CheckAsync("AuthEndpoints", "POST", "/api/v1/auth/login", signIn);
-            await run.SameJsonAsync<SessionStateView>(signIn);
+            await run.SameJsonAsync<SignInView>(signIn);
             run.Csrf = csrf;
             run.Client = client;
 

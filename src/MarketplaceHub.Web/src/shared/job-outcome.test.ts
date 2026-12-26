@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { followJobOutcomes, groupedOutcomeFeedback, jobOutcome, jobOutcomeFeedback, locative, outcomeTarget, reportedRefusal, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from './job-outcome'
+import { followJobOutcomes, groupedOutcomeFeedback, incompleteResultCode, saleStatusUnconfirmedSuffix, unknownResultWords, jobOutcome, jobOutcomeFeedback, locative, outcomeTarget, reportedRefusal, type FollowedJob, type FollowedJobDetail, type JobOutcomeFeedback } from './job-outcome'
+import { jobOutcomeNotification } from './job-outcome-notice'
 import { jobOutcomeReport } from './job-outcome-report'
+
+// node:fs without @types/node; the URL is built from a variable so the bundler does not turn it into an asset address.
+const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: URL, encoding: 'utf8'): string }
+const testFileUrl = import.meta.url
 
 describe('many jobs of one press (Toplu Yayın, a store-wide push)', () => {
   const jobs: FollowedJob[] = [
@@ -48,6 +53,28 @@ it('reads a few ended jobs one by one for the variants left out', async () => {
   vi.unstubAllGlobals()
   expect(last.kind).not.toBe('success')
   expect(last.lines.join(' ')).toContain('RYP2: Desi eksik')
+})
+
+// L37-01: over twenty jobs no detail was read at all, so the variants left out were never said.
+it('reads many ended jobs a few at a time, and says how many stayed unread', async () => {
+  const jobs: FollowedJob[] = Array.from({ length: 203 }, (_, at) => ({ jobId: `n${at}`, platformName: 'Hepsiburada', what: 'ürün bilgisi' }))
+  let open = 0
+  let most = 0
+  let single = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/jobs?ids=')) return Response.json(url.split('ids=')[1].split('&')[0].split(',').map(id => ({ ...detail('SUCCEEDED').job, id })))
+    single++
+    most = Math.max(most, ++open)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    open--
+    return Response.json(detail('SUCCEEDED', {}, url.endsWith('/jobs/n30') ? [variant('RYP1', 'SENT'), variant('RYP2', 'NOT_SENT', 'Desi eksik')] : []))
+  }))
+  const last = await followJobOutcomes(jobs, 'Hepsiburada', () => undefined, { sleep: async () => undefined })
+  vi.unstubAllGlobals()
+  expect(single).toBe(200)
+  expect(most).toBe(4)
+  expect(last.lines.join(' ')).toContain('RYP2: Desi eksik')
+  expect(last.lines.at(-1)).toContain('3 işin varyant ayrıntısı okunmadı')
 })
 
 const trendyol: FollowedJob = { jobId: 'j1', platformName: 'Trendyol', what: 'ürün bilgisi' }
@@ -315,5 +342,41 @@ describe('a refusal Hepsiburada reported and the panel reads again', () => {
     const feedback = jobOutcomeFeedback(cards.map(card => jobOutcome(card, blocked(unchanged))), 'Hepsiburada’ya', cards)
     expect(feedback.title).toBe('Hepsiburada Ret Bildirdi')
     expect(feedback.lines[0]).toMatch(/^Hepsiburada ret bildirdi: .+\. Hepsiburada ret bildirdi; yeniden okumalarda değişmedi\.$/u)
+  })
+})
+
+describe('a job that ended without learning its result (L92-1)', () => {
+  const unknown = (code: string, items: Parameters<typeof detail>[2] = []) => jobOutcome({ ...trendyol, what: 'ürün' }, detail('SUCCEEDED', { lastErrorCode: code }, items))
+
+  it('is said as sent with an unknown result, never as transferred, a waiting variant included', () => {
+    for (const code of [incompleteResultCode, `PAZARAMA${saleStatusUnconfirmedSuffix}`]) {
+      const outcome = unknown(code, [variant('A', 'SENT'), variant('B', 'PENDING')])
+      expect(outcome).toEqual({ state: 'unconfirmed', line: 'Trendyol: ürün gönderildi ama sonucu bilinmiyor.' })
+      const feedback = jobOutcomeFeedback([outcome], 'Trendyol’a', [trendyol])
+      expect(feedback).toMatchObject({ title: 'Aktarım Sonucu Bilinmiyor', kind: 'info', settled: true, unconfirmed: true })
+      // Kept in the history and named to the server, so the bell does not tell it a second time.
+      expect(jobOutcomeNotification(feedback, false, [trendyol])).toMatchObject({ record: true, settledJobIds: ['j1'] })
+    }
+  })
+
+  it('leaves a refusal what it is, and reads partly done next to a job that did go', () => {
+    expect(unknown(incompleteResultCode, [variant('A', 'SENT'), variant('B', 'REJECTED', 'desi eksik')]).state).toBe('partial')
+    const jobs = [trendyol, { ...trendyol, jobId: 'j2' }]
+    const feedback = jobOutcomeFeedback([jobOutcome(jobs[0], detail('SUCCEEDED')), unknown(incompleteResultCode)], 'Trendyol’a', jobs)
+    expect(feedback).toMatchObject({ title: 'Trendyol’a Kısmen Aktarıldı', kind: 'warning' })
+    expect(groupedOutcomeFeedback(jobs, [unknown(incompleteResultCode), unknown(incompleteResultCode)], 'Trendyol’a').lines).toEqual(['Trendyol: 2 ürün gönderildi ama sonucu bilinmiyor.'])
+    const cards = jobs.map(job => ({ ...job, card: job.jobId, update: true }))
+    expect(jobOutcomeFeedback([jobOutcome(cards[0], detail('SUCCEEDED')), unknown(incompleteResultCode)], '', cards).lines)
+      .toEqual(['1 renk güncellendi.', 'Trendyol: ürün gönderildi ama sonucu bilinmiyor.'])
+  })
+
+  // The server's rule and words (the bell), read from their source so the two cannot drift apart.
+  it('uses the server’s codes and words', () => {
+    const source = (name: string) => fs.readFileSync(new URL(`../../../MarketplaceHub.Application/${name}.cs`, testFileUrl), 'utf8')
+    const notice = source('RunningSendNoticeText')
+    expect(source('ProductBatchResultPolicy')).toContain(`IncompleteResultCode = "${incompleteResultCode}"`)
+    expect(notice).toContain(`SaleStatusUnconfirmedSuffix = "${saleStatusUnconfirmedSuffix}"`)
+    expect(notice).toContain(`UnknownWords = "${unknownResultWords}"`)
+    expect(notice).toContain('code == ProductBatchResultPolicy.IncompleteResultCode || code.EndsWith(SaleStatusUnconfirmedSuffix')
   })
 })

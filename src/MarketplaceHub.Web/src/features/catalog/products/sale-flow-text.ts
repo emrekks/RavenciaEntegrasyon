@@ -104,6 +104,7 @@ export function saleOutcomeFeedback(outcomes: readonly JobOutcome[], jobs: reado
   const note = (job: FollowedJob) => details.get(job.jobId)?.job.lastErrorSummary?.trim()
   const lines = outcomes.map((outcome, index) => {
     const job = jobs[index]
+    if (outcome.state === 'unconfirmed') return [`${job.platformName}: ${job.label} için istek gönderildi ama sonucu bilinmiyor.`, note(job)].filter(Boolean).join(' ')
     if (outcome.state === 'succeeded') return note(job) ?? `${job.platformName}: ${job.label} satışa ${close ? 'kapandı' : 'açıldı'}.`
     if (outcome.reason) return `${outcome.reason.replace(/\.$/u, '')}.`
     return outcome.state === 'running' || outcome.state === 'scheduled' ? `${job.platformName}: ${job.label} için istek sürüyor; sonuç gelince bildirilecek.` : outcome.line
@@ -115,6 +116,9 @@ export function saleOutcomeFeedback(outcomes: readonly JobOutcome[], jobs: reado
   if (!settled && !has('failed', 'review')) return { ...base, kind: 'info', title: has('unknown') ? 'Sonuç Henüz Bilinmiyor' : `Satışa ${close ? 'Kapatma' : 'Açma'} Sürüyor` }
   if (has('failed', 'partial')) return { ...base, kind: has('succeeded', 'review', 'partial') ? 'warning' : 'error', title: `${where} Satışa ${close ? 'Kapatılamadı' : 'Açılamadı'}` }
   if (has('review')) return { ...base, kind: 'warning', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Kontrol Bekliyor` }
+  if (has('unconfirmed')) return has('succeeded')
+    ? { ...base, unconfirmed: true, kind: 'warning', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Kısmen Tamamlandı` }
+    : { ...base, unconfirmed: true, kind: 'info', title: `Satışa ${close ? 'Kapatma' : 'Açma'} Sonucu Bilinmiyor` }
   if (has('cancelled')) return { ...base, kind: 'info', title: 'İstek Durduruldu' }
   return jobs.some(note) ? { ...base, kind: 'info', title: `${where} İstek Kabul Edildi` } : { ...base, kind: 'success', title: `${where} Satışa ${close ? 'Kapandı' : 'Açıldı'}` }
 }

@@ -57,11 +57,21 @@ if [[ -n "$escrow_file" ]]; then
   chmod 0700 "$escrow_root"
   escrow_file="$(cd -- "$(dirname -- "$escrow_file")" && pwd -P)/${escrow_file##*/}"
   escrow_identity="$(cd -- "$(dirname -- "$escrow_identity")" && pwd -P)/${escrow_identity##*/}"
-  # The escrow file is read by the calling user on purpose; only docker needs sudo.
-  # shellcheck disable=SC2024
-  sudo docker run --rm -i --network none --entrypoint age -v "$escrow_identity:/run/age-identity:ro" "$app_image" \
-    --decrypt --identity /run/age-identity < "$escrow_file" \
-    | tar -x -C "$escrow_root" -- credential_key.txt dp_certificate.pfx dp_certificate_password.txt
+  # The escrow file is read by the calling user on purpose; only docker needs sudo. Decrypted twice, as a stream (the names, then the
+  # three files the drill needs): the plain archive, with production.env and the APNs key, is never written to disk.
+  decrypt_escrow() {
+    # shellcheck disable=SC2024
+    sudo docker run --rm -i --network none --entrypoint age -v "$escrow_identity:/run/age-identity:ro" "$app_image" \
+      --decrypt --identity /run/age-identity < "$escrow_file"
+  }
+  escrow_names="$(decrypt_escrow | tar -tf -)"
+  decrypt_escrow | tar -x -C "$escrow_root" -- credential_key.txt dp_certificate.pfx dp_certificate_password.txt
+  # Optional, and never handed to the drill's stack, which must not reach a phone: only said, so nobody finds out on the new server.
+  if grep -qx apns_key.txt <<<"$escrow_names"; then
+    echo "Restore drill: the escrow holds the APNs key of the phone notifications (apns_key.txt); the drill does not use it."
+  else
+    echo "Restore drill: the escrow holds no APNs key (apns_key.txt); a server restored from it sends no phone notifications until deploy/scripts/install-apns-key.sh installs one."
+  fi
   escrow_password="$(openssl rand -hex 24)"
   printf '%s' "$escrow_password" > "$escrow_root/postgres_password.txt"
   printf 'Host=postgres;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=%s;Maximum Pool Size=25;Timeout=15;Command Timeout=120' \

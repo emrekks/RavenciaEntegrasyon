@@ -25,7 +25,7 @@
 ~        "ErrorCode": "PAZARAMA_SALE_STATUS_REJECTED",
 ~        "ErrorSummary": "<message:PAZARAMA_SALE_STATUS_REJECTED>",
 =8  Runs[archive-0].Calls[0]
-~        "products.Archive key=pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>:card-0 \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"archived\\\":true},{\\\"barcode\\\":\\\"869000000111\\\",\\\"archived\\\":true}]}\""
+~        "products.Archive key=pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>:card-0 \"{\\\"items\\\":[{\\\"barcode\\\":\\\"869000000011\\\",\\\"archived\\\":true},{\\\"barcode\\\":\\\"869000000111\\\",\\\"archived\\\":true}]}\""
 =38  Tables[AuditLog].Table
 +      "Table": "AuditLog",
 +      "Rows": [
@@ -149,7 +149,7 @@
 =18  Tables[IntegrationJob].Rows[0].ConnectionId
 ~          "ConnectionId": "connection-PAZARAMA",
 =2  Tables[IntegrationJob].Rows[0].EffectIdempotencyKey
-~          "EffectIdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:<sha256>",
+~          "EffectIdempotencyKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:r43578A396E39A2A7:<sha256>",
 =1  Tables[IntegrationJob].Rows[0].Id
 ~          "Id": "archive-job",
 ~          "JobDedupKey": "pazarama-sale:connection-PAZARAMA:True:<sha256>:archive-job",

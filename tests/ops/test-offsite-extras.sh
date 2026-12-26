@@ -75,6 +75,40 @@ status=0; output="$(run secrets-escrow.sh)" || status=$?
 assert_eq "0" "$status" "a refresh builds it again"
 assert_contains "$(tail -c +23 "$escrow_part/ravencia-secrets.tar.age" | tar -xOf - dp_certificate_password.txt)" "rotated" "with the new secret"
 
+# The phone notifications' APNs key: in the escrow while one is installed; the placeholder of a server without a key counts as none.
+escrow_names() { tail -c +23 "$escrow_part/ravencia-secrets.tar.age" | tar -tf - | sort | tr '\n' ' '; }
+echo not-configured > "$work/secrets/apns_key.txt"
+status=0; output="$(run secrets-escrow.sh --check)" || status=$?
+assert_eq "0" "$status" "the placeholder does not make the escrow stale"
+for body in first second; do
+  printf -- '-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----\n' "$body" > "$work/secrets/apns_key.txt"
+  status=0; output="$(run secrets-escrow.sh --check)" || status=$?
+  assert_eq "3" "$status" "an installed or replaced key makes the escrow stale ($body)"
+  run secrets-escrow.sh >/dev/null
+  assert_eq "apns_key.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env " "$(escrow_names)" "a refresh takes the key along ($body)"
+  assert_contains "$(tail -c +23 "$escrow_part/ravencia-secrets.tar.age" | tar -xOf - apns_key.txt)" "$body" "the installed one ($body)"
+  status=0; output="$(run secrets-escrow.sh --check)" || status=$?
+  assert_eq "0" "$status" "and is fresh again ($body)"
+done
+echo not-configured > "$work/secrets/apns_key.txt"
+status=0; output="$(run secrets-escrow.sh --check)" || status=$?
+assert_eq "3" "$status" "a removed key makes the escrow stale"
+run secrets-escrow.sh >/dev/null
+assert_eq "credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env " "$(escrow_names)" "a refresh drops the removed key"
+rm -f -- "$work/secrets/apns_key.txt"
+status=0; output="$(run secrets-escrow.sh --check)" || status=$?
+assert_eq "0" "$status" "no key file is the same as the placeholder"
+
+# The health watch's own lines: a stale escrow comes with the command that refreshes it, any other failure without.
+watch_block="$(sed -n '/secrets_escrow.enabled"; then/,/^fi$/p' "$repository_root/deploy/scripts/healthwatch.sh")"
+watch() {
+  # shellcheck disable=SC2016
+  bash -c 'sudo_cmd=(); repository_root=x; problems=(); test() { :; }; bash() { echo "$2"; return "$3"; }; eval "${1//--check/"$2" "$3"}"; printf "%s\n" "${problems[@]}"' _ "$watch_block" "$1" "$2"
+}
+assert_eq "Old. Refresh it: sudo systemctl start ravencia-secrets-escrow.service (secrets-escrow.sh)" "$(watch Old. 3)" "the health watch names the refresh command"
+assert_eq "None. (secrets-escrow.sh)" "$(watch None. 1)" "an escrow that cannot be made is reported as it is"
+assert_eq "" "$(watch Fresh. 0)" "a fresh escrow is no problem"
+
 status=0; output="$(RECIPIENT="" run secrets-escrow.sh)" || status=$?
 assert_eq "1" "$status" "no age key, no escrow"
 before="$(cat "$escrow_part/SHA256SUMS")"

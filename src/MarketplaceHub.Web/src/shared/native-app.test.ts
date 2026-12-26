@@ -41,6 +41,12 @@ describe('nativeHas', () => {
     stubShell({ RavenciaShell: { lockStatus: method } })
     expect(nativeHas('biometric')).toBe(false)
   })
+  it('offers no password to an app build without the method', () => {
+    stubShell({ RavenciaShell: { print: method, printHtml: method, lockStatus: method, setLock: method } })
+    expect(nativeHas('savePassword')).toBe(false)
+    stubShell({ RavenciaShell: { savePassword: method } })
+    expect(nativeHas('savePassword')).toBe(true)
+  })
   it('is false in a browser', () => {
     expect(nativeHas('print')).toBe(false)
     stubShell({ RavenciaShell: { print: method, printHtml: method } }, false)

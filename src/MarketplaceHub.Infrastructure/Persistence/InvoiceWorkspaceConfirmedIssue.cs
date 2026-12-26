@@ -19,6 +19,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvider timeProvider, IDataProtector partyProtector, InvoiceJobCommands jobCommands, InvoiceDraftService drafts,
     IInvoiceProviderPort invoiceProvider)
 {
+    // The confirmation's own draft key, one per order (InvoiceDraftService.CreateDraftAsync refuses it for any other order).
+    internal const string OrderDraftKeyPrefix = "invoice-workspace-order:";
+
     public async Task<InvoiceWorkspaceConfirmItemResult> IssueAsync(Guid tenantId, InvoiceWorkspacePreviewConfirmation confirmation, InvoiceWorkspacePreviewItem preview,
         IDbContextTransaction transaction, string idempotencyKey, string correlationId, bool bulk, CancellationToken cancellationToken)
     {
@@ -168,13 +171,13 @@ internal sealed class InvoiceWorkspaceConfirmedIssue(AppDbContext db, TimeProvid
         InvoiceWorkspacePreviewItem preview, IDbContextTransaction transaction, Guid? redraftedInvoiceId, CancellationToken cancellationToken)
     {
         // An invoice that was replaced earlier still carries this order's draft key; free it so a new draft can be created.
-        var orderDraftKey = $"invoice-workspace-order:{confirmation.OrderId:N}";
+        var orderDraftKey = $"{OrderDraftKeyPrefix}{confirmation.OrderId:N}";
         var replacedWithKey = await db.Invoices.Where(item => item.TenantId == tenantId && item.IdempotencyKey == orderDraftKey && item.SequencePurpose == "REPLACED").ToListAsync(cancellationToken);
         foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
         if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
         var created = await drafts.CreateDraftAsync(tenantId,
             new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
-            $"invoice-workspace-order:{confirmation.OrderId:N}", cancellationToken);
+            orderDraftKey, cancellationToken);
         if (!created.Succeeded)
         {
             await transaction.RollbackAsync(cancellationToken);

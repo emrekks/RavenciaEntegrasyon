@@ -55,6 +55,7 @@ for reason in "missing|yok" "of unknown age (no fingerprint)|var ama ne zaman al
 done
 says "Secrets escrow cannot be made: no age public key (panel: x). (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği alınamıyor, şifreleme anahtarı yok (Sistem Ayarları › Google Drive Yedeği)"
 says "Secrets escrow cannot be made: deploy/secrets/credential_key.txt is missing. (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği alınamıyor, sunucuda credential_key.txt dosyası yok"
+says "Secrets escrow is older than the current secrets or age key. Refresh it: sudo systemctl start ravencia-secrets-escrow.service (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği eski, anahtarlar yedekten sonra değişmiş"
 says "sudo: a password is required (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği denetlenemedi (sudo: a password is required)"
 says "something new" "Sunucu denetimi şu sorunu bildirdi: something new"
 
@@ -80,7 +81,7 @@ says "$(drive_space_problem 1048576000 943718400 209715200 60)" \
 {
   state_dir=/x path=/health/ready status=503 worker_health=unhealthy api_health=unhealthy worker_ids=(a) worker_replicas=2 disk_percent=90 disk_limit=85
   connections=85 max_connections=100 connection_limit_percent=80 leaders=0 archived_ago=2700 wal_max_age_minutes=20 newest_backup=20261224T203000Z
-  backup_age_hours=31 backup_max_age_hours=30 f2b_problem="${f2b_lines[0]}" f2b_status=1 escrow_output="Secrets escrow is missing."
+  backup_age_hours=31 backup_max_age_hours=30 f2b_problem="${f2b_lines[0]}" f2b_status=1 escrow_output="Secrets escrow is missing." escrow_hint=" Refresh it: sudo systemctl start ravencia-secrets-escrow.service"
 }
 checked=0
 while IFS= read -r literal; do

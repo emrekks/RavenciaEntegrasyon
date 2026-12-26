@@ -374,7 +374,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
         }),
         // The save meets the order's one-invoice slot taken by a concurrent request; any other database error is not swallowed.
         new("concurrent-sale-invoice", Fault: () => UniqueViolation("IX_invoices_TenantId_OrderId_ActiveSaleFiscal")),
-        new("another-save-failure", Fault: () => UniqueViolation("IX_invoices_TenantId_IdempotencyKey"))
+        new("another-save-failure", Fault: () => UniqueViolation("IX_invoices_TenantId_LegalEntityProfileId_InvoiceNumber")),
+        // The key taken meanwhile by another order's draft: refused cleanly, never answered with that order's invoice (B28).
+        new("key-taken-by-another-order", Fault: () => UniqueViolation("IX_invoices_TenantId_IdempotencyKey"))
     ];
 
     [PostgreSqlFact]

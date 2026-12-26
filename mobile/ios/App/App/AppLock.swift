@@ -103,6 +103,10 @@ final class AppLock: NSObject {
     }
 
     @objc private func sceneDidActivate() {
+        #if DEBUG
+        // For the simulator job: the cover as the app switcher shows it.
+        if UserDefaults.standard.bool(forKey: "ShowSwitcherCover") { return showCover() }
+        #endif
         guard locked else { return hideCover() }
         showCover()
         if promptDue { ask() }
@@ -119,9 +123,13 @@ final class AppLock: NSObject {
         guard locked, !asking else { return }
         asking = true
         promptDue = false
+        cover.attemptFailed = false
         authenticate("Ravencia'yı açmak için kimliğinizi doğrulayın.") { [self] passed, code in
             asking = false
-            guard passed || code == .passcodeNotSet else { return }
+            guard passed || code == .passcodeNotSet else {
+                cover.attemptFailed = true
+                return
+            }
             locked = false
             // Otherwise the cover leaves when the app becomes active.
             if window?.windowScene?.activationState == .foregroundActive { hideCover() }
@@ -184,46 +192,5 @@ final class AppLock: NSObject {
         window?.isHidden = true
         allowInput()
         PushTaps.shared.deliver()
-    }
-}
-
-/// The app's background and icon; with a button while the app is locked.
-private final class LockCoverViewController: UIViewController {
-    var unlock: () -> Void = {}
-    var asksToUnlock = false {
-        didSet { button.isHidden = !asksToUnlock }
-    }
-
-    private lazy var button: UIButton = {
-        var configuration = UIButton.Configuration.filled()
-        configuration.title = "Kilidi Aç"
-        configuration.baseBackgroundColor = UIColor(red: 124 / 255, green: 92 / 255, blue: 246 / 255, alpha: 1)
-        configuration.baseForegroundColor = .white
-        configuration.cornerStyle = .large
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 28, bottom: 12, trailing: 28)
-        return UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.unlock() })
-    }()
-
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 11 / 255, green: 13 / 255, blue: 23 / 255, alpha: 1) // #0b0d17
-        let icon = UIImageView(image: UIImage(named: "LockIcon"))
-        icon.layer.cornerRadius = 21
-        icon.layer.cornerCurve = .continuous
-        icon.clipsToBounds = true
-        for item in [icon, button] {
-            item.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(item)
-        }
-        NSLayoutConstraint.activate([
-            icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            icon.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
-            icon.widthAnchor.constraint(equalToConstant: 96),
-            icon.heightAnchor.constraint(equalToConstant: 96),
-            button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            button.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 32)
-        ])
     }
 }

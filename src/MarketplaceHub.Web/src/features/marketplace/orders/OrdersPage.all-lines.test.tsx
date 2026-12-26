@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const answer = async (path: string) => {
     if (path.startsWith('/orders?')) return { items: COUNTS.map(count => order(count, count)), nextCursor: null, hasMore: false, totalCount: COUNTS.length }
     if (path.startsWith('/orders/facets')) return { platforms: {}, cargos: {} }
-    if (path.startsWith('/orders/summary')) return { new: COUNTS.length, processing: 0, tabCounts: {} }
+    if (path.startsWith('/orders/summary')) return { new: COUNTS.length, processing: 0 }
     if (path.startsWith('/dashboard/cancellations')) return { stores: [] }
     if (path.startsWith('/dashboard/bootstrap')) return { channels: [] }
     if (path.startsWith('/settings/shipping-label')) return { settings: null, version: 0 }

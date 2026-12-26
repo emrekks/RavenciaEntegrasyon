@@ -11,10 +11,10 @@ const claim = {
   customerName: 'Alıcı', orderedAt: '2026-10-10T08:00:00Z', orderAmount: 100, currency: 'TRY', cargoProviderName: 'Aras Kargo', cargoTrackingNumber: null, primaryImageUrl: null, productCount: 1, primaryBarcode: null,
   lines: [], packageNumber: null, invoiceStatus: 'FATURA_BILINMIYOR', grossAmount: 100, discountAmount: 0, isMicroExport: false, connectionId: 'c', platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', returnAmounts: null, rowKey: null
 }
-const api = vi.hoisted(() => ({ uploads: 0, decisions: [] as Array<{ evidenceAssetIds: string[] }>, failure: null as Error | null }))
+const api = vi.hoisted(() => ({ uploads: 0, decisions: [] as Array<{ evidenceAssetIds: string[] }>, failure: null as Error | null, held: null as Promise<void> | null }))
 vi.mock('../../../shared/api', async importOriginal => {
   const hubApi = vi.fn(async (path: string, init?: RequestInit) => {
-    if (path === '/files/return-evidence') return { id: `asset-${++api.uploads}` }
+    if (path === '/files/return-evidence') { if (api.held) await api.held; return { id: `asset-${++api.uploads}` } }
     if (path === '/returns/r1/actions') { api.decisions.push(JSON.parse(String(init!.body))); if (api.failure) throw api.failure; return { ...claim, status: 'REJECTED' } }
     if (path === '/returns/r1/rejection-reasons') return [{ id: '1', name: 'Kusurlu', evidenceRequired: true }]
     if (path === '/returns/r1') return { ...claim, lines: [line], allowedActions: ['APPROVE', 'REJECT'], externalWritesEnabled: true, decisionPending: false, wholeClaimDecision: false, rejectNeedsReturnShipment: false, customerRequest: null }
@@ -27,7 +27,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ReturnsPage } from './ReturnPages'
 
-beforeEach(() => { api.uploads = 0; api.decisions = []; api.failure = null; localStorage.clear() })
+beforeEach(() => { api.uploads = 0; api.decisions = []; api.failure = null; api.held = null; localStorage.clear() })
 afterEach(cleanup)
 
 const press = (selector: string, text: string) => act(async () => { byText<HTMLButtonElement>(document.body, selector, text).click() })
@@ -65,6 +65,23 @@ describe('rejecting a return', () => {
     expect(document.body.textContent).toContain('1 kanıt hazır')
     await send()
     expect(api.decisions.map(decision => decision.evidenceAssetIds)).toEqual([['asset-2']])
+  })
+
+  it('holds the send while a file is still uploading', async () => {
+    await openReject()
+    await upload('dogru.png')
+    let release!: () => void
+    api.held = new Promise<void>(resolve => { release = resolve })
+    const input = document.querySelector<HTMLInputElement>('.rr-drop input[type="file"]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'ikinci.png', { type: 'image/png' })] })
+    await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+    const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(submit().textContent).toBe('Yükleniyor…')
+    expect(submit().disabled).toBe(true)
+    await act(async () => { release() })
+    await waitFor(() => kept().includes('ikinci.png'))
+    expect(submit().textContent).toBe('Ret Kararını Gönder')
+    expect(submit().disabled).toBe(false)
   })
 
   // L49-3: the title read "İletilemedi" over a text that said the marketplace's answer was not final.

@@ -288,7 +288,7 @@ iOS uygulamasında Ürün Ara'nın içindeki **Barkod Oku** kamerayla okunan kod
   da vardır, orada taslak hücreler yeni liste fiyatını gösterir; fiyatı olmayan, sıfırın altına inen ya da liste fiyatı satışın altında
   kalan varyant nedeniyle atlanır; onay "Filtredeki 223 modelin 3.795 varyantında satış ve liste fiyatı %10 artırılacak.", %30'dan
   büyük değişim ayrıca söylenir; yazılamayan varyantlar bildirimde nedenleriyle), Değer Ata (Uygula bir kez daha sorar:
-  "Filtredeki 223 ürünün KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
+  "Filtredeki 223 renk kartının KDV oranı %20 yapılacak."; işaret yoksa "…boş olanlara … yazılacak; dolu olanlar değişmez"), Etiketler,
   Satışa Aç ve Satışa Kapat ("Filtredeki N model satışa kapatılacak."), Satış Durumunu Güncelle, Yayınla, Karşılaştır, Stok ve Fiyatı
   Gönder (sınırlarıyla) ve Ürün Bilgilerini Güncelle (3.13). Listede kalıp kapalı olan: "Filtredeki Ürünleri Sil" ("Filtreyle
   silinmez; silmek için ürünleri seçin"). Roller seçim çubuğundakiyle aynıdır.
@@ -507,7 +507,7 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
   uyarıyı kaldırmaz; başkasının değişikliği yoksa form kendi kaydının sürümüyle sürer (`use-editor-seed.ts` › `useEditorSeed`).
 - **Fiyat Hesapla** (2. bölümdeki **Hesapla**): hedef kârdan satış fiyatı önerir. Komisyon, kargo ve hizmet bedeli ipuçları kadın giyim için Ekim 2026'da
   yayınlanan değerlerdir, mağazanın kendi oranı değildir (`price-assumptions.ts` › `assumptionSource`). Hizmet Bedeli ₺ ya da yüzde olarak yazılır
-  (N11 için `%2`). Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
+  (N11 için `%2`). "Fiyatı Uygula" düğmesinin yanında fiyatın kaç varyanta uygulanacağı yazar. Boş ya da okunamayan masraf kutusu adıyla söylenir ve kızarır (`price-suggestion.ts` › `suggestPrice`).
 - **Platform Fiyatları** penceresi yazılmış fiyat varken Esc, çarpı ya da Vazgeç'te sorar. Kayıt yarıda kalırsa kaç fiyatın yazıldığını
   söyler; yazılanlar panelin kendi değişikliği sayılır (`use-channel-pricing.ts` › `useChannelPricing`).
 - **Pazaryerlerine Özel Fiyat** Uygula ile formda kalır, ürünün **Kaydet**'iyle o mağazanın kendi fiyatı olarak kaydolur (Toplu Düzenle'de
@@ -684,6 +684,8 @@ kategorileri ve panel özellikleri. Bunlar yüklenirken ya da biri okunamadığ�
 ipucunda yazar (ör. "Kayıtlı eşleştirmeler okunamadığı için yedek alınamıyor"): okunamayan liste boş yedek olarak indirilmez
 (`MappingPages.tsx` › `backupBlocked`). Kayıtlı eşleştirmeler okunamazsa liste ayrıca "Eşleştirmeler Okunamadı" ("Kayıtlı
 kategori eşleştirmesi olup olmadığı bilinmiyor.") gösterir ve sayfalama "— eşleştirme" yazar (`mappingsUnread`).
+Marka Eşleme'nin yedeği de böyledir: kayıtlı marka eşleştirmeleri ve panel markaları okunurken ya da biri okunamadığında
+**Dışa Aktar** kapalıdır, nedeni düğmenin ipucunda yazar (`BrandMappingPage.tsx` › `backupBlocked`).
 Eşleşmeler yalnız alındıkları pazaryerinin sekmesine yüklenir; Marka Eşleme'nin yedeğinde de böyledir. Pazaryeri dosyada
 yazar; yazmayan eski dosyada eşleşmelerin bağlantısından bulunur. Başka pazaryerininse hiçbir şey yazılmadan reddedilir, hiçbiri
 söylemiyorsa pencere sorar (`mapping-bundle-import.ts` › `backupFitsPlatform`). Paneldeki farklı eşleme değiştirilmez, adıyla
@@ -1003,6 +1005,11 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
 "önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
 (`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
+Dörtten çok iş izlenirken sorunsuz görünen işler, bitince en çok 200 tanesine kadar tek tek okunup atlanan varyantları aranır;
+okunamayan ya da sınırın üstünde kalan varsa bildirim bunu sayısıyla söyler (`job-outcome.ts` › `followJobOutcomes`).
+İşi bitmiş ama sonucu öğrenilememiş gönderim (pazaryeri yanıtında her varyant yoktu ya da satış durumu geri okunamadı)
+açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor", başarılı sayılmaz ve bildirim kutusunda kalır
+(`job-outcome.ts` › `endedUnknown`; sunucuda `RunningSendNoticeText.cs` › `EndedUnknown`).
 
 - Hazırlık kontrolleri: temel ürün verileri, kaydın istediği zorunlu alanlar (3.2: desi, garanti, teslimat süresi, stok kodu,
   fiyatlar, KDV), görseller, varyantlar, kategori özellikleri ve seçenekler, varyant görselleri, Web Color (Trendyol); Shopify

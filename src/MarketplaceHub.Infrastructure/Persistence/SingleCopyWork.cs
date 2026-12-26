@@ -22,6 +22,7 @@ public static class SingleCopyWork
     public const long OfferWriteCodeScan = 0x52564F465343414EL;   // "RVOFSCAN": OfferWriteCodeScanner, hourly
     public const long SharedReferenceFill = 0x5256524546424B46L;  // "RVREFBKF": SharedReferenceBackfillService, once a start
     public const long ProductModelAlign = 0x52564D4F44414C4EL;    // "RVMODALN": the worker's start-up model alignment
+    public const long LeftoverSweep = 0x52564C4546544F56L;        // "RVLEFTOV": the API's hourly leftover sweep
 
     internal const string ApplicationName = "marketplacehub-single-copy";
     private const string TryLockSql = "SELECT pg_try_advisory_lock(@key)";

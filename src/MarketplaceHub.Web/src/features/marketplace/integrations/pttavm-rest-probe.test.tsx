@@ -82,7 +82,7 @@ describe('PttAVM REST probe texts', () => {
   it('is for the owner and administrators only', () => {
     expect(canRunPttAvmRestProbe('OWNER')).toBe(true)
     expect(canRunPttAvmRestProbe('administrator')).toBe(true)
-    expect(canRunPttAvmRestProbe('OPERATOR')).toBe(false)
+    expect(canRunPttAvmRestProbe('OPERATIONS')).toBe(false)
     expect(canRunPttAvmRestProbe(null)).toBe(false)
   })
 })
@@ -114,7 +114,7 @@ describe('PttAvmRestProbeButton', () => {
   })
 
   it('is not shown to other roles', async () => {
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(container.querySelector('button')).toBeNull()
   })
 })

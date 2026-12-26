@@ -3,7 +3,7 @@
 Bir güvenlik olayından (sızan şifre ya da anahtar, yetkisiz giriş, sunucuya izinsiz erişim, veri sızıntısı
 şüphesi) şüphelenildiğinde sırasıyla ne yapılacağı. Sunucu: Hostinger KVM 4 (adresi depoda yazmaz),
 repo kökü `~/RavenciaEntegrasyon`. Deploy ve geri alma ayrıntıları: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md),
-[RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Plan: güvenlik planı P2.
+[RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md).
 
 **Altın kurallar**
 
@@ -140,7 +140,7 @@ kimlik bilgileri, TOTP sırları, webhook doğrulama sırları) okunamaz olur. B
 - **Tam sıfırlama** (gerekirse): yeni sertifika üretin (`deploy/scripts/initialize-deployment.sh`'teki
   `openssl req … -days 1095` ve `openssl pkcs12 -export` adımları), `dp_keys` volume'ünü kanıt olarak
   yedekleyip boşaltın, API ve Worker'ı yeniden başlatın; ardından **tüm pazaryeri kimlik bilgileri yeniden
-  girilir ve tüm kullanıcılar TOTP'yi yeniden kurar** (`identity reset-mfa`).
+  girilir ve tüm kullanıcılar TOTP'yi yeniden kurar** (`identity reset-mfa`). Emanet kopyasını yenileyin (RUNBOOK-GERI-ALMA.md bölüm 5).
 - Kesintisiz döndürme (eski sertifikayla çözüp yenisiyle şifrelemek) için kodda
   `UnprotectKeysWithAnyCertificate` desteği eklenmesi gerekir; bugün yok.
 

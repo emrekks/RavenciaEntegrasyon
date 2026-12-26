@@ -31,6 +31,8 @@ public sealed class ReadOnlyRoleSecretColumnsTests
         "integration.platform_credentials.CredentialType",
         // A yes/no: the user must choose a new password.
         "iam.users.ForcePasswordChange",
+        // When the password was last set, a time.
+        "iam.users.PasswordChangedAt",
         // The option values of a variant (colour, size) in one comparable text.
         "catalog.product_variants.OptionSignature",
         "catalog.marketplace_variant_links.ExternalOptionSignature",

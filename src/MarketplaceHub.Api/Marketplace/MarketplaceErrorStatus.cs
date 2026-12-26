@@ -29,7 +29,7 @@ public static class MarketplaceErrorStatus
     public static int ToPanelStatus(AdapterError? error) => ToPanelStatus(error?.HttpStatus, error?.Class);
 
     public static ServiceError ToServiceError(AdapterError? error, string fallbackCode = "ADAPTER_ERROR", string fallbackMessage = "Pazaryeri yanıtı alınamadı.") =>
-        new(error?.Code ?? fallbackCode, error?.SafeMessage ?? fallbackMessage, ToPanelStatus(error));
+        new(error?.Code ?? fallbackCode, error?.InlineMessage() ?? fallbackMessage, ToPanelStatus(error));
 
     // For service results that still carry a marketplace's status as their own. Only the statuses that
     // would read as the panel's (401/403 session, 429 rate limit) are moved; the service's own 404, 409

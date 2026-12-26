@@ -2,10 +2,6 @@
 
 # 2. Pazaryeri Bağlantıları ve Veri Eşitleme
 
-> (canlı, 12 Kas 2026 akşamı) Yedi bağlantının hepsi **Pasif** (`DISABLED`, 16:52Z'de elle); 6 pazaryeri bağlantısında
-> **Tam Sıfırlama** başarıyla bitti. Panelde 0 sipariş, 0 iade, 0 finans kaydı, 0 ürün bağı, 0 kategori/marka listesi
-> var; 3 webhook aboneliği `ACTIVE` duruyor. Bağlantılar yeniden aktifleşene kadar hiçbir akış çalışmaz.
-
 ## 2.1 Bağlantı kurma
 _Son doğrulama: 10 Aralık 2026._
 
