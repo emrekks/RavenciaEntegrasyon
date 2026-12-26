@@ -1306,7 +1306,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
    Önünde 2, 4 ya da 6 bilet olan yayın yalnız 2, 3 ya da 4 aralıkta bir tam bakar (en çok 8 dakika); aradaki her aralıkta tek istekle
    kuyruk dallarını okur, bu yüzden trenle `main`'e çıktığını ya da kuyruğun ilerlediğini yine en çok bir aralık geç görür. Bekleme süresi
-   dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar. Kilidi tutan yayın trenindeki
+   dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar: önce tren işaretine, işaret
+   yoksa `main`'in kendisine (`pushed (main already carries <sha>)`). Kilidi tutan yayın trenindeki
    yayınları, sayılarına göre, aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
    bilet olan yayın 130, en arkadaki 60, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 455, on
    yayın birlikte 980. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
