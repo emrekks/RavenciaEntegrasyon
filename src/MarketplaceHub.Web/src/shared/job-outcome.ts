@@ -300,7 +300,10 @@ export type FollowOptions = {
 const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 const defaultRead = (jobId: string) => hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${jobId}`)
 
-const variantDetailJobs = 20
+// How many ended jobs are read one by one for their per-variant answers, and how many at a time.
+const variantDetailJobs = 200
+const variantDetailReads = 4
+const unreadDetailLine = (count: number) => `${count} işin varyant ayrıntısı okunmadı; atlanan ya da reddedilen varyant olup olmadığını İşlem Takibi'nden kontrol edin.`
 
 /** Many jobs in one read per 200: the list API answers with the jobs' summaries (no per-variant answers). */
 export async function readJobsByIds(jobIds: readonly string[]) {
@@ -331,6 +334,28 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
   const started = now()
   let interimShown = false
   let outcomes: JobOutcome[] = []
+  // The list answer names no variants: once all have ended, the ones that read as through are each read for the ones left
+  // out (L37-01). What stays unread (over the ceiling, or a read that failed) is said, never taken as nothing left out.
+  const withVariantDetails = async (listed: JobOutcome[]) => {
+    const through = readMany && !options.readJobs ? listed.flatMap((outcome, index) => outcome.state === 'succeeded' || outcome.state === 'unconfirmed' ? [index] : []) : []
+    const detailed = [...listed]
+    let next = 0
+    let unread = Math.max(0, through.length - variantDetailJobs)
+    const readNext = async () => {
+      while (next < Math.min(through.length, variantDetailJobs)) {
+        const index = through[next++]
+        await read(jobs[index].jobId).then(detail => { detailed[index] = jobOutcome(jobs[index], detail) }, () => { unread++ })
+      }
+    }
+    await Promise.all(Array.from({ length: variantDetailReads }, readNext))
+    return { detailed, unread }
+  }
+  const tell = (listed: readonly JobOutcome[], unread: number): JobOutcomeFeedback => {
+    const feedback = summarize(listed)
+    if (!unread) return feedback
+    const line = unreadDetailLine(unread)
+    return { ...feedback, lines: [...feedback.lines, line], report: feedback.report && { ...feedback.report, notes: [...feedback.report.notes, line] } }
+  }
   for (;;) {
     if (readMany) {
       const details = await readMany(jobs.map(job => job.jobId)).catch(() => new Map<string, FollowedJobDetail>())
@@ -338,12 +363,11 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
     } else {
       outcomes = await Promise.all(jobs.map(job => read(job.jobId).then(detail => jobOutcome(job, detail), () => jobOutcome(job, null))))
     }
-    // The list answer names no variants: once all have ended, a few jobs are each read for the ones left out (L37-01).
-    if (readMany && !options.readJobs && jobs.length <= variantDetailJobs && summarize(outcomes).settled) {
-      outcomes = await Promise.all(outcomes.map((outcome, index) => outcome.state !== 'succeeded' && outcome.state !== 'unconfirmed' ? outcome
-        : read(jobs[index].jobId).then(detail => jobOutcome(jobs[index], detail), () => outcome)))
+    let feedback = summarize(outcomes)
+    if (feedback.settled) {
+      const { detailed, unread } = await withVariantDetails(outcomes)
+      feedback = tell(detailed, unread)
     }
-    const feedback = summarize(outcomes)
     const elapsed = now() - started
     if (feedback.settled) { onUpdate(feedback, false); return feedback }
     if (elapsed >= shortWaitMs + longWaitMs) {
@@ -352,7 +376,8 @@ export async function followJobOutcomes(jobs: readonly FollowedJob[], target: st
         state: 'unknown' as const,
         line: outcome.line.replace(/(?:aktarımı|güncellemesi) sürüyor; sonuç gelince bildirilecek\./u, "sonucu henüz bilinmiyor; İşlem Takibi'nden ya da ürün kartından kontrol edin.")
       })
-      const last = summarize(open)
+      const { detailed, unread } = await withVariantDetails(open)
+      const last = tell(detailed, unread)
       onUpdate(last, false)
       return last
     }

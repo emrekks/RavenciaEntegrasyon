@@ -55,6 +55,28 @@ it('reads a few ended jobs one by one for the variants left out', async () => {
   expect(last.lines.join(' ')).toContain('RYP2: Desi eksik')
 })
 
+// L37-01: over twenty jobs no detail was read at all, so the variants left out were never said.
+it('reads many ended jobs a few at a time, and says how many stayed unread', async () => {
+  const jobs: FollowedJob[] = Array.from({ length: 203 }, (_, at) => ({ jobId: `n${at}`, platformName: 'Hepsiburada', what: 'ürün bilgisi' }))
+  let open = 0
+  let most = 0
+  let single = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/jobs?ids=')) return Response.json(url.split('ids=')[1].split('&')[0].split(',').map(id => ({ ...detail('SUCCEEDED').job, id })))
+    single++
+    most = Math.max(most, ++open)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    open--
+    return Response.json(detail('SUCCEEDED', {}, url.endsWith('/jobs/n30') ? [variant('RYP1', 'SENT'), variant('RYP2', 'NOT_SENT', 'Desi eksik')] : []))
+  }))
+  const last = await followJobOutcomes(jobs, 'Hepsiburada', () => undefined, { sleep: async () => undefined })
+  vi.unstubAllGlobals()
+  expect(single).toBe(200)
+  expect(most).toBe(4)
+  expect(last.lines.join(' ')).toContain('RYP2: Desi eksik')
+  expect(last.lines.at(-1)).toContain('3 işin varyant ayrıntısı okunmadı')
+})
+
 const trendyol: FollowedJob = { jobId: 'j1', platformName: 'Trendyol', what: 'ürün bilgisi' }
 const detail = (status: string, extra: Partial<FollowedJobDetail['job']> = {}, items: NonNullable<FollowedJobDetail['variantResults']>['items'] = []): FollowedJobDetail => ({
   job: { id: 'j1', status, lastErrorCode: null, lastErrorSummary: null, ...extra },

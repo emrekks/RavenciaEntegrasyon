@@ -995,6 +995,8 @@ atlanır (pazaryerinin kabul edip onayını beklediği "Onay Bekliyor" kartı da
 Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmayanları ayrı sayar: "zaten yayında", "onay bekliyor" ya da
 "önceki gönderim sonucu bilinmiyor"; sonuncusu varken bildirim başarılı değil **İnceleme Bekliyor** başlığıyla gelir; hiç varyant gitmediyse başlık **Yeni Gönderim Yapılmadı**'dır
 (`job-outcome.ts` › `jobOutcome`; `PublicationUnsentVariants.cs` › `PresenceAsync`).
+Dörtten çok iş izlenirken sorunsuz görünen işler, bitince en çok 200 tanesine kadar tek tek okunup atlanan varyantları aranır;
+okunamayan ya da sınırın üstünde kalan varsa bildirim bunu sayısıyla söyler (`job-outcome.ts` › `followJobOutcomes`).
 İşi bitmiş ama sonucu öğrenilememiş gönderim (pazaryeri yanıtında her varyant yoktu ya da satış durumu geri okunamadı)
 açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor", başarılı sayılmaz ve bildirim kutusunda kalır
 (`job-outcome.ts` › `endedUnknown`; sunucuda `RunningSendNoticeText.cs` › `EndedUnknown`).
