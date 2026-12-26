@@ -521,7 +521,8 @@ purpose (`TurkeyTime.cs`).
   Since 18 Dec 2026: brands are read until an EMPTY page (one request more per read); the first page's count is the
   page size, a later bigger page or a non-empty page after a short one fails the read as
   TRENDYOL_REFERENCE_PAGES_INCONSISTENT (retried in 15 min, list kept). A brand body without the `brands` list is a
-  contract error (it read as 0 brands). Values follow `page + 1 < totalPages` (cap-proof, one request for a one-page
+  contract error (it read as 0 brands), and since 26 Dec 2026 so is a 200 answer without `categories`, `categoryAttributes` or the
+  values' `content` (a stated `totalElements: 0` is empty): without the list `?required=true` read as "nothing is required". Values follow `page + 1 < totalPages` (cap-proof, one request for a one-page
   list) or a full page at the answer's `size` (the old rule); an empty page inside totalPages is a gap. A short page is
   logged with page, size asked and count. Live 18 Dec 2026: 779 current value lists, longest 2,235/1,723/1,210 (read
   whole at size 1000 on 17 Nov), none a multiple of 200; no value list read since 30 Nov, so the cap is unseen there.
