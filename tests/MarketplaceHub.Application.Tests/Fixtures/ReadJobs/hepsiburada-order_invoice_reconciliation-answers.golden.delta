@@ -44,7 +44,7 @@
 +          "AcknowledgedStateCode": null,
 +          "Code": "ORDER_LINE_COVERAGE_INVALID",
 +          "ConnectionId": null,
-+          "DedupeKey": "order-coverage:connection:4000000001:1793878510000",
++          "DedupeKey": "order-coverage:connection:4000000001:packages=HBP-4000000001:1793878510000",
 +          "FirstSeenAt": "T+00:00:08",
 +          "Id": "id1",
 +          "Kind": null,
@@ -61,7 +61,7 @@
 +          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
 +          "TenantId": "tenant"
 +        },
-@ 52-76 "4000000001:1793878510000"→"4000000002:1793858400000"  Tables[OperationalIssue].Rows[1]
+@ 52-76 "4000000001:packages=HBP-4000000001:1793878510000"→"4000000002:packages=HBP-4000000002:1793858400000"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:00:13",
 ~          "Id": "id2",
@@ -70,7 +70,7 @@
 =1
 ~          "OccurrenceCount": 2,
 =9
-@ 52-76 "4000000001:1793878510000"→"4000000003:1793858400000"  Tables[OperationalIssue].Rows[2]
+@ 52-76 "4000000001:packages=HBP-4000000001:1793878510000"→"4000000003:packages=HBP-4000000003:1793858400000"  Tables[OperationalIssue].Rows[2]
 =9
 ~          "FirstSeenAt": "T+00:00:20",
 ~          "Id": "id3",

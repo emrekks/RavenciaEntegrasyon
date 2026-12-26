@@ -92,6 +92,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     {
         var seed = await SeedAsync();
         await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Daily, FullStockReconcileModes.Diff);
         var port = new Scripted().Port("TRENDYOL");
         await NightAsync(seed, port, ReadTwoDifferent, ReadTwoDifferent);
         await NightAsync(seed, port, ReadTwoDifferent, ReadTwoDifferent);

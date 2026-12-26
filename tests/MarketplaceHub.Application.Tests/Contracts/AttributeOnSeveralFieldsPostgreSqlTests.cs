@@ -469,7 +469,7 @@ public sealed class AttributeOnSeveralFieldsPostgreSqlTests(PostgreSqlTenantIsol
                 other.AttributeMappings.Add(raced);
                 await other.SaveChangesAsync();
             });
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(race).Options);
+            await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(race).Options);
             return await new ReferenceDataService(db, fixture.TimeProvider).UpsertMappingAsync(seed.Tenant.Id, "attributes", localId, null, new(seed.Connection.Id, seed.Fields.Id, field, "VERIFIED"), CancellationToken.None);
         }
 

@@ -12,7 +12,7 @@ public sealed class ProductImportFailureReasonPolicyTests
     [Fact]
     public void ConcurrencyConflictRows_NamesTableKeyStateAndExpectedVersion()
     {
-        using var db = new AppDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options, TimeProvider.System);
+        using var db = TestDb.New(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options, TimeProvider.System);
         var id = Guid.Parse("01a1dc03-0000-7000-8000-000000000001");
         var product = new Product { Id = id, TenantId = Guid.NewGuid(), Title = "t", Description = "d", Version = 3 };
         var entry = db.Attach(product);

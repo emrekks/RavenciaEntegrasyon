@@ -233,7 +233,7 @@ public sealed class ExternalWriteGroupPostgreSqlTests(PostgreSqlTenantIsolationF
     {
         using var plain = new PostgreSqlTenantIsolationFixture().CreateContext();
         var connectionString = plain.Database.GetConnectionString();
-        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options);
+        return TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options);
     }
 
     private async Task<List<ConnectionSyncPolicy>> PoliciesAsync(Tenant tenant, PlatformConnection connection)

@@ -108,7 +108,7 @@ public sealed class AuthSecurityTests
 
     private static UserSession NewSession(SessionState state) => new() { Id = Guid.CreateVersion7(), UserId = Guid.CreateVersion7(), State = state, TokenHash = "hash" };
 
-    private static AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+    private static AppDbContext NewDb() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 
     private static DefaultHttpContext NewContext(List<(LogLevel Level, string Message)> logs)
     {

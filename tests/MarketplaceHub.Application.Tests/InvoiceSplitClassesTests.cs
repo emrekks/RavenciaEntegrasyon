@@ -252,7 +252,7 @@ public sealed class InvoiceLinkRevocationServiceTests
 // The selection checks answer before anything is read, so a model-only context (no server) is enough.
 public sealed class InvoiceReviewAndReturnMoveServiceTests
 {
-    private static AppDbContext ModelOnly() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
+    private static AppDbContext ModelOnly() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=model-only").Options);
 
     private static Task<IReadOnlyList<WorkspaceCandidate>> NoRead(Guid tenantId, IReadOnlyCollection<Guid> packageIds, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("The selection check must answer before the workspace is read.");

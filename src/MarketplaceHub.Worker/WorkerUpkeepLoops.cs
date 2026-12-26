@@ -123,6 +123,7 @@ internal sealed class WorkerUpkeepLoops(IServiceScopeFactory scopeFactory, ILogg
             var issues = scope.ServiceProvider.GetRequiredService<OperationalIssueRetentionService>();
             var resolved = await issues.ResolveStaleAsync(staleAfter, token);
             if (resolved > 0) logger.LogInformation("Issue retention resolved {Count} operational issue(s) not seen for {Days} days", resolved, staleAfter.TotalDays);
+            await issues.RefreshOpenDifferencesAsync(configuration.GetValue<bool>("FeatureFlags:ExternalWrites"), token);
             // Trendyol quantity refusals of packages superseded by their split children, or no longer listed.
             var superseded = await issues.ResolveSupersededPackageQuantityIssuesAsync(TimeSpan.FromDays(3), token);
             if (superseded > 0) logger.LogInformation("Issue retention resolved {Count} package quantity refusal(s) of superseded or removed Trendyol packages", superseded);

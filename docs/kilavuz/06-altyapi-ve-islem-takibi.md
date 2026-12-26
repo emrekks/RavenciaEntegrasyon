@@ -744,10 +744,11 @@ _Son doğrulama: 9 Aralık 2026._
     bitirilir (yazma işi tamamlanır, okuma kuyruğa geri verilir), sonra döngü durur.
   - Ölçüm: denemenin `Lane` sütunu yeni şerit adını (`kullanici`, `siparis-okuma` ...), `Borrowed` "şeridin kendi payının
     (ayrılmış + pay) dışında çalıştı" bilgisini yazar. `WaitSlotMs` dağıtıcıda slot için beklemedir: bütün bekleme eksi kilit,
-    geri çekilme ve kota bekletmesi (sayım ve kira gecikmeleri, engelli şeridin yeniden deneme aralığı dahil; nedeni bilinmeyen
-    bekleme kalmaz). İki worker kopyası çalışırken aynı mağazanın öteki kopyada süren işini beklemek de kilittir: işin kirasından
+    geri çekilme ve kota bekletmesi (sayım ve kira gecikmeleri, engelli şeridin yeniden deneme aralığı dahil). İki worker kopyası çalışırken aynı mağazanın öteki kopyada süren işini beklemek de kilittir: işin kirasından
     sonra veritabanındaki denemelerden okunur ve `WaitSlotMs`'ten `WaitLockMs`'e geçer (`OtherCopyLockWaits.cs` › `ApplyAsync`;
-    1 saniyeden kısa beklemeler ve kuyruğa geri verilen çalışmalar hariç).
+    1 saniyeden kısa beklemeler hariç). Öteki kopyanın yarıda bırakıp kuyruğa geri verdiği çalışmanın ne zaman başladığı bilinmez:
+    o çalışmanın bittiği ana kadarki bekleme "Boş slot yok" sayılmaz, "Nedeni bilinmeyen" altında görünür. İşin kendisi öteki
+    kopyada kota için bekletildiyse bekletmenin sonuna kadarki süre de öyledir.
   - Kanıt: `QueueReplayTests` iki modeli aynı sahte saat ve kira modeliyle oynatır (5 tohum, ortanca ve en düşük-en yüksek
     bant; canlı 27 Kas 13:33-19:43 penceresi esnek modelde canlının p95 ve maksına tolerans içinde oturur).
 - **Bildirimler** (bildirim merkezi; sahip kararı, 13 Kas 2026): zilin gösterdiği **her bildirim** sunucuda **7 gün** saklanır;

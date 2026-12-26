@@ -89,7 +89,7 @@ public sealed class ConnectionTestEndpointPostgreSqlTests(ApiEndToEndFixture fix
         return connection.Id;
     }
 
-    private static AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
 
     private async Task DeleteConnectionAsync(Guid connectionId)
     {

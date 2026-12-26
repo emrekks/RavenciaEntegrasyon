@@ -8,3 +8,6 @@ import { loadWithoutReload } from '../../../shared/lazy-page'
 export const loadDraftApply = () => loadWithoutReload(() => import('./quick-edit-draft-apply')).catch(() => null)
 // The line under the fields after Uygula.
 export const loadApplied = () => import('./quick-edit-applied')
+// What a save tells the bell, read after the save is written; null when the download fails. The save says its result without it, and
+// the page is not reloaded over that result.
+export const loadSaveReport = () => loadWithoutReload(() => import('./quick-edit-report')).catch(() => null)

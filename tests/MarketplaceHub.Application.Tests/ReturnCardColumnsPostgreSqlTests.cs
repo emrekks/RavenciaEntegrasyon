@@ -257,7 +257,7 @@ public sealed class ReturnCardColumnsPostgreSqlTests(PostgreSqlTenantIsolationFi
         try
         {
             var failing = new FailingReturnReads();
-            AppDbContext Context() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(failing).Options);
+            AppDbContext Context() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(failing).Options);
             await using (var caller = Context())
             {
                 caller.ReturnDecisions.Add(new ReturnDecision { Id = Guid.CreateVersion7(), TenantId = tenantId, ClaimId = claimId, Action = "REJECT", IdempotencyKey = $"fail-a-{claimId:N}", Status = "PENDING", CreatedAt = DateTimeOffset.UtcNow });

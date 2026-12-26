@@ -35,6 +35,25 @@ public sealed class HourlyOpenDiffCloseTests
     }
 
     [Fact]
+    public void The_note_of_an_unread_record_goes_on_and_off_and_names_the_ways_the_connection_has()
+    {
+        var at = new DateTimeOffset(2026, 12, 20, 2, 14, 0, TimeSpan.FromHours(3));
+        var open = NightlySummaryText.IssueSummary(2);
+        var text = NightlySummaryText.NotChecked(open, at, true);
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı. Bu fark artık kontrol edilmiyor: pazaryerini okuyan bir kontrol zamanlanmamış, en son 20 Aralık 2026 02:14 tarihinde bakıldı."
+            + " Kapanıp kapanmadığını görmek için Stok ve Fiyat Kontrolü'nü Gölge ya da Yalnız Farkı Gönder yöntemiyle elle başlatın ya da zamanlamada bu yöntemlerden birini seçin.", text);
+        Assert.Equal(text, NightlySummaryText.NotChecked(text, at, true));
+        Assert.Equal((open, open), (NightlySummaryText.Checked(text), NightlySummaryText.Checked(open)));
+        Assert.EndsWith("zamanlanmamış. Kapanıp kapanmadığını görmek için Stok ve Fiyat Kontrolü'nü Gölge yöntemiyle elle başlatın ya da zamanlamada bu yöntemi seçin.",
+            NightlySummaryText.NotChecked(open, null, false), StringComparison.Ordinal);
+        var blocked = NightlySummaryText.CannotCheck(text, at, "Otomatik fiyat-stok yazması kapalı.");
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı. Bu fark artık kontrol edilmiyor: otomatik fiyat-stok yazması kapalı olduğu için Stok ve Fiyat Kontrolü çalışamıyor, en son 20 Aralık 2026 02:14 tarihinde bakıldı.", blocked);
+        Assert.Equal((open, text), (NightlySummaryText.Checked(blocked), NightlySummaryText.NotChecked(blocked, at, true)));
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmamıştı. Elle başlatılan kontrolde (20 Aralık 2026 02:14) kapanmamış fark kalmadı; kayıt kapatıldı.",
+            NightlySummaryText.ClosedByManual(2, at));
+    }
+
+    [Fact]
     public void The_closing_text_names_the_hourly_check()
     {
         var text = NightlySummaryText.ClosedByHourly(9, new DateTimeOffset(2026, 12, 20, 5, 15, 0, TimeSpan.FromHours(3)));

@@ -64,7 +64,7 @@ public sealed class InstantOrderRefreshEndpointPostgreSqlTests(ApiEndToEndFixtur
         return request;
     }
 
-    private static AppDbContext NewContext() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
+    private static AppDbContext NewContext() => TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).Options);
 
     private sealed record Seed(Guid ConnectionId, Guid OrderId, string OrderNumber);
 

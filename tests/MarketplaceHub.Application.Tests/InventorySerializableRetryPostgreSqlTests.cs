@@ -86,7 +86,7 @@ public sealed class InventorySerializableRetryPostgreSqlTests(PostgreSqlTenantIs
     }
 
     private static AppDbContext CreateContext(IInterceptor interceptor) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptor).Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptor).Options);
 
     private InventoryService NewService(AppDbContext db) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), fixture.TimeProvider, new ConfigurationBuilder().Build());

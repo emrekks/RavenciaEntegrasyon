@@ -18,7 +18,7 @@ public sealed class StockSetWholeNumberTests
     public async Task SetOnHand_RefusesAFractionWith422(string onHand)
     {
         // No database is reached: the check runs before the first query.
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var service = new InventoryService(db, new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System), TimeProvider.System, new ConfigurationBuilder().Build());
 
         var result = await service.SetOnHandAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new StockSetCommand(decimal.Parse(onHand, System.Globalization.CultureInfo.InvariantCulture), 0m, "test", "event-1"), "key-1", "corr-1", CancellationToken.None);

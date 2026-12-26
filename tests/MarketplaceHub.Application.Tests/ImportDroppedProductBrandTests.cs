@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class ImportDroppedProductBrandTests
 {
     private static AppDbContext Context() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
 
     private static (Brand Brand, Product Product, BrandMapping Mapping) AddProductWithNewBrand(AppDbContext db, Guid tenantId)
     {

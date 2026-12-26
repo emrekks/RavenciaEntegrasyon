@@ -126,7 +126,7 @@ public sealed partial class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIs
         {
             var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
             var leaseMeanwhile = new LeaseJobBeforeCancellationSave(fixture, takenMeanwhile.Id);
-            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(leaseMeanwhile).Options))
+            await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(leaseMeanwhile).Options))
             {
                 var queued = await NewBillingService(db, OpenWrites).EnqueueCancellationAsync(seed.Tenant.Id, seed.Invoice.Id, seed.Invoice.Version, "cancel-leased-key", "cancel-leased", CancellationToken.None);
                 Assert.True(queued.Succeeded, queued.Error?.Message);

@@ -303,7 +303,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var gate = new SaveGate(2);
         var outcomes = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
         {
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(gate).Options);
+            await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(gate).Options);
             var processor = Processor(db);
             processor.BeginNewOrderNotices(false, "{}");
             try

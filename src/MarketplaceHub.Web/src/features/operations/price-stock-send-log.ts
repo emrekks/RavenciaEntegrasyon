@@ -21,8 +21,16 @@ const results: Record<string, { label: string; tone: SendLogTone; description: s
   REJECTED: { label: 'Reddedildi', tone: 'danger', description: 'Pazaryeri satırı reddetti.' },
   FAILED: { label: 'Başarısız', tone: 'danger', description: 'Gönderim tamamlanamadı; değerler gönderilmiş sayılmadı.' },
   SUPERSEDED: { label: 'Yeni Sürüm Geldi', tone: 'warning', description: 'Yanıt gelmeden fiyat veya stok yeniden değişti; bu sonuç uygulanmadı, yeni değerler ayrıca gönderilir.' },
-  UNKNOWN: { label: 'Sonuç Belirsiz', tone: 'warning', description: 'Pazaryerinin yanıtı kesinleşmedi; değerler gönderilmiş sayılmadı.' }
+  UNKNOWN: { label: 'Sonuç Belirsiz', tone: 'warning', description: 'Pazaryerinin yanıtı kesinleşmedi; değerler gönderilmiş sayılmadı.' },
+  UNCONFIRMED: { label: 'Doğrulanmadı', tone: 'warning', description: 'Pazaryeri isteği aldı ama değerin değiştiği doğrulanmadı.' }
 }
+
+// PTT AVM answered "no change" to a value that differs from the one it was last known to hold: received, not confirmed. The server
+// counts and filters such a row as UNCONFIRMED, outside APPLIED; it is neither a success nor a problem.
+const unprovenCode = 'PTTAVM_NO_CHANGE_UNPROVEN'
+const unproven = results.UNCONFIRMED
+
+export const isUnprovenSend = (errorCode: string | null | undefined) => errorCode === unprovenCode
 
 export type SendLogOptionGroup = { label: string; values: string[] }
 
@@ -32,7 +40,7 @@ export const sendLogResultGroups: SendLogOptionGroup[] = [
   { label: 'Başarılı', values: ['APPLIED', 'UNCHANGED'] },
   { label: 'Sorunlu', values: ['REJECTED', 'FAILED', 'UNKNOWN'] },
   { label: 'Bekleyen', values: ['SUBMITTED'] },
-  { label: 'Diğer', values: ['SUPERSEDED'] }
+  { label: 'Diğer', values: ['UNCONFIRMED', 'SUPERSEDED'] }
 ]
 
 const triggers: Record<string, string> = {
@@ -57,11 +65,13 @@ export const sendLogTriggerGroups: SendLogOptionGroup[] = [
 ]
 
 /** The result's label; an unknown code is shown as it came. */
-export function sendLogResultLabel(result: string) {
+export function sendLogResultLabel(result: string, errorCode?: string | null) {
+  if (isUnprovenSend(errorCode)) return unproven.label
   return results[result]?.label ?? result
 }
 
-export function sendLogResultTone(result: string): SendLogTone {
+export function sendLogResultTone(result: string, errorCode?: string | null): SendLogTone {
+  if (isUnprovenSend(errorCode)) return unproven.tone
   return results[result]?.tone ?? 'neutral'
 }
 
@@ -72,8 +82,10 @@ export function sendLogTriggerLabel(trigger: string) {
 
 /** The pill's tooltip: what the result means, then the marketplace's code and message when there is one. */
 export function sendLogResultTooltip(entry: Pick<PriceStockSendLogEntry, 'result' | 'errorCode' | 'errorMessage'>) {
+  if (isUnprovenSend(entry.errorCode)) return entry.errorMessage || unproven.description
   const parts = [results[entry.result]?.description ?? entry.result]
-  const error = [entry.errorCode, entry.errorMessage].filter(Boolean).join(': ')
+  // A replaced line's code only keeps PTT AVM's answer for the panel; it names no error.
+  const error = [entry.result === 'SUPERSEDED' ? null : entry.errorCode, entry.errorMessage].filter(Boolean).join(': ')
   if (error) parts.push(error)
   return parts.join(' — ')
 }
@@ -143,13 +155,19 @@ export function hasSendLogFilters(filters: SendLogFilters) {
 
 // The summary above the log: the result groups of the Sonuç menu, each a toggle of its whole group, drawn with the job
 // list's state glyphs. Bekleyen waits for the marketplace's answer; Diğer is a line a newer value replaced.
-export type SendLogSummaryKey = 'success' | 'problem' | 'pending' | 'other'
+export type SendLogSummaryKey = 'success' | 'problem' | 'pending' | 'unconfirmed' | 'other'
 export const sendLogSummary: Array<{ key: SendLogSummaryKey; label: string; glyph: string; values: string[] }> = [
   { key: 'success', label: 'Başarılı', glyph: 'success', values: sendLogResultGroups[0].values },
   { key: 'problem', label: 'Sorunlu', glyph: 'error', values: sendLogResultGroups[1].values },
   { key: 'pending', label: 'Bekleyen', glyph: 'waiting', values: sendLogResultGroups[2].values },
-  { key: 'other', label: 'Yeni Sürüm', glyph: 'cancelled', values: sendLogResultGroups[3].values }
+  { key: 'unconfirmed', label: 'Doğrulanmadı', glyph: 'waiting', values: ['UNCONFIRMED'] },
+  { key: 'other', label: 'Yeni Sürüm', glyph: 'cancelled', values: ['SUPERSEDED'] }
 ]
+
+/** The groups the summary shows: Doğrulanmadı, which only PTT AVM's rows can be, only while it has a row or is picked. */
+export function shownSendLogSummary(counts: Record<SendLogSummaryKey, number> | null, picked: string[]) {
+  return sendLogSummary.filter(group => group.key !== 'unconfirmed' || Boolean(counts?.unconfirmed) || sendLogSummaryOn(picked, group.values))
+}
 
 /** Each summary group's total from the server's counts; an unknown result counts nowhere. */
 export function sendLogSummaryCounts(rows: ReadonlyArray<{ result: string; count: number }>) {

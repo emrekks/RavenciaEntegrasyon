@@ -61,13 +61,23 @@ SH
 cat >"$stubs/npm" <<'SH'
 #!/usr/bin/env bash
 echo "npm $*" >>"$STUB_LOG"
-mkdir -p node_modules/react
+mkdir -p node_modules/react node_modules/.bin
+# What a failed install leaves behind: the command is there, its package may not be whole.
+cp "$STUB_PLAYWRIGHT" node_modules/.bin/playwright
+[[ -z "${STUB_NO_WEB:-}" ]] || exit 1
 SH
-cat >"$stubs/npx" <<'SH'
+# npx and the web's own playwright: two at the same time break each other, so an overlap is written down.
+for name in npx playwright; do
+  cat >"$work/$name" <<SH
 #!/usr/bin/env bash
-echo "npx $*" >>"$STUB_LOG"
+echo "$name \$* [\${PLAYWRIGHT_BROWSERS_PATH:-no path}]" >>"\$STUB_LOG"
+mkdir "\$STUB_STATE/playwright-runs" 2>/dev/null || echo "OVERLAP $name \$*" >>"\$STUB_LOG"
+sleep 0.4
+rmdir "\$STUB_STATE/playwright-runs" 2>/dev/null || true
 SH
-chmod +x "$stubs"/* "$work/dotnet"
+done
+mv "$work/npx" "$stubs/npx"
+chmod +x "$stubs"/* "$work/dotnet" "$work/playwright"
 
 # The files the script reads, as the repository has them; the versions the test expects are read by other means than the script's.
 serve() {
@@ -76,11 +86,12 @@ serve() {
     src/MarketplaceHub.Web/package.json src/MarketplaceHub.Web/package-lock.json '*.csproj' '*packages.lock.json' \
     | while IFS= read -r -d '' file; do mkdir -p "$SERVED/$(dirname -- "$file")"; cp "$file" "$SERVED/$file"; done)
 }
-export SERVED="$work/served" STUB_LOG="$work/calls" STUB_STATE="$work" STUB_DOTNET="$work/dotnet"
+export SERVED="$work/served" STUB_LOG="$work/calls" STUB_STATE="$work" STUB_DOTNET="$work/dotnet" STUB_PLAYWRIGHT="$work/playwright"
+mkdir "$work/browsers"
 run() {
   : >"$STUB_LOG"
   code=0
-  out="$(env HOME="$work/home" RAVENCIA_SETUP_TEST=1 RAVENCIA_SETUP_DIR="$work/prepared" RAVENCIA_SETUP_SOURCE=https://source.invalid \
+  out="$(env -u PLAYWRIGHT_BROWSERS_PATH HOME="$work/home" RAVENCIA_SETUP_BROWSERS_DIR="$work/browsers" RAVENCIA_SETUP_TEST=1 RAVENCIA_SETUP_DIR="$work/prepared" RAVENCIA_SETUP_SOURCE=https://source.invalid \
     RAVENCIA_SETUP_DOTNET_DIR="$work/dotnet-sdk" RAVENCIA_SETUP_DOTNET_LINK="$work/dotnet-link" RAVENCIA_NODE24_BIN="$work/none" \
     PATH="$stubs:$PATH" "$@" bash "$script" 2>&1)" || code=$?
   calls="$(cat "$STUB_LOG")"
@@ -96,8 +107,10 @@ assert_eq 0 "$code" "a green setup exits 0"
 assert_contains "$calls" "install --version $sdk --install-dir $work/dotnet-sdk --no-path" "the SDK of global.json ($sdk) is installed"
 assert_contains "$calls" "docker pull --quiet $pg" "the image compose.yaml pins is pulled"
 assert_not_contains "$calls" "public.ecr.aws" "from Docker Hub, which answered"
-assert_contains "$calls" "npx -y playwright@$playwright install chromium" "the Chromium of the web's Playwright ($playwright)"
-assert_contains "$calls" "npx -y playwright@$playwright install-deps chromium" "with its libraries"
+assert_contains "$calls" "playwright install chromium [$work/browsers]" "the Chromium of the web's own Playwright, in the folder where the session looks"
+assert_contains "$calls" "playwright install-deps chromium" "with its libraries"
+assert_not_contains "$calls" "npx" "without npx: two of it at the same time break each other in npm's cache"
+assert_not_contains "$calls" "OVERLAP" "and one after the other"
 assert_contains "$calls" "dotnet restore MarketplaceHub.sln --locked-mode in repo" "the NuGet packages of the lock files"
 assert_contains "$calls" "dotnet tool restore in repo" "and the tools"
 assert_contains "$calls" "npm ci" "the web's packages"
@@ -117,14 +130,22 @@ sed -i "s/\"version\": \"$playwright\"/\"version\": \"9.9.9\"/" "$SERVED/src/Mar
 run
 assert_contains "$calls" "install --version 10.0.999 " "another SDK in global.json is followed"
 assert_contains "$calls" "docker pull --quiet postgres:18.99@sha256:0000" "so is another image"
-assert_contains "$calls" "npx -y playwright@9.9.9 install chromium" "and another Playwright"
+
+# Without the web's packages the version of its lock file comes through npx, still one at a time.
+run STUB_NO_WEB=1
+assert_eq 0 "$code" "a failed npm ci exits 0"
+assert_contains "$out" "web: FAILED" "and is said"
+assert_contains "$calls" "npx -y playwright@9.9.9 install chromium" "Chromium then comes with npx, in the version of package-lock.json"
+assert_contains "$calls" "npx -y playwright@9.9.9 install-deps chromium" "and so do its libraries"
+assert_not_contains "$calls" "OVERLAP" "one after the other as well"
 
 serve
-run STUB_NO_SDK=1
+run STUB_NO_SDK=1 PLAYWRIGHT_BROWSERS_PATH="$work/elsewhere"
 assert_eq 0 "$code" "a failed SDK download exits 0"
 assert_contains "$out" "sdk: FAILED" "and is said"
 assert_not_contains "$calls" "dotnet restore" "nothing is restored without it"
 assert_contains "$out" "web: ok" "the other steps go on"
+assert_contains "$calls" "playwright install chromium [$work/elsewhere]" "a browsers folder that is set already is kept"
 
 run STUB_PULL_HANGS=1 SETUP_LIMIT_SECONDS=12
 assert_eq 0 "$code" "a download that hangs exits 0"

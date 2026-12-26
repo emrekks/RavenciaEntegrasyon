@@ -41,7 +41,7 @@ public sealed class SaveHookFailurePostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         using var plain = fixture.CreateContext();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(plain.Database.GetConnectionString()).AddInterceptors(interceptor);
-        return new AppDbContext((logs is null ? options : options.UseLoggerFactory(logs.Factory)).Options);
+        return TestDb.New((logs is null ? options : options.UseLoggerFactory(logs.Factory)).Options);
     }
 
     private static Tenant NewTenant()

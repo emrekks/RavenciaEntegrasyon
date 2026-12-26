@@ -94,6 +94,10 @@ public sealed record PlatformProfile
 
     /// <summary>Whether a return approval names a refund or an exchange (Hepsiburada FinalizedWith): without one it is refused.</summary>
     public bool ReturnApprovalChoosesRefundOrExchange { get; init; }
+
+    /// <summary>Whether a paid return comes without an approval date (Hepsiburada Refunded): one the panel read undecided that same day was approved that day.</summary>
+    public bool PaidReturnApprovedOnUndecidedDay { get; init; }
+
     /// <summary>
     /// Whether the panel's price/stock send may carry the price without the stock (StockResendPolicy.TakesPriceAlone,
     /// PriceStockParts; owner 18 Dec 2026). Trendyol only: "Sadece stok veya fiyat bilgilerinden biri güncelleneceği zaman
@@ -222,7 +226,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
-            ReturnApprovalChoosesRefundOrExchange = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
+            ReturnApprovalChoosesRefundOrExchange = true, PaidReturnApprovedOnUndecidedDay = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
             ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             ModelLookup = new() { AsksBarcode = false, StockCode = ProductLookupSlot.StockCode, LinksByOwnCodeOnly = true },

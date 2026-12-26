@@ -220,11 +220,21 @@ if [[ -s "$state/pg-ready" ]]; then
   set_env MARKETPLACEHUB_TEST_CONNECTION "$(head -n 1 "$state/pg-ready")"
   pg_note=" MARKETPLACEHUB_TEST_CONNECTION is set, so a bare dotnet test runs every PostgreSQL test too: pass --filter."
 fi
-if compgen -G "${PLAYWRIGHT_BROWSERS_PATH:-${HOME:-/root}/.cache/ms-playwright}/chromium-*" >/dev/null; then
-  playwright="Chromium of Playwright installed (visual checks can run)"
-else
-  playwright="no Playwright Chromium: the visual checks (npm run test:layout and the like) need npx playwright install chromium first"
-fi
+# The web's Playwright itself names the folders its Chromium has to be in (the browser, its headless shell, ffmpeg): another revision
+# there does not start with it, and Playwright writes INSTALLATION_COMPLETE only at the end of a download.
+playwright_status() {
+  local cli="$web/node_modules/.bin/playwright" folders folder missing=""
+  local install="(cd src/MarketplaceHub.Web && npx playwright install chromium)"
+  [[ -x "$cli" ]] || { echo "not known without the web's node_modules; after npm ci: $install"; return; }
+  folders="$(run_limited 20 "$cli" install --dry-run chromium 2>>"$logs/steps.log" | sed -nE 's/^ *Install location: +//p')"
+  [[ -n "$folders" ]] || { echo "FAILED: playwright install --dry-run named no folder ($logs/steps.log); install: $install"; return; }
+  while IFS= read -r folder; do
+    [[ -f "$folder/INSTALLATION_COMPLETE" ]] || missing+=" ${folder##*/}"
+  done <<<"$folders"
+  if [[ -z "$missing" ]]; then echo "the web's Chromium is installed ($(head -n 1 <<<"$folders")); visual checks can run"
+  else echo "the web's Chromium is missing (${missing# }); before a visual check (npm run test:layout and the like): $install"; fi
+}
+playwright="$(playwright_status)"
 
 env_file="${CLAUDE_ENV_FILE:-}"
 env_note="written to CLAUDE_ENV_FILE"

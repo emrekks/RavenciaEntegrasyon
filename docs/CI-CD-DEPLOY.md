@@ -987,9 +987,9 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
     `alert-settings-sync.sh --print` ile önce paneli sorar (`GET /internal/alert-settings`, loopback üzerinden;
     Caddy ve API bunu yalnız sunucunun kendi ağlarına ve `deploy/secrets/alert_sync_token.txt`'teki belirteçle
     açar), cevap gelirse `/var/lib/ravencia-alerts/alert_smtp.txt` önbelleğini yeniler; gelmezse önbelleği, o da yoksa
-    `deploy/secrets/alert_smtp.txt`'i kullanır. Geçici dosya yazılamadığında (dolu ya da salt okunur disk) panel sorulamaz,
-    alarm aynı kopyalarla gider. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
-    aynı yapar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
+    `deploy/secrets/alert_smtp.txt`'i kullanır. Soru, cevap ve belirteç yalnız bellekte ve borudadır: disk dolu ya da salt okunurken
+    de panel sorulur ve alarm gider, yalnız host kopyaları yenilenmez. Her deploy de eşitlemeyi çalıştırır ve secrets dosyasını panelle
+    aynı yapar; kopyalar yazılamazsa uyarı basar. Panel boşsa ve secrets dosyası varsa (ör. `sudo ravencia-alarm-eposta` ile yazılmışsa) ilk eşitleme onu
     panele aktarır (`ALERT_EMAIL_SETTINGS_IMPORTED`); panel dolduktan sonra dosyayı elle değiştirmek kalıcı olmaz.
   - Belirteç (`alert_sync_token.txt`, root:1654 0640) yoksa `lib.sh` (`ensure_alert_sync_token`) ilk deploy'da üretir;
     API onu `Alerts__HostSyncToken_FILE` Compose secret'ıyla okur. Yenileme: RUNBOOK-OLAY.md bölüm 2.8.
@@ -1011,7 +1011,7 @@ Disk kullanımı: `df -h /` ve `sudo docker run --rm -v marketplacehub_backup_st
   e-postanın toplamı en çok 50 sn sürer (`email_budget`). Sohbet webhook'u e-postadan önce gönderilir, e-postanın sonucuna bağlı değildir.
 - **Sohbet webhook'u**: `deploy/secrets/alert_webhook_url.txt` (tek satır, root:root 600):
   Telegram `https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` ya da Slack (Slack uyumlu; Discord
-  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`.
+  için webhook URL'sinin sonuna `/slack`) `https://hooks.slack.com/services/...`. Adres bot anahtarını taşıdığı için curl'e o da boruyla verilir, komut satırında görünmez.
 
 Sohbet iletisi en çok 900 karakterdir; uzunsa son tam cümleden sonra kesilir. Hata veren birimin alarmı (`ravencia-alert@.service`)
 birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık gelen metni yazar, metin okunamazsa ilk argümanı gönderir.
@@ -1019,7 +1019,8 @@ birimin adını ikinci argüman olarak verir; `send-alert.sh` ona karşılık ge
 İkisi de yoksa alarm gönderilmez; `send-alert.sh` mesajı stderr'e (journal) yazar ve her deploy
 `::warning::No alert channel is configured` uyarısı basar (Actions çalışmasında da görünür). Kanal
 kurulmadan healthwatch, yedek ve otomatik geri alma alarmları kimseye ulaşmaz. Ayarın **okunamaması** kanal yokluğu
-sayılmaz (dosya var ama okunamıyor, ya da geçici dosya yazılamıyor ve kopya da yok): `send-alert.sh` `The alert e-mail
+sayılmaz (dosya var ama okunamıyor, ya da panel kullanılabilir bir cevap vermiyor ve host'ta kopya da yok; panelin "ayar yok" cevabı
+ya da belirteçsiz, kopyasız sunucu ise kanal yokluğudur): `send-alert.sh` `The alert e-mail
 settings could not be read …` yazıp 1 ile çıkar, healthwatch alarmı gönderilmiş saymaz ve sonraki turda yeniden dener.
 
 Deneme (gerçek birim yoluyla, root'a ait kopyadan): `sudo systemctl start ravencia-alert@deneme.service` ve
@@ -1030,7 +1031,7 @@ düzelince "Düzeldi" iletisi. Sunucunun bütün alarm ve rapor metinleri Türk�
 yazılmamış yeni bir satır alarmda olduğu gibi görünür. Hiçbir kanala ulaşmayan alarm "gönderildi" sayılmaz, sonraki turda yeniden denenir (iki kanaldan
 biri aldıysa tekrarlanmaz). Durum klasörü yazılamıyorsa (dolu disk) betik durmaz: sayaçları bellekte
 (`/run/ravencia-healthwatch`) tutar, alarm kuralları aynı kalır (iki tur, saatte bir, ulaşmayanı yeniden deneme) ve API'yi yeniden başlatmaz; disk
-yeniden yazılınca değerler durum klasörüne döner. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
+yeniden yazılınca değerler durum klasörüne döner. Uyarının yolu (healthwatch, `send-alert.sh`, `alert-settings-sync.sh`) hiçbir dosyaya yazmak zorunda değildir. Bellek de yazılamıyorsa ikinci turu beklemeden, her saatin ilk 5 dakikasındaki turda alarm gönderir. Docker'ın `unhealthy` dediği API konteyneri iki ardışık kontrolde öyle
 kalırsa ve PostgreSQL sağlıklıysa `docker restart` edilir (en çok 30 dakikada bir) ve alarm gönderilir.
 Açılıştan sonraki ilk 10 dakika atlanır. Durum: `/var/lib/ravencia-healthwatch/`.
 **Her çalışma `last.txt` yazar; dolu diskte yazılabilen son kayıt kalır, zamanına bakın** (`/var/lib/ravencia-healthwatch/last.txt`: UTC zaman, `ok` ya da `PROBLEMS`, art arda başarısız
@@ -1254,11 +1255,12 @@ Betik oturumdan önce root olarak koşar ve sürümleri `main`'deki dosyalardan 
 - .NET SDK (`global.json`) ve kilit dosyalarının NuGet paketleri;
 - PostgreSQL imajı (`deploy/compose/compose.yaml`);
 - web'in `node_modules`'ü (`package-lock.json`); oturum başı betiği onu klona taşır;
-- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri.
+- web'in Playwright sürümünün Chromium'u ve sistem kütüphaneleri: web'in paketleri kurulunca, onların Playwright'ıyla, oturumun baktığı
+  klasöre (`PLAYWRIGHT_BROWSERS_PATH`; verilmemişse makinedeki `/opt/pw-browsers`).
 
-Adımlar yan yana ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız kurulum yaklaşık 5 dakikada biterse
-saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270 saniyede (`SETUP_LIMIT_SECONDS`)
-bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
+Adımlar yan yana (Chromium'unkiler sırayla) ve en iyi çabayla yürür, betik her durumda 0 ile çıkar. Claude makinenin diskini yalnız
+kurulum yaklaşık 5 dakikada biterse saklar (yaklaşık iki gün; kutu ya da izinli adresler değişince de yeniden kurulur); bu yüzden 270
+saniyede (`SETUP_LIMIT_SECONDS`) bitmeyen adım kesilir, geri kalanı saklanır, eksiği oturum kendisi indirir. Süreler ve hatalar `/opt/ravencia/summary` ile
 `/opt/ravencia/logs` içindedir; oturum başı çıktısı özeti "Environment setup" satırında yazar. Ağ ayarı: Limited, paket yöneticileri
 açık, ek adresler `builds.dotnet.microsoft.com`, `cdn.playwright.dev`, `playwright.download.prss.microsoft.com`.
 
@@ -1273,7 +1275,9 @@ iş parçacığı depo kancalarını çalıştırmaz, orada oturum betiği elle 
   kopyası katmanları bulut ağının izin vermediği bir adresten indirir;
 - `dotnet restore --locked-mode` ve `dotnet tool restore` koşar;
 - sığ klonun git geçmişini tamamlar (`main` ile karşılaştıran testler ortak atayı ister);
-- klona `main`'e itmeyi reddeden bir pre-push kancası koyar.
+- klona `main`'e itmeyi reddeden bir pre-push kancası koyar;
+- "Playwright" satırında web'in Playwright'ının istediği Chromium'un (başsız kabuğu dahil) kurulu olup olmadığını, eksikse kuran komutu
+  yazar. Makinenin hazır Chromium'u başka bir sürüm olabilir; görsel denetimler eksikte ona geçer ve Validate'ten farklı ölçebilir.
 
 Her adım en iyi çabayla yürür: hata çıktıda yazılır, oturumu durdurmaz. Bulut oturumu root olarak çalışır; klasör izni deneyen testler
 root'ta atlanır (`UnprivilegedFact`), Validate onları koşar. API ana makinesi kuran testler bulutta da olduğu gibi koşar: proxy'nin
@@ -1747,9 +1751,11 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   test `src/`'yi diskten okur, yani testler bir kez derlendikten sonra `--no-build` ile yeniden derlemeden saniyeler içinde yanıt verir.
   Bir büyüme bir kez sayılır: büyüyen büyük bir sınıfın dosyası ayrıca listelenmez. 20 Aralık 2026'ya kadar bu iş dört ayrı kilitteydi
   (CodeSize, CodeSizeTier, ClassSize, PartialClass) ve aynı büyüme iki kilidi birden düşürüyordu. Ön yüzde `frontend` işinin
-  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/` ve `scripts/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
+  `npm run check:size` adımı aynı türden bir ölçü uygular: `src/`, `scripts/` ve `tests/visual/` altındaki `.ts`, `.tsx`, `.mts` ve `.mjs` dosyaları (`.d.ts`,
   `.d.mts` ve üretilen `api-types.ts` hariç); satır 250 karakter, işlev 300 satır, dosya 800 satır; taban `scripts/size-baseline.json`.
-  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları satır
+  Uzun satır iki sayıyla tutulur: dosyadaki sayısı (`longLines`) ve hepsinin 250'yi aşan toplam karakteri (`longLineChars`); uzun bir satırın yerine
+  daha uzununu koymak ya da onu uzatmak ikinci sayıyı artırır ve reddedilir, aynı dosyada başka bir uzun satırı kısaltmak onu dengeler.
+  İki tarafta da yalnız kod satırları sayılır: yorum ve boş satırlar ne boyuta ne uzun satıra girer; ön yüzde test dosyaları ve `tests/visual/fixtures/` verisi satır
   uzunluğuna bağlı değildir (işlev ve dosya sınırı onlarda da geçerlidir). Düşüş hata değildir (taban düşürülür); taban yalnız düşer,
   yükseltmek ancak `MARKETPLACEHUB_SIZE_ALLOW_RAISE=1` ile (ön yüzde `check-size.mjs --write-baseline --allow-raise`) ya da dosyada elle,
   gerekçesiyle birlikte olur (aşağıdaki kapı).
@@ -1799,7 +1805,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Pencere sözü veren ama iki denemede de açılmayan ve ölçümü hata veren açıcı bulgudur (`D0`, koşu kırmızı). Üstü örtülü olduğu için ya da
   ekran başına 14 pencere sınırı yüzünden basılmadığı için yargılanmayan açıcılar bulgu değildir: günlükte adlarıyla listelenir, son satır ölçülen katman ile
   basılmayan açıcı sayısını yazar. (`design-sweep.mjs`; `design-sweep-coverage.mjs` › `sweepCoverage`)
-- Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
+- Ön yüz `npm run lint` adımı her zaman, üç iş parçacığıyla çalışır (`--concurrency=3`; tek parçacıkta tip bilgili kural süreyi 1,5 katına
+  çıkarıyordu). `src/` altında beklenmeyen bir Promise de hatadır
   (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
   `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan

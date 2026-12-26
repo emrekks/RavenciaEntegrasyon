@@ -87,7 +87,7 @@ public sealed class OrderBuyerTypeLabelTests
     [Fact]
     public void Every_save_of_a_new_order_or_a_changed_snapshot_keeps_the_kind_by_the_rule()
     {
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
+        using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
         var added = TestOrder("""{"commercial":true}""", """{"company":"Firma","taxNumber":""}""");
         db.Orders.Add(added);
         var changed = TestOrder("{}", """{"firstName":"Ayşe"}""", Individual);

@@ -21,6 +21,10 @@ limit="${SETUP_LIMIT_SECONDS:-270}"
 repo="$prepared/repo"
 web="$repo/src/MarketplaceHub.Web"
 logs="$prepared/logs"
+# The machine's image keeps its browsers here and the session looks for them here (its PLAYWRIGHT_BROWSERS_PATH), whether or not this
+# script is started with that variable; without the folder Playwright's own default is the same for both.
+image_browsers="${RAVENCIA_SETUP_BROWSERS_DIR:-/opt/pw-browsers}"
+if [[ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" && -d "$image_browsers" ]]; then export PLAYWRIGHT_BROWSERS_PATH="$image_browsers"; fi
 export DEBIAN_FRONTEND=noninteractive DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 MSBUILDDISABLENODEREUSE=1
 
 # limited <command>: stopped when the time of the whole setup is over.
@@ -107,13 +111,20 @@ web_step() {
   # The marker cloud-session-start.sh writes after its own npm ci: the hashes of the two files this node_modules belongs to.
   limited npm ci --no-audit --no-fund && sha256sum package.json package-lock.json >node_modules/.cloud-npm-ci.sha256
 }
-chromium_step() {
+# playwright <arguments>: the Playwright that the web step has just installed; npx only when that step failed. Two npx of one package at
+# the same time break each other (they unpack into one folder of npm's cache), so the steps that call this never run side by side.
+playwright() {
   local version
+  [[ -x "$node24/node" ]] && export PATH="$node24:$PATH"
+  cd "$web" || return 1
+  if [[ -f node_modules/.cloud-npm-ci.sha256 && -x node_modules/.bin/playwright ]]; then limited node_modules/.bin/playwright "$@"; return; fi
   version="$(playwright_version)"
   [[ -n "$version" ]] || { echo "no playwright in package-lock.json"; return 1; }
-  limited npx -y "playwright@$version" install chromium
+  # Outside the web folder: a half-installed node_modules there would be taken for the package.
+  cd "$prepared" && limited npx -y "playwright@$version" "$@"
 }
-chromium_libraries_step() { limited npx -y "playwright@$(playwright_version)" install-deps chromium; }
+chromium_step() { playwright install chromium; }
+chromium_libraries_step() { playwright install-deps chromium; }
 
 setup() {
   if [[ -z "${RAVENCIA_SETUP_TEST:-}" ]] && [[ "$(uname -s)" != Linux || "$(id -u)" != 0 ]]; then
@@ -125,17 +136,17 @@ setup() {
   if ! step files files_step; then
     echo "warning: the repository's files could not be read from $source_url; nothing prepared, the session downloads all itself"
   else
-    local libraries sdk
+    local libraries web_packages
     step libraries libraries_step & libraries=$!
-    step sdk sdk_step & sdk=$!
-    step postgres postgres_step &
-    step web web_step &
-    step chromium chromium_step &
-    wait "$libraries"
-    # apt runs one at a time, so Chromium's libraries follow .NET's.
-    step chromium-libraries chromium_libraries_step &
     # Without the SDK there is nothing to restore with.
-    if wait "$sdk"; then step packages packages_step & fi
+    { step sdk sdk_step && step packages packages_step; } &
+    step postgres postgres_step &
+    step web web_step & web_packages=$!
+    # Chromium comes with the web's own Playwright, and its libraries after it (see playwright) and after .NET's: apt runs one at a time.
+    wait "$web_packages"
+    step chromium chromium_step
+    wait "$libraries"
+    step chromium-libraries chromium_libraries_step
     wait
   fi
   # One line for the session's start: when, how long, for which home folder (the caches are in it), and each step.

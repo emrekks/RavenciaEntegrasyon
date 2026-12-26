@@ -1,6 +1,6 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { activitySourceLabel, activityVariantText } from './product-activity'
-import { priceChange, quantityChange, sendLogResultLabel, sendLogResultTone, sendLogTriggerLabel, type SendLogTone, type ValueChange } from './price-stock-send-log'
+import { isUnprovenSend, priceChange, quantityChange, sendLogResultLabel, sendLogResultTone, sendLogTriggerLabel, type SendLogTone, type ValueChange } from './price-stock-send-log'
 
 // İş detayı › Gidenler ve Değişenler: what a price/stock job sent line by line and what a product import changed, read
 // from GET /jobs/{id}/changes/summary and GET /jobs/{id}/changes. Text only; the section reads no state of its own.
@@ -88,6 +88,7 @@ const resultLabels: Record<string, string> = {
 
 export function jobChangeResult(line: Pick<JobChangeLine, 'result' | 'errorCode' | 'errorMessage'>): JobChangeResult {
   if (line.result === 'CHANGED') return { label: 'Panelde Güncellendi', tone: 'success', detail: null }
+  if (isUnprovenSend(line.errorCode)) return { label: 'Gönderildi, Değer Doğrulanmadı', tone: sendLogResultTone(line.result, line.errorCode), detail: line.errorMessage ?? null }
   // A row the repair left UNKNOWN because the finished job stored no answer: it is not sent again, so it is not "Yeniden Denenecek".
   const unrecorded = line.result === 'UNKNOWN' && line.errorCode === 'PRICE_INVENTORY_RESULT_UNRECORDED'
   const label = unrecorded ? 'Belirsiz, Sonuç Kaydı Tamamlanamadı' : resultLabels[line.result] ?? sendLogResultLabel(line.result)

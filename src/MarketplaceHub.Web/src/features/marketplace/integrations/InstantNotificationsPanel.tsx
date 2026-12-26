@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { Busy, ErrorBox, TitleHint, FieldLabel } from '../../../shared/components'
+import { copyText } from '../../../shared/copy-text'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { webhookSetupText, type WebhookSetup } from '../webhook-setup'
 import { instantNotificationsQueryKey, instantNotificationStateLabel, routeOnlyWebhookMessage, type InstantNotificationStatus } from '../instant-notification-status'
@@ -23,6 +24,10 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
   const [clientSecret, setClientSecret] = useState('')
   const client = useQueryClient()
   const status = useQuery({ queryKey: instantNotificationsQueryKey(connectionId), queryFn: ({ signal }) => hubApi<InstantNotificationStatus>(`/connections/${connectionId}/instant-notifications`, { signal }), staleTime: 30_000 })
+  // The text holds a password that is shown once: a copy the browser refuses must not look like one that worked.
+  const copySetup = async (text: string) => setFeedback(await copyText(text)
+    ? { kind: 'success', message: 'Metin kopyalandı.' }
+    : { kind: 'error', message: 'Metin kopyalanamadı. Yukarıdaki metni seçip elle kopyalayın.' })
   const [confirm, setConfirm] = useState<'on' | 'off' | 'restore' | 'adopt' | null>(null)
   const [feedback, setFeedback] = useState<IntegrationFeedback | null>(null)
   const change = useMutation({
@@ -120,7 +125,7 @@ export function InstantNotificationsPanel({ connectionId, connectionActive, plat
       {setup && <div className="instant-notifications-setup">
         <p>Bu metni Hepsiburada’ya (Satıcı Paneli → Yardım Merkezi → Talepler → “API ENTEGRASYON”) iletin. Şifre yeniden gösterilmez; kaybolursa webhook’u kapatıp yeniden hazırlayın.</p>
         <pre>{webhookSetupText(setup)}</pre>
-        <button type="button" className="secondary" onClick={() => { void navigator.clipboard?.writeText(webhookSetupText(setup)).then(() => setFeedback({ kind: 'success', message: 'Metin kopyalandı.' })) }}>Metni Kopyala</button>
+        <button type="button" className="secondary" onClick={() => void copySetup(webhookSetupText(setup))}>Metni Kopyala</button>
       </div>}
     </>}
     {

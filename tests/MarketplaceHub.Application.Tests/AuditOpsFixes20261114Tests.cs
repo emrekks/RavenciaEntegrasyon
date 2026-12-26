@@ -63,6 +63,24 @@ public sealed class AuditOpsFixes20261114Tests
         // A Trendyol package id is no order number; an adapter's own contract key ends with a code, not a time.
         Assert.Null(OrderIngestionService.RefusedOrderIdOf($"package-quantity:{connection}:3456789:1789229541000", connection));
         Assert.Null(OrderIngestionService.RefusedOrderIdOf($"order-contract:{connection}:4001:ORDER_DATE_MISSING", connection));
+        // L26-3: the refused packages the key names are no part of the order's number.
+        RemotePackage Named(string id, string? origin = null, bool statusOnly = false) => new(id, origin, "Created", DateTimeOffset.UnixEpoch, null, null, [], IsStatusObservation: statusOnly);
+        string Key(params string[] ids) => OrderRefusalNotes.OrderKey("order-coverage", connection, "4001", ids.Select(id => Named(id)), DateTimeOffset.FromUnixTimeMilliseconds(5000));
+        Assert.Equal($"order-coverage:{connection}:4001:packages=A,B:5000", Key("B", "A", "B"));
+        Assert.Equal("4001", OrderIngestionService.RefusedOrderIdOf(Key("A", "order:4001"), connection));
+        Assert.Equal($"order-coverage:{connection}:4001:5000", Key([.. Enumerable.Range(0, 21).Select(id => $"{id}")]));
+
+        // Only a read of that order, not older, with every refused package among its own detailed ones takes it.
+        RemoteOrder Read(string number, long at, params RemotePackage[] packages) => new(number, number, DateTimeOffset.UnixEpoch, DateTimeOffset.FromUnixTimeMilliseconds(at), "TRY", 10, 0, 10, "{}", "{}", "{}", [], packages, "{}");
+        Assert.True(OrderRefusalNotes.Takes(Key("A", "B"), connection, Read("4001", 5000, Named("A"), Named("B"), Named("C"))));
+        Assert.True(OrderRefusalNotes.Takes(Key("A"), connection, Read("4001", 6000, Named("C", origin: "A"))));
+        Assert.True(OrderRefusalNotes.Takes(Key(), connection, Read("4001", 6000, Named("A"))));
+        Assert.False(OrderRefusalNotes.Takes(Key("A", "B"), connection, Read("4001", 6000, Named("A"))));
+        Assert.False(OrderRefusalNotes.Takes(Key("A"), connection, Read("4001", 4999, Named("A"))));
+        Assert.False(OrderRefusalNotes.Takes(Key("A"), connection, Read("4001", 6000, Named("A", statusOnly: true))));
+        Assert.False(OrderRefusalNotes.Takes(Key("A"), connection, Read("400", 6000, Named("A"))));
+        Assert.False(OrderRefusalNotes.Takes(Key("A"), Guid.NewGuid(), Read("4001", 6000, Named("A"))));
+        Assert.False(OrderRefusalNotes.Takes($"order-coverage:{connection}:4001:5000", connection, Read("4001", 6000, Named("A"))));
         // Another connection's notice is not this one's.
         Assert.Null(OrderIngestionService.RefusedOrderIdOf($"order-coverage:{Guid.NewGuid()}:4001:1", connection));
     }

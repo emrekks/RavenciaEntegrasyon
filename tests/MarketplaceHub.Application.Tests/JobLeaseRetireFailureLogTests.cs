@@ -19,7 +19,7 @@ public sealed class JobLeaseRetireFailureLogTests
         var logger = new CountingLogger();
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=1").Options;
-        await using var db = new AppDbContext(options);
+        await using var db = TestDb.New(options);
         var leases = new JobLeaseService(db, new TokenHasher(new byte[32]), TimeProvider.System, JobLeases.Mask(), logger);
         var lease = new JobLeaseService.UnreapableLease(Guid.NewGuid(), Guid.NewGuid(), 1, 1, new InvalidOperationException("skipped"));
         var start = DateTimeOffset.UtcNow;

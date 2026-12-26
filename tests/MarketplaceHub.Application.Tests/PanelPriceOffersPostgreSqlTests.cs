@@ -174,7 +174,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         var seed = await SeedAsync("HEPSIBURADA");
         var interceptor = new ConcurrentOfferOpen(seed.Tenant.Id, seed.Connection.Id, seed.Priced.Id);
         var connectionString = fixture.CreateContext().Database.GetConnectionString();
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options);
 
         var result = await Inventory(db).OpenPanelPriceOffersAsync(seed.Tenant.Id, Owner, seed.Connection.Id, CancellationToken.None);
 
@@ -461,7 +461,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
         var interceptor = new PanelPriceSavedMeanwhile(seed.NoPanelPrice.Id);
         var connectionString = fixture.CreateContext().Database.GetConnectionString();
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options))
+        await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options))
         {
             var result = await Inventory(db).ApplyPanelPriceFillAsync(seed.Tenant.Id, Owner, new PanelPriceFillCommand(1), "fill-race", CancellationToken.None);
             Assert.True(interceptor.Fired);
@@ -484,7 +484,7 @@ public sealed class PanelPriceOffersPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
         var interceptor = new SerializationFailureOnce();
         var connectionString = fixture.CreateContext().Database.GetConnectionString();
-        await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options))
+        await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).AddInterceptors(interceptor).Options))
         {
             var result = await Inventory(db).ApplyPanelPriceFillAsync(seed.Tenant.Id, Owner, new PanelPriceFillCommand(1), "fill-retry", CancellationToken.None);
             Assert.True(result.Succeeded, result.Error?.Message);

@@ -110,7 +110,7 @@ public sealed partial class ProductTransferApplyCharacterizationPostgreSqlTests(
     private static string ConnectionString => Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
 
     private static AppDbContext Context(TimeProvider clock, IEnumerable<IInterceptor> interceptors) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptors).Options, clock);
+        TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(interceptors).Options, clock);
 
     private static async Task ExecuteAsync(string sql)
     {

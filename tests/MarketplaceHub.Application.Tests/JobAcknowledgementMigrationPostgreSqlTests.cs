@@ -26,7 +26,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(new Npgsql.NpgsqlConnectionStringBuilder(baseConnection.ConnectionString) { Database = database, Pooling = false }.ConnectionString).Options;
         try
         {
-            await using (var db = new AppDbContext(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
+            await using (var db = TestDb.New(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
 
             var now = new DateTimeOffset(2026, 12, 1, 16, 31, 0, TimeSpan.Zero);
             var upTo = now.AddMinutes(-1);
@@ -50,7 +50,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
             var tenantBJob = Job(hbB, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-3));
             var tenantBLate = Job(hbB, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-1));
             var tenantCJob = Job(hbC, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, upTo.AddHours(-1));
-            await using (var seed = new AppDbContext(options))
+            await using (var seed = TestDb.New(options))
             {
                 seed.Tenants.AddRange(Tenant(tenantA, now), Tenant(tenantB, now), Tenant(tenantC, now));
                 seed.PlatformConnections.AddRange(hbA, tyA, hbB, hbC);
@@ -64,9 +64,9 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
                 await seed.SaveChangesAsync();
             }
 
-            await using (var db = new AppDbContext(options)) await db.Database.MigrateAsync();
+            await using (var db = TestDb.New(options)) await db.Database.MigrateAsync();
             var expected = new[] { covered.Id, coveredDead.Id, coveredReview.Id, sharedType.Id, tyPrice.Id, tenantBJob.Id }.Order().ToArray();
-            await using (var check = new AppDbContext(options))
+            await using (var check = TestDb.New(options))
             {
                 var marks = await check.IntegrationJobAcknowledgements.AsNoTracking().ToListAsync();
                 Assert.Equal(expected, marks.Select(x => x.JobId).Order().ToArray());
@@ -87,17 +87,17 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
             }
 
             // Down drops the new table and keeps the old marks; up again carries them over the same way.
-            await using (var db = new AppDbContext(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
+            await using (var db = TestDb.New(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
             Assert.False(await TableExists(options, "job_acknowledgements"));
-            await using (var check = new AppDbContext(options)) Assert.Equal(5, await check.IntegrationFailureAcknowledgements.CountAsync());
-            await using (var db = new AppDbContext(options)) await db.Database.MigrateAsync();
-            await using (var check = new AppDbContext(options)) Assert.Equal(expected, (await check.IntegrationJobAcknowledgements.Select(x => x.JobId).ToListAsync()).Order().ToArray());
+            await using (var check = TestDb.New(options)) Assert.Equal(5, await check.IntegrationFailureAcknowledgements.CountAsync());
+            await using (var db = TestDb.New(options)) await db.Database.MigrateAsync();
+            await using (var check = TestDb.New(options)) Assert.Equal(expected, (await check.IntegrationJobAcknowledgements.Select(x => x.JobId).ToListAsync()).Order().ToArray());
 
             // An empty old table carries nothing over.
-            await using (var db = new AppDbContext(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
-            await using (var db = new AppDbContext(options)) await db.IntegrationFailureAcknowledgements.ExecuteDeleteAsync();
-            await using (var db = new AppDbContext(options)) await db.Database.MigrateAsync();
-            await using (var check = new AppDbContext(options)) Assert.Equal(0, await check.IntegrationJobAcknowledgements.CountAsync());
+            await using (var db = TestDb.New(options)) await db.GetService<IMigrator>().MigrateAsync(Previous);
+            await using (var db = TestDb.New(options)) await db.IntegrationFailureAcknowledgements.ExecuteDeleteAsync();
+            await using (var db = TestDb.New(options)) await db.Database.MigrateAsync();
+            await using (var check = TestDb.New(options)) Assert.Equal(0, await check.IntegrationJobAcknowledgements.CountAsync());
         }
         finally
         {
@@ -116,7 +116,7 @@ public sealed class JobAcknowledgementMigrationPostgreSqlTests
 
     private static async Task<bool> TableExists(DbContextOptions<AppDbContext> options, string table)
     {
-        await using var db = new AppDbContext(options);
+        await using var db = TestDb.New(options);
         return await db.Database.SqlQuery<bool>($"SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'integration' AND table_name = {table}) AS \"Value\"").SingleAsync();
     }
 

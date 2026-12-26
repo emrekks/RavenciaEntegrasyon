@@ -63,7 +63,8 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         var summary = Unknown with
         {
             Sent = total,
-            Applied = Count(PriceStockSendResults.Applied),
+            // "Kabul Edilen": what the marketplace took, a value it did not confirm included.
+            Applied = Count(PriceStockSendResults.Applied, PriceStockSendResults.Unconfirmed),
             Unchanged = Count(PriceStockSendResults.Unchanged),
             Pending = Count(PriceStockSendResults.Submitted),
             Rejected = Count(PriceStockSendResults.Rejected, PriceStockSendResults.Failed),
@@ -132,7 +133,7 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         if (scope.Mode != JobChangeModes.SendLog || scope.SendJobIds.Count == 0) return null;
         var results = groups is null ? null : groups.SelectMany(JobChangeGroups.SendResults).Distinct(StringComparer.Ordinal).ToArray();
         if (results is { Length: 0 }) return null;
-        return new(new PriceStockSendLogQuery(Search: search, Results: results, JobIds: scope.SendJobIds), null, results ?? PriceStockSendResults.All.ToArray());
+        return new(new PriceStockSendLogQuery(Search: search, Results: results, JobIds: scope.SendJobIds), null, results ?? PriceStockSendResults.Shown.ToArray());
     }
 
     // Every row the filter keeps, from the grouped counts (the counts leave the kind and result filters out, so only the

@@ -18,7 +18,7 @@ public sealed class WriteGateSwitchesContainerTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [WriteGateDecision.SwitchKey(WriteGateFamily.ChangeEnqueue)] = changeEnqueue }).Build();
         var services = new ServiceCollection();
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(Database));
+        services.AddTestDbContext(options => options.UseNpgsql(Database));
         services.AddSingleton(new WriteGateSwitches(configuration));
         return services.BuildServiceProvider();
     }
@@ -38,7 +38,7 @@ public sealed class WriteGateSwitchesContainerTests
         Assert.True(WriteGateDecision.Bound(WriteGateSwitches.Of(unsetScope.ServiceProvider.GetRequiredService<AppDbContext>()), WriteGateFamily.ChangeEnqueue));
 
         // A context made with `new` (the migrator, the lease writes) has no container: every family at its code default (bound).
-        using var plain = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Database).Options);
+        using var plain = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Database).Options);
         Assert.Null(WriteGateSwitches.Of(plain));
         Assert.All(Enum.GetValues<WriteGateFamily>(), family => Assert.True(WriteGateDecision.Bound(WriteGateSwitches.Of(plain), family)));
         Assert.False(WriteGateDecision.GlobalWrites(WriteGateSwitches.Of(plain)));
@@ -69,7 +69,7 @@ public sealed class WriteGateLogContainerTests
     {
         var lines = new LineLogger();
         var services = new ServiceCollection();
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(Database));
+        services.AddTestDbContext(options => options.UseNpgsql(Database));
         services.AddSingleton(new WriteGateLog(lines));
         using var container = services.BuildServiceProvider();
         using var scope = container.CreateScope();
@@ -83,7 +83,7 @@ public sealed class WriteGateLogContainerTests
             && line.Contains("1 failed", StringComparison.Ordinal));
 
         // A context made with `new` (the migrator, the lease writes) has no container: a log of its own each time, nothing shared.
-        using var plain = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Database).Options);
+        using var plain = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Database).Options);
         Assert.NotSame(WriteGateLog.Of(plain), WriteGateLog.Of(plain));
         Assert.NotSame(log, WriteGateLog.Of(plain));
     }

@@ -22,7 +22,16 @@ cat >"$stubs/npm" <<'SH'
 #!/usr/bin/env bash
 echo "npm $*" >>"$STUB_LOG"
 if [[ "${STUB_NPM_STATUS:-0}" != 0 ]]; then echo "npm ERR! simulated failure" >&2; exit "$STUB_NPM_STATUS"; fi
-mkdir -p node_modules
+mkdir -p node_modules/.bin
+# The web's Playwright: --dry-run names the folders its Chromium has to be in.
+cat >node_modules/.bin/playwright <<'CLI'
+#!/usr/bin/env bash
+[[ "$*" == "install --dry-run chromium" ]] || exit 1
+for name in chromium-1260 ffmpeg-1013 chromium_headless_shell-1260; do
+  printf 'A browser\n  Install location:    %s/%s\n  Download url:        https://cdn.invalid/x.zip\n\n' "$PLAYWRIGHT_BROWSERS_PATH" "$name"
+done
+CLI
+chmod +x node_modules/.bin/playwright
 SH
 cat >"$stubs/docker" <<'SH'
 #!/usr/bin/env bash
@@ -91,9 +100,13 @@ assert_eq "" "$(git -C "$repo" status --porcelain)" "the clone is unchanged"
 remote_run() {
   status=0
   out="$(env CLAUDE_CODE_REMOTE=true HOME="$home" CLAUDE_PROJECT_DIR="$repo" CLAUDE_ENV_FILE="$work/env" \
-    RAVENCIA_NODE24_BIN="$work/no-node24" RAVENCIA_SETUP_DIR="$work/prepared" PATH="$stubs:$PATH" bash "$script" 2>&1)" || status=$?
+    PLAYWRIGHT_BROWSERS_PATH="$work/browsers" RAVENCIA_NODE24_BIN="$work/no-node24" RAVENCIA_SETUP_DIR="$work/prepared" PATH="$stubs:$PATH" bash "$script" 2>&1)" || status=$?
 }
 calls() { grep -c "$1" "$STUB_LOG" || true; }
+browser() { mkdir -p "$work/browsers/$1" && : >"$work/browsers/$1/INSTALLATION_COMPLETE"; }
+# The machine's image has a Chromium of another Playwright.
+browser chromium-1243
+browser chromium_headless_shell-1243
 
 remote_run
 assert_eq "0" "$status" "cloud session: exit 0"
@@ -127,6 +140,22 @@ assert_eq "1" "$(calls '^dotnet restore')" "dotnet restore is skipped while its 
 assert_eq "1" "$(calls '^docker run')" "the running container is reused"
 assert_eq "1" "$(grep -c '^# ravencia-cloud-env begin$' "$work/env")" "the variables file holds one block"
 assert_contains "$out" "npm ci skipped" "and the skip is reported"
+
+# The Playwright line is true for the revision the web's Playwright wants, headless shell included.
+install="(cd src/MarketplaceHub.Web && npx playwright install chromium)"
+assert_contains "$out" "- Playwright: the web's Chromium is missing (chromium-1260 ffmpeg-1013 chromium_headless_shell-1260)" "another revision is not taken for the web's Chromium"
+assert_contains "$out" "$install" "and the command that installs it is named"
+browser chromium-1260
+browser ffmpeg-1013
+mkdir "$work/browsers/chromium_headless_shell-1260"
+remote_run
+assert_contains "$out" "- Playwright: the web's Chromium is missing (chromium_headless_shell-1260)" "a headless shell whose download did not end is missing"
+browser chromium_headless_shell-1260
+remote_run
+assert_contains "$out" "- Playwright: the web's Chromium is installed ($work/browsers/chromium-1260); visual checks can run" "all of it there: visual checks can run"
+rm "$repo/src/MarketplaceHub.Web/node_modules/.bin/playwright"
+remote_run
+assert_contains "$out" "- Playwright: not known without the web's node_modules" "without the web's Playwright nothing is claimed"
 
 # The node_modules that the environment's setup (cloud-setup.sh) prepared is moved in when it belongs to the clone's two files, and only then.
 prepared_web="$work/prepared/repo/src/MarketplaceHub.Web"

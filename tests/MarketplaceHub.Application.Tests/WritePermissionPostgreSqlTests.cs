@@ -254,7 +254,7 @@ public sealed partial class WritePermissionPostgreSqlTests(PostgreSqlTenantIsola
     {
         var options = PostgreSqlTenantIsolationFixture.WithServices(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(PostgreSqlTenantIsolationFixture.ConnectionString())
             .ConfigureWarnings(warnings => warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning)).AddInterceptors(new OnlyTenant(seed.TenantId)).Options);
-        await using var db = PostgreSqlTenantIsolationFixture.TenantFilterOn ? new AppDbContext(options, TimeProvider.System, new TenantQueryScope(enforced: true)) : new AppDbContext(options);
+        await using var db = TestDb.New(options);
         await new ScheduledJobProducer(db, new FrozenClock(Start), seed.Configuration).EnqueueDueAsync(CancellationToken.None);
     }
 

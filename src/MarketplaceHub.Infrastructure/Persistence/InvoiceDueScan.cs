@@ -50,6 +50,7 @@ internal sealed class InvoiceDueScan(AppDbContext db, TimeProvider timeProvider,
             IssueRecorder.Close(settled, now);
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
         await QueueLinksDueAgain(tenantId, now, cancellationToken);
+        await InvoiceAdjustmentTracking.KeepAdjustmentNotesOpenAsync(db, tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
         await QueueDeliveryRetries(tenantId, now, cancellationToken);
         var watchNotices = await rejectedReplacementWatch.QueueRejectedReplacementWatch(tenantId, now, cancellationToken);

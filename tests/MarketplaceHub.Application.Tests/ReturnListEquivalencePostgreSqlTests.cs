@@ -298,7 +298,7 @@ public sealed class ReturnListEquivalencePostgreSqlTests(PostgreSqlTenantIsolati
             async Task<(int Queries, long Rows)> MeasureAsync(Func<MarketplaceSalesService, AppDbContext, Task> read)
             {
                 var recorder = new CommandRecorder();
-                await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(recorder).Options))
+                await using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(recorder).Options))
                     await read(NewService(db, cursors), db);
                 return (recorder.Commands.Count, await recorder.RowsAsync());
             }

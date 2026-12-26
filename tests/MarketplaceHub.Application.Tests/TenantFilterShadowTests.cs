@@ -33,13 +33,13 @@ public sealed class TenantFilterShadowTests
     {
         var shadow = new TenantFilterShadow();
         Forward.Target = shadow;
-        return (new AppDbContext(Observed), shadow);
+        return (TestDb.New(Observed), shadow);
     }
 
     private static (AppDbContext Db, TenantFilterShadow Shadow) Context(TenantFilterShadow shadow)
     {
         Forward.Target = shadow;
-        return (new AppDbContext(Observed), shadow);
+        return (TestDb.New(Observed), shadow);
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
@@ -101,7 +101,7 @@ public sealed class TenantFilterShadowTests
         var shadow = new TenantFilterShadow();
         Forward.Target = shadow;
         var database = new NoDatabase();
-        using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>(Observed).AddInterceptors(database).Options))
+        using (var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>(Observed).AddInterceptors(database).Options))
         {
             await db.Brands.Where(x => x.TenantId == Tenant && x.Name == "a").ExecuteUpdateAsync(set => set.SetProperty(x => x.Name, "b"));
             await db.Brands.Where(x => x.TenantId == Tenant).ExecuteDeleteAsync();
@@ -481,7 +481,7 @@ public sealed class TenantFilterShadowTests
         using (db)
         {
             var plain = db.Products.Where(x => x.TenantId == Tenant).ToQueryString();
-            using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).Options);
+            using var other = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ModelOnly).Options);
             Assert.Equal(other.Products.Where(x => x.TenantId == Tenant).ToQueryString(), plain);
         }
         Assert.Equal(0L, shadow.Failures);

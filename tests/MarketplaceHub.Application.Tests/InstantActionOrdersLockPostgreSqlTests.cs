@@ -100,7 +100,7 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
         try
         {
             var connectionString = Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
-            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>()
                 .UseNpgsql(connectionString)
                 .AddInterceptors(new ConcurrentPackageWriter(fixture, seed.PackageId))
                 .Options);

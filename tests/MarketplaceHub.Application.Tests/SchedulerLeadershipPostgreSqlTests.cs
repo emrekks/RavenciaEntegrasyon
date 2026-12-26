@@ -239,7 +239,7 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(new NpgsqlConnectionStringBuilder(scratch.ConnectionString) { MaxPoolSize = 40 }.ConnectionString).Options;
         var services = new ServiceCollection()
-            .AddScoped(_ => new AppDbContext(options))
+            .AddTestDb(options)
             .AddSingleton(new TokenHasher(System.Text.Encoding.UTF8.GetBytes("scheduler-leadership-test-key-32-bytes")))
             .AddSingleton(TimeProvider.System)
             .AddScoped<IJobLeaseService>(provider => JobLeases.For(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TokenHasher>(), TimeProvider.System))
@@ -369,7 +369,7 @@ public sealed partial class SchedulerLeadershipPostgreSqlTests
             var scratch = new ScratchDatabase(name, admin, connectionString);
             if (migrate)
             {
-                await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options);
+                await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options);
                 await db.Database.MigrateAsync();
             }
             return scratch;

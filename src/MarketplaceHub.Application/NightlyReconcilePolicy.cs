@@ -406,9 +406,35 @@ public static class NightlySummaryText
     // The record as an hourly cycle closed it (HourlyReconcilePolicy.ClearsOpenDiff); localAt: the cycle's end, Istanbul time;
     // unread: the offers it could not read, notListed: those without a listing there; none of them left open by a night.
     public static string ClosedByHourly(int count, DateTimeOffset localAt, int unread = 0, int notListed = 0) =>
-        $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({localAt.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}) "
+        $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Saatlik kontrolde ({Moment(localAt)}) "
         + (unread + notListed == 0 ? "tüm teklifler okundu, kapanmamış fark kalmadı; kayıt kapatıldı."
             : $"kapanmamış fark kalmadı; {Unjudged(unread, notListed)} gecenin saydığı farklardan değil. Kayıt kapatıldı.");
+
+    // The record as a control the owner started by hand closed it.
+    public static string ClosedByManual(int count, DateTimeOffset localAt) =>
+        $"Son gece kontrolünde {Tr(count)} teklifin farkı kapanmamıştı. Elle başlatılan kontrolde ({Moment(localAt)}) kapanmamış fark kalmadı; kayıt kapatıldı.";
+
+    private const string NotCheckedStart = " Bu fark artık kontrol edilmiyor:";
+
+    // The open record while no control that reads the marketplace is scheduled. lastReadLocal: the last one's end, Istanbul time (null: not
+    // known); diffAllowed: the connection may run Yalnız Farkı Gönder (PTT AVM: Gölge only).
+    public static string NotChecked(string summary, DateTimeOffset? lastReadLocal, bool diffAllowed) =>
+        $"{Checked(summary)}{NotCheckedStart} pazaryerini okuyan bir kontrol zamanlanmamış{LastRead(lastReadLocal)}. "
+        + $"Kapanıp kapanmadığını görmek için Stok ve Fiyat Kontrolü'nü {(diffAllowed ? "Gölge ya da Yalnız Farkı Gönder" : "Gölge")} yöntemiyle elle başlatın"
+        + $" ya da zamanlamada {(diffAllowed ? "bu yöntemlerden birini" : "bu yöntemi")} seçin.";
+
+    // The open record while no control can start on the connection, scheduled or by hand. reason: why, as the schedule's row says it
+    // (FullStockReconcileRuns.SkipReason: the writes are off, the connection is passive). It only states it.
+    public static string CannotCheck(string summary, DateTimeOffset? lastReadLocal, string reason) =>
+        $"{Checked(summary)}{NotCheckedStart} {char.ToLower(reason[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))}{reason[1..].TrimEnd('.')} olduğu için"
+        + $" Stok ve Fiyat Kontrolü çalışamıyor{LastRead(lastReadLocal)}.";
+
+    private static string LastRead(DateTimeOffset? local) => local is { } at ? $", en son {Moment(at)} tarihinde bakıldı" : "";
+
+    // The summary without that note.
+    public static string Checked(string summary) => summary.IndexOf(NotCheckedStart, StringComparison.Ordinal) is >= 0 and var at ? summary[..at] : summary;
+
+    private static string Moment(DateTimeOffset local) => local.ToString("d MMMM yyyy HH:mm", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 
     private static string Unjudged(int unread, int notListed) => (unread, notListed) switch
     {

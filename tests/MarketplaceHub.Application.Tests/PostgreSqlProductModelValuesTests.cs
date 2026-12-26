@@ -338,7 +338,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
     private AppDbContext ContextWith(IInterceptor interceptor)
     {
         using var plain = fixture.CreateContext();
-        return new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(plain.Database.GetConnectionString()).AddInterceptors(interceptor).Options);
+        return TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(plain.Database.GetConnectionString()).AddInterceptors(interceptor).Options);
     }
 
     // The refresh's lock of one model row (ProductModelValues.RefreshAsync, outside a caller's transaction).

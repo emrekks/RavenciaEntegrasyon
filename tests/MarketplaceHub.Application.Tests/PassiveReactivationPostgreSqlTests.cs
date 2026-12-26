@@ -304,7 +304,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
     private async Task<int> CountedSweepAsync(Guid tenantId)
     {
         var counter = new CommandCounter();
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(counter).Options);
+        await using var db = TestDb.New(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(counter).Options);
         await ReactivationCatchUpNotice.SweepAsync(db, DateTimeOffset.UtcNow, CancellationToken.None, tenantId);
         return counter.Count;
     }

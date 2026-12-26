@@ -213,8 +213,8 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
             var wait = JobWaitLedger.Milliseconds(leasedByB.QueueWait!.Value);
 
             await using var db = Context("b", clock);
-            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, CancellationToken.None);
-            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, CancellationToken.None);
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, [], CancellationToken.None);
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, [], CancellationToken.None);
 
             var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == second);
             // The jobs become runnable a part of a second after the clock's whole second at which A leased the first.
@@ -225,6 +225,83 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
         {
             await CleanupAsync(seed);
         }
+    }
+
+    // 07-4: worker A's earlier job of the group stopped half-way and went back to the queue (its attempt row is gone, so when it began
+    // is not known), then 20 s passed. B's wait up to the hand-back has no known cause; at most the 20 s after it are "no free slot".
+    // A hand-back B's own ledger saw changes nothing.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task L3_AWaitForAJobTheOtherWorkerHandedBack_IsNotCountedAsNoFreeSlot(bool seenByB)
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-l3");
+        try
+        {
+            var first = await AddJobAsync(seed, MarketplaceJobTypes.ListingVerify, clock);
+            var second = await AddJobAsync(seed, MarketplaceJobTypes.MarketplaceComparison, clock);
+            var leasedAt = clock.GetUtcNow();
+            var leasedByA = await LeaseAsync("a", clock, onlyJobId: first) ?? throw new InvalidOperationException("A did not lease the job.");
+            clock.Advance(TimeSpan.FromSeconds(40));
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.CompleteAsync(first, leasedByA.LeaseToken, JobExecutionResult.Continue("sürüyor", TimeSpan.FromMinutes(5)), CancellationToken.None)));
+            var handedBackAt = clock.GetUtcNow();
+            clock.Advance(TimeSpan.FromSeconds(20));
+            var leasedByB = await LeaseAllSlotAsync(second, clock);
+            var wait = JobWaitLedger.Milliseconds(leasedByB.QueueWait!.Value);
+
+            await using var db = Context("b", clock);
+            IReadOnlyList<JobWaitLedger.Span> known = seenByB ? [new JobWaitLedger.Span(leasedAt, handedBackAt)] : [];
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, known, CancellationToken.None);
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, known, CancellationToken.None);
+
+            var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == second);
+            Assert.Equal(0, attempt.WaitLockMs);
+            Assert.Equal(seenByB ? wait : 20_000, attempt.WaitSlotMs);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    // 07-4: the job itself was leased and parked for its quota by worker A. Until the park's end its wait is not "no free slot"; when
+    // the park's end is no longer recorded, none of the wait is.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task L4_AWaitInAParkOfTheOtherWorker_IsNotCountedAsNoFreeSlot(bool parkKept)
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var seed = await SeedAsync("sw-l4");
+        try
+        {
+            var jobId = await AddJobAsync(seed, MarketplaceJobTypes.ListingVerify, clock);
+            clock.Advance(TimeSpan.FromSeconds(5));
+            var leasedByA = await LeaseAsync("a", clock, onlyJobId: jobId) ?? throw new InvalidOperationException("A did not lease the job.");
+            Assert.True(await WithLeasesAsync("a", clock, leases => leases.ParkForQuotaAsync(leasedByA.TenantId, jobId, leasedByA.LeaseToken, clock.GetUtcNow().AddSeconds(30), CancellationToken.None)));
+            clock.Advance(TimeSpan.FromSeconds(40));
+            await using var db = Context("b", clock);
+            if (!parkKept) await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_quota_parks WHERE \"JobId\" = {jobId}");
+            var leasedByB = await LeaseAllSlotAsync(jobId, clock);
+
+            await OtherCopyLockWaits.ApplyAsync(db, leasedByB, [], CancellationToken.None);
+
+            var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId);
+            Assert.Equal(1, attempt.AttemptNumber);
+            Assert.Equal(parkKept ? 10_000 : 0, attempt.WaitSlotMs);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    private async Task<LeasedJob> LeaseAllSlotAsync(Guid jobId, StepClock clock)
+    {
+        var allSlot = new JobAttemptStart("sw", false, query => new JobWaitBreakdown(0, 0, 0, 0, JobWaitLedger.Milliseconds(query.LeasedAt - query.EligibleAt)));
+        return await WithLeasesAsync("b", clock, leases => leases.TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: jobId, attemptStart: allSlot))
+            ?? throw new InvalidOperationException("B did not lease the job.");
     }
 
     // (E1) A write's effect record is the write's idempotency across processes: it is saved before the request leaves, and
@@ -710,7 +787,7 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
     {
         var builder = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString(process));
         if (interceptor is not null) builder.AddInterceptors(interceptor);
-        return new AppDbContext(builder.Options, clock);
+        return TestDb.New(builder.Options, clock);
     }
 
     private sealed record Seed(Guid TenantId, Guid ConnectionId, string JobType);
