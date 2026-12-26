@@ -61,7 +61,7 @@
 ~          "LastSentQuantity": 4.0000,
 ~          "LastSentSalePrice": 120.0000,
 ~          "LastStockProjectionVersion": 2,
-=7  Tables[ChannelOffer].Rows[0].VariantId
+=9  Tables[ChannelOffer].Rows[0].VariantId
 ~          "VariantId": "variant-PR-1",
 =2  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 3
@@ -74,7 +74,7 @@
 ~          "LastSentQuantity": 4.0000,
 =1  Tables[ChannelOffer].Rows[1].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": 2,
-=7  Tables[ChannelOffer].Rows[1].VariantId
+=9  Tables[ChannelOffer].Rows[1].VariantId
 ~          "VariantId": "variant-PR-2",
 =2  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 2
@@ -98,7 +98,7 @@
 +          "UnclearChecks": 0,
 +          "VerificationSeconds": 0
 +        },
-@ 154-170 "00:34"→"01:47"  Tables[ExternalEffectRecord].Rows[1]
+@ 158-174 "00:34"→"01:47"  Tables[ExternalEffectRecord].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:45",
 =2
@@ -158,7 +158,7 @@
 +          "MaxAttempts": 6,
 +          "OperationType": "sync",
 +          "PayloadHash": "<hash>",
-@ 214-286 "first"→"second"  Tables[IntegrationJob].Rows[1].PayloadJson
+@ 218-290 "first"→"second"  Tables[IntegrationJob].Rows[1].PayloadJson
 =4
 ~            "PayloadHash": "F8CEC5EDFD7DC3D60329EA858B5DF16D7B0416945E58BD6A6846C7BA0BFC1EDE",
 =4
@@ -289,7 +289,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PR-1"
 +        },
-@ 562-586 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[1]
+@ 566-590 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:48",
 =3
@@ -303,7 +303,7 @@
 ~          "PreviousQuantity": 5.0000,
 ~          "PreviousSalePrice": 120.0000,
 =6
-@ 562-586 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[2]
+@ 566-590 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[2]
 =6
 ~          "ErrorCode": "TRENDYOL_PRICE_REFUSED",
 ~          "ErrorMessage": "<message:TRENDYOL_PRICE_REFUSED>",
@@ -317,7 +317,7 @@
 =2
 ~          "VariantId": "variant-PR-2"
 =1
-@ 612-636 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[3]
+@ 616-640 "01:10"→"02:23"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:01:48",
 =1

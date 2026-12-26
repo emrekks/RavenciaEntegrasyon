@@ -10,7 +10,7 @@
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_TOO_MANY: Tek seferde en fazla 20.000 varyant kaydedilebilir.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
-~      "State": "fd74de823c066b70"
+~      "State": "385855f70144b7b5"
 -        "StocksUpdated": 0,
 -        "PricesUpdated": 0,
 -        "Products": 1,
@@ -23,18 +23,19 @@
 -        "BrandsUpdated": 0,
 -        "BrandsCreated": 0,
 -        "ModelColours": 0,
--        "DescriptionsUpdated": 0
+-        "DescriptionsUpdated": 0,
+-        "OwnPricesKept": 0
 -      },
 -      "Refusal": null,
 -      "Saves": 1,
 -      "Transactions": "begun 1, committed 1, rolled back 0",
--      "State": "c6cc3fb42589b0ee"
+-      "State": "086390c4bbf0de90"
 =3  Runs[4].Value
 ~      "Value": null,
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
-~      "State": "fd74de823c066b70"
+~      "State": "385855f70144b7b5"
 ~    },
 ~    {
 ~      "Step": 6,
@@ -42,7 +43,7 @@
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_DUPLICATE: Aynı varyant ya da ürün birden çok kez gönderildi.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
-~      "State": "fd74de823c066b70"
+~      "State": "385855f70144b7b5"
 ~    },
 ~    {
 ~      "Step": 7,
@@ -50,17 +51,17 @@
 ~      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
 ~      "Saves": 0,
 ~      "Transactions": "begun 0, committed 0, rolled back 0",
-~      "State": "fd74de823c066b70"
+~      "State": "385855f70144b7b5"
 ~    },
 ~    {
-+      "Step": 8,
+~      "Step": 8,
 +      "Value": null,
 +      "Refusal": "400 PRODUCT_TRANSFER_CHANGES_EMPTY: Her değişiklik en az bir alanı değiştirmelidir.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "fd74de823c066b70"
++      "State": "385855f70144b7b5"
 +    },
-@ 35-42 "5"→"9"  Runs[8]
+@ 43-50 "6"→"9"  Runs[8]
 =3
 ~      "Refusal": "400 PRODUCT_TRANSFER_COST_INVALID: Maliyet 0 ile 10.000.000 ₺ arasında ve en fazla iki ondalıklı olmalıdır.",
 =4
@@ -78,8 +79,10 @@
 =3
 ~      "Refusal": "400 PRODUCT_TRANSFER_STOCK_INVALID: Stok 0 ile 1.000.000.000 arasında bir tam sayı olmalıdır.",
 =4
-@ 107-114 "14"→"15"  Runs[14]
-=8
+@ 107-114  Runs[14]
+=1
+~      "Step": 15,
+=6
 @ 115-122 "15"→"16"  Runs[15]
 =8
 @ 123-130 "16"→"17"  Runs[16]
@@ -104,10 +107,8 @@
 =3
 ~      "Refusal": "400 PRODUCT_TRANSFER_CODE_INVALID: Barkod ve model kodu boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
 =4
-@ 179-186  Runs[23]
-=1
-~      "Step": 24,
-=6
+@ 179-186 "23"→"24"  Runs[23]
+=8
 @ 187-194 "24"→"25"  Runs[24]
 =8
 @ 195-202 "25"→"26"  Runs[25]
@@ -148,7 +149,7 @@
 =3
 ~      "Refusal": "400 PRODUCT_TRANSFER_DESCRIPTION_INVALID: Açıklama en fazla 60.000 karakter olabilir.",
 =4
-@ 299-306 "38"→"39"  Runs[38]
+@ 291-298 "37"→"39"  Runs[38]
 =3
 ~      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
 =4
@@ -162,7 +163,7 @@
 +      "Refusal": "400 PRODUCT_TRANSFER_BRAND_INVALID: Marka boş olamaz, en fazla 160 karakter olmalı, harf ya da rakam içermeli ve formül gibi başlayamaz.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
-+      "State": "fd74de823c066b70"
++      "State": "385855f70144b7b5"
 =4  Tables[Brand].Table
 -      "Table": "AuditLog",
 -      "Rows": [
@@ -172,7 +173,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 1 güncellendi, 0 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -183,7 +184,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -191,7 +192,7 @@
 -      ]
 -    },
 -    {
-=638  Tables[Product].Rows[4].FamilyId
+=652  Tables[Product].Rows[4].FamilyId
 ~          "FamilyId": "model:DR1:Ravencia",
 =10  Tables[Product].Rows[4].Version
 ~          "Version": 1,

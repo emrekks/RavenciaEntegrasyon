@@ -11,7 +11,7 @@
 -        "no-transaction: ",
 =2  Runs[3. stage-upload-2].ClockReads
 ~      "ClockReads": 5
-=57  Tables[ExternalEffectRecord].Table
+=61  Tables[ExternalEffectRecord].Table
 -      "Table": "ConnectionSyncPolicy",
 -      "Rows": [
 -        {

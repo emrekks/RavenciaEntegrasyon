@@ -71,7 +71,9 @@
 +              "SaleState": "ON_SALE",
 +              "SaleStateReason": null,
 +              "ListingStatus": "LIVE",
-+              "RejectionReason": null
++              "RejectionReason": null,
++              "OwnListPrice": null,
++              "OwnSalePrice": null
 +            },
 +            {
 +              "Platform": "TRENDYOL",
@@ -95,7 +97,9 @@
 +              "SaleState": "OFF_SALE",
 +              "SaleStateReason": "STOCK_ZERO",
 +              "ListingStatus": "QUEUED",
-+              "RejectionReason": null
++              "RejectionReason": null,
++              "OwnListPrice": null,
++              "OwnSalePrice": null
 +            }
 +          ],
 +          "DefaultListPrice": null,
@@ -112,81 +116,68 @@
 +          ],
 +          "ProductId": "<id0>"
 +        },
-+        {
-+          "Id": "<id8>",
-+          "Sku": "PV100-0M",
-+          "Barcode": "86900000199",
-+          "ModelCode": "PV100",
-+          "OptionSignature": "Renk: Siyah | Beden: M",
-+          "Status": "ACTIVE",
-+          "Version": 2,
-+          "Weight": 0.4000,
-+          "Width": 20.0000,
-+          "Height": 3.0000,
-+          "Length": 30.0000,
-+          "Desi": 1.5000,
-+          "CostPrice": 100.0000,
-+          "OnHand": 0,
-+          "Available": 0,
-+          "InventoryVersion": null,
-+          "OfferId": "<id9>",
-+          "ListPrice": 900.0000,
-+          "SalePrice": 602.0000,
-+          "Currency": "USD",
-+          "OfferStatus": "ACTIVE",
-+          "PriceVersion": 2,
-+          "OfferVersion": 5,
-+          "VatRate": 10.0000,
-+          "VatInclusion": "INCLUDED",
-+          "RoundingMode": "HALF_EVEN",
-+          "SafetyStock": 0.0000,
-@ 41-45 "2"→"1"  Editor[0].Variants[1].MediaUrls
-=5
-+          "Options": {
-+            "Renk": "Siyah",
-+            "Beden": "M"
-+          },
-+          "PlatformStatuses": [
-@ 75-98 "TRENDYOL"→"HEPSIBURADA"  Editor[0].Variants[1].PlatformStatuses[0]
-=4
-~              "Status": "UPDATE_SUBMITTED",
-~              "ConnectionId": "<id5>",
-=15
-~              "ListingStatus": "LIVE",
+@ 13-117 "id3"→"id8"  Editor[0].Variants[1]
+=2
+~          "Sku": "PV100-0M",
+~          "Barcode": "86900000199",
 =1
-~            },
-+            {
-+              "Platform": "TRENDYOL",
-+              "PlatformCode": "TRENDYOL",
-+              "IsLinked": true,
-+              "Status": "REJECTED",
-+              "ConnectionId": "<id6>",
-+              "OfferId": "<id9>",
-+              "ListPrice": 900.0000,
-+              "SalePrice": 602.0000,
-+              "Currency": "USD",
-+              "VatRate": 10.0000,
-+              "VatInclusion": "INCLUDED",
-+              "RoundingMode": "HALF_EVEN",
-+              "SafetyStock": 0.0000,
-+              "OfferVersion": 5,
-+              "IsMatched": true,
-+              "IsMissing": false,
-+              "OfferStatus": "ACTIVE",
-+              "FollowsPanelPrice": true,
-+              "SaleState": "ON_SALE",
-+              "SaleStateReason": null,
-+              "ListingStatus": "MANUAL_REVIEW",
-+              "RejectionReason": null
-+            }
-+          ],
-+          "DefaultListPrice": 950.0000,
-+          "DefaultSalePrice": 640.0000,
-@ 102-111 "2"→"1"  Editor[0].Variants[1].Attributes
-=10
-+          "ProductId": "<id0>"
-+        },
-@ 114-214 "id8"→"id10"  Editor[0].Variants[2]
+~          "OptionSignature": "Renk: Siyah | Beden: M",
+~          "Status": "ACTIVE",
+=7
+~          "OnHand": 0,
+~          "Available": 0,
+~          "InventoryVersion": null,
+~          "OfferId": "<id9>",
+~          "ListPrice": 900.0000,
+~          "SalePrice": 602.0000,
+~          "Currency": "USD",
+=6
+~          "SafetyStock": 0.0000,
+=1
+~            "https://cdn.example.test/0/1/a.jpg",
+~            "https://cdn.example.test/0/1/b.jpg",
+=4
+~            "Beden": "M"
+=8
+~              "OfferId": null,
+~              "ListPrice": null,
+~              "SalePrice": null,
+~              "Currency": null,
+~              "VatRate": null,
+~              "VatInclusion": null,
+~              "RoundingMode": null,
+~              "SafetyStock": null,
+~              "OfferVersion": null,
+=2
+~              "OfferStatus": null,
+=1
+~              "SaleState": "OFF_SALE",
+~              "SaleStateReason": "STOCK_ZERO",
+=11
+~              "OfferId": "<id9>",
+~              "ListPrice": 900.0000,
+~              "SalePrice": 602.0000,
+~              "Currency": "USD",
+~              "VatRate": 10.0000,
+~              "VatInclusion": "INCLUDED",
+~              "RoundingMode": "HALF_EVEN",
+~              "SafetyStock": 0.0000,
+~              "OfferVersion": 5,
+=2
+~              "OfferStatus": "ACTIVE",
+~              "FollowsPanelPrice": true,
+~              "SaleState": "ON_SALE",
+~              "SaleStateReason": null,
+~              "ListingStatus": "MANUAL_REVIEW",
+=5
+~          "DefaultListPrice": 950.0000,
+~          "DefaultSalePrice": 640.0000,
+=4
+~              "TextValue": "Varyant 1",
+=2
+~              "SortOrder": 1
+=4
+@ 118-222 "id8"→"id10"  Editor[0].Variants[2]
 =2
 ~          "Sku": "PV100-0S",
 ~          "Barcode": "86900000099",
@@ -221,7 +212,7 @@
 ~              "SaleState": null,
 ~              "SaleStateReason": null,
 ~              "ListingStatus": "APPROVAL_PENDING",
-=8
+=10
 ~              "OfferId": "<id11>",
 =1
 ~              "SalePrice": 601.0000,
@@ -231,7 +222,7 @@
 ~              "SaleState": null,
 =1
 ~              "ListingStatus": "REJECTED",
-=3
+=5
 ~          "DefaultListPrice": null,
 ~          "DefaultSalePrice": null,
 =4
@@ -372,7 +363,7 @@
 +      "HighestPrice": null,
 +      "Tags": null
 +    },
-@ 3-447 "id0"→"id21"  Editor[1]
+@ 3-459 "id0"→"id21"  Editor[1]
 =2
 ~      "Title": "Kadın Bordo Bluz",
 =8
@@ -399,63 +390,42 @@
 ~              "IsLinked": false,
 ~              "Status": "NOT_FOUND",
 =1
--              "OfferId": "<id4>",
--              "ListPrice": 901.0000,
--              "SalePrice": 603.0000,
--              "Currency": "TRY",
--              "VatRate": 10.0000,
--              "VatInclusion": "INCLUDED",
--              "RoundingMode": "HALF_EVEN",
--              "SafetyStock": 1.0000,
--              "OfferVersion": 5,
--              "IsMatched": true,
--              "IsMissing": false,
--              "OfferStatus": "ACTIVE",
--              "FollowsPanelPrice": null,
--              "SaleState": "ON_SALE",
--              "SaleStateReason": null,
--              "ListingStatus": "LIVE",
--              "RejectionReason": null
--            },
--            {
--              "Platform": "TRENDYOL",
--              "PlatformCode": "TRENDYOL",
--              "IsLinked": true,
--              "Status": "REJECTED",
--              "ConnectionId": "<id6>",
-=9
+~              "OfferId": null,
+~              "ListPrice": null,
+~              "SalePrice": null,
+~              "Currency": null,
+~              "VatRate": null,
+~              "VatInclusion": null,
+~              "RoundingMode": null,
+~              "SafetyStock": null,
+~              "OfferVersion": null,
 ~              "IsMatched": false,
 ~              "IsMissing": true,
-=2
+~              "OfferStatus": null,
+=1
+~              "SaleState": null,
+=1
+~              "ListingStatus": "MANUAL_REVIEW",
+=8
+~              "Status": "LIVE",
+=1
+~              "OfferId": "<id24>",
+~              "ListPrice": 900.0000,
+~              "SalePrice": 606.0000,
+~              "Currency": "USD",
+~              "VatRate": 10.0000,
+~              "VatInclusion": "INCLUDED",
+~              "RoundingMode": "HALF_EVEN",
+~              "SafetyStock": 0.0000,
+~              "OfferVersion": 5,
+~              "IsMatched": false,
+=1
+~              "OfferStatus": "PASSIVE",
+~              "FollowsPanelPrice": true,
 ~              "SaleState": null,
 ~              "SaleStateReason": null,
-~              "ListingStatus": "MANUAL_REVIEW",
-=1
-+            },
-+            {
-+              "Platform": "TRENDYOL",
-+              "PlatformCode": "TRENDYOL",
-+              "IsLinked": true,
-+              "Status": "LIVE",
-+              "ConnectionId": "<id6>",
-+              "OfferId": "<id24>",
-+              "ListPrice": 900.0000,
-+              "SalePrice": 606.0000,
-+              "Currency": "USD",
-+              "VatRate": 10.0000,
-+              "VatInclusion": "INCLUDED",
-+              "RoundingMode": "HALF_EVEN",
-+              "SafetyStock": 0.0000,
-+              "OfferVersion": 5,
-+              "IsMatched": false,
-+              "IsMissing": false,
-+              "OfferStatus": "PASSIVE",
-+              "FollowsPanelPrice": true,
-+              "SaleState": null,
-+              "SaleStateReason": null,
-+              "ListingStatus": "APPROVAL_PENDING",
-+              "RejectionReason": null
-=4
+~              "ListingStatus": "APPROVAL_PENDING",
+=7
 ~          "Attributes": null,
 -            {
 -              "AttributeId": "<id7>",
@@ -501,8 +471,8 @@
 ~              "SaleState": null,
 ~              "SaleStateReason": null,
 ~              "ListingStatus": "REJECTED",
-~              "RejectionReason": "IMAGE_QUALITY"
-=5
+~              "RejectionReason": "IMAGE_QUALITY",
+=7
 ~              "Status": "LIVE",
 =1
 ~              "OfferId": "<id26>",
@@ -512,7 +482,7 @@
 ~              "SaleState": null,
 =1
 ~              "ListingStatus": "LIVE",
-=5
+=7
 ~          "Attributes": null,
 -            {
 -              "AttributeId": "<id7>",
@@ -547,7 +517,7 @@
 ~              "SalePrice": 0.0000,
 =12
 ~              "ListingStatus": "QUEUED",
-=6
+=8
 ~              "Status": "LIVE",
 =1
 ~              "OfferId": "<id29>",
@@ -559,7 +529,7 @@
 ~              "SaleState": "ON_SALE",
 =1
 ~              "ListingStatus": "LIVE",
-=5
+=7
 ~          "Attributes": null,
 -            {
 -              "AttributeId": "<id7>",
@@ -643,7 +613,7 @@
 +      "UpdatedAt": "<now>",
 +      "Version": 3,
 +      "Variants": [
-@ 13-113 "id3"→"id39"  Editor[2].Variants[0]
+@ 13-117 "id3"→"id39"  Editor[2].Variants[0]
 =2
 ~          "Sku": "PV100-2M",
 ~          "Barcode": "86900002099",
@@ -672,7 +642,7 @@
 ~              "SalePrice": 607.0000,
 =12
 ~              "ListingStatus": null,
-=6
+=8
 ~              "Status": "PARTIAL_LIVE",
 =10
 ~              "IsMatched": false,
@@ -680,7 +650,7 @@
 ~              "SaleState": null,
 ~              "SaleStateReason": null,
 ~              "ListingStatus": "REJECTED",
-=5
+=7
 ~          "Attributes": null,
 ~          "ProductId": "<id38>"
 ~        }
@@ -703,10 +673,10 @@
 +        "HEPSIBURADA",
 +        "TRENDYOL"
 +      ],
-@ 744-761  Editor[2].Attributes
+@ 768-785  Editor[2].Attributes
 =18
 +      "Options": [
-@ 763-772 "id31"→"id41"  Editor[2].Options[0]
+@ 787-796 "id31"→"id41"  Editor[2].Options[0]
 =5
 ~              "Id": "<id42>",
 ~              "Label": "Gri"
@@ -729,7 +699,7 @@
 +        "https://cdn.example.test/2/0/b.jpg"
 +      ],
 +      "FamilyMediaUrls": null,
-@ 804-845 "NOT_FOUND"→"LINKED"  Editor[2].PlatformStatuses
+@ 828-869 "NOT_FOUND"→"LINKED"  Editor[2].PlatformStatuses
 =4
 ~          "MatchedVariantCount": 1,
 ~          "VariantCount": 1,
@@ -821,7 +791,7 @@
 +          "Attributes": null,
 +          "ProductId": "<id0>"
 +        },
-@ 1098-1138 "id3"→"id8"  List[0].Variants[1]
+@ 1126-1166 "id3"→"id8"  List[0].Variants[1]
 =2
 ~          "Sku": "PV100-0M",
 ~          "Barcode": "86900000199",
@@ -843,7 +813,7 @@
 ~          "DefaultListPrice": 950.0000,
 ~          "DefaultSalePrice": 640.0000,
 =3
-@ 1139-1179 "id8"→"id10"  List[0].Variants[2]
+@ 1167-1207 "id8"→"id10"  List[0].Variants[2]
 =2
 ~          "Sku": "PV100-0S",
 ~          "Barcode": "86900000099",
@@ -877,7 +847,7 @@
 +      "Options": null,
 +      "MediaUrls": null,
 +      "FamilyMediaUrls": null,
-@ 386-427  List[0].PlatformStatuses
+@ 398-439  List[0].PlatformStatuses
 =42
 +      "CategoryPath": "Kadın > Bluz",
 +      "FamilyMediaItems": null,
@@ -899,7 +869,7 @@
 +      "HighestPrice": 603.0000,
 +      "Tags": null
 +    },
-@ 1088-1296 "id0"→"id21"  List[1]
+@ 1116-1324 "id0"→"id21"  List[1]
 =2
 ~      "Title": "Kadın Bordo Bluz",
 =8
@@ -991,7 +961,7 @@
 +      "UpdatedAt": "<now>",
 +      "Version": 3,
 +      "Variants": [
-@ 1389-1429 "id28"→"id39"  List[2].Variants[0]
+@ 1417-1457 "id28"→"id39"  List[2].Variants[0]
 =2
 ~          "Sku": "PV100-2M",
 ~          "Barcode": "86900002099",
@@ -1023,7 +993,7 @@
 +      "Options": null,
 +      "MediaUrls": null,
 +      "FamilyMediaUrls": null,
-@ 1024-1065  List[2].PlatformStatuses
+@ 1052-1093  List[2].PlatformStatuses
 =42
 +      "CategoryPath": "Kadın > Bluz",
 +      "FamilyMediaItems": null,
@@ -1047,8 +1017,8 @@
 +    }
 +  ],
 +  "Single": [
-@ 448-865  Single[0]
-=417
+@ 460-889  Single[0]
+=429
 ~    }
 +  ]
 +}

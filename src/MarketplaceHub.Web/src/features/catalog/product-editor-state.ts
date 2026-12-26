@@ -16,17 +16,19 @@ type StampVariant = {
   version?: number | null;
   inventoryVersion?: number | null;
   onHand?: number | null;
-  platformStatuses?: ReadonlyArray<{ connectionId?: string | null; offerId?: string | null; offerVersion?: number | null; followsPanelPrice?: boolean | null }> | null
+  platformStatuses?: ReadonlyArray<{ connectionId?: string | null; offerId?: string | null; offerVersion?: number | null; followsPanelPrice?: boolean | null; ownListPrice?: number | null; ownSalePrice?: number | null }> | null
 }
 // A short text that changes whenever a variant's own version, its stock or one of its channel offers changes. An
-// offer's "Özel Fiyat" choice is stored without a new offer version, so it is stamped on its own.
+// offer's "Özel Fiyat" choice, and the own price a product file left waiting, are stored without a new offer version, so
+// they are stamped on their own.
 export function editorDataStamp(variants: ReadonlyArray<StampVariant>) {
   const text = variants.map(variant => [
     variant.id,
     variant.version ?? '',
     variant.inventoryVersion ?? '',
     variant.onHand ?? '',
-    ...(variant.platformStatuses ?? []).map(status => `${status.offerId ?? ''}@${status.offerVersion ?? ''}${status.followsPanelPrice == null ? '' : status.followsPanelPrice ? '+' : '-'}`)
+    ...(variant.platformStatuses ?? []).map(status => `${status.offerId ?? ''}@${status.offerVersion ?? ''}${status.followsPanelPrice == null ? '' : status.followsPanelPrice ? '+' : '-'}`
+      + (status.ownSalePrice == null ? '' : `${status.ownSalePrice}/${status.ownListPrice ?? ''}`))
   ].join('.')).sort().join('|')
   let hash = 5381
   for (let index = 0; index < text.length; index++) hash = (hash * 33 + text.charCodeAt(index)) >>> 0

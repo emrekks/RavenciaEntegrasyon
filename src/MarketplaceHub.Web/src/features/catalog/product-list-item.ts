@@ -21,6 +21,7 @@ function readVariantStatus(item: ListVariantStatus): NonNullable<Variant['platfo
     ...item, connectionId: orNull(item.connectionId), offerId: orNull(item.offerId), listPrice: orNull(item.listPrice), salePrice: orNull(item.salePrice),
     currency: orNull(item.currency), vatRate: orNull(item.vatRate), vatInclusion: orNull(item.vatInclusion), roundingMode: orNull(item.roundingMode),
     safetyStock: orNull(item.safetyStock), offerVersion: orNull(item.offerVersion), offerStatus: orNull(item.offerStatus), followsPanelPrice: orNull(item.followsPanelPrice),
+    ownListPrice: orNull(item.ownListPrice), ownSalePrice: orNull(item.ownSalePrice),
     saleState: orNull(item.saleState), saleStateReason: orNull(item.saleStateReason), listingStatus: orNull(item.listingStatus), rejectionReason: orNull(item.rejectionReason)
   }
 }

@@ -49,10 +49,10 @@ internal static class ChannelOfferEdits
         if (!change.Any)
         {
             if (command.FollowsPanelPrice is not { } choice || offer.FollowsPanelPrice == choice) return new(false, null);
-            offer.FollowsPanelPrice = choice;
+            Choose(offer, choice);
             return new(true, null);
         }
-        if (command.FollowsPanelPrice is { } followsPanelPrice) offer.FollowsPanelPrice = followsPanelPrice;
+        if (command.FollowsPanelPrice is { } followsPanelPrice) Choose(offer, followsPanelPrice);
         offer.ListPrice = listPrice;
         offer.SalePrice = salePrice;
         offer.Currency = currency;
@@ -85,6 +85,17 @@ internal static class ChannelOfferEdits
         // stock change of this offer: its stock mark is cleared and the next send carries the new quantity on every platform.
         if (change.SafetyStock) offer.LastStockProjectionVersion = null;
         return new(true, change.Price || change.SafetyStock || change.Status ? OfferQueuedChange.Of(offer, change.Price) : null);
+    }
+
+    // Whether the product file names the price the offer already holds: the own price left waiting (waits) where there is one.
+    internal static bool HoldsPrice(ChannelOffer offer, ProductTransferPriceChange price, bool waits) =>
+        ((waits ? offer.OwnSalePrice : null) ?? offer.SalePrice) == price.SalePrice && ((waits ? offer.OwnListPrice : null) ?? offer.ListPrice) == price.ListPrice;
+
+    // Özel Fiyat turned on takes the price written with it, so the own price the product file left waiting is used up.
+    private static void Choose(ChannelOffer offer, bool followsPanelPrice)
+    {
+        offer.FollowsPanelPrice = followsPanelPrice;
+        if (!followsPanelPrice) (offer.OwnSalePrice, offer.OwnListPrice) = (null, null);
     }
 
     internal static decimal? Rate(decimal? given) => given is { } rate ? decimal.Round(rate, 4, MidpointRounding.ToEven) : null;

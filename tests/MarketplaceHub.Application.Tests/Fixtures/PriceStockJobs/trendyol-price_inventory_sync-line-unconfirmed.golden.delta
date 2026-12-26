@@ -33,9 +33,9 @@
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 120.0000,
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 2
-=49  Tables[ExternalEffectRecord].Table
+=51  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
 +      "Rows": [
 +        {
@@ -122,7 +122,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 415-439 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 419-443 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "PRICE_INVENTORY_LINE_UNCONFIRMED",
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_UNCONFIRMED>",

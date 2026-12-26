@@ -6,7 +6,7 @@
 ~        "CostsCleared": 1,
 ~        "DesiUpdated": 1,
 +        "StocksUpdated": 3,
-+        "PricesUpdated": 1,
++        "PricesUpdated": 0,
 +        "Products": 5,
 +        "TitlesUpdated": 2,
 +        "BarcodesUpdated": 1,
@@ -17,18 +17,19 @@
 +        "BrandsUpdated": 2,
 +        "BrandsCreated": 1,
 +        "ModelColours": 3,
-+        "DescriptionsUpdated": 1
++        "DescriptionsUpdated": 1,
++        "OwnPricesKept": 1
 +      },
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "0ac6cc440256c5b4"
++      "State": "e5982921d90e2373"
 =3  Runs[1].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "fd74de823c066b70"
+-      "State": "385855f70144b7b5"
 -    },
 -    {
 -      "Step": 3,
@@ -36,7 +37,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "fd74de823c066b70"
+-      "State": "385855f70144b7b5"
 -    },
 -    {
 -      "Step": 4,
@@ -48,10 +49,10 @@
 ~        "Products": 0,
 =3  Runs[1].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
-=8  Runs[1].Saves
+=9  Runs[1].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "0ac6cc440256c5b4"
+~      "State": "e5982921d90e2373"
 =2  Runs[2].Step
 ~      "Step": 3,
 =1  Runs[2].Value.Variants
@@ -60,12 +61,12 @@
 ~        "Products": 0,
 =2  Runs[2].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 0,
-=9  Runs[2].Saves
+=10  Runs[2].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "0ac6cc440256c5b4"
+~      "State": "e5982921d90e2373"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 6 varyant (5 ürün); maliyet 1 güncellendi, 1 silindi; desi 1; stok 3; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 1; ürün adı 2; açıklama 1; barkod 1; model kodu 2 güncellendi, 1 silindi; panel fiyatı 2; KDV 3; marka 2 ürün kartı (1 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 6 varyant (5 ürün); maliyet 1 güncellendi, 1 silindi; desi 1; stok 3; mağaza fiyatı 0; Özel Fiyat olarak saklanan 1; panel fiyatını izleyen mağaza fiyatı 2; ürün adı 2; açıklama 1; barkod 1; model kodu 2 güncellendi, 1 silindi; panel fiyatı 2; KDV 3; marka 2 ürün kartı (1 yeni marka).",
 =3  Tables[AuditLog].Rows[0]
 -        },
 -        {
@@ -74,7 +75,7 @@
 -          "CorrelationId": "golden-correlation",
 -          "CreatedAt": "T+00:00:00",
 -          "Id": "<sequence>",
--          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+-          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 1 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 1 silindi; panel fiyatı 0; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 -          "TargetId": null,
 -          "TargetType": "ProductVariant",
 -          "TenantId": "tenant"
@@ -89,18 +90,21 @@
 +        },
 +        {
 +          "CreatedAt": "T+00:00:00",
-=160  Tables[ChannelOffer].Rows[4].ListPrice
+=168  Tables[ChannelOffer].Rows[4].ListPrice
 ~          "ListPrice": 480.0000,
+=2  Tables[ChannelOffer].Rows[4].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[4].SalePrice
 ~          "SalePrice": 340.0000,
 =5  Tables[ChannelOffer].Rows[4].Version
 ~          "Version": 2
-=37  Tables[ChannelOffer].Rows[6].ListPrice
-~          "ListPrice": 920.0000,
+=39  Tables[ChannelOffer].Rows[6].ListPrice
+~          "ListPrice": 910.0000,
+~          "OwnListPrice": 920.0000,
+~          "OwnSalePrice": 650.0000,
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[6].SalePrice
-~          "SalePrice": 650.0000,
+~          "SalePrice": 640.0000,
 =5  Tables[ChannelOffer].Rows[6].Version
 ~          "Version": 2
 =4  Tables[ChannelPriceHistory].Table
@@ -123,11 +127,11 @@
 +          "Currency": "TRY",
 +          "EffectiveAt": "T+00:00:00",
 +          "Id": "id3",
-+          "ListPrice": 920.0000,
++          "ListPrice": 910.0000,
 +          "OfferId": "offer:A-M@TRENDYOL",
 +          "PriceVersion": 2,
 +          "Reason": "Ürün dosyası içe aktarma",
-+          "SalePrice": 650.0000,
++          "SalePrice": 640.0000,
 +          "TenantId": "tenant"
 +        }
 +      ]
@@ -180,7 +184,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 437-480 "price-change:connection:TRENDYOL:variant:A-M:p2"→"stock-projection:connection:TRENDYOL:variant:A-M"  Tables[IntegrationJob].Rows[1]
+@ 454-497 "price-change:connection:TRENDYOL:variant:A-M:p2"→"stock-projection:connection:TRENDYOL:variant:A-M"  Tables[IntegrationJob].Rows[1]
 =10
 ~          "Id": "id5",
 =12
@@ -188,7 +192,7 @@
 =2
 ~          "Priority": 1,
 =17
-@ 481-524  Tables[IntegrationJob].Rows[2]
+@ 498-541  Tables[IntegrationJob].Rows[2]
 =6
 ~          "CorrelationId": "stock:variant:B-M",
 =1
@@ -200,11 +204,11 @@
 ~            "variantId": "variant:B-M",
 ~            "sourceEventId": "manual:product-transfer:id6:variant:B-M"
 =20
-@ 437-480 "A-M"→"E-1"  Tables[IntegrationJob].Rows[3]
+@ 454-497 "A-M"→"E-1"  Tables[IntegrationJob].Rows[3]
 =10
 ~          "Id": "id8",
 =33
-@ 525-568 "B-M"→"E-1"  Tables[IntegrationJob].Rows[4]
+@ 542-585 "B-M"→"E-1"  Tables[IntegrationJob].Rows[4]
 =10
 ~          "Id": "id9",
 =32
@@ -363,7 +367,7 @@
 +          "TenantId": "tenant",
 +          "VariantId": "variant:A-M"
 +        },
-@ 1049-1070 "BARCODE"→"BRAND"  Tables[ProductChangeEntry].Rows[1]
+@ 1066-1087 "BARCODE"→"BRAND"  Tables[ProductChangeEntry].Rows[1]
 =5
 ~          "Id": "id11",
 =4
@@ -375,7 +379,7 @@
 =2
 ~          "VariantId": null
 =1
-@ 1071-1092 "id11"→"id12"  Tables[ProductChangeEntry].Rows[2]
+@ 1088-1109 "id11"→"id12"  Tables[ProductChangeEntry].Rows[2]
 =11
 ~          "Note": null,
 =5
@@ -434,13 +438,13 @@
 +          "TenantId": "tenant",
 +          "VariantId": null
 +        },
-@ 1159-1180 "id15"→"id16"  Tables[ProductChangeEntry].Rows[6]
+@ 1176-1197 "id15"→"id16"  Tables[ProductChangeEntry].Rows[6]
 =11
 ~          "Note": null,
 =5
 ~          "ProductId": "card:A",
 =4
-@ 1159-1180 "DESCRIPTION"→"DESI"  Tables[ProductChangeEntry].Rows[7]
+@ 1176-1197 "DESCRIPTION"→"DESI"  Tables[ProductChangeEntry].Rows[7]
 =5
 ~          "Id": "id17",
 =4
@@ -450,7 +454,7 @@
 =3
 ~          "VariantId": "variant:B-L"
 =1
-@ 1203-1224 "id17"→"id18"  Tables[ProductChangeEntry].Rows[8]
+@ 1220-1241 "id17"→"id18"  Tables[ProductChangeEntry].Rows[8]
 =11
 ~          "Note": null,
 =5
@@ -498,7 +502,7 @@
 +          "NewStatus": null,
 =11  Tables[ProductChangeEntry].Rows[11]
 +        },
-@ 1159-1180 "DESCRIPTION"→"TITLE"  Tables[ProductChangeEntry].Rows[12]
+@ 1176-1197 "DESCRIPTION"→"TITLE"  Tables[ProductChangeEntry].Rows[12]
 =5
 ~          "Id": "id22",
 =4
@@ -506,7 +510,7 @@
 =5
 ~          "PreviousValue": "Kadın Mavi Etek",
 =5
-@ 1313-1334 "id22"→"id23"  Tables[ProductChangeEntry].Rows[13]
+@ 1330-1351 "id22"→"id23"  Tables[ProductChangeEntry].Rows[13]
 =10
 ~          "NewValue": "Kadın Siyah Etek Plus",
 ~          "Note": null,
@@ -514,7 +518,7 @@
 ~          "PreviousValue": "Kadın Siyah Etek",
 ~          "ProductId": "card:A",
 =4
-@ 1313-1334 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[14]
+@ 1330-1351 "TITLE"→"VAT_RATE"  Tables[ProductChangeEntry].Rows[14]
 =5
 ~          "Id": "id24",
 =4
@@ -522,13 +526,13 @@
 =5
 ~          "PreviousValue": "%10",
 =5
-@ 1357-1378 "id24"→"id25"  Tables[ProductChangeEntry].Rows[15]
+@ 1374-1395 "id24"→"id25"  Tables[ProductChangeEntry].Rows[15]
 =11
 ~          "Note": null,
 =5
 ~          "ProductId": "card:A",
 =4
-@ 1379-1400 "id25"→"id26"  Tables[ProductChangeEntry].Rows[16]
+@ 1396-1417 "id25"→"id26"  Tables[ProductChangeEntry].Rows[16]
 =10
 ~          "NewValue": "%20",
 =6
@@ -703,7 +707,7 @@
 +          "SourceType": "MANUAL",
 +          "TenantId": "tenant"
 +        },
-@ 1794-1808 "id29"→"id30"  Tables[StockLedgerEntry].Rows[1]
+@ 1811-1825 "id29"→"id30"  Tables[StockLedgerEntry].Rows[1]
 =4
 ~          "IdempotencyKey": "product-transfer:id6:variant:B-M",
 ~          "InventoryItemId": "inventory:B-M",

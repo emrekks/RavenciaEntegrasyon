@@ -31,13 +31,13 @@
 -        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
 =3  Runs[2. send-1].ClockReads
 ~      "ClockReads": 7
-=36  Tables[ChannelOffer].Rows[1].LastSentAt
+=38  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
 =1  Tables[ChannelOffer].Rows[1].LastSentListPrice
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
 =264  Tables[OperationalIssue].Table
 +      "Table": "OperationalIssue",

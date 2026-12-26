@@ -113,11 +113,11 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=316  Tables[ChannelOffer].Rows[12].Version
+=342  Tables[ChannelOffer].Rows[12].Version
 ~          "Version": 3
-=23  Tables[ChannelOffer].Rows[13].Version
+=25  Tables[ChannelOffer].Rows[13].Version
 ~          "Version": 3
-=532  Tables[FileAsset].Table
+=576  Tables[FileAsset].Table
 -      "Table": "ExternalEffectRecord",
 -      "Rows": [
 -        {
@@ -321,7 +321,7 @@
 -    {
 =277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2453-2475 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2525-2547 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
 =3
 ~          "ExternalId": "869000000011",
 =6
@@ -379,7 +379,7 @@
 +          "Summary": "Pazarama satışa kapatma işlemini reddetti: 869000000011; nedeni: golden: REMOTE_VALIDATION",
 +          "TenantId": "tenant"
 +        },
-@ 2642-2666 "869000000011"→"869000000111"  Tables[OperationalIssue].Rows[1]
+@ 2714-2738 "869000000011"→"869000000111"  Tables[OperationalIssue].Rows[1]
 =10
 ~          "Id": "id43",
 =13

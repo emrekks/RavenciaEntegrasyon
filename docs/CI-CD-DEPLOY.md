@@ -635,6 +635,8 @@ etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdad�
 Anahtar `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
 açar. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
 kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Pazarama toplu fiyat gönderimi".
+Ölçmek: her toplu gönderim worker günlüğüne tek satır yazar (satır, istek, bölme, kendi gönderimine kalan, reddedilen, süre): `/prod-logs logs worker --since 2h --grep PAZARAMA_GATHERED_SEND`.
+Satır istekler gidince yazılır; Pazarama'nın sonradan bildirdiği satır retleri İşlem Takibi'ndedir.
 
 ## İkinci worker
 
