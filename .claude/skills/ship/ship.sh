@@ -555,10 +555,18 @@ ship_alone() {
     merge_main || exit 1
     full=$(git rev-parse HEAD)
     echo "sha=$full"
-    validate || { echo "not pushed: the merge with main failed Validate"; exit 1; }
-    git fetch -q origin main
-    git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
+    fast_check || exit 1
+    git push -q origin "$full:refs/heads/$branch" || { echo "push to $branch failed"; exit 1; }
   fi
+  # Every check, as for a train: a push of codex/<topic> leaves the heavy ones out (ci.yml, plan).
+  local alone_branch
+  alone_branch="codex/train-alone-$(tr '/' '-' <<<"${branch#codex/}")-$(date -u +%Y%m%d%H%M%S)"
+  validate "$full" "$alone_branch" nofast
+  status=$?
+  git push -q origin --delete "$alone_branch" 2>/dev/null
+  ((status == 0)) || { echo "not pushed: the release failed Validate"; exit 1; }
+  git fetch -q origin main
+  git merge-base --is-ancestor origin/main "$full" || { echo "not pushed: main moved outside ship"; git log --oneline -3 origin/main; exit 1; }
   github_lock_held || exit 1
   if git push -q origin "$full:refs/heads/main"; then echo "pushed"; else echo "not pushed"; exit 1; fi
 }

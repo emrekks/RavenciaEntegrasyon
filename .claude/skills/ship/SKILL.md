@@ -29,7 +29,7 @@ changes: commit first (English message, no attribution lines).
    commit with `origin/main` and all of them is validated once on `codex/train-<time>-<run>-<round>` and pushed to `main` once, one Deploy
    ships them all, and every run taken along prints its own `pushed (train: …)` and `live:` lines without validating again.
    Alone (nobody waiting, a disbanded train, `SHIP_TRAIN=0`, which dispatches with `-f train=false`), it merges a moved
-   `main` into the branch and validates that merge (or waits for the branch's Validate when `main` has not moved), pushes
+   `main` into the branch, validates the commit that goes to `main` with every check on a `codex/train-alone-*` branch, pushes
    `main` only when `main` is its ancestor, waits for Deploy and the live images. When it ends the script prints the
    run's result lines from its log (the lines below, without the log's time) and exits 0 only on `live:` or
    `live (deploy verified; …)`. Stopping the
@@ -40,8 +40,8 @@ changes: commit first (English message, no attribution lines).
    (`<git-common-dir>/ship.lock`, renewed every minute while its ship runs, taken over after 60 minutes without renewal),
    and the ship that holds it then takes the GitHub queue's lock too (a local ticket `<ms>-0-<n>` whose heartbeat ref
    `ship-beat/<ticket>/<epoch>` is renewed every minute; a Ship run counts it stale ten minutes after the last heartbeat)
-   before it touches `main`. If `main` moved, it merges `origin/main` while holding both, validates that merge and
-   pushes it. Use `SHIP_LOCAL=1` when a Ship run stopped on a conflict only in generated files: the local path
+   before it touches `main`. If `main` moved, it merges `origin/main` while holding both; the result passes every check on a
+   `codex/train-alone-*` branch and is pushed. Use `SHIP_LOCAL=1` when a Ship run stopped on a conflict only in generated files: the local path
    generates them again (below).
    **Train (Ship run):** as the local train below, with GitHub refs instead of files: each run offers itself with
    `ship-train/<ticket>/want/<sha>/<topic>` and the train answers with `pushed/<sha>` or `solo/<reason>`. A ship whose own
@@ -58,7 +58,7 @@ changes: commit first (English message, no attribution lines).
    The Validate run is found by the branch/sha filter and, when GitHub's filtered index lags, in the unfiltered run list by exact name, full sha and branch.
 3. Read its result lines when it ends:
    - `ship run: <id> <url>`: the Ship run it follows (default path); `ship run step: <step>` while it runs (`Validate`,
-     `Queue for main`, `Merge a moved main`, `Validate the merge`, `Push main`, `Wait for Deploy`, `Live`). The result
+     `Queue for main`, `Merge a moved main`, `Validate the release`, `Push main`, `Wait for Deploy`, `Live`). The result
      lines follow once the run ended. `not pushed: ship run <id> ended <conclusion>` / `not live yet: ship run <id> ended
      <conclusion> after the push`: the run ended without a line that explains it (cancelled, a step outside the scripts
      failed); its page says why. `not live yet: ship run <id> is still <status> after N min`: the run goes on in Actions
