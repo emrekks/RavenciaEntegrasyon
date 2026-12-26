@@ -19,22 +19,29 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
         {
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             using var timer = new PeriodicTimer(PurgedFileRetention.Interval, timeProvider);
-            do
-            {
-                var orphans = await StepAsync("orphan files", (sweep, now) => sweep.MarkOrphanFilesAsync(now, stoppingToken), stoppingToken);
-                var purged = await StepAsync("purged files", (sweep, now) => sweep.PurgeFilesAsync(now, logger, stoppingToken), stoppingToken);
-                var keys = await StepAsync("replaced keys", (sweep, _) => sweep.RemoveReplacedKeysAsync(stoppingToken), stoppingToken);
-                var connections = await StepAsync("deleted connections", (sweep, _) => sweep.RemoveDeletedConnectionsAsync(stoppingToken), stoppingToken);
-                var staged = await StepAsync("uncommitted files", (sweep, now) => sweep.SweepStagedAsync(now, logger, stoppingToken), stoppingToken);
-                // The picture archive's copies of pictures whose rows the purge above (or a reset) removed, whether the archive
-                // is switched on or not (ProductMediaArchiveService.RemoveOrphansAsync).
-                var archived = await StepAsync("archived pictures of removed rows", (sweep, _) => sweep.RemoveArchiveOrphansAsync(stoppingToken), stoppingToken);
-                logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed, {Archived} archived pictures of removed rows deleted.",
-                    orphans, purged, staged, keys, connections, archived);
-            }
+            do await RunPassAsync(stoppingToken);
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    // One API copy sweeps at a time: during a rollover the old and the new copy run side by side, and two sweeps would pick the
+    // same files. The copy that finds the other one sweeping leaves this pass to it. False: it did.
+    internal async Task<bool> RunPassAsync(CancellationToken stoppingToken) =>
+        await StepAsync("start", async (sweep, _) => await sweep.TryAloneAsync(SweepAsync, stoppingToken) ? 1 : 0, stoppingToken) == 1;
+
+    private async Task SweepAsync(CancellationToken stoppingToken)
+    {
+        var orphans = await StepAsync("orphan files", (sweep, now) => sweep.MarkOrphanFilesAsync(now, stoppingToken), stoppingToken);
+        var purged = await StepAsync("purged files", (sweep, now) => sweep.PurgeFilesAsync(now, logger, stoppingToken), stoppingToken);
+        var keys = await StepAsync("replaced keys", (sweep, _) => sweep.RemoveReplacedKeysAsync(stoppingToken), stoppingToken);
+        var connections = await StepAsync("deleted connections", (sweep, _) => sweep.RemoveDeletedConnectionsAsync(stoppingToken), stoppingToken);
+        var staged = await StepAsync("uncommitted files", (sweep, now) => sweep.SweepStagedAsync(now, logger, stoppingToken), stoppingToken);
+        // The picture archive's copies of pictures whose rows the purge above (or a reset) removed, whether the archive
+        // is switched on or not (ProductMediaArchiveService.RemoveOrphansAsync).
+        var archived = await StepAsync("archived pictures of removed rows", (sweep, now) => sweep.RemoveArchiveOrphansAsync(now, logger, stoppingToken), stoppingToken);
+        logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed, {Archived} archived pictures of removed rows deleted.",
+            orphans, purged, staged, keys, connections, archived);
     }
 
     private async Task<int> StepAsync(string name, Func<LeftoverSweep, DateTimeOffset, Task<int>> step, CancellationToken stoppingToken)

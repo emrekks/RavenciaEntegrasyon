@@ -494,7 +494,7 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
             }
             await using (var db = fixture.CreateContext())
             {
-                Assert.True(await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, CancellationToken.None) >= 1);
+                Assert.True((await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, fixture.Now, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None)).Removed >= 1);
                 Assert.Equal(0, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
             }
         }

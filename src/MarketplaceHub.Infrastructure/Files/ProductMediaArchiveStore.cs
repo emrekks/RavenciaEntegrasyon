@@ -126,12 +126,15 @@ public sealed class ProductMediaArchiveStore(string root, string? backupRoot = n
         return string.Equals(hash, sha256, StringComparison.OrdinalIgnoreCase) ? Check.Ok : Check.HashMismatch;
     }
 
+    // Returns once the file is gone. File.Exists also says "not there" for a file this process may not see, so it only gives the
+    // answer; a refusal, or an archive folder that is not there, throws IOException (a path outside the folder: Resolve's).
     public bool Delete(Guid tenantId, string relativePath)
     {
         var path = Resolve(tenantId, relativePath);
-        if (!File.Exists(path)) return false;
-        File.Delete(path);
-        return true;
+        var seen = File.Exists(path);
+        try { File.Delete(path); }
+        catch (UnauthorizedAccessException refused) { throw new IOException(refused.Message, refused); }
+        return seen;
     }
 
     // Only inside the tenant's own archive folder, checked on the normalised path.
@@ -139,7 +142,7 @@ public sealed class ProductMediaArchiveStore(string root, string? backupRoot = n
     {
         var folder = Path.Combine(_root, tenantId.ToString("N"), Folder) + Path.DirectorySeparatorChar;
         var full = Path.GetFullPath(Path.Combine(_root, relativePath));
-        if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Archive path outside the tenant's archive folder.");
+        if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) throw new PrivateFileBoundaryException("Archive path outside the tenant's archive folder.");
         return full;
     }
 }
