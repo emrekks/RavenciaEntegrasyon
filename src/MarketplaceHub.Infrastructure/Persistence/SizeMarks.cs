@@ -45,6 +45,28 @@ internal static class SizeMarks
         return own.Count > 0 ? own : usable;
     }
 
+    // The panel value a variant's option names: the one written alike; without one, the only one that differs in nothing but the inch
+    // mark (option 34, value 34"). The panel keeps the two under one key, so it cannot hold a second value for the other spelling. Any
+    // other difference (34/36, 34+, 34½) is another size, and several candidates name none.
+    public static AttributeValue? OptionValue(IEnumerable<AttributeValue> values, Guid attributeId, string label)
+    {
+        var own = values.Where(value => value.AttributeId == attributeId).ToList();
+        if (own.FirstOrDefault(value => Plain(value.Value) == Plain(label)) is { } same) return same;
+        var bare = WithoutInch(label);
+        return own.Where(value => WithoutInch(value.Value) == bare).Take(2).ToList() is [var only] ? only : null;
+
+        static string Plain(string value) => value.Trim().ToUpperInvariant();
+    }
+
+    private static string WithoutInch(string value)
+    {
+        var text = value.Trim().ToUpperInvariant().Replace("''", "\"", StringComparison.Ordinal);
+        var bare = new StringBuilder(text.Length);
+        for (var index = 0; index < text.Length; index++)
+            if (text[index] is not ('"' or '″' or '”' or '“') || index == 0 || !char.IsDigit(text[index - 1])) bare.Append(text[index]);
+        return bare.ToString().Trim();
+    }
+
     // A listing's value without the quotes around it; the inch mark of a size (36") closes no quote and stays.
     public static string Unquoted(string? value)
     {

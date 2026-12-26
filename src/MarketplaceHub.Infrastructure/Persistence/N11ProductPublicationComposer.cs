@@ -313,7 +313,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
                 if (!context.RemoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Refuse<IReadOnlyList<N11SkuAttribute>>("OPTION_MAPPING_REQUIRED",
                     $"'{option.Label}' eşlemesi N11 kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.");
                 var optionAttributeId = long.Parse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture);
-                var localValue = context.LocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
+                var localValue = SizeMarks.OptionValue(context.LocalValues, localAttribute.Id, option.ValueLabel);
                 N11SkuAttribute optionAttribute;
                 if (localValue is not null)
                 {

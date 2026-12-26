@@ -380,7 +380,7 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             {
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED",
                     $"'{option.Label}' eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin."));
-                var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
+                var localValue = SizeMarks.OptionValue(localValues, localAttribute.Id, option.ValueLabel);
                 if (localValue is null) return Stop(Fail("OPTION_VALUE_MAPPING_REQUIRED", $"{(several ? $"'{optionRemote.Name}' alanı: " : "")}'{option.Label}: {option.ValueLabel}' seçeneği için güncel Pazarama değer eşlemesi gerekir."));
                 var mapped = await ResolveMappedValueIdAsync(tenantId, connectionId, categoryMapping.ExternalId, optionMapping.ExternalId, localValue.Id, localValue.Value, cancellationToken);
                 if (!mapped.Succeeded) return Stop(AttributeFieldConflict.ForField<string, ProductPublicationDraft>(mapped, optionRemote.Name, several));

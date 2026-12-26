@@ -563,7 +563,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             if (!long.TryParse(optionMapping.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var optionRemoteId)) return Fail("MAPPING_IDENTIFIER_INVALID", "Trendyol seçenek kimlikleri sayısal olmalıdır.");
             var optionRemote = remoteAttributes.SingleOrDefault(x => x.ExternalId == optionMapping.ExternalId);
             if (optionRemote is null) return Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan kategorinin güncel alan listesinde bulunamadı.");
-            var localValue = mappedLocalValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && NormalizeLabel(x.Value) == NormalizeLabel(option.ValueLabel));
+            var localValue = SizeMarks.OptionValue(mappedLocalValues, localAttribute.Id, option.ValueLabel);
             var optionPayload = new Dictionary<string, object?> { ["attributeId"] = optionRemoteId };
             var hasCustomColorValue = TrendyolColorValuePolicy.TrySetCustomPanelColorValue(optionPayload, optionRemote.Name, option.ValueLabel);
             if (!hasCustomColorValue && localValue is not null)

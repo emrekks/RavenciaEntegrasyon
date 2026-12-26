@@ -224,6 +224,29 @@ public sealed class ImportKeepsPanelAttributesPostgreSqlTests(PostgreSqlTenantIs
     [InlineData("Recycle+Organik", "Recycle - Organik", true)]
     public void SizeMarks_TellTwoSizesApart_AndNothingElse(string left, string right, bool same) => Assert.Equal(same, SizeMarks.Same(left, right));
 
+    // 25-2 (26 Dec 2026): a variant's option finds the panel value that differs from it in the inch mark alone, never another size.
+    [Theory]
+    [InlineData("34", "34\"", "34\"")]
+    [InlineData("34\"", "34", "34")]
+    [InlineData("34''", "34″", "34″")]
+    [InlineData("34", "34\"|34", "34")]
+    [InlineData("34", "34\"|34''", null)]
+    [InlineData("34", "34/36", null)]
+    [InlineData("34", "34\"/36\"", null)]
+    [InlineData("34/36", "34\"/36\"", "34\"/36\"")]
+    [InlineData("34", "34+", null)]
+    [InlineData("34", "34½", null)]
+    [InlineData("34", "34 inç", null)]
+    [InlineData("m", "M|L", "M")]
+    [InlineData("M", "\"M\"", null)]
+    public void AnOptionFindsThePanelValueThatDiffersInTheInchMarkAlone(string option, string values, string? found)
+    {
+        var attributeId = Guid.CreateVersion7();
+        List<AttributeValue> panel = [.. values.Split('|').Select(value => new AttributeValue { Id = Guid.CreateVersion7(), AttributeId = attributeId, Value = value, NormalizedValue = value })];
+        panel.Add(new AttributeValue { Id = Guid.CreateVersion7(), AttributeId = Guid.CreateVersion7(), Value = option, NormalizedValue = option });
+        Assert.Equal(found, SizeMarks.OptionValue(panel, attributeId, option)?.Value);
+    }
+
     [Theory]
     [InlineData("36\"", "36\"")]
     [InlineData(" 36” ", "36”")]

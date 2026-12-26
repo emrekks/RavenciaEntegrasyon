@@ -388,7 +388,7 @@ internal sealed class HepsiburadaProductPublicationComposer(AppDbContext db, ICo
             foreach (var optionMapping in optionMappings)
             {
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote)) return Stop(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' seçeneğinin eşlendiği alan Hepsiburada kategorisinin güncel alan listesinde bulunamadı."));
-                var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));
+                var localValue = SizeMarks.OptionValue(localValues, localAttribute.Id, option.ValueLabel);
                 string optionValue;
                 if (localValue is not null)
                 {

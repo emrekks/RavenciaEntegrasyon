@@ -231,6 +231,17 @@ public sealed class TrendyolPublicationGoldenPostgreSqlTests(PostgreSqlTenantIso
         offer1.Status = "ACTIVE";
         await Save();
 
+        // 25-2: the variant's size 34 goes with the panel value 34" it is stored under; 34/36 is another size and stops as before.
+        async Task<ServiceResult<ProductPublicationDraft>> SizedAsync(string option, string value)
+        {
+            await db.ProductOptionValues.Where(x => x.Id == largeOption.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Label, option));
+            await db.AttributeValues.Where(x => x.Id == large.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Value, value));
+            return await new ProductPublicationComposer(db, new ConfigurationBuilder().Build()).BuildAsync(tenant.Id, product.Id, connection.Id, CancellationToken.None);
+        }
+        Assert.Contains("33802", (await SizedAsync("34", "34\"")).Value!.PayloadJson, StringComparison.Ordinal);
+        Assert.Equal("OPTION_VALUE_MAPPING_REQUIRED", (await SizedAsync("34", "34/36")).Error?.Code);
+        Assert.Contains("33802", (await SizedAsync("L", "L")).Value!.PayloadJson, StringComparison.Ordinal);
+
         await db.AttributeValueMappings.Where(x => x.Id == largeMapping.Id).ExecuteDeleteAsync();
         await Build("size value without a value mapping");
         var largeValue = await db.AttributeValues.SingleAsync(x => x.Id == large.Id);
