@@ -40,6 +40,21 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.False(row.Shared);
     }
 
+    // L32-7: a card stored before the screen was named İşlem Takibi is read with today's name; the stored row is not rewritten.
+    [PostgreSqlFact]
+    public async Task An_old_card_names_the_screen_as_it_is_called_today()
+    {
+        var tenant = await SeedTenant();
+        var user = Guid.NewGuid();
+        var stored = System.Text.Json.JsonSerializer.Serialize(new { operation = "İş Takibi" });
+        await Save(tenant, user, Input("bell-old", "İş Takibi'nde kuyruğu kontrol edin.") with { Payload = stored });
+
+        var row = Assert.Single((await Page(tenant, user)).Items);
+        Assert.Equal("İşlem Takibi'nde kuyruğu kontrol edin.", row.Message);
+        using var card = System.Text.Json.JsonDocument.Parse(row.Payload!);
+        Assert.Equal("İşlem Takibi", card.RootElement.GetProperty("operation").GetString());
+    }
+
     [PostgreSqlFact]
     public async Task Dismissing_from_the_bell_keeps_the_row_in_the_center()
     {
