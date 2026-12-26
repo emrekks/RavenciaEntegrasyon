@@ -146,7 +146,8 @@ export async function makePlan(root, { changed, diff, repo }, base, env) {
         }
       }
       const list = [...vitest.picks.keys()].map(short), everything = list.length > 300
-      if (list.length) task('web-tests', `vitest: ${everything ? 'every test file' : plural(list.length, 'test file')}${everything ? '' : ` of ${vitest.total}`}`, web ? 'load a changed module, or read sources as text' : 'read a changed file', 6 + COST.vitestAll * speed * (everything ? 1 : list.length / vitest.total), Math.min(3, env.cores), [['node', 'node_modules/vitest/vitest.mjs', 'run', ...(everything ? [] : list)]], { ...inWeb, heavy: true })
+      // The other checks run beside it: a test over vitest's 5 seconds says the machine is busy, not that the change is wrong.
+      if (list.length) task('web-tests', `vitest: ${everything ? 'every test file' : plural(list.length, 'test file')}${everything ? '' : ` of ${vitest.total}`}`, web ? 'load a changed module, or read sources as text' : 'read a changed file', 6 + COST.vitestAll * speed * (everything ? 1 : list.length / vitest.total), Math.min(3, env.cores), [['node', 'node_modules/vitest/vitest.mjs', 'run', '--testTimeout=30000', ...(everything ? [] : list)]], { ...inWeb, heavy: true })
       if (!everything && list.length < vitest.total) left.push(`${vitest.total - list.length} vitest files that load no changed module`)
     }
   }
