@@ -43,7 +43,7 @@ internal sealed partial class ReturnQueryService
             // n11 approvals and denials both go through the API (ClaimReturnApprove / ClaimReturnDeny); a denial always
             // carries the shipment back to the buyer or reason 41 (N11ReturnDenyRule) and is never sent on its own.
             ReturnClaimStatus.ActionRequired when !decisionPending => ReturnActions,
-            // Suspended: the marketplace checks the return itself, so no decision is offered.
+            // Suspended: the marketplace checks the return itself, so no decision is offered (L96-1).
             ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Suspended => Array.Empty<string>(),
             _ => await CapabilityValues(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite, "allowedActions", cancellationToken)
         };
@@ -130,7 +130,6 @@ internal sealed partial class ReturnQueryService
         var stockDispositionAvailable = sourceLines.Count == 0
             ? ReturnCustomerRequestPolicy.StockDispositionAllowed(claim.Status, null, ReturnCustomerRequestPolicy.ExchangeMade(claim.CustomerRequest, claim.ResolvedWith))
             : lines.Any(line => line.StockDispositionAvailable);
-        var package = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderByDescending(x => x.StatusOccurredAt).FirstOrDefaultAsync(cancellationToken);
         var customer = Customer(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
         return ServiceResult<ReturnDetailView>
             .Ok(new(claim.Id, claim.ExternalClaimId, order.OrderNumber,
@@ -143,7 +142,7 @@ internal sealed partial class ReturnQueryService
                 IsEstimatedReturnDueAt(platformCode, claim),
             ReturnMarketplaceAmounts.Total(lines.Select(line => line.ReturnAmounts).ToList()), claim.CustomerRequest,
             ReturnDecisionScope.IsWholeClaim(platformCode), IsN11(platformCode),
-            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith),
+            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith, claim.Status),
             ExchangeMarkAvailable: ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed(platformCode, claim.CustomerRequest, claim.Status, claim.ResolvedWith),
             ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource, UnresolvedDecision: await ReturnDecisionService.UnresolvedDecisionAsync(db, claim, waitingLineIds, cancellationToken)));
     }

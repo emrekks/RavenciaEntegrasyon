@@ -14,12 +14,12 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The panel reads a return stored as Suspended (written by a release that stores it, then rolled back to this one) on every
-// screen and in the return read, but stores none itself.
-public sealed class ReturnSuspendedNeverWrittenTests
+// Suspended is a return under the marketplace's own check: only Trendyol's two words for it store one, every screen reads it,
+// and the open-return read settles it.
+public sealed class ReturnSuspendedWordsTests
 {
     [Fact]
-    public void No_status_word_of_any_marketplace_is_read_as_suspended()
+    public void Only_trendyols_two_check_words_are_read_as_suspended()
     {
         var words = TrendyolHttpClient.ClaimStatuses
             .Concat(PrivateWords(typeof(HepsiburadaHttpClient), "ClaimStatuses"))
@@ -30,24 +30,20 @@ public sealed class ReturnSuspendedNeverWrittenTests
             // PTT AVM's returned lines, Shopify's return words, and the word itself.
             .Concat(["Completed", "REQUESTED", "OPEN", "CLOSED", "DECLINED", "CANCELED", "Suspended", "ON_HOLD", ""])
             .ToList();
-        Assert.Contains("InAnalysis", words);
         Assert.Contains("AwaitingPreApproval", words);
-        Assert.All(words, word =>
-        {
-            Assert.NotEqual(ReturnClaimStatus.Suspended, MarketplaceReturnStatus.Canonicalize(word));
-            Assert.NotEqual(ReturnClaimStatus.Suspended, MarketplaceReturnStatus.Canonicalize(word, "https://kargo.example/1"));
-        });
+        foreach (var link in new[] { null, "https://kargo.example/1" })
+            Assert.Equal(["InAnalysis", "WaitingFraudCheck"], words.Where(word => MarketplaceReturnStatus.Canonicalize(word, link) == ReturnClaimStatus.Suspended).Order(StringComparer.Ordinal));
         // The whole table, a word added to it later included.
-        Assert.Empty(MarketplaceReturnStatus.WordsOf(ReturnClaimStatus.Suspended));
+        Assert.Equal(["INANALYSIS", "WAITINGFRAUDCHECK"], MarketplaceReturnStatus.WordsOf(ReturnClaimStatus.Suspended));
     }
 
     [Fact]
-    public void A_suspended_claim_moves_on_with_the_next_read_and_no_claim_moves_to_it()
+    public void A_suspended_claim_moves_anywhere_and_every_claim_not_closed_moves_to_it()
     {
         foreach (var status in Enum.GetValues<ReturnClaimStatus>())
         {
             Assert.True(ReturnClaimStateMachine.CanTransition(ReturnClaimStatus.Suspended, status));
-            Assert.Equal(status == ReturnClaimStatus.Suspended, ReturnClaimStateMachine.CanTransition(status, ReturnClaimStatus.Suspended));
+            Assert.Equal(status is not (ReturnClaimStatus.Completed or ReturnClaimStatus.Cancelled), ReturnClaimStateMachine.CanTransition(status, ReturnClaimStatus.Suspended));
         }
     }
 
@@ -119,11 +115,11 @@ public sealed class ReturnSuspendedReadPostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
-    // The open-return read follows the stored claim and settles it by the marketplace's word; the check's own words are read as
-    // waiting for the seller, never stored as Suspended again.
+    // The open-return read follows the stored claim: it stays while the check goes on and is settled by the marketplace's word.
     [PostgreSqlTheory]
-    [InlineData("TRENDYOL", "InAnalysis", ReturnClaimStatus.ActionRequired)]
-    [InlineData("TRENDYOL", "WaitingFraudCheck", ReturnClaimStatus.ActionRequired)]
+    [InlineData("TRENDYOL", "InAnalysis", ReturnClaimStatus.Suspended)]
+    [InlineData("TRENDYOL", "WaitingFraudCheck", ReturnClaimStatus.Suspended)]
+    [InlineData("TRENDYOL", "WaitingInAction", ReturnClaimStatus.ActionRequired)]
     [InlineData("TRENDYOL", "Accepted", ReturnClaimStatus.Approved)]
     [InlineData("TRENDYOL", "Rejected", ReturnClaimStatus.Rejected)]
     [InlineData("TRENDYOL", "BrandNewWord", ReturnClaimStatus.Unknown)]

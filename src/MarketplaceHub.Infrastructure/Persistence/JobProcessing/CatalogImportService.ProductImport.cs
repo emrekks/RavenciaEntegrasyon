@@ -524,7 +524,9 @@ internal sealed partial class CatalogImportService
         // A whole, unfiltered catalog read to its last page is the only scan that can tell a code is gone. Trendyol
         // leaves listings awaiting approval out unless asked; flat catalogs link by the panel's codes, which their
         // listings need not carry, so they are left to the push signal.
-        var wholeCatalog = scanRequired && effectiveFullScan && !singleLookup && modifiedAfter is null && (connection.PlatformCode != PlatformCodes.Trendyol || includePendingApproval);
+        // A run that died after its last page (READY) left the missing codes unmarked: its next run marks them. The scan's own start
+        // decides what was seen, so doing it twice changes nothing.
+        var wholeCatalog = (scanRequired || importSession.Phase == "READY") && effectiveFullScan && !singleLookup && modifiedAfter is null && (connection.PlatformCode != PlatformCodes.Trendyol || includePendingApproval);
         if (wholeCatalog && !run.PttAvmMapping.Preview) await UnmatchedListingIssues.ResolveGoneAsync(db, tenantId, connectionId, run.ListingsSeen, timeProvider.GetUtcNow(), cancellationToken);
         if (wholeCatalog && !sync.FlatCatalog)
             await MarkMissingVariantLinks(tenantId, connectionId, connection.PlatformCode, importSession.CreatedAt, cancellationToken);
@@ -645,7 +647,7 @@ internal sealed partial class CatalogImportService
             // KATALOG-14 D5 step C: each model (and each attempt of it) is a unit of work of its own: nothing an earlier one gave
             // to a model reaches this one's saves.
             db.ForgetGivenModelFields();
-            var attemptCounters = (run.ImportProcessedCount, run.ImportSkippedCount, run.AlreadyInPanelCount, run.NewProductCount, run.NewSizeCount, run.UnaddedSizeCount, run.UnchangedVariantCount);
+            var attemptCounters = run.ModelCounters;
             List<string> attemptAddedProductIds = [];
             List<string> attemptAddedVariantIds = [];
             // The products this attempt wrote whole: only those settle an earlier import failure. A run that writes a part of

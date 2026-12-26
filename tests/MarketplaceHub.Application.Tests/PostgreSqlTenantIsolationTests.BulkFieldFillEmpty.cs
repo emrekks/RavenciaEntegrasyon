@@ -181,6 +181,19 @@ public sealed partial class PostgreSqlTenantIsolationTests
         Assert.Equal(0, result.Value.LeftFilledModels);
         db.ChangeTracker.Clear();
         Assert.Equal(ProductStatus.Archived, (await BulkFieldStateAsync(db, world.Filled[1].Id)).Status);
+
+        // The safety stock sits on the marketplace offers: one that holds a value already is set as well, without the flag.
+        var connection = NewQuestionConnection(world.Tenant);
+        db.PlatformConnections.Add(connection);
+        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == world.Filled[0].Id).OrderBy(x => x.SortOrder).Select(x => x.Id).ToListAsync();
+        foreach (var (variantId, index) in variants.Select((id, index) => (id, index)))
+            db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = world.Tenant.Id, ConnectionId = connection.Id, VariantId = variantId, SalePrice = 100m, ListPrice = 100m, Currency = "TRY", VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", SafetyStock = index * 3, Version = 1 });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var safety = await service.BulkSetFieldAsync(world.Tenant.Id, new BulkProductFieldCommand([world.Filled[0].Id], BulkProductFields.SafetyStock, "5"), CancellationToken.None);
+        Assert.True(safety.Succeeded, safety.Error?.Message);
+        Assert.Equal(0, safety.Value!.LeftFilledModels);
+        Assert.Equal([5, 5], await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == world.Tenant.Id).Select(x => x.SafetyStock).ToListAsync());
     }
 
     // The same value is no overwrite: a model already holding it is "already this value", not left and not overwritten.

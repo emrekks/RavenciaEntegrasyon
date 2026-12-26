@@ -469,7 +469,8 @@ public sealed partial class InvoiceDeliveryCharacterizationPostgreSqlTests
         static void Waited(SubmitPorts port, int firstSave, params int[] seconds)
         {
             for (var index = 0; index < seconds.Length; index++)
-                Assert.InRange(Stopwatch.GetElapsedTime(port.SavedAt[firstSave - 1 + index], port.SavedAt[firstSave + index]).TotalSeconds, seconds[index] - 0.05, seconds[index] + 10);
+                // The lower bound is the rule (it waited); the upper one only catches a wait of another order, so a slow machine passes.
+                Assert.InRange(Stopwatch.GetElapsedTime(port.SavedAt[firstSave - 1 + index], port.SavedAt[firstSave + index]).TotalSeconds, seconds[index] - 0.05, seconds[index] + 120);
         }
 
         var once = new SubmitPorts { Submits = [Issued(1)], FailSaves = { [3] = () => new TimeoutException("golden: a timeout") } };

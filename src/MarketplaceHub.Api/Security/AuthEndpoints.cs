@@ -328,6 +328,9 @@ public static class AuthEndpoints
         {
             accepted = await ConsumeRecoveryCodeAsync(request.RecoveryCode, session.UserId, security, db, hasher, time, context.RequestAborted);
         }
+        // On without a stored secret: no code can be right, so that is said and no wrong code is counted.
+        else if (security is { TotpState: TotpState.Enabled, ProtectedTotpSecret: null })
+            return Problem("MFA_SECRET_MISSING", "Doğrulama uygulamanızın kaydı eksik olduğu için kod denetlenemiyor. Kurtarma kodunuzla girin; kurtarma kodunuz yoksa hesabınızın iki adımlı doğrulaması sıfırlanmalı.", 409);
         else if (security.TotpState == TotpState.Enabled && security.ProtectedTotpSecret is not null)
         {
             var secret = UnprotectTotp(protection, session.UserId, security.ProtectedTotpSecret);
@@ -583,8 +586,9 @@ public static class AuthEndpoints
 
     // Spends the step of a code, once, and only while the authenticator the code was checked against is still the account's: one replaced or
     // turned off since the row was read makes the code a wrong one. Not by the row's version: another sign-in meanwhile moves that too.
+    // Neither off nor pending instead of "is Enabled": a stored state this version does not know (TotpStateConverter) is no "ENABLED" in SQL.
     private static async Task<bool> SpendStepAsync(IQueryable<UserSecurity> rows, UserSecurity read, long step, CancellationToken cancellationToken) =>
-        await rows.Where(x => x.UserId == read.UserId && x.TotpState == TotpState.Enabled && x.ProtectedTotpSecret == read.ProtectedTotpSecret
+        await rows.Where(x => x.UserId == read.UserId && x.TotpState != TotpState.Disabled && x.TotpState != TotpState.Pending && x.ProtectedTotpSecret == read.ProtectedTotpSecret
                 && (x.LastAcceptedTimeStep == null || x.LastAcceptedTimeStep < step))
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.LastAcceptedTimeStep, step).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken) == 1;
 

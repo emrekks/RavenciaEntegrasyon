@@ -17,6 +17,12 @@ internal static class TrendyolEFaturamErrorMapper
             new(AdapterErrorClass.TransientNetwork, "EFATURAM_REMOTE_TIMEOUT",
                 "E-Faturam isteği kendi tarafında zaman aşımına uğrattı; sonuç faturanın kimliğiyle sorgulanacak.", 408, retryAfter
                 ?? TimeSpan.FromSeconds(30), remoteRequestId),
+        // L30-2: a redirect is not followed for a POST (MarketplaceRedirectHandler), so the invoice's request was sent once and the answer
+        // says neither "created" nor "refused": an unknown outcome, read back by the UUID. On a sign-in it is a plain retry (SignInFailure).
+        >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest =>
+            new(AdapterErrorClass.TransientNetwork, "EFATURAM_REDIRECTED",
+                "E-Faturam isteği başka bir adrese yönlendirdi; istek o adrese gönderilmedi.", (int)status, retryAfter
+                ?? TimeSpan.FromMinutes(5), remoteRequestId),
         >= HttpStatusCode.InternalServerError => new(AdapterErrorClass.Remote5xx, "EFATURAM_SERVER_ERROR", "E-Faturam geçici sunucu hatası verdi.", (int)status, retryAfter, remoteRequestId),
         _ => new(AdapterErrorClass.Validation, "EFATURAM_REQUEST_REJECTED", "E-Faturam isteği reddetti.", (int)status, null, remoteRequestId)
     };

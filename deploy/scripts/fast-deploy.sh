@@ -109,7 +109,7 @@ app_service_config_unchanged() {
 }
 web_only=false
 web_only_decision() {
-  local running_full
+  local running_full copies wanted
   [[ "$deploy_mode" == auto ]] || { echo "full (RAVENCIA_DEPLOY_MODE=$deploy_mode)"; return; }
   [[ -n "${DEPLOY_REVISION:-}" ]] || { echo "full (manual run)"; return; }
   [[ "$disable_external_writes" == false && "$enable_invoice_marketplace_delivery" == false ]] || { echo "full (write settings overridden)"; return; }
@@ -119,6 +119,10 @@ web_only_decision() {
   web_only_change "$running_full" "$full_revision" || { echo "full (files outside the web app changed since $running_release)"; return; }
   app_service_config_unchanged api "$running_app_image" || { echo "full (api Compose configuration changed or unreadable)"; return; }
   app_service_config_unchanged worker "$running_worker_image" || { echo "full (worker Compose configuration changed or unreadable)"; return; }
+  # A web-only release starts no worker, so with a stopped copy its check (wait_for_worker_health) would fail and roll a good web back.
+  wanted="$(wanted_worker_copies)"
+  copies="$(running_service_containers worker | grep -c . || true)"
+  (( copies >= wanted )) || { echo "full (worker copies running: $copies of $wanted)"; return; }
   echo "web-only"
 }
 deploy_decision="$(web_only_decision)"

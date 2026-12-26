@@ -40,6 +40,7 @@ internal sealed partial class ReturnIngestionService
         var lineStatusOverrides = target != claimLevelTarget;
         var allLinesKnown = remoteLineStatuses.Count > 0 && remoteLineStatuses.All(x => !string.IsNullOrWhiteSpace(x));
         if (lineStatusOverrides && target == ReturnClaimStatus.ActionRequired) remote = remote with { RawStatus = "WaitingInAction" };
+        if (lineStatusOverrides && target == ReturnClaimStatus.Suspended) remote = remote with { RawStatus = remoteLineStatuses.First(ReturnLineStatusPolicy.IsUnderMarketplaceReview)! };
         if (!ReturnClaimStoragePolicy.ShouldPersist(target))
         {
             if (!await RemoveCancelledReturnClaim(tenantId, connectionId, remote, cancellationToken)) run.SkippedCount++;
