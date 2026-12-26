@@ -361,6 +361,101 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // L06-1: an invoice that still waits in AdjustmentRequired has its open record. One the age rule closed, or that is gone, comes back
+    // as it stood: with its "Görüldü", its open count and no bell notice. One the owner closed (USER, or the mark under İncelenecekler)
+    // stays closed, and a second pass changes nothing.
+    [PostgreSqlFact]
+    public async Task AnInvoiceWaitingForAdjustmentGetsItsClosedOrLostRecordBackOnceUnlessTheOwnerClosedIt()
+    {
+        var seed = NewSeed("l06-1-note", gross: 300m, discount: 0m);
+        await SeedAsync(seed, db => db.OrderLines.Add(NewLine(seed, "İptal edilen ürün", 3m, 100m)));
+        try
+        {
+            Guid invoiceId;
+            await using (var db = fixture.CreateContext())
+            {
+                var draft = await NewBillingService(db).CreateDraftAsync(seed.Tenant.Id,
+                    new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "l06-1-note", CancellationToken.None);
+                Assert.True(draft.Succeeded, draft.Error?.Message);
+                invoiceId = draft.Value!.Id;
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                await db.Invoices.Where(invoice => invoice.Id == invoiceId).ExecuteUpdateAsync(setter => setter
+                    .SetProperty(invoice => invoice.Status, InvoiceStatus.AdjustmentRequired)
+                    .SetProperty(invoice => invoice.ExternalReference, "remote-l06")
+                    .SetProperty(invoice => invoice.InvoiceNumber, "GIB2026000000106"));
+                await db.Orders.Where(order => order.Id == seed.Order.Id).ExecuteUpdateAsync(setter => setter.SetProperty(order => order.DerivedStatus, "CANCELLED"));
+            }
+
+            async Task<int> PassAsync(DateTimeOffset at)
+            {
+                await using var db = fixture.CreateContext();
+                var restored = await InvoiceAdjustmentTracking.KeepAdjustmentNotesOpenAsync(db, seed.Tenant.Id, at, CancellationToken.None);
+                await db.SaveChangesAsync();
+                Assert.False(await db.PanelNotifications.AnyAsync(row => row.TenantId == seed.Tenant.Id));
+                return restored;
+            }
+            async Task<OperationalIssue> NoteAsync()
+            {
+                await using var db = fixture.CreateContext();
+                return await db.OperationalIssues.AsNoTracking().SingleAsync(issue => issue.TenantId == seed.Tenant.Id && issue.Code == InvoiceAdjustmentTracking.AdjustmentRequiredCode);
+            }
+            async Task CloseAsync(string? kind)
+            {
+                await using var db = fixture.CreateContext();
+                await db.OperationalIssues.Where(issue => issue.TenantId == seed.Tenant.Id).ExecuteUpdateAsync(setter => setter
+                    .SetProperty(issue => issue.Status, IssueStatus.Resolved).SetProperty(issue => issue.ResolvedAt, fixture.Now)
+                    .SetProperty(issue => issue.ResolutionKind, kind).SetProperty(issue => issue.AcknowledgedAt, fixture.Now));
+            }
+
+            // No record at all: it is written, once.
+            Assert.Equal(1, await PassAsync(fixture.Now));
+            var written = await NoteAsync();
+            Assert.Equal(IssueStatus.Open, written.Status);
+            Assert.Contains("iptal edildi. GIB2026000000106 faturası için", written.Summary);
+            Assert.Equal(0, await PassAsync(fixture.Now.AddMinutes(1)));
+
+            // Closed for its age.
+            await CloseAsync(OperationalIssueKinds.ResolvedStale);
+            Assert.Equal(1, await PassAsync(fixture.Now.AddMinutes(2)));
+            var restored = await NoteAsync();
+            Assert.Equal((IssueStatus.Open, null, null), (restored.Status, restored.ResolutionKind, restored.ResolvedAt));
+            Assert.Equal((written.Id, written.OpenCount, written.OccurrenceCount, written.ReopenedAt), (restored.Id, restored.OpenCount, restored.OccurrenceCount, restored.ReopenedAt));
+            Assert.NotNull(restored.AcknowledgedAt);
+            Assert.Equal(0, await PassAsync(fixture.Now.AddMinutes(3)));
+
+            // Closed by the owner.
+            await CloseAsync(OperationalIssueKinds.ResolvedUser);
+            Assert.Equal(0, await PassAsync(fixture.Now.AddMinutes(4)));
+            Assert.Equal(IssueStatus.Resolved, (await NoteAsync()).Status);
+
+            // Marked handled under İncelenecekler before the mark wrote who closed the record: closed or gone, it stays away.
+            await CloseAsync(null);
+            await using (var db = fixture.CreateContext())
+            {
+                db.InvoiceReviewMarks.Add(new InvoiceReviewMark
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.Tenant.Id,
+                    PackageId = seed.Package.Id,
+                    InvoiceId = invoiceId,
+                    ReasonKey = "adjustment-required:remote-l06",
+                    MarkedByUserId = Guid.CreateVersion7(),
+                    MarkedAt = fixture.Now
+                });
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(0, await PassAsync(fixture.Now.AddMinutes(5)));
+            Assert.Equal(IssueStatus.Resolved, (await NoteAsync()).Status);
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext()) await db.InvoiceReviewMarks.Where(mark => mark.TenantId == seed.Tenant.Id).ExecuteDeleteAsync();
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Owner, 6 Nov 2026: an exchange the customer asked for but Hepsiburada closed with a refund (raw status Refunded)
     // is a return: the refunded unit leaves the sale invoice. Decided by how the claim closed, not by the request.
     [PostgreSqlFact]

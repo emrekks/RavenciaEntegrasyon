@@ -700,6 +700,8 @@ rollerinindir (`InvoiceProblemNoticeContracts.cs` › `InvoiceProblemNoticePolic
   devam eder (`InvoiceAdjustmentTracking.cs` › `DroppedLinkAsync`; `OrderIngestionService.OrderInvoiceState.cs` › `MergeMarketplaceInvoiceState`).
   İki kaydın sorunu yaşlandığı için kapanmaz; fatura iptal edilince, iade geri çekilince ya da siz **Çözüldü** deyince kapanır
   (`OperationalIssueRetentionService.cs` › `ResolveStaleAsync`; `InvoiceAdjustmentTracking.cs` › `MarkLinkRevocationRequiredAsync`).
+  "Fatura Düzeltme Gerekli" bekleyen faturanın kaydı eksikse ya da eskiden yaşından kapanmışsa fatura taraması onu geri açar: yeni sorun sayılmaz, zil ve
+  telefon bildirimi gitmez, Görüldü işareti durur; sizin çözüldü dediğiniz kayıt kapalı kalır (`InvoiceAdjustmentTracking.cs` › `KeepAdjustmentNotesOpenAsync`).
   İade ile "fatura yok" aynı sipariş okumasında gelirse link yine gönderilmez: okuma önce kaydedilir, link ondan sonra değerlendirilip kuyruğa alınır
   (`DroppedInvoiceLinks.cs` › `SaveOrderReadAsync`).
   İade sonradan reddedilir ya da geri çekilirse fatura yeniden geçerlidir: sonraki fatura taraması "Fatura Düzeltme Gerekli"yi ve sorun kaydını kaldırır, faturayı
