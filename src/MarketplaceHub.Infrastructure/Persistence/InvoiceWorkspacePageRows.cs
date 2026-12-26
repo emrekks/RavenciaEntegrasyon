@@ -282,13 +282,11 @@ internal sealed class InvoiceWorkspacePageRows(AppDbContext db, TimeProvider tim
             currentPlatformInvoiceUrl = deliveryState.InvoiceLink
                 ?? (deliveredLinks.TryGetValue(candidate.Invoice.Id, out var deliveredLink) ? deliveredLink : null);
         var allowedActions = InvoiceWorkspaceActionPolicy.Resolve(
-            candidate.Connection.PlatformCode,
             candidate.Package.MarketplaceInvoiceStatus,
             candidate.Invoice is not null,
             candidate.Invoice?.Status,
             hasFiscalDocument,
             manualDocument is not null,
-            candidate.CanCreateInvoice,
             hasReadIssue);
         return new InvoiceWorkspaceItemView(
             candidate.Order.Id,
