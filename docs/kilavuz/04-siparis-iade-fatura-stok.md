@@ -723,7 +723,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **Model** (`InventoryModels.cs`): her varyantın **eldeki stoğu** (`OnHand`), ayrılmış (`Reserved`), kullanılabilir
   (`Available`) ve pazaryerinde son görülen miktarı; her hareket **stok defterine** bir satır yazar.
 - **Depo**: depo modeli var ama okuma ve yazmanın hepsi tek **ana depo** (`MAIN`) konumunda yapılır; ekranda "Depo" etiketi
-  yok. Depo tanımları ve eşleşmeleri işleyiş ayarıdır, sıfırlamada silinmez.
+  yok. Depo tanımları işleyiş ayarıdır, sıfırlamada silinmez. Ürün çekimi pazaryerinin depo depo stoğunu saklamaz, yalnız varyantın
+  toplamını yazar.
 - **Rezervasyon yok** (sahip kararı, 30 Eki 2026).
 
 **Sipariş düşümü** (`InventoryImportPolicies.cs` › `OrderInventoryStockPolicy`):

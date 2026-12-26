@@ -15,13 +15,13 @@ public static class ConnectionDataInventory
         "billing.invoices", "billing.marketplace_deliveries", "billing.marketplace_delivery_states",
         "billing.manual_order_invoice_documents", "billing.manual_order_invoice_delivery_states",
         "catalog.marketplace_product_links", "catalog.marketplace_model_links", "catalog.marketplace_variant_links", "catalog.marketplace_listing_states", "catalog.marketplace_known_listing_values",
-        "catalog.channel_listing_profiles", "catalog.external_identifier_aliases",
+        "catalog.channel_listing_profiles",
         "catalog.category_mappings", "catalog.brand_mappings", "catalog.attribute_mappings", "catalog.attribute_value_mappings",
         "catalog.attribute_mapping_templates", "catalog.attribute_value_mapping_templates", "catalog.mapping_template_dismissals", "catalog.connection_attribute_defaults",
         "catalog.commission_tariffs", "catalog.promotion_offer_files", "catalog.ad_report_files",
         "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
         "catalog.product_change_entries",
-        "inventory.channel_offers", "inventory.channel_inventory_observations", "inventory.offer_write_states",
+        "inventory.channel_offers", "inventory.offer_write_states",
         "catalog.marketplace_comparison_runs",
         "integration.jobs", "integration.external_effect_records", "integration.reconciliation_catches", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
         "integration.sync_cursors", "integration.connection_backoffs", "integration.failure_acknowledgements",
@@ -36,7 +36,8 @@ public static class ConnectionDataInventory
     [
         "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
-        "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
-        "sales.cargo_provider_mappings",
+        "inventory.connection_inventory_policies",
+        // Unused and empty: nothing reads or writes them (UnusedTablesTests), the next release drops them.
+        "inventory.connection_location_mappings", "inventory.channel_inventory_observations", "sales.cargo_provider_mappings", "catalog.external_identifier_aliases",
     ];
 }

@@ -263,10 +263,6 @@ internal sealed partial class CatalogImportService
 
     private async Task UpsertCatalogOfferAndInventory(Guid tenantId, Guid connectionId, ProductVariant variant, RemoteCatalogVariant remote, ConnectionInventoryPolicy? inventoryPolicy, DateTimeOffset now, CancellationToken cancellationToken, bool updateOffer = true, bool observeOnly = false, bool updateStock = true, bool forceStockUpdate = false, bool updatePanelPrice = false)
     {
-        if (observeOnly)
-        {
-            await UpsertShopifyInventoryObservations(tenantId, connectionId, variant.Id, remote, now, cancellationToken);
-        }
         if (updateStock && remote.StockQuantity is decimal stockQuantity)
         {
             var observedRemoteQuantity = decimal.Round(Math.Max(0m, stockQuantity), 4, MidpointRounding.ToEven);
@@ -536,63 +532,6 @@ internal sealed partial class CatalogImportService
             orderReserved,
             afterRead.Where(x => x.Reservation).Sum(x => x.Delta),
             afterRead.Where(x => !x.Reservation).Sum(x => x.Delta));
-    }
-
-    private async Task UpsertShopifyInventoryObservations(Guid tenantId, Guid connectionId, Guid variantId, RemoteCatalogVariant remote, DateTimeOffset observedAt, CancellationToken cancellationToken)
-    {
-        var levels = remote.InventoryLevels is { Count: > 0 }
-            ? remote.InventoryLevels
-            : remote.StockQuantity is decimal aggregate
-                ? [new RemoteInventoryLevel("__aggregate__", null, aggregate, remote.RawJson)]
-                : [];
-        if (levels.Count == 0) return;
-
-        var mappings = await db.ConnectionLocationMappings.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "ACTIVE")
-            .ToListAsync(cancellationToken);
-
-        foreach (var level in levels)
-        {
-            var externalLocationId = Short(level.ExternalLocationId, 256);
-            var mapping = mappings.FirstOrDefault(x => string.Equals(Short(x.ExternalLocationId, 256), externalLocationId, StringComparison.OrdinalIgnoreCase));
-            var quantity = decimal.Round(Math.Max(0m, level.Quantity), 4, MidpointRounding.ToEven);
-            var observation = db.ChannelInventoryObservations.Local.FirstOrDefault(x =>
-                    x.TenantId == tenantId
-                    && x.ConnectionId == connectionId
-                    && x.VariantId == variantId
-                    && string.Equals(x.ExternalLocationId, externalLocationId, StringComparison.Ordinal))
-                ?? await db.ChannelInventoryObservations.SingleOrDefaultAsync(x =>
-                    x.TenantId == tenantId
-                    && x.ConnectionId == connectionId
-                    && x.VariantId == variantId
-                    && x.ExternalLocationId == externalLocationId,
-                    cancellationToken);
-
-            if (observation is null)
-            {
-                db.ChannelInventoryObservations.Add(new ChannelInventoryObservation
-                {
-                    Id = Guid.CreateVersion7(),
-                    TenantId = tenantId,
-                    ConnectionId = connectionId,
-                    VariantId = variantId,
-                    LocationId = mapping?.LocationId,
-                    ExternalLocationId = externalLocationId,
-                    Quantity = quantity,
-                    ObservedAt = observedAt,
-                    Version = 1
-                });
-                continue;
-            }
-
-            if (observation.LocationId != mapping?.LocationId || observation.Quantity != quantity || observation.ObservedAt != observedAt)
-            {
-                observation.LocationId = mapping?.LocationId;
-                observation.Quantity = quantity;
-                observation.ObservedAt = observedAt;
-                observation.BumpVersion();
-            }
-        }
     }
 
     private async Task RepairHepsiburadaVariantLinks(Guid tenantId, Guid connectionId, Product product, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
