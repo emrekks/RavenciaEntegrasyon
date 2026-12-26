@@ -148,6 +148,8 @@ export function OffsiteBackupSection({ mfa }: { mfa: boolean }) {
       }
       setConfirm(null)
     } catch (reason) {
+      // The server may have used the code up (it works once): the box does not keep it for the next try.
+      setFactor('')
       setConfirmError(mfaErrorMessage(reason, 'İşlem tamamlanamadı.'))
     } finally { setBusy(null) }
   }
