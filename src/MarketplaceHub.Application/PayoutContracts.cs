@@ -14,7 +14,7 @@ public sealed record PayoutLinesQuery(Guid? ConnectionId, string? PayoutId, Date
 // read a day after it is made). EarlyPaymentsTaken: the early payments (Trendyol CashAdvance) of the last DaysBack days.
 // PendingDelivery: the orders accepted or shipped but not delivered yet (what the customer paid, discounts off, as the
 // marketplace reports it): not in the balance yet, they join a later payout once delivered. Trendyol's "Onaylanan/
-// Kargolanan Sipariş Tutarı" is its Türkiye-Körfez region's figure (39,466.84 TL on 4 Nov 2026, to the kuruş).
+// Kargolanan Sipariş Tutarı" is its Türkiye-Körfez region's figure (checked on 4 Nov 2026, to the kuruş).
 public sealed record PayoutView(
     DateOnly Today,
     int DaysBack,

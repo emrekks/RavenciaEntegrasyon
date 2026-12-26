@@ -76,8 +76,8 @@ public sealed class PayoutPazaramaCargoDebtTests
         Assert.Equal((new DateOnly(2026, 12, 10), 221.59m), (view.Next!.Day, view.Next.Amount));
     }
 
-    // The store as it stood live on 25 Dec 2026, both returns "İade - Tahsil edildi": Pazarama's panel had 7,458.80 of sales
-    // and no refund waiting, while the two returns stood here as 1,228.02 past their due day.
+    // Both returns "İade - Tahsil edildi" (25 Dec 2026): Pazarama's panel had sales
+    // and no refund waiting, while the two returns stood here past their due day.
     private static PayoutRow[] December25(string returned) =>
     [
         .. Rows("Ödeme Yapıldı").Select(row => row.ExternalId is "R1" or "R2" ? row with { TransactionType = returned } : row.ExternalId == "S5" ? row : row with { TransactionType = "Ödeme Yapıldı" }),

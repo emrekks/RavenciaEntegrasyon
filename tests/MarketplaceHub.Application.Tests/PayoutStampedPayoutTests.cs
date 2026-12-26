@@ -6,9 +6,8 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // Thursday 3 Dec 2026, before Trendyol listed the day's payouts: their deductions, a sale and the region transfers
-// already carried the payouts' ids. Trendyol paid Türkiye-Körfez 19,008.39 and Azerbaycan 80.07; the Hakediş showed
-// 26,872.67 and 287.74 ("Tahmini"), the stamped records taken for paid and left out. Amounts as they were live (summed
-// a kind at a time), ids and order numbers made up.
+// already carried the payouts' ids. The Hakediş showed more than Trendyol paid Türkiye-Körfez and Azerbaycan ("Tahmini"),
+// the stamped records taken for paid and left out. Amounts summed a kind at a time, ids and order numbers made up.
 public sealed class PayoutStampedPayoutTests
 {
     private static readonly DateOnly Today = new(2026, 12, 3);

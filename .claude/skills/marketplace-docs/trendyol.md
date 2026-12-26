@@ -80,14 +80,14 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
 - "Bugün Kargoda" platform fee (`TrendyolPlatformFee`): 5.99 TL (4.99 + VAT) only for a package with `fastDeliveryType`
   `SameDayShipping` and `fastDelivery` true on the Türkiye storefront, **and** handed to the carrier on its order day; else 13.19. The day is the
   Istanbul calendar day of `orderDate` (Turkey wall-clock epoch) and of the first `Shipped` entry's `createdDate` in
-  `packageHistories` (real UTC epoch; `trendyol-api-son.md:3819`). Live, all 9 payouts with such packages (58 of them, 5 Nov -
+  `packageHistories` (real UTC epoch; `trendyol-api-son.md:3819`). Live, every payout with such packages (5 Nov -
   21 Dec 2026) come out to the kuruş; by UTC days four of them do not (79000008, 79000009, 79000010, 79000011), and by the
   mark alone two do not (78000004, 79000011: orders 11700000001 and 11800000002, handed over the next day, paid 13.19).
-  The payout and order numbers here and below are made up (public repository); the amounts and dates are live.
+  The payout and order numbers here and below are made up (public repository); the fees and dates are live.
   Seen marked only on weekday orders placed 00:03-12:44, so a cut-off hour or a 24-hour rule could not be told apart from
-  the calendar day. All 22 marked cross-border orders carry `fastDelivery` false (7 billed so far, all
-  at 13.19: 6 in 79000002, a Gulf one in 79000011). A snapshot is one package's (`shipmentPackageId`), so another package of
-  the order is not taken as same-day. No live marked order has a second package (169, 22 Dec 2026).
+  the calendar day. Every marked cross-border order carries `fastDelivery` false (the billed ones all
+  at 13.19). A snapshot is one package's (`shipmentPackageId`), so another package of
+  the order is not taken as same-day. No live marked order has a second package (22 Dec 2026).
 - A package sent twice (a second parcel of one order) is billed cargo and platform fee twice, each in the payout of its own
   evening, not the payout that pays the sale: 11800000003 (78000005 and 79000005), 11800000004 (79000001 and 79000010).
   Payouts 77000002 and 78000002 also hold one fee (13.19) more than their packages; no record names its package.
@@ -95,8 +95,7 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   and 79000007 (two of 10.99, 29 Nov and 2 Dec; perhaps the missing bill of 79000004, 26 Nov, unproven). Source:
   live `marketplace_cargo_invoice_items` and `marketplace_finance_transactions`, 22 Dec 2026.
 - Return reconciliation (RETURN_RECONCILIATION, 3/90 days) follows the per-bucket cursor `s:Accepted=2` like
-  RETURN_SYNC; before 6 Nov 2026 it asked all eight buckets page + 1, finished ones too (live Accepted had 188 claims
-  in 90 days, page size 200) (`MarketplaceJobProcessor.NextReconcilePage`).
+  RETURN_SYNC; before 6 Nov 2026 it asked all eight buckets page + 1, finished ones too (`MarketplaceJobProcessor.NextReconcilePage`).
 - Products waiting for approval ("Onay Bekleyen Ürünleri Dahil Et"): after the approved pass the import reads GET
   `.../products/unapproved` (page ≤ 1000, page × size ≤ 10,000, `nextPageToken` beyond; rows are per barcode, keyed by
   `productMainId`, no `contentId`/`variantId`, `status` = `pendingApproval` or `rejected`, `docNeeded`,
@@ -273,7 +272,7 @@ purpose (`TurkeyTime.cs`).
 ## Sale state (T2-D30, 2026-11-05)
 - Approved v2 list `variants[].onSale` (boolean) is the sale state; `locked`, `blacklisted`, `archived` sit beside it.
   Source: offline doc `## Ürün Filtreleme - Onaylı Ürün v2` (sample response; the list also filters `status=onSale|notOnSale`).
-- Live (import staging 2026-10-07, 3,605 variants): `onSale=false` on every variant with stock 0 and on none with
+- Live (import staging 2026-10-07): `onSale=false` on every variant with stock 0 and on none with
   stock, so most closures are stock-outs. Code: `TrendyolJsonMapper.SaleState/SaleStateReason` (STOCK_ZERO when the same
   answer has quantity 0). The unapproved list has no sale state.
 - Trendyol names no reason field for `onSale=false`. STOCK_ZERO is our own inference: `onSale=false` + `quantity` 0 +
@@ -353,7 +352,7 @@ purpose (`TurkeyTime.cs`).
   Accepted, Cancelled, Rejected, Unresolved, InAnalysis. A claim with no deadline is auto-accepted 48 h after it
   starts waiting. The status is per claim item: the panel reads the claim's as its first item's that is not Cancelled
   (`TrendyolJsonMapper.ClaimStatus`); whether Trendyol sends a claim that mixes Cancelled with other items is **unverified**
-  (0 of 377 live claims, Dec 2026).
+  (no live claim did, Dec 2026).
 - Invoice: NotInvoiced, Received, Rejected, Invoiced.
 
 ## Quirks
@@ -547,7 +546,7 @@ purpose (`TurkeyTime.cs`).
   sale net of the seller's discounts and coupons; the e-commerce withholding tax is cut on every storefront's sales
   (0.855-0.886 % of all sales on each TR and CEE payout, Bulgarian, Greek, Romanian and Gulf sales included) but on
   none of the Azerbaijan payouts (`ReportCosts.TrendyolServiceFee`, `TrendyolStoppageBase`).
-- Settlement lines vs the panel: for all 453 October 2026 orders with a settlement, Sale − Discount − Coupon − Return
+- Settlement lines vs the panel: for every October 2026 order with a settlement, Sale − Discount − Coupon − Return
   equals the report's kept amount, and the commission the report's, to the kuruş.
 - Payout days (Ödeme Özeti, 7 Nov 2026, against live records): Türkiye-Körfez **and Azerbaycan** pay Monday and
   Thursday; Monday takes the settlements due Monday-Wednesday, Thursday those due Thursday-Sunday (`paymentDate` is
@@ -556,32 +555,30 @@ purpose (`TurkeyTime.cs`).
   `sales.marketplace_payout_orders` and their records (`PayoutBuilder.Expect`).
 - Trendyol's payout calendar (seller panel, Kasım 2026): "Ödeme Günü" every Monday and Thursday, "Erken Ödeme" every
   Tuesday and Friday (an early payout the seller requests, not a regular one), nothing on Wednesday, Saturday or
-  Sunday. Ödeme Özeti → Gelecek Ödemeler on 11 Nov 2026 ("Tahmini Hesaplanmıştır"): 12/11 Türkiye-Körfez 25,737.90 +
-  Azerbaycan 209.08; 16/11 21,862.79 + 1,347.01; 19/11 22,025.22 + 0.00; 23/11 25,242.42 + Azerbaycan 0.00 + **Avrupa
-  15,034.33**; 26/11 45,922.71. Source: the owner's Trendyol panel screenshots, 11 Nov 2026.
+  Sunday. Ödeme Özeti → Gelecek Ödemeler on 11 Nov 2026 ("Tahmini Hesaplanmıştır") listed Türkiye-Körfez and
+  Azerbaycan on 12/11, 16/11 and 19/11, and **Avrupa** too on 23/11. Source: the owner's Trendyol panel screenshots, 11 Nov 2026.
 - Avrupa (CEE) is paid on the **fourth Monday of the month** (the Monday of the 22nd-28th): live CEE payouts 22 Jun,
   27 Jul, 24 Aug, 28 Sep, 26 Oct 2026 and 23 Nov in the Ödeme Özeti. Each takes the Avrupa settlements due up to the
   payout day (26 Oct took those due 29 Sep-26 Oct), the cargo and platform fee invoices of Avrupa parcels billed
   through the month (with the Türkiye deduction days, 98.34 + 13.19 TL a parcel), and its international fee (6 %) and
   withholding tax (1 %) of all its sales net of discounts, billed the evening before. Every Türkiye-written deduction
-  the first Türkiye payout after its billing left out (55 of them Aug-Nov 2026: Avrupa parcels' cargo and platform fee
+  the first Türkiye payout after its billing left out (Aug-Nov 2026: Avrupa parcels' cargo and platform fee
   invoices with no parcel list, some "Yurtdışı Operasyon Iade Bedeli") was paid by the next Avrupa payout. Source:
   `sales.marketplace_payout_orders` and their records, 11 Nov 2026 (`PayoutBuilder.EuropePayoutDayOnOrAfter`).
   A payout takes only part of the records due on its own day, and not by the hour (made ~06:00 Istanbul, yet 26 Oct took
-  one due 15:17 and 23 Nov one due 22:37): of 7 records due 26 Oct, 2 were in the 26 Oct payout (78000001) and 5 were
-  paid on 23 Nov (79000002); of those due 23 Nov, 8 were in 79000002 and 18 (net 5,514.70) were left out. Rule inferred
+  one due 15:17 and 23 Nov one due 22:37): some of the records due 26 Oct were in the 26 Oct payout (78000001) and the rest were
+  paid on 23 Nov (79000002); most of those due 23 Nov were left out of 79000002. Rule inferred
   from that single precedent: once the day's payout is read, a record due on that payout day it did not take is
   expected on the next Avrupa payout, shown as an estimated payout day (`PayoutBuilder.EuropePayoutDay`, B14A-10).
 - An Avrupa or Azerbaycan cargo invoice billed on the Türkiye account comes with one platform service fee invoice of
-  its own the same evening: parcels × 13.19 (live 29 Nov, 2 Dec, 6 Dec 2026: 2/7/4/5/3/11 parcels and 26.38, 92.33,
-  52.76, 65.95, 39.57, 145.09). The fee names no parcel; the Hakediş places it in the region of the cargo invoice whose
+  its own the same evening: parcels × 13.19 (live 29 Nov, 2 Dec, 6 Dec 2026). The fee names no parcel; the Hakediş places it in the region of the cargo invoice whose
   parcel count makes its amount, never when two regions match (`PayoutBuilder.WithServiceFeeRegions`, B14A-11). A night
   of the last 14 days whose open fee invoices stand beside an Avrupa cargo invoice and none matches (a changed tariff)
   opens TRENDYOL_FEE_REGION_UNMATCHED from the finance read; it closes by itself once no such night is left.
 - "Yurtdışı Operasyon Iade Bedeli" (micro-export return operations) is billed every Tuesday (03:05 Istanbul), with
   no order or region on it; most weeks the Thursday Türkiye payout takes it, some weeks the Avrupa payout. The
-  11 Nov 2026 Ödeme Özeti left the three billed 10 Nov (192.20, 276.46, 685.78 = 1,154.44) out of its 12/11
-  Türkiye estimate (25,737.90 unchanged since 7 Nov). Source: live records and the owner's screenshots, 11 Nov 2026.
+  11 Nov 2026 Ödeme Özeti left the ones billed 10 Nov out of its 12/11
+  Türkiye estimate. Source: live records and the owner's screenshots, 11 Nov 2026.
 - A payout's deductions are billed the evening before it (21:30-21:40 UTC, `paymentDate` = that day) and the
   withholding tax the payout's morning (~01:40 UTC): cargo ("Kargo Fatura": the shipment and return parcels of the
   payout's own orders, 98.34 TL a 0-2 desi parcel, 106.76-128.64 TL heavier ones), platform service fee (13.19 TL a
@@ -589,24 +586,23 @@ purpose (`TurkeyTime.cs`).
   `TrendyolPlatformFee`), international fee (6 % of the micro-export sales net of
   discounts), withholding tax (1 % of the domestic sales net of discounts and returns without VAT + 1 % of the Gulf
   sales; none on Azerbaycan). Trendyol's Ödeme Özeti estimate already takes them off the payouts to come: on 7 Nov 2026
-  Azerbaycan 858.08 and 209.08 rebuilt to the kuruş, Türkiye 17,777.82 within 7.20 (one package's 5.99 fee) and
-  21,862.79 within 8.42 (one 106.76 parcel); 25,737.90 was 293.29 below (cause not visible in the API: a parcel or
-  return Trendyol knew and the records did not yet). Source: live `sales.marketplace_finance_transactions`,
+  the Azerbaycan ones were rebuilt to the kuruş, two Türkiye ones within one package's fee or one parcel, and one was
+  further below (cause not visible in the API: a parcel or return Trendyol knew and the records did not yet). Source: live `sales.marketplace_finance_transactions`,
   `sales.marketplace_cargo_invoice_items`, the owner's Ödeme Özeti of 7 Nov 2026 (`PayoutBuilder.Estimate`).
 - The cargo and platform fee invoices of Avrupa orders (and an Azerbaycan order's cargo) carry `country` "Türkiye" and
   affiliate TRENDYOLTR; only the cargo invoice's parcels (`cargo-invoice/{serial}/items` → order → settlement country)
   tell the region. The Türkiye payouts leave them out (open since 29 Oct 2026 past three Türkiye payouts); an
   Azerbaycan parcel's cargo invoice says in its description that it is netted from the Azerbaycan payout, yet the
   Türkiye payout's id is stamped on it. Source: live records, 7 Nov 2026.
-- A payout's `paymentOrderId` is sometimes stamped on a record another payout of the same day netted (±196.68 between
-  the AZ and TR payouts of 5, 12 and 19 Oct; ±413.91 between 30 Oct and 2 Nov): the payouts of a day add up, one alone
+- A payout's `paymentOrderId` is sometimes stamped on a record another payout of the same day netted (between
+  the AZ and TR payouts of 5, 12 and 19 Oct, and between 30 Oct and 2 Nov): the payouts of a day add up, one alone
   may not. Its lines are read a day after the payout (`LinesReadAt`); until then the Hakediş shows no records total.
 - The coming payout's `paymentOrderId` is written on its deductions as soon as they are billed (the evening before),
   on an advert or other deduction billed days earlier, on a sale or two and on the region transfers ("Virman Ödemesi",
   WireTransfer: an Azerbaycan parcel's cargo billed on the Türkiye account, 98.34 moved from the AZ balance), half a day
-  or more before the payout itself is listed. Live 3 Dec 2026: Türkiye-Körfez paid 19,008.39 = its open settlements due
-  Thu-Sun 27,928.70 + stamped sale 647.25 − stamped deductions 9,665.90 + virman 98.34; Azerbaycan 80.07 = 323.25 −
-  fees 46.50 − two virmans 196.68, to the kuruş. Unstamped deductions billed the same evening (Avrupa parcels'
+  or more before the payout itself is listed. Live 3 Dec 2026: Türkiye-Körfez paid its open settlements due
+  Thu-Sun + the stamped sales − the stamped deductions + the virman; Azerbaycan its own −
+  fees − the virmans, to the kuruş. Unstamped deductions billed the same evening (Avrupa parcels'
   invoices) were not in it. Such records are a payout to come, not paid (`PayoutBuilder.Stage`).
 - Webhook package body names `supplierId` (`trendyol-api-son.md:6047`); a delivery whose `supplierId` is not the
   connection's seller id is answered 200, recorded (WEBHOOK_MERCHANT_MISMATCH) and dropped, as on Hepsiburada
@@ -642,11 +638,11 @@ purpose (`TurkeyTime.cs`).
 - The order package carries `micro` (true for a micro-export order; independent of `countryCode`) and `3pByTrendyol`
   (Trendyol export partnership: when true, `micro` is false and `invoiceAddress` holds Trendyol's company). Both are
   package top-level fields (offline docs `trendyol-api-son.md` ~l.403, 802, 3822, 4100).
-- Live 16 Nov 2026 (read-only SQL): 216 of 1845 Trendyol orders have `micro: true`, always with `3pByTrendyol: false`;
+- Live 16 Nov 2026 (read-only SQL): some Trendyol orders have `micro: true`, always with `3pByTrendyol: false`;
   none has `3pByTrendyol: true`, `microExport`, a micro `shipmentPackageType`/`orderType`, or `micro: true` anywhere but
-  the top level. The 216 are exactly the SA/AZ/BG/RO/GR/AE storefront orders.
-- Live 27 Nov 2026 (read-only SQL): 2136 Trendyol orders; 1839 `micro: false` + `3pByTrendyol: false` on TR, 277
-  `micro: true` + `3pByTrendyol: false` on SA/AE/AZ/BG/GR/RO, 20 return-claim-built orders (August) with neither field
+  the top level. They are exactly the SA/AZ/BG/RO/GR/AE storefront orders.
+- Live 27 Nov 2026 (read-only SQL): `micro: false` + `3pByTrendyol: false` on TR,
+  `micro: true` + `3pByTrendyol: false` on SA/AE/AZ/BG/GR/RO, return-claim-built orders (August) with neither field
   and no storefront. Every order has at most one `micro` key; no other marketplace's order carries a micro signal.
 - Micro-export countries (docs ~l.314-318): Gulf SA, AE, QA, KW, OM, BH; Europe RO, BG, GR, UA, MD, RS; AZ. The country
   code table (~l.4197-4211) adds SK and CZ. The docs ask not to match `micro` with the address `countryCode` (~l.802).
@@ -683,9 +679,8 @@ packages only, no claim events.
   matched to a report period. Harcama Getirisi = Toplam Reklam Cirosu ÷ Harcanan Bütçe (3.834,27 ÷ 1.000 = 3,83).
 
 ## Return cargo (7 Nov 2026, live read-only)
-- Cargo invoice lines typed "İade Kargo Bedeli" name their order (210 lines, 20,396 TL to 7 Nov 2026; "Gönderi Kargo
-  Bedeli" 1,798 lines). "Yurtdışı Operasyon Iade Bedeli" (OTHER_FINANCIALS, category OTHER_DEDUCTION, 14 records /
-  5,018 TL in 120 days) names no order, so the reports count it by its transaction date, among the deductions tied to
+- Cargo invoice lines typed "İade Kargo Bedeli" name their order, as "Gönderi Kargo
+  Bedeli" lines do. "Yurtdışı Operasyon Iade Bedeli" (OTHER_FINANCIALS, category OTHER_DEDUCTION) names no order, so the reports count it by its transaction date, among the deductions tied to
   no order. The overview's İade Kargo Zararı is both, billed amounts only (an unbilled return is not estimated there).
 - Returns page sort and filter (11 Nov 2026): `ReturnClaim.RequestedAt` is the claim request date the İadeler page sorts by (default "En Yeni İade Talebi") and its "İade Talep Tarihi" range filters by (Istanbul days; an undated claim is left out while a range is set); a claim without it lists last, never guessed. Trendyol: getClaims `claimDate` only (GMT epoch ms; `createdDate`/`requestDate` are not taken). Claims stored before it are dated by RETURN_LIFECYCLE, one claimIds request of 20 undated claims per run (`DateTrendyolReturnRequestsAsync`, cursor RETURN_REQUESTED_AT); claim-built orders' snapshot claimDate dated 23 older claims in migration AddReturnClaimRequestedAt (`TrendyolJsonMapper.Returns`).
 
@@ -727,7 +722,7 @@ packages only, no claim events.
   sample around :6830). An order built from a claim (`TrendyolJsonMapper.OrderFromReturnClaim`) takes lira when the
   claim names no currency, refuses an unknown one, and builds no order without `orderDate` (the claim date is not the
   order date) or with a line whose price is unreadable (never priced 0); the claim then waits as RETURN_ORDER_NOT_FOUND
-  until the order itself is read. Live 15 Nov 2026: 20 Trendyol orders still carry the RETURN_CLAIM mark.
+  until the order itself is read. Live 15 Nov 2026: some Trendyol orders still carry the RETURN_CLAIM mark.
 
 ## Approved product update: what a batch SUCCESS says (18 Nov 2026)
 - `content-bulk-update` (Ürün Güncelleme - Onaylı Ürün v2, Content): partial update (only `contentId` required),
@@ -752,8 +747,8 @@ packages only, no claim events.
   claim carries.
 - Live code: `customerClaimItemReason.code` WRONGCHANGEREQUEST (the customer note is Trendyol's automatic note
   about an exchange), order 1000000001 (placeholder; the real number is not kept in this public repo), claim of 12 Nov 2026, WaitingInAction; the owner called it an exchange
-  (18 Nov 2026). It is the only one among 255 live Trendyol claims (18 Nov 2026: BIGSIZE 100, SMALLSIZE 68, DISLIKE 51,
-  UNDELIVERED 9, WRONGORDER 6, ABANDON 6, WRONGITEM 6, UNDELIVEREDINT 3, OTHER 2, DAMAGEDITEM 2, FAKEPRODUCT 1).
+  (18 Nov 2026). It was the only one among the live Trendyol claims (18 Nov 2026; the others: BIGSIZE, SMALLSIZE, DISLIKE,
+  UNDELIVERED, WRONGORDER, ABANDON, WRONGITEM, UNDELIVEREDINT, OTHER, DAMAGEDITEM, FAKEPRODUCT).
   The claim's raw JSON is not stored, so whether live claims carry `replacementOutboundpackageinfo` is **unverified**.
 - Code: `ReturnCustomerRequestPolicy.FromTrendyol` sets `CustomerRequest` CHANGE for that code only; a replacement package
   may cover one item, so it never makes the whole claim an exchange (review, 18 Nov 2026), and the reason text is never

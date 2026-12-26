@@ -85,11 +85,11 @@ internal static class PayoutBuilder
 
     // Trendyol writes the id of the payout to come on its deductions as soon as it bills them (the evening before), on a
     // few sales and on the region transfers, yet lists the payout itself only once it is made (live 3 Dec 2026: the
-    // Türkiye-Körfez payout's cargo 7,237.76, platform fee 723.03, withholding tax 323.56, an advert 1,000 and two other
-    // deductions 381.55 carried its id half a day before it was listed). Such a record is not paid yet: it is open and
+    // Türkiye-Körfez payout's cargo, platform fee, withholding tax, an advert and two other
+    // deductions carried its id half a day before it was listed). Such a record is not paid yet: it is open and
     // expected, with every record carrying that id, on the payout's day (the latest of their own payout days, never one
     // already past) in the region most of them stand in. Its due-day records not stamped yet
-    // join it there as before. With them the payout comes out as Trendyol paid it (19,008.39 and 80.07, to the kuruş).
+    // join it there as before. With them the payout comes out as Trendyol paid it (to the kuruş).
     // `listed`: the payout ids stored (MarketplacePayoutOrders), by store.
     internal static List<PayoutRow> Stage(IEnumerable<PayoutRow> rows, IReadOnlySet<(Guid ConnectionId, string PayoutId)> listed, DateOnly today)
     {
@@ -402,9 +402,9 @@ internal static class PayoutBuilder
 
     // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa's payout takes only part of the
     // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78000001 of 26 Oct took
-    // a record due 15:17 and 79000002 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
-    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79000002 and 18
-    // (net 5,514.70) were left out and read overdue. Inferred from that one precedent (26 Oct), a record due on a payout
+    // a record due 15:17 and 79000002 of 23 Nov one due 22:37): of the records due 26 Oct, some were in the 26 Oct payout
+    // and the others (due 16:07-20:27) were paid by the next one, 23 Nov; most of those due 23 Nov
+    // were left out of 79000002 and read overdue. Inferred from that one precedent (26 Oct), a record due on a payout
     // day whose payout has been read since (LastPaid) without taking it is expected on the next payout day; the screen
     // marks the day as estimated (PAYOUT_DAY). A record due before that day and left out stays overdue.
     private static DateOnly EuropePayoutDay(PayoutRow row, DateOnly due, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid)
@@ -461,8 +461,8 @@ internal static class PayoutBuilder
         var pending = (pendingOrders ?? []).Where(order => stores.ContainsKey(order.ConnectionId))
             .Select(order => (Platform: stores[order.ConnectionId].PlatformCode, Region: StoreFrontRegion(stores[order.ConnectionId].PlatformCode, order.StoreFrontCode), order.Amount))
             .ToList();
-        // The balance: every record not paid yet (Trendyol's "Toplam Güncel Bakiye" is the same sum: 295,540.76 TL on
-        // 4 Nov 2026, to the kuruş). Overdue: its part past the due day, still waiting for a payout.
+        // The balance: every record not paid yet (Trendyol's "Toplam Güncel Bakiye" is the same sum, checked on
+        // 4 Nov 2026 to the kuruş). Overdue: its part past the due day, still waiting for a payout.
         // A Trendyol sale or return a payout made but not read yet has paid (AwaitsRead): out of the balance and the days
         // to come, counted apart (PaidUnread) so the page can say so.
         var unread = PaidUnread(payouts);
@@ -507,7 +507,7 @@ internal static class PayoutBuilder
             .Select(payout =>
             {
                 // A payout whose records are not read yet has no records total: the panel says so instead of a gap (5 Nov 2026:
-                // 14 deductions read, −13,454.74 shown beside a 25,118.00 payout).
+                // only the deductions were read, a negative total shown beside the payout).
                 var read = payout.LinesRead && paidLines.TryGetValue((payout.ConnectionId, payout.ExternalId), out var sum) ? sum : ((decimal Net, int Count)?)null;
                 return Group($"payout:{payout.ConnectionId:N}:{payout.ExternalId}", "PAYOUT", stores, payout.ConnectionId, PayoutRegion(payout.RegionCode, payout.RegionName), payout.RegionName ?? payout.RegionCode,
                     Day(payout.PayoutDate!.Value), payout.Amount, read?.Net, read?.Count ?? 0, Paid);

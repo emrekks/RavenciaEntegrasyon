@@ -107,7 +107,7 @@ public sealed record ReportSummaryView(
     decimal ListAmount,
     decimal DiscountAmount,
     // The returned units at their list price, before the marketplace's discounts, as Trendyol's sales report shows returns
-    // (1-14 Oct 2026: 20 units, 14,435.58 at list price, 13,994.18 paid). ReturnedAmount stays what was paid: it is taken
+    // (checked for 1-14 Oct 2026). ReturnedAmount stays what was paid: it is taken
     // off GrossSales for NetRevenue.
     decimal ReturnedListAmount = 0m,
     // The distinct products (variants; a line without a variant by its SKU) of which at least one unit was sold.

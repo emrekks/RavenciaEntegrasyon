@@ -66,7 +66,7 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
 - Paid-order list: the live queue of lines waiting to be packaged (:8391-8399), `begindate`/`enddate` filter the day the
   line was added (:14880-14888), `totalCount` is the count at that moment (:18089); an unpacked package puts its lines
   back (:9222). Read by offset, so since 6 Nov 2026 a 24 h window whose pages give different totals is read again from
-  its start, at most twice (`NextHepsiburadaOrderPage`). Live 6 Nov 2026: 37 orders, at most 2 a day; every late
+  its start, at most twice (`NextHepsiburadaOrderPage`). Live 6 Nov 2026: every late
   order matched a worker outage, none a page shift.
 - Questions: `minModifiedAt`/`maxModifiedAt` are `date-time` with no zone in the docs (:23240-23273); the code sends
   UTC ISO with offset and the service honours it: live, a question asked 19 Oct 07:22:07Z came back on a read whose
@@ -87,7 +87,7 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   `offset` and `limit` (both required), `hbSkuList`, `merchantSkuList`, `salable-listings`, `notsalable-listings`,
   `updateStartDate`/`updateEndDate` and `productId`. No sort, no cursor: no stable order can be asked for.
   `HepsiburadaSku` is documented as the listing's unique id ("Listinglerin Hepsiburada tarafındaki uniqueId değeridir").
-  The list moves under an offset read: live 8 Dec 2026, three hourly reads (344 pages, total 3,435 each) read one
+  The list moves under an offset read: live 8 Dec 2026, three hourly reads of the same total read one
   listing twice and never read its neighbour, so its linked variant showed "Pazaryerinde Yok". Since 9 Dec 2026 a
   comparison read drops a hepsiburadaSku it already read in that run and counts the move (`ListShifts`, also when the
   total changes between pages); a linked variant such a read did not see is "Okunamadı" with
@@ -142,8 +142,8 @@ count as older than the order although it was read just now.
 ## Sale state (T2-D30, 2026-11-05)
 - Listing API `isSalable` ("Listingin satış durumunu belirtir. True: satışta / False: satışta değil"), with
   `isSuspended`, `isLocked`, `isFrozen`, `deactivationReasons`. Source: offline doc `#### Listing Bilgilerini Çekme`.
-- Live reasons (import staging 2026-10-22, 2,590 listings): `StockIsLessThanOrEqualToZero` alone (1,634),
-  `PriceIsLessThanOrEqualToZero`+stock (47), `ByMerchant`+stock (1); `isSalable=false` exactly when stock is 0.
+- Live reasons (import staging 2026-10-22): `StockIsLessThanOrEqualToZero` alone (most),
+  `PriceIsLessThanOrEqualToZero`+stock, `ByMerchant`+stock (once); `isSalable=false` exactly when stock is 0.
   Code: `HepsiburadaJsonMapper.SaleStateReason`.
 - Who records it: the nightly LISTING_VERIFY (~01:00 UTC) and, since 19 Dec 2026, every comparison read too (the hourly Stok ve
   Fiyat Kontrolü read, `MarketplaceComparisonPolicy.RecordsSaleState`). Live 18 Dec 2026: MZ048 published 13:42 UTC, matched
@@ -208,12 +208,12 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   (5530000001: barcode 62200000000001, tracking 6520000000001). So the panel keeps it apart
   (`ShipmentPackage.CargoBarcode`, never `CargoTrackingNumber`), shows it on the order row only while no tracking number
   exists, and tracking links keep using the tracking number. The panel's own cargo sticker (1 Dec 2026) scans the
-  tracking number; before it comes, the cargo barcode for hepsiJET only (live: barcode = tracking on 57/57 hepsiJET
-  packages). Aras is undecided (barcode and tracking differ on 3/3 and which one Aras scans is unknown), so Aras and
+  tracking number; before it comes, the cargo barcode for hepsiJET only (live: barcode = tracking on every hepsiJET
+  package). Aras is undecided (barcode and tracking differ on 3/3 and which one Aras scans is unknown), so Aras and
   other carriers keep the "Takip Numarası Bekleniyor" placeholder (`cargo-number.ts` `labelCargoNumber`). Hepsiburada's own label document (`.../labels`, read by the COMMON_LABEL job) is a separate path; none
   has been read on live yet (0 `shipment_documents`).
-- Delivery address snapshot (1 Dec 2026, live key scan of 65 orders): `address` / `shippingAddressDetail` is the whole
-  address text ending "... district town city"; `town` is the ilçe (53/65 equal a Trendyol `district`), `district` the
+- Delivery address snapshot (1 Dec 2026, live key scan): `address` / `shippingAddressDetail` is the whole
+  address text ending "... district town city"; `town` is the ilçe (most equal a Trendyol `district`), `district` the
   mahalle; no `fullAddress`, `address1` or `neighborhood`. `OrderSnapshotReader.ListAddress` reads only the standard
   keys, so the label rebuilds street, mahalle and ilçe from the detail's raw `shipmentAddressJson`
   (`shipping-label-data.ts` `snapshotLabelAddress`).
@@ -240,30 +240,30 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   `hepsiburada-api-son.md:19600-19650` (Kayıt Tipi Bilgileri). Since 5 Nov 2026 the reports cost an order with its own
   `Commission` record (one per current package when they name packages) at the net of these records
   (debt − credit) and label it Gerçek Komisyon; otherwise the estimate (`ReportMarketplaceCommissions`).
-- Commission VAT (live, 6 Nov 2026, all 107 `Commission` records Sep-Nov): the record charges 1.20 x the line's
-  `commission.amount` (232.02 on the line of 4090000001, 278.42 charged): the line's amount and `commissionRate` are
+- Commission VAT (live, 6 Nov 2026, every `Commission` record): the record charges 1.20 x the line's
+  `commission.amount`: the line's amount and `commissionRate` are
   without VAT, Hepsiburada adds 20 % (`ReportBuckets.EstimatedCommission`).
 - Hepsiburada's own campaign discount: the line's `hbDiscount.unitPrice.amount` (the seller's own is
   `merchantDiscount`). Hepsiburada credits it as a `CampaignDiscount` record grossed up from the product's VAT to 20 %
-  (194.85 at 10 % -> 212.57; `CampaignDiscountRefund` gives it back on a return). The order's and package's
+  (100 at 10 % -> 109.09; `CampaignDiscountRefund` gives it back on a return). The order's and package's
   `totalPrice` is the price paid, without it. Since 6 Nov 2026 it is the line's `PlatformDiscount` and counts in the
   sale (`HepsiburadaJsonMapper.PlatformDiscount`); October's Hepsiburada sales then equal Payment + CampaignDiscount
-  (at the product's VAT) − Return for all 20 orders.
+  (at the product's VAT) − Return for every order.
 - Other accounting record types seen live: `ShipmentCostSharingExpense` (cargo, 98.39 = 81.99 + VAT a hepsiJET
-  parcel; live read-only, 25 Dec 2026, 239 records of 152 orders, each with a `packageNumber`: a parcel has one record per
+  parcel; live read-only, 25 Dec 2026, every record has a `packageNumber`: a parcel has one record per
   order line, adding up to its price, and a return's way back comes under a `packageNumber` of its own, about 196.78 in
-  all (15 orders), so count the distinct `packageNumber`s, not the records; the documented
+  all, so count the distinct `packageNumber`s, not the records; the documented
   `ReturnShipmentCostSharingExpense` was never seen), `Stoppage` (1 % of the VAT-free payment) / `StoppageRefund`,
   `PaymentServiceCostReflection` (~0.87 % of the payment) / its Refund, `ProcessingFeeExpense` (13.19, rare),
   `CustomerSatisfaction` (150.00), `TotalPayment` (the week's payout, equal to its records to the kuruş).
-- Service charges per order (live read-only SQL, 6 Nov 2026, the 27 billed clothing orders of 8 Sep-6 Nov): 206.08 TL
-  of `PaymentServiceCostReflection` (net of refunds) and `ProcessingFeeExpense` = 7.63 TL an order (0.86 % of the
-  sale); `ProcessingFeeExpense` (13.19) was on 2 of them only. The reports take the order's own cargo, service
+- Service charges per order (live read-only SQL, 6 Nov 2026):
+  `PaymentServiceCostReflection` (net of refunds) and `ProcessingFeeExpense` come to about 0.86 % of the
+  sale; `ProcessingFeeExpense` (13.19) is rare. The reports take the order's own cargo, service
   and `Stoppage` records (`ReportMarketplaceCharges`) and cost 10.99 + VAT (`ReportPlatformCosts`) only without them; Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
-- What the cargo is billed by (live, Oct-Dec 2026): not the order's `totalDeci` (all 18 hepsiJET orders above
-  2 desi were billed the 0-2 desi price, 98.39), and the barem by the price paid, without Hepsiburada's own discount (one
-  order: 298.86 paid, 226.14 discount, billed 91.19 = 75.99 + VAT; the other 88 of the 89 recorded hepsiJET orders were billed 98.39, 25 Dec 2026).
-- Accounting amounts include VAT: `amount = netAmount + taxAmount` on all 1,403 records read, 0 tax on `Stoppage` (live
+- What the cargo is billed by (live, Oct-Dec 2026): not the order's `totalDeci` (every hepsiJET order above
+  2 desi was billed the 0-2 desi price, 98.39), and the barem by the price paid, without Hepsiburada's own discount (seen on one
+  order: billed 91.19 = 75.99 + VAT; every other recorded hepsiJET order was billed 98.39, 25 Dec 2026).
+- Accounting amounts include VAT: `amount = netAmount + taxAmount` on every record read, 0 tax on `Stoppage` (live
   read-only, 25 Dec 2026).
 - Money objects carry `"currency": "TRY"` (e.g. `hepsiburada-api-son.md:8371`, `:12479`). Since 5 Nov 2026 an order
   with another, unknown currency value is refused with an issue and read again; a read without any currency is lira.
@@ -327,12 +327,12 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   sample at :13394, where `taxNumber` is empty). Live, 16 Nov 2026: order 4470000001 (seller panel: "Kurumsal Müşteri",
   company name, VKN, tax office) came with `turkishIdentityNumber` 11111111111 next to a valid 10-digit `taxNumber` and a
   `taxOffice`, and was wrongly issued an e-Arşiv to 11111111111.
-- Shapes of all 37 live Hepsiburada orders (read-only SQL, 16 Nov 2026): 34 placeholder + `taxNumber` "" + `taxOffice`
-  null; 1 placeholder alone (no tax fields); 2 placeholder + valid VKN + tax office. No real personal TCKN seen.
+- Shapes of the live Hepsiburada orders (read-only SQL, 16 Nov 2026): nearly all placeholder + `taxNumber` "" + `taxOffice`
+  null; rarely the placeholder alone (no tax fields) or placeholder + valid VKN + tax office. No real personal TCKN seen.
 - Sole proprietors (18 Dec 2026): order 4400000001 came with the placeholder `turkishIdentityNumber`, an 11-digit
   `taxNumber` that is a valid TCKN (a real-person taxpayer's tax number) and a `taxOffice`; Hepsiburada's seller panel
-  showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only SQL, 81
-  orders): 78 individual, 2 placeholder + VKN + office, 1 placeholder + 11-digit TCKN + office.
+  showed it as "Kurumsal Müşteri" with "<number>/<office>" under Fatura Bilgileri. Live shapes then (read-only
+  SQL): individual, placeholder + VKN + office, placeholder + 11-digit TCKN + office.
 - Rule (`TrendyolEFaturamCanonicalPayload.HepsiburadaBuyerEvidence`): beside the identity field, placeholder with no tax
   number and no tax office = individual; valid VKN or valid 11-digit TCKN + tax office = corporate (lookup decides
   e-Fatura/e-Arşiv, recipient = that number); anything else (a number without office, office alone, a number whose check

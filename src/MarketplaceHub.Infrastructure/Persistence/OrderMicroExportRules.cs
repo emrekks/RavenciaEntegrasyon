@@ -73,8 +73,8 @@ internal static class OrderMicroExportRules
         db.Database.SqlQuery<Guid>(FormattableStringFactory.Create(StateSql, tenantId, (int)state));
 
     /// <summary>Of the given orders of the tenant, those the rule gives this answer. The rule decodes each order's
-    /// snapshot; Ids decodes every order of the tenant (live 13 Dec 2026: 205 ms of the card's 209 ms count, 2,648 orders
-    /// decoded for a tab of 31), so a caller that knows its few candidates classifies only those. The answer is per order
+    /// snapshot; Ids decodes every order of the tenant (live 13 Dec 2026: 205 ms of the card's 209 ms count, every order
+    /// decoded for a tab of a few), so a caller that knows its few candidates classifies only those. The answer is per order
     /// (its snapshot, storefront and marketplace), so it is the same for each of them.</summary>
     internal static IQueryable<Guid> IdsAmong(AppDbContext db, Guid tenantId, MicroExportState state, Guid[] orderIds) =>
         db.Database.SqlQuery<Guid>(FormattableStringFactory.Create(StateAmongSql, tenantId, (int)state, orderIds));
