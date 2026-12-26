@@ -17,17 +17,19 @@ public sealed class ShopifyAdapterRequestTests
 
     // ADAPTOR-DIGER-2: a throttled or failing token service is a passing failure; only a refusal reads as bad credentials.
     [Theory]
-    [InlineData(HttpStatusCode.ServiceUnavailable, AdapterErrorClass.Remote5xx)]
-    [InlineData(HttpStatusCode.InternalServerError, AdapterErrorClass.Remote5xx)]
-    [InlineData(HttpStatusCode.TooManyRequests, AdapterErrorClass.RateLimit)]
-    public void ATokenServiceOutageIsNotInvalidCredentials(HttpStatusCode status, AdapterErrorClass expected)
+    // L91-3: only its 429 has a code a bulk return decision is sent again for.
+    [InlineData(HttpStatusCode.ServiceUnavailable, AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode, false)]
+    [InlineData(HttpStatusCode.InternalServerError, AdapterErrorClass.Remote5xx, ShopifyAuthenticationHandler.TokenServiceUnavailableCode, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, AdapterErrorClass.RateLimit, ShopifyAuthenticationHandler.TokenRateLimitedCode, true)]
+    public void ATokenServiceOutageIsNotInvalidCredentials(HttpStatusCode status, AdapterErrorClass expected, string code, bool sentAgainInBulk)
     {
         using var response = new HttpResponseMessage(status);
 
         var error = ShopifyAuthenticationHandler.TokenServiceFailure(response);
 
         Assert.Equal(expected, error!.Class);
-        Assert.Equal(ShopifyAuthenticationHandler.TokenServiceUnavailableCode, error.Code);
+        Assert.Equal(code, error.Code);
+        Assert.Equal(sentAgainInBulk, ReturnBulkActionPolicy.IsProvablyNotSent(error.Code));
         Assert.Equal(TimeSpan.FromSeconds(30), error.RetryAfter);
     }
 
