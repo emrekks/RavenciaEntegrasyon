@@ -69,12 +69,14 @@ function markVisible() {
   }
 }
 
-// Runs in the page right before a press: keeps the opener with the state it shows; false when the press would land on something
-// else (a window, a sticky bar or the dock lies over the opener), so a missing layer says nothing about the opener.
+// Runs in the page right before a press: keeps the opener with the state it shows; answers what the press would land on when that is
+// something else (a window, a sticky bar or the dock lies over the opener), so a missing layer says nothing about the opener.
 function rememberOpener({ selector, index, x, y }) {
   const element = document.querySelectorAll(selector)[index]
   window.__swOpener = { element, expanded: element?.getAttribute('aria-expanded') ?? null, open: element?.closest('details')?.open ?? null }
-  return Boolean(element?.contains(document.elementFromPoint(x, y)))
+  const hit = document.elementFromPoint(x, y)
+  if (element?.contains(hit)) return null
+  return hit ? `${hit.tagName.toLowerCase()}.${String(hit.getAttribute('class') ?? '').trim().split(/\s+/).slice(0, 3).join('.')}` : 'nothing'
 }
 // Runs in the page after a press that showed no layer: did the opener promise one? A disclosure (a summary, an aria-expanded control
 // that announces neither a popup nor a tip) opens in place, and an opener that was open closes: those must have changed their state.
@@ -257,7 +259,8 @@ async function load(page, path) {
 
 // One press of an opener. A busy machine draws a layer late or loses the tap: a promised layer gets 3 s here, and is measured only once it
 // is there and stands still. `shut`: it never came. `late`: beside the promised layer the page drew parts of itself, so what is measured is
-// not the layer alone. For both the caller presses once more on a fresh page that has come to rest (a scroll closes a tip).
+// not the layer alone. `covered`: something lay over the opener, so what opened may be another control's. For all three the caller
+// presses once more on a fresh page that has come to rest (a scroll closes a tip); an opener covered again is judged as it is.
 async function pressOpener(page, { path, phone, selector, opener, again = false }) {
   const place = { selector, index: opener.index, at: opener.at }
   let at = await page.evaluate(placeLow, place)
@@ -267,7 +270,8 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   await page.waitForTimeout(150)
   if (again) { await page.waitForTimeout(1500); at = await page.evaluate(placeLow, { ...place, still: true }) }
   await page.evaluate(markVisible)
-  const pressable = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at.x, y: at.y })
+  const over = await page.evaluate(rememberOpener, { selector, index: opener.index, x: at.x, y: at.y })
+  const pressable = !over
   if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
   await page.waitForTimeout(450)
   if (!page.url().includes(path.split('?')[0])) return { at, left: true }
@@ -278,7 +282,7 @@ async function pressOpener(page, { path, phone, selector, opener, again = false 
   await waitForLayerAtRest(page)
   const measured = await measure()
   const late = pressable && !shut && await page.evaluate(announcesLayer) ? measured.results.filter(result => !result.own).map(result => result.layer) : []
-  return { at, measured, covered: !pressable, shut, late }
+  return { at, measured, covered: over, shut, late }
 }
 
 // A route's openers are found on its first page and pressed in groups, each on a page of its own.
@@ -303,10 +307,10 @@ async function run({ route, size, group }, add) {
       const label = `${name}@${width}x${height} "${opener.text || opener.kind}" (${opener.at})`
       try {
         let press = await pressOpener(page, { path, phone, selector, opener })
-        if (press.shut || press.late?.length) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
+        if (press.shut || press.late?.length || press.covered) { await load(page, path); press = await pressOpener(page, { path, phone, selector, opener, again: true }) }
         const { at, measured } = press
         if (!at) { failures.push(`${label}: the opener is not on the page any more`); continue }
-        if (press.covered) covered.push(label)
+        if (press.covered) covered.push(`${label}: under ${press.covered}`)
         if (press.left) { dirty = true; continue }
         if (press.shut) { failures.push(`${label}: did not open (pressed twice, 3 s each)`); dirty = true; continue }
         if (press.late.length) { failures.push(`${label}: the page drew parts of itself while it opened, twice (${press.late.slice(0, 3).join(', ')}): not measured`); dirty = true; continue }

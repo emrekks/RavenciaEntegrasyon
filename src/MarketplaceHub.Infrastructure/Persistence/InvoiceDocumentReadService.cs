@@ -21,7 +21,7 @@ public sealed class InvoiceDocumentReadService(AppDbContext db, IPrivateFileStor
 
     // The document a public link names, for the buyer: it opens whatever today's state of the store or of E-Faturam is (a failed test, a
     // store taken out of use), because the marketplace keeps showing the link it was given. The caller has checked the token, the stored
-    // link and that it was not withdrawn. The panel's own downloads keep their connection check (OpenDocumentAsync).
+    // link and that it was not withdrawn. The panel's own downloads also stay closed for a hidden or deleted store (InvoiceReadableConnections).
     public async Task<ServiceResult<(Stream Content, string MimeType, string FileName)>> OpenPublicAsync(Guid tenantId, Guid invoiceId, Guid documentId, CancellationToken cancellationToken)
     {
         var row = await (from document in db.InvoiceDocuments.AsNoTracking()

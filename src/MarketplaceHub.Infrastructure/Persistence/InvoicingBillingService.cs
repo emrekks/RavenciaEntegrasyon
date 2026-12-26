@@ -57,7 +57,7 @@ internal sealed partial class InvoicingBillingService : IInvoicingBillingService
         _drafts.CreateDraftAsync(tenantId, command, idempotencyKey, cancellationToken);
 
     public Task<ServiceResult<InvoiceDetailView>> GetAsync(Guid tenantId, Guid id, CancellationToken cancellationToken) =>
-        _drafts.GetAsync(tenantId, id, cancellationToken);
+        _drafts.GetForPageAsync(tenantId, id, cancellationToken);
 
     public Task<ServiceResult<InvoiceDetailView>> ValidateAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken) =>
         _drafts.ValidateAsync(tenantId, id, expectedVersion, cancellationToken);

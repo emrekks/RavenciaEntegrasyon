@@ -12,27 +12,32 @@ public static class InvoiceReviewReasonTexts
 {
     private const string Mark = "Çözüldü Olarak İşaretle";
 
+    private const string CancelEArchive = "faturayı fatura ayrıntısındaki E-Arşiv İptal İsteği Gönder ile panelden iptal edin.";
+    private const string EInvoiceWayOut = "e-Fatura panelden iptal edilmez; mevzuata uygun itiraz/iptal sürecini elle yürütün ya da iade faturasını E-Faturam portalında düzenleyin";
+
     // Said after the row's own explanation when its order also has a set-aside invoice that turned up at E-Faturam.
     private const string AlsoOldInvoice = " Ayrıca bu siparişin eski faturası da E-Faturam'da kesilmiş görünüyor; fazla olanı portalda iptal edin.";
 
     /// <summary>
     /// The explanation of a reason; null for none. canResend: the row's menu offers "Tekrar Gönder". replacedInvoiceFound: the
     /// order's old invoice was found too (InvoiceReviewPolicy.ReplacedInvoiceFound), whatever the row's own reason is. canUseOldInvoice:
-    /// the row's menu offers "Eski Faturayı Kullan". newInvoiceMayExist: the new invoice's own earlier send may have issued it.
+    /// the row's menu offers "Eski Faturayı Kullan". newInvoiceMayExist: the new invoice's own earlier send may have issued it. invoiceType: the document's type, when known.
     /// </summary>
-    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool replacedInvoiceFound = false, bool canUseOldInvoice = true, bool newInvoiceMayExist = false) =>
-        OwnHelp(reason, status, lastErrorCode, externalReference, canResend, canUseOldInvoice, newInvoiceMayExist) is { } own
+    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool replacedInvoiceFound = false, bool canUseOldInvoice = true,
+        bool newInvoiceMayExist = false, string? invoiceType = null) =>
+        OwnHelp(reason, status, lastErrorCode, externalReference, canResend, canUseOldInvoice, newInvoiceMayExist, invoiceType) is { } own
             ? replacedInvoiceFound && reason != InvoiceReviewPolicy.ReplacedInvoiceFound && lastErrorCode != InvoiceReplacedDraftPolicy.FoundCode ? own + AlsoOldInvoice : own
             : null;
 
-    private static string? OwnHelp(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist)
+    private static string? OwnHelp(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist,
+        string? invoiceType)
     {
         if (reason is null) return null;
         foreach (var state in Enum.GetValues<State>())
         {
             if (InvoiceProblemNoticePolicy.StateCode(state) != reason || status is not { } invoiceStatus) continue;
             var why = Sentence(InvoiceProblemNoticePolicy.Why(state, invoiceStatus, lastErrorCode, externalReference, PlainReason(lastErrorCode)));
-            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend, canUseOldInvoice, newInvoiceMayExist)}";
+            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend, canUseOldInvoice, newInvoiceMayExist, invoiceType)}";
         }
         return reason switch
         {
@@ -50,7 +55,7 @@ public static class InvoiceReviewReasonTexts
         };
     }
 
-    private static string Next(State state, string? lastErrorCode, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist) => state switch
+    private static string Next(State state, string? lastErrorCode, bool canResend, bool canUseOldInvoice, bool newInvoiceMayExist, string? invoiceType) => state switch
     {
         State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
             $"nedeni giderin. Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse elle göndermeniz gerekir. Yeni fatura kesilmez.",
@@ -76,10 +81,14 @@ public static class InvoiceReviewReasonTexts
             $"E-Faturam portalında faturayı arayın. Kesilmişse {Mark}'yi seçin; kesilmemişse yeniden gönderim yalnız sizin onayınızla açılır.",
         State.ReviewRequired =>
             $"faturayı ve nedenini kontrol edin; gerekeni yaptıysanız {Mark}'yi seçin. Yeni fatura kesilmez.",
-        // The panel cancels an e-Arşiv only (InvoiceJobCommands.AllowedActions: CANCEL, the invoice page's button).
-        State.AdjustmentRequired =>
-            "e-Arşiv faturayı fatura ayrıntısındaki E-Arşiv İptal İsteği Gönder ile panelden iptal edin. "
-            + $"Fatura e-Fatura ise ya da bu düğme görünmüyorsa E-Faturam portalında faturayı iptal edin ya da iade belgesini düzenleyin, ardından {Mark}'yi seçin.",
+        // The panel cancels an e-Arşiv only (InvoiceJobCommands.AllowedActions: CANCEL, the invoice page's button). An e-Fatura reads as
+        // on its own page (invoice-failure-reasons.ts adjustmentRequiredText); an unknown type gets both ways.
+        State.AdjustmentRequired => invoiceType?.Trim().ToUpperInvariant() switch
+        {
+            "EARSIVFATURA" => $"{CancelEArchive} Bu düğme görünmüyorsa E-Faturam portalında faturayı iptal edin ya da iade faturasını düzenleyin, ardından {Mark}'yi seçin.",
+            "TEMELFATURA" or "TICARIFATURA" => $"{EInvoiceWayOut}, ardından {Mark}'yi seçin.",
+            _ => $"belge e-Arşiv ise {CancelEArchive} {EInvoiceWayOut}, ardından {Mark}'yi seçin."
+        },
         State.CreationRefused when lastErrorCode == InvoiceProblemNoticePolicy.BuyerRejectedCode =>
             char.ToLower(InvoiceProblemNoticePolicy.BuyerRejectedNext[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + InvoiceProblemNoticePolicy.BuyerRejectedNext[1..],
         _ =>
