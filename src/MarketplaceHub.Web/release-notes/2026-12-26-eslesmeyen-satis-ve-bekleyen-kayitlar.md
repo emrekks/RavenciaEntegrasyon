@@ -4,7 +4,7 @@ Başlık: Eşleşmeyen Satışlar Sorunlar'da Ayrı Görünür
 
 Kodu panelde olmayan satış, Sorunlar'da "Eşleşmeyen Satış" adıyla sayılır.
 İade Senkronizasyonu düğmesi, otomatik iade okuması sürerken de tam okumayı sıraya alır.
-34 ve 34" bedenleri, pazaryerinde aynı yazılan karşılıklarıyla gider; biri öteki yerine gitmez.
+34 ve 34" bedenleri pazaryerine kendi yazılışıyla gider; biri öteki yerine gitmez.
 
 Ayrıntı:
 Bir siparişin ürün kodu panelde yoksa o satış stoktan düşülemez. Bu kayıt artık "Diğer" içinde kalmıyor: Sorunlar'da kendi adıyla sayılıyor, ne yapman gerektiğini yazıyor ve Görüldü diyebiliyorsun. Zil yalnız yeni bir kayıt açılınca çalar; eski kayıtlar için yeniden bildirim gelmez.
