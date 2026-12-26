@@ -10,4 +10,6 @@ Raporlar'da dönemi, platformu ya da bir süzgeci değiştirdiğinde ekranda hâ
 Artık yenisi gelene kadar bu alanlar soluk görünür; eski satır açılamaz ve CSV alınamaz. Sipariş Kârlılığı,
 Hakediş ve Stok sekmelerinde de böyledir. Aynı dönem ve süzgeçte arka planda yapılan yenileme soluklaştırmaz.
 
+Açık Sipariş Analizi penceresi güncel rakamları gösterir; Hakediş'te "Hiçbiri" seçiliyken eski tutar kalmaz.
+
 Uzun değer ve kategori listelerinde seçtiğin satır, listenin gösterdiği ilk satırların dışında kalsa bile görünür.

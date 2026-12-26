@@ -96,6 +96,28 @@ describe('Raporlar while another list is read', () => {
     expect(page.querySelector('.reports-payouts [aria-busy="true"]')).toBeNull()
   })
 
+  // Nothing is asked with no marketplace chosen: not one figure of the previous answer stays on screen.
+  it('shows none of the previous answer\'s figures when no marketplace is chosen', async () => {
+    const page = await open('?view=payouts')
+    const card = (label: string) => [...page.querySelectorAll('.reports-payouts .reports-kpis > div')].find(item => item.textContent?.includes(label))!.textContent
+    expect(card('Son Ödeme')).toContain('₺')
+    await click(all(page, '.reports-payout-filterbar .rr-trigger')[0])
+    await click([...document.querySelectorAll<HTMLButtonElement>('.pf-pop .rr-link')][0])
+    await click(page.querySelector<HTMLButtonElement>('.reports-payout-filterbar .rr-primary')!)
+    await settleWhileBusy(client, 2, 15)
+    expect(card('Son Ödeme')).toContain('—')
+    expect(card('Son Ödeme')).toContain('Okunmuş ödeme yok')
+    expect(card('Toplam Güncel Bakiye')).toContain('0 kayıt')
+    expect(card('Erken Ödeme')).toContain('90 günde alınmadı')
+  })
+
+  it('still says which stores are read when the page opens with no marketplace chosen', async () => {
+    const page = await open('?view=payouts&hp=__NONE__')
+    const note = page.querySelector('.reports-payout-coverage')!.textContent
+    expect(note).toContain('Okunan mağazalar:')
+    expect(note).not.toContain('Henüz hiçbir mağazanın')
+  })
+
   // The cards come from the unfiltered answer while a marketplace is picked: current figures, not dimmed.
   it('does not dim the marketplace cards while the picked marketplace is read', async () => {
     const page = await open('?view=payouts')
