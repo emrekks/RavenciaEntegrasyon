@@ -175,6 +175,8 @@ mask_row_data() {
 }
 
 log_file="$log_dir/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}.log"
+# The file is there before its reader: a deploy that ended before tail first saw the file was streamed as nothing.
+: >"$log_file"
 DEPLOY_REVISION="$revision" bash deploy/scripts/fast-deploy.sh >"$log_file" 2>&1 &
 deploy_pid=$!
 tail --lines=+1 --follow=name --retry --pid="$deploy_pid" -- "$log_file" | mask_row_data &
