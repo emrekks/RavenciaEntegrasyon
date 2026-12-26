@@ -314,11 +314,11 @@ Bu bölüm, komisyon ve kargo tarifesi dışında sipariş ya da satış başın
 | Bedel | Tutar | KDV dahil | Neye uygulanır | Geçerlilik | Güven |
 |---|---|---|---|---|---|
 | Platform Hizmet Bedeli | 10,99 + KDV | **13,19** | Taşıma statüsüne geçen her paket. Bölünen siparişte her paket için ayrı alınır. İade gönderisinde alınmaz. | 30 Ocak 2026'dan beri; öncesinde 8,49 + KDV | R + B, ekstrelerimizle doğrulandı |
-| Platform Hizmet Bedeli, "Bugün Kargoda" | 4,99 + KDV | 5,99 | Bugün Kargoda etiketli ve aynı gün taşımaya geçen paket; yalnızca hafta içi | 15 Haziran 2026'dan beri; 30 Ocak'ta 6,99 + KDV idi | R + B, ekstrelerimizle doğrulandı (işaretli paketi olan 9 ödeme, 58 paket; ertesi gün kargoya verilen 2'si 13,19) |
-| Uluslararası Hizmet Bedeli | Satış fiyatının **%6'sı** | KDV dahil | Mikro ihracat siparişleri, ürün başına. Trendyol'un karşıladığı indirimler hariç tutulur. İptal ve iadede alınmaz. | 30 Ocak 2026'dan beri; öncesinde %5 | B, ekstrelerimizle doğrulandı (34,22 / 570,34 = %6) |
+| Platform Hizmet Bedeli, "Bugün Kargoda" | 4,99 + KDV | 5,99 | Bugün Kargoda etiketli ve aynı gün taşımaya geçen paket; yalnızca hafta içi | 15 Haziran 2026'dan beri; 30 Ocak'ta 6,99 + KDV idi | R + B, ekstrelerimizle doğrulandı (ertesi gün kargoya verilen işaretli paket 13,19) |
+| Uluslararası Hizmet Bedeli | Satış fiyatının **%6'sı** | KDV dahil | Mikro ihracat siparişleri, ürün başına. Trendyol'un karşıladığı indirimler hariç tutulur. İptal ve iadede alınmaz. | 30 Ocak 2026'dan beri; öncesinde %5 | B, ekstrelerimizle doğrulandı |
 | AZ-Platform Hizmet Bedeli | 10,99 | KDV yok | Azerbaycan vitrini siparişleri | ekstrelerimizde | Kendi verimiz |
 | AZ-Uluslararası Hizmet Bedeli | %6 | — | Azerbaycan vitrini siparişleri | ekstrelerimizde | Kendi verimiz |
-| Yurtdışı Operasyon İade Bedeli | 159,90–1.025,00 | — | Mikro ihracat iadesi (Ağustos–Ekim 2026'da 11 kayıt) | ekstrelerimizde | Kendi verimiz |
+| Yurtdışı Operasyon İade Bedeli | 159,90–1.025,00 | — | Mikro ihracat iadesi | ekstrelerimizde | Kendi verimiz |
 | E-ticaret stopajı | KDV hariç satışın %1'i | — | Hakedişten kesilir, ekstrede ayrı satır olarak görünür | 1 Ocak 2025'ten beri | R |
 | Tedarik edememe / eksik / yanlış gönderim cezası | 0–149 TL siparişte 50 TL'den 10.000 TL ve üstü siparişte 1.000 TL'ye kademeli; ağır kusurlu ürün gönderi başına 300 TL | — | Paket başına; tutar müşteriye hediye çeki olarak verilir | 2 Haziran 2025'ten beri; 2026 güncellemesi bulunamadı | B (2025) |
 | Geç kargolama cezası | Kademeli; üst kademe 250 TL. Termin 5 günden fazla aşılırsa tedarik edememe sayılır. | — | Terminde kargoya teslim edilmeyen paket | 2025 | D |
@@ -401,14 +401,14 @@ Canlı veride son 60 günün sipariş satırlarında hangi alanların dolu oldu�
 
 | Pazaryeri | Sipariş satırında | Satır sayısı | Panele girilen tarife | KDV | Tipik aralık | Oranların yayımlandığı yer |
 |---|---|---|---|---|---|---|
-| Trendyol | `commission`: **oran** (ör. 13) | 2.494 / 2.538 satır | 1 tarife, 633 satır (haftalık .xlsx) | **KDV dahil**, üstüne KDV yok (R) | %5–27 | Herkese açık değil; partner panelinde "Ürün Komisyon Tarifeleri" |
-| Hepsiburada | `commission.amount`: birim başına **tutar**, ayrıca `commissionRate` (ör. 18) | 226 / 226 satır | yok | Tutar KDV dahil birim fiyatın oranı (2 × 273 TL'de %18 = 49,14); **üstüne %20 KDV eklenir** (R: 6 Kasım 2026, 107 Commission kaydının hepsi satırdaki tutarın tam 1,20 katı) | %5–25 | Yalnızca satıcı panelinde |
-| N11 | `commissionRate`: **oran**; kampanyada `sellerCampaignCommissionRate` düşülür | 27 / 27 satır | yok | **KDV dahil** (R) | %5,5–21 | magazadestek.n11.com/s/komisyon-oranlari |
-| PTT AVM | `Komisyon`: **oran** (ör. 20) | 4 / 4 satır | yok | 2022 PDF'ine göre KDV dahil (D) | %5–15 | pttavm.com/lp/magaza-komisyonu |
-| Pazarama | **Yok.** Komisyon sipariş servisinde değil, finans servisinde (`order/paymentAgreement` → `commissionAmount`) | 0 / 6 satır | yok | **KDV hariç, %20 KDV eklenir** (R) | %0–19 | isortagim.pazarama.com/static-pages/pazarama-comission-rate-list |
+| Trendyol | `commission`: **oran** (ör. 13) | satırların neredeyse hepsi | haftalık .xlsx | **KDV dahil**, üstüne KDV yok (R) | %5–27 | Herkese açık değil; partner panelinde "Ürün Komisyon Tarifeleri" |
+| Hepsiburada | `commission.amount`: birim başına **tutar**, ayrıca `commissionRate` (ör. 18) | her satır | yok | Tutar KDV dahil birim fiyatın oranı (2 × 100 TL'de %18 = 36,00); **üstüne %20 KDV eklenir** (R: 6 Kasım 2026, Commission kayıtlarının hepsi satırdaki tutarın tam 1,20 katı) | %5–25 | Yalnızca satıcı panelinde |
+| N11 | `commissionRate`: **oran**; kampanyada `sellerCampaignCommissionRate` düşülür | her satır | yok | **KDV dahil** (R) | %5,5–21 | magazadestek.n11.com/s/komisyon-oranlari |
+| PTT AVM | `Komisyon`: **oran** (ör. 20) | her satır | yok | 2022 PDF'ine göre KDV dahil (D) | %5–15 | pttavm.com/lp/magaza-komisyonu |
+| Pazarama | **Yok.** Komisyon sipariş servisinde değil, finans servisinde (`order/paymentAgreement` → `commissionAmount`) | hiçbir satır | yok | **KDV hariç, %20 KDV eklenir** (R) | %0–19 | isortagim.pazarama.com/static-pages/pazarama-comission-rate-list |
 | Shopify | Komisyon yok; iyzico %4,29 + 0,25 TL ve Shopify %2 işlem ücreti var (bölüm 7) | — | — | iyzico BSMV dahil | — | — |
 
-Doğrulama: Trendyol'da 69 siparişin gerçek komisyonu (12.832,12 TL), satırdaki oranla hesaplanan tutarla (12.831,93 TL) neredeyse aynı.
+Doğrulama: Trendyol'da siparişlerin gerçek komisyonu, satırdaki oranla hesaplanan tutarla neredeyse aynı.
 
 ## 9. Kargoyu kim öder
 
@@ -418,7 +418,7 @@ Doğrulama: Trendyol'da 69 siparişin gerçek komisyonu (12.832,12 TL), satırda
 | Hepsiburada | Barem 400 TL altında, yalnızca hepsiJET ve Sürat ile. "Satıcı Öder" ve "Mağaza Hesabı" modelleri baremde değil. Alıcıdan alınan kargo payının nereye gittiğine dair 2026 kaynağı yok. | Barem için B, alıcı payı için D |
 | N11 | Ücretsiz kargo eşiğini **N11 belirler** (300 TL), satıcı değiştiremez. Şartlı Ödeme'de eşiğin altında kargoyu alıcı, üstünde mağaza öder. N11'e göre bu kalemler satıcı için "nötr" faturalanır (POP/SPP). | R |
 | Pazarama | Satıcı barem ya da desi tarifesini öder. Plus üyelerine kargo bedava kampanyası (50 TL üstü) Pazarama'nın. | R |
-| PTT AVM | Siparişte `KargoKimden` alanı geliyor. Canlıdaki 4 satırın hepsinde `tedarikci_indirimi`: kargoyu satıcı (tedarikçi) karşılıyor. Eşik kaynakları çelişiyor. | Alan için kendi verimiz, eşik için D |
+| PTT AVM | Siparişte `KargoKimden` alanı geliyor. Canlıdaki satırların hepsinde `tedarikci_indirimi`: kargoyu satıcı (tedarikçi) karşılıyor. Eşik kaynakları çelişiyor. | Alan için kendi verimiz, eşik için D |
 | Shopify | Satıcı öder, ortalama 120 TL (bölüm 7). | Mağaza sahibi |
 
 ## 10. İade, iptal ve indirim
@@ -457,7 +457,7 @@ Stopaj iadesi, genel kural (D): aynı ay içinde dönen iadede stopaj oluşmaz. 
 | Trendyol | KDV dahil oran | Tarife + %20 KDV | Platform bedeli 10,99 + KDV; uluslararası bedel %6 KDV dahil; Azerbaycan vitrinindeki platform bedelinde KDV yok | Reklam kesinti faturası (%20 varsayılıyor, D). Cezalar hizmet karşılığı değilse KDV'siz olabilir (D). Stopajda KDV yok. | Komisyon faturası ayın 7, 14, 21, 28'i ve son günü; e-belge olarak Finans > Fatura Listeleme'de |
 | Hepsiburada | Oran KDV dahil fiyata uygulanıyor; üstüne KDV eklenip eklenmediği doğrulanmalı | Tarife KDV hariç + %20 | 10,99 + KDV (D) | — | Komisyon faturası ay sonunda, "Fatura Yönetimi"nde |
 | N11 | KDV dahil oran | Tarife + %2,35 PHB + KDV | %1 ve %0,67 + KDV; komisyon faturasında gösterilir | Stopaj ödeme öncesi kesilir | Komisyon faturası aylık, ayın 15'ine kadar |
-| Pazarama | Hakedişten düşülen komisyon tutarı nihai tutardır (canlı: 625 − 75 komisyon − 5,68 stopaj − 112,33 kargo − 8,28 bedel = 423,71 hakediş). Tablodaki "KDV hariç" oranın üstüne ayrıca KDV düşülmüyor. | Tarife + PHB + KDV | 6,90 + KDV (kendi verimiz) | — | Finans servisi sipariş başına komisyon faturası numarası ve KDV dahil tutar veriyor |
+| Pazarama | Hakedişten düşülen komisyon tutarı nihai tutardır (canlı: satış − komisyon − stopaj − kargo − bedel = hakediş). Tablodaki "KDV hariç" oranın üstüne ayrıca KDV düşülmüyor. | Tarife + PHB + KDV | 6,90 + KDV (kendi verimiz) | — | Finans servisi sipariş başına komisyon faturası numarası ve KDV dahil tutar veriyor |
 | PTT AVM | KDV dahil (2022, D) | Sözleşme tablosu KDV dahil | Altyapı %1,5 KDV dahil (D) | — | Bulunamadı |
 | Shopify | — | Kargo firmasının faturası | Abonelik USD; ödeme kuruluşu komisyonu BSMV'li (KDV indirimi yok) | — | Shopify faturası Billing sayfasında |
 
@@ -470,9 +470,9 @@ Kesintilerdeki KDV genel kurala göre indirilecek KDV'dir: kâr hesabında maliy
 - Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte (Azerbaycan dahil) ayrıca %6 uluslararası hizmet bedeli; her siparişte KDV'siz satışın %1'i stopaj (Azerbaycan'da yok).
 
 **Hepsiburada, N11, Pazarama, PTT AVM, Shopify** (`ReportPlatformCosts.cs` › `ReportPlatformCosts`): Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişin kargosu, hizmet bedeli ve stopajı pazaryerinin kestiği tutardır (`ReportMarketplaceCharges.cs` › `ByOrder`); kaydı olmayan kalem ve öteki platformlar bu belgedeki tarifelerden tahmin edilir; satış komisyonu Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişte gerçek tutardır, diğerlerinde tahmindir.
-- Kargo, paketin kargo firması ve desisiyle, barem sınırları içinde barem fiyatıyla bulunur. Hepsiburada'da barem sınırı müşterinin ödediği tutara bakar, Hepsiburada'nın kendi indirimi eklenmez (canlı: 298,86 TL ödenen, 226,14 TL indirimli sipariş 75,99 TL + KDV faturalandı). Bu kural tek sipariş ölçümüne dayanır, resmî dayanağı yoktur; 4,4 desi üstünde örnek yok. Diğerlerinde sipariş tutarına bakılır.
+- Kargo, paketin kargo firması ve desisiyle, barem sınırları içinde barem fiyatıyla bulunur. Hepsiburada'da barem sınırı müşterinin ödediği tutara bakar, Hepsiburada'nın kendi indirimi eklenmez (canlı: indirimli bir sipariş 75,99 TL + KDV faturalandı). Bu kural tek sipariş ölçümüne dayanır, resmî dayanağı yoktur; 4,4 desi üstünde örnek yok. Diğerlerinde sipariş tutarına bakılır.
 - 30 desiyi aşan paket: N11, Pazarama ve PTT AVM'de listenin 31-100 desi fiyatı, 100 üstünde listedeki desi başı ek (`ReportHeavyParcelTariff.cs` › `Of`). Kesin fiyatı bilinmeyen desi (Hepsiburada'da 31, Kolay Gelsin'de 30 üstü; N11'de 100 ve üstü, Pazarama ve PTT AVM'de 100 üstü) en yakın liste fiyatından varsayılır ve rapor bunu yazar; "ağır kargo" ek ücreti eklenmez. Shopify'da sipariş başına 120 TL kargo ve kartlı ödeme (iyzico %4,29 + 0,25 TL, Shopify %2) varsayılır; stopaj yoktur.
-- Desi sırasıyla şuradan alınır (`ReportParcelDesi.cs` › `ReportParcelDesi`): Hepsiburada siparişinde bütün ürünlerin Trendyol faturalarından öğrenilmiş desisi (ürünün kendisinin, yoksa kategorisinin ortalaması) varsa o (Hepsiburada kendi yazdığı desiye göre faturalamıyor: 2 desiyi aşan 18 hepsiJET siparişinin 18'i 0-2 desi fiyatından, 98,39 TL faturalandı), yoksa Hepsiburada'nın siparişe yazdığı desi; diğerlerinde her satır için ürüne girilen desi, Trendyol'un faturaladığı paketlerden öğrenilen ürün ya da kategori desisi, mağaza ortalaması. Hiçbir satır için desi bilinmiyorsa paket 1 desi sayılır.
+- Desi sırasıyla şuradan alınır (`ReportParcelDesi.cs` › `ReportParcelDesi`): Hepsiburada siparişinde bütün ürünlerin Trendyol faturalarından öğrenilmiş desisi (ürünün kendisinin, yoksa kategorisinin ortalaması) varsa o (Hepsiburada kendi yazdığı desiye göre faturalamıyor: 2 desiyi aşan hepsiJET siparişlerinin hepsi 0-2 desi fiyatından, 98,39 TL faturalandı), yoksa Hepsiburada'nın siparişe yazdığı desi; diğerlerinde her satır için ürüne girilen desi, Trendyol'un faturaladığı paketlerden öğrenilen ürün ya da kategori desisi, mağaza ortalaması. Hiçbir satır için desi bilinmiyorsa paket 1 desi sayılır.
 - Hizmet bedelleri (KDV dahil): Hepsiburada sipariş başına 10,99 TL + KDV; N11 satışın %1 + %0,67'si + KDV; Pazarama sipariş başına 6,90 TL + KDV (8,28 TL); PTT AVM satışın %1,5'i.
 - Tamamen iade edilen pazaryeri siparişinde dönüş kargosu da satıcıya yazılır.
 

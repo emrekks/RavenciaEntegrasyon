@@ -208,7 +208,7 @@
 ~          "Id": "listing-profile-connection-SHOPIFY-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-SHOPIFY-card-0",
 ~          "RejectionCode": null,
-=879  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=951  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:05",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:03",
@@ -348,7 +348,7 @@
 +                    "alt": "Kadın Siyah Triko Bluz"
 +                  }
 +                },
-@ 2277-2306 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
+@ 2349-2378 "0M"→"1M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[2]
 =4
 ~                      "value": "869000001011"
 =12
@@ -356,13 +356,13 @@
 =7
 ~                    "originalSource": "https://cdn.example.com/MZ300/1.jpg",
 =4
-@ 2337-2366 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
+@ 2409-2438 "1M"→"1L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[3]
 =4
 ~                      "value": "869000001111"
 =16
 ~                      "name": "L"
 =8
-@ 2337-2366 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
+@ 2409-2438 "1M"→"2M"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[4]
 =4
 ~                      "value": "869000002011"
 =12
@@ -372,7 +372,7 @@
 =4
 +                {
 +                  "sku": "MZ300-2L",
-@ 2399-2403 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
+@ 2471-2475 "869000002011"→"869000002111"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].barcodes
 =5
 +                  "price": "630.00",
 +                  "compareAtPrice": "900.00",
@@ -381,9 +381,9 @@
 +                    "requiresShipping": true
 +                  },
 +                  "inventoryQuantity": 5,
-@ 2411-2420 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
+@ 2483-2492 "M"→"L"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].optionValues
 =10
-@ 2421-2425  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
+@ 2493-2497  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants[5].file
 =5
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.variants
 +              ],
@@ -502,11 +502,11 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2900-2917 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2972-2989 "INVENTORY_WRITE"→"PRODUCT_WRITE"  Tables[PlatformCapability].Rows[1]
 =18
-@ 2918-2935 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
+@ 2990-3007 "PRODUCT_WRITE"→"PUBLICATION_READ"  Tables[PlatformCapability].Rows[2]
 =18
-@ 2936-2953 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
+@ 3008-3025 "PUBLICATION_READ"→"PUBLICATION_WRITE"  Tables[PlatformCapability].Rows[3]
 =17
 ~        }
 +      ]

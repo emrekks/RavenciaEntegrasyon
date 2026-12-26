@@ -61,6 +61,8 @@
 +          "LastSentSalePrice": 120.0000,
 +          "LastStockProjectionVersion": 1,
 +          "ListPrice": 150.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -72,8 +74,8 @@
 +          "VatRate": 20.0000,
 +          "Version": 1
 +        },
-@ 86-109 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
-=23
+@ 86-111 "1M"→"1S"  Tables[ChannelOffer].Rows[1]
+=25
 ~        }
 +      ]
 +    },
@@ -125,7 +127,7 @@
 +          "VariantId": "variant-PZ-1M",
 +          "Version": 1
 +        },
-@ 161-183 "PZ1M"→"PZ1S"  Tables[MarketplaceVariantLink].Rows[1]
+@ 165-187 "PZ1M"→"PZ1S"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "PZ-1S",
 =4
@@ -190,7 +192,7 @@
 +        }
 +      ]
 +    },
-@ 234-262 "Product"→"ProductModel"  Tables[ProductModel]
+@ 238-266 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -232,7 +234,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 292-314 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
+@ 296-318 "PZ1M"→"PZ1S"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PZ-1S",
 =2

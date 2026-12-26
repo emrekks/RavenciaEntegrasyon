@@ -94,9 +94,9 @@ may not repeat within 5 min (`PTTAVM_REPEAT_REQUEST_WAIT`). Price/stock ≤ 1000
   WSDL (`service.svc?singleWsdl`, read 16 Dec 2026). The answer is immediate, there is no tracking id.
 - REST twin: `PUT /api/v1/products/{productId}/status` `{isActive}` (`pttavm-api-son.md:285-341`); it needs the Api-Key and
   Access-Token the seller panel does not issue, so it is not used.
-- UrunId is the product id of `marketplace_product_links.ExternalId` (live 16 Dec 2026: 197 links, all numeric, the largest
-  2000755920, within int32). One PTT AVM product carries a whole model family: every colour card under it opens or closes
-  together (live: 822 cards in 197 products, 594 cards closed, no product partly closed).
+- UrunId is the product id of `marketplace_product_links.ExternalId` (live 16 Dec 2026: all numeric, all
+  within int32). One PTT AVM product carries a whole model family: every colour card under it opens or closes
+  together (live: no product partly closed).
 - Never called live yet: whether the change shows in StokKontrolListesi at once, and what a refusal says, is unknown. The
   panel takes Success=true as "accepted" and changes the shown state only from a later read. Success=false with a text that
   says the work was done, or that names no cause, is an uncertain result (as SaveInvoince answers).

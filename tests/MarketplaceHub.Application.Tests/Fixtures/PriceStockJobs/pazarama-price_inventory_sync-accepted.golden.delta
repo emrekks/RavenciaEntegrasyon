@@ -39,9 +39,9 @@
 ~          "LastSentQuantity": 5.0000,
 =1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": 1,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 2
-=49  Tables[ExternalEffectRecord].Table
+=51  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
 +      "Rows": [
 +        {
@@ -129,7 +129,7 @@
 +          "Summary": "<message:PRICE_INVENTORY_LINE_REJECTED#1>",
 +          "TenantId": "tenant"
 +        },
-@ 368-392 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
+@ 372-396 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:01:16",
 ~          "Id": "id3",
@@ -174,7 +174,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 448-472 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 452-476 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =7
 ~          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_REJECTED#2>",
 =1

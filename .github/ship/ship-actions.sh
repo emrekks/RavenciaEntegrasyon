@@ -133,8 +133,16 @@ failed_jobs() {
     | jq -r '.jobs[] | select(.conclusion=="failure") | "failed job: " + .name' 2>/dev/null | head -20
 }
 
+# refused_workflow <git push's output>: 0 when GitHub refused the push because its token may not change a workflow file; prints that
+# file. GitHub's words: "refusing to allow a Personal Access Token to create or update workflow `<file>` without `workflow` scope".
+refused_workflow() {
+  local line
+  line="$(grep -m1 -E 'refusing to allow .* to create or update workflow' <<<"$1")" || return 1
+  if [[ "$line" =~ (\.github/workflows/[A-Za-z0-9._-]+) ]]; then echo "${BASH_REMATCH[1]}"; else echo "a file under .github/workflows"; fi
+}
+
 merge() {
-  local sha="$1" branch="$2" files merged tree
+  local sha="$1" branch="$2" files merged tree refusal file
   git fetch -q origin main
   if git merge-base --is-ancestor origin/main "$sha"; then
     echo "main has not moved"
@@ -161,7 +169,15 @@ merge() {
     return 0
   fi
   # A plain push: when someone moved the branch meanwhile it is refused, never overwritten.
-  git push -q origin "$merged:refs/heads/$branch" || { say "not pushed: $branch moved while shipping; ship again"; return 1; }
+  if ! refusal="$(git push -q origin "$merged:refs/heads/$branch" 2>&1)"; then
+    printf '%s\n' "$refusal" >&2
+    if file="$(refused_workflow "$refusal")"; then
+      say "not pushed: the merge with main changes $file, which the ship token may not push; merge main into $branch by hand and ship again"
+    else
+      say "not pushed: $branch moved while shipping; ship again"
+    fi
+    return 1
+  fi
   say "sha=$merged"
   out_kv sha "$merged"
 }

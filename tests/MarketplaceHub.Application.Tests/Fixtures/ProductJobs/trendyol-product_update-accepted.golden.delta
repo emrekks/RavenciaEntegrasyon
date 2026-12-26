@@ -113,7 +113,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=966  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+=1038  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
 ~            "Phase": "SUBMIT_DELIVERY",
 =55  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": null,
@@ -215,7 +215,7 @@
 +          "VariantId": "variant-MZ300-0L",
 +          "Version": 1
 +        },
-@ 2453-2468 "id43"→"id44"  Tables[MarketplaceKnownListingValue].Rows[1]
+@ 2525-2540 "id43"→"id44"  Tables[MarketplaceKnownListingValue].Rows[1]
 =13
 ~          "VariantId": "variant-MZ300-0M",
 =1

@@ -38,7 +38,7 @@
 -        "no-transaction: ",
 =2  Runs[4. listing-shown-2].ClockReads
 ~      "ClockReads": 5
-=98  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=102  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:08",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:00:06",

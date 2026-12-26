@@ -6,7 +6,7 @@
 ~        "CostsCleared": 0,
 ~        "DesiUpdated": 0,
 +        "StocksUpdated": 0,
-+        "PricesUpdated": 1,
++        "PricesUpdated": 0,
 +        "Products": 4,
 +        "TitlesUpdated": 0,
 +        "BarcodesUpdated": 0,
@@ -17,18 +17,19 @@
 +        "BrandsUpdated": 0,
 +        "BrandsCreated": 0,
 +        "ModelColours": 0,
-+        "DescriptionsUpdated": 0
++        "DescriptionsUpdated": 0,
++        "OwnPricesKept": 1
 +      },
 +      "Refusal": null,
 +      "Saves": 1,
 +      "Transactions": "begun 1, committed 1, rolled back 0",
-+      "State": "7e9e30b179656580"
++      "State": "7797cd47acd31bb1"
 =3  Runs[1].Value
 -      "Value": null,
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-E-1 stok kodlu varyantın ürünü taslak değil; Model Kodu zorunlu alandır ve silinemez. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "fd74de823c066b70"
+-      "State": "385855f70144b7b5"
 -    },
 -    {
 -      "Step": 3,
@@ -36,7 +37,7 @@
 -      "Refusal": "422 PRODUCT_TRANSFER_REQUIRED_FIELD: SKU-D-1: Desi silinemez; yeni desiyi yazın ya da hücreyi boş bırakın. Hiçbir değişiklik kaydedilmedi; dosyayı düzeltip yeniden yükleyin.",
 -      "Saves": 0,
 -      "Transactions": "begun 0, committed 0, rolled back 0",
--      "State": "fd74de823c066b70"
+-      "State": "385855f70144b7b5"
 -    },
 -    {
 -      "Step": 4,
@@ -48,38 +49,42 @@
 ~        "Products": 0,
 =3  Runs[1].Value.ModelCodesCleared
 ~        "ModelCodesCleared": 0,
-=8  Runs[1].Saves
+=9  Runs[1].Saves
 ~      "Saves": 0,
 ~      "Transactions": "begun 1, committed 0, rolled back 0",
-~      "State": "7e9e30b179656580"
+~      "State": "7797cd47acd31bb1"
 =2  Runs[2].Step
 ~      "Step": 3,
 =10  Runs[2].Value.ModelCodesUpdated
 ~        "ModelCodesUpdated": 0,
 =1  Runs[2].Value.PanelPricesUpdated
 ~        "PanelPricesUpdated": 1,
-=9  Runs[2].State
-~      "State": "5335800a2b5ae3b9"
+=10  Runs[2].State
+~      "State": "c4a3e69d2d196995"
 =12  Tables[AuditLog].Rows[0].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+~          "Reason": "Ürün dosyası içe aktarıldı: 1 varyant (1 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 0; panel fiyatını izleyen mağaza fiyatı 0; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 1; KDV 0; marka 0 ürün kartı (0 yeni marka).",
 =10  Tables[AuditLog].Rows[1].Reason
-~          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (4 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 1; panel fiyatını izleyen mağaza fiyatı 4; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 4; KDV 0; marka 0 ürün kartı (0 yeni marka).",
-=99  Tables[ChannelOffer].Rows[1].ListPrice
+~          "Reason": "Ürün dosyası içe aktarıldı: 4 varyant (4 ürün); maliyet 0 güncellendi, 0 silindi; desi 0; stok 0; mağaza fiyatı 0; Özel Fiyat olarak saklanan 1; panel fiyatını izleyen mağaza fiyatı 5; ürün adı 0; açıklama 0; barkod 0; model kodu 0 güncellendi, 0 silindi; panel fiyatı 4; KDV 0; marka 0 ürün kartı (0 yeni marka).",
+=101  Tables[ChannelOffer].Rows[1].ListPrice
 ~          "ListPrice": 300.0000,
+=2  Tables[ChannelOffer].Rows[1].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[1].SalePrice
 ~          "SalePrice": 250.0000,
 =5  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 2
 =13  Tables[ChannelOffer].Rows[2].ListPrice
-~          "ListPrice": 810.0000,
+~          "ListPrice": 800.0000,
+~          "OwnListPrice": 810.0000,
+~          "OwnSalePrice": 610.0000,
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[2].SalePrice
-~          "SalePrice": 610.0000,
+~          "SalePrice": 600.0000,
 =5  Tables[ChannelOffer].Rows[2].Version
 ~          "Version": 2
 =13  Tables[ChannelOffer].Rows[3].ListPrice
 ~          "ListPrice": 300.0000,
+=2  Tables[ChannelOffer].Rows[3].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[3].SalePrice
 ~          "SalePrice": 250.0000,
@@ -87,13 +92,15 @@
 ~          "Version": 2
 =13  Tables[ChannelOffer].Rows[4].ListPrice
 ~          "ListPrice": 450.0000,
+=2  Tables[ChannelOffer].Rows[4].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[4].SalePrice
 ~          "SalePrice": 320.0000,
 =5  Tables[ChannelOffer].Rows[4].Version
 ~          "Version": 2
-=37  Tables[ChannelOffer].Rows[6].ListPrice
+=39  Tables[ChannelOffer].Rows[6].ListPrice
 ~          "ListPrice": 700.0000,
+=2  Tables[ChannelOffer].Rows[6].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[6].SalePrice
 ~          "SalePrice": 500.0000,
@@ -114,18 +121,18 @@
 +          "SalePrice": 250.0000,
 +          "TenantId": "tenant"
 +        },
-@ 340-351 "id1"→"id2"  Tables[ChannelPriceHistory].Rows[1]
+@ 357-368 "id1"→"id2"  Tables[ChannelPriceHistory].Rows[1]
 =6
 ~          "OfferId": "offer:D-1@TRENDYOL",
 =5
-@ 352-363 "id2"→"id3"  Tables[ChannelPriceHistory].Rows[2]
+@ 369-380 "id2"→"id3"  Tables[ChannelPriceHistory].Rows[2]
 =5
 ~          "ListPrice": 450.0000,
 ~          "OfferId": "offer:E-1@TRENDYOL",
 =2
 ~          "SalePrice": 320.0000,
 =2
-@ 364-375 "id3"→"id4"  Tables[ChannelPriceHistory].Rows[3]
+@ 381-392 "id3"→"id4"  Tables[ChannelPriceHistory].Rows[3]
 =5
 ~          "ListPrice": 700.0000,
 ~          "OfferId": "offer:A-M@TRENDYOL",
@@ -137,11 +144,11 @@
 +          "Currency": "TRY",
 +          "EffectiveAt": "T+00:00:00",
 +          "Id": "id5",
-+          "ListPrice": 810.0000,
++          "ListPrice": 800.0000,
 +          "OfferId": "offer:B-M@TRENDYOL",
 +          "PriceVersion": 2,
 +          "Reason": "Ürün dosyası içe aktarma",
-+          "SalePrice": 610.0000,
++          "SalePrice": 600.0000,
 +          "TenantId": "tenant"
 +        }
 +      ]
@@ -194,7 +201,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 474-517  Tables[IntegrationJob].Rows[1]
+@ 491-534  Tables[IntegrationJob].Rows[1]
 =6
 ~          "CorrelationId": "stock:variant:B-M",
 =1
@@ -206,11 +213,11 @@
 ~            "variantId": "variant:B-M",
 ~            "sourceEventId": "price:offer:B-M@TRENDYOL:p2"
 =20
-@ 518-561 "B-M"→"D-1"  Tables[IntegrationJob].Rows[2]
+@ 535-578 "B-M"→"D-1"  Tables[IntegrationJob].Rows[2]
 =10
 ~          "Id": "id8",
 =33
-@ 518-561 "B-M"→"E-1"  Tables[IntegrationJob].Rows[3]
+@ 535-578 "B-M"→"E-1"  Tables[IntegrationJob].Rows[3]
 =10
 ~          "Id": "id9",
 =32
@@ -273,7 +280,7 @@
 =2  Tables[ProductChangeEntry].Rows[2].VariantId
 ~          "VariantId": "variant:E-1"
 +        },
-@ 1082-1103 "id12"→"id13"  Tables[ProductChangeEntry].Rows[3]
+@ 1099-1120 "id12"→"id13"  Tables[ProductChangeEntry].Rows[3]
 =7
 ~          "NewListPrice": 700.0000,
 ~          "NewSalePrice": 500.0000,

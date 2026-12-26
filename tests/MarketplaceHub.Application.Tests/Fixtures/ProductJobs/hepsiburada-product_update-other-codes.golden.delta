@@ -256,7 +256,7 @@
 ~          "Id": "listing-profile-connection-HEPSIBURADA-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-HEPSIBURADA-card-0",
 ~          "RejectionCode": "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
-=884  Tables[ExternalEffectRecord].Rows[0].Id
+=956  Tables[ExternalEffectRecord].Rows[0].Id
 ~          "Id": "id32",
 ~          "IdempotencyKey": "product-update:connection-HEPSIBURADA:card-0:<sha256>:<sha256>:SUBMIT_UNAPPROVED",
 =17  Tables[FileAsset].Rows[0].Id
@@ -394,7 +394,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2710-2727 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2782-2799 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

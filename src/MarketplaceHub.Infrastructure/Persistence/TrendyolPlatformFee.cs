@@ -71,8 +71,8 @@ internal static class TrendyolPlatformFee
     }
 
     // The marked orders among the numbers given (an order not here is unmarked). Only the marked Türkiye orders' few fields
-    // leave the database: live, 22 Dec 2026, every order of the paid payouts (1,824) read whole was 8.6 MB and 75 ms, this
-    // is 58 rows, 25 kB and 38 ms. strpos comes before the JSON is parsed (parsing them all took 174 ms).
+    // leave the database: live, 22 Dec 2026, every order of the paid payouts read whole was 8.6 MB and 75 ms, this
+    // is 25 kB and 38 ms. strpos comes before the JSON is parsed (parsing them all took 174 ms).
     internal static async Task<Dictionary<(Guid ConnectionId, string OrderNumber), TrendyolFeeMark>> MarksAsync(AppDbContext db, Guid tenantId, Guid[] connections, string[] orderNumbers,
         CancellationToken cancellationToken)
     {
@@ -100,8 +100,8 @@ internal static class TrendyolPlatformFee
     }
 
     // By order, its sale packages: those Trendyol's settlement wrote a sale of (what Hakediş counts), or the order's current
-    // packages that are not cancelled when they are more (a part not settled yet). Live, 22 Dec 2026, every one of the 2,609
-    // Trendyol orders with a live package has exactly one, and the 2,543 with a sale record have one package there too.
+    // packages that are not cancelled when they are more (a part not settled yet). Live, 22 Dec 2026, every
+    // Trendyol order with a live package has exactly one, and those with a sale record have one package there too.
     internal static Func<ReportOrderRow, IReadOnlyList<string?>> SalePackages(ReportInput input)
     {
         var sold = (input.Finance?.Rows ?? []).Where(row => row.Source == TrendyolFinanceRequestContract.Settlements && row.OrderNumber is not null && ReportFeeAllocation.IsSale(row.RequestedType))

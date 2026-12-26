@@ -25,14 +25,14 @@
 ~        "Succeeded": true,
 =3  Runs[run-1].Calls[0]
 ~        "products.GetOperation key=price-inventory:job:poll \"batch-golden-1\""
-=36  Tables[ChannelOffer].Rows[1].LastPriceHash
+=38  Tables[ChannelOffer].Rows[1].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "869200000002",
 ~          "LastSentListPrice": 150.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 120.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 2
 =25  Tables[ExternalEffectRecord].Table
 +      "Table": "ExternalEffectRecord",
@@ -105,7 +105,7 @@
 +          "Summary": "<message:PRICE_INVENTORY_NOT_SENT#2>",
 +          "TenantId": "tenant"
 +        },
-@ 344-368 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
+@ 348-372 "869200000001"→"869200000002"  Tables[OperationalIssue].Rows[1]
 =9
 ~          "FirstSeenAt": "T+00:00:42",
 ~          "Id": "id3",
@@ -151,7 +151,7 @@
 +          "Trigger": "PANEL_SEND",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 424-448 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
+@ 428-452 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[1]
 =6
 ~          "ErrorCode": "SHOPIFY_PRICE_ONLY_APPLIED",
 ~          "ErrorMessage": "<message:SHOPIFY_PRICE_ONLY_APPLIED>",

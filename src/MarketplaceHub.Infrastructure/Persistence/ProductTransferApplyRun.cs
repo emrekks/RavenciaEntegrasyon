@@ -42,7 +42,8 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     private Dictionary<Guid, Guid?> modelOfDesi = null!;
     private DateTimeOffset now;
     private Guid applyId;
-    private int costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated;
+    private int costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated, ownPricesKept;
+    private HashSet<Guid> cardsWithPanelPrice = null!;
     private int descriptionsUpdated, titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated;
     private HashSet<Guid> written = null!;
     private HashSet<Guid> products = null!;
@@ -178,6 +179,10 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         productById = loadedProducts.ToDictionary(product => product.Id);
         if (productChanges.Any(change => !productById.ContainsKey(change.ProductId)) || panelProductIds.Any(id => !productById.ContainsKey(id)))
             return Stale("Bazı ürünler artık katalogda yok; dosyayı yeniden yükleyin.");
+        // The cards whose panel price a variant without its own sells at (WaitsForOwnPrice).
+        cardsWithPanelPrice = [];
+        foreach (var chunk in priceChanges.Select(change => byId[change.VariantId].ProductId).Distinct().Chunk(Chunk))
+            cardsWithPanelPrice.UnionWith(await db.Products.AsNoTracking().Where(product => product.TenantId == tenantId && chunk.Contains(product.Id) && product.DefaultSalePrice > 0).Select(product => product.Id).ToListAsync(cancellationToken));
         return null;
     }
 
@@ -241,13 +246,13 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         // is checked before anything is changed, so a refusal leaves nothing half applied.
         if (changes.Any(change => byId[change.VariantId] is var variant && change.WritesVariant() && !HoldsCatalog(variant, shownDesi.GetValueOrDefault(variant.Id), change) && variant.Version != change.Version)
             || changes.Any(change => change.Stock is { } stock && itemByVariant[change.VariantId] is var item && item.OnHand != stock.OnHand && item.OnHand != stock.ExpectedOnHand)
-            || priceChanges.Any(change => offerById[change.Price.OfferId] is var offer && !HoldsPrice(offer, change.Price) && offer.Version != change.Price.Version)
+            || priceChanges.Any(change => offerById[change.Price.OfferId] is var offer && !ChannelOfferEdits.HoldsPrice(offer, change.Price, WaitsForOwnPrice(change.VariantId, offer)) && offer.Version != change.Price.Version)
             || productChanges.Any(change => productById[change.ProductId] is var product && !HoldsProduct(product, shownCards[change.ProductId], change, currentBrandIds.GetValueOrDefault(change.ProductId)) && product.Version != change.Version))
             return Stale("Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.");
         // SEC-003: past the nightly check's price guard the file is applied only when the user confirmed the preview's
         // warning; measured on the stored prices, so a client that skips the preview is held the same way.
         var guard = ProductTransferPriceGuard.Evaluate(PriceGuardPairs(changes,
-            offerId => offerById.TryGetValue(offerId, out var offer) ? (offer.SalePrice, offer.ListPrice) : null,
+            offerId => offerById.TryGetValue(offerId, out var offer) ? (offer.OwnSalePrice ?? offer.SalePrice, offer.OwnListPrice ?? offer.ListPrice) : null,
             variantId => byId[variantId] is var variant
                 ? (variant.DefaultSalePrice ?? productById.GetValueOrDefault(variant.ProductId)?.DefaultSalePrice, variant.DefaultListPrice ?? productById.GetValueOrDefault(variant.ProductId)?.DefaultListPrice)
                 : (null, null)));
@@ -525,7 +530,15 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         foreach (var price in change.Prices ?? [])
         {
             var offer = offerById[price.OfferId];
-            if (HoldsPrice(offer, price)) continue;
+            var waits = WaitsForOwnPrice(variant.Id, offer);
+            if (ChannelOfferEdits.HoldsPrice(offer, price, waits)) continue;
+            (offer.OwnSalePrice, offer.OwnListPrice) = waits ? ((decimal?)price.SalePrice, (decimal?)price.ListPrice) : (null, null);
+            if (waits)
+            {
+                ownPricesKept++;
+                Written(variant);
+                continue;
+            }
             offer.SalePrice = price.SalePrice;
             offer.ListPrice = price.ListPrice;
             offer.PriceVersion++;
@@ -552,15 +565,15 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
     // The offers that follow a changed panel price.
     private async Task RepriceFollowersAsync()
     {
-        // A store price the file names for an offer wins over the panel price it follows; every other offer that follows
-        // the panel price (Özel Fiyat off) takes the file's panel price and goes like a store price edit (E).
+        // Every offer that follows the panel price (Özel Fiyat off) takes the file's panel price and goes like a store price edit (E), one
+        // whose own price the file only left waiting included. A store price written above as the offer's price stays.
         followersRepriced = 0;
         if (panelSavedBefore.Count > 0)
         {
             var panelChanges = panelSavedBefore.ToDictionary(pair => pair.Key, pair => byId[pair.Key] is var changed && productById[changed.ProductId] is var card
                 ? new PanelPriceOffers.PanelPriceChange(changed.DefaultSalePrice, card.DefaultSalePrice, changed.DefaultListPrice, card.DefaultListPrice, pair.Value)
                 : null!);
-            var followers = await PanelPriceOffers.RepriceFollowersAsync(db, tenantId, panelChanges, offerById.Keys.ToHashSet(), ImportReason, $"USER:{userId:D}", now, cancellationToken);
+            var followers = await PanelPriceOffers.RepriceFollowersAsync(db, tenantId, panelChanges, repricedOffers.Select(offer => offer.Id).ToHashSet(), ImportReason, $"USER:{userId:D}", now, cancellationToken);
             repricedOffers.AddRange(followers);
             followersRepriced = followers.Count;
             foreach (var offer in followers) Written(byId[offer.VariantId]);
@@ -783,7 +796,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
             TargetType = "ProductVariant",
             TargetId = null,
             Reason = $"Ürün dosyası içe aktarıldı: {written.Count} varyant ({products.Count} ürün); maliyet {costsUpdated} güncellendi, {costsCleared} silindi; "
-                + $"desi {desiUpdated}; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
+                + $"desi {desiUpdated}; stok {stocksUpdated}; mağaza fiyatı {pricesUpdated}; Özel Fiyat olarak saklanan {ownPricesKept}; panel fiyatını izleyen mağaza fiyatı {followersRepriced}; "
                 + $"ürün adı {titlesUpdated}; açıklama {descriptionsUpdated}; barkod {barcodesUpdated}; model kodu {modelCodesUpdated} güncellendi, {modelCodesCleared} silindi; "
                 + $"panel fiyatı {panelPricesUpdated}; KDV {vatUpdated}; marka {brandsUpdated} ürün kartı ({brandsCreated} yeni marka).",
             CorrelationId = correlationId,
@@ -842,7 +855,7 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(
             written.Count, costsUpdated, costsCleared, desiUpdated, stocksUpdated, pricesUpdated, products.Count,
             titlesUpdated, barcodesUpdated, modelCodesUpdated, modelCodesCleared, panelPricesUpdated, vatUpdated, brandsUpdated, brandsCreated,
-            ModelMirror.ColoursReached(db.ModelMirrorReport), descriptionsUpdated));
+            ModelMirror.ColoursReached(db.ModelMirrorReport), descriptionsUpdated, ownPricesKept));
     }
 
     private void Written(ProductVariant variant)
@@ -912,7 +925,10 @@ internal sealed class ProductTransferApplyRun(AppDbContext db, TimeProvider time
         return productIds.ToDictionary(id => id, id => new HashSet<Guid>(codes.GetValueOrDefault(id) is { } key && brandOf.TryGetValue(id, out var brand) && cardsByKey.TryGetValue((key, brand), out var cards) ? cards : []) { id });
     }
 
-    private static bool HoldsPrice(ChannelOffer offer, ProductTransferPriceChange price) => offer.SalePrice == price.SalePrice && offer.ListPrice == price.ListPrice;
+    // Özel Fiyat off and a panel price saved: the panel price goes (PanelPriceOfferPolicy.InForce), so the file's store price is kept as the
+    // own price that waits for Özel Fiyat; the file never turns it on (owner, 24 Dec 2026). A panel price of the same file counts.
+    private bool WaitsForOwnPrice(Guid variantId, ChannelOffer offer) =>
+        offer.FollowsPanelPrice != false && (byId[variantId].DefaultSalePrice is > 0 || cardsWithPanelPrice.Contains(byId[variantId].ProductId));
 
     private static ServiceResult<ProductTransferApplyResult> Invalid(string code, string message) => ServiceResult<ProductTransferApplyResult>.Fail(code, message, 400);
     private static ServiceResult<ProductTransferApplyResult> Stale(string message) => ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_STALE", message, 409);

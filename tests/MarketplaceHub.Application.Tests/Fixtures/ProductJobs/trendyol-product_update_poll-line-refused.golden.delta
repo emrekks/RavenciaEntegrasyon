@@ -50,7 +50,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=966  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
+=1038  Tables[IntegrationJob].Rows[0].PayloadJson.Phase
 ~            "Phase": "SUBMIT_DELIVERY",
 =55  Tables[IntegrationJob].Rows[0].PayloadJson.ExternalOperationId
 ~            "ExternalOperationId": null,

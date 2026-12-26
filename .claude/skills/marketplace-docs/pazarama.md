@@ -97,17 +97,16 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   return's own day: 3 Dec 2026 paid 331.42 = 556.08 − 224.66 (one of two returns, transacted 6 Nov; the other, 20 Nov,
   not yet). The Hakediş places each such debt on the first payout day at least 14 days after the return
   (`PayoutBuilder.WithPazaramaCargoDebts`; the data only bounds the lag to 14-27 days).
-- Movement `status` words seen live (read-only, 25 Dec 2026, all 17 rows): "Satış" 8 (due day to come), "Ödeme Yapıldı" 7,
-  "İade - Tahsil edildi" 2 (−614.01 each). The docs list no words (`pazarama-api-son.md:3666-3716`,
+- Movement `status` words seen live (read-only, 25 Dec 2026, every row): "Satış" (due day to come), "Ödeme Yapıldı",
+  "İade - Tahsil edildi". The docs list no words (`pazarama-api-son.md:3666-3716`,
   the sample shows "Satış" only). "İade - Tahsil edildi" is a closed refund. Source: the seller panel's waiting allowance
-  screen, 25 Dec 2026: Bekleyen İade Tutarı 0,00, and its total (7,458.80) equal to the Hakediş's payouts to come. Both
+  screen, 25 Dec 2026: Bekleyen İade Tutarı 0,00, and its total equal to the Hakediş's payouts to come. Both
   refunds share their sale's `transferredDate` (14 and 24 Dec), and those sales read "Ödeme Yapıldı". The Hakediş takes
   the whole word as closed (`PayoutBuilder.IsPazaramaCollected`): out of the balance and out of its day's paid amount, listed
-  apart in that day's records; any other word stays unknown. Not known: which payout really took a refund (14 Dec: 614.01
-  against 488.60 of sales), as no payout amount is reported; a paid day's amount is its paid records' sum, an estimate.
+  apart in that day's records; any other word stays unknown. Not known: which payout really took a refund, as no payout amount is reported; a paid day's amount is its paid records' sum, an estimate.
 - A sale and its refund share one `trxCode` (live 23 Nov-7 Dec 2026: orders 674000002 and 739000001 listed "Satış"
   +725 and "İade" −725 under one code; the docs say nothing on uniqueness, `pazarama-api-son.md:3666-3716`). Until
-  7 Dec 2026 the refund was written over the sale (both under the bare code) and the sale's allowance (~493.41 each)
+  7 Dec 2026 the refund was written over the sale (both under the bare code) and the sale's allowance
   was lost from the Hakediş. Since then a refund (negative `amount`) is stored as `{code}:RETURN`, the sale keeps the
   bare code (`PazaramaFinanceSyncJobHandler.Key`, B14A-01); the next read of an order restores an overwritten sale.
   Two or more movements of one kind under one code (partial refunds, instalments; `installmentNumber` is sent) get
@@ -173,6 +172,9 @@ Turkey time without offset; finance dates sent in Turkey time with milliseconds.
   önceki değerleriyle aynı olamaz") of a whole request or of one barcode in the batch result counts as already held,
   not failed (`PazaramaHttpClient.PushAsync`, `PazaramaBatchMapper.Merge`; scan finding O2, 23 Nov 2026; whether
   Pazarama also answers it per barcode is not documented, the panel accepts both).
+- One refused barcode refuses the whole price or stock request, and the answer does not name it in a field the panel reads.
+  A gathered send (`PriceSendGathering`, off by default) is split in halves to find it. A list of several lines of which
+  Pazarama took none counts as a refusal of the request, not of its lines: they go again one by one (`PazaramaPriceStockPush`).
 - A discount of 70% or more goes to approval. Price/stock results can take up to 4 h; product batch results are
   queryable for 4 h.
 - Orders without a package get a virtual package `order:{orderNumber}`.

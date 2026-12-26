@@ -635,6 +635,8 @@ etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdad�
 Anahtar `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
 açar. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
 kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Pazarama toplu fiyat gönderimi".
+Ölçmek: her toplu gönderim worker günlüğüne tek satır yazar (satır, istek, bölme, kendi gönderimine kalan, reddedilen, süre): `/prod-logs logs worker --since 2h --grep PAZARAMA_GATHERED_SEND`.
+Satır istekler gidince yazılır; Pazarama'nın sonradan bildirdiği satır retleri İşlem Takibi'ndedir.
 
 ## İkinci worker
 
@@ -1311,7 +1313,8 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
    kaybolurdu. Bekleyen yayın kuyruğa `SHIP_QUEUE_POLL_SECONDS` (120 sn) arayla bakar; sıranın geldiğini en çok o kadar geç görür.
    Önünde 2, 4 ya da 6 bilet olan yayın yalnız 2, 3 ya da 4 aralıkta bir tam bakar (en çok 8 dakika); aradaki her aralıkta tek istekle
    kuyruk dallarını okur, bu yüzden trenle `main`'e çıktığını ya da kuyruğun ilerlediğini yine en çok bir aralık geç görür. Bekleme süresi
-   dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar. Kilidi tutan yayın trenindeki
+   dolan yayın `not pushed` demeden önce bir trenin onu `main`'e çıkarıp çıkarmadığına bir kez daha bakar: önce tren işaretine, işaret
+   yoksa `main`'in kendisine (`pushed (main already carries <sha>)`). Kilidi tutan yayın trenindeki
    yayınları, sayılarına göre, aynı katla seyrek denetler. Sıra ve kilit kuralı bundan etkilenmez. Saatte yaklaşık istek: önünde tek
    bilet olan yayın 130, en arkadaki 60, kilidi tutan 245 (iki yayınlı tren) ile 295 (dokuz yayınlı) arası; üç yayın birlikte 455, on
    yayın birlikte 980. Depodaki bütün çalışmalar iş akışı anahtarının tek saatlik sınırını (depo başına 1.000 istek) paylaşır. İstek
@@ -1342,6 +1345,9 @@ yalnız `main` üzerindeki Ship'i o commit için başlatır ve istek dalını si
 5. Tek başına (bekleyen yok, tren dağıldı ya da `train=false`): `main` ilerlediyse ayrı bir worktree'de `origin/main` birleştirilir,
    dala düz push edilir (dal bu arada ilerlediyse durur, üstüne yazılmaz) ve birleşmenin Validate'i beklenir; ilerlemediyse dalın kendi
    Validate'i beklenir (ikinci bir Validate yok). Çakışma yayını durdurur: `not pushed: merge conflict with main (…)`.
+   `SHIP_TOKEN`'ın Workflows izni yoksa GitHub iş akışı dosyası değiştiren birleşmeyi reddeder: `.github/workflows/` dosyasına dokunan dal,
+   `main` o dosyayı değiştirdiyse yayından önce elle `main` ile birleştirilir (`not pushed: the merge with main changes <dosya>, which the
+   ship token may not push; merge main into codex/<konu> by hand and ship again`).
 6. `main`'e yalnız `git merge-base --is-ancestor origin/main <sha>` iken itilir (`pushed`); force-push yoktur. Bilet ve kilit dalı
    itmeden hemen sonra (ya da çalışma durunca) bırakılır.
 7. Commit'i taşıyan Deploy beklenir. GitHub bir Deploy çalışmasına deploy ettiği commit'in değil, Validate bittiği andaki `main` ucunun
@@ -1405,6 +1411,9 @@ denetler.
   değer sayı olmalıdır, değilse cevap reddedilir. Yeni bir sorgu: yalnız `count(*) [FILTER (WHERE …)] AS <ad>` sütunlu tek bir
   `SELECT` dosyası ve adının `live-check.yml`'deki seçim listesine eklenmesi; `tests/ops/test-live-check.sh` ikisinin aynı olduğunu ve
   sorgunun yalnız saydığını denetler.
+
+Bazı GitHub makineleri sunucunun 22. kapısına hiç ulaşamaz. Yalnız bu durumda (`unreachable`) iş yeşil biter ve sıradaki iş
+(`check-retry-1`, `check-retry-2`) yeni bir makineden yeniden dener; başka her hata hemen kırmızıdır.
 
 Sonuç çalışmanın özet sayfasında ve iş logundadır. Ship'in canlı adımı aynı denetimi `.github/actions/live-check/action.yml` (bileşik
 eylem) ile çalıştırır.
@@ -1512,13 +1521,14 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 - **Test şeritleri ölçülen süreyle dengelenir** (20 Aralık 2026): `backend-postgres` şeritleri ve `backend` parçaları
   `.github/scripts/ci-lanes.mjs` ile `.github/scripts/ci-lanes.json`'daki sınıf sürelerinden üretilir; ci.yml'deki
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
-  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir (dokuz şerit, her biri ~300 sn test; önceki şeritler
-  5,5–10,7 dk sürüyordu). `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
+  `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir. Bir şerit makinenin 4 çekirdeğinin ~1,5'ini
+  kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`/`pair_filter`): her birinin kendi
+  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
   düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
   (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
   en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
   yöntem yöntem bölünür, çünkü yöntemleri sırayla koşar ve toplam ~5 dk tutar), `unit-2` kalanı. Her şerit ve parça TRX'ini
-  `pg-lane-trx-<şerit>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
+  `pg-lane-trx-<işin ilk şeridi>` / `backend-trx-<parça>` adıyla 7 gün saklar. Yeniden dengelemek: yeşil koşuların bu artefaktlarını indir,
   `node .github/scripts/ci-lanes.mjs --measure postgres|backend <klasörler>`, sonra `--write`. Test adımı 8 dakikayı geçen
   şerit için uyarı yazar. Bölmeyi `tests/ops/test-ci-lanes.sh` sınar (ci.yml tabloyla aynı mı; kaynaklardaki her test yöntemi kendi
   kümesinin tam bir şeridinde mi: liste karşılaştırması, eksik ya da çift yok); `PostgreSqlLaneSplitArchitectureTests` aynı şeyi

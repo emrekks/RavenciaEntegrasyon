@@ -25,6 +25,7 @@
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[0].ListPrice
 ~          "ListPrice": 1000.0000,
+=2  Tables[ChannelOffer].Rows[0].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[0].SalePrice
 ~          "SalePrice": 900.0000,
@@ -35,6 +36,7 @@
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[1].ListPrice
 ~          "ListPrice": 1000.0000,
+=2  Tables[ChannelOffer].Rows[1].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[1].SalePrice
 ~          "SalePrice": 900.0000,
@@ -45,6 +47,7 @@
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[2].ListPrice
 ~          "ListPrice": 1000.0000,
+=2  Tables[ChannelOffer].Rows[2].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[2].SalePrice
 ~          "SalePrice": 900.0000,

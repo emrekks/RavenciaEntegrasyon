@@ -359,7 +359,7 @@
 -          "RejectionCode": "REMOTE_VALIDATION",
 -          "TenantId": "tenant",
 -          "VariantId": "variant-MZ300-0L"
-=880  Tables[ExternalEffectRecord].Rows[0].EffectType
+=952  Tables[ExternalEffectRecord].Rows[0].EffectType
 ~          "EffectType": "PRODUCT_CREATE",
 =1  Tables[ExternalEffectRecord].Rows[0].Id
 ~          "Id": "id32",
@@ -689,7 +689,7 @@
 +          "VerifiedAt": "T-1.00:00:00",
 +          "Version": 1
 +        },
-@ 2544-2561 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
+@ 2616-2633 "INVENTORY_WRITE"→"PRICE_WRITE"  Tables[PlatformCapability].Rows[1]
 =17
 ~        }
 +      ]

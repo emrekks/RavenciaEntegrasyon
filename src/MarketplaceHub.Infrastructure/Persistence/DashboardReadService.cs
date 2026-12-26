@@ -479,8 +479,8 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
 // What the performance panel counts as revenue. Owner decision (20 Oct 2026): revenue is the net sale; cancelled orders
 // and packages are left out; what was returned is left out of revenue and shown on its own line. The net sale is what the
 // customer paid plus the marketplace's own discount (OrderLine.PlatformDiscount), which the marketplace pays the seller:
-// Trendyol's Net Satış is the list price less the seller's discount only (1-2 Nov 2026: 18,655.38, the panel 18,505.38
-// before, the 150.00 being one order's Trendyol discount).
+// Trendyol's Net Satış is the list price less the seller's discount only (1-2 Nov 2026: the panel
+// was lower before, by one order's Trendyol discount).
 public static class DashboardRevenuePolicy
 {
     public static readonly string[] CancelledStatuses = ["CANCELLED", "CANCELED"];

@@ -54,7 +54,7 @@ public sealed class PayoutsLatestPayoutTests
     [Fact]
     public void Last_paid_is_the_newest_payout_of_any_marketplace()
     {
-        // Live 3-4 Nov 2026: Trendyol TR paid 16,628.95 on 2 Nov, Hepsiburada 8,173.54 (TotalPayment) on 3 Nov.
+        // 3-4 Nov 2026: Trendyol TR paid on 2 Nov, Hepsiburada (TotalPayment) on 3 Nov.
         var hbPaid = new PayoutRow
         {
             ConnectionId = Hb,
@@ -80,8 +80,8 @@ public sealed class PayoutsLatestPayoutTests
     [Fact]
     public void A_payout_whose_records_are_not_read_yet_has_no_records_total()
     {
-        // Live 5-6 Nov 2026: the 25,118.00 TL payout of 5 Nov had 14 deductions carrying its id before its sales were read;
-        // their −13,454.74 TL was shown as the records' total, 38,572.74 TL "off" the payout.
+        // 5-6 Nov 2026: a payout had deductions carrying its id before its sales were read;
+        // their negative sum was shown as the records' total, far "off" the payout.
         var deduction = TySale("d1", 0m, null) with
         {
             Source = TrendyolFinanceRequestContract.OtherFinancials,
@@ -105,7 +105,7 @@ public sealed class PayoutsLatestPayoutTests
     [Fact]
     public void Two_payouts_on_one_day_show_the_same_one_in_any_read_order()
     {
-        // Live 5 Nov 2026: Trendyol AZ 399.63 and TR 25,118.00 on the same day; the query has no order.
+        // 5 Nov 2026: Trendyol AZ and TR on the same day; the query has no order.
         PayoutOrderRow az = new(Ty, "78600002", 399.63m, new DateTimeOffset(2026, 11, 5, 2, 36, 42, TimeSpan.Zero), "AZ", "Azerbaycan");
         PayoutOrderRow tr = new(Ty, "78600001", 25118m, new DateTimeOffset(2026, 11, 5, 1, 35, 55, TimeSpan.Zero), "TR", "Türkiye, Körfez");
         var today = new DateOnly(2026, 11, 5);

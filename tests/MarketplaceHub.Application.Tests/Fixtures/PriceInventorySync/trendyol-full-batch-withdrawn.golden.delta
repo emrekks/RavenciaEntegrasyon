@@ -62,7 +62,7 @@
 ~          "LastSentQuantity": 3.0000,
 =1  Tables[ChannelOffer].Rows[0].LastStockProjectionVersion
 ~          "LastStockProjectionVersion": 0,
-=10  Tables[ChannelOffer].Rows[0].Version
+=12  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 1
 =7  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
@@ -70,7 +70,7 @@
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
 =41  Tables[FullStockReconcileRun].Table
 ~      "Table": "FullStockReconcileRun",
@@ -243,7 +243,7 @@
 +          "MaxAttempts": 5,
 +          "OperationType": "sync",
 +          "PayloadHash": "<hash>",
-@ 294-371  Tables[IntegrationJob].Rows[1].PayloadJson
+@ 298-375  Tables[IntegrationJob].Rows[1].PayloadJson
 =1
 ~            "JobId": "job-2",
 =76

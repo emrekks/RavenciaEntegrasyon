@@ -14,9 +14,9 @@ public sealed class RepairPayoutServiceFeeMarks : Migration
 
     // The first payout read (AddMarketplacePayouts, 3 Nov 2026 21:58Z) asked Trendyol for each payout's deduction invoices
     // with the PlatformServiceFee filter too; asked by payout id, Trendyol ignores the filter and answers every deduction
-    // invoice of the payout, so cargo, advertising and other invoices were marked as platform service fees (live: 95
-    // "Kargo Fatura" 168,487.89 TL, 12 "Reklam Bedeli"...). The report then found almost no cargo invoice, estimated the
-    // cargo again and the profit margin fell from 21.1% to 12.3%. The read no longer sends the filter by payout id; here the
+    // invoice of the payout, so cargo, advertising and other invoices were marked as platform service fees (live:
+    // "Kargo Fatura", "Reklam Bedeli"...). The report then found almost no cargo invoice, estimated the
+    // cargo again and the profit margin fell. The read no longer sends the filter by payout id; here the
     // wrong marks go: a deduction invoice marked so whose own name is not "Platform Hizmet Bedeli" loses the mark and takes
     // the category TrendyolFinanceCategorizer.ByKeyword gives its name (kargo, erken ödeme, reklam, ceza/gecikme, stopaj,
     // komisyon, hizmet/platform; none of them: another deduction). The marks Trendyol gave through the filter by date

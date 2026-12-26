@@ -20,7 +20,7 @@ if out="$(node "$lanes" --verify 2>&1)"; then pass "every test of the sources ru
 # The partition rules on made-up tables and tests (the module's own functions, nothing of the repository's table).
 synthetic="$(node --input-type=module - "$lanes" <<'EOF' 2>&1
 const { pathToFileURL } = await import('node:url')
-const { laneFilters, matches, verify, balance } = await import(pathToFileURL(process.argv[2]).href)
+const { laneFilters, matches, verify, balance, matrixEntries } = await import(pathToFileURL(process.argv[2]).href)
 const test = (className, method, category = 'PostgreSql', lane = null) => ({ className, method, fullName: `Ns.${className}.${method}`, category, lane })
 const postgres = {
   kind: 'postgres', matrixKey: 'lane', prefix: 'Category=PostgreSql&PostgreSqlLane!=Load', strategy: 'lpt',
@@ -53,6 +53,10 @@ lines.push(`fill=${balance(backend).find(lane => lane.name === 'one').units.join
 lines.push(`method=${where(backend, test('Replay', 'Long', null))}/${where(backend, test('Replay', 'Short', null))}/${where(backend, test('Replay', 'Longer', null))}`)
 lines.push(`backup=${where(backend, test('Chain', 'One', 'BackupChain'))}`)
 lines.push(`parts=${parts.map(part => part.name).join(',')}`)
+const entries = matrixEntries({ ...postgres, pairs: [['a', 'b']] })
+lines.push(`pairs=${entries.map(entry => entry.name + (entry.pair ? `+${entry.pair.name}` : '')).join(',')}`)
+const refused = pairs => { try { matrixEntries({ ...postgres, pairs }); return 'no' } catch { return 'yes' } }
+lines.push(`badpairs=${refused([['a', 'none']])}/${refused([['a', 'b'], ['b', 'rest']])}/${refused([['a', 'a']])}`)
 console.log(lines.join('\n'))
 EOF
 )" || true
@@ -66,6 +70,9 @@ assert_contains "$synthetic" "gap=1" "a test no lane selects is reported"
 assert_contains "$synthetic" "fill=Heavy,Replay.Long" "fill: the explicit part takes the heaviest units up to half the time"
 assert_contains "$synthetic" "method=one/two/one" "a split class runs per method (a longer name that contains a listed one goes with it)"
 assert_contains "$synthetic" "backup=none" "BackupChain tests stay out of the backend parts (their own job)"
+
+assert_contains "$synthetic" "pairs=solo,load,a+b,rest" "a pair is one job that runs both lanes, the others stay alone"
+assert_contains "$synthetic" "badpairs=yes/yes/yes" "a pair with an unknown lane or a lane named twice is refused"
 
 # The lanes in ci.yml: what each job runs and keeps.
 job_text() {
@@ -88,7 +95,8 @@ assert_eq "2" "$(grep -c "if: matrix.part == 'unit-1'" <<<"$backend")" "the EF m
 assert_eq "2" "$(grep -cE '^ +- part: ' <<<"$backend")" "two backend parts"
 assert_contains "$postgres" "# BEGIN ci-lanes postgres:" "the PostgreSQL lanes are generated"
 assert_contains "$postgres" "name: pg-lane-trx-" "each lane keeps its TRX for the next rebalance"
-assert_eq "11" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "eleven PostgreSQL lanes (main-1, load and nine balanced)"
+assert_eq "14" "$(grep -cE '^ +(- lane|pair): ' <<<"$postgres")" "fourteen PostgreSQL lanes (main-1, load and twelve balanced)"
+assert_eq "8" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in eight jobs: the balanced lanes run two to a job"
 # The PostgreSQL lanes run one class at a time, so their expected seconds are wall time (the backend parts sum test durations
 # that run four at a time, so their numbers are not).
 budget="$(node "$lanes" | awk '/^[a-z]+:$/ { set = $1 } set == "postgres:" && $2 ~ /^[0-9]+$/ && $3 == "s" && $2 > max { max = $2 } END { print max + 0 }')"

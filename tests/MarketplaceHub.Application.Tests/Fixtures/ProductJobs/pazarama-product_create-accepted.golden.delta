@@ -339,14 +339,14 @@
 ~          "Id": "listing-profile-connection-PAZARAMA-card-0-MZ300-0L",
 ~          "ProfileId": "profile-connection-PAZARAMA-card-0",
 ~          "RejectionCode": null,
-=301  Tables[ChannelOffer].Rows[12].LastPriceHash
+=325  Tables[ChannelOffer].Rows[12].LastPriceHash
 ~          "LastPriceHash": "<hash>",
 ~          "LastSentAt": "T+00:01:00",
 ~          "LastSentCode": "remote-869000000111",
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[12].Version
+=13  Tables[ChannelOffer].Rows[12].Version
 ~          "Version": 2
 =6  Tables[ChannelOffer].Rows[13].LastPriceHash
 ~          "LastPriceHash": "<hash>",
@@ -355,9 +355,9 @@
 ~          "LastSentListPrice": 900.0000,
 ~          "LastSentQuantity": 5.0000,
 ~          "LastSentSalePrice": 630.0000,
-=11  Tables[ChannelOffer].Rows[13].Version
+=13  Tables[ChannelOffer].Rows[13].Version
 ~          "Version": 2
-=536  Tables[ExternalEffectRecord].Rows[0].CompletedAt
+=580  Tables[ExternalEffectRecord].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:02:08",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
 ~          "CreatedAt": "T+00:02:06",
@@ -592,7 +592,7 @@
 +    {
 =277  Tables[MarketplaceVariantLink].Rows[11]
 +        },
-@ 2670-2692 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
+@ 2742-2764 "N11"→"PAZARAMA"  Tables[MarketplaceVariantLink].Rows[12]
 =2
 ~          "ExternalBarcode": null,
 ~          "ExternalId": "remote-869000000011",

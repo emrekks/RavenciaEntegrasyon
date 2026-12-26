@@ -165,6 +165,8 @@
 +          "LastSentSalePrice": 120.0000,
 +          "LastStockProjectionVersion": null,
 +          "ListPrice": 150.0000,
++          "OwnListPrice": null,
++          "OwnSalePrice": null,
 +          "PriceVersion": 1,
 +          "RoundingMode": "HALF_EVEN",
 +          "SafetyStock": 0.0000,
@@ -197,7 +199,7 @@
 +          "UserDefined": true,
 +          "Version": 1
 +        },
-@ 448-463 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
+@ 450-465 "PRICE_WRITE"→"STOCK_WRITE"  Tables[ConnectionSyncPolicy].Rows[1]
 =15
 ~        }
 +      ]
@@ -222,49 +224,49 @@
 +          "UnclearChecks": 0,
 +          "VerificationSeconds": 0
 +        },
-@ 485-501 "00:04"→"01:20"  Tables[ExternalEffectRecord].Rows[1]
+@ 487-503 "00:04"→"01:20"  Tables[ExternalEffectRecord].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:18",
 =2
 ~          "Id": "id2",
 ~          "IdempotencyKey": "price-inventory:job-2",
 =8
-@ 502-518 "01:20"→"02:01"  Tables[ExternalEffectRecord].Rows[2]
+@ 504-520 "01:20"→"02:01"  Tables[ExternalEffectRecord].Rows[2]
 =4
 ~          "CreatedAt": "T+00:01:59",
 =2
 ~          "Id": "id3",
 ~          "IdempotencyKey": "price-inventory:job-3",
 =8
-@ 519-535 "01"→"42"  Tables[ExternalEffectRecord].Rows[3]
+@ 521-537 "01"→"42"  Tables[ExternalEffectRecord].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:40",
 =2
 ~          "Id": "id4",
 ~          "IdempotencyKey": "price-inventory:job-4",
 =8
-@ 536-552 "02:42"→"03:23"  Tables[ExternalEffectRecord].Rows[4]
+@ 538-554 "02:42"→"03:23"  Tables[ExternalEffectRecord].Rows[4]
 =4
 ~          "CreatedAt": "T+00:03:21",
 =2
 ~          "Id": "id5",
 ~          "IdempotencyKey": "price-inventory:job-5",
 =8
-@ 553-569 "03:23"→"04:06"  Tables[ExternalEffectRecord].Rows[5]
+@ 555-571 "03:23"→"04:06"  Tables[ExternalEffectRecord].Rows[5]
 =4
 ~          "CreatedAt": "T+00:04:04",
 =2
 ~          "Id": "id6",
 ~          "IdempotencyKey": "price-inventory:job-6",
 =8
-@ 570-586 "06"→"47"  Tables[ExternalEffectRecord].Rows[6]
+@ 572-588 "06"→"47"  Tables[ExternalEffectRecord].Rows[6]
 =4
 ~          "CreatedAt": "T+00:04:45",
 =2
 ~          "Id": "id7",
 ~          "IdempotencyKey": "price-inventory:job-7",
 =8
-@ 587-603 "04:47"→"05:28"  Tables[ExternalEffectRecord].Rows[7]
+@ 589-605 "04:47"→"05:28"  Tables[ExternalEffectRecord].Rows[7]
 =4
 ~          "CreatedAt": "T+00:05:26",
 =2
@@ -311,7 +313,7 @@
 +                  "salePrice": 120.00,
 +                  "listPrice": 150.00
 +                },
-@ 654-659 "869200000001"→"869200000002"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1]
+@ 656-661 "869200000001"→"869200000002"  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1]
 =5
 ~                }
 +              ]
@@ -337,7 +339,7 @@
 +                "PriceHeld": false,
 +                "StockHeld": false
 +              },
-@ 669-688  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
+@ 671-690  Tables[IntegrationJob].Rows[0].PayloadJson.Lines[1]
 =1
 ~                "VariantId": "variant-PS-2",
 ~                "OfferId": "offer-PS-2",
@@ -377,7 +379,7 @@
 +          "Version": 1,
 +          "WaitingChecks": 0
 +        },
-@ 626-738  Tables[IntegrationJob].Rows[1]
+@ 628-740  Tables[IntegrationJob].Rows[1]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-2",
 =1
@@ -386,7 +388,7 @@
 =10
 ~            "JobId": "job-2",
 =90
-@ 739-851  Tables[IntegrationJob].Rows[2]
+@ 741-853  Tables[IntegrationJob].Rows[2]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-3",
 =1
@@ -395,7 +397,7 @@
 =10
 ~            "JobId": "job-3",
 =90
-@ 852-964  Tables[IntegrationJob].Rows[3]
+@ 854-966  Tables[IntegrationJob].Rows[3]
 =8
 ~          "EffectIdempotencyKey": "price-inventory:job-4",
 =1
@@ -404,7 +406,7 @@
 =10
 ~            "JobId": "job-4",
 =90
-@ 965-1077 "4"→"5"  Tables[IntegrationJob].Rows[4]
+@ 967-1079 "4"→"5"  Tables[IntegrationJob].Rows[4]
 =25
 ~            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
 =27
@@ -412,7 +414,7 @@
 =19
 ~                "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
 =39
-@ 965-1077 "4"→"6"  Tables[IntegrationJob].Rows[5]
+@ 967-1079 "4"→"6"  Tables[IntegrationJob].Rows[5]
 =25
 ~            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
 =27
@@ -426,7 +428,7 @@
 ~                "MerchantSku": "PS-1",
 ~                "HepsiburadaSku": "869200000001",
 =37
-@ 965-1077 "4"→"7"  Tables[IntegrationJob].Rows[6]
+@ 967-1079 "4"→"7"  Tables[IntegrationJob].Rows[6]
 =25
 ~            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
 =27
@@ -434,7 +436,7 @@
 =19
 ~                "PriceHash": "4B5E1BC1D699ACCC48D3DA7DF48BFA7E440B9D2C1BC98F8DBEDBB51B63B7E220",
 =39
-@ 1304-1416 "7"→"8"  Tables[IntegrationJob].Rows[7]
+@ 1306-1418 "7"→"8"  Tables[IntegrationJob].Rows[7]
 =25
 ~            "PayloadHash": "6B34F6CFBB0D715B9BB4F88CB12D3CBC8BD372DF245748B35556E3C44E709BF9",
 =7
@@ -516,7 +518,7 @@
 +          "VariantId": "variant-PS-1",
 +          "Version": 1
 +        },
-@ 1528-1550 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
+@ 1530-1552 "869200000001"→"869200000002"  Tables[MarketplaceVariantLink].Rows[1]
 =5
 ~          "ExternalSku": "PS-2",
 =4
@@ -610,7 +612,7 @@
 +          "Trigger": "AUTOMATIC",
 +          "VariantId": "variant-PS-1"
 +        },
-@ 1634-1658 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
+@ 1636-1660 "14"→"56"  Tables[PriceStockSendLog].Rows[1]
 =4
 ~          "CreatedAt": "T+00:01:21",
 =1
@@ -624,7 +626,7 @@
 =1
 ~          "Result": "UNKNOWN",
 =5
-@ 1659-1683 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
+@ 1661-1685 "01:56"→"02:37"  Tables[PriceStockSendLog].Rows[2]
 =4
 ~          "CreatedAt": "T+00:02:02",
 =1
@@ -636,7 +638,7 @@
 =8
 ~          "Result": "REJECTED",
 =5
-@ 1659-1683 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[3]
+@ 1661-1685 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[3]
 =4
 ~          "CreatedAt": "T+00:02:43",
 =1
@@ -646,7 +648,7 @@
 ~          "Id": "id13",
 ~          "JobId": "job-4",
 =14
-@ 1634-1658 "01:14"→"03:59"  Tables[PriceStockSendLog].Rows[4]
+@ 1636-1660 "01:14"→"03:59"  Tables[PriceStockSendLog].Rows[4]
 =4
 ~          "CreatedAt": "T+00:03:24",
 =4
@@ -655,7 +657,7 @@
 =6
 ~          "PreviousQuantity": 5.0000,
 =7
-@ 1709-1733 "03:18"→"04:42"  Tables[PriceStockSendLog].Rows[5]
+@ 1711-1735 "03:18"→"04:42"  Tables[PriceStockSendLog].Rows[5]
 =4
 ~          "CreatedAt": "T+00:04:07",
 =1
@@ -665,7 +667,7 @@
 ~          "Id": "id15",
 ~          "JobId": "job-6",
 =14
-@ 1759-1783 "04:42"→"05:23"  Tables[PriceStockSendLog].Rows[6]
+@ 1761-1785 "04:42"→"05:23"  Tables[PriceStockSendLog].Rows[6]
 =4
 ~          "CreatedAt": "T+00:04:48",
 =1
@@ -675,7 +677,7 @@
 ~          "Id": "id16",
 ~          "JobId": "job-7",
 =14
-@ 1784-1808 "05:23"→"06:04"  Tables[PriceStockSendLog].Rows[7]
+@ 1786-1810 "05:23"→"06:04"  Tables[PriceStockSendLog].Rows[7]
 =4
 ~          "CreatedAt": "T+00:05:29",
 =2
@@ -684,7 +686,7 @@
 ~          "Id": "id17",
 ~          "JobId": "job-8",
 =14
-@ 1634-1658 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[8]
+@ 1636-1660 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[8]
 =9
 ~          "Id": "id18",
 =4
@@ -698,7 +700,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1659-1683 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[9]
+@ 1661-1685 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[9]
 =9
 ~          "Id": "id19",
 =4
@@ -708,7 +710,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1684-1708 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[10]
+@ 1686-1710 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[10]
 =9
 ~          "Id": "id20",
 =4
@@ -718,7 +720,7 @@
 =2
 ~          "VariantId": "variant-PS-2"
 =1
-@ 1859-1883 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[11]
+@ 1861-1885 "01:56"→"03:18"  Tables[PriceStockSendLog].Rows[11]
 =4
 ~          "CreatedAt": "T+00:02:43",
 =1
@@ -728,7 +730,7 @@
 ~          "Id": "id21",
 ~          "JobId": "job-4",
 =14
-@ 1909-1933 "18"→"59"  Tables[PriceStockSendLog].Rows[12]
+@ 1911-1935 "18"→"59"  Tables[PriceStockSendLog].Rows[12]
 =4
 ~          "CreatedAt": "T+00:03:24",
 =1
@@ -738,7 +740,7 @@
 ~          "Id": "id22",
 ~          "JobId": "job-5",
 =14
-@ 1934-1958 "03:59"→"04:42"  Tables[PriceStockSendLog].Rows[13]
+@ 1936-1960 "03:59"→"04:42"  Tables[PriceStockSendLog].Rows[13]
 =4
 ~          "CreatedAt": "T+00:04:07",
 =1
@@ -748,7 +750,7 @@
 ~          "Id": "id23",
 ~          "JobId": "job-6",
 =14
-@ 1784-1808 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[14]
+@ 1786-1810 "869200000001"→"869200000002"  Tables[PriceStockSendLog].Rows[14]
 =9
 ~          "Id": "id24",
 =4
@@ -789,7 +791,7 @@
 +        }
 +      ]
 +    },
-@ 2011-2039 "Product"→"ProductModel"  Tables[ProductModel]
+@ 2013-2041 "Product"→"ProductModel"  Tables[ProductModel]
 =4
 ~          "AttributesSavedAt": null,
 =3
@@ -831,7 +833,7 @@
 +          "Weight": null,
 +          "Width": null
 +        },
-@ 2069-2091 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
+@ 2071-2093 "869200000001"→"869200000002"  Tables[ProductVariant].Rows[1]
 =8
 ~          "Id": "variant-PS-2",
 =2

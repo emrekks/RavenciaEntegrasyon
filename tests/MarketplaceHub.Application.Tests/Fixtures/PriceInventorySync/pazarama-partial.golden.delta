@@ -38,13 +38,13 @@
 -        "no-transaction: Modified ChannelOffer x2, Modified PriceStockSendLog x2",
 =3  Runs[2. send-1].ClockReads
 ~      "ClockReads": 7
-=36  Tables[ChannelOffer].Rows[1].LastSentAt
+=38  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
 =1  Tables[ChannelOffer].Rows[1].LastSentListPrice
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=102  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
+=104  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "0D0F12F8D1389CAAD21F1B72F9C8703629FB7483F0C377E7D0C696DD7EEE5FF9",
 =1  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.price
 ~              "price": [

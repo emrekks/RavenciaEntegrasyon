@@ -29,6 +29,12 @@ inputs:
   known-hosts:
     description: "The server's known_hosts line(s) (secret RAVENCIA_RO_KNOWN_HOSTS)"
     required: true
+outputs:
+  unreachable:
+    description: >-
+      "true" when the check failed because this runner never reached the server's ssh port; another runner may
+      (not set for images with expect-sha, which waits and decides itself)
+    value: ${{ steps.check.outputs.unreachable }}
 runs:
   using: composite
   steps:
@@ -49,8 +55,10 @@ runs:
         echo "RAVENCIA_SSH_KEY=$RUNNER_TEMP/ravencia_ro" >> "$GITHUB_ENV"
 
     - name: Check
+      id: check
       shell: bash
       env:
+        LIVE_CHECK_CLASS_FILE: ${{ runner.temp }}/live-check-class
         SCRIPT: ${{ github.action_path }}/../../ship/live-check.sh
         PRESET: ${{ inputs.preset }}
         SINCE: ${{ inputs.since }}
@@ -60,6 +68,14 @@ runs:
         VERIFIED: ${{ inputs.deploy-verified }}
       run: |
         set -Eeuo pipefail
+        # live-check.sh leaves the class of a failed read in this file (ssh_class).
+        : > "$LIVE_CHECK_CLASS_FILE"
+        unreachable() {
+          if grep -qxE 'connection timed out|connection refused|no route to host|could not resolve' "$LIVE_CHECK_CLASS_FILE"; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+          fi
+        }
+        trap unreachable ERR
         case "$PRESET" in
           status) bash "$SCRIPT" status ;;
           images)

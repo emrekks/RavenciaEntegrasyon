@@ -57,7 +57,7 @@
 ~          "LastSentAt": "T-01:00:00",
 =2  Tables[ChannelOffer].Rows[0].LastSentQuantity
 ~          "LastSentQuantity": 3.0000,
-=12  Tables[ChannelOffer].Rows[0].Version
+=14  Tables[ChannelOffer].Rows[0].Version
 ~          "Version": 1
 =7  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
@@ -65,7 +65,7 @@
 ~          "LastSentListPrice": 130.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 100.0000,
-=11  Tables[ChannelOffer].Rows[1].Version
+=13  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
 =41  Tables[IntegrationJob].Table
 -      "Table": "ExternalEffectRecord",

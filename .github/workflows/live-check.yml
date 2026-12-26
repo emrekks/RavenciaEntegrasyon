@@ -28,9 +28,80 @@ on:
 permissions:
   contents: read
 
+# Some GitHub runners never get an answer from the server's port 22 while others reach it the same minute. Only that case
+# (output unreachable) hands over to the next job, which gets a fresh runner, as Deploy does; any other failure is red at once.
 jobs:
   check:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ship
+    timeout-minutes: 15
+    outputs:
+      unreachable: ${{ steps.live.outputs.unreachable }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Every read stops after 60 s (live-check.sh); this is the guard above it.
+      - name: Live check
+        id: live
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/live-check
+        with:
+          preset: ${{ inputs.preset }}
+          since: ${{ inputs.since }}
+          query: ${{ inputs.query }}
+          ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
+          known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
+
+      - name: Result
+        if: steps.live.outcome != 'success'
+        env:
+          UNREACHABLE: ${{ steps.live.outputs.unreachable }}
+        run: |
+          if [[ "$UNREACHABLE" != true ]]; then exit 1; fi
+          echo "::warning::This runner did not reach the server; the next job tries from a fresh one."
+
+  check-retry-1:
+    needs: check
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: ship
+    timeout-minutes: 15
+    outputs:
+      unreachable: ${{ steps.live.outputs.unreachable }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Live check
+        id: live
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: ./.github/actions/live-check
+        with:
+          preset: ${{ inputs.preset }}
+          since: ${{ inputs.since }}
+          query: ${{ inputs.query }}
+          ssh-key: ${{ secrets.RAVENCIA_RO_SSH_KEY }}
+          known-hosts: ${{ secrets.RAVENCIA_RO_KNOWN_HOSTS }}
+
+      - name: Result
+        if: steps.live.outcome != 'success'
+        env:
+          UNREACHABLE: ${{ steps.live.outputs.unreachable }}
+        run: |
+          if [[ "$UNREACHABLE" != true ]]; then exit 1; fi
+          echo "::warning::This runner did not reach the server; the next job tries from a fresh one."
+
+  check-retry-2:
+    needs: check-retry-1
+    if: github.ref == 'refs/heads/main' && needs.check-retry-1.outputs.unreachable == 'true'
     runs-on: ubuntu-latest
     environment: ship
     timeout-minutes: 15
@@ -40,7 +111,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Every read stops after 60 s (live-check.sh); this is the guard above it.
       - name: Live check
         timeout-minutes: 10
         uses: ./.github/actions/live-check

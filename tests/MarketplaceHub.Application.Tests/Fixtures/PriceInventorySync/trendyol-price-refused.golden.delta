@@ -91,7 +91,7 @@
 ~          "LastSentQuantity": 6.0000,
 ~          "LastSentSalePrice": 130.0000,
 ~          "LastStockProjectionVersion": 2,
-=1  Tables[ChannelOffer].Rows[0].PriceVersion
+=3  Tables[ChannelOffer].Rows[0].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[0].SalePrice
 ~          "SalePrice": 130.0000,
@@ -99,11 +99,11 @@
 ~          "Version": 4
 =7  Tables[ChannelOffer].Rows[1].LastSentAt
 ~          "LastSentAt": "T-01:00:00",
-=15  Tables[ChannelOffer].Rows[1].Version
+=17  Tables[ChannelOffer].Rows[1].Version
 ~          "Version": 1
 =59  Tables[ExternalEffectRecord].Rows[0]
 +        },
-@ 293-309 "04"→"46"  Tables[ExternalEffectRecord].Rows[1]
+@ 297-313 "04"→"46"  Tables[ExternalEffectRecord].Rows[1]
 =4
 ~          "CreatedAt": "T+00:00:44",
 =2
@@ -275,7 +275,7 @@
 +            "ConnectionId": "connection",
 +            "Phase": "POLL",
 +            "PayloadHash": "38FFE8E4C14F180853789EA370A59CAF558137E34FC9D0E90126F8C789DB992E",
-@ 462-469 "quantity\": 6"→"salePrice\": 130.00,"  Tables[IntegrationJob].Rows[2].PayloadJson.PayloadJson
+@ 466-473 "quantity\": 6"→"salePrice\": 130.00,"  Tables[IntegrationJob].Rows[2].PayloadJson.PayloadJson
 =5
 +                  "listPrice": 150.00
 =3
