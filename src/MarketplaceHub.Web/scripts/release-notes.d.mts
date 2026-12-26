@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite'
 
-export type ReleaseHistoryNote = { id: string; date: string; lines: string[]; category: string; kind: string; title: string; time?: string; details: string[] }
+export type ReleaseHistoryNote = { id: string; date: string; lines: string[]; category: string; kind: string; title: string; time?: string; at?: string; details: string[] }
 export type ReleaseNoteFile = { name: string; text: string }
 export const keptReleaseNotes: number
 export const releaseNoteLineLimit: number

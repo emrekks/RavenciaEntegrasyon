@@ -79,10 +79,13 @@ describe('the Sürüm Notları window', () => {
   })
 
   it('shows the time beside a note that has one and nothing beside one that has none', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{ ...history[0], time: '25.12 20:56' }, history[1]]))))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{ ...history[0], time: '00:56', at: '2026-12-25T00:56+03:00' }, history[1]]))))
     await open()
-    expect(row('Sürüm Penceresi').querySelector('time')!.textContent).toBe('25.12 20:56')
-    expect(row('Sürüm Penceresi').querySelector('time')!.getAttribute('datetime')).toBe('2026-12-25T20:56+03:00')
+    const time = row('Sürüm Penceresi').querySelector('time')!
+    // The note is of the 24th and went live on the 25th: the row says the clock alone, the whole moment is on the element.
+    expect(time.textContent).toBe('00:56')
+    expect(time.getAttribute('datetime')).toBe('2026-12-25T00:56+03:00')
+    expect(time.getAttribute('title')).toBe('25 Aralık 00:56')
     expect(row('Yurt Dışı Fatura').querySelector('time')).toBeNull()
   })
 

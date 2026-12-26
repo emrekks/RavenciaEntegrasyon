@@ -1,8 +1,8 @@
 Kategori: Genel
 Tür: İyileştirme
-Başlık: Sürüm Notlarında Tarih ve Saat
+Başlık: Sürüm Notlarında Yalnız Saat
 
-Sürüm Notları'nda her değişikliğin yanında panele eklendiği tarih ve saat yazar.
+Sürüm Notları'nda her değişikliğin yanında panele eklendiği saat yazar; gün yazmaz.
 
 Ayrıntı:
-Satırın sağında yalnız saat yazıyordu. Artık gün ve ay da yazar (örnek: 25.12 15:26, İstanbul saati).
+Satırın sağında yalnız İstanbul saati durur (örnek: 15:26). Günü, saatin üzerine gelince görürsün.
