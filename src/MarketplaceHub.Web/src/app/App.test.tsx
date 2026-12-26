@@ -88,6 +88,14 @@ describe('signing in', () => {
     await waitFor(() => host.querySelector('#login-email'))
   })
 
+  it.each([[false, 6], [true, 0]])('shows the travelling dots only without Hareketi Azalt (on: %s)', async (reduced, dots) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)', media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
+    server.me = [{ status: 401 }]
+    const { host } = mount()
+    await waitFor(() => host.querySelector('#login-email'))
+    expect(host.querySelectorAll('.auth-route-packet')).toHaveLength(dots)
+  })
+
   it('does not ask for the password while the server is unreachable or restarting', async () => {
     server.me = [{ status: 502 }]
     const { host } = mount()

@@ -274,8 +274,7 @@ html body .app-shell .rv-drawer.rv-mobile-drawer { width: min(264px, 82vw); }
 @media (max-width: 700px) {
   html body .rv-auth-page .rv-auth-atmosphere .auth-signal-scene { display: block; top: 352px; width: 660px; }
   html body .rv-auth-page .auth-signal-scene .auth-signal-routes { rotate: 90deg; }
-  html body .rv-auth-page .auth-signal-scene :is(.auth-signal-route-lines, .auth-signal-route-lines .auth-route-line-platform) { display: inline; }
-  @media (prefers-reduced-motion: no-preference) { html body .rv-auth-page .auth-signal-scene .auth-route-packet { display: inline; } }
+  html body .rv-auth-page .auth-signal-scene :is(.auth-signal-route-lines, .auth-signal-route-lines .auth-route-line-platform, .auth-route-packet) { display: inline; }
   html body .rv-auth-page .auth-signal-scene .auth-orbit-tag { display: flex; scale: .85; }
   html body .rv-auth-page .auth-signal-scene .auth-orbit-tag-trendyol { left: 71.7%; top: 9.4%; }
   html body .rv-auth-page .auth-signal-scene .auth-orbit-tag-shopify { left: 28.3%; top: 11.5%; }

@@ -71,6 +71,8 @@ function AuthPageFrame({ step, ariaLabel, accessLabel, accessMeta, children, foo
   // Phones where the sign-in screen fits one screen: it holds the page still through the one counted page lock, which
   // is released for sure when the screen goes (iOS Safari kept an html:has(.rv-auth-page) lock after signing in).
   useScrollLock(useMediaQuery(authFitsOneScreen), false, { root: true })
+  // Not left out by CSS: a style sheet hides the travelling dots, but they would go on moving.
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)')
   // The sign-in screens take the saved light or dark theme too, and switch it from their header.
   const [theme, setTheme] = useState<VisualTheme>(readVisualThemePreference)
   useEffect(() => {
@@ -98,14 +100,14 @@ function AuthPageFrame({ step, ariaLabel, accessLabel, accessMeta, children, foo
             <path id="auth-route-line-platform-top" className="auth-route-line auth-route-line-platform" d="M88 280 C300 145 645 145 850 316" />
             <path id="auth-route-line-platform-bottom" className="auth-route-line auth-route-line-platform" d="M108 674 C300 820 645 820 844 710" />
           </g>
-          <g filter="url(#auth-signal-packet-glow)">
+          {!still && <g filter="url(#auth-signal-packet-glow)">
             <circle className="auth-route-packet auth-route-packet-primary" r="3.25"><animateMotion dur="9.2s" begin="-1.4s" repeatCount="indefinite"><mpath href="#auth-route-line-core-left" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-accent" r="3"><animateMotion dur="10.8s" begin="-5.2s" repeatCount="indefinite"><mpath href="#auth-route-line-core-right" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-primary" r="2.75"><animateMotion dur="9.8s" begin="-7.6s" repeatCount="indefinite"><mpath href="#auth-route-line-core-bottom-left" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-accent" r="3.25"><animateMotion dur="11.6s" begin="-3.1s" repeatCount="indefinite"><mpath href="#auth-route-line-core-bottom-right" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-platform" r="2.5"><animateMotion dur="14s" begin="-4.8s" repeatCount="indefinite"><mpath href="#auth-route-line-platform-top" /></animateMotion></circle>
             <circle className="auth-route-packet auth-route-packet-platform" r="2.5"><animateMotion dur="15.4s" begin="-9.3s" repeatCount="indefinite"><mpath href="#auth-route-line-platform-bottom" /></animateMotion></circle>
-          </g>
+          </g>}
         </svg>
         <span className="auth-signal-core" />
         {authPlatforms.map(platform => <span className={`auth-orbit-tag auth-orbit-tag-${platform.id}`} key={platform.id}><i /><b>{platform.name}</b><small>bağlı</small></span>)}
