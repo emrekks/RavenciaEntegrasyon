@@ -187,17 +187,20 @@ public sealed class SecondWorkerReadinessPostgreSqlTests(PostgreSqlTenantIsolati
 
     // 07-4: the time a job waited for its connection's earlier job on the other worker is lock wait, not "no free slot". Worker B's
     // own ledger never saw A's run, so it gives the whole wait to the slot; the database's attempts correct it. Another group's run
-    // changes nothing, and the correction said twice moves nothing more.
-    [PostgreSqlFact]
-    public async Task L2_AWaitForTheOtherWorkersJobOfTheGroup_IsCountedAsLockWait()
+    // changes nothing, and the correction said twice moves nothing more. The jobs hold their group by name (stored) or, like almost
+    // every job on live, by their type alone.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task L2_AWaitForTheOtherWorkersJobOfTheGroup_IsCountedAsLockWait(bool groupStored)
     {
         var clock = new StepClock(DateTimeOffset.UtcNow);
         var seed = await SeedAsync("sw-l2");
         try
         {
-            var first = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
-            var second = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders");
-            var unrelated = await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-stock");
+            var first = groupStored ? await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders") : await AddJobAsync(seed, MarketplaceJobTypes.ListingVerify, clock);
+            var second = groupStored ? await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-orders") : await AddJobAsync(seed, MarketplaceJobTypes.MarketplaceComparison, clock);
+            var unrelated = groupStored ? await AddJobAsync(seed, seed.JobType, clock, lockGroup: "sw-stock") : await AddJobAsync(seed, MarketplaceJobTypes.ListingLookup, clock);
             foreach (var id in new[] { first, unrelated })
             {
                 var leasedByA = await LeaseAsync("a", clock, onlyJobId: id) ?? throw new InvalidOperationException("A did not lease the job.");
