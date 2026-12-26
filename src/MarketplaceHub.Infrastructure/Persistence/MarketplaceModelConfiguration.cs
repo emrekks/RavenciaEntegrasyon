@@ -184,16 +184,6 @@ internal static class MarketplaceModelConfiguration
                 .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ShipmentDocument>().WithMany().HasForeignKey(x => new { x.TenantId, x.DocumentId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
-        builder.Entity<CargoProviderMapping>(entity =>
-        {
-            entity.ToTable("cargo_provider_mappings", "sales"); entity.HasKey(x => x.Id);
-            entity.Property(x => x.ExternalProviderId).HasMaxLength(256); entity.Property(x => x.ExternalProviderName).HasMaxLength(256);
-            entity.Property(x => x.LocalProviderCode).HasMaxLength(96); entity.Property(x => x.Status).HasMaxLength(24);
-            entity.Property(x => x.Version).IsConcurrencyToken();
-            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ExternalProviderId }).IsUnique();
-            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => new { x.TenantId, x.ConnectionId })
-                .HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-        });
     }
 
     private static void ConfigureMarketplaceInvoiceReferenceHistory(ModelBuilder builder)

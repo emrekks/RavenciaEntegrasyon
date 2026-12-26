@@ -124,15 +124,13 @@ public static class PanelFactoryResetInventory
         D("sales.marketplace_questions", Questions), D("integration.marketplace_question_sync_states", Questions),
         D("sales.marketplace_cargo_invoice_items", Finance), D("sales.marketplace_finance_transactions", Finance), D("sales.marketplace_payout_orders", Finance),
         D("integration.marketplace_finance_sync_states", Finance),
-        K("sales.cargo_provider_mappings", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
         D("sales.marketplace_question_templates", QuestionTemplates),
 
         // inventory
-        D("inventory.channel_inventory_observations", Stock), D("inventory.offer_write_states", Stock, "tekliflerin gönderim durumu (istenen, yoldaki, onaylanan); teklifle gider"), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
+        D("inventory.offer_write_states", Stock, "tekliflerin gönderim durumu (istenen, yoldaki, onaylanan); teklifle gider"), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),
-        K("inventory.connection_location_mappings", "kullanılmayan boş tablo; sonraki sürüm kaldırır"),
 
         // catalog: options, products and what hangs on them
         D("catalog.product_options", Options), D("catalog.product_option_values", Options), D("catalog.variant_option_values", Options),
@@ -140,8 +138,8 @@ public static class PanelFactoryResetInventory
         D("catalog.product_field_copies_archive", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
         D("catalog.product_attribute_assignments", Products), D("catalog.product_size_charts", Products),
         D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products), D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products), D("catalog.marketplace_known_listing_values", Products),
-        D("catalog.external_identifier_aliases", Products), D("catalog.channel_listing_profiles", Products), D("catalog.channel_listing_attributes", Products),
-        D("catalog.channel_listing_variants", Products), D("catalog.channel_media_order", Products),
+        D("catalog.channel_listing_profiles", Products),
+        D("catalog.channel_listing_variants", Products),
         D("catalog.product_import_sessions", Products), D("catalog.product_import_staging_records", Products), D("catalog.catalog_structure_runs", Products),
         D("catalog.connection_attribute_defaults", AttributeDefaults),
         K("catalog.product_tags", "ürün etiketlerinin adları (sahibin kendi düzeni, ayar gibi): ürünler silinince bağları gider, adlar kalır"),
@@ -200,7 +198,7 @@ public static class PanelFactoryResetInventory
         D("ops.panel_notifications", Notifications, "bildirim merkezi (zilde gösterilen bildirimler, 7 gün)"),
 
         // dashboard
-        D("dashboard.snapshot", Dashboard), D("dashboard.revenue_daily", Dashboard), D("dashboard.low_stock", Dashboard), D("dashboard.sync_status", Dashboard),
+        D("dashboard.snapshot", Dashboard),
 
         // files: the ones no remaining row uses go after every run (PanelFactoryResetService.FileReferences)
         K("ops.file_assets", "kullanılmayan dosyalar her sıfırlamanın sonunda silinmek üzere işaretlenir"),
@@ -294,16 +292,6 @@ public static class PanelFactoryResetInventory
     // still runs with this code on a 2b database (the deploy overlap, a code-only rollback 2b -> 2a). A table missing from
     // the database is simply not in the plan (BuildPlan reads the tables that exist). Release 2b empties this list.
     public static readonly string[] CreatedByALaterRelease = ["catalog.product_field_copies_archive"];
-
-    // Empty tables no code uses any more (UnusedTablesTests), dropped by the next release's migration. This release still lists them, as
-    // the database has them, but counts none of them: Ayarlar › Veri and a reset work with this code on a database without them too
-    // (the deploy overlap, a code-only rollback). The release that drops them removes this list with their rows above.
-    public static readonly string[] DroppedByTheNextRelease =
-    [
-        "catalog.channel_media_order", "catalog.external_identifier_aliases", "catalog.channel_listing_attributes",
-        "sales.cargo_provider_mappings", "inventory.connection_location_mappings", "inventory.channel_inventory_observations",
-        "dashboard.revenue_daily", "dashboard.low_stock", "dashboard.sync_status",
-    ];
 
     // The schemas a reset inspects for tables.
     public static readonly string[] Schemas = ["billing", "catalog", "dashboard", "iam", "integration", "inventory", "ops", "sales", "public"];

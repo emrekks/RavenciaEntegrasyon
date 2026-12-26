@@ -118,23 +118,6 @@ public sealed class PanelFactoryResetInventoryTests
         Assert.Contains("catalog.product_field_copies_archive", PanelFactoryResetInventory.CreatedByALaterRelease);
     }
 
-    // The next release drops the nine empty tables no code uses (UnusedTablesTests). While it migrates, and after a code-only rollback
-    // to this release, this code runs without them: the reset plans with the rest and Ayarlar › Veri counts none of them.
-    [Fact]
-    public void ATableTheNextReleaseDrops_StopsNeitherAResetNorTheCounts_OnceItIsGone()
-    {
-        var (tables, tenant, keys) = Schema();
-        var dropped = PanelFactoryResetInventory.DroppedByTheNextRelease;
-        Assert.Equal(9, dropped.Length);
-        Assert.Empty(dropped.Except(tables));
-        Assert.DoesNotContain(keys, x => dropped.Contains(x.Parent) && !dropped.Contains(x.Child));
-        Assert.DoesNotContain(PanelFactoryResetService.CountedTables(), x => dropped.Contains(x.Name));
-        var with = PanelFactoryResetService.BuildPlan(tables, tenant, keys, PanelFactoryResetInventory.Groups);
-        var without = PanelFactoryResetService.BuildPlan([.. tables.Except(dropped)], tenant, [.. keys.Where(x => !dropped.Contains(x.Child))], PanelFactoryResetInventory.Groups);
-        Assert.Null(without.Problem);
-        Assert.Equal(with.Order.Where(x => !dropped.Contains(x.Name)), without.Order);
-    }
-
     [Fact]
     public void ThePlan_StopsOnAnUnknownTable_AndOnAKeptTablePointingAtADeletedOne()
     {
@@ -162,7 +145,7 @@ public sealed class PanelFactoryResetInventoryTests
     {
         foreach (var kept in new[] { "integration.platform_connections", "integration.platform_credentials", "integration.connection_sync_policies", "iam.users", "iam.tenants", "iam.tenant_memberships" })
             Assert.NotEqual(PanelResetAction.Delete, PanelFactoryResetInventory.Find(kept)!.Action);
-        foreach (var removed in new[] { "integration.sync_cursors", "integration.jobs", "ops.ai_usage_logs", "ops.api_idempotency_records", "ops.operational_issues", "catalog.product_change_entries", "integration.price_stock_send_log", "sales.orders", "catalog.products", "integration.reference_items", "dashboard.revenue_daily" })
+        foreach (var removed in new[] { "integration.sync_cursors", "integration.jobs", "ops.ai_usage_logs", "ops.api_idempotency_records", "ops.operational_issues", "catalog.product_change_entries", "integration.price_stock_send_log", "sales.orders", "catalog.products", "integration.reference_items", "dashboard.snapshot" })
             Assert.Equal(PanelResetAction.Delete, PanelFactoryResetInventory.Find(removed)!.Action);
         Assert.Equal(PanelFactoryResetInventory.Groups.Count + 3, PanelFactoryResetInventory.Steps.Count);
         Assert.Equal("Tamamlandı", PanelFactoryResetInventory.Steps[^1]);
@@ -194,7 +177,7 @@ public sealed class PanelFactoryResetInventoryTests
         foreach (var group in PanelFactoryResetInventory.Groups.Where(x => x != PanelFactoryResetInventory.Logs))
             Assert.False(PanelFactoryResetInventory.NeedsOwner(PanelFactoryResetInventory.Close([group.Key])!), group.Key);
         // The owner's working settings (stock, cargo, sync rules) are never listed in a category (owner, 12 Nov 2026).
-        foreach (var setting in new[] { "inventory.connection_inventory_policies", "sales.cargo_provider_mappings", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules", "inventory.connection_location_mappings" })
+        foreach (var setting in new[] { "inventory.connection_inventory_policies", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules" })
             Assert.Equal(PanelResetAction.Keep, PanelFactoryResetInventory.Find(setting)!.Action);
     }
 

@@ -37,7 +37,5 @@ public static class ConnectionDataInventory
         "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
         "inventory.connection_inventory_policies",
-        // Unused and empty: nothing reads or writes them (UnusedTablesTests), the next release drops them.
-        "inventory.connection_location_mappings", "inventory.channel_inventory_observations", "sales.cargo_provider_mappings", "catalog.external_identifier_aliases",
     ];
 }

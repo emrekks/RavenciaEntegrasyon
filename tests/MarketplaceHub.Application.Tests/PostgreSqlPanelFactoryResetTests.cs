@@ -84,7 +84,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
                 Assert.True(expected == aAfter[table], $"{table}: expected {expected}, found {aAfter[table]}");
             }
             Assert.Equal(bBefore, await TenantCountsAsync(tables, b.Tenant.Id));
-            // Every dashboard table of the tenant is empty (the old revenue days used to outlive the connection resets).
+            // Every dashboard table of the tenant is empty.
             Assert.All(tables.Where(x => x.StartsWith("dashboard.", StringComparison.Ordinal)), table => Assert.Equal(0, aAfter[table]));
 
             await using var verification = fixture.CreateContext();
@@ -356,7 +356,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
         db.AiUsageLogs.Add(new AiUsageLog { Id = Guid.CreateVersion7(), TenantId = tenantId, Feature = "TEST", Model = "test", Status = "OK", CreatedAt = fixture.Now });
         db.ApiIdempotencyRecords.Add(new ApiIdempotencyRecord { Id = Guid.CreateVersion7(), TenantId = tenantId, RouteTemplate = "/api/v1/test", IdempotencyKey = $"pf-{Guid.NewGuid():N}", RequestHash = "hash", State = "COMPLETED", CreatedAt = fixture.Now, ExpiresAt = fixture.Now.AddDays(1) });
         db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent { Id = Guid.CreateVersion7(), TenantId = tenantId, ResourceType = "orders", OperationType = "update", AggregateType = "Order", AggregateId = Guid.CreateVersion7(), PayloadJson = JsonSerializer.Serialize(new { }), CreatedAt = fixture.Now, NextAttemptAt = fixture.Now });
-        db.Set<DashboardRevenueDaily>().Add(new DashboardRevenueDaily { TenantId = tenantId, Day = new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), PlatformName = "Trendyol", Currency = "TRY", Amount = 120m, OrderCount = 1, UpdatedAt = fixture.Now });
+        db.DashboardSnapshots.Add(new DashboardSnapshot { TenantId = tenantId, UpdatedAt = fixture.Now });
         db.TenantSettings.AddRange(
             new TenantSetting { TenantId = tenantId, Key = "appearance", ValueJson = "{}", UpdatedAt = fixture.Now, Version = 1 },
             new TenantSetting { TenantId = tenantId, Key = "invoice-workspace-hidden-packages", ValueJson = "[]", UpdatedAt = fixture.Now, Version = 1 });
@@ -371,7 +371,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests
     {
         await using var db = fixture.CreateContext();
         await db.Database.ExecuteSqlInterpolatedAsync($$"""
-            DELETE FROM dashboard.revenue_daily WHERE "TenantId"={{tenantId}};
+            DELETE FROM dashboard.snapshot WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.categories WHERE "TenantId"={{tenantId}};
             DELETE FROM catalog.brands WHERE "TenantId"={{tenantId}};
             DELETE FROM sales.marketplace_question_templates WHERE "TenantId"={{tenantId}};
