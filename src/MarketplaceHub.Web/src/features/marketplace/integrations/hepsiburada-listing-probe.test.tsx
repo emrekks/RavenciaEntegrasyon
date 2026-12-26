@@ -48,7 +48,7 @@ describe('HepsiburadaListingProbeButton', () => {
   })
 
   it('is not shown to other roles', async () => {
-    await render('OPERATOR')
+    await render('OPERATIONS')
     expect(container.querySelector('button')).toBeNull()
   })
 })

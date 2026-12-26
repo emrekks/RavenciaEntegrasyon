@@ -921,7 +921,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
 
     // PACKAGE_TRANSITION_REJECTED (28 Nov 2026, live row of 25 Nov): a refused marketplace status closes only when the stored
     // history proves it is no longer the marketplace's latest: a marketplace status the panel accepted after the refusal, with
-    // an event time at least as new. Behind the marketplace, an older accepted event, a panel-written row or a package in
+    // a strictly newer event time. Behind the marketplace, an older accepted event, a panel-written row or a package in
     // manual review keep it open; a package that is gone closes the refusal and the end-state conflict as subject gone; the
     // end-state conflict is never closed by a later status.
     [PostgreSqlFact]

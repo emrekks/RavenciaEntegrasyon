@@ -126,9 +126,9 @@ export const tariffRowsQuery = (connectionId: string, tariffId: string, filter: 
 })
 
 
-// Weekly commission tariffs the seller downloads from the marketplace and uploads here. The panel reads a sale's
-// commission from the band its price falls in when the order does not carry it, and shows which price earns a lower
-// band. Nothing is sent to the marketplace.
+// Weekly commission tariffs the seller downloads from the marketplace and uploads here: they show what each price band
+// would leave, for picking prices. Reports take commission from order and finance records, never from these files
+// (guide 05, owner 13 Nov 2026). Nothing is sent to the marketplace.
 export function CommissionTariffsPanel({ connectionId, platformName }: { connectionId: string; platformName: string }) {
   const client = useQueryClient()
   // READONLY sees no cost or profit (CostProfitVisibility): the hint does not promise the profit.

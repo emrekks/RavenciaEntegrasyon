@@ -6,6 +6,7 @@ import { queryKeys } from '../../../../shared/api/query-keys'
 import { UiIcon } from '../../../../shared/components'
 import { ValuePicker, pickerOptions, type PickerOption } from '../../../marketplace/mappings/ValuePicker'
 import { CategoryPath, GapNote, ModelThumbs, StepSave, type GapStore, type ModelPictures } from './GapParts'
+import { referenceListMissing } from '../../reference-unread'
 import { categorySavedText, codesText } from './gap-texts'
 import type { CategoryGap } from './gap-types'
 import { stepChoices, type CategoryCellStep, type CategoryStep } from './gap-steps'
@@ -50,7 +51,7 @@ export function CategoryStepBody({ step, store, work, canSave, busy, pictures, o
   const deciding = lacking > 0 || items.length > 0 || step.cells.some(cell => work.changing.has(cell.gap.key))
   return <>
     <div className="pg-crows">
-      {step.cells.map(cell => <CategoryRowView key={cell.gap.key} cell={cell} store={store} list={list.data} listState={list.isError ? 'missing' : 'loading'}
+      {step.cells.map(cell => <CategoryRowView key={cell.gap.key} cell={cell} store={store} list={list.data} listState={list.isError ? referenceListMissing(list.error) ? 'missing' : 'unread' : 'loading'}
         choice={keptFor(work.choices, cell.gap)} saved={keptFor(work.saved, cell.gap) === true} refusal={keptFor(work.refusals, cell.gap)} changing={work.changing.has(cell.gap.key)}
         canSave={canSave} busy={busy} pictures={pictures} onOpen={open} onChoose={work.choose} onStart={work.startChange} onStop={work.stopChange} />)}
     </div>
@@ -64,7 +65,7 @@ type RowProps = {
   cell: CategoryCellStep
   store: GapStore
   list: CategoryChoices | undefined
-  listState: 'loading' | 'missing'
+  listState: 'loading' | 'missing' | 'unread'
   choice: GapChoice | undefined
   saved: boolean
   refusal: string | undefined
@@ -102,7 +103,9 @@ function CategoryChoice({ cell: { gap }, store, list, listState, choice, saved, 
   const picker = <ValuePicker value={choice?.externalId ?? ''} valueLabel={choice?.label} options={list?.options ?? []} label={`${gap.categoryName} için ${store.name} kategorisi`} noun="kategori"
     fitOptions placeholder={current ? 'Yeni Kategori Seçin' : gap.stale ? 'Yeniden Seçin' : `${store.name} Kategorisi Seçin`} disabled={busy} onOpen={onOpen}
     suggest={savedCategory(gap, list)} suggestTitle="Kayıtlı Eşleme"
-    notice={list ? undefined : <p className="vp-none">{listState === 'missing' ? `${store.name} kategori listesi henüz alınmamış. Eşleştirmeler sayfasından kategori listesini eşitleyin.` : `${store.name} kategori listesi yükleniyor…`}</p>}
+    notice={list ? undefined : <p className="vp-none">{
+      listState === 'missing' ? `${store.name} kategori listesi henüz alınmamış. Eşleştirmeler sayfasından kategori listesini eşitleyin.`
+      : listState === 'unread' ? `${store.name} kategori listesi okunamadı; biraz sonra yeniden açın.` : `${store.name} kategori listesi yükleniyor…`}</p>}
     onChange={externalId => onChoose(gap, externalId && list ? { externalId, label: list.options.find(option => option.value === externalId)?.short ?? externalId, snapshotId: list.snapshotId } : null)} />
   if (!current) return picker
   return <span className="pg-changing">

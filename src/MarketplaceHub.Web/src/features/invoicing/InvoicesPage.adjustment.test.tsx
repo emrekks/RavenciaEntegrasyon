@@ -16,7 +16,7 @@ vi.mock('../../shared/api', () => ({
         items: [{
           orderId: 'order-1', packageId: 'package-1', orderNumber: 'TY-1001', customerName: 'Test Alıcı', orderedAt: '2026-10-04T10:00:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-04T12:30:00Z', invoiceDueAt: null, isDueSoon: false, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: null, cargoTrackingNumber: null,
           invoiceId: 'invoice-1', invoiceStatus: 'FATURA_DUZELTME_GEREKLI', invoiceNumber: 'GIB2026000000001', canCreateInvoice: false, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: 'INVOICE_ADJUSTMENT_REQUIRED', invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false,
-          platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceInvoiceReadErrorCode: null, marketplaceInvoiceReadErrorSummary: null, environment: 'LIVE', marketplaceInvoiceUrl: null,
+          platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceInvoiceReadErrorCode: null, marketplaceInvoiceReadErrorSummary: null, environment: 'PRODUCTION', marketplaceInvoiceUrl: null,
           manualInvoiceDocumentId: null, manualInvoiceDocumentType: null, manualInvoiceDocumentUrl: null, manualInvoiceNumber: null, manualInvoiceIssuedAt: null, manualInvoiceDeliveryStatus: null, manualInvoiceDeliveryErrorCode: null,
           fiscalStatus: 'ACCEPTED', platformInvoiceStatus: 'INVOICED', deliveryStatus: 'CONFIRMED', currentPlatformInvoiceUrl: null, lastSuccessfulCheckAt: null, allowedActions: [], previousPlatformInvoiceReferences: [], marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-1001', externalPackageNumber: 'package-1001',
           deliveryRetry: null, returnDocumentNote: null, manualInvoiceStatus: null, saleReturnScope: null, saleReturnNote: null, invoiceProblem: null, reviewReason: null, reviewMark: null, reviewKey: null, reviewReasonHelp: null, noInvoiceDue: null, returnChip: null, movedToReturns: false, issueBlockCode: null, invoiceType: row.invoiceType, buyerType: null, recipient: null, canUseOldInvoice: false
@@ -26,7 +26,7 @@ vi.mock('../../shared/api', () => ({
     }
     throw new Error(`Test API fixture does not handle ${path}`)
   }),
-  loadAllPages: vi.fn(async () => ({ items: [{ id: 'trendyol-connection', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE', environment: 'LIVE', hasCredential: false }], nextCursor: null, hasMore: false }))
+  loadAllPages: vi.fn(async () => ({ items: [{ id: 'trendyol-connection', platformCode: 'TRENDYOL', displayName: 'Trendyol', status: 'ACTIVE', environment: 'PRODUCTION', hasCredential: false }], nextCursor: null, hasMore: false }))
 }))
 vi.mock('../../shared/notifications', async importOriginal => ({ ...(await importOriginal<typeof import('../../shared/notifications')>()), appendNotification: vi.fn() }))
 

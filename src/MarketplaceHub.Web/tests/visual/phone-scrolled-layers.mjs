@@ -47,24 +47,36 @@ async function placeState(page, state, max) {
   if (state === 'shown') { await page.evaluate(y => window.scrollTo(0, y), down - 60); await page.waitForTimeout(700) }
 }
 
-export async function checkScrolledLayers({ browser, context, page, load, path, name, width, windowOpener, records, failures }) {
+const modeSetter = async (context, page) => {
   const client = await context.newCDPSession(page)
-  const setMode = mode => client.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: mode }, { name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] })
+  return mode => client.send('Emulation.setEmulatedMedia', { features: [{ name: 'display-mode', value: mode }, { name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] })
+}
+
+// What of a route is to be measured: one entry per layer and mode (each has the bar shown and slid away), or none when the page hardly scrolls.
+// The entries are independent of each other: every state opens the route anew, so the caller may run them side by side on pages of their own.
+export async function scrolledLayerParts({ context, page, load, path, name, width, windowOpener, records }) {
+  const setMode = await modeSetter(context, page)
   const layers = [
     { key: 'notification', selector: '.rv-topbar-notification-trigger', index: 0, modes: ['standalone', 'browser'], inBar: true },
     { key: 'search', selector: '.rv-topbar-search', index: 0, modes: ['standalone'], inBar: true },
     { key: 'filter', selector: '.rr-ftoggle, .qf-toggle, .commission-filter-toggle', index: 0, modes: ['standalone'], inBar: false },
     ...(windowOpener ? [{ key: 'window', selector: windowOpener.selector, index: windowOpener.index, modes: ['standalone'], inBar: false }] : []),
   ]
-  const report = (layer, mode, state, text) => failures.push(`${name}@${width} scrolled ${layer.key} (${mode === 'standalone' ? 'home screen' : 'tab'}, bar ${state}) -> ${text}`)
   await load(page, path)
   await setMode('standalone')
   const first = await page.evaluate(probe)
-  if (first.max < 200) { records.push({ route: name, size: `${width}`, sig: 'scrolled-layers', opener: '-', skipped: `page scrolls only ${Math.round(first.max)} px`, problems: [] }); return }
-  for (const layer of layers) for (const mode of layer.modes) for (const state of ['shown', 'hidden']) {
+  if (first.max < 200) { records.push({ route: name, size: `${width}`, sig: 'scrolled-layers', opener: '-', skipped: `page scrolls only ${Math.round(first.max)} px`, problems: [] }); return [] }
+  return layers.flatMap(layer => layer.modes.map(mode => ({ layer, mode })))
+}
+
+export async function checkScrolledLayer({ browser, context, page, load, path, name, width, layer, mode, records, failures }) {
+  const setMode = await modeSetter(context, page)
+  const report = (state, text) => failures.push(`${name}@${width} scrolled ${layer.key} (${mode === 'standalone' ? 'home screen' : 'tab'}, bar ${state}) -> ${text}`)
+  await setMode(mode)
+  for (const state of ['shown', 'hidden']) {
     const record = { route: name, size: `${width}`, sig: `scrolled-${layer.key}`, opener: `${mode} ${state}`, problems: [] }
     records.push(record)
-    const fail = text => { record.problems.push(text); report(layer, mode, state, text) }
+    const fail = text => { record.problems.push(text); report(state, text) }
     try {
       await load(page, path)
       await setMode(mode)
@@ -100,5 +112,4 @@ export async function checkScrolledLayers({ browser, context, page, load, path, 
       if (after.mainOverflow || after.bodyPosition || after.bodyOverflow) fail(`a lock was left behind (main overflow "${after.mainOverflow}", body position "${after.bodyPosition}", body overflow "${after.bodyOverflow}")`)
     } catch (error) { fail(String(error.message).split(/\r?\n/)[0]) }
   }
-  await setMode('browser').catch(() => undefined)
 }

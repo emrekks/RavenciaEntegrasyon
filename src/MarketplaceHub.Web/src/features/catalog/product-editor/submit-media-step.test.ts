@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ calls: [] as Array<{ method: string; path: string; body: unknown }>, uploads: 0, failUpload: false }))
+const api = vi.hoisted(() => ({ calls: [] as Array<{ method: string; path: string; body: unknown }>, uploads: 0, failUploadAfter: Infinity }))
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   return {
@@ -9,7 +9,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       const body = init?.body instanceof FormData ? Object.fromEntries([...init.body.entries()].map(([key, value]) => [key, typeof value === 'string' ? value : 'file'])) : init?.body ? JSON.parse(String(init.body)) : null
       api.calls.push({ method: init?.method ?? 'GET', path, body })
       if (path === '/files/product-media') {
-        if (api.failUpload) throw new original.ApiRequestError('Dosya yüklenemedi.', 500)
+        if (api.uploads >= api.failUploadAfter) throw new original.ApiRequestError('Dosya yüklenemedi.', 500)
         return { fileAssetId: `f${++api.uploads}` }
       }
       if (path === '/files/product-media-family-reorder') return { changedProductCount: 2 }
@@ -37,7 +37,7 @@ const input = (extra: Partial<MediaStepInput>): MediaStepInput => ({
   familyMediaOrderDirty: false, chartKey: null, sizeChartUrl: null, initialSizeChartUrl: null, initialVariantMediaRefs: { v1: [] }, showProgress: () => undefined, onFamilyRemovalsWritten: vi.fn(), onFamilyOrderWritten: vi.fn(), ...extra
 })
 
-beforeEach(() => { api.calls.length = 0; api.uploads = 0; api.failUpload = false })
+beforeEach(() => { api.calls.length = 0; api.uploads = 0; api.failUploadAfter = Infinity })
 
 describe('runMediaStep', () => {
   it('writes nothing when the pictures did not change', async () => {
@@ -78,9 +78,9 @@ describe('runMediaStep', () => {
 
   it('keeps what it uploaded before a failed upload', async () => {
     const progress = newMediaStepProgress()
-    api.failUpload = true
-    await expect(runMediaStep(input({ mediaFiles: [file('n1')] }), progress)).rejects.toThrow('Dosya yüklenemedi.')
-    expect(progress.uploadedMediaFileIds.size).toBe(0)
+    api.failUploadAfter = 1
+    await expect(runMediaStep(input({ mediaFiles: [file('n1'), file('n2')] }), progress)).rejects.toThrow('Dosya yüklenemedi.')
+    expect([...progress.uploadedMediaFileIds]).toEqual(['n1'])
   })
 
   it('removes the other colours’ pictures Tümünü Temizle took off and says so', async () => {

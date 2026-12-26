@@ -56,7 +56,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           <div className="editor-section-title"><span>2</span><div className="price-suggestion-title"><h2>Fiyat, Stok ve Vergi<TitleHint label="Fiyat, Stok ve Vergi">{pricingHint(variantRows.length)}</TitleHint></h2>
             {/* On the new and the edit page alike. A card with variants takes the suggested price on every variant row too
                 (each row's list price is raised to it only when lower); the cost comes from the card or its first costed row. */}
-            <PriceSuggestionLink fields={
+            <PriceSuggestionLink variantCount={variantRows.length} fields={
               {
                 cost: form.costPrice.trim() !== '' ? form.costPrice : priceFieldText(variantRows.find(row => row.costPrice != null && row.costPrice > 0)?.costPrice),
                 vatRate: form.vatRate,

@@ -292,10 +292,10 @@ Trendyol'daki genel iş adları korunur. Okuma senkronları `ForPlatform` ile N1
 | `N11_CONNECTION_TEST` | N11'e özel | Elle / bağlantı açılışında |
 | `N11_REFERENCE_SYNC` | N11'e özel | Günde 1 (`REFERENCE_DATA`) |
 | `PRODUCT_SYNC` | Ortak | Elle + stok uzlaştırma |
-| `N11_ORDER_SYNC` | N11'e özel | 60 sn (`ORDERS`), son değişiklik imleci + 10 dk güvenlik penceresi |
+| `N11_ORDER_SYNC` | N11'e özel | 2 dk (`ORDERS`), son değişiklik imleci + 10 dk güvenlik penceresi |
 | `N11_ORDER_RECOVERY_SYNC` | N11'e özel | 15 dk. Geriye 15 günlük pencerelerle; ilk kurulumda 3 ay (en erken Kasım 2024). |
-| `ORDER_STATUS_SYNC` | Ortak | 3 dk (`ORDER_LIFECYCLE`), açık paketler |
-| `RETURN_SYNC` | Ortak | 3 dk (`RETURNS`) |
+| `ORDER_STATUS_SYNC` | Ortak | N11 için zamanlanmaz: `N11_ORDER_SYNC` son değişiklik tarihine göre okuduğu için durum değişiklikleri onunla gelir |
+| `RETURN_SYNC` | Ortak | 10 dk (`RETURNS`); açık iade yokken seyrekleşir |
 | `MARKETPLACE_QUESTION_SYNC` | Ortak | N11 için **2 dk** (liste sınırı 1/dk) |
 | `PRICE_INVENTORY_SYNC`, `STOCK_PROJECTION_DISPATCH`, `STOCK_RECONCILIATION` | Ortak | Mevcut zamanlama |
 | `PRODUCT_CREATE`, `_UPDATE`, `_ARCHIVE`, `_APPROVAL_RECONCILE` | Ortak | Mevcut |

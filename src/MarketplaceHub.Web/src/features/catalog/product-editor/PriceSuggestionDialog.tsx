@@ -59,16 +59,16 @@ function AssumptionHint({ content }: { content: HintContent }) {
 export type PriceSuggestionFields ={ cost: string; vatRate: string; vatIncluded: boolean; listPrice: string }
 
 // "Hesapla" beside Fiyat, Stok ve Vergi: the window that suggests a selling price for a wanted profit.
-export function PriceSuggestionLink({ fields, onApply }: { fields: PriceSuggestionFields; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
+export function PriceSuggestionLink({ fields, variantCount = 0, onApply }: { fields: PriceSuggestionFields; variantCount?: number; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" className="price-suggestion-link" onClick={() => setOpen(true)}>Hesapla</button>
     {/* RrModal draws it in the body, out of the pricing card, so the card's styles do not reach it. */}
-    {open && <PriceSuggestionDialog fields={fields} onClose={() => setOpen(false)} onApply={prices => { onApply(prices); setOpen(false) }} />}
+    {open && <PriceSuggestionDialog fields={fields} variantCount={variantCount} onClose={() => setOpen(false)} onApply={prices => { onApply(prices); setOpen(false) }} />}
   </>
 }
 
-export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: PriceSuggestionFields; onClose: () => void; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
+export function PriceSuggestionDialog({ fields, variantCount = 0, onClose, onApply }: { fields: PriceSuggestionFields; variantCount?: number; onClose: () => void; onApply: (prices: { salePrice: string; listPrice: string }) => void }) {
   const [basis, setBasis] = useState<PriceTargetBasis>('cost')
   const [cost, setCost] = useState(fields.cost)
   const costValue = cost === fields.cost ? loadedNumber(cost) : numberOf(cost)
@@ -102,7 +102,7 @@ export function PriceSuggestionDialog({ fields, onClose, onApply }: { fields: Pr
     targetKind === 'amount' ? 'Hedef kâr tutarını girin.' : 'Hedef kâr oranını girin.'
   ) : unread.length ? `${unread.join(', ')} boş ya da okunamadı; 12,5 biçiminde yazın.` : 'Bu oran için fiyat bulunamadı; masraflar satışın bu kadarını bırakmıyor.'
   const footer = <>
-    <span className="rr-note" />
+    <span className="rr-note">{variantCount > 0 ? `${variantCount.toLocaleString('tr-TR')} varyanta uygulanır` : ''}</span>
     <button type="button" className="rr-btn" onClick={onClose}>İptal</button>
     <button type="button" className="rr-btn rr-primary" disabled={!suggestion} onClick={() => suggestion && onApply(appliedPrices(suggestion.price, fields.listPrice))}>Fiyatı Uygula</button>
   </>

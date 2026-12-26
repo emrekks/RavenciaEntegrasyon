@@ -1593,7 +1593,7 @@ export type InvoiceWorkspaceLineView = {
   description: string
   quantity: number
   unitPrice: number
-  vatRate: number
+  vatRate?: null | number
   imageUrl?: null | string
   returnedQuantity: number
   cancelledQuantity: number

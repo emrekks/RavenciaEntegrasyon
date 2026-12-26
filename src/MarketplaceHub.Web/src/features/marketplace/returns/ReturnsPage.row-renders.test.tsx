@@ -58,6 +58,8 @@ const barText = () => host.querySelector('.rr-bulk:not(.is-leaving)')?.textConte
 describe('ReturnsPage row renders', () => {
   it('redraws only the picked row, keeps the bulk count, and the head box still picks every row', async () => {
     act(() => box(4)!.click())
+    // The counter counts: the picked row did draw again.
+    expect(counter.rows).toBeGreaterThanOrEqual(1)
     expect(counter.rows).toBeLessThanOrEqual(2)
     expect(box(4)!.checked).toBe(true)
     expect(box(4)!.closest('tr')!.classList.contains('rr-sel')).toBe(true)
