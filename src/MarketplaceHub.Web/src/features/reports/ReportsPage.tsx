@@ -12,6 +12,7 @@ import { PlatformFilter } from '../../shared/PlatformFilter'
 import '../../shared/PanelSelect' // keeps its stylesheet's place in this page's CSS order
 import { ViewTabsWithMore } from '../../shared/view-tabs'
 import { TabSlidePanel } from '../../shared/tab-slide'
+import { staleArea } from '../../shared/stale'
 import { bySalesChannel, isSalesChannel, formatPercent, platformName, readReportSales, reportQuery, periodPresets, type ReportSales } from './report-format'
 import './AdReport' // keeps its stylesheet's place in this page's CSS order
 import { OrderProfitability } from './OrderProfitability'
@@ -109,6 +110,10 @@ export function ReportsPage() {
   // The line runs until the new answer is drawn, not only while it is fetched: between the two the tabs still show the
   // previous period's figures.
   const refreshing = Boolean(data) && (report.isFetching || shown !== data)
+  // Until another period's or platform's report is drawn the tabs still hold the previous figures: dimmed and switched
+  // off. A background read of the same question is not stale. Hakediş and Sipariş Kârlılığı read their own lists.
+  const drawnFor = useDeferredValue(report.isPlaceholderData ? '' : query)
+  const salesStale = Boolean(data) && (report.isPlaceholderData || drawnFor !== query) && view !== 'payouts' && view !== 'orders'
   const platformOptions = useMemo(() => [...new Set((data?.channels ?? []).map(channel => channel.platformCode))].filter(isSalesChannel).sort(bySalesChannel).map(code => ({ value: code, label: platformName(code) })), [data?.channels])
   // A tab change slides the body in from the tab's side and starts the page from its top (shared/tab-slide.tsx).
   const go = useCallback((nextView: ViewKey, nextSub: string | null = null) => {
@@ -146,30 +151,35 @@ export function ReportsPage() {
     {shown && <>
       <ViewTabsWithMore className="reports-tabs" ariaLabel="Rapor görünümü" value={view} onChange={value => go(value as ViewKey)}
         items={tabs.map(tab => ({ value: tab.value, label: tabLabel(tab.icon, tab.label), count: tab.count, countTone: tab.warn ? 'warn' : undefined }))} />
-      <ReportPeriodContext.Provider value={shown}><ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} /></ReportPeriodContext.Provider>
+      <ReportPeriodContext.Provider value={shown}><ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} stale={salesStale} /></ReportPeriodContext.Provider>
     </>}
   </section></NoPreviousDataContext.Provider></MetricSourceContext.Provider>
 }
 
 // The active tab's content. Memoised: a render of the page that changes none of these (the loading line, a picked but not
 // yet answered period, the date picker's first day) leaves the tab alone.
-const ReportBody = memo(function ReportBody({ data, tabs, view, sub, from, to, platforms, go }: {
-  data: ReportSales; tabs: ReportTab[]; view: ViewKey; sub: string | null; from: string; to: string; platforms: string[] | null; go: (view: ViewKey, sub?: string | null) => void
+const ReportBody = memo(function ReportBody({ data, tabs, view, sub, from, to, platforms, go, stale }: {
+  data: ReportSales; tabs: ReportTab[]; view: ViewKey; sub: string | null; from: string; to: string; platforms: string[] | null; go: (view: ViewKey, sub?: string | null) => void; stale: boolean
 }) {
   // "Tümünü Gör": the area's tab, opened like any tab: from the page's top.
   const openDetail = useCallback((key: DetailKey) => { go(detailHome[key].view, detailHome[key].sub ?? null) }, [go])
   const onProductsSub = useCallback((next: string) => go('products', next), [go])
   const onOpsSub = useCallback((next: string) => go('ops', next), [go])
-  return <TabSlidePanel active={view} order={tabs.map(tab => tab.value)} className="reports-body" role="tabpanel" aria-label={tabs.find(tab => tab.value === view)?.label}>
-    {view === 'overview' ? <Overview data={data} onMore={openDetail} />
+  // Stok dims itself, with its own list. The content is one kept element: dimming the tab does not draw it again.
+  const stockStale = view === 'stock' && stale
+  const content = useMemo(() => view === 'overview' ? <Overview data={data} onMore={openDetail} />
       : view === 'geo' ? <Geography data={data} />
       : view === 'products' ? <ProductsView data={data} sub={sub === 'brands' ? 'brands' : 'products'} onSub={onProductsSub} />
       : view === 'profit' ? <ProfitView data={data} />
       : view === 'payouts' ? <PayoutsReport platforms={platforms} />
       : view === 'orders' ? <OrderProfitability from={from} to={to} platforms={platforms} />
-      : view === 'stock' ? <StockReport from={from} to={to} platforms={platforms} sales={data} />
+      : view === 'stock' ? <StockReport from={from} to={to} platforms={platforms} sales={data} salesStale={stockStale} />
       : view === 'ops' ? <OperationsView data={data} sub={isOpsSub(sub) ? sub : 'returns'} onSub={onOpsSub} />
-      : <CustomersView data={data} />}
+      : <CustomersView data={data} />,
+    [view, data, sub, from, to, platforms, stockStale, openDetail, onProductsSub, onOpsSub])
+  const bodyStale = stale && view !== 'stock'
+  return <TabSlidePanel active={view} order={tabs.map(tab => tab.value)} {...staleArea(bodyStale, 'reports-body')} inert={bodyStale} role="tabpanel" aria-label={tabs.find(tab => tab.value === view)?.label}>
+    {content}
   </TabSlidePanel>
 })
 

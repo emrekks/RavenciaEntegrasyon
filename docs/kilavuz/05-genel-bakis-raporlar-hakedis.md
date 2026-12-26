@@ -111,6 +111,12 @@ Kartlardaki **CSV** düğmesinin dosya adı dönemi taşır (`rapor-en-cok-satan
 Tablolar sütun başlığına basınca sıralanır; değeri bilinmeyen ("—") satır her iki yönde de altta kalır (`report-format.ts` › `sortRows`).
 Önbellek: bugüne değen dönem 60 sn, kapanmış dönem 1 saate kadar (o günlerin kaydı değişirse hemen düşer)
 (`ReportCache.cs` › `OpenLifetime`; `ReportCache.cs` › `ClosedLifetime`).
+Dönem, süzgeç ya da sayfa değişince yeni yanıt gelene kadar önceki rakamlar soluk durur (`stale.ts` › `staleArea`).
+Sipariş Kârlılığı ve Hakediş'te önceki satırlar açılmaz, sayfa düğmeleri iş görmez; Stok'ta ve satış raporundan çizilen
+sekmelerde (Genel Bakış, Kârlılık, Ürünler, Operasyon, Müşteriler, Coğrafya) soluk alanın tamamı tıklanamaz, CSV de
+alınamaz. Aynı dönem ve süzgecin arka planda yeniden okunması soluklaştırmaz. Açık bir Sipariş Analizi penceresi aynı
+siparişin listedeki güncel rakamlarını gösterir; sipariş listeden düşerse son rakamlarla açık kalır. Hakediş'te Pazaryeri
+"Hiçbiri" seçiliyken önceki seçimin hiçbir tutarı gösterilmez; okunan mağazalar satırı yine yazar.
 
 **5.3.1 Raporlar › Genel Bakış (6 kart)**
 

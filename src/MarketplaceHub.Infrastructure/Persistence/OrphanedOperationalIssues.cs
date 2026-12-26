@@ -272,6 +272,36 @@ public static class OrphanedOperationalIssues
             {KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone} AND {Connection} IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM inventory.channel_offers o WHERE o."TenantId" = i."TenantId" AND o."ConnectionId" = {Connection} AND o."VariantId" = {VariantAtThree})
             """)),
+        // L26-3: warnings whose condition the stored rows answer, which only their age closed until now.
+        // product-attribute-value:{product}:{variant}:{attribute}:{value}: the panel attribute has a value of that name now and the variant
+        // holds it: on a row of its own, or on the card's shared one (an import moves a value every size has there) while it has none of
+        // its own. The value alone is not enough: the warning says it was not assigned. A name with a digit is left out: two sizes may
+        // share a key (SizeMarks), so the name does not prove the match.
+        new("attribute-value-known", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", ConditionCleared, "bu değer artık panelde var ve varyanta atandı.", $"""
+            {KeyStarts("product-attribute-value:")} AND {Part(5)} <> '' AND {Part(5)} !~ '[0-9]'
+            AND EXISTS (SELECT 1 FROM catalog.attribute_values v
+              JOIN catalog.product_attribute_assignments a ON a."TenantId" = v."TenantId" AND a."AttributeId" = v."AttributeId" AND a."ValueId" = v."Id"
+              WHERE v."TenantId" = i."TenantId" AND v."IsActive" AND v."AttributeId" = {Uuid(Part(4))} AND v."NormalizedValue" = {Part(5)}
+                AND a."ProductId" = {Uuid(Part(2))}
+                AND (a."VariantId" = {VariantAtThree} OR a."VariantId" IS NULL AND NOT EXISTS (SELECT 1 FROM catalog.product_attribute_assignments own
+                  WHERE own."TenantId" = a."TenantId" AND own."ProductId" = a."ProductId" AND own."VariantId" = {VariantAtThree} AND own."AttributeId" = a."AttributeId")))
+            """),
+        // category-mapping-unusable:{connection}:{category}: the store's category is no longer matched to this panel category, or the
+        // category is an active leaf again.
+        new("category-usable", "CATEGORY_MAPPING_UNUSABLE", ConditionCleared, "kategori eşleştirmesi artık kullanılabilir ya da değiştirildi.", $"""
+            {KeyStarts("category-mapping-unusable:")} AND {Connection} IS NOT NULL AND {VariantAtThree} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM catalog.category_mappings m JOIN catalog.categories c ON c."TenantId" = m."TenantId" AND c."Id" = m."LocalId"
+              WHERE m."TenantId" = i."TenantId" AND m."ConnectionId" = {Connection} AND m."LocalId" = {VariantAtThree} AND m."Status" = 'VERIFIED' AND NOT (c."IsActive" AND c."IsLeaf"))
+            """),
+        // variant-link-rejected:{connection}: the store has no variant link the marketplace refused any more (each one has its own
+        // LISTING_MISSING record while it does).
+        new("no-rejected-link", "VARIANT_LINK_REJECTED", ConditionCleared, "mağazada kodu reddedilen varyant kalmadı.", $"""
+            {KeyStarts("variant-link-rejected:")} AND {Connection} IS NOT NULL AND {Part(3)} = ''
+            AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."HealthStatus" = '{MarketplaceVariantLinkHealth.Rejected}')
+            """),
+        // order-contract / order-lines / order-coverage:{connection}:{order}:{event ms} (a stored order's read refused whole) has no rule:
+        // its key names the order, not the package that was refused, and the order row's date also moves with a sibling package's read
+        // or a status read without lines, so nothing stored proves that what was refused was taken since.
         // The first of two PttAVM variants with one name no longer goes with its product (its link is gone, cut by the owner, or
         // its code is not found or refused; MarketplaceVariantLinkHealth.SkipsPush): the send without it cannot close its issue.
         new("name-link-gone", PriceStockOfferIssueCodes.PttAvmVariantNameRepeated, ConditionCleared, "kaydın varyantı artık bu bağlantıdan toplu gönderime girmiyor.", $"""

@@ -28,6 +28,26 @@ describe('modal window', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  // jsdom does not act on inert (it would focus such a control), so this checks the cycle's own filter: an inert control is
+  // neither its first nor its last. In a browser focusing it does nothing, and Tab stayed put or fell to the page.
+  it('leaves the controls of an inert part out of the Tab cycle', () => {
+    const view = (busy: boolean) => <DialogSurface onClose={() => {}} aria-label="Pencere"><div inert={busy}><button type="button">Baş</button></div><button type="button">Bir</button><button type="button">İki</button><div inert={busy}><input aria-label="Son" /></div></DialogSurface>
+    const { rerender } = render(view(true))
+    const one = byText(document.body, 'button', 'Bir'); const two = byText(document.body, 'button', 'İki')
+    one.focus()
+    tab(true)
+    expect(document.activeElement).toBe(two)
+    tab()
+    expect(document.activeElement).toBe(one)
+    rerender(view(false))
+    const head = byText(document.body, 'button', 'Baş')
+    head.focus()
+    tab(true)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Son')
+    tab()
+    expect(document.activeElement).toBe(head)
+  })
+
   it('lets only the top window answer Escape', () => {
     const outer = vi.fn()
     const inner = vi.fn()

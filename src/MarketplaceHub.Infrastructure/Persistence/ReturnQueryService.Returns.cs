@@ -238,7 +238,7 @@ internal sealed partial class ReturnQueryService
                 // ReturnTabGroup counts under it (scan 25 Nov 2026 C-3: it counted them and listed none). ActionRequired
                 // claims belong only to their own operational tab.
                 "REVIEW" => query.Where(x => x.Status == ReturnClaimStatus.Unknown),
-                "SUSPENDED" => query.Where(_ => false),
+                "SUSPENDED" => query.Where(x => x.Status == ReturnClaimStatus.Suspended),
                 _ => query.Where(_ => false)
             };
         }

@@ -36,11 +36,16 @@ internal static class OfferConfirmedReader
     // transaction); empty when the mirror is off (the rows are not kept current then) or the read fails or runs out of time, so every
     // offer falls back to LastSent*. Counted and logged by the shadow (ConfirmedReadFailures).
     public static async Task<IReadOnlyDictionary<Guid, OfferWriteState>> RowsAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> offerIds, CancellationToken cancellationToken,
+        [System.Runtime.CompilerServices.CallerMemberName] string reader = "") =>
+        await KnownRowsAsync(db, tenantId, offerIds, cancellationToken, reader) ?? new Dictionary<Guid, OfferWriteState>();
+
+    // The same read for a caller that may not take LastSent* in place of rows it could not read: null when the read failed or ran out of time.
+    public static async Task<IReadOnlyDictionary<Guid, OfferWriteState>?> KnownRowsAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> offerIds, CancellationToken cancellationToken,
         [System.Runtime.CompilerServices.CallerMemberName] string reader = "")
     {
         var shadow = OfferWriteModel.Of(db);
         var ids = offerIds.Distinct().ToArray();
         if (!shadow.MirrorEnabled || ids.Length == 0) return new Dictionary<Guid, OfferWriteState>();
-        return await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken, reader: reader) ?? new Dictionary<Guid, OfferWriteState>();
+        return await shadow.ReadDecisionRowsAsync(db, tenantId, ids, cancellationToken, reader: reader);
     }
 }
