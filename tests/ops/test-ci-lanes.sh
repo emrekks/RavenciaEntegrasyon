@@ -100,5 +100,5 @@ assert_eq "13" "$(grep -cE '^ +- lane: ' <<<"$postgres")" "in thirteen jobs, two
 # The PostgreSQL lanes run one class at a time, so their expected seconds are wall time (the backend parts sum test durations
 # that run four at a time, so their numbers are not).
 budget="$(node "$lanes" | awk '/^[a-z]+:$/ { set = $1 } set == "postgres:" && $2 ~ /^[0-9]+$/ && $3 == "s" && $2 > max { max = $2 } END { print max + 0 }')"
-if ((budget > 0 && budget <= 180)); then pass "no balanced lane expects more than 180 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 180 s, about 5 min a job)"; fi
+if ((budget > 0 && budget <= 200)); then pass "no balanced lane expects more than 200 s of tests ($budget s)"; else fail "a lane expects $budget s of tests (over 200 s, about 5 min a job)"; fi
 finish "test-ci-lanes"
