@@ -61,25 +61,39 @@ public static class JobFailureAlertPolicy
     public const int DailyCap = 30;
     public const int SummaryKeyLimit = 400;
     public const string SummaryTitle = "Başka İşler de Durdu";
+    public const string WaitingSummaryTitle = "Başka İşler de Bekliyor";
     public const string SummaryActionLabel = "İşlem Takibine Git";
     public const string SummaryHref = "/jobs";
 
-    public static string SummaryKey(string day) => $"{KeyPrefix}{day}:summary";
+    // F4-3: two summaries a day, as the alerts they count have two severities. The jobs that stopped are an ERROR and reach the phone like
+    // their own alert would; the ones that only wait are a WARNING and stay in the bell. One summary of both could not do that: a notice
+    // rings a phone once, when it is written, so a warning that grew into an error would never have rung.
+    public const string SummarySuffix = ":summary";
+    private const string WaitingSuffix = ":waiting";
+    public static string SummaryKey(string day, bool waiting = false) => $"{KeyPrefix}{day}{(waiting ? WaitingSuffix : "")}{SummarySuffix}";
+
+    /// <summary>What the alerts a summary counts start with: "job-alert:{day}:", or "job-alert:{day}:invoice:" of the invoices' summaries.</summary>
+    public static string CountedPrefix(string summaryKey)
+    {
+        var stem = summaryKey[..^SummarySuffix.Length];
+        return (stem.EndsWith(WaitingSuffix, StringComparison.Ordinal) ? stem[..^WaitingSuffix.Length] : stem) + ":";
+    }
 
     // 17 Dec 2026: the invoices' own share of a day, beside DailyCap; the rest of them are counted, by invoice, in a summary of their own.
     public const int InvoiceDailyCap = 10;
     public const string InvoiceSummaryTitle = "Başka Faturaların İşi de Durdu";
+    public const string InvoiceWaitingSummaryTitle = "Başka Faturalar da Bekliyor";
 
-    public static string InvoiceSummaryKey(string day) => $"{KeyPrefix}{day}:{InvoiceKeyPart}summary";
+    public static string InvoiceSummaryKey(string day, bool waiting = false) => $"{KeyPrefix}{day}:{InvoiceKeyPart.TrimEnd(':')}{(waiting ? WaitingSuffix : "")}{SummarySuffix}";
 
-    public static string InvoiceSummaryMessage(int more) =>
-        $"Bugün tek tek bildirilen {InvoiceDailyCap} faturanın ardından {more} faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde.";
+    public static string InvoiceSummaryMessage(int more, bool waiting = false) =>
+        $"Bugün tek tek bildirilen {InvoiceDailyCap} faturanın ardından {(waiting ? $"{more} fatura daha incelemenizi bekliyor" : $"{more} faturanın daha kesimi ya da durum okuması durdu")}; ayrıntılar İşlem Takibi'nde.";
 
     // The Istanbul day (yyyyMMdd) a key belongs to.
     public static string DayOf(string clientKey) => clientKey.Substring(KeyPrefix.Length, 8);
 
-    public static string SummaryMessage(int more) =>
-        $"Bugün tek tek bildirilen {DailyCap} işin ardından {more} iş daha durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde.";
+    public static string SummaryMessage(int more, bool waiting = false) =>
+        $"Bugün tek tek bildirilen {DailyCap} işin ardından {more} iş daha {(waiting ? "incelemenizi bekliyor ya da engelli" : "durdu")}; ayrıntılar İşlem Takibi'nde.";
 
     // Stops that already raise their own notice: a brand list read refused for shrinking (Kuyruk Faz 1B, the
     // "reference-list-shrank:" operational issue waits for the owner's approval). One signal is enough; it would otherwise

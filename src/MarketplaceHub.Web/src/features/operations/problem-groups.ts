@@ -1,12 +1,12 @@
-import { problemState, type Problem } from './problems'
+import { problemState, unsaidModelCode, type Problem } from './problems'
 
 // Sorunlar: the sizes of one product with the same error are one row (owner, 24 Dec 2026: "Tek Satırda Toplansın"). The
-// records stay one per size on the server (each is marked and closed on its own); the list joins those of the page it shows.
+// records stay one per size on the server (each is marked and closed on its own); a page of Açık and Görülenler holds each product's sizes whole.
 
 export type ProblemGroup = {
   key: string
   problems: Problem[]
-  /** "Tepsi, Mavi, 3 beden" and, under it, "L, XL, 2XL". */
+  /** "Tepsi, MZ048, Mavi, 3 beden" and, under it, "L, XL, 2XL". */
   subject: string
   values: string
   noun: 'beden' | 'varyant'
@@ -28,7 +28,7 @@ function describe(key: string, problems: Problem[]): ProblemGroup {
   const order = problems.map((_, index) => index).sort((left, right) => bySize(own[left], own[right]))
   return {
     key, noun, headline: withoutSku(problems[0]), problems: order.map(index => problems[index]), values: order.map(index => own[index]).filter(Boolean).join(', '),
-    subject: [problems[0].productTitle ?? 'Ürün', ...common, `${problems.length.toLocaleString('tr-TR')} ${noun}`].join(', ')
+    subject: [problems[0].productTitle ?? 'Ürün', unsaidModelCode(problems[0].modelCode, problems[0].productTitle), ...common, `${problems.length.toLocaleString('tr-TR')} ${noun}`].filter(Boolean).join(', ')
   }
 }
 

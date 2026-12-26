@@ -196,6 +196,15 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(document.body.querySelector('.md-error')?.textContent).toBe('3 bedenden 1 tanesi işaretlenemedi: Bu sorun zaten kapandı.')
   })
 
+  // L52-R1: the model code is said where the title and the stock code do not have it, and the foot counts the rows the server pages by.
+  it('names the model of a joined row and counts rows, not sizes, in the foot', async () => {
+    const size = (id: string, label: string) => problem({ id, kind: 'LISTING_MISSING', subject: `v-${id}`, productId: 'p1', productTitle: 'Kadın Yazlık Bluz', modelCode: 'MZ048', variantLabel: `Siyah / ${label}`, sku: `869-${label}`, lastJobId: null, errorCode: null, headline: 'İlan bulunamadı.' })
+    hubPoll.mockResolvedValue({ ...page([size('a', 'L'), size('b', 'M'), { ...size('c', 'S'), headline: 'Kod reddedildi.' }]), totalCount: 2 })
+    await mount(<ProblemsView />, 'OWNER')
+    expect(Array.from(document.body.querySelectorAll('.md-tbl .pb-what b'), name => name.textContent)).toEqual(['Kadın Yazlık Bluz, MZ048, Siyah, 2 beden', 'Kadın Yazlık Bluz, MZ048, Siyah / S, 869-S'])
+    expect(document.body.querySelector('.md-foot')?.textContent).toContain('1–2 / 2 kayıt')
+  })
+
   // L52-R1: a refused price or stock and an empty Web Color are "Diğer" records, one per size too.
   it('joins the sizes of one product under Diğer as well, without an action button', async () => {
     const size = (id: string, label: string) => problem({ id, kind: 'OTHER', subject: null, productId: 'p1', productTitle: 'MZ048', variantLabel: `Siyah / ${label}`, sku: `869${label}`, lastJobId: null, errorCode: null, headline: `869${label} reddedildi.` })

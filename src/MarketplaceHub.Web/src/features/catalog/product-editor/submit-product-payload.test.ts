@@ -85,7 +85,7 @@ describe('buildUpdatePayload', () => {
     expect(payload).not.toHaveProperty('attributes')
     expect(payload.trendyolWebColorValueId).toBe('00000000-0000-0000-0000-000000000000')
     expect(payload.variantIdsToDelete).toEqual(['gone'])
-    expect(payload.variantsToCreate.map(variant => [variant.sku, variant.sortOrder])).toEqual([['SKU-new', 0]])
+    expect(payload.variantsToCreate.map(variant => [variant.sku, variant.sortOrder])).toEqual([['SKU-new', 1]])
     expect(payload.variantUpdates).toEqual([expect.objectContaining({ id: 'a', costPrice: 40, loadedCostPrice: 25, desi: 2.5, loadedDesi: 1, loadedVersion: 3, sortOrder: 0 })])
     expect(payload.warrantyMonths).toBe(24)
   })

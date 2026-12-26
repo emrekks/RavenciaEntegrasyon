@@ -42958,6 +42958,12 @@
               "null",
               "string"
             ]
+          },
+          "modelCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -50540,6 +50546,16 @@
             "additionalProperties": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          "savedVariantOrder": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           "familyGalleries": {

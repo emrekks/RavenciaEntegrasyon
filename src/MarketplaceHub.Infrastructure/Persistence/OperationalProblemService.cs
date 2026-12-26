@@ -53,20 +53,9 @@ public static class OperationalProblems
             .GroupBy(x => new { x.ConnectionId, Resolved = x.Status == IssueStatus.Resolved, Seen = x.AcknowledgedAt != null })
             .Select(group => new { group.Key.ConnectionId, group.Key.Resolved, group.Key.Seen, Count = group.Count() })
             .ToListAsync(cancellationToken);
-        // The sizes of one product with the same problem on a store are one problem (owner's list shows them as one row, L52-R1), by
-        // the list's own key (problem-groups.ts groupProblems): the shown sentence without the size's stock code, and whether the row
-        // reads Yeniden Açıldı (a seen one reads Görüldü either way). The sentence, not the code: a listing not found and one refused
-        // share the code. A variant the panel no longer has counts by itself; the closed ones stay counted as records.
-        var sizes = await Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && perVariant.Contains(x.Kind))
-            .Select(x => new { x.Id, x.ConnectionId, x.Kind, x.Subject, x.Summary, Seen = x.AcknowledgedAt != null, Reopened = x.AcknowledgedAt == null && x.ReopenedAt != null }).ToListAsync(cancellationToken);
-        var variantIds = sizes.Select(x => Guid.TryParse(x.Subject, out var id) ? id : Guid.Empty).Distinct().ToArray();
-        var productOf = variantIds.Length == 0 ? [] : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.ProductId, x.Sku }).ToDictionaryAsync(x => x.Id, cancellationToken);
-        groups.AddRange(sizes
-            .GroupBy(x => Guid.TryParse(x.Subject, out var id) && productOf.TryGetValue(id, out var variant)
-                ? (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: variant.ProductId, Sentence: WithoutSku(OperationalProblemService.Sentence(x.Summary), variant.Sku))
-                : (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: x.Id, Sentence: ""))
-            .Select(group => new { group.Key.ConnectionId, Resolved = false, group.Key.Seen, Count = 1 }));
+        // One product's sizes are one problem (ListRowsAsync); the closed ones stay counted as records.
+        groups.AddRange((await ListRowsAsync(db, tenantId, Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && perVariant.Contains(x.Kind)), cancellationToken))
+            .Select(row => new { row[0].ConnectionId, Resolved = false, row[0].Seen, Count = 1 }));
         var open = groups.Where(x => !x.Resolved && !x.Seen).Sum(x => x.Count);
         var seen = groups.Where(x => !x.Resolved && x.Seen).Sum(x => x.Count);
         var history = groups.Where(x => x.Resolved).Sum(x => x.Count);
@@ -76,6 +65,27 @@ public static class OperationalProblems
             .OrderBy(x => x.ConnectionId)
             .ToList();
         return new OperationalProblemCountsView(open, seen, history, connections);
+    }
+
+    internal sealed record ListedIssue(Guid Id, Guid? ConnectionId, string? Kind, string? Subject, string Summary, bool Seen, bool Reopened);
+
+    // The open problems as the list's rows, newest first: the sizes of one product with the same problem on a store are one row
+    // (owner, L52-R1), at the place of its newest record, by the list's own key (problem-groups.ts groupProblems): the shown sentence
+    // without the size's stock code, and whether the row reads Yeniden Açıldı (a seen one reads Görüldü either way). The sentence, not
+    // the code: a listing not found and one refused share the code. A variant the panel no longer has is a row by itself.
+    internal static async Task<List<List<ListedIssue>>> ListRowsAsync(AppDbContext db, Guid tenantId, IQueryable<OperationalIssue> open, CancellationToken cancellationToken)
+    {
+        var issues = await open.OrderByDescending(x => x.LastSeenAt).ThenByDescending(x => x.Id)
+            .Select(x => new ListedIssue(x.Id, x.ConnectionId, x.Kind, x.Subject, x.Summary, x.AcknowledgedAt != null, x.AcknowledgedAt == null && x.ReopenedAt != null)).ToListAsync(cancellationToken);
+        static Guid? VariantOf(ListedIssue issue) => VariantKinds.Contains(issue.Kind) && Guid.TryParse(issue.Subject, out var id) ? id : null;
+        var variantIds = issues.Select(VariantOf).OfType<Guid>().Distinct().ToArray();
+        var productOf = variantIds.Length == 0 ? [] : await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.ProductId, x.Sku }).ToDictionaryAsync(x => x.Id, cancellationToken);
+        return [.. issues
+            .GroupBy(x => VariantOf(x) is { } id && productOf.TryGetValue(id, out var variant)
+                ? (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: variant.ProductId, Sentence: WithoutSku(OperationalProblemService.Sentence(x.Summary), variant.Sku))
+                : (x.ConnectionId, x.Kind, x.Seen, x.Reopened, About: x.Id, Sentence: ""))
+            .Select(row => row.ToList())];
     }
 
     // problem-groups.ts withoutSku.
@@ -113,13 +123,27 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             query = OtherIssueConnections.Of(query, await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.PlatformCode == platform).Select(x => x.Id).ToListAsync(cancellationToken));
         else if (!string.IsNullOrEmpty(platform))
             query = query.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.PlatformCode == platform));
-        var total = await query.CountAsync(cancellationToken);
-        var ordered = tab == "history"
-            ? query.OrderByDescending(x => x.ResolvedAt).ThenByDescending(x => x.Id)
-            : query.OrderByDescending(x => x.LastSeenAt).ThenByDescending(x => x.Id);
-        var issues = await ordered.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToListAsync(cancellationToken);
+        var (issues, total) = await PageAsync(query, tab, other, tenantId, request, cancellationToken);
         var items = await DescribeAsync(tenantId, issues, cancellationToken);
         return new OperationalProblemsView(items, request.Page, request.PageSize, total, await OperationalProblems.CountsAsync(db, tenantId, cancellationToken));
+    }
+
+    // The page's records. Açık and Görülenler page the list's rows, so a product's sizes are never split between two pages and the total is the
+    // tab's own number; Geçmiş and Diğer page their records.
+    private async Task<(List<OperationalIssue> Issues, int Total)> PageAsync(IQueryable<OperationalIssue> query, string tab, bool other, Guid tenantId, OperationalProblemQuery request, CancellationToken cancellationToken)
+    {
+        var skip = (request.Page - 1) * request.PageSize;
+        if (tab == "history" || other)
+        {
+            var ordered = tab == "history"
+                ? query.OrderByDescending(x => x.ResolvedAt).ThenByDescending(x => x.Id)
+                : query.OrderByDescending(x => x.LastSeenAt).ThenByDescending(x => x.Id);
+            return (await ordered.Skip(skip).Take(request.PageSize).ToListAsync(cancellationToken), await query.CountAsync(cancellationToken));
+        }
+        var rows = await OperationalProblems.ListRowsAsync(db, tenantId, query, cancellationToken);
+        var ids = rows.Skip(skip).Take(request.PageSize).SelectMany(row => row).Select(x => x.Id).ToArray();
+        var found = ids.Length == 0 ? [] : await query.Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        return ([.. ids.Where(found.ContainsKey).Select(id => found[id])], rows.Count);
     }
 
     // The page's rows with their connection, the newest failed job's code and a missing listing's product, in one query each.
@@ -144,7 +168,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
                 from variant in db.ProductVariants.AsNoTracking()
                 join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
                 where variant.TenantId == tenantId && product.TenantId == tenantId && variantIds.Contains(variant.Id)
-                select new { variant.Id, ProductId = product.Id, product.Title, variant.Sku, variant.OptionSignature })
+                select new { variant.Id, ProductId = product.Id, product.Title, variant.Sku, variant.ModelCode, variant.OptionSignature })
             .ToDictionaryAsync(x => x.Id, cancellationToken);
         var links = variantIds.Length == 0 ? [] : await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && variantIds.Contains(x.VariantId))
@@ -164,7 +188,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
                 issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature),
                 variant is null ? null : named.GetValueOrDefault(issue.Id)?.Code ?? variant.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue),
-                nextStep);
+                nextStep, variant?.ModelCode);
         }).ToList();
     }
 

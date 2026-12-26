@@ -650,28 +650,30 @@
 +          "DeliveryDays": 2,
 +          "Description": "Açıklama",
 +          "Desi": 1.0000,
-+          "FieldsSavedAt": null,
-+          "Id": "model-of:card:C",
-+          "ModelCode": "",
-+          "ModelCodeKey": "#card:C",
++          "FieldsSavedAt": "T+00:00:00",
++          "Id": "model:BLZ",
++          "ModelCode": "BLZ",
++          "ModelCodeKey": "BLZ",
 +          "TenantId": "tenant",
-+          "Title": "Bluz Gri",
-+          "TitleColor": null,
++          "Title": "Bluz Siyah",
++          "TitleColor": "Siyah",
 +          "UpdatedAt": "T+00:00:00",
 +          "VatInclusion": "INCLUDED",
 +          "VatRate": 10.0000,
-+          "Version": 1,
++          "Version": 2,
 +          "WarrantyMonths": 12
 +        },
-@ 1167-1187 "model-of:card:C"→"model:BLZ"  Tables[ProductModel].Rows[1]
-=10
-~          "ModelCode": "BLZ",
-~          "ModelCodeKey": "BLZ",
+@ 1167-1187  Tables[ProductModel].Rows[1]
+=8
+~          "FieldsSavedAt": null,
+~          "Id": "model-of:card:C",
+~          "ModelCode": "",
+~          "ModelCodeKey": "#card:C",
 =1
-~          "Title": "Bluz Siyah",
-~          "TitleColor": "Siyah",
+~          "Title": "Bluz Gri",
+~          "TitleColor": null,
 =3
-~          "Version": 2,
+~          "Version": 1,
 =1
 ~        }
 +      ]

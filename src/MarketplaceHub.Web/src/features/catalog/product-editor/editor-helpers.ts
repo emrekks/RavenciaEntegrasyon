@@ -6,6 +6,7 @@ import { colourFirstOptions, displayVariantOptionEntriesFromSignature, joinVaria
 import { rowOptionValue, type CategoryRequirement } from './publication-readiness'
 import {
   MarketplaceConnection,
+  Product,
   Variant,
   VariantPlatformStatus,
   cleanOptionValue,
@@ -54,6 +55,22 @@ export function sortVariantsAlphabetically<T extends { optionSignature?: string 
     return compareVariantOptionSignatures(leftLabel, rightLabel)
       || compareLabelsAlphabetically(left.sku, right.sku)
   })
+}
+const sameOrder = (left: Array<{ id: string }>, right: Array<{ id: string }>) => left.every((item, index) => item.id === right[index].id)
+// A saved product's rows as the editor opens them: in the order last saved there (dragged rows stay where they were put; owner,
+// 24 Dec 2026), variants added since at the end. Alphabetical while the editor never saved the model or its saved order is that.
+export function savedVariantRows(product: Pick<Product, 'savedVariantOrder' | 'variants'>): Variant[] {
+  const alphabetical = sortVariantsAlphabetically([...product.variants])
+  const place = new Map((product.savedVariantOrder ?? []).map((id, index) => [id, index]))
+  const placed = alphabetical.filter(variant => place.has(variant.id))
+  const saved = [...placed].sort((left, right) => place.get(left.id)! - place.get(right.id)!)
+  return sameOrder(saved, placed) ? alphabetical : [...saved, ...alphabetical.filter(variant => !place.has(variant.id))]
+}
+// The table's rows after new combinations joined them (the first `held` were there before): sorted while those stood
+// alphabetically, else in their dragged order with the new rows below.
+export function withAddedVariantRows<T extends { optionSignature: string; sku: string }>(rows: T[], held: number): T[] {
+  const before = rows.slice(0, held)
+  return sortVariantsAlphabetically(before).every((row, index) => row === before[index]) ? sortVariantsAlphabetically(rows) : [...before, ...sortVariantsAlphabetically(rows.slice(held))]
 }
 export const isProductPublicationChannel = (item: MarketplaceConnection) => productPublicationMode(item) !== null
 export function isSizeOptionName(name: string) {

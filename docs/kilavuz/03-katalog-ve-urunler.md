@@ -493,6 +493,12 @@ Dört adım: **1 Ürün Bilgileri** (Temel Ürün Bilgileri, Fiyat, Stok ve Verg
 | **Ürün Seçenek Grupları** | Varyant tablosu: Seçenek, Barkod, Stok Kodu, Stok, Satış Fiyatı, Maliyet, Liste Fiyatı; araç çubuğu: Oluşan Varyantları Temizle, Pazaryeri Kodları, Toplu Düzenle |
 
 - Kategori değişince seçilen özellikler ve (yeni kartta) varyant satırları sıfırlanır.
+- **Varyant satırlarının sırası**: satır numarasından tutup sürüklenir (klavye: Alt + Yukarı/Aşağı), Kaydet sırayı saklar ve ürün hangi
+  renginden açılırsa açılsın o sırayla açılır (`editor-helpers.ts` › `savedVariantRows`, `ProductEditorReadService.cs` › `SavedVariantOrder`).
+  Düzenleyicide hiç kaydedilmemiş (içe aktarılmış) model ve sırası hiç değiştirilmemiş ürün alfabetik açılır: önce renk, sonra beden.
+  Sürüklenmiş bir tabloda **Ürünleri Ekle** yeni satırları alta koyar, sonradan içe aktarılan varyant da altta görünür. İçe aktarma var
+  olan varyantın sırasını değiştirmez. Shopify ve PTT AVM gönderiminde bir rengin varyantları bu sırayla gider; sıra değişikliği tek
+  başına pazaryerine gönderim başlatmaz. Toplu Düzenle ve listenin Varyant tablosu renk ve beden sırasındadır.
 - **Tek varyantlı** kartta 2. bölümün Liste/Satış Fiyatı ile varyant satırının fiyatı tek fiyattır: biri değişince öteki de değişir,
   Kaydet ikisini aynı yazar (`EditorPricingSection.tsx` › `EditorPricingSection`). Çok varyantlı karttan tek satır kalınca bölüm o
   satırın fiyatını gösterir; Geri Getir bölümün önceki fiyatını da geri koyar.
@@ -831,7 +837,7 @@ karşılığı yok · Çakışma.
 
 | Etiket | Varsayılan | Etki |
 |---|---|---|
-| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). Kutu işaretliyse ilan son çekimden beri değişmemiş olsa da yazılır (`CatalogImportService.ProductImportUpsert.cs` › `SkipUnchangedListing`). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları ve sıralaması korunur. Satış durumu hiç yazılmaz. |
+| **Mevcut Ürün Bilgilerini Güncelle** | kapalı | Açık: özellikler, seçenekler, varyant kodları ve görseller pazaryerindekiyle yazılır. **Gönderilmemiş panel değişiklikleri de ezilir.** Modelin sekiz alanı (ad, açıklama, KDV, desi, teslimat, garanti, marka, kategori) bu kutuyla da değişmez: aktarım var olan modeli değiştirmez, farklı gelen renk modelin değerini alır, yalnız modelde boş olan alan doldurulur (3.1). Kutu işaretliyse ilan son çekimden beri değişmemiş olsa da yazılır (`CatalogImportService.ProductImportUpsert.cs` › `SkipUnchangedListing`). Yeni beden/renkler doğru renk kartına eklenir; kullanıcının görsel atamaları, görsel sıralaması ve varyant satırlarının sırası korunur. Satış durumu hiç yazılmaz. |
 | **Fiyatları Güncelle** | kapalı | panel satış ve liste fiyatı, fiyat geçmişi |
 | **Stokları Güncelle** | kapalı | panel stoğu (`MARKETPLACE_STOCK_IMPORT`). Onay metni: "Değişen stoklar, otomatik gönderimi açık olan diğer pazaryerlerine de gönderilir." |
 | **Arşiv Ürünlerini Dahil Et** (Shopify'da "Arşiv ve Taslak …") | **açık** | kapalıyken arşiv varyantları atılır |

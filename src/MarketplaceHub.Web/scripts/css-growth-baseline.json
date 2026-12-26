@@ -591,9 +591,9 @@
     "important": 118,
     "rootBumps": 0,
     "classRepeats": 75,
-    "unlayered": 1120,
-    "declarations": 8103,
-    "selectors": 2910
+    "unlayered": 1119,
+    "declarations": 8102,
+    "selectors": 2909
   },
   "src/styles/info-hover.css": {
     "important": 0,

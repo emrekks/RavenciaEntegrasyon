@@ -1514,7 +1514,6 @@
   .content { padding: 24px 16px 40px; }
   .integration-grid { grid-template-columns: 1fr; }
   .panel { padding: 16px; }
-  .app-shell.stitch-shell main :where(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }
 }
 
 @media (max-width: 1080px) {

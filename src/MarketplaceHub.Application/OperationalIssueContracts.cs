@@ -67,7 +67,8 @@ public sealed record OperationalProblemView(
     string? LinkHealth,
     bool CanResolve,
     // The row's second line: what to do when it is known, else where the variants' own reasons are (VariantIssueText); null for none.
-    string? NextStep);
+    string? NextStep,
+    string? ModelCode);
 
 // The one problem count every counter reads (OperationalProblems.CountsAsync): Open is the unseen open problems (the Sorun
 // cell, the "N Konu Bekliyor" pill, the menu badge, the Sorunlar window's Açık tab), Seen the open ones marked
@@ -77,6 +78,8 @@ public sealed record OperationalProblemCountsView(int Open, int Seen, int Histor
 
 public sealed record ConnectionProblemCountView(Guid ConnectionId, int Open, int Seen);
 
+// TotalCount: the rows of the whole list, one for a product's sizes under Açık and Görülenler (Items then holds each of the page's rows with all
+// its records, so it can be longer than PageSize); the records under Geçmiş and Diğer.
 public sealed record OperationalProblemsView(IReadOnlyList<OperationalProblemView> Items, int Page, int PageSize, int TotalCount, OperationalProblemCountsView Counts);
 
 public sealed record OperationalProblemQuery(string? Tab, string? Platform, string? Kind, Guid? ConnectionId, int Page, int PageSize);

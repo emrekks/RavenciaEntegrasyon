@@ -124,15 +124,15 @@ public static class JobFailureAlerts
             var (tenantId, day, invoices) = group.Key;
             var dayPrefix = $"{CatalogText.EscapeLike(JobFailureAlertPolicy.KeyPrefix + day)}:%";
             var invoicePrefix = $"{CatalogText.EscapeLike($"{JobFailureAlertPolicy.KeyPrefix}{day}:{JobFailureAlertPolicy.InvoiceKeyPart}")}%";
-            var summaryKey = invoices ? JobFailureAlertPolicy.InvoiceSummaryKey(day) : JobFailureAlertPolicy.SummaryKey(day);
             var already = await db.PanelNotifications.AsNoTracking()
                 .CountAsync(x => x.TenantId == tenantId && x.UserId == null && EF.Functions.Like(x.ClientKey, dayPrefix, "\\") && EF.Functions.Like(x.ClientKey, invoicePrefix, "\\") == invoices
-                    && x.ClientKey != summaryKey, cancellationToken);
+                    && !x.ClientKey.EndsWith(JobFailureAlertPolicy.SummarySuffix), cancellationToken);
             var room = Math.Max(0, (invoices ? JobFailureAlertPolicy.InvoiceDailyCap : JobFailureAlertPolicy.DailyCap) - already);
             toWrite.AddRange(group.Take(room));
-            // An invoice counts once in its summary, whichever of its jobs stopped.
-            var overflow = group.Skip(room).Select(item => invoices ? item.Job.InvoiceId! : item.Key).Distinct(StringComparer.Ordinal).ToList();
-            if (overflow.Count > 0) added += await SummariseAsync(db, tenantId, summaryKey, invoices, overflow, utcNow, cancellationToken);
+            // An invoice counts once in its summary, whichever of its jobs stopped; one with a stopped job counts among the stopped.
+            var overflow = group.Skip(room).GroupBy(item => invoices ? item.Job.InvoiceId! : item.Key, StringComparer.Ordinal)
+                .ToLookup(item => !item.Any(x => JobFailureAlertPolicy.Severity(x.Kind) == PanelNotificationSeverities.Error), item => item.Key);
+            foreach (var waiting in overflow) added += await SummariseAsync(db, tenantId, day, invoices, waiting.Key, [.. waiting], utcNow, cancellationToken);
         }
         foreach (var (job, kind, key) in toWrite)
         {
@@ -153,10 +153,11 @@ public static class JobFailureAlerts
         return added;
     }
 
-    // The day's summary alert ("… ve N iş daha"): the keys it already counts are kept in its payload, so a pass that sees the
+    // One of the day's two summary alerts ("… ve N iş daha": the stopped jobs, the waiting ones): the keys it already counts are kept in its payload, so a pass that sees the
     // same stopped jobs again does not count them twice. Returns 1 when the summary row was first written.
-    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string summaryKey, bool invoices, IReadOnlyList<string> overflowKeys, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string day, bool invoices, bool waiting, IReadOnlyList<string> overflowKeys, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var summaryKey = invoices ? JobFailureAlertPolicy.InvoiceSummaryKey(day, waiting) : JobFailureAlertPolicy.SummaryKey(day, waiting);
         var existing = await db.PanelNotifications.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ClientKey == summaryKey)
             .Select(x => x.Payload)
@@ -177,10 +178,16 @@ public static class JobFailureAlerts
             if (counted.Count < JobFailureAlertPolicy.SummaryKeyLimit) counted.Add(key);
         if (counted.Count == before && existing is not null) return 0;
         var count = counted.Count;
-        var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count) : JobFailureAlertPolicy.SummaryMessage(count);
-        var title = invoices ? JobFailureAlertPolicy.InvoiceSummaryTitle : JobFailureAlertPolicy.SummaryTitle;
+        var message = invoices ? JobFailureAlertPolicy.InvoiceSummaryMessage(count, waiting) : JobFailureAlertPolicy.SummaryMessage(count, waiting);
+        var title = (invoices, waiting) switch
+        {
+            (true, false) => JobFailureAlertPolicy.InvoiceSummaryTitle,
+            (true, true) => JobFailureAlertPolicy.InvoiceWaitingSummaryTitle,
+            (false, true) => JobFailureAlertPolicy.WaitingSummaryTitle,
+            _ => JobFailureAlertPolicy.SummaryTitle
+        };
         var payload = JsonSerializer.Serialize(new { operation = "İşlem Takibi", keys = counted.Order(StringComparer.Ordinal).ToArray() }, PayloadJson);
-        return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, PanelNotificationSeverities.Warning, JobFailureAlertPolicy.Category, title, message,
+        return await ServerNotices.WriteAsync(db, new ServerNotices.Notice(tenantId, summaryKey, waiting ? PanelNotificationSeverities.Warning : PanelNotificationSeverities.Error, JobFailureAlertPolicy.Category, title, message,
             JobFailureAlertPolicy.SummaryHref, JobFailureAlertPolicy.SummaryActionLabel, Count: count, Payload: payload, At: now, WholePayload: true), ServerNotices.Repeat.Grow, cancellationToken) > 0 && existing is null ? 1 : 0;
     }
 

@@ -20,6 +20,7 @@ public sealed class PushContractsTests
         { JobFailureAlertPolicy.InvoiceSummaryKey("20261222"), "INVOICE_ERRORS" },
         { JobFailureAlertPolicy.ClientKey(Id, MarketplaceJobTypes.PriceInventorySync, "TIMEOUT", Now), "JOB_ERRORS" },
         { JobFailureAlertPolicy.SummaryKey("20261222"), "JOB_ERRORS" },
+        { JobFailureAlertPolicy.InvoiceSummaryKey("20261222", waiting: true), "INVOICE_ERRORS" },
         { OperationalIssueAlerts.ClientKey(Id, 1), "JOB_ERRORS" },
         { OperationalIssueAlerts.SummaryPrefix + "20261222", "JOB_ERRORS" },
         { FullStockReconcilePolicy.NoticeKeyPrefix + "x", "JOB_ERRORS" },
@@ -27,6 +28,18 @@ public sealed class PushContractsTests
         { OrderQuarantinePolicy.EarlierNoticeKey(Id), "ORDER_QUARANTINE" },
         { ReconcileDigestPolicy.ClientKey(new DateOnly(2026, 12, 23)), "STOCK_CHECK_DIGEST" },
     };
+
+    // The keys the bell already holds stay the summaries of the stopped jobs, and each summary knows the alerts it counts.
+    [Fact]
+    public void ASummaryNamesTheAlertsItCounts()
+    {
+        Assert.Equal(("job-alert:20261222:summary", "job-alert:20261222:invoice:summary"), (JobFailureAlertPolicy.SummaryKey("20261222"), JobFailureAlertPolicy.InvoiceSummaryKey("20261222")));
+        foreach (var waiting in new[] { false, true })
+        {
+            Assert.Equal("job-alert:20261222:", JobFailureAlertPolicy.CountedPrefix(JobFailureAlertPolicy.SummaryKey("20261222", waiting)));
+            Assert.Equal("job-alert:20261222:invoice:", JobFailureAlertPolicy.CountedPrefix(JobFailureAlertPolicy.InvoiceSummaryKey("20261222", waiting)));
+        }
+    }
 
     [Theory]
     [MemberData(nameof(PushedKeys))]

@@ -118,6 +118,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
   ) : connectionId ? (
     value === 'open' ? scoped?.open ?? 0 : scoped?.seen ?? 0
   ) : value === 'open' ? data.counts.open : data.counts.seen
+  const rows = groupProblems(data?.items ?? [])
   const pick = (next: ProblemTab) => { setTab(next); setPage(1) }
   // The two questions' texts are downloaded with the press: this view has a size budget. A failed download is said on the line
   // above the list (a replaced build reloads the page by itself, listenForPreloadErrors).
@@ -180,7 +181,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     <Body query={query} empty={!data?.items.length}>{data && <>
       <div className="md-wrap">
         <table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>
-        {groupProblems(data.items).map(item => {
+        {rows.map(item => {
           if (!('problems' in item)) return row(item)
           const open = opened.includes(item.key)
           return <Fragment key={item.key}>
@@ -191,7 +192,8 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
           </Fragment>
         })}
       </tbody></table></div>
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
+      {/* The server pages Açık and Görülenler by these rows, Geçmiş and Diğer by their records. */}
+      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={tab === 'history' || kind === OTHER_KIND ? data.items.length : rows.length} onPage={setPage} />
     </>}</Body>
   </>
 }

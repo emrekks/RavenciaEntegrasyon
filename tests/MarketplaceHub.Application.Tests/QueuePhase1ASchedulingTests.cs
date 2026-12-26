@@ -519,7 +519,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Contains(bell, x => x.Href == JobFailureAlertPolicy.Href(orders.Id));
         Assert.Equal(JobFailureAlertPolicy.InvoiceDailyCap, bell.Count(x => x.Message.StartsWith("Fatura Kesimi işi", StringComparison.Ordinal)));
         var summary = Assert.Single(bell, x => x.ClientKey == JobFailureAlertPolicy.InvoiceSummaryKey("20261216"));
-        Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu ya da incelemenizi bekliyor; ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
+        Assert.Equal((90, "Bugün tek tek bildirilen 10 faturanın ardından 90 faturanın daha kesimi ya da durum okuması durdu; ayrıntılar İşlem Takibi'nde."), (summary.Count, summary.Message));
         Assert.Equal(12, bell.Count);
         // Each of them is listed once: the invoices' ones by their own limit, not among the other jobs' too.
         var first = await new PanelNotificationService(db, new FixedClock(now.AddMinutes(1))).NewOrdersAsync(tenantId, Guid.NewGuid(), CancellationToken.None);
@@ -595,6 +595,48 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.Equal(1, await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None));
         var row = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenantId);
         Assert.Contains("İade Çekimi", row.Message);
+        await transaction.RollbackAsync();
+    }
+
+    // F4-3: past the day's cap the jobs that stopped reach the phone in a summary of their own; the ones that only wait stay in the bell.
+    [PostgreSqlFact]
+    public async Task Item4_the_summary_of_stopped_jobs_reaches_the_phone_once_and_the_waiting_ones_do_not()
+    {
+        Assert.NotNull(fixture);
+        await using var db = fixture.CreateStrictContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var (tenantId, ids) = await SeedAsync(db, ("PTTAVM", Guid.CreateVersion7()));
+        var now = new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero);
+        async Task<List<PanelNotification>> StopAsync(JobStatus status, string code, int count, DateTimeOffset at)
+        {
+            db.IntegrationJobs.AddRange(Enumerable.Range(0, count).Select(i => StoppedJob(tenantId, ids[0], MarketplaceJobTypes.ReturnSync, status, $"{code}_{i:00}", at.AddMinutes(-1))));
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await JobFailureAlerts.RaiseAsync(db, at, TimeSpan.FromHours(6), CancellationToken.None);
+            return await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey.EndsWith(JobFailureAlertPolicy.SummarySuffix)).OrderBy(x => x.ClientKey).ToListAsync();
+        }
+        static bool ToPhone(PanelNotification row) => PushKinds.Of(row.ClientKey) is { } kind && PushKinds.Qualifies(kind, row.Severity, row.ClientKey);
+
+        var waiting = Assert.Single(await StopAsync(JobStatus.ManualReview, "WAITS", JobFailureAlertPolicy.DailyCap + 3, now));
+        Assert.Equal((3, JobFailureAlertPolicy.SummaryKey("20261127", waiting: true), false), (waiting.Count, waiting.ClientKey, ToPhone(waiting)));
+
+        // Jobs that stopped after the warnings' summary was written: a row of their own, so the phone rings for it.
+        var both = await StopAsync(JobStatus.Dead, "STOPS", 2, now.AddMinutes(5));
+        var stopped = Assert.Single(both, ToPhone);
+        Assert.Equal((2, JobFailureAlertPolicy.SummaryKey("20261127")), (stopped.Count, stopped.ClientKey));
+        Assert.Equal(3, Assert.Single(both, x => x.Id == waiting.Id).Count);
+
+        // More of them grow that one row: the phone has rung for it (one claim a row) and does not ring again.
+        both = await StopAsync(JobStatus.Dead, "STOPS_LATER", 4, now.AddMinutes(10));
+        Assert.Equal((stopped.Id, 6), (Assert.Single(both, ToPhone).Id, Assert.Single(both, ToPhone).Count));
+
+        // "Görüldü" reads neither while an alert of the day is unread, and both once none is.
+        var someJob = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Id).OrderBy(x => x).Take(2).ToListAsync();
+        Assert.True((await JobAcknowledgements.MarkAsync(db, tenantId, Guid.NewGuid(), new([someJob[0]]), now, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal(2, await db.PanelNotifications.CountAsync(x => x.TenantId == tenantId && x.ReadAt == null && x.ClientKey.EndsWith(JobFailureAlertPolicy.SummarySuffix)));
+        await db.PanelNotifications.Where(x => x.TenantId == tenantId && !x.ClientKey.EndsWith(JobFailureAlertPolicy.SummarySuffix)).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now));
+        Assert.True((await JobAcknowledgements.MarkAsync(db, tenantId, Guid.NewGuid(), new([someJob[1]]), now, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal(0, await db.PanelNotifications.CountAsync(x => x.TenantId == tenantId && x.ReadAt == null));
         await transaction.RollbackAsync();
     }
 

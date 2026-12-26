@@ -330,7 +330,7 @@
 +          "DeliveryDays": 1,
 +          "Description": "Açıklama",
 +          "Desi": 1.0000,
-+          "FieldsSavedAt": null,
++          "FieldsSavedAt": "T+00:00:00",
 +          "Id": "model:TSL",
 +          "ModelCode": "TSL",
 +          "ModelCodeKey": "TSL",
