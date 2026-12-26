@@ -67,11 +67,12 @@ public sealed partial class PublicationGapCatalogTests
         var body = source[start..end];
         Assert.Contains("BuildSendAsync(", body, StringComparison.Ordinal);
         var own = Regex.Matches(body, """\.Fail\((?<first>[^,]+),""").Select(match => match.Groups["first"].Value).Distinct().ToList();
-        // cutCard and partlyCut are CutRefusalAsync's answers: the window's check asks the same method and reads the card as there.
+        // cutCard and partlyCut are CutRefusalAsync's answers: the window's check reads the same rule for many cards at once
+        // (WhollyCutCardsAsync, held to it by APublicationOfACutCard_IsRefusedWithWhoCutIt_AndQueuesNothing) and shows the card as there.
         Assert.All(own, first => Assert.Contains(first, new[] { "PublicationWriteInProgressCode", "update.Error!.Code", "draftResult.Error!.Code", "cutCard.Code", "partlyCut.Code" }));
         var check = source.IndexOf("LeftOut)> CheckAsync(", StringComparison.Ordinal);
         Assert.True(check > 0);
-        Assert.Contains("PublicationUnsentVariants.CutRefusalAsync(", source[check..source.IndexOf("\n    }\n", check, StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Contains("states.WhollyCut(productId)", source[check..source.IndexOf("\n    }\n", check, StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -26,3 +26,9 @@ export function checkingReason(states: readonly (CheckingState | undefined)[]) {
   if (states.includes('offline')) return { text: 'İnternet bağlantısı yok; bağlantı gelince yayın kontrolü kendiliğinden sürer.', short: 'Bağlantı Yok, Kontrol Bekliyor' }
   return states.includes('checking') ? { text: 'Seçilen platformların yayın kontrolü sürüyor.', short: 'Yayın Kontrolü Sürüyor' } : null
 }
+
+/** What a submit that comes while a chosen store is still being checked answers; null when none is. */
+export function submitHeld(states: readonly (CheckingState | undefined)[]) {
+  const waiting = checkingReason(states)
+  return waiting && `${waiting.text} Bir şey kaydedilmedi ve gönderilmedi; kontrol bitince Yayınla'ya yeniden basın.`
+}

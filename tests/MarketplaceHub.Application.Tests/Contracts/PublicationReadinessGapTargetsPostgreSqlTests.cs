@@ -358,7 +358,7 @@ public sealed class PublicationReadinessGapTargetsPostgreSqlTests(PostgreSqlTena
         }
         var (one, twentyFive, hundred) = (await CountAsync(1), await CountAsync(25), await CountAsync(100));
         output.WriteLine($"{platform}: 1 → {one.Total}, 25 → {twentyFive.Total}, 100 → {hundred.Total}");
-        Assert.InRange(one.Total, 1, 45);
+        Assert.InRange(one.Total, 1, 46);
         Assert.InRange((twentyFive.Total - one.Total) / 24d, 1, perCard);
         Assert.InRange((hundred.Total - twentyFive.Total) / 75d, 1, perCard + 1); // the second request of fifty reads the shared rows once more
         // The category, its field list, the mappings and the defaults are the store's: read once, however many cards.

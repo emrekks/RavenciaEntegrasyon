@@ -327,7 +327,8 @@ export function PublishPlatformCard({ card, selected, settling: pageSettling = f
     card, brandId, unsaved: unsaved || !productId, productIds: productId ? [productId, ...otherFamilyIds] : [],
     enabled: card.mode === 'PUBLISH' && !statusSettling && !alreadyPublished && !isPublicationStatusJobRunning(publication.data?.lastJobStatus),
     onMapCategory: categoryId ? () => setCategoryFixOpen(true) : undefined,
-    onMapField: fieldsWindowPlatform && categoryId ? (issue, gap) => setFieldsFix({ externalAttributeId: gap.externalAttributeId ?? undefined, fieldName: gap.attributeName ?? undefined, missing: { title: issue.attribute, detail: issue.detail } }) : undefined,
+    onMapField: fieldsWindowPlatform && categoryId
+      ? (issue, gap) => setFieldsFix({ externalAttributeId: gap.externalAttributeId ?? undefined, fieldName: gap.attributeName ?? undefined, missing: { title: issue.attribute, detail: issue.detail } }) : undefined,
     onProductGap: issue => fixGap?.(issue, platformName) ?? (productId ? { href: productGapHref(productId, issue.field ?? '') } : {}),
     onSaved: (title, message) => { setFixNoticeTitle(title); setValueFixNotice(message) }
   })

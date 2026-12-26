@@ -53,7 +53,7 @@ import type { EditorChecksResult } from './use-editor-checks'
 import { sendToMarketplaces } from './editor-marketplace-sends'
 import { refusalFixAction } from '../category-fields-fix'
 import { PUBLISH_STEP } from './editor-steps'
-import { checkingReason } from './readiness-checking'
+import { submitHeld } from './readiness-checking'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
   const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, checkingPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
@@ -129,12 +129,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     const publishing = !saveAndStay && !createOnly && !platformUpdate && selectedChannelIds.length > 0
     // A chosen store's check still awaited holds the send, however the submit came: Yayınla is closed then, but Onayla ve Kaydet of the
     // price confirmation submits too, and a check may have started while that window was open.
-    const waiting = publishing ? checkingReason(selectedChannelIds.map(id => checkingPublishCards[id])) : null
-    if (waiting) {
-      priceJumpConfirmed.current = false
-      showFeedback('Yayın Kontrolü Bitmedi', `${waiting.text} Bir şey kaydedilmedi ve gönderilmedi; kontrol bitince Yayınla'ya yeniden basın.`, 'error')
-      return
-    }
+    const waiting = publishing ? submitHeld(selectedChannelIds.map(id => checkingPublishCards[id])) : null
+    if (waiting) { priceJumpConfirmed.current = false; showFeedback('Yayın Kontrolü Bitmedi', waiting, 'error'); return }
     if (editProductId && !saveDraft && !priceJumpConfirmed.current) {
       const jumps = priceJumps(editorPriceChanges({ rows: c.variantRows, saved: productToEdit.data, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited }))
       if (jumps.lines.length) { setPriceJumpConfirm({ lines: jumps.lines, submitter: submitter instanceof HTMLElement ? submitter : null, platformUpdate }); return }

@@ -117,7 +117,8 @@ export default function PublishGapsTab({ active, readiness, connections, product
   const leftOutAnywhere = done ? stores.reduce((sum, item) => sum + leftOutOf(byConnection.get(item.id)), 0) : 0
   const stepsDone = steps.filter(step => step.state === 'done').length
   const allReadyText = leftOutAnywhere ? `Zorunlu eksik yok, ${leftOutCountText(leftOutAnywhere)}` : 'Hepsi hazır'
-  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? allReadyText : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : held ? `${name}: ${held.text}` : `${name} için eksik yok`
+  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? allReadyText
+    : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : held ? `${name}: ${held.text}` : `${name} için eksik yok`
   const status = work.progress ? `Kaydediliyor: ${count(work.progress.done)} / ${count(work.progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…' : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
   // Checks again what the view lists, and only that.
@@ -134,8 +135,10 @@ export default function PublishGapsTab({ active, readiness, connections, product
         : <div className="pg-layout">
           <GapSide stores={sideStores} products={productItem} selected={selected} onSelect={onFilter} />
           <section className="pg-main" aria-label={name}>
-            <MainHead name={name} platformCode={store?.platformCode} note={store ? steps.length ? undefined : held?.text ?? (leftOut ? 'Zorunlu eksik yok' : undefined) : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={() => void recheck()} />
-            {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />Bazı kayıtlar okunamadı; eksikleri olup olmadığı bilinmiyor ve okunana kadar gönderilmezler. Yeniden Kontrol Et ile tekrar okunur, nedeni Ürün Bilgileri’nde yazar.</p>}
+            <MainHead name={name} platformCode={store?.platformCode}
+              note={store ? steps.length ? undefined : held?.text ?? (leftOut ? 'Zorunlu eksik yok' : undefined) : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={() => void recheck()} />
+            {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />
+              Bazı kayıtlar okunamadı; eksikleri olup olmadığı bilinmiyor ve okunana kadar gönderilmezler. Yeniden Kontrol Et ile tekrar okunur, nedeni Ürün Bilgileri’nde yazar.</p>}
             {!held && !steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
               <span><b>{allReady && !leftOutAnywhere ? 'Hepsi hazır' : leftOut ? `${name} seçilebilir` : `${name} hazır`}</b>
                 {leftOut ? 'Zorunlu eksik kalmadı; aşağıdaki varyantlar gönderilmeyecek.' : allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
