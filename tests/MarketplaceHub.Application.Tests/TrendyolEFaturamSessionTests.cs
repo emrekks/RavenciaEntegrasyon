@@ -36,6 +36,43 @@ public sealed class TrendyolEFaturamSessionTests
         Assert.Equal(JobCompletionKind.Retry, JobExecutionResult.FromAdapterError(access.Error).Kind);
     }
 
+    // L30-2: through the client's own redirect handler. The request goes out once, as a POST, and neither the token nor the password
+    // reaches the other address; what the answer means depends on what was asked.
+    [Theory]
+    [InlineData(HttpStatusCode.Redirect)]
+    [InlineData(HttpStatusCode.SeeOther)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    public async Task A_redirected_invoice_request_goes_nowhere_else_and_is_an_unknown_outcome(HttpStatusCode status)
+    {
+        var seen = new List<string>();
+        var signInRedirects = false;
+        var handler = new SessionHandler(request =>
+        {
+            seen.Add($"{request.Method} {request.RequestUri!.Host}{request.RequestUri.AbsolutePath}");
+            if (!signInRedirects && request.RequestUri.AbsolutePath.EndsWith("/signin", StringComparison.Ordinal)) return SignInResponse(Start.AddMinutes(30));
+            var answer = new HttpResponseMessage(status);
+            answer.Headers.Location = new Uri("https://other.example.test/x");
+            return answer;
+        });
+        var (client, _) = Client(new MarketplaceRedirectHandler(handler));
+        var context = Context();
+        var access = await client.AcquireAccess(context, CancellationToken.None);
+
+        using var body = new StringContent("{}");
+        var creation = await client.SendAuthorized(context, access.Value!.AccessToken, HttpMethod.Post, TrendyolEFaturamEndpoints.CreateEArchive, body, CancellationToken.None);
+        var submission = TrendyolEFaturamErrorMapper.ForSubmission(creation.Error!);
+        Assert.Equal("EFATURAM_REDIRECTED", submission.Code);
+        Assert.True(InvoiceSubmissionOutcomePolicy.IsOutcomeUnknown(submission));
+        Assert.Equal(InvoiceStatus.CancellationPending, InvoiceCancellationOutcomePolicy.StatusAfterFailure(creation.Error!.Class));
+
+        signInRedirects = true;
+        var signIn = await client.AcquireAccess(Context(), CancellationToken.None);
+        Assert.Equal(InvoiceSubmissionOutcomePolicy.SignInUnavailableCode, signIn.Error!.Code);
+        Assert.False(InvoiceSubmissionOutcomePolicy.IsOutcomeUnknown(signIn.Error));
+        Assert.Equal(["POST stage-apigateway.example.test/api/auth/signin", "POST stage-apigateway.example.test/api/invoice/documents/earchive",
+            "POST stage-apigateway.example.test/api/auth/signin"], seen);
+    }
+
     [Fact]
     public async Task Sign_in_network_failure_gets_the_same_pre_request_code()
     {

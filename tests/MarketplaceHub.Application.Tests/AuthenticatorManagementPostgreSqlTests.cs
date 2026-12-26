@@ -52,6 +52,22 @@ public sealed class AuthenticatorManagementPostgreSqlTests(ApiEndToEndFixture fi
         if (path != Disable) await Refused("SECOND_FACTOR_FAILED", 401, await Post(user.Here, Renew, new { password = Password, code }));
     }
 
+    // L01-4: a stored state this version does not know asks for the second factor, which still opens the account; with the secret gone too,
+    // a code is refused with the reason, uncounted, and a recovery code still opens it.
+    [PostgreSqlFact]
+    public async Task AStateNotKnown_AsksForTheSecondFactor_AndIsNoDeadEnd()
+    {
+        var user = await WithAuthenticator();
+        await InScope(db => db.Database.ExecuteSqlAsync($"""UPDATE iam.user_security SET "TotpState" = 'ACTIVE_V2' WHERE "UserId" = {user.Account.Id}"""));
+        await Refused("MFA_CHALLENGE_INVALID", 400, await Challenge(user.Account, new { code = WrongCode(user.Secret) }));
+        await Status(HttpStatusCode.OK, await Challenge(user.Account, new { code = Code(user.Secret) }));
+
+        await InScope(db => db.Database.ExecuteSqlAsync($"""UPDATE iam.user_security SET "ProtectedTotpSecret" = NULL WHERE "UserId" = {user.Account.Id}"""));
+        var client = await HalfSignedIn(user.Account, "MFA_CHALLENGE");
+        for (var attempt = 0; attempt < 6; attempt++) await Refused("MFA_SECRET_MISSING", 409, await Post(client, "/api/v1/auth/mfa/challenge", new { code = Code(user.Secret, 1) }));
+        await Status(HttpStatusCode.OK, await Post(client, "/api/v1/auth/mfa/challenge", new { recoveryCode = user.Codes[0] }));
+    }
+
     [PostgreSqlTheory]
     [InlineData(Setup)]
     [InlineData(Disable)]

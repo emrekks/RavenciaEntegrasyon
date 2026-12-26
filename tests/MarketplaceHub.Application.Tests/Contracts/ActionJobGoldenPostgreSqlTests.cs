@@ -113,6 +113,38 @@ public sealed class ActionJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await run.MatchesAsync($"ActionJobs/{platform.ToLowerInvariant()}-shipment_action-{scenario}.golden.json");
     }
 
+    // 25-9: Hepsiburada took the unpacking and the run died before it marked the package. The job's next run sends nothing and marks it;
+    // later reads no longer list the package, so nothing else would.
+    [PostgreSqlFact]
+    public async Task AnUnpackingAcceptedByARunThatDiedIsMarkedByTheNextRun()
+    {
+        var run = await SeedAsync("HEPSIBURADA", writesOn: true, claim: false);
+        var jobId = run.NewId();
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var packageId = await db.ShipmentPackages.Where(x => x.TenantId == run.Tenant.Id).Select(x => x.Id).SingleAsync();
+            var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, packageId, "UNPACK", "{}"));
+            db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ShipmentAction, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"golden-shipment:{jobId:N}", EffectIdempotencyKey = $"shipment-action:{jobId:N}", Status = JobStatus.Leased, AvailableAt = Start, CorrelationId = "golden", CreatedAt = Start, Version = 1 }.Stamped());
+            db.ExternalEffectRecords.Add(new ExternalEffectRecord { Id = run.NewId(), TenantId = run.Tenant.Id, EffectType = MarketplaceJobTypes.ShipmentAction, IdempotencyKey = $"shipment-action:{jobId:N}", CreatedAt = Start, SentAt = Start, CompletedAt = Start, ConnectionId = run.Connection.Id, TargetId = packageId, Action = "UNPACK" });
+            await db.SaveChangesAsync();
+        }
+        string payloadJson;
+        await using (var db = fixture.CreateContext())
+            payloadJson = await db.IntegrationJobs.Where(x => x.Id == jobId).Select(x => x.PayloadJson).SingleAsync();
+        var sends = 0;
+        var port = new GoldenMarketplace();
+        port.Answers["orders.PackageAction"] = _ => { sends++; return AdapterResult<PackageActionResult>.Failure(GoldenMarketplace.Error(AdapterErrorClass.Validation, "MUST_NOT_BE_SENT", 400)); };
+
+        for (var again = 0; again < 2; again++)
+            Assert.True((await run.RunAsync($"resume-{again}", MarketplaceJobTypes.ShipmentAction, port, payloadJson, jobId)).Succeeded);
+
+        Assert.Equal(0, sends);
+        await using var check = fixture.CreateContext();
+        var package = await check.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == run.Tenant.Id);
+        Assert.Equal((ShipmentPackageStatus.Cancelled, ShipmentPackageSupersession.LocallyUnpackedRawStatus), (package.Status, package.RawStatus));
+        Assert.Equal(1, await check.OrderStatusHistory.CountAsync(x => x.TenantId == run.Tenant.Id && x.RawStatus == ShipmentPackageSupersession.LocallyUnpackedRawStatus));
+    }
+
     // n11 judges each line of the picking on its own: some taken, some refused. The job still ends refused, but the order is
     // read back at once, so the panel shows what n11 holds.
     [PostgreSqlFact]

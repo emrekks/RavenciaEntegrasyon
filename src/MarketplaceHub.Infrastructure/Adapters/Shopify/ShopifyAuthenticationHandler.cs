@@ -125,6 +125,9 @@ public sealed class ShopifyAuthenticationHandler(
     }
 
     internal const string TokenServiceUnavailableCode = "SHOPIFY_TOKEN_SERVICE_UNAVAILABLE";
+    // L91-3: a 429 of the token service. Without a token no request of the action leaves the panel, so a bulk return decision that gets it
+    // is sent again (ReturnBulkActionPolicy.IsProvablyNotSent reads the _RATE_LIMITED ending).
+    internal const string TokenRateLimitedCode = "SHOPIFY_TOKEN_RATE_LIMITED";
 
     // The error of a token answer that is a passing failure (429 or 5xx); null for any other status.
     internal static AdapterError? TokenServiceFailure(HttpResponseMessage response)
@@ -132,8 +135,9 @@ public sealed class ShopifyAuthenticationHandler(
         var status = (int)response.StatusCode;
         if (status != 429 && status < 500) return null;
         var retryAfter = response.Headers.RetryAfter?.Delta is { } delta && delta > TimeSpan.Zero ? delta : TimeSpan.FromSeconds(30);
-        return new(status == 429 ? AdapterErrorClass.RateLimit : AdapterErrorClass.Remote5xx, TokenServiceUnavailableCode,
-            "Shopify oturum servisi geçici olarak yanıt vermiyor.", status, retryAfter, null);
+        return status == 429
+            ? new(AdapterErrorClass.RateLimit, TokenRateLimitedCode, "Shopify oturum servisi istek sınırına ulaştı; istek gönderilmedi, daha sonra yeniden denenecek.", status, retryAfter, null)
+            : new(AdapterErrorClass.Remote5xx, TokenServiceUnavailableCode, "Shopify oturum servisi geçici olarak yanıt vermiyor.", status, retryAfter, null);
     }
 
     // Drops the cached client-credentials tokens of a connection after Shopify refused one (401).

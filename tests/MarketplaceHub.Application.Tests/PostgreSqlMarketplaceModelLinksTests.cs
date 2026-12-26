@@ -331,6 +331,19 @@ public sealed class PostgreSqlMarketplaceModelLinksTests(PostgreSqlTenantIsolati
         await transaction.RollbackAsync();
     }
 
+    // Until PostgreSQL itself says a session waits for the holder's open transaction; a second connection watches it.
+    private async Task WaitsBehindAsync(AppDbContext holder, Task waiting)
+    {
+        var pid = await holder.Database.SqlQuery<int>($"""SELECT pg_backend_pid() AS "Value" """).SingleAsync();
+        await using var watcher = fixture.CreateContext();
+        for (var until = DateTime.UtcNow.AddSeconds(30); ; await Task.Delay(20))
+        {
+            Assert.False(waiting.IsCompleted, "It ended without waiting for the open save.");
+            if (await watcher.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid))) AS "Value" """).SingleAsync()) return;
+            Assert.True(DateTime.UtcNow < until, "Nothing waits for the open save.");
+        }
+    }
+
     // VERITABANI-DAGITIM-12: the deploy-time recompute read the unsaved model while an editor save of it was still open;
     // it waits for the save and leaves the model as the editor saved it (before, it replaced the saved set with the
     // cards' majority).
@@ -370,8 +383,7 @@ public sealed class PostgreSqlMarketplaceModelLinksTests(PostgreSqlTenantIsolati
                 // The recompute starts meanwhile: the model still reads as unsaved, so it is on its list and waits.
                 await using var deploy = fixture.CreateContext();
                 var recompute = ProductModelSavedValues.RecomputeUnsavedAttributesAsync(deploy, CancellationToken.None);
-                await Task.Delay(500);
-                Assert.False(recompute.IsCompleted);
+                await WaitsBehindAsync(editor, recompute);
                 await save.CommitAsync();
                 await recompute;
             }

@@ -633,28 +633,18 @@ public static class InvoiceWorkspaceReadIssuePolicy
 public static class InvoiceWorkspaceActionPolicy
 {
     public static IReadOnlyList<string> Resolve(
-        string platformCode,
         MarketplaceInvoiceStatus platformStatus,
         bool hasFiscalInvoice,
         InvoiceStatus? fiscalStatus,
         bool fiscalDocumentAvailable,
         bool hasManualDocument,
-        bool canCreateInvoice,
         bool hasReadError)
     {
         var actions = new List<string> { "CHECK_PLATFORM" };
         if (platformStatus != MarketplaceInvoiceStatus.NotInvoiced || hasReadError) return actions;
 
-        if (hasFiscalInvoice || hasManualDocument)
-        {
-            var fiscalAccepted = fiscalStatus is InvoiceStatus.Accepted or InvoiceStatus.Completed or InvoiceStatus.MarketplaceFailed;
-            if (hasManualDocument || fiscalAccepted && fiscalDocumentAvailable)
-                actions.Add("DELIVER_EXISTING");
-            return actions;
-        }
-
-        if (canCreateInvoice && (platformCode is PlatformCodes.Trendyol or PlatformCodes.Hepsiburada or PlatformCodes.Shopify))
-            actions.Add("CREATE_FISCAL_INVOICE");
+        var fiscalAccepted = hasFiscalInvoice && fiscalStatus is InvoiceStatus.Accepted or InvoiceStatus.Completed or InvoiceStatus.MarketplaceFailed;
+        if (hasManualDocument || fiscalAccepted && fiscalDocumentAvailable) actions.Add("DELIVER_EXISTING");
         return actions;
     }
 }

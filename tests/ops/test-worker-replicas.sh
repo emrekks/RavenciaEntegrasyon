@@ -34,6 +34,9 @@ assert_contains "$(cat "$repository_root/src/MarketplaceHub.Worker/WorkerReplica
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
+# shellcheck disable=SC2034 # read by lib.sh
+environment_file="$work/production.env"
+echo 'MARKETPLACEHUB_WORKER_REPLICAS=2' > "$environment_file"
 # "<id> <health>" lines: the worker copies compose lists.
 state="$work/workers"
 # shellcheck disable=SC2317,SC2329 # called by lib.sh
@@ -66,6 +69,30 @@ printf 'w1 healthy\nw2 unhealthy\n' > "$state"
 status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
 assert_eq "1" "$status" "one unhealthy copy fails the wait"
 assert_contains "$message" "Worker is not healthy: unhealthy" "and says which state"
+# Two are asked for and one runs (a stopped copy is not in compose's list): the healthy one does not hide it.
+printf 'w1 healthy\n' > "$state"
+status=0; message="$(wait_for_worker_health 2 2>&1)" || status=$?
+assert_eq "1:Worker copies running: 1 of 2." "$status:$message" "two asked for, one there: the wait fails"
+status=0; MARKETPLACEHUB_WORKER_REPLICAS=1 wait_for_worker_health 2 2>/dev/null || status=$?
+assert_eq "1" "$status" "the shell's own value is not asked, as compose does not get it"
+# The second copy comes up between two tries: it is listed again and the deploy goes on.
+# shellcheck disable=SC2317,SC2329 # lib.sh sleeps between tries
+sleep() { printf 'w1 healthy\nw2 healthy\n' > "$state"; }
+status=0; wait_for_worker_health 2 2>/dev/null || status=$?
+assert_eq "0" "$status" "a second copy that comes up late is waited for"
+# shellcheck disable=SC2317,SC2329 # lib.sh sleeps between tries
+sleep() { :; }
+# One asked for, or a number that cannot be read (a bad value, no file): one healthy copy is enough, as before.
+printf 'w1 healthy\n' > "$state"
+for setting in 'MARKETPLACEHUB_WORKER_REPLICAS=1' 'MARKETPLACEHUB_WORKER_REPLICAS=two' 'OTHER=2'; do
+  echo "$setting" > "$environment_file"
+  status=0; wait_for_worker_health 2 2>/dev/null || status=$?
+  assert_eq "0" "$status" "one healthy copy with $setting"
+done
+rm -f -- "$environment_file"
+status=0; wait_for_worker_health 2 2>/dev/null || status=$?
+assert_eq "0" "$status" "one healthy copy without the settings file"
+echo 'MARKETPLACEHUB_WORKER_REPLICAS=2' > "$environment_file"
 # A copy compose listed that is gone when it is inspected (docker inspect fails): the healthy one does not hide it.
 printf 'w1 healthy\n' > "$state"
 assert_eq "missing" "$(workers_health w1 w2)" "a listed copy that is gone is reported as missing"

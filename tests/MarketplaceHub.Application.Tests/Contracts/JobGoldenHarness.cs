@@ -54,9 +54,16 @@ internal static partial class JobGolden
     public static string Time(DateTimeOffset value)
     {
         // A database default (now()) or the test's real clock: not the golden's business.
-        if (Math.Abs((value - DateTimeOffset.UtcNow).TotalDays) < 2) return "<now>";
+        if (IsRealNow(value)) return "<now>";
         var offset = value.ToUniversalTime() - Start;
         return offset < TimeSpan.Zero ? "T-" + (-offset).ToString("c", CultureInfo.InvariantCulture) : "T+" + offset.ToString("c", CultureInfo.InvariantCulture);
+    }
+
+    // Within two days of the real clock, and nearer to it than to the fixtures' Start: around that date a fixture's own time stays its own.
+    private static bool IsRealNow(DateTimeOffset value)
+    {
+        var fromNow = (value - DateTimeOffset.UtcNow).Duration();
+        return fromNow < TimeSpan.FromDays(2) && fromNow < (value - Start).Duration();
     }
 
     public static JsonNode? Value(object? value) => value switch
@@ -98,7 +105,7 @@ internal static partial class JobGolden
             labelled = PayloadHashPattern().Replace(labelled, "<sha256>");
             labelled = ShopifyHandlePattern().Replace(labelled, "-model-<handle>");
             labelled = TimestampPattern().Replace(labelled, match =>
-                DateTimeOffset.TryParse(match.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && Math.Abs((at - DateTimeOffset.UtcNow).TotalDays) < 2 ? "<now>" : match.Value);
+                DateTimeOffset.TryParse(match.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && IsRealNow(at) ? "<now>" : match.Value);
         }
         ContractFixture.MatchesGolden(goldenPath, JsonNode.Parse(labelled));
     }

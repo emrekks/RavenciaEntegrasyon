@@ -467,7 +467,6 @@ internal sealed class JobDetailReader(AppDbContext db)
         string? externalOrderId = null;
         var full = false;
         int? lookbackDays = null;
-        int? lookbackHours = null;
 
         try
         {
@@ -476,7 +475,6 @@ internal sealed class JobDetailReader(AppDbContext db)
             externalOrderId = StringValue(root, "externalOrderId");
             full = BoolValue(root, "full");
             lookbackDays = IntValue(root, "lookbackDays");
-            lookbackHours = IntValue(root, "lookbackHours");
         }
         catch (JsonException) { }
 
@@ -552,12 +550,20 @@ internal sealed class JobDetailReader(AppDbContext db)
             detail = "Açık iadelerin güncel durumları kontrol edilir.";
             window = "Açık iadeler";
         }
-        else if (type.Contains("STOCK_RECONCILIATION", StringComparison.Ordinal))
+        // The key tells a round of Stok ve Fiyat Kontrolü from the 15-minute retry pass (JobFailureAlertPolicy.JobName).
+        else if (type.Contains("STOCK_RECONCILIATION", StringComparison.Ordinal) && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal))
         {
             mode = "COMPREHENSIVE";
-            label = "Kapsamlı stok taraması";
-            detail = "Yerel stok projeksiyonları ile pazaryeri stokları karşılaştırılır.";
-            window = lookbackHours is > 0 ? $"Son {lookbackHours} saat" : "Kontrol kapsamı";
+            label = "Stok ve fiyat kontrolü turu";
+            detail = "Stok ve Fiyat Kontrolü bağlantının tekliflerini turlar hâlinde işler; bu iş turlardan biridir.";
+            window = "Bağlantının teklifleri";
+        }
+        else if (type.Contains("STOCK_RECONCILIATION", StringComparison.Ordinal))
+        {
+            mode = "QUICK";
+            label = "Bekleyen stok ve fiyat gönderimi";
+            detail = "Pazaryerine henüz gitmemiş ya da sonucu belirsiz kalmış stok ve fiyatlar yeniden gönderilir; pazaryerinden okuma yapılmaz.";
+            window = "Gönderilmeyi bekleyen teklifler";
         }
         else if (type.Contains("PRODUCT_SYNC", StringComparison.Ordinal))
         {

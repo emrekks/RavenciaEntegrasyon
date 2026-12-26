@@ -43,7 +43,7 @@ provası ve migrate atlanır. Çalışan app imajı ek olarak `manual-<yeni sha>
 `marketplacehub-app:manual-<caddy rev>`) bulunur. Şüphede tam deploy: çalışan sürüm bilinmiyorsa, elle çalıştırmada,
 yazma ayarı geçersiz kılındığında, aynı sürümün `redeploy`'unda, `RAVENCIA_DEPLOY_MODE=full` ile ya da api/worker'ın
 Compose yapılandırma özeti (`docker compose config --hash`, ör. `production.env` değişikliği) çalışan konteynerin
-`com.docker.compose.config-hash` etiketinden farklıysa. Gizli dosya (`deploy/secrets/*.txt`) içeriği özete girmez:
+`com.docker.compose.config-hash` etiketinden farklıysa ya da istenenden az worker kopyası çalışıyorsa. Gizli dosya (`deploy/secrets/*.txt`) içeriği özete girmez:
 onu api/worker'a uygulamak için Actions → Deploy → Run workflow `redeploy`. Log satırı: `Release scope: web-only.`
 ya da `Release scope: full (<neden>).`; `releases.tsv`'de tür `deploy-web`. Bu durumda `ravencia-ro images` api ve
 worker'da eski sha'yı gösterir; yayın (Ship iş akışı ya da `ship.sh`'ın yerel yolu) caddy yeni sha'dayken ve aradaki fark yalnız-web
