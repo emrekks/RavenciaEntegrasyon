@@ -113,13 +113,13 @@ export function bulkFieldValueLabel(field: BulkFieldKey, value: string, names: {
 
 // Without the overwrite tick the run reaches the empty values only; with it, the held ones too.
 export function bulkFieldSummary(cardCount: number, variantCount: number, field: BulkFieldKey, valueLabel: string, overwrite = false): string {
-  const head = `${cardCount.toLocaleString('tr-TR')} ürün (${variantCount.toLocaleString('tr-TR')} varyant) için ${bulkFieldLabel(field)} = ${valueLabel}`
+  const head = `${cardCount.toLocaleString('tr-TR')} renk kartı (${variantCount.toLocaleString('tr-TR')} varyant) için ${bulkFieldLabel(field)} = ${valueLabel}`
   if (!bulkFieldHasEmptyState(field)) return `${head} atanacak`
   return overwrite ? `${head} atanacak; dolu olanların üzerine yazılacak` : `${head} yalnız boş olanlara atanacak`
 }
 
-// Over a whole filter (the list head's Toplu İşlemler, owner 19 Dec 2026) Uygula asks once more, saying how many products the
-// value reaches: "Filtredeki 223 ürünün KDV oranı %20 yapılacak." Without the overwrite tick only the empty values are written.
+// Over a whole filter (the list head's Toplu İşlemler, owner 19 Dec 2026) Uygula asks once more, saying how many colour cards the
+// value reaches: "Filtredeki 223 renk kartının KDV oranı %20 yapılacak." Without the overwrite tick only the empty values are written.
 // overwriteCount: the models whose held value is written over (the window's preview), when it is known.
 const fieldNouns: Record<BulkFieldKey, string> = {
   vatRate: 'KDV oranı', vatInclusion: 'KDV dahil bilgisi', desi: 'desisi', warrantyMonths: 'garanti süresi', deliveryDays: 'teslimat süresi', status: 'satış durumu',
@@ -130,11 +130,11 @@ export function bulkFieldFilterConfirmation(cardCount: number, field: BulkFieldK
   const noun = fieldNouns[field]
   const what = field === 'description' ? 'yazdığınız metin' : valueLabel
   const lines = !bulkFieldHasEmptyState(field) || overwrite
-    ? [field === 'description' ? `Filtredeki ${count} ürünün açıklaması yazdığınız metinle değiştirilecek.` : `Filtredeki ${count} ürünün ${noun} ${what} yapılacak.`]
-    : [`Filtredeki ${count} üründen ${noun} boş olanlara ${what} yazılacak; dolu olanlar değişmez.`]
+    ? [field === 'description' ? `Filtredeki ${count} renk kartının açıklaması yazdığınız metinle değiştirilecek.` : `Filtredeki ${count} renk kartının ${noun} ${what} yapılacak.`]
+    : [`Filtredeki ${count} renk kartından ${noun} boş olanlara ${what} yazılacak; dolu olanlar değişmez.`]
   if (overwrite && bulkFieldHasEmptyState(field) && overwriteCount) lines.push(`${overwriteCount.toLocaleString('tr-TR')} modelin dolu değeri değişecek.`)
   lines.push(field === 'status' ? 'Pazaryerlerindeki ilanlar bu işlemle değişmez.' : 'Pazaryerine bu işlemle bir şey gönderilmez; göndermek için Ürün Bilgilerini Güncelle.')
-  return { title: 'Filtredeki Ürünlere Uygula', confirmLabel: `${count} Ürüne Uygula`, lines }
+  return { title: 'Filtredeki Ürünlere Uygula', confirmLabel: `${count} Renk Kartına Uygula`, lines }
 }
 
 // The request of one chunk: the overwrite flag is always sent, never left to the server's default, and only a field that can

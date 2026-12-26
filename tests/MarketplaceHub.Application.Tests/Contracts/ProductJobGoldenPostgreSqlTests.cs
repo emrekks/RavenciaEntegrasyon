@@ -50,7 +50,7 @@ public sealed class ProductJobGoldenPostgreSqlTests(PostgreSqlTenantIsolationFix
             foreach (var connection in Seeded.Connections) { Known[connection.Id] = $"connection-{connection.PlatformCode}"; Known[connection.PublicId] = $"connection-public-{connection.PlatformCode}"; }
             foreach (var (card, index) in Seeded.Cards.Select((card, index) => (card, index))) Known[card.Id] = $"card-{index}";
             await using var db = fixture.CreateContext();
-            // The owner turns the writes on for this connection (they are off on every live connection by default).
+            // A seeded connection starts with its writes off; the owner's switch is turned on for this one.
             await db.PlatformConnections.Where(x => x.Id == Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, platform == "N11" ? """{"N11ShipmentTemplate":"Standart","ExternalWritesEnabled":true}""" : """{"ExternalWritesEnabled":true}"""));
             if (platform == "PTTAVM")
                 db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = Seeded.Tenant.Id, ConnectionId = Connection.Id, ResourceType = MarketplaceExternalWritePolicies.Manual, Enabled = true, UserDefined = true });

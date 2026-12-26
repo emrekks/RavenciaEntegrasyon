@@ -37273,7 +37273,6 @@
           "description",
           "quantity",
           "unitPrice",
-          "vatRate",
           "returnedQuantity",
           "cancelledQuantity"
         ],
@@ -37300,7 +37299,10 @@
             "format": "double"
           },
           "vatRate": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "imageUrl": {

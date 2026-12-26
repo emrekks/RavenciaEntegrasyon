@@ -7,7 +7,7 @@ import { ApiRequestError, hubApi, hubFile } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
-import { saveFile } from '../../../shared/save-file'
+import { saveCancelled, saveFile } from '../../../shared/save-file'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import {
@@ -148,7 +148,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
       const file = await hubFile(`/connections/full-stock-reconcile/preview.xlsx?connectionIds=${connectionId}`)
       await saveFile(file.blob, file.fileName ?? 'tam-stok-fiyat-uzlastirma.xlsx')
     } catch (reason) {
-      setError(reason instanceof ApiRequestError || reason instanceof Error ? reason.message : 'Liste indirilemedi.')
+      if (!saveCancelled(reason)) setError(reason instanceof ApiRequestError || reason instanceof Error ? reason.message : 'Liste indirilemedi.')
     } finally { setExporting(false) }
   }
   const data = preview.data

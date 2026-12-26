@@ -85,9 +85,12 @@ for name in backup-chain postgres-boot; do
 done
 skipped=("Validate deployment shell scripts" "Test deployment shell scripts" "Systemd sandbox smoke test" "Install pinned Docker Compose 5.3.1" "Validate merged Compose manifests")
 for name in "${skipped[@]}"; do
-  assert_contains "$(job ops | grep -A1 -F -- "- name: $name")" "if: needs.plan.outputs.prior_validated != 'true'" "ops: '$name' runs once for a commit"
+  assert_contains "$(job ops | grep -A1 -F -- "- name: $name")" "if: steps.prior-run.outputs.validated != 'true'" "ops: '$name' runs once for a commit"
 done
-assert_eq "${#skipped[@]}" "$(job ops | grep -c 'prior_validated' || true)" "every other ops step runs on main too (the gates that compare with the previous main)"
+assert_eq "${#skipped[@]}" "$(job ops | grep -c 'prior-run.outputs' || true)" "every other ops step runs on main too (the gates that compare with the previous main)"
+# ops asks for itself, on the same terms as plan, and does not wait for plan (a main push then has two rounds of jobs, not three).
+assert_not_contains "$(job ops)" "needs:" "ops starts beside plan"
+assert_eq "$(sed '/^ *$/d; /^ *#/d' <<<"$lookup")" "$(sed '/^ *$/d; /^ *#/d' <<<"$(step "Ask for an earlier green run of this commit")")" "ops asks exactly as plan does"
 # What only main does stays: its NuGet cache and its markers, which every branch reads.
 assert_contains "$(job nuget-cache)" "if: github.event_name == 'push' && github.ref == 'refs/heads/main'" "main fills the NuGet cache"
 assert_not_contains "$(job nuget-cache)" "needs" "whatever the plan says"
