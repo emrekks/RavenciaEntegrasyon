@@ -191,6 +191,12 @@ jobs:
         working-directory: mobile
         run: npm ci --ignore-scripts
 
+      # As in archive, which does not run beside an upload: no release goes out with pictures of an older logo.
+      - name: Check the brand pictures
+        timeout-minutes: 1
+        working-directory: mobile
+        run: npm run sync:brand -- --check
+
       - name: Archive
         timeout-minutes: 18
         env:

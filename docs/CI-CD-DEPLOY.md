@@ -1484,7 +1484,7 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
   (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
   Aynı anda en çok 3 güncelleme PR'ı açık durur (`open-pull-requests-limit`); Dependabot'un her yeni push'u ve rebase'i iki mac işini
   yeniden başlatır, dalın süren çalışması iptal edilir.
-- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
+- `testflight`: yalnız `main`'de, elle ve `upload` kutusu işaretliyken. Önce logo görsellerini `archive` gibi denetler (eskiyse durur). Arşivi imzalar (`mobile/scripts/sign-for-app-store.sh`), imzayı
   denetler ve yalnız denetimden geçen paketi TestFlight'a yükler. Öteki iki işi beklemez ve onlar bu çalışmada koşmaz: `xcode-27`
   çalıştırıcısı azdır. Anahtar dosyaları ve geçici anahtar zinciri her durumda silinir.
 
