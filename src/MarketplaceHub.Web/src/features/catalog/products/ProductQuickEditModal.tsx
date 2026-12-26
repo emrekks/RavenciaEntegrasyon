@@ -131,6 +131,12 @@ function useWantedRef(now: boolean) {
   useEffect(() => { wanted.current = now; return () => { wanted.current = false } }, [now])
   return wanted
 }
+// What the window's actions download, asked for when it opens. The editor's window only hands values to the editor, so it asks
+// for that code alone: the others' failed download (their files are gone after a new release) reloads the page, which is right
+// where nothing unsaved waits behind the window, and not on the editor.
+function preloadActionCode(inEditor: boolean) {
+  for (const load of inEditor ? [loadDraftApply] : [() => import('./quick-price-adjust'), loadApplied, () => import('./quick-edit-report'), loadCostWriter]) void load()
+}
 // The editor window's Varyantlara Uygula: the cells and the values below are checked, then handed to the editor with the
 // switches flipped here. Returns why nothing was applied, or null. Code that arrives when the window is closed, or is asking
 // whether to close, applies nothing.
@@ -179,7 +185,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const followDrafts = useDraftEdits<boolean | 'mixed'>()
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   // What an action needs is fetched as soon as the window is on screen (a small separate file each), so the first press does not wait for it.
-  useEffect(() => { for (const load of [() => import('./quick-price-adjust'), loadApplied, () => import('./quick-edit-report'), loadCostWriter, loadDraftApply]) void load() }, [])
+  const inEditor = Boolean(draft); useEffect(() => preloadActionCode(inEditor), [inEditor])
   useRootMark('data-rv-sheet-full', ''); const [confirmClose, setConfirmClose] = useState(false); const [previewOpen, setPreviewOpen] = useState(false); const [applied, setApplied] = useState('')
   useEffect(() => { if (!applied) return; const timer = window.setTimeout(() => setApplied(''), 3200); return () => window.clearTimeout(timer) }, [applied])
   // Read once per product list, not on every tick or keystroke: parsing each variant's option signature to sort, group and
