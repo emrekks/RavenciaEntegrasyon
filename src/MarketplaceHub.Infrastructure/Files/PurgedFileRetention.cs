@@ -14,22 +14,24 @@ namespace MarketplaceHub.Infrastructure.Files;
 // A row an archived picture row still points at stays as DELETED. The files a Paneli Tamamen Sıfırla left
 // (PanelFactoryResetService.FileDropStatus) leave no record either.
 // A row is closed only once its file is gone: each file is deleted and its row saved on its own, and a file the disk would
-// not delete keeps its row, and the day it was marked, for the next pass. A pass asks for each file once and goes past those that
-// fail until it has purged a batch, so any number of them never holds the others back.
+// not delete keeps its row, and the day it was marked, for the next pass. A pass asks for each file once, purges at most
+// BatchSize files and reads at most PagesPerPass pages: the longest waiting first, and its last page at random from the rest, so
+// however many files fail, those behind them are still reached within some passes.
 public static class PurgedFileRetention
 {
     public const string DeletedStatus = "DELETED";
     public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     // Short grace so a reset still being committed or read is not raced.
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(15);
-    private const int BatchSize = 200;
+    internal const int BatchSize = 200;
+    internal const int PagesPerPass = 4;
     private const int RowBatchSize = 5000;
     // The files named one by one in a pass's log; the totals (LeftoverSweep) count them all.
     internal const int LoggedFailures = 20;
 
     // Purged: files gone with their row closed. Failed: files the disk would not delete; their rows stay. FailedSince: when the
-    // longest waiting one of those was marked.
-    public sealed record Result(int Purged, int Failed, DateTimeOffset? FailedSince = null);
+    // longest waiting one of those was marked, over all tenants and per tenant (null when nothing failed).
+    public sealed record Result(int Purged, int Failed, DateTimeOffset? FailedSince = null, IReadOnlyDictionary<Guid, DateTimeOffset>? FailedByTenant = null);
 
     public static async Task<Result> SweepAsync(AppDbContext db, IPrivateFileStorage storage, ILogger logger, DateTimeOffset now, CancellationToken cancellationToken, ProductMediaRenditions? renditions = null)
     {
@@ -38,12 +40,13 @@ public static class PurgedFileRetention
             .Where(x => (x.Status == OperationalDataMaintenanceService.PurgePendingStatus || x.Status == PanelFactoryResetService.FileDropStatus) && x.ArchivedAt != null && x.ArchivedAt <= cutoff);
         var purged = 0;
         var failed = 0;
-        DateTimeOffset? failedSince = null;
+        var failedByTenant = new Dictionary<Guid, DateTimeOffset>();
         (DateTimeOffset MarkedAt, Guid Id)? last = null;
-        while (purged < BatchSize)
+        for (var page = 1; page <= PagesPerPass && purged < BatchSize; page++)
         {
             var next = last is { } seen ? waiting.Where(x => x.ArchivedAt > seen.MarkedAt || (x.ArchivedAt == seen.MarkedAt && x.Id.CompareTo(seen.Id) > 0)) : waiting;
-            var assets = await next.OrderBy(x => x.ArchivedAt).ThenBy(x => x.Id).Take(BatchSize).ToListAsync(cancellationToken);
+            var ordered = page < PagesPerPass ? next.OrderBy(x => x.ArchivedAt).ThenBy(x => x.Id) : next.OrderBy(_ => EF.Functions.Random());
+            var assets = await ordered.Take(BatchSize - purged).ToListAsync(cancellationToken);
             if (assets.Count == 0) break;
             last = (assets[^1].ArchivedAt!.Value, assets[^1].Id);
             var reclaimed = await ReclaimReferencedAsync(db, assets.Where(x => x.Status == OperationalDataMaintenanceService.PurgePendingStatus).Select(x => x.Id).ToArray(), cancellationToken);
@@ -58,7 +61,7 @@ public static class PurgedFileRetention
                 {
                     if (failed++ < LoggedFailures)
                         logger.LogWarning(refusal, "Purged file {AssetId} of tenant {TenantId} ({Path}) could not be deleted; its row stays for the next pass.", asset.Id, asset.TenantId, asset.RelativePath);
-                    failedSince ??= asset.ArchivedAt;
+                    if (!failedByTenant.TryGetValue(asset.TenantId, out var since) || asset.ArchivedAt < since) failedByTenant[asset.TenantId] = asset.ArchivedAt!.Value;
                     continue;
                 }
                 if (asset.Status == PanelFactoryResetService.FileDropStatus) db.FileAssets.Remove(asset);
@@ -70,7 +73,7 @@ public static class PurgedFileRetention
             db.ChangeTracker.Clear();
         }
         await RemoveDeletedRowsAsync(db, cancellationToken);
-        return new Result(purged, failed, failedSince);
+        return failed == 0 ? new Result(purged, 0) : new Result(purged, failed, failedByTenant.Values.Min(), failedByTenant);
     }
 
     // Null: the file is gone. Otherwise why it may still be there.

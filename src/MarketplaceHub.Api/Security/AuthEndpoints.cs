@@ -25,7 +25,7 @@ public static class AuthEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/auth").WithGates(ApiGate.Open, ApiGate.Open);
         group.MapGet("/csrf", (HttpResponse response) => Results.Ok(new { token = RequestSecurityMiddleware.IssueCsrf(response) })).Produces<CsrfTokenView>();
-        group.MapPost("/login", LoginAsync).RequireRateLimiting(SignInRateLimit).NotIdempotent("each sign-in opens a new session and is audited as its own attempt").Produces<SessionStateView>();
+        group.MapPost("/login", LoginAsync).RequireRateLimiting(SignInRateLimit).NotIdempotent("each sign-in opens a new session and is audited as its own attempt").Produces<SignInView>();
         group.MapPost("/logout", LogoutAsync).Idempotent("ends the current session; a repeat finds none").Produces(StatusCodes.Status204NoContent);
         group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(StepRateLimit).NotIdempotent("checks the current password, which the first call changed").Produces<SessionStateView>();
         group.MapGet("/me", MeAsync).Produces<CurrentUserView>();
@@ -113,7 +113,7 @@ public static class AuthEndpoints
         user.LastLoginAt = now; await db.SaveChangesAsync(context.RequestAborted);
         SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(newSession));
         if (state != SessionState.MfaChallenge && membership is not null) await notice.AfterSignInAsync(history, user.Id, membership.TenantId, sessionId, DisplayName(user), device, now);
-        return Results.Ok(new { state = SessionStateWire(state) });
+        return Results.Ok(new { state = SessionStateWire(state), mustChangePassword = user.ForcePasswordChange, passwordChangedAt = user.PasswordChangedAt });
     }
 
     // The app names its phone, whose push registration goes in one transaction with the session: the session first, so a registration
@@ -175,7 +175,7 @@ public static class AuthEndpoints
         // this order, so it cannot register again in between (PushSettingsService.RegisterDeviceAsync). The new password is accepted, so
         // from here on nothing stops when the client disconnects. This session's row is locked before the phones, as a registration does.
         AuthAudit.Record(db, context, AuthAudit.PasswordChanged, user.Id, session.TenantId, "other-sessions-revoked", time.GetUtcNow(), session.Id);
-        user.ForcePasswordChange = false; user.BumpSessionVersion();
+        user.ForcePasswordChange = false; user.PasswordChangedAt = time.GetUtcNow(); user.BumpSessionVersion();
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM iam.user_sessions WHERE "Id" = {session.Id} FOR UPDATE""", CancellationToken.None);
         await db.UserSessions.AcrossTenants("UserSession@AuthEndpoints.ChangePasswordAsync").Where(x => x.UserId == user.Id && x.Id != session.Id && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, time.GetUtcNow()),

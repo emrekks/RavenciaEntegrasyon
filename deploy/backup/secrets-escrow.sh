@@ -28,6 +28,10 @@ case "$mode" in refresh|--check) ;; *) echo "usage: secrets-escrow.sh [--check]"
 # What a new server needs that no backup set holds. postgres_password.txt and the database connections are not needed:
 # a restore creates a fresh database password (restore-drill.sh --escrow does the same).
 escrow_files=(credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env)
+# The phone notifications' APNs key (install-apns-key.sh) is optional and Apple hands its file out once: it goes along while one is
+# installed. The placeholder of a server without a key (lib.sh ensure_apns_key_file) is no secret and every deploy makes it again: left
+# out, so an escrow without apns_key.txt means "no key was installed", and installing, replacing or removing one makes the escrow stale.
+if "${sudo_cmd[@]}" grep -qs '^-----BEGIN PRIVATE KEY-----' "$secrets_dir/apns_key.txt"; then escrow_files+=(apns_key.txt); fi
 
 backup_root="$(extra_backup_root)"
 state_dir="${RAVENCIA_ESCROW_STATE_DIR:-$backup_root/escrow-state}"

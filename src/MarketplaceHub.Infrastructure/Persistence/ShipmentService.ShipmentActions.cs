@@ -110,7 +110,8 @@ internal sealed partial class ShipmentService
         var existing = await db.IntegrationJobs.AsNoTracking()
             .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ShipmentAction
                 && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
-        if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
+        if (existing is not null)
+            return RequestKeyMatches.ShipmentAction(existing.PayloadJson, package.Id, action, commandPayload) ? ServiceResult<Guid>.Ok(existing.Id) : KeyConflict<Guid>("paket işlemi");
         var jobId = Guid.CreateVersion7(); var now = timeProvider.GetUtcNow();
         var payload = JsonSerializer.Serialize(new ShipmentActionJobPayload(jobId, package.Id, action, commandPayload));
         var job = NewJob(tenantId, package.ConnectionId, MarketplaceJobTypes.ShipmentAction, dedup, payload, correlationId); job.Id = jobId;
@@ -134,7 +135,7 @@ internal sealed partial class ShipmentService
         var existing = await effects.FindAsync(tenantId, effectType, normalizedKey, cancellationToken);
         if (existing is not null)
         {
-            if (existing.TargetId is { } target && target != package.Id) return ServiceResult<ShipmentView>.Fail("IDEMPOTENCY_KEY_CONFLICT", "Bu istek anahtarı başka bir paket için kullanılmış; sayfayı yenileyip yeniden deneyin.", 409);
+            if (existing.TargetId is { } target && target != package.Id) return KeyConflict<ShipmentView>("paket");
             if (ExternalEffectGuard.Gate(existing) == ExternalEffectGate.Open) return Verifying<ShipmentView>();
             var replayOrderNumber = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => x.OrderNumber).SingleOrDefaultAsync(cancellationToken);
             return replayOrderNumber is null ? NotFound<ShipmentView>() : ServiceResult<ShipmentView>.Ok(Map(package, replayOrderNumber));
@@ -193,7 +194,7 @@ internal sealed partial class ShipmentService
             // The marketplace took some of the package's lines: the order read shows them at once.
             if (ActionJobService.PartlyAccepted(error.Code))
                 await QueueProjectionReadAsync(tenantId, package.ConnectionId, orderNumber, correlationId, cancellationToken);
-            return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
+            return ServiceResult<ShipmentView>.Fail("PICKING_FAILED", error.InlineMessage(), error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 
         // The marketplace accepted the write: record that first and on its own,
@@ -314,7 +315,9 @@ internal sealed partial class ShipmentService
         var existing = await effects.FindAsync(tenantId, effectType, normalizedKey, cancellationToken);
         if (existing is not null)
         {
-            if (existing.TargetId is { } target && target != package.Id) return ServiceResult<ShipmentView>.Fail("IDEMPOTENCY_KEY_CONFLICT", "Bu istek anahtarı başka bir paket için kullanılmış; sayfayı yenileyip yeniden deneyin.", 409);
+            if (existing.TargetId is { } target && target != package.Id) return KeyConflict<ShipmentView>("paket");
+            // The carrier the key asked for is its expected value: another carrier under the key is another request.
+            if (existing.ExpectedValue is { Length: > 0 } asked && RequestKeyMatches.CargoProviderOf(command.PayloadJson) != asked) return KeyConflict<ShipmentView>("kargo firması");
             if (ExternalEffectGuard.Gate(existing) == ExternalEffectGate.Open) return Verifying<ShipmentView>();
             var replayOrderNumber = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.OrderId).Select(x => x.OrderNumber).SingleOrDefaultAsync(cancellationToken);
             if (replayOrderNumber is null) return NotFound<ShipmentView>();
@@ -328,16 +331,8 @@ internal sealed partial class ShipmentService
         var validation = ValidateShipmentAction(package, action, command.PayloadJson);
         if (validation is not null) return ServiceResult<ShipmentView>.Fail(validation.Code, validation.Message, validation.Status, validation.FieldErrors);
 
-        string cargoProvider;
-        try
-        {
-            using var document = JsonDocument.Parse(command.PayloadJson);
-            cargoProvider = document.RootElement.GetProperty("cargoProvider").GetString()?.Trim() ?? string.Empty;
-        }
-        catch (JsonException)
-        {
+        if (RequestKeyMatches.CargoProviderOf(command.PayloadJson) is not { } cargoProvider)
             return ServiceResult<ShipmentView>.Fail("SHIPMENT_ACTION_PAYLOAD_INVALID", "Kargo firması bilgisi geçerli JSON olmalıdır.", 422);
-        }
 
         var stage = await IsStageConnection(tenantId, package.ConnectionId, cancellationToken);
         if (!stage && !await IsProductionConnection(tenantId, package.ConnectionId, cancellationToken)) return ServiceResult<ShipmentView>.Fail("ENVIRONMENT_INVALID", "Kargo işlemi yalnız test ya da canlı mağaza bağlantısında yapılabilir.", 422);
@@ -368,7 +363,7 @@ internal sealed partial class ShipmentService
             if (error.Class == AdapterErrorClass.RateLimit)
                 return await QueueInsteadAsync<ShipmentView>(EnqueueShipmentActionAsync(tenantId, package.Id, package.Version, command, normalizedKey, correlationId, cancellationToken));
             var status = error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502;
-            return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_FAILED", error.SafeMessage, status);
+            return ServiceResult<ShipmentView>.Fail("CARGO_PROVIDER_CHANGE_FAILED", error.InlineMessage(), status);
         }
 
         // Record the accepted write on its own first (see ProcessShipmentInstantAsync).
@@ -458,7 +453,9 @@ internal sealed partial class ShipmentService
         if (existingAttempt is not null)
         {
             var existingJob = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.CommonLabel && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
-            return existingJob is null ? ServiceResult<Guid>.Fail("LABEL_ATTEMPT_STATE_CONFLICT", "Etiket denemesi var ancak işlem kaydı bulunamadı; etiketi yeniden isteyin.", 409) : ServiceResult<Guid>.Ok(existingJob.Id);
+            if (existingAttempt.PackageId != package.Id) return KeyConflict<Guid>("etiket isteği");
+            if (existingJob is null) return ServiceResult<Guid>.Fail("LABEL_ATTEMPT_STATE_CONFLICT", "Etiket denemesi var ancak işlem kaydı bulunamadı; etiketi yeniden isteyin.", 409);
+            return RequestKeyMatches.CommonLabel(existingJob.PayloadJson, package.Id, boxQuantity, volumetricHeight, requestedFormat) ? ServiceResult<Guid>.Ok(existingJob.Id) : KeyConflict<Guid>("etiket isteği");
         }
         var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new CommonLabelJobPayload(jobId, package.Id, "SUBMIT", boxQuantity,
@@ -503,7 +500,8 @@ internal sealed partial class ShipmentService
             .Fail("COMMON_LABEL_CARRIER_UNSUPPORTED", "Etiket testi yalnız Trendyol'un ödediği Aras Kargo veya TEX test paketlerinde çalışır.", 422);
         var normalizedKey = idempotencyKey.Trim();
         var existing = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.CapabilityProbe && x.EffectIdempotencyKey == normalizedKey, cancellationToken);
-        if (existing is not null) return ServiceResult<Guid>.Ok(existing.Id);
+        if (existing is not null)
+            return RequestKeyMatches.LabelProbe(existing.PayloadJson, package.Id, capability, boxQuantity, volumetricHeight) ? ServiceResult<Guid>.Ok(existing.Id) : KeyConflict<Guid>("etiket testi");
         var now = timeProvider.GetUtcNow(); var jobId = Guid.CreateVersion7();
         var payload = JsonSerializer.Serialize(new CapabilityProbeJobPayload(jobId, package.Id, actorUserId, capability, boxQuantity,
             decimal.Round(volumetricHeight, 2, MidpointRounding.ToEven), now, now.AddMinutes(15)));

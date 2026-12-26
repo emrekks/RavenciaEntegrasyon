@@ -51,9 +51,13 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         foreach (var connection in connections)
             if (!fields.Any(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)))
                 return Invalid("fields", $"{connection.DisplayName}: {MarketplaceComparisonFields.UnavailableText}");
-        // A repeat of the same request (the same idempotency key) answers the runs it started.
+        string FieldsOf(PlatformConnection connection) => string.Join(',', fields.Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)));
+        // A repeat of the same request (the same idempotency key) answers the runs it started; other stores, fields or models under the key are another request.
         var batchId = BatchIdOf(tenantId, idempotencyKey);
         var repeated = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.BatchId == batchId).ToListAsync(cancellationToken);
+        if (repeated.Count > 0 && (repeated.Count != connections.Count || repeated.Any(run => connections.Find(x => x.Id == run.ConnectionId) is not { } connection || run.Fields != FieldsOf(connection)
+            || !modelIds.ToHashSet().SetEquals((run.ScopeModelIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Guid.Parse)))))
+            return SalesResults.KeyConflict<MarketplaceComparisonStarted>("karşılaştırma");
         if (repeated.Count > 0) return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, repeated, cancellationToken)));
         // A run whose job ended without closing it (dead, cancelled from the job list, or purged) is closed first.
         await CloseEndedRunsAsync(tenantId, cancellationToken);
@@ -66,7 +70,6 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         foreach (var connection in connections)
         {
             var runId = Guid.CreateVersion7();
-            var available = fields.Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)).ToArray();
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.MarketplaceComparison,
                 JsonSerializer.Serialize(new MarketplaceComparisonJob.Payload(runId), new JsonSerializerOptions(JsonSerializerDefaults.Web)), $"comparison:{runId:N}", correlationId, now)
             {
@@ -83,7 +86,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
                 RequestedByUserId = userId,
                 Scope = modelIds.Length > 0 ? MarketplaceComparisonPolicy.ScopeModels : MarketplaceComparisonPolicy.ScopeAll,
                 ScopeModelIds = modelIds.Length > 0 ? string.Join(',', modelIds.Select(id => id.ToString("N"))) : null,
-                Fields = string.Join(',', available),
+                Fields = FieldsOf(connection),
                 Status = MarketplaceComparisonStatuses.Pending,
                 JobId = enqueued.JobId,
                 CreatedAt = now,

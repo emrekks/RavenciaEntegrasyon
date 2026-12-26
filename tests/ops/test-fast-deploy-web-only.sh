@@ -407,4 +407,16 @@ serve "$rev_web"
 result="$(FAKE_FAIL_APP_BUILD=1 run_deploy "$rev_web")"
 assert_contains "$result" "Release scope: full (redeploy of the serving revision)." "a redeploy is full"
 
+echo "fast-deploy refreshes the secrets escrow after a full release"
+fast="$(cat "$repository_root/deploy/scripts/fast-deploy.sh")"
+line="$(grep -E '\|\| refresh_secrets_escrow$' <<<"$fast")"
+refresh_for() {
+  # shellcheck disable=SC2016
+  bash -c 'set -e; refresh_secrets_escrow() { echo refreshed; }; web_only="$1"; eval "$2"' _ "$1" "$line"
+}
+assert_eq "refreshed" "$(refresh_for false)" "a full release refreshes it"
+assert_eq "" "$(refresh_for true)" "a web-only release leaves it"
+assert_contains "${fast#*install-backup-timer.sh\"}" "$line" "after the units that run it are installed"
+assert_contains "$(cat "$repository_root/deploy/scripts/deploy.sh")" $'\nrefresh_secrets_escrow\n' "deploy.sh refreshes it too"
+
 finish "fast-deploy web-only"

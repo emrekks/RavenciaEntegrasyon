@@ -62,7 +62,7 @@ npm run check:bundle
 
 Canlı paneli açan Capacitor kabuğu; web kodu içermez. Yapılandırma `mobile/capacitor.config.ts`, Xcode projesi `mobile/ios/App`,
 web'in `RavenciaShell` adıyla çağırdığı eklenti `mobile/ios/App/App/RavenciaShellPlugin.swift` (yazdırma, uygulama kilidi, simge sayısı,
-uygulamayı açan bildirim). Kilit ekranı `AppLock.swift`, bildirim dokunuşları `PushTaps.swift`, sayfaya uyan saat yazısı
+uygulamayı açan bildirim). Kilidin kuralları `AppLock.swift`, ekranı `LockCover.swift`, bildirim dokunuşları `PushTaps.swift`, sayfaya uyan saat yazısı
 `RavenciaViewController.swift`. Barkod ve bildirim, resmî Capacitor eklentileridir. Yeni Swift dosyası `App.xcodeproj/project.pbxproj`'a da eklenir.
 Bildirim yetkisi `App.entitlements`'tadır: Debug `development`, Release `production`.
 
@@ -76,6 +76,11 @@ Derleme macOS ve Xcode 27 ister; Mac yoksa `codex/ios-*` dalına push edilir, Gi
 ([CI/CD ve Deploy](CI-CD-DEPLOY.md) "iOS Uygulaması"). Panel adresi `RAVENCIA_PANEL_URL` ile derleme anında değişir. Windows'ta `npm run sync`
 sembolik bağ izni (Geliştirici Modu) ister. `mobile/ios/App/CapApp-SPM/Package.swift` elle değiştirilmez, `npm run sync` yazar; `Package.resolved` ile birlikte commit'lenir ve
 `iOS` iş akışının `archive` işi ikisinin güncel olduğunu denetler.
+
+Kilit ekranının ve açılış ekranının logosu ile uygulama simgesi elle çizilmez: `mobile/scripts/sync-brand.mjs` bunları web'in koyu tema
+dosyalarından (`public/pack/brand/ravencia-symbol-dark.svg` ve `ravencia-wordmark-dark.webp`) üretir. Bu iki dosyadan biri değişince `mobile/`
+içinde `npm run sync:brand` çalıştırılır, çıkan görseller ve `mobile/brand.json` commit'lenir. `archive` işi `brand.json`'daki içerik özetlerini
+karşılaştırır; görseller eski kaldıysa durur.
 
 ## Belgeler
 

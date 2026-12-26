@@ -359,11 +359,46 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         Assert.Equal(2, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
 
         await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        // The key belongs to this model's resend: another model under it is refused, never answered with these jobs.
+        var other = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.OtherCard]), key, "test", CancellationToken.None);
+        Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (other.Error!.Status, other.Error.Code));
         var later = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
         Assert.True(later.Succeeded, later.Error?.Message);
         Assert.False(later.Value!.Replayed);
         Assert.Equal(4, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
         Assert.Equal(2, await db.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "STOCK_RESEND_REQUESTED"));
+    }
+
+    // The press is known by the cards it named, not by the variants their model has at that moment: a size added in between leaves it
+    // the same press (B23 review, 22 Dec 2026), and one card more makes it another.
+    [PostgreSqlTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Resend_SentAgainAfterASizeWasAdded_IsStillTheSamePress(bool queuedBeforeTheCardsWereKept)
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        await using var db = fixture.CreateContext();
+        var first = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), "beden", "test", CancellationToken.None);
+        Assert.True(first.Succeeded, first.Error?.Message);
+        if (queuedBeforeTheCardsWereKept)
+        {
+            var job = await db.IntegrationJobs.SingleAsync(x => x.TenantId == seed.TenantId);
+            job.PayloadJson = JsonSerializer.Serialize(JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson)! with { ResendProductIds = null });
+            await db.SaveChangesAsync();
+            // Known by its variants alone, as they still are.
+            Assert.True((await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), "beden", "test", CancellationToken.None)).Value?.Replayed);
+        }
+        else
+        {
+            db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.CardA, Sku = "YENI-BEDEN", SkuNormalized = "YENI-BEDEN", OptionSignature = "Beden=XL", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            var again = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), "beden", "test", CancellationToken.None);
+            Assert.True(again.Value?.Replayed, again.Error?.Message);
+            Assert.Equal(first.Value!.Jobs.Single().JobId, again.Value!.Jobs.Single().JobId);
+        }
+        var wider = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA, seed.OtherCard]), "beden", "test", CancellationToken.None);
+        Assert.Equal((409, "IDEMPOTENCY_KEY_CONFLICT"), (wider.Error?.Status, wider.Error?.Code));
+        Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
     }
 
     // Through the worker: the job waits for an order read that started after it was queued (decision C, as the automatic
@@ -629,7 +664,7 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         var hold = StockResendPolicy.HoldsPriceInRequest(platform);
         var build = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, connectionId, new() { Automatic = true, HoldPrice = hold, ResendVariantIds = seed.ModelVariants }, CancellationToken.None);
         var expected = new PriceInventoryJobPayload(job.Id, connectionId, "SUBMIT", build.Value!.PayloadHash, build.Value.PayloadJson, build.Value.Lines, null, null,
-            Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: hold, ResendVariantIds: seed.ModelVariants.Order().ToList(), ResendKind: StockResendKinds.Stock);
+            Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: hold, ResendVariantIds: seed.ModelVariants.Order().ToList(), ResendKind: StockResendKinds.Stock, ResendProductIds: [seed.CardA]);
         Assert.Equal(JsonSerializer.Serialize(expected), job.PayloadJson);
     }
 

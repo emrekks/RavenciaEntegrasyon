@@ -106,6 +106,10 @@ Tam deploy'da migrate bitince `release_up` (`deploy/scripts/api-rollover.sh`) ü
    başka imaj çalıştırır ya da 120 sn içinde sağlıklı olmazsa silinir, eski sürüm (api, worker, Caddy) olduğu gibi
    hizmette kalır ve deploy başarısız olur. Caddy'nin `reverse_proxy api:8080`'ı her yeni bağlantıda adı çözer, Docker
    DNS'i çalışan bütün kopyaları verir ve bağlantıyı reddeden kopya beklemeden atlanır: API boşluğu yoktur.
+   API kapanırken süren istekleri en çok 40 sn bekler (`ShutdownTimeout`). Anahtarlı bir yazma isteği 35 sn'de bitmezse yarıda kesilir: tekrar kaydı
+   `UNKNOWN` olur ve aynı anahtarla ikinci kez çalışmaz (`IdempotencyMiddleware.cs` › `ShutdownGrace`). Pazaryerine istek içinde yazan uçlar
+   (`WithServerBudget`) ile Fatura Kes bu 35 sn'yi almaz: kapanış başlar başlamaz iptal edilir (`InlineExecutionBudget.cs`,
+   `InvoicingEndpoints.cs` › `ConfirmWorkspaceAsync`; ayrıntı `docs/kilavuz/06-altyapi-ve-islem-takibi.md` 6.7).
    Açılan kopya en çok kullanılan okumaları (sipariş, fatura, ürün ve Hakediş özetleri, Genel Bakış panelleri, bağlantılar, zil,
    Siparişler ile Ürünler'in ilk sayfası) arka planda bir kez çalıştırır; ilk kullanıcı derleme süresini beklemez. Yalnız okur,
    sağlık kontrolünü bekletmez; logda `Read warm-up` satırı, kapatmak için `ReadWarmup:Enabled=false` (`ReadPathWarmup.cs`).
@@ -1215,10 +1219,12 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
 - **Kurma ve yenileme** (sunucuda, `ubuntu` olarak, repo kökünde):
   `bash deploy/scripts/install-apns-key.sh <.p8 dosyası> <Key ID> <Team ID>`; dosya yerine `-` yazılırsa anahtar stdin'den okunur. Betik
   anahtarı denetler (P-256, PKCS#8), geçersizse hiçbir şeyi değiştirmez, `installed <Key ID>` yazar. Sır emaneti
-  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
+  açıksa (RUNBOOK-GERI-ALMA.md bölüm 5) `production.env` ve anahtar değiştiği için emaneti hemen yeniler; yenilenemezse yalnız uyarır, anahtar
   kurulmuştur (`--remove` da böyledir). Deploy sürerken
   çalışmaz (`~/deploy-logs/.lock`), bitince yeniden denenir. Sonra kopyalanan `.p8`
   dosyası sunucudan silinir. Yenilemede önce yeni anahtar kurulup yayına alınır, sonra eskisi Apple Developer'da iptal edilir.
+- **Yedeği:** anahtar kuruluyken `apns_key.txt` şifreli sır emanetine girer (RUNBOOK-GERI-ALMA.md bölüm 5); betik kurmanın ve
+  kaldırmanın sonunda emaneti yukarıdaki gibi yeniler.
 - **Kaldırma:** `bash deploy/scripts/install-apns-key.sh --remove`. Team ID de silindiği için sonraki deploy'dan sonra uygulama panelin
   kayıtlı parolasını önermez.
 - **Ne zaman geçerli olur:** API ve Worker anahtarı açılışta okur. Her değişiklik (yeni Key ID, aynı Key ID ile başka bir dosya, kaldırma)
@@ -1226,7 +1232,7 @@ panelde girilmez ve görünmez. İsteğe bağlıdır: yokken deploy, açılış 
   oluşturulur (yalnız web sürümü bile tam deploy olur). Beklemeden uygulamak için Actions › Deploy › Run workflow, `redeploy`.
 - **Kullanılamayan anahtar** (eksik kimlik, okunamayan ya da yanlış dosya) bildirimleri kapalı bırakır: açılışta bir uyarı, sonra 15 dakikada
   en çok bir (`Push notifications are off`); satırda hiçbir değer yazmaz.
-- Test: `tests/ops/test-install-apns-key.sh`.
+- Testler: `tests/ops/test-install-apns-key.sh`, emanet için `tests/ops/test-offsite-extras.sh`.
 
 ## Bulut oturumları
 
@@ -1440,10 +1446,23 @@ tarayıcısında açar; panel açılamazsa uygulamadaki `mobile/offline/offline.
 
 Uygulamanın web'de olmayan parçaları: uygulama kilidi (`AppLock.swift`; Face ID, Touch ID ya da telefon parolası, ayarı telefonda durur;
 açılışta ve en az 60 saniye arka planda kaldıktan sonra sorar), ürün aramasındaki barkod okuyucu, telefon bildirimleri (dokunuşu
-`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır.
+`PushTaps.swift` alır, kilit açılınca panele verir) ve yazdırma. Saat ve pil yazısı sayfanın zemin rengine göre koyulaşır ya da açılır;
+kaydırılan sayfa saatin altında aynı renge doğru solar (`RavenciaViewController.swift` › `matchScrollView`).
+Klavyenin üstünde iOS'un ok ve onay çubuğu yoktur; klavye alanın dışında boş bir yere dokununca ya da sayfa
+(açık pencerede pencerenin içi) klavyenin üstüne doğru aşağı çekilince kapanır; çekmek yalnız içeriği kayacak kadar uzun yerde işler. Fiyat,
+stok ve desi gibi rakam alanlarının klavyesinde onay tuşu yoktur, orada bu iki yol geçerlidir. Alanın etiketine dokunmak klavyeyi kapatmaz. Kayıtlı parola önerisi klavyenin kendi satırındadır, çubukla ilgisi yoktur.
 
-**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulamanın hiçbir yerel kodu parola alanını okumaz ya
-da doldurmaz. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
+**Kayıtlı parola:** parolayı uygulama değil iOS saklar (Parolalar, Face ID arkasında); uygulama parola alanını ne okur ne doldurur.
+Giriş kabul edilince panel e-postayı ve parolayı bir kez uygulamaya verir (`save-password.ts` › `offerPasswordToPhone`), uygulama da
+saklamadan ve günlüğe yazmadan iOS'a iletir (`RavenciaShellPlugin.swift` › `savePassword`, `ASCredentialDataManager`, iOS 26.2 ve sonrası);
+kaydedilsin mi diye iOS kendi penceresinde sorar. Uygulama bunu yalnız `https://panel.ravencia.com` sayfası isterse yapar. iOS verilen yanıtı
+söylemediği için girişte aynı hesap için en çok 30 günde bir sorulur; parola
+son sorudan sonra değiştiyse (başka cihazda da olsa) beklenmez, değişiklik zamanını girişin yanıtı söyler (`users.PasswordChangedAt`). "Oturum
+Doldu" penceresindeki giriş de böyledir. Telefonda bunun için yalnız e-postanın tuzlanmış özeti ve tarih durur.
+Değiştirilen parola her seferinde sorulur. Aynı anda tek soru
+açılır ve bir soru kapandıktan sonra 30 saniye yenisi açılmaz; sayfadaki bir betik pencereyi üst üste açtıramaz. Tek kullanımlık parola sorulmaz, yerine konan sorulur. iOS 26.2'den eski telefonda sorulmaz:
+Apple'ın belgesine göre oradaki eski çağrı (`SecAddSharedWebCredential`), kayıtlı hesap yoksa kullanıcıya sormadan tamamlanır. Hata ayıklama derlemesinde yöntem yoktur, çünkü Capacitor
+orada çağrıların içeriğini günlüğe yazar. Bağ iki yönlüdür: uygulamada `webcredentials:panel.ravencia.com` yetkisi (`App.entitlements`), panelde
 `/.well-known/apple-app-site-association` (yukarıda "Kenar"). Telefon dosyayı Apple'ın sunucusundan, uygulama kurulurken ve sonra haftada
 yaklaşık bir okur; Apple değişikliği 24 saat içinde alır. Bu yüzden önce panel yayınlanır,
 `https://app-site-association.cdn-apple.com/a/v1/panel.ravencia.com` dosyayı gösterince yeni derleme yüklenir. Apple Developer'da
@@ -1455,10 +1474,12 @@ Capacitor'un `CapacitorHttp` ve `CapacitorCookies` eklentileri kapalıdır: aç�
 `.github/workflows/ios.yml` (`iOS`), Validate'ten ve Deploy'dan ayrıdır; Xcode 27'li `xcode-27` çalıştırıcısında üç işi vardır:
 
 - `simulator`: `mobile/**` ya da iş akışı değişen `codex/ios-*` push'larında, Dependabot'un `mobile/` güncelleme dallarında ve elle. Uygulamayı imzasız derler, iPhone simülatöründe
-  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, yazdırma, kilit) `ios-screenshots` artefaktı
-  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz.
+  açar ve ekran görüntülerini (açılış, giriş sayfası, bağlantı yok sayfası, açık tema, iki temada kaydırılmış sayfa, yazdırma, kilit, uygulama değiştiricideki örtü) `ios-screenshots` artefaktı
+  olarak 14 gün saklar. Gizli değer kullanmaz, oturum açmaz. Sayfa simülatörde kımıldamaz (`simulator-still.js`): ekran kartı olmayan
+  çalıştırıcı, hareketli giriş sayfasının üstünde açık klavyeyi çizmeye yetişemez. Ekran görüntüsü bir dakikada gelmezse bir kez daha denenir.
 - `archive`: aynı anda koşar. TestFlight'a gidecek sürüm arşivini gizli değer kullanmadan derler; bildirim ve kayıtlı parola
-  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını ve commit'teki paket listelerinin güncel olduğunu gösterir.
+  yetkilerinin arşivde olduğunu, yetki denetiminin eksik yetkiyi yakaladığını, commit'teki paket listelerinin güncel olduğunu ve logo görsellerinin web'in
+  bugünkü dosyalarından üretildiğini (`mobile/scripts/sync-brand.mjs`) gösterir.
   Dependabot yalnız `package.json` ile `package-lock.json`'u değiştirir; Capacitor sürümü değişince yalnız son adım
   (`The committed package files are current`) kırmızıysa derleme geçmiştir: `npx cap sync ios` çıktısı da commit edilmelidir.
   Aynı anda en çok 3 güncelleme PR'ı açık durur (`open-pull-requests-limit`); Dependabot'un her yeni push'u ve rebase'i iki mac işini

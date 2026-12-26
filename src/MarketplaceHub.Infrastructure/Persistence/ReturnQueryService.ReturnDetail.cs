@@ -43,7 +43,7 @@ internal sealed partial class ReturnQueryService
             // n11 approvals and denials both go through the API (ClaimReturnApprove / ClaimReturnDeny); a denial always
             // carries the shipment back to the buyer or reason 41 (N11ReturnDenyRule) and is never sent on its own.
             ReturnClaimStatus.ActionRequired when !decisionPending => ReturnActions,
-            // Suspended: the marketplace checks the return itself, so no decision is offered.
+            // Suspended: the marketplace checks the return itself, so no decision is offered (L96-1).
             ReturnClaimStatus.ActionRequired or ReturnClaimStatus.Suspended => Array.Empty<string>(),
             _ => await CapabilityValues(tenantId, claim.ConnectionId, MarketplaceCapabilities.ReturnWrite, "allowedActions", cancellationToken)
         };
@@ -142,7 +142,7 @@ internal sealed partial class ReturnQueryService
                 IsEstimatedReturnDueAt(platformCode, claim),
             ReturnMarketplaceAmounts.Total(lines.Select(line => line.ReturnAmounts).ToList()), claim.CustomerRequest,
             ReturnDecisionScope.IsWholeClaim(platformCode), IsN11(platformCode),
-            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith),
+            ExchangeApproved: ReturnCustomerRequestPolicy.IsTrendyolExchangeMade(platformCode, claim.CustomerRequest, claim.ResolvedWith, claim.Status),
             ExchangeMarkAvailable: ReturnCustomerRequestPolicy.ManualExchangeMarkAllowed(platformCode, claim.CustomerRequest, claim.Status, claim.ResolvedWith),
             ExchangeMarkedByOwner: claim.ResolvedWithSource == ReturnCustomerRequestPolicy.ManualSource, UnresolvedDecision: await ReturnDecisionService.UnresolvedDecisionAsync(db, claim, waitingLineIds, cancellationToken)));
     }
@@ -163,7 +163,7 @@ internal sealed partial class ReturnQueryService
         var result = await returns.ReturnShipmentCompaniesAsync(context, cancellationToken);
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Ok(result.Value!)
-            : ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Fail(result.Error!.Code, result.Error.SafeMessage, result.Error.HttpStatus ?? 502);
+            : ServiceResult<IReadOnlyList<ReturnShipmentCompany>>.Fail(result.Error!.Code, result.Error.InlineMessage(), result.Error.HttpStatus ?? 502);
     }
 
     // A claim's amounts over all its return lines: a line whose order line is missing counts as one without amounts.
@@ -203,6 +203,6 @@ internal sealed partial class ReturnQueryService
         var result = await returns.IssueReasonsAsync(context, cancellationToken);
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<ReturnIssueReason>>.Ok(result.Value!)
-            : ServiceResult<IReadOnlyList<ReturnIssueReason>>.Fail(result.Error!.Code, result.Error.SafeMessage, result.Error.HttpStatus ?? 502);
+            : ServiceResult<IReadOnlyList<ReturnIssueReason>>.Fail(result.Error!.Code, result.Error.InlineMessage(), result.Error.HttpStatus ?? 502);
     }
 }

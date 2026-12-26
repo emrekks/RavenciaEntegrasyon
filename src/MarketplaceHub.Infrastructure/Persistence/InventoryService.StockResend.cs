@@ -140,6 +140,7 @@ public sealed partial class InventoryService
                             join connection in db.PlatformConnections.AsNoTracking() on new { job.TenantId, Id = job.ConnectionId } equals new { connection.TenantId, Id = (Guid?)connection.Id }
                             where job.TenantId == tenantId && job.JobType == MarketplaceJobTypes.PriceInventorySync && job.JobDedupKey.StartsWith(requestPrefix)
                             select new { job.Id, job.ConnectionId, connection.PlatformCode, connection.DisplayName, job.PayloadJson }).ToListAsync(cancellationToken);
+        if (replay.Any(job => !RequestKeyMatches.StockResend(job.PayloadJson, request, models.VariantIds))) return SalesResults.KeyConflict<StockResendQueued>("yeniden gönderim");
         if (replay.Count > 0)
             return ServiceResult<StockResendQueued>.Ok(new(models.ModelCount, replay.Select(job => new StockResendQueuedJob(job.ConnectionId!.Value, job.PlatformCode, job.DisplayName, job.Id, LineCount(job.PayloadJson))).ToList(), [], true));
         // Another request's resend still on its way: a second click does not queue a second set.
@@ -165,7 +166,7 @@ public sealed partial class InventoryService
             // the composer's automatic way (an offer it cannot send is left out and reported, not a failure of the batch).
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connection.Id, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
                 Automatic: true, Trigger: PriceStockSendTriggers.Resend, HoldPrice: build.Options.HoldPrice, HoldStock: build.Options.HoldStock, ResendVariantIds: models.VariantIds,
-                ResendRideAlong: request.AcknowledgeRideAlong, ResendPrice: build.Options.ResendPrice, ResendKind: kind));
+                ResendRideAlong: request.AcknowledgeRideAlong, ResendPrice: build.Options.ResendPrice, ResendKind: kind, ResendProductIds: (request.ProductIds ?? []).Distinct().ToList()));
             var enqueued = await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.PriceInventorySync, payload, dedup, correlationId, now)
             {
                 Id = id,

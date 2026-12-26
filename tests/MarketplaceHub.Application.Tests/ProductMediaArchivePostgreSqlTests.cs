@@ -494,7 +494,7 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
             }
             await using (var db = fixture.CreateContext())
             {
-                Assert.True(await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, CancellationToken.None) >= 1);
+                Assert.True((await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, fixture.Now, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, CancellationToken.None)).Removed >= 1);
                 Assert.Equal(0, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
             }
         }
@@ -875,6 +875,55 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
     {
         await using var db = fixture.CreateContext();
         return await Service(db, root, source, options, clock).ArchiveAsync(tenantId, null, CancellationToken.None);
+    }
+
+    // The record of a removed picture whose file the disk would not delete: the verify run tries the delete again but never checks
+    // it as a copy, so the time of its first refusal (the stuck-file problem counts from it) stays.
+    [PostgreSqlFact]
+    public async Task AVerifyRun_LeavesARefusedOrphanRecordAsItIs()
+    {
+        var (tenant, _) = await SeedAsync("pma-refused", 0);
+        var root = NewRoot();
+        var path = $"{tenant.Id:N}/{ProductMediaArchiveStore.Folder}/stuck.jpg";
+        // A folder under the file's name cannot be deleted as a file on any system.
+        Directory.CreateDirectory(Path.Combine(root, path));
+        var refusedAt = fixture.Now.AddDays(-2);
+        refusedAt = new DateTimeOffset(refusedAt.Ticks - refusedAt.Ticks % TimeSpan.TicksPerSecond, refusedAt.Offset);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.FileAssetArchives.Add(new FileAssetArchive
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    AssetRef = Guid.NewGuid(),
+                    Version = 1,
+                    Status = FileAssetArchiveStatus.Archived,
+                    SourceUrl = "https://cdn.example.com/x.jpg",
+                    ArchivePath = path,
+                    SizeBytes = 1,
+                    Sha256 = new string('0', 64),
+                    FailureReason = ProductMediaArchiveService.DeleteRefused,
+                    LastAttemptAt = refusedAt,
+                    CreatedAt = refusedAt,
+                    UpdatedAt = refusedAt
+                });
+                await db.SaveChangesAsync();
+            }
+
+            await RunVerifyAsync(tenant.Id, root, new FakeSource(_ => throw new InvalidOperationException("no reads")), Fast);
+
+            await using var check = fixture.CreateContext();
+            var record = await check.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Assert.Equal((ProductMediaArchiveService.DeleteRefused, FileAssetArchiveStatus.Archived, refusedAt), (record.FailureReason, record.Status, record.UpdatedAt));
+        }
+        finally
+        {
+            await using var db = fixture.CreateContext();
+            await db.FileAssetArchives.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     private async Task<ProductMediaArchiveService.VerifyRun> RunVerifyAsync(Guid tenantId, string root, IProductMediaSource source, ProductMediaArchiveOptions options)

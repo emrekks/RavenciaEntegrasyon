@@ -84,5 +84,8 @@ fi
 verify_stack "$site_address"
 record_release registry "$(git -C "$repository_root" rev-parse HEAD 2>/dev/null || echo unknown)" "$app_image" "$edge_image"
 
+# Where the owner switched the secrets escrow on, a release can change what it holds: made anew now. Only warns.
+refresh_secrets_escrow
+
 "${compose[@]}" ps
 echo "Deployment completed; API readiness, Worker health and frontend assets were verified."

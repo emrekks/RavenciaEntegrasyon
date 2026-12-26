@@ -1,0 +1,18 @@
+{
+  "sources": {
+    "src/MarketplaceHub.Web/public/pack/brand/ravencia-symbol-dark.svg": "141faa39ce8809b342409210409d0e8f352cf1893b2a63965eb3b67274e87621",
+    "src/MarketplaceHub.Web/public/pack/brand/ravencia-wordmark-dark.webp": "ab20fdcdcbae7e108fab661a958f844e09361c358ef5c13a6ab58a9e30aaec46"
+  },
+  "pictures": {
+    "mobile/ios/App/App/Assets.xcassets/BrandMark.imageset/BrandMark@1x.png": "866ec49ac2555da7b6cd421553820782ad0efea68a218ac0928d4cc8f002352c",
+    "mobile/ios/App/App/Assets.xcassets/BrandMark.imageset/BrandMark@2x.png": "02dde064367640c583dd79bae8bcef705194cc8f535a973c4c2627eb64aff0db",
+    "mobile/ios/App/App/Assets.xcassets/BrandMark.imageset/BrandMark@3x.png": "bf46c7cbd9cd87b0b24448d6e7e0c0a04d135c2aaf11dc43caad28128f10721c",
+    "mobile/ios/App/App/Assets.xcassets/Splash.imageset/splash@1x.png": "86958ba526c168064adae3922f23d877816450d14c20f7cf83a0f5f512d8848e",
+    "mobile/ios/App/App/Assets.xcassets/Splash.imageset/splash@2x.png": "ef0ef09d3f7178d79a14d6c3e1956315c39dd9aeb886fffe19e0af46cbeeeae3",
+    "mobile/ios/App/App/Assets.xcassets/Splash.imageset/splash@3x.png": "993c8390fc5f0a0e8f97f6c95d1c1238949ea97b9dec3ae3450df0fede863c3c",
+    "mobile/ios/App/App/Assets.xcassets/BrandWordmark.imageset/BrandWordmark@1x.png": "c5bd7871c298c392298d1724f25c7b900352bdf6646a09164b4ddf96b135c3cd",
+    "mobile/ios/App/App/Assets.xcassets/BrandWordmark.imageset/BrandWordmark@2x.png": "6eefde73917c85841dfb2273f93645586b508b5b2f93fad597dd0ecce3efe41f",
+    "mobile/ios/App/App/Assets.xcassets/BrandWordmark.imageset/BrandWordmark@3x.png": "c7f024b1de93615e19d87c3a69f188017f098a9af0c19d211c68acd063118764",
+    "mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png": "6f93d71df9d9cafa7d8cabe05e12ab2c9ad6f68f83cd1665c7da10874a7ad072"
+  }
+}
