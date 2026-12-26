@@ -577,6 +577,8 @@ _Son doğrulama: 9 Aralık 2026._
   **Bildirimler** (`operations/pages.tsx` › `mainTab`).
 - **Zamanlanmış Stok ve Fiyat Kontrolü'nün işleri** (turlar ve partiler) çalışmanın kendi kimliğini taşır: iş ayrıntısı yalnız o çalışmanın
   işlerini sayar, öteki kontrollerin işlerini okumaz (`FullStockReconcileContracts.cs` › `RunCorrelation`; `JobDetailReader.cs` › `DetailAsync`).
+- İş ayrıntısındaki **Tarama Türü**, iki stok ve fiyat işini ayırır: Stok ve Fiyat Kontrolü'nün işinde "Stok ve fiyat kontrolü turu", 15 dakikada
+  bir gitmemiş değerleri gönderen işte "Bekleyen stok ve fiyat gönderimi" yazar (`JobDetailReader.cs` › `ScanAsync`).
 - **Pazaryeri Karşılaştırması** her pazaryeri için bir kart gösterir: en yeni sonuç kartta, öncekiler Geçmiş'te, sayfa başına 25 sonuç. Geçmiş'te sizin
   başlattığınız sonuçların saklananları (son 5, en çok 30 günlük; `MarketplaceComparisonRetention.cs` › `Settings`) ve Stok ve Fiyat
   Kontrolü'nün son 7 gündeki okumaları vardır: gece okuması, kanıt okuması ve saatlik okumalar (`MarketplaceComparisonService.cs` › `HistoryAsync`).

@@ -44,6 +44,26 @@ public sealed class MarketplaceNamedTextsPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // L16-7: the 15-minute send of what has not gone yet reads nothing, so its detail never calls it a scan; a round of Stok ve Fiyat
+    // Kontrolü shares the job type and is told by its key.
+    [PostgreSqlTheory]
+    [InlineData("stock-reconciliation", "QUICK", "Bekleyen stok ve fiyat gönderimi")]
+    [InlineData(FullStockReconcilePolicy.DedupPrefix, "COMPREHENSIVE", "Stok ve fiyat kontrolü turu")]
+    public async Task The_two_stock_and_price_jobs_are_told_apart(string key, string mode, string label)
+    {
+        var (tenantId, connectionId) = await SeedStoreAsync("TRENDYOL");
+        var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.StockReconciliation, "{}", $"{key}{Guid.NewGuid():N}", $"stock-text-{Guid.NewGuid():N}", Now) { CreatedAt = Now });
+        await using (var write = fixture.CreateContext())
+        {
+            write.IntegrationJobs.Add(job);
+            await write.SaveChangesAsync();
+        }
+
+        await using var read = fixture.CreateContext();
+        var scan = (await new JobOperationsService(read, new FixedClock(Now)).GetAsync(tenantId, job.Id, CancellationToken.None)).Value!.Scan!;
+        Assert.Equal((mode, label), (scan.Mode, scan.Label));
+    }
+
     [PostgreSqlTheory]
     [InlineData("TRENDYOL", "Trendyol")]
     [InlineData("SHOPIFY", "Shopify")]
