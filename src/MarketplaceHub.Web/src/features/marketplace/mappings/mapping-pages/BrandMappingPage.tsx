@@ -10,7 +10,7 @@ import { brandMappingImportSummary, importBrandMappingItems, type BrandImportFai
 import { backupFitsPlatform, mappingImportStep } from '../mapping-bundle-import'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
 import { MessageToast } from '../../../../shared/components/NoticeToast'
-import { saveText } from '../../../../shared/save-file'
+import { saveCancelled, saveText } from '../../../../shared/save-file'
 import { mappingStatusLabel } from '../../../../shared/status-labels'
 import { platformLogoClass, platformLogoSource } from '../../../../shared/platform-logos'
 import { MappingPlatformTab } from '../MappingPlatformTab'
@@ -183,7 +183,7 @@ export function BrandMappingPage() {
       const bundle: BrandMappingTransferBundle = { format: 'RAVENCIA_BRAND_MAPPING_BUNDLE', version: 1, exportedAt: new Date().toISOString(), platformCode: savedBrandPlatformCode, brands: activeLocalBrands, mappings: savedBrandMappings }
       await saveText(JSON.stringify(bundle, null, 2), 'ravencia-marka-eslestirme-yedegi.json', 'application/json;charset=utf-8')
       setNotice(`${bundle.brands.length} marka ve ${bundle.mappings.length} marka eşleştirmesi dışa aktarıldı.`, 'success')
-    } catch (reason) { setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setBrandTransferBusy(false) }
+    } catch (reason) { if (!saveCancelled(reason)) setNotice(reason instanceof Error ? reason.message : 'Marka eşleştirme aktarımı oluşturulamadı.', 'error') } finally { setBrandTransferBusy(false) }
   }
   async function importBrandMappings() {
     if (!brandTransferBundle || !savedConnectionId) return

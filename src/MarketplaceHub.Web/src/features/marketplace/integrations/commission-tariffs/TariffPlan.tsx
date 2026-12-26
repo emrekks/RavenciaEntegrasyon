@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { hubApi, hubFile } from '../../../../shared/api'
 import { Busy, ErrorBox, StickyActionBar, TitleHint, UiIcon } from '../../../../shared/components'
 import { newIdempotencyKey } from '../../../../shared/idempotency'
-import { saveFile } from '../../../../shared/save-file'
+import { saveCancelled, saveFile } from '../../../../shared/save-file'
 import { compareOptionValues } from '../../../catalog/shared'
 import { parseTrEntry, trNumberInput } from '../../../../shared/tr-number'
 import { kurus, onCost, ProfitBadge, unitProfit, type UnitProfitCosts } from '../unit-profit'
@@ -435,7 +435,7 @@ function TariffPlanBody({ connectionId, tariff, partner, periods, rows, loading,
       const conflicts = Number(headers.get('X-Price-Conflicts') ?? 0)
       onMessage({ kind: rebuilt || conflicts > 0 ? 'info' : 'success', text: exportMessage(Number(headers.get('X-Picked-Rows') ?? Number.NaN), rebuilt, conflicts, openName) })
     },
-    onError: reason => onMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Excel hazırlanamadı.' })
+    onError: reason => { if (!saveCancelled(reason)) onMessage({ kind: 'error', text: reason instanceof Error ? reason.message : 'Excel hazırlanamadı.' }) }
   })
   const conditionText = applied.minRate !== null ? `, kâr oranı %${applied.minRate.toLocaleString('tr-TR')} üstü` : applied.minAmount !== null ? `, kâr ${money(applied.minAmount)} üstü`
     : applied.maxRate != null ? `, kâr oranı %${applied.maxRate.toLocaleString('tr-TR')} altı` : applied.maxAmount != null ? `, kâr ${money(applied.maxAmount)} altı` : ''
