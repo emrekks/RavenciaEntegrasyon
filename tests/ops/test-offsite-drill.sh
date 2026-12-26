@@ -208,7 +208,7 @@ if ln -s /etc/passwd "$link_root/$set_name/passwd-link" 2>/dev/null; then link_m
 mkdir -p "$copies/link"
 { printf 'age-encryption.org/v1
 '; tar -C "$link_root" -cf - "$set_name"; } > "$copies/link/$set_name.tar.age"
-if [[ "$link_made" == true ]] && tar -tvf <(tail -n +2 "$copies/link/$set_name.tar.age") | grep -q "^l"; then
+if [[ "$link_made" == true ]] && grep -q "^l" <<<"$(tar -tvf <(tail -n +2 "$copies/link/$set_name.tar.age"))"; then
   run_restore "$copies/link/$set_name.tar.age"
   assert_eq 1 "$restore_status" "restore: a symbolic link in the copy fails"
   assert_contains "$output" "not a regular file or directory" "restore: says why"
