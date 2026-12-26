@@ -24,6 +24,8 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const list = [...(tags.data ?? [])].sort((left, right) => compareTagNames(left.name, right.name))
+  // A list that was never read is not an empty one.
+  const unread = tags.isError && !tags.data
 
   async function run(action: () => Promise<unknown>, fallback: string) {
     setBusy(true)
@@ -62,7 +64,12 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
       }), 'Etiket yeniden adlandırılamadı.')
       if (!done) return
       if (!clash.error) { setEditing(null); return }
-      into = tagNamedLike(tagItems(await client.fetchQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), staleTime: 0 })), name, id)
+      try {
+        into = tagNamedLike(tagItems(await client.fetchQuery({ queryKey: tagListKey, queryFn: ({ signal }) => loadProductTagList(signal), staleTime: 0 })), name, id)
+      } catch (err) {
+        setProblem(notificationError(err, 'Etiketler okunamadı.').message)
+        return
+      }
       if (!into) { setProblem(notificationError(clash.error, 'Etiket yeniden adlandırılamadı.').message); return }
     }
     const target = into
@@ -80,7 +87,7 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
   }
 
   return <RrModal crumb="Ürünler" title="Etiketleri Yönet" desc="Etiketler yalnız panelde ürünleri gruplamak içindir; pazaryerlerine gönderilmez." size="md" locked={busy} onClose={onClose} modalClass="ptag-manage" testId="ptag-manage"
-    foot={<><span className="rr-note">{list.length.toLocaleString('tr-TR')} etiket</span><button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button></>}>
+    foot={<><span className="rr-note">{unread ? '' : `${list.length.toLocaleString('tr-TR')} etiket`}</span><button type="button" className="rr-btn" onClick={onClose} disabled={busy}>Kapat</button></>}>
     {confirmDialog}
     <form className="ptag-new" onSubmit={event => { event.preventDefault(); void create() }}>
       <input {...notPersonalField} className="rr-in" aria-label="Yeni etiket adı" placeholder="Yeni etiket adı (ör. Penye Bluz)" maxLength={TAG_NAME_MAX + 20} value={newName} disabled={busy}
@@ -88,7 +95,8 @@ export function ProductTagManageDialog({ onClose }: { onClose: () => void }) {
       <button type="submit" className="rr-btn rr-primary" disabled={busy || !newName.trim()}><RrIcon name="plus" />Etiket Ekle</button>
     </form>
     {problem && <div className="ptag-note ptag-bad" role="alert">{problem}</div>}
-    {tags.isLoading ? <div className="ptag-note">Etiketler yükleniyor…</div> : !list.length ? <div className="ptag-note">Henüz etiket yok.</div> : <ul className="ptag-mlist" aria-label="Etiketler">
+    {tags.isLoading ? <div className="ptag-note">Etiketler yükleniyor…</div> : unread ? <div className="ptag-note ptag-bad" role="alert">Etiketler okunamadı; pencereyi kapatıp yeniden açın.</div>
+      : !list.length ? <div className="ptag-note">Henüz etiket yok.</div> : <ul className="ptag-mlist" aria-label="Etiketler">
       {list.map(tag => <li key={tag.id}>
         {editing?.id === tag.id
           ? <form className="ptag-medit" onSubmit={event => { event.preventDefault(); void rename() }}>
