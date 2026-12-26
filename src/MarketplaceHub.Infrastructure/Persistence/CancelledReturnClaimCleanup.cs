@@ -16,8 +16,9 @@ internal static class CancelledReturnClaimCleanup
     {
         if (!await HasHistoryAsync(db, tenantId, claimId, cancellationToken))
         {
-            await RemoveAsync(db, tenantId, claimId, cancellationToken);
-            return false;
+            if (await RemoveAsync(db, tenantId, claimId, cancellationToken)) return false;
+            // The history was written after the check above and moved the claim on: the copy read before it is stale.
+            if (db.ReturnClaims.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == claimId) is { } stale) await db.Entry(stale).ReloadAsync(cancellationToken);
         }
 
         var claim = db.ReturnClaims.Local.FirstOrDefault(x => x.TenantId == tenantId && x.Id == claimId)
@@ -62,9 +63,20 @@ internal static class CancelledReturnClaimCleanup
         || await db.ReturnEvidence.AnyAsync(x => x.TenantId == tenantId && x.ClaimId == claimId, cancellationToken)
         || await db.ReturnStockDispositions.AnyAsync(x => x.TenantId == tenantId && x.ClaimId == claimId, cancellationToken);
 
-    public static async Task RemoveAsync(AppDbContext db, Guid tenantId, Guid claimId, CancellationToken cancellationToken)
+    // L12-N: the history is looked at once more under the claim's lock. A decision, evidence or stock disposition saved between the
+    // caller's check and the delete would otherwise be deleted with the claim; one still being saved holds the claim (its foreign key)
+    // and is waited for, and one that comes later finds no claim and is refused. The lines are locked before the claim, in the order a
+    // stock disposition takes them (ReturnPendingStock.LockLinesAsync). False: the claim has history now and nothing was deleted.
+    private static async Task<bool> RemoveAsync(AppDbContext db, Guid tenantId, Guid claimId, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM sales.return_lines WHERE "TenantId" = {tenantId} AND "ClaimId" = {claimId} ORDER BY "Id" FOR UPDATE""", cancellationToken);
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM sales.return_claims WHERE "TenantId" = {tenantId} AND "Id" = {claimId} FOR UPDATE""", cancellationToken);
+        if (await HasHistoryAsync(db, tenantId, claimId, cancellationToken))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
         // The deletes below bypass the change tracker, so no change event would tell a cached report (ReportCache) or an
         // open screen that the order's return is gone: one is written here, as a change of the claim's order.
         var eventId = Guid.CreateVersion7();
@@ -80,5 +92,6 @@ internal static class CancelledReturnClaimCleanup
         await db.ReturnLines.Where(x => x.TenantId == tenantId && x.ClaimId == claimId).ExecuteDeleteAsync(cancellationToken);
         await db.ReturnClaims.Where(x => x.TenantId == tenantId && x.Id == claimId).ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 }
