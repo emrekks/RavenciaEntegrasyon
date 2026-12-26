@@ -219,6 +219,8 @@ const sentItemStatuses: Record<string, { label: string; tone: SentItemTone }> = 
   VERIFIED: { label: 'Doğrulandı', tone: 'success' },
   CONFIRMED: { label: 'Doğrulandı', tone: 'success' },
   UNRESOLVED: { label: 'Doğrulanamadı', tone: 'warning' },
+  // A price/stock line PTT AVM answered "no change" to although its value differs from the last one known there.
+  UNCONFIRMED: { label: 'Doğrulanmadı', tone: 'warning' },
   OPEN: { label: 'Sonuç Bekleniyor', tone: 'neutral' },
   PENDING: { label: 'Bekliyor', tone: 'neutral' },
   STARTED: { label: 'Başladı', tone: 'neutral' },

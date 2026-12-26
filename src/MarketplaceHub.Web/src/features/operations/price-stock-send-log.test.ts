@@ -37,8 +37,8 @@ describe('price/stock send log results and triggers', () => {
   const triggerCodes = ['ORDER', 'MANUAL_STOCK', 'PRICE_EDIT', 'STOCK_IMPORT', 'STOCK_CHANGE', 'RECONCILE', 'PANEL_SEND', 'AUTOMATIC', 'RESEND', 'FULL_RECONCILE']
 
   it('labels and colours every result the server sends', () => {
-    expect(resultCodes.map(sendLogResultLabel)).toEqual(['Gönderildi', 'Uygulandı', 'Zaten Güncel', 'Reddedildi', 'Başarısız', 'Yeni Sürüm Geldi', 'Sonuç Belirsiz'])
-    expect(resultCodes.map(sendLogResultTone)).toEqual(['neutral', 'success', 'success', 'danger', 'danger', 'warning', 'warning'])
+    expect(resultCodes.map(value => sendLogResultLabel(value))).toEqual(['Gönderildi', 'Uygulandı', 'Zaten Güncel', 'Reddedildi', 'Başarısız', 'Yeni Sürüm Geldi', 'Sonuç Belirsiz'])
+    expect(resultCodes.map(value => sendLogResultTone(value))).toEqual(['neutral', 'success', 'success', 'danger', 'danger', 'warning', 'warning'])
   })
 
   it('shows an unknown result or trigger as it came', () => {
@@ -74,6 +74,13 @@ describe('price/stock send log results and triggers', () => {
   it('puts the marketplace error after the meaning of the result', () => {
     expect(sendLogResultTooltip({ result: 'REJECTED', errorCode: 'TY-400', errorMessage: 'Fiyat aralık dışı' })).toBe('Pazaryeri satırı reddetti. — TY-400: Fiyat aralık dışı')
     expect(sendLogResultTooltip({ result: 'APPLIED', errorCode: null, errorMessage: null })).toBe('Pazaryeri değerleri aldı.')
+  })
+
+  it('never shows a value PTT AVM did not prove as applied', () => {
+    const entry = { result: 'APPLIED', errorCode: 'PTTAVM_NO_CHANGE_UNPROVEN', errorMessage: 'Fiyat: gönderilen 825,00 TL, PttAVM\'den son okunan 799,00 TL.' }
+    expect([sendLogResultLabel(entry.result, entry.errorCode), sendLogResultTone(entry.result, entry.errorCode)]).toEqual(['Doğrulanmadı', 'warning'])
+    expect(sendLogResultTooltip(entry)).toBe(entry.errorMessage)
+    expect(sendLogResultLabel('APPLIED', null)).toBe('Uygulandı')
   })
 })
 

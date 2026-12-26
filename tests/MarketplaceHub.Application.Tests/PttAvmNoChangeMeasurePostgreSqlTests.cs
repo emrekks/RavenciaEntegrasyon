@@ -12,7 +12,8 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // PTT AVM's "no change detected" answer to a price/stock send is counted in one log line per job (PttAvmNoChangeMeasure) and changes
-// nothing else: the lines are applied as with any accepted answer. The answer goes through the real tracking mapper.
+// nothing of what is sent next: the lines are applied as with any accepted answer. A row whose value differs from the one PTT AVM was last
+// known to hold says it is not proven (PttAvmUnprovenAnswers). The answer goes through the real tracking mapper.
 [Collection("postgres-integration")]
 public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -22,7 +23,14 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
     private const string Refused = "Ürün güncellemesi başarısız.";
 
     // One product the panel holds at 120 TL and 4 pieces, with what PTT AVM last confirmed for it and what it answers now.
-    private sealed record Item(string Code, decimal? Price, decimal? Stock, string Answer = NoChange, string? ConfirmedCode = null);
+    private sealed record Item(string Code, decimal? Price, decimal? Stock, string Answer = NoChange, string? ConfirmedCode = null)
+    {
+        // What PTT AVM was last read to hold (a day ago), and the earlier rows of the send log: hours ago, price, stock, code.
+        public (decimal? Price, decimal? Stock)? Read { get; init; }
+        public IReadOnlyList<(int HoursAgo, decimal Price, decimal Stock, string? Code)> Earlier { get; init; } = [];
+        // PTT AVM's own order of the product an hour ago.
+        public bool Ordered { get; init; }
+    }
 
     private static readonly Item[] Mixed =
     [
@@ -67,6 +75,50 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
                     new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 4m, Available = 4m, ProjectionVersion = 2, Version = 1 },
                     new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = $"id-{item.Code}", ExternalCode = item.Code },
                     new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = item.Code, Version = 1 });
+                if (item.Read is { } read)
+                    db.OfferWriteStates.Add(new OfferWriteState
+                    {
+                        OfferId = offer.Id,
+                        TenantId = tenant.Id,
+                        ConnectionId = connection.Id,
+                        VariantId = variant.Id,
+                        PlatformCode = "PTTAVM",
+                        StockMode = OfferLaneModes.Send,
+                        StockConfirmedState = OfferConfirmedStates.None,
+                        PriceConfirmedState = OfferConfirmedStates.None,
+                        ObservedSale = read.Price,
+                        ObservedStock = read.Stock,
+                        ObservedAt = now.AddDays(-1),
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    });
+                db.PriceStockSendLogs.AddRange(item.Earlier.Select(row => new PriceStockSendLog
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    ConnectionId = connection.Id,
+                    PlatformCode = "PTTAVM",
+                    JobId = Guid.CreateVersion7(),
+                    VariantId = variant.Id,
+                    OfferId = offer.Id,
+                    Barcode = item.Code,
+                    NewSalePrice = row.Price,
+                    NewListPrice = row.Price,
+                    NewQuantity = row.Stock,
+                    Currency = "TRY",
+                    Trigger = PriceStockSendTriggers.FullReconcile,
+                    Result = PriceStockSendResults.Applied,
+                    ErrorCode = row.Code,
+                    CreatedAt = now.AddHours(-row.HoursAgo),
+                    CompletedAt = now.AddHours(-row.HoursAgo)
+                }));
+                if (item.Ordered)
+                {
+                    var order = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ExternalOrderId = item.Code, OrderNumber = item.Code, Currency = "TRY", DerivedStatus = "NEW", CustomerSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", OrderedAt = now.AddHours(-1), CreatedAt = now, UpdatedAt = now };
+                    OrderBuyerTypes.Apply(order);
+                    OrderCustomerSearchNames.Apply(order);
+                    db.AddRange(order, new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, VariantId = variant.Id, ExternalLineId = item.Code, Sku = item.Code, TitleSnapshot = item.Code, RawStatus = "NEW", OrderedQuantity = 1m });
+                }
             }
             await db.SaveChangesAsync();
             var build = await new PriceInventoryComposer(db).BuildAsync(tenant.Id, connection.Id, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
@@ -119,6 +171,45 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
         Assert.DoesNotContain(sent.Logged, line => line.Message.Contains(Prefix, StringComparison.Ordinal));
     }
 
+    // C-01, 74-3: the panel sends 120 TL and 4 pieces. PTT AVM's "no change" proves nothing when the value differs from the one last read
+    // there, else from the last one it took: the row says so and nothing else changes. What was taken after the read counts over it.
+    [PostgreSqlFact]
+    public async Task ANoChangeAnswerToAValuePttAvmWasNotKnownToHold_IsNotShownAsProven()
+    {
+        const string Code = PriceStockSendResults.UnprovenNoChange;
+        Item[] items =
+        [
+            // Live MZ015U: recorded as confirmed night after night, read at another price.
+            new("NC-READ", 120m, 4m) { Read = (100m, 4m), Earlier = [(48, 120m, 4m, null)] },
+            new("NC-READSAME", 100m, 4m) { Read = (120m, 4m) },
+            new("NC-TAKEN", 120m, 4m) { Read = (100m, 4m), Earlier = [(2, 120m, 4m, null)] },
+            // A second answer of the kind does not prove the first.
+            new("NC-AGAIN", 120m, 4m) { Earlier = [(2, 120m, 4m, Code)] },
+            new("NC-FIRST", 100m, 4m),
+            new("NC-STOCK", 120m, 5m),
+            // PTT AVM sold one itself: its stock went down without the send.
+            new("NC-SOLD", 120m, 5m) { Read = (120m, 5m), Ordered = true },
+            new("NC-UNKNOWN", null, null),
+            new("NC-DONE", 100m, 5m, Updated) { Read = (100m, 5m) }
+        ];
+
+        var sent = await SendAsync("unproven", items);
+
+        Assert.True(sent.Result.Succeeded, sent.Result.ErrorSummary);
+        await using var db = fixture.CreateContext();
+        var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId && x.JobId == sent.JobId).ToDictionaryAsync(x => x.Barcode);
+        Assert.All(rows.Values, row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
+        Assert.Equal(["NC-AGAIN", "NC-FIRST", "NC-READ", "NC-STOCK"], rows.Values.Where(row => row.ErrorCode == Code).Select(row => row.Barcode).Order(StringComparer.Ordinal));
+        Assert.All(rows.Values.Where(row => row.ErrorCode != Code), row => Assert.Equal((null, null), (row.ErrorCode, row.ErrorMessage)));
+        Assert.Equal($"PttAVM değişiklik bulmadığını bildirdi, gönderilen değer doğrulanmadı. Fiyat: gönderilen 120,00 TL, PttAVM'den son okunan 100,00 TL. PttAVM yanıtı: {NoChange}", rows["NC-READ"].ErrorMessage);
+        Assert.Contains("Stok: gönderilen 4, bir önceki 5.", rows["NC-STOCK"].ErrorMessage, StringComparison.Ordinal);
+        // No resend and no failure of it: the marks and the confirmed values move, no record opens, and the next automatic build has nothing to send.
+        Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == sent.TenantId));
+        Assert.All(await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync(), offer => Assert.Equal((4m, 120m, 2L), (offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastStockProjectionVersion)));
+        var next = await new PriceInventoryComposer(db).BuildAsync(sent.TenantId, sent.ConnectionId, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
+        Assert.True(!next.Succeeded || next.Value!.Lines.Count == 0);
+    }
+
     // The same products answered "no change" and "updated" end alike: applied, and the values sent are the confirmed ones.
     [PostgreSqlFact]
     public async Task TheAnswer_IsStillAppliedLikeAnyAcceptedOne()
@@ -135,7 +226,10 @@ public sealed class PttAvmNoChangeMeasurePostgreSqlTests(PostgreSqlTenantIsolati
             await using var db = fixture.CreateContext();
             var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync();
             Assert.Equal(items.Length, rows.Count);
-            Assert.All(rows, row => Assert.Equal((PriceStockSendResults.Applied, null, null), (row.Result, row.ErrorCode, row.ErrorMessage)));
+            Assert.All(rows, row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
+            string[] unproven = sent == unchanged ? ["NC-BOTH", "NC-NOSTOCK", "NC-PRICE1", "NC-PRICE2", "NC-STOCK"] : [];
+            Assert.Equal(unproven, rows.Where(row => row.ErrorCode == PriceStockSendResults.UnprovenNoChange).Select(row => row.Barcode).Order(StringComparer.Ordinal));
+            Assert.All(rows.Where(row => !unproven.Contains(row.Barcode)), row => Assert.Equal((null, null), (row.ErrorCode, row.ErrorMessage)));
             var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == sent.TenantId).ToListAsync();
             Assert.Equal(items.Select(item => item.Code).Order(StringComparer.Ordinal), offers.Select(offer => offer.LastSentCode!).Order(StringComparer.Ordinal));
             Assert.All(offers, offer =>

@@ -1,0 +1,94 @@
+using System.Globalization;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// C-01, 74-3 (26 Dec 2026): PTT AVM can answer "no change detected" to a price it does not show (live 14-25 Dec: a model sent at 825 every
+// night, read and shown at 799). Such a line is still taken as accepted, so nothing is sent again because of it (LastSent*, the marks and the
+// offer model move as before), but its send log row says what is known: APPLIED with PriceStockSendResults.UnprovenNoChange and a message that
+// names the value sent, the one it differs from and PTT AVM's own words. The value sent is compared with the newest thing known of the code:
+//   1. what PTT AVM was last read to hold (OfferWriteState.Observed*), or a send it took after that read without this answer;
+//   2. with neither, the last confirmed value (LastSent*); an earlier answer of this kind to the same value has not proven it.
+// Nothing known, or an equal value: no note. A stock PTT AVM's own order, cancellation or return moved since is not a difference: PTT AVM
+// had counted it down (or up) itself.
+internal static class PttAvmUnprovenAnswers
+{
+    private static readonly string[] Taken = [PriceStockSendResults.Applied, PriceStockSendResults.Superseded];
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    private sealed record Known(decimal Value, DateTimeOffset At, bool Read);
+
+    // The notes by offer. Read before the answer is recorded: afterwards LastSent* are the values just sent.
+    public static async Task<IReadOnlyDictionary<Guid, string>> NotesAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyList<PriceInventoryPushLine> lines,
+        IReadOnlyDictionary<Guid, ChannelOffer> offers, IReadOnlyDictionary<string, RemoteOperationLine> answers, CancellationToken cancellationToken)
+    {
+        var notes = new Dictionary<Guid, string>();
+        var unchanged = lines.Where(line => offers.ContainsKey(line.OfferId) && Answer(line) is { Succeeded: true } answer && PttAvmPriceInventoryRules.SaysNoChange(answer.Status)).ToList();
+        if (unchanged.Count == 0) return notes;
+        var ids = unchanged.Select(line => line.OfferId).Distinct().ToArray();
+        var reads = await db.OfferWriteStates.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.OfferId) && x.ObservedAt != null)
+            .Select(x => new { x.OfferId, At = x.ObservedAt!.Value, x.ObservedSale, x.ObservedStock }).ToDictionaryAsync(x => x.OfferId, cancellationToken);
+        var rows = db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobId != jobId && Taken.Contains(x.Result));
+        var sends = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.Id)).Select(offer => new
+        {
+            offer.Id,
+            Price = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode != PriceStockSendResults.UnprovenNoChange && x.NewSalePrice != null)
+                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, Value = x.NewSalePrice!.Value, x.CreatedAt }).FirstOrDefault(),
+            Stock = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode != PriceStockSendResults.UnprovenNoChange && x.NewQuantity != null)
+                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, Value = x.NewQuantity!.Value, x.CreatedAt }).FirstOrDefault(),
+            Unproven = rows.Where(x => x.OfferId == offer.Id && x.ErrorCode == PriceStockSendResults.UnprovenNoChange)
+                .OrderByDescending(x => x.CreatedAt).Select(x => new { x.Barcode, x.NewSalePrice, x.NewQuantity }).FirstOrDefault()
+        }).ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        var stockDiffers = new List<(PriceInventoryPushLine Line, Known? From)>();
+        var parts = new Dictionary<Guid, List<string>>();
+        foreach (var line in unchanged)
+        {
+            var offer = offers[line.OfferId];
+            var read = reads.GetValueOrDefault(line.OfferId);
+            var send = sends.GetValueOrDefault(line.OfferId);
+            var confirmedHere = string.Equals(offer.LastSentCode, line.Barcode, StringComparison.Ordinal);
+            var unproven = send?.Unproven is { } earlier && string.Equals(earlier.Barcode, line.Barcode, StringComparison.Ordinal) ? earlier : null;
+            if (!line.PriceOmitted)
+            {
+                var known = Newest(read?.ObservedSale is { } sale ? new(sale, read.At, true) : null,
+                    send?.Price is { } price && string.Equals(price.Barcode, line.Barcode, StringComparison.Ordinal) ? new(price.Value, price.CreatedAt, false) : null);
+                var differs = known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, known.Value, line.SalePrice)
+                    : unproven?.NewSalePrice == line.SalePrice || confirmedHere && offer.LastSentSalePrice is { } last && !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.SalePrice, last, line.SalePrice);
+                if (differs) Add(line, Words("Fiyat", line.SalePrice.ToString("N2", Turkish) + " TL", known is null ? null : known.Value.ToString("N2", Turkish) + " TL", known?.Read == true));
+            }
+            if (!line.QuantityOmitted)
+            {
+                var known = Newest(read?.ObservedStock is { } stock ? new(stock, read.At, true) : null,
+                    send?.Stock is { } quantity && string.Equals(quantity.Barcode, line.Barcode, StringComparison.Ordinal) ? new(quantity.Value, quantity.CreatedAt, false) : null);
+                known ??= unproven is null && confirmedHere && offer.LastSentQuantity is { } last ? new(last, offer.LastSentAt ?? DateTimeOffset.MinValue, false) : null;
+                if (known is not null ? !NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, known.Value, line.Quantity) : unproven?.NewQuantity == line.Quantity) stockDiffers.Add((line, known));
+            }
+        }
+        foreach (var group in stockDiffers.GroupBy(x => x.From?.At))
+        {
+            var moved = group.Key is not { } at || at == DateTimeOffset.MinValue ? []
+                : await FullStockReconcileHourly.ActivityAsync(db, tenantId, connectionId, [.. group.Select(x => x.Line.VariantId).Distinct()], at - MarketplaceComparisonPolicy.OrderActivityMargin, cancellationToken);
+            foreach (var (line, from) in group.Where(x => !moved.Contains(x.Line.VariantId)))
+                Add(line, Words("Stok", line.Quantity.ToString("0.##", Turkish), from?.Value.ToString("0.##", Turkish), from?.Read == true));
+        }
+        foreach (var line in unchanged.Where(line => parts.ContainsKey(line.OfferId)))
+            notes[line.OfferId] = $"PttAVM değişiklik bulmadığını bildirdi, gönderilen değer doğrulanmadı. {string.Join(" ", parts[line.OfferId])} PttAVM yanıtı: {Answer(line)!.Status}";
+        return notes;
+
+        RemoteOperationLine? Answer(PriceInventoryPushLine line) => answers.GetValueOrDefault(line.ExternalVariantId ?? line.Barcode);
+        void Add(PriceInventoryPushLine line, string words)
+        {
+            if (!parts.TryGetValue(line.OfferId, out var list)) parts[line.OfferId] = list = [];
+            list.Add(words);
+        }
+    }
+
+    private static Known? Newest(Known? read, Known? sent) => read is null ? sent : sent is null || sent.At <= read.At ? read : sent;
+
+    private static string Words(string field, string sent, string? known, bool read) =>
+        known is null ? $"{field}: gönderilen {sent}." : $"{field}: gönderilen {sent}, {(read ? "PttAVM'den son okunan" : "bir önceki")} {known}.";
+}

@@ -201,6 +201,11 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   `Fixtures/PttAvm/GetProductsTrackingResultResult.xml`; the official document's example leaves status and message empty and
   defines Cancelled as a failed update, `pttavm-api-son.md:940`, which is why it is measured) counts as success, whatever its status (`PttAvmPriceInventoryRules.Tracking`,
   `SaysNoChange`): the price/stock line is APPLIED and its values become the last confirmed ones (`LastSent*`).
+  - It does not prove the value (live 14-25 Dec 2026: a model sent whole at 825 every night, read and shown at 799; other models raised
+    the same day did change; why is not known). When the value sent differs from the last one read, or without a read from the one before, the
+    send log row carries `PTTAVM_NO_CHANGE_UNPROVEN` with PTT AVM's text and is shown as "Doğrulanmadı" (`PttAvmUnprovenAnswers.cs`).
+  - The one documented reason a listed product keeps its price is a lock: "Kilitli ürünler güncellenemezken … bir uyarı mesajı sağlanacaktır"
+    (`pttavm-api-son.md`, Fiyat Stok Güncelle, rules). Nothing the panel reads says whether a product is locked.
   - Measured, one Information line per job that got it, in the worker log:
     `PTTAVM_NO_CHANGE_MEASURE ConnectionId: …, JobId: …, Lines: …, PriceChanged: …, StockChanged: …, NeverConfirmed: …`.
     `Lines`: price/stock lines (variants) answered so. `PriceChanged`/`StockChanged`: of those, the value sent differed

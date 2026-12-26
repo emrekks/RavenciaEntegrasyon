@@ -145,6 +145,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.True(FullStockReconcileIssues.Grew(1, 6));
     }
 
+    private sealed class FixedLater(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     // Lines the proof could not judge (PTT AVM's values-only listings every night) are no problem: nights of them open nothing.
     [PostgreSqlFact]
     public async Task NightsOfUnprovenLinesOnly_OpenNothing()
@@ -160,13 +165,14 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     // A night that did not judge (its read fell back, its proof failed, it was ended in its proof), a manual run and a FULL run
-    // leave the record as it was; switching the connection to FULL closes it. Ending in the proof answers normally.
+    // leave the record as it was; so does switching the connection to FULL, which reads nothing back (C-01), and the record's age. A read
+    // that finds the difference gone closes it, and one that still shows it opens it again, naming the model.
     [PostgreSqlTheory]
     [InlineData("FALLBACK")]
     [InlineData("PROOF_FAILED")]
     [InlineData("ENDED")]
     [InlineData("MANUAL")]
-    public async Task ANightThatDidNotJudge_LeavesTheRecord_AndFullClosesIt(string how)
+    public async Task ANightThatDidNotJudge_LeavesTheRecord_AndOnlyAReadClosesIt(string how)
     {
         var seed = await SeedAsync();
         await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
@@ -200,7 +206,20 @@ public sealed partial class FullStockReconcilePostgreSqlTests
 
         await using (var db = fixture.CreateContext())
             Assert.True((await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 11, 1, 0, FullStockReconcileModes.Full), CancellationToken.None)).Succeeded);
-        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+        after = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal((before.Status, before.OccurrenceCount, before.LastSeenAt), (after.Status, after.OccurrenceCount, after.LastSeenAt));
+        await using (var db = fixture.CreateContext())
+        {
+            await new OperationalIssueRetentionService(db, new FixedLater(seed.Run.Clock.GetUtcNow().AddDays(60))).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
+            Assert.NotEqual(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
+            // Closed the way the switch to FULL used to close it, with the difference still there.
+            await db.OperationalIssues.Where(x => x.Id == after.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, IssueStatus.Resolved).SetProperty(x => x.ResolutionKind, OperationalIssueKinds.ResolvedAuto));
+        }
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        after = (await OpenDiffIssueAsync(seed))!;
+        Assert.Equal((IssueStatus.Open, null, $"Son gece kontrolünde 1 teklifin farkı kapanmadı: {Model}."), (after.Status, after.ResolutionKind, after.Summary));
+        await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), ((await OpenDiffIssueAsync(seed))!.Status, (await OpenDiffIssueAsync(seed))!.ResolutionKind));
     }
 
     // A SHADOW night ended in its proof has no gate figure: it is no clean night for the gate.

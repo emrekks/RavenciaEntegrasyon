@@ -11,7 +11,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - It opens only when two judged nights in a row leave such lines (a difference of one night is no problem yet).
 // - A judged night that leaves none closes it (AUTO). A difference that night could not read (NightlyReconcileOutcomes.SaysNothing)
 //   is not closed: it stays in the count until a night reads it (UnansweredAsync, B13-1). A night that did not judge (its read fell back, its proof failed, it was
-//   ended in its proof), a manual run and a FULL run leave it as it is; switching the connection to FULL closes it.
+//   ended in its proof), a manual run and a FULL run leave it as it is, and so do switching the connection to FULL (which sends and reads
+//   nothing back) and the record's age (OperationalIssueRetentionService): only a read that finds the differences gone closes it (C-01).
 // - A scheduled hourly cycle that found nothing open, and could read every variant the nights left open, closes it too (CloseByHourlyAsync, 20 Dec 2026), with
 //   a summary naming the hourly check; an hourly cycle never opens it or changes its count.
 // - The bell (OperationalIssueAlerts) rings when it opens and when its count grows clearly past the count it last rang for or
@@ -78,14 +79,6 @@ internal static class FullStockReconcileIssues
                 db.Entry(issue).State = EntityState.Detached;
             }
         }
-    }
-
-    // Closes the connection's open record (the connection went back to FULL: no nightly proof any more).
-    internal static async Task CloseAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var key = Key(connectionId);
-        if (await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken) is { Status: not IssueStatus.Resolved } issue)
-            IssueRecorder.Close(issue, now);
     }
 
     private static async Task ApplyAsync(AppDbContext db, FullStockReconcileRun run, int count, DateTimeOffset now, CancellationToken cancellationToken)
