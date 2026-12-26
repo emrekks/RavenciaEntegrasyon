@@ -1748,7 +1748,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   Pencere sözü veren ama iki denemede de açılmayan ve ölçümü hata veren açıcı bulgudur (`D0`, koşu kırmızı). Üstü örtülü olduğu için ya da
   ekran başına 14 pencere sınırı yüzünden basılmadığı için yargılanmayan açıcılar bulgu değildir: günlükte adlarıyla listelenir, son satır ölçülen katman ile
   basılmayan açıcı sayısını yazar. (`design-sweep.mjs`; `design-sweep-coverage.mjs` › `sweepCoverage`)
-- Ön yüz `npm run lint` adımı her zaman çalışır. `src/` altında beklenmeyen bir Promise de hatadır
+- Ön yüz `npm run lint` adımı her zaman, üç iş parçacığıyla çalışır (`--concurrency=3`; tek parçacıkta tip bilgili kural süreyi 1,5 katına
+  çıkarıyordu). `src/` altında beklenmeyen bir Promise de hatadır
   (`@typescript-eslint/no-floating-promises`; tip bilgisini `tsconfig.app.json`'dan okur): `await` edilir, döndürülür ya da `.catch` alır;
   `void` yalnız hatası başka yerde karşılanan bir çağrıya yazılır. `navigate()` çağrıları muaftır. (`eslint.config.js`)
 - CI'dan gelen deploy'da (`DEPLOY_REVISION`) sunucudaki test tekrarı atlanır; elle çalıştırılan
