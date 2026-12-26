@@ -452,6 +452,10 @@ durmamalıdır. Argümansız `install-ci-deploy.sh` yalnız `/usr/local/bin/rave
 
 ### Migration kuralları
 
+EF her migration'a o günkü modelin tamamını taşıyan bir `.Designer.cs` yazar (~440 kB) ve her derleme bunları okur. Canlıya çıkmış eski
+migration'larda bu kopya gerekmez: `node .claude/scripts/trim-migration-models.mjs` en yeni 3'ü ve SQL'i bu kopyaya göre yazılan birkaçı dışındakileri
+boşaltır (`Up` ve `Down` değişmez, üretilen SQL aynı kalır). 15'ten fazla kopya birikince `ops` işi kırmızı olur ve bu komutu söyler.
+
 Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-deploy.sh`); arada **eski kod yeni şemayla**
 çalışır (OPS-006'dan beri eski API, yeni kopya sağlıklı olana dek ~10-20 sn daha, yenisiyle yan yana) ve yeni sürüm
 açılmazsa şema değiştiği için otomatik geri alma yapılmaz. Bu yüzden yeni bir migration'ın `Up()`'ı:
@@ -1510,10 +1514,11 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
 
 ## Hız
 
-- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
-  (11 şerit), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout`, `ui-design` (8 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
+- `Validate` paralel çalışır: `plan`, `ops`, `backend-format`, `backend-analyze`, `backend-build`, `backend` (2 parça), `doc-tests`, `image-mirror` (PostgreSQL imajını GHCR'ye kopyalar, başarısızsa Validate'i durdurmaz), `backend-postgres`
+  (20 şerit, 10 iş), `backup-chain`, `postgres-boot`, `image-app`, `image-edge`, `frontend`, `ui-layout` (2 parça: `rules`, `contracts`), `ui-design` (8 paralel dilim), sonda `gate`; bunlara yalnız `main` push'unda NuGet önbelleğini yazan `nuget-cache` eklenir (aşağıya bakın). Çözüm bir kez derlenir (`backend-build`,
   Release); bin/obj bir `tar.zst` artefaktı olarak (1 gün) `backend` parçalarına ve PostgreSQL şeritlerine geçer, onlar
-  `--no-build` ile test eder (10 Kasım 2026'ya kadar üç iş ayrı ayrı 80–120 sn derliyordu). Backend testleri
+  `--no-build` ile test eder. Bu derleme ve sunucudaki imaj derlemesi çözümleyicileri (analyzer) çalıştırmaz (`-p:RunAnalyzers=false`);
+  aynı kaynağı çözümleyicilerle `backend-analyze` derler, bir uyarı onu kırmızı yapar ve `gate` onu da ister. Backend testleri
   tamamlayıcı filtrelerle bölünür:
   `backend` PostgreSQL'siz testleri (`Category!=PostgreSql`), `backend-postgres (main)` diğer PostgreSQL
   testlerini, `backend-postgres (load)` `[PostgreSqlFact(Lane = PostgreSqlLane.Load)]` ile işaretli uzun
@@ -1523,7 +1528,8 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   `# BEGIN ci-lanes …` / `# END ci-lanes …` blokları elle düzenlenmez. PostgreSQL: `main-1` (pano eşdeğerlik sınıfı tek başına) ve
   `load` sabit, kalan sınıflar en ağırdan başlayarak o an en hafif şeride verilir. Bir şerit makinenin 4 çekirdeğinin ~1,5'ini
   kullandığı için bir işte iki şerit yan yana koşar (tablodaki `pairs`; ci.yml'de `pair`/`pair_filter`): her birinin kendi
-  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
+  PostgreSQL'i ve kendi test süreci vardır, biri kırmızıysa iş kırmızıdır. `splitClasses`'taki uzun sınıflar yöntem yöntem dağıtılır;
+  2 saniyeden kısa yöntemleri tabloda yer almaz, `rest`'te koşar. `rest` ötekilerin adını verdiği her sınıfın dışındakileri koşar: tabloda olmayan yeni sınıf oraya
   düşer, hiçbir test dışarıda kalmaz ya da iki kez koşmaz. `apart` birbirinin arkasında yavaşlayan sınıfları ayrı şeritte tutar
   (`WritePermissionPostgreSqlTests` ile `PostgreSqlEffectiveCatalogTests`). PostgreSQL'siz testler (11471 test, tek işte 6 dk; derlemeden sonraki
   en uzun yol) iki parçada koşar: `unit-1` en ağır birimleri (`DispatcherCoreTests` ve `QueueReplayTests`'in üç uzun yöntemi; bu sınıf
@@ -1549,7 +1555,7 @@ ama GitHub onu ilk çalışmada kısıtsız oluşturur: bu haliyle hiçbir şeyi
   yeniden koşuyordu. Plan, Validate'i bir **push** koşusunda yeşil geçmiş bir tabana karşı değişen yolları okur (`codex/**`: `main` ile
   birleşme tabanı; `main` push'u: önceki `main`) ve karar verir:
   yalnız `src/MarketplaceHub.Web/`, `docs/`, `.claude/` ya da `*.md` (hiçbiri backend girdisi değilse; `skills/`, `src/`, `tests/` altındaki
-  `.md` girdidir) değiştiyse `backend-format`, `backend-build`, `backend`, `backend-postgres` ve `image-app` atlanır; yalnız
+  `.md` girdidir) değiştiyse `backend-format`, `backend-analyze`, `backend-build`, `backend`, `backend-postgres` ve `image-app` atlanır; yalnız
   `src/MarketplaceHub.{Api,Application,Domain,Infrastructure,Worker}/` altındaki `.cs` dosyaları ve `tests/**.cs` (hiçbiri ön yüz girdisi
   değilse) değiştiyse `frontend`, `image-edge`, `ui-layout` ve `ui-design` atlanır. API sözleşmesi (`openapi.v1.json`, `api-types.ts`) ve bir
   tarafın testlerinin öteki taraftan okuduğu dosyalar (`shared_files`: ör. web testlerinin okuduğu `ProductRequiredFields.cs`, C# testlerinin

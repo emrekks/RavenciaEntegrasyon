@@ -41,7 +41,7 @@ const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 // keeps the rest (a short explicit list where
 // a few units hold most of the time). "apart" (lpt only) keeps the named pairs in different lanes. Ties go to the lower lane and the unit name, so the result depends on the table only.
 export function balance(set) {
-  const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? set.complementReserveSeconds ?? 0 : 0, units: [] }))
+  const lanes = set.lanes.map(name => ({ name, load: name === set.complement ? (set.complementReserveSeconds ?? 0) + (set.unlistedSeconds ?? 0) : 0, units: [] }))
   const pinned = new Set((set.fixed ?? []).flatMap(lane => lane.classes ?? []))
   const units = Object.entries(set.seconds).filter(([name]) => !pinned.has(name))
     .sort((a, b) => b[1] - a[1] || byName(a[0], b[0]))
@@ -234,7 +234,9 @@ export function verify(table = readTable(), tests = scanTests()) {
 
 // Seconds from TRX files. postgres (one class at a time): from a class's first test start to its last test end. backend
 // (classes in parallel): the sum of the class's test durations. A class in splitClasses is measured per method. The largest
-// value over the runs given counts; a unit with no result keeps its old value; units without a test are dropped. The TRX of
+// value over the runs given counts; a unit with no result keeps its old value; units without a test are dropped. With
+// splitMinimumSeconds the quicker methods of a split class are not listed: the complement runs them, and their sum goes to
+// unlistedSeconds, which counts as its load. The TRX of
 // a fixed lane (main-1.trx, load.trx) is left out: fixed lanes are not balanced.
 export function measure(kind, dirs, table = readTable()) {
   const set = Object.values(table.sets).find(candidate => candidate.kind === kind)
@@ -281,6 +283,11 @@ export function measure(kind, dirs, table = readTable()) {
     if (!known.has(unit) || (split.has(unit.split('.')[0]) !== unit.includes('.'))) continue
     const seconds = measured.get(unit) ?? set.seconds[unit]
     if (seconds !== undefined) next[unit] = Math.max(0.1, Math.round(seconds * 10) / 10)
+  }
+  if (set.splitMinimumSeconds) {
+    const quick = Object.keys(next).filter(unit => unit.includes('.') && next[unit] < set.splitMinimumSeconds)
+    set.unlistedSeconds = Math.round(quick.reduce((sum, unit) => sum + next[unit], 0))
+    for (const unit of quick) delete next[unit]
   }
   set.seconds = next
   return table
