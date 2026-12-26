@@ -63,76 +63,6 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return await ComposeTrendyolItemsAsync(state, cancellationToken);
     }
 
-    private sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
-    private sealed record MediaRow(Guid? VariantId, int SortOrder, Guid Id, string Classification, string RelativePath);
-
-    // What the Trendyol stages share. Each stage reads what the stages before it set; Variants, SalesDataIssue, Skipped,
-    // Items and DraftVariants change as the stages run.
-    private sealed class TrendyolDraftState(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, ChannelListingProfile profile, bool onlyUnsentVariants, bool contentSplitAllowed, bool desiRequired, bool salesDataOptional)
-    {
-        public Guid TenantId { get; } = tenantId;
-        public Guid ProductId { get; } = productId;
-        public Guid ConnectionId { get; } = connectionId;
-        public CatalogCard Product { get; } = product;
-        public ChannelListingProfile Profile { get; } = profile;
-        public bool OnlyUnsentVariants { get; } = onlyUnsentVariants;
-        public bool ContentSplitAllowed { get; } = contentSplitAllowed;
-        public bool DesiRequired { get; } = desiRequired;
-        public bool SalesDataOptional { get; } = salesDataOptional;
-        public PublicationDryRun? Run { get; init; }
-        public RequiredAttributeGaps? Gaps { get; init; }
-        public CategoryMapping CategoryMapping { get; set; } = null!;
-        public BrandMapping BrandMapping { get; set; } = null!;
-        public long ExternalCategoryId { get; set; }
-        public long ExternalBrandId { get; set; }
-        public List<ReferenceItem> RemoteAttributes { get; set; } = [];
-        public Dictionary<Guid, IReadOnlyList<AttributeMapping>> MappingByLocalId { get; set; } = [];
-        public HashSet<string> RequiredExternalIds { get; set; } = [];
-        public Dictionary<string, Dictionary<string, object?>> AttributeDefaults { get; set; } = [];
-        public IReadOnlyList<ProductFieldSources.FieldDefault> FieldDefaults { get; set; } = [];
-        public List<ProductAttributeAssignment> Assignments { get; set; } = [];
-        // The assignments of an optional field whose value has no current Trendyol value, with the refusal that names it: left out of every item.
-        public Dictionary<Guid, PublicationLeftOutValue> LeftOutAssignments { get; } = [];
-        public List<AttributeDefinition> MappedLocalAttributes { get; set; } = [];
-        public List<AttributeValue> MappedLocalValues { get; set; } = [];
-        public List<CatalogVariant> CardVariants { get; set; } = [];
-        public string ProductMainId { get; set; } = "";
-        public List<CatalogVariant> Variants { get; set; } = [];
-        public IReadOnlySet<Guid> Present { get; set; } = new HashSet<Guid>();
-        public bool AddsToListing { get; set; }
-        public List<PublicationSkippedVariant> Skipped { get; } = [];
-        public List<OptionRow> OptionRows { get; set; } = [];
-        public Dictionary<Guid, ChannelOffer> Offers { get; set; } = [];
-        public Dictionary<Guid, InventoryItem> Inventories { get; set; } = [];
-        public ServiceError? SalesDataIssue { get; set; }
-        public Guid? SizeChartAssetId { get; set; }
-        public PublicationColours Colours { get; set; } = null!;
-        public List<MediaRow> Media { get; set; } = [];
-        public MediaRow? ChartRow { get; set; }
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
-        public int? DeliveryDays { get; set; }
-        public List<Dictionary<string, object?>> Items { get; set; } = [];
-        public List<PublicationVariantDraft> DraftVariants { get; set; } = [];
-
-        // Yayınla adding to a card already there sorts the variants (owner, 11.11.2026: "ayrımları yapabilsin"): one that
-        // cannot go (its barcode, stock code, price, stock, desi, pictures or attributes) is left out with its reason and
-        // the others go; only when none can go does the send stop, with the first reason. A first send stays whole.
-        public bool Keep(CatalogVariant variant, string? code, string? message)
-        {
-            if (code is null) return true;
-            LeaveOut(variant, [new(code, message!, 422)]);
-            return false;
-        }
-
-        // The one way a variant is left out: the send names the first reason, a check lists them all (PublicationDryRun.LeftOut).
-        public void LeaveOut(CatalogVariant variant, IReadOnlyList<ServiceError> reasons)
-        {
-            Skipped.Add(new(variant.Sku.Trim(), reasons[0].Code, reasons[0].Message));
-            Run?.LeaveOut(variant.Sku.Trim(), reasons);
-        }
-    }
-
     // The category, brand and attribute mappings of the current snapshots, and every attribute the card uses mapped.
     private async Task<ServiceResult<ProductPublicationDraft>?> CheckTrendyolMappingsAsync(TrendyolDraftState state, CancellationToken cancellationToken)
     {
@@ -300,7 +230,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                                   join optionValue in db.ProductOptionValues.AsNoTracking() on new { option.TenantId, OptionId = option.Id } equals new { optionValue.TenantId, OptionId = optionValue.OptionId }
                                   join variantOption in db.VariantOptionValues.AsNoTracking() on new { optionValue.TenantId, OptionValueId = optionValue.Id } equals new { variantOption.TenantId, OptionValueId = variantOption.OptionValueId }
                                   where option.TenantId == tenantId && option.ProductId == productId && variantIds.Contains(variantOption.VariantId)
-                                  select new OptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(shared, cancellationToken);
+                                  select new TrendyolOptionRow(variantOption.VariantId, option.Label, optionValue.Label)).ToListAsync(shared, cancellationToken);
         var offers = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.Status == "ACTIVE").ToDictionaryAsync(x => x.VariantId, cancellationToken);
         state.Run.OffersOf(offers, variantIds);
         OfferModelVat.Apply(offers, state.Product.VatRate);
@@ -331,10 +261,10 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
                                          join asset in db.FileAssets.AsNoTracking() on productMedia.FileAssetId equals asset.Id
                                          where productMedia.TenantId == tenantId && productMedia.ProductId == productId && productMedia.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
                                          orderby productMedia.SortOrder, productMedia.Id
-                                         select new MediaRow(productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath)).ToListAsync(shared, cancellationToken);
+                                         select new TrendyolMediaRow(productMedia.VariantId, productMedia.SortOrder, asset.Id, asset.Classification, asset.RelativePath)).ToListAsync(shared, cancellationToken);
         // The model's size chart for a card whose own rows lack it (another colour card holds it): it goes last all the same.
         var modelChart = await SizeCharts.SizeChartPlacement.MissingAssetAsync(db, tenantId, sizeChartAssetId, media.Select(x => x.Id), cancellationToken);
-        state.ChartRow = modelChart is null ? null : new MediaRow(null, int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath);
+        state.ChartRow = modelChart is null ? null : new TrendyolMediaRow(null, int.MaxValue, modelChart.Id, modelChart.Classification, modelChart.RelativePath);
         if (state.AddsToListing)
         {
             var cardVariantIds = cardVariants.Select(x => x.Id).ToArray();

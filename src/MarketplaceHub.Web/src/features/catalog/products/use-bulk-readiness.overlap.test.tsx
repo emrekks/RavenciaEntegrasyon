@@ -81,6 +81,7 @@ describe('two checks of the bulk window at once', () => {
     expect(locked()).toBe('N11,PAZARAMA')
     await answerAll(() => !products.ended)
     expect([store.ended, locked()]).toEqual([false, 'PAZARAMA'])
+    await until(() => held().length > 0, 'the store check asked')
     expect(held().map(entry => entry.connectionIds?.join())).toEqual(['PAZARAMA'])
     await answerAll(() => !store.ended)
     expect(locked()).toBe('')

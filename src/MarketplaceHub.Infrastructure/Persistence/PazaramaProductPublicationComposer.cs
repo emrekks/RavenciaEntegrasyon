@@ -418,7 +418,8 @@ internal sealed class PazaramaProductPublicationComposer(AppDbContext db, IConfi
             {
                 if (!remoteById.TryGetValue(optionMapping.ExternalId, out var optionRemote))
                 {
-                    if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.").On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
+                    if (run.StopsVariant(Fail("OPTION_MAPPING_REQUIRED", $"'{option.Label}' eşlemesi Pazarama kategorisinin güncel özellikleri arasında bulunamadı; eşlemeyi yenileyin.")
+                        .On(optionMapping.ExternalId, option.Label), variant.Sku) is { } refusal) return Stop(refusal);
                     continue;
                 }
                 var localValue = localValues.FirstOrDefault(x => x.AttributeId == localAttribute.Id && Normalize(x.Value) == Normalize(option.ValueLabel));

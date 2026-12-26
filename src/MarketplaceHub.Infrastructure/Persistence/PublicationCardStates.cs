@@ -19,7 +19,8 @@ internal sealed class PublicationCardStates
     private readonly HashSet<Guid> heldCards;
     private readonly HashSet<Guid> cutCards;
 
-    private PublicationCardStates(PlatformConnection connection, (HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks) running, Dictionary<Guid, Listing> listings, Dictionary<Guid, string> links, HashSet<Guid> heldCards, HashSet<Guid> cutCards)
+    private PublicationCardStates(PlatformConnection connection, (HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks) running,
+        Dictionary<Guid, Listing> listings, Dictionary<Guid, string> links, HashSet<Guid> heldCards, HashSet<Guid> cutCards)
     {
         this.connection = connection;
         (writes, checks) = running;
