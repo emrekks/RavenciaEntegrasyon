@@ -12,7 +12,7 @@ import { followedOutcomeNotice, isRunningNote, listInCalisanlar } from '../../..
 import type { NotificationDetail } from '../../../shared/notifications'
 import { DraftLeaveDialog } from '../../../shared/draft-edits'
 import type { MarketplaceConnection, Product } from '../shared'
-import { addBulkPublicationResult, bulkPublishFailureDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationResult } from './bulk-publish-run'
+import { addBulkPublicationResult, bulkLeftOutCount, bulkPublishFailureDetails, bulkPublishLeftOutDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationResult } from './bulk-publish-run'
 import { bulkPublishPlan, nothingToSend, type BulkConnectionReadiness } from './bulk-publish-readiness'
 import { useBulkPublicationReadiness } from './use-bulk-readiness'
 import { bulkPublishModelTooltip, bulkPublishPlatformName, summarizeBulkPublishModels, summarizeBulkPublishStatus } from './bulk-publish-status'
@@ -145,12 +145,13 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
     const interrupted = index < plan.chunks.length
     await Promise.all([client.invalidateQueries({ queryKey: queryKeys.products() }), client.invalidateQueries({ queryKey: queryKeys.publicationStatus() })])
     const refused = sent.failed.length > 0
+    const leftOut = sent.leftOut ?? []
     onDone({
-      title: interrupted ? 'Toplu Yayın Yarıda Kesildi' : !refused ? 'Toplu Aktarım Başladı' : sent.queued ? 'Toplu Aktarım Kısmen Başladı' : 'Toplu Yayın Gönderilemedi',
+      title: interrupted ? 'Toplu Yayın Yarıda Kesildi' : !refused && !leftOut.length ? 'Toplu Aktarım Başladı' : sent.queued ? 'Toplu Aktarım Kısmen Başladı' : 'Toplu Yayın Gönderilemedi',
       message: bulkPublishResultMessage(sent, interrupted),
       // Queued is not done (the cards show each result); a refusal next to queued cards is still a refusal.
-      kind: interrupted || refused ? 'error' : 'info',
-      details: refused ? bulkPublishFailureDetails(sent.failed, connections, knownRecords) : undefined
+      kind: interrupted || refused ? 'error' : leftOut.length ? 'warning' : 'info',
+      details: refused || leftOut.length ? [...bulkPublishFailureDetails(sent.failed, connections, knownRecords), ...bulkPublishLeftOutDetails(leftOut, connections, knownRecords)] : undefined
     })
     // The queued cards are followed to their result (aktarıldı / aktarılamadı with the reason), which reaches the
     // notification center even after this popup is closed; nothing reads as published before the jobs say so.
@@ -172,6 +173,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
   }
 
   const selectedCount = connectionIds.length
+  const leftOutSent = result ? bulkLeftOutCount(result) : 0
   // "Tümünü Seç" picks every platform a card can be selected on: one where the selected records are not all live yet and
   // some record would go.
   const selectableIds = connections.filter(connection => !summaries.get(connection.id)?.allLive && !nothingToSend(readiness.byConnection.get(connection.id))).map(connection => connection.id)
@@ -204,7 +206,7 @@ export function BulkPublishDialog({ productIds, cardCount, scope = 'selection', 
           </div>}
         </div></div></section></div></div>
         <footer className="bulk-publish-foot">
-          <div><strong>{result ? `${result.queued} kuyruğa alındı, ${result.skipped} atlandı, ${result.failed.length} gönderilemedi` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking && readiness.done ? 'Yeniden kontrol ediliyor…' : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ya da durumu okunamayan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
+          <div><strong>{result ? `${result.queued} kuyruğa alındı, ${result.skipped} atlandı, ${result.failed.length} gönderilemedi${leftOutSent ? `, ${leftOutSent} varyant gönderilmedi` : ''}` : selectedCount ? `${selectedCount} platform seçildi` : 'Yayın platformu seçilmedi'}</strong><small>{running ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt işlendi` : resumable ? `${progress.toLocaleString('tr-TR')} / ${(planRef.current?.total ?? productIds.length).toLocaleString('tr-TR')} kayıt gönderildi; kalanları yeniden gönderebilirsiniz.` : result ? (result.failed.length || leftOutSent ? 'Gönderilemeyenler ve nedenleri bildirimlerde.' : 'Sonuçlar ürün listesinde güncellenir.') : checking && readiness.done ? 'Yeniden kontrol ediliyor…' : checking ? `Yayın hazırlığı kontrol ediliyor: ${readiness.checked.toLocaleString('tr-TR')} / ${readiness.total.toLocaleString('tr-TR')} ürün kontrol edildi` : partlyHeldBack ? 'Zorunlu eksiği olan ya da durumu okunamayan ürünler gönderilmez; yalnız hazır olanlar gönderilir.' : selectedCount ? '' : 'Yayınlanacak mağazaları kartların üstünden seçin.'}</small></div>
           {!selectedCount && !result && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
           {!result && (checking || selectableIds.length > 0) && <button type="button" className="secondary" disabled={locked || checking} onClick={toggleAll}>{allSelectableSelected ? 'Seçimi Kaldır' : 'Tümünü Seç'}</button>}
           {resumable

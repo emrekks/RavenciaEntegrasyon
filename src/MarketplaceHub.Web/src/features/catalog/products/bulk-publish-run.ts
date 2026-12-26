@@ -4,10 +4,16 @@ import type { NotificationDetail } from '../../../shared/notifications'
 import type { MarketplaceConnection, Product } from '../shared'
 import { bulkPublishPlatformName } from './bulk-publish-status'
 import { productFamilyKey } from './product-family-key'
+import { unsentVariantsText } from '../product-publication-submit'
 
 export type BulkPublicationFailure = { productId: string; productTitle: string; connectionId: string; code: string; message: string }
 /** jobs: what was queued (the server names each job), so the result can be followed. */
-export type BulkPublicationResult = { queued: number; skipped: number; failed: BulkPublicationFailure[]; jobs?: Array<{ productId: string; connectionId: string; jobId: string }> | null }
+// leftOut: the variants a queued card went without (a send that adds to a card already there), each with its reason.
+export type BulkPublicationLeftOut = { productId: string; productTitle: string; connectionId: string; variants: Array<{ sku: string; code: string; message: string }> }
+export type BulkPublicationResult = {
+  queued: number; skipped: number; failed: BulkPublicationFailure[]; jobs?: Array<{ productId: string; connectionId: string; jobId: string }> | null; leftOut?: BulkPublicationLeftOut[] | null
+}
+export const bulkLeftOutCount = (result: Pick<BulkPublicationResult, 'leftOut'>) => (result.leftOut ?? []).reduce((count, card) => count + card.variants.length, 0)
 
 type FamilyRecord = Pick<Product, 'id' | 'modelCode' | 'variants'> & Partial<Pick<Product, 'brandId' | 'familyKey'>>
 
@@ -52,11 +58,13 @@ export function bulkPublishRequestBody(productIds: readonly string[], connection
 }
 
 export function addBulkPublicationResult(total: BulkPublicationResult, part: BulkPublicationResult): BulkPublicationResult {
-  return { queued: total.queued + part.queued, skipped: total.skipped + part.skipped, failed: [...total.failed, ...part.failed], jobs: [...(total.jobs ?? []), ...(part.jobs ?? [])] }
+  return { queued: total.queued + part.queued, skipped: total.skipped + part.skipped, failed: [...total.failed, ...part.failed], jobs: [...(total.jobs ?? []), ...(part.jobs ?? [])], leftOut: [...(total.leftOut ?? []), ...(part.leftOut ?? [])] }
 }
 
 export function bulkPublishResultMessage(result: BulkPublicationResult, interrupted = false) {
   const parts = [`${result.queued.toLocaleString('tr-TR')} kayıt için aktarım başladı`]
+  const leftOut = bulkLeftOutCount(result)
+  if (leftOut) parts.push(`${leftOut.toLocaleString('tr-TR')} varyant gönderilmedi`)
   if (result.skipped) parts.push(`${result.skipped.toLocaleString('tr-TR')} kayıt zaten yayında veya işlemde`)
   if (result.failed.length) parts.push(`${new Set(result.failed.map(item => item.productId)).size.toLocaleString('tr-TR')} kayıt ${result.failed.length.toLocaleString('tr-TR')} gönderimde reddedildi`)
   return `${parts.join(', ')}.${interrupted ? ' Gönderim yarıda kesildi; kalanlar gönderilmedi.' : ''}`
@@ -72,11 +80,7 @@ export function bulkPublishFailureDetails(
   'id' | 'title' | 'modelCode'>> = [],
   limit = 40
 ): NotificationDetail[] {
-  const connectionName = (id: string) => {
-    const connection = connections.find(item => item.id === id)
-    return connection ? connection.displayName?.trim() || bulkPublishPlatformName(connection.platformCode) : 'Bilinmeyen Mağaza'
-  }
-  const byId = new Map(records.map(record => [record.id, record]))
+  const connectionName = (id: string) => storeName(id, connections)
   const groups = new Map<string, { productId: string; title: string; message: string; stores: string[] }>()
   for (const failure of failed) {
     const key = `${failure.productId}\u0000${failure.message}`
@@ -86,13 +90,38 @@ export function bulkPublishFailureDetails(
     else groups.set(key, { productId: failure.productId, title: failure.productTitle, message: failure.message, stores: [store] })
   }
   const rows = [...groups.values()].map(group => {
-    const record = byId.get(group.productId)
-    const title = group.title.trim() || record?.title.trim() || 'Ürün Kartı'
-    const model = record?.modelCode?.trim()
-    return { ...failureRow(model && !title.includes(model) ? model : '', title, group.stores, group.message), tone: 'error' as const }
+    const { model, title } = cardName(group, records)
+    return { ...failureRow(model, title, group.stores, group.message), tone: 'error' as const }
   })
   if (rows.length <= limit) return rows
   return [...rows.slice(0, limit - 1), { label: 'Diğerleri', value: `${(rows.length - limit + 1).toLocaleString('tr-TR')} kayıt daha reddedildi.`, tone: 'error' as const }]
+}
+
+const storeName = (id: string, connections: ReadonlyArray<Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>>) => {
+  const connection = connections.find(item => item.id === id)
+  return connection ? connection.displayName?.trim() || bulkPublishPlatformName(connection.platformCode) : 'Bilinmeyen Mağaza'
+}
+
+// A card in a row's label: its title, and its model code when the title does not hold it.
+function cardName({ productId, title: said }: { productId: string; title: string }, records: ReadonlyArray<Pick<Product, 'id' | 'title' | 'modelCode'>>) {
+  const record = records.find(item => item.id === productId)
+  const title = said.trim() || record?.title.trim() || 'Ürün Kartı'
+  const model = record?.modelCode?.trim()
+  return { model: model && !title.includes(model) ? model : '', title }
+}
+
+/** A row per variant that stayed back, in the words of one product's result (unsentVariantsText); the refusals' rows come first. */
+export function bulkPublishLeftOutDetails(
+  leftOut: readonly BulkPublicationLeftOut[],
+  connections: ReadonlyArray<Pick<MarketplaceConnection, 'id' | 'platformCode' | 'displayName'>>,
+  records: ReadonlyArray<Pick<Product, 'id' | 'title' | 'modelCode'>> = [],
+  limit = 40
+): NotificationDetail[] {
+  const rows = leftOut.flatMap(card => {
+    const { model, title } = cardName({ productId: card.productId, title: card.productTitle }, records)
+    return card.variants.map(variant => failureRow(model, title, [storeName(card.connectionId, connections)], unsentVariantsText([variant])))
+  })
+  return rows.length <= limit ? rows : [...rows.slice(0, limit - 1), { label: 'Diğerleri', value: `${(rows.length - limit + 1).toLocaleString('tr-TR')} varyant daha gönderilmedi.` }]
 }
 
 // What the bell keeps of a detail row (readNotificationDetails): a label of 60 characters and a value of 240.

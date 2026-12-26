@@ -478,11 +478,19 @@ export type BulkPublicationJob = {
   jobId: string
 }
 
+export type BulkPublicationLeftOut = {
+  productId: string
+  productTitle: string
+  connectionId: string
+  variants: PublicationSkippedVariant[]
+}
+
 export type BulkPublicationResult = {
   queued: number
   skipped: number
   failed: BulkPublicationFailure[]
   jobs?: null | BulkPublicationJob[]
+  leftOut?: null | BulkPublicationLeftOut[]
 }
 
 export type CapabilityView = {
@@ -4469,6 +4477,7 @@ export type PublicationGap = {
   attributeName?: null | string
   localValueId?: null | string
   valueName?: null | string
+  variantSku?: null | string
 }
 
 export type PublicationLineView = {

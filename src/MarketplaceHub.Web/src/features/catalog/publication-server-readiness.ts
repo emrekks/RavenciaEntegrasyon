@@ -4,6 +4,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { writesEnded } from '../../shared/api/writes'
 import type { PublicationAttributeIssue } from './publication-attribute-readiness'
 import type { PublishGapIssue } from './product-editor/publish-gap-issues'
+import { isLeftOutVariant } from './publication-left-out-variants'
 import { recordBatcher } from './record-batcher'
 
 // What the send itself would answer (POST /products/publication-readiness: Yayınla's own build, run without sending). The
@@ -96,7 +97,7 @@ export function withServerGaps(issues: readonly PublishGapIssue[], gaps: readonl
 
 /**
  * One store's answer over the asked colour cards (null: a product not saved yet): what blocks every card that could go, what only some
- * of them meet, and whether a card has no answer at all.
+ * of them meet, the variants a send goes without, and whether a card has no answer at all.
  */
 export function storeAnswer(items: readonly PublicationReadinessItem[], askedIds: readonly (string | null)[]) {
   const unread = askedIds.some(id => !isAnswered(items.find(item => (item.productId ?? null) === id)))
@@ -104,7 +105,8 @@ export function storeAnswer(items: readonly PublicationReadinessItem[], askedIds
   const blocked = asked.filter(item => item.state === 'BLOCKED')
   const gaps = blocked.flatMap(item => item.gaps.filter(blocks))
   const unique = [...new Map(gaps.map(gap => [`${gap.code}|${gap.externalAttributeId ?? ''}|${gap.localValueId ?? ''}|${gap.message}`, gap])).values()]
-  return blocked.length < asked.length ? { gaps: [], partial: unique, blockedCards: blocked.length, unread } : { gaps: unique, partial: [], blockedCards: blocked.length, unread }
+  const rest = { leftOut: asked.flatMap(item => item.gaps.filter(isLeftOutVariant)), blockedCards: blocked.length, unread }
+  return blocked.length < asked.length ? { gaps: [], partial: unique, ...rest } : { gaps: unique, partial: [], ...rest }
 }
 
 // The bulk window asks about many records: one run of its check asks each once, `batchSize` a request, the whole selection up front

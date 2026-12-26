@@ -1,11 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Opening the publish window on a saved product with a colour and a size, five stores (live 22 Dec 2026, 0074EGM: 16 checks of the
 // send for 5 answers, 11 of them dropped on the way). Every answer takes a moment, as the server's do.
 const asked = vi.hoisted(() => [] as Array<{ body: { productIds: string[]; connectionIds: string[]; brandId: string | null }; dropped: boolean }>)
-const send = vi.hoisted(() => ({ fails: false }))
+const send = vi.hoisted(() => ({ fails: false, leftOut: [] as unknown[] }))
+const writes = vi.hoisted(() => [] as string[])
 const stores = vi.hoisted(() => ['TRENDYOL', 'HEPSIBURADA', 'N11', 'PAZARAMA', 'PTTAVM'])
 
 vi.mock('../../../shared/api', async importOriginal => {
@@ -30,8 +31,9 @@ vi.mock('../../../shared/api', async importOriginal => {
       init?.signal?.addEventListener('abort', () => { request.dropped = true })
       await wait(60, init?.signal)
       if (send.fails) throw new Error('Sunucu yanıt vermedi.')
-      return everyCardReady(init)
+      return { items: everyCardReady(init).items.map(item => ({ ...item, gaps: item.productId === 'p1' ? send.leftOut : [] })) }
     }
+    if (init?.method && init.method !== 'GET' && path !== '/catalog/variant-codes/taken') writes.push(path)
     await wait(path.includes('/publication-status/p2') ? 25 : 5)
     if (path === '/products/p1') return product
     if (path.startsWith('/mappings/categories/')) return { externalId: '10', snapshotId: 's', status: 'VERIFIED', version: 1 }
@@ -50,19 +52,24 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { queryKeys } from '../../../shared/api/query-keys'
-import { act } from 'react'
+import { act, Fragment, type ComponentType, type ReactNode } from 'react'
+import { serverReadinessKey } from '../publication-server-readiness'
 import { noteWriteEnded } from '../../../shared/api/writes'
 import { cleanup, click, render, until } from '../../../test/render'
+import { leftOutGap, vatGap } from '../../../test/left-out-variants'
+import { DockContext, type DockHost } from '../../../shared/components/dock-actions'
+import { toasts, WithToasts } from '../../../test/publish-gaps-ui'
 import { NewProductPage } from './ProductEditorPages'
 
 document.execCommand = () => true
-beforeEach(() => { asked.length = 0; send.fails = false })
-afterEach(() => cleanup())
+let client: QueryClient
+beforeEach(() => { asked.length = 0; writes.length = 0; toasts.length = 0; send.fails = false; send.leftOut = [] })
+afterEach(() => { onlineManager.setOnline(true); cleanup() })
 
-const openPublishWindow = async () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const openPublishWindow = async (Around: ComponentType<{ children: ReactNode }> = Fragment) => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(queryKeys.me(), { role: 'OWNER' })
-  render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><MemoryRouter><WithToasts><Around><main><NewProductPage editProductId="p1" publishOnly /></main></Around></WithToasts></MemoryRouter></QueryClientProvider>)
   await until(() => document.querySelectorAll('.publish-platform-card:not(.is-settling)').length === stores.length, 'every card settled')
 }
 
@@ -113,5 +120,70 @@ describe('Yayınla after a save', () => {
     expect(sendable).toBe(false)
     expect(head().getAttribute('aria-pressed')).toBe('false')
     expect(head().disabled).toBe(true)
+  })
+
+  const footer = () => document.querySelector('.publish-selection-footer')!.textContent
+
+  it('says beside the button why it waits, and that the connection is missing when it is', async () => {
+    await chosen()
+    act(() => noteWriteEnded())
+    expect(footer()).toContain('Seçilen platformların yayın kontrolü sürüyor.')
+    await until(() => !publish().disabled, 'the new answer')
+    expect(footer()).not.toContain('kontrolü sürüyor')
+    onlineManager.setOnline(false)
+    act(() => noteWriteEnded())
+    await until(() => footer().includes('İnternet bağlantısı yok; bağlantı gelince yayın kontrolü kendiliğinden sürer.'), 'the missing connection')
+    expect(publish().disabled).toBe(true)
+    expect(head().textContent).toContain('Bağlantı yok, kontrol bekliyor')
+    act(() => onlineManager.setOnline(true))
+    await until(() => !publish().disabled, 'the answer after the connection')
+  })
+
+  it('stays open while the same question is only read again', async () => {
+    await chosen()
+    const before = asked.length
+    act(() => { void client.refetchQueries({ queryKey: serverReadinessKey('store') }) })
+    await until(() => asked.length > before, 'the background read')
+    expect(publish().disabled).toBe(false)
+  })
+
+  // Onayla ve Kaydet of the price confirmation submits the form with Yayınla's button, whatever that button's state is by then.
+  it('holds a submit that comes while the check runs', async () => {
+    await chosen()
+    act(() => noteWriteEnded())
+    const button = publish()
+    act(() => button.form!.requestSubmit(button))
+    await until(() => toasts.some(text => text.startsWith('Seçilen platformların yayın kontrolü sürüyor. Bir şey kaydedilmedi')), 'the reason')
+    await until(() => !publish().disabled, 'the new answer')
+    expect(writes).toEqual([])
+  })
+})
+
+// A phone's dock goes out of sight under an open window, and Yayınla went with it.
+it('keeps Yayınla in the window on a phone', async () => {
+  const host: DockHost = { phone: true, actionsEl: document.createElement('div'), infoEl: null, topId: null, register: () => () => undefined }
+  await openPublishWindow(({ children }) => <DockContext.Provider value={host}>{children}</DockContext.Provider>)
+  const publish = document.querySelector<HTMLButtonElement>('main .publish-selection-footer button[type="submit"]')!
+  expect(publish.textContent).toBe('Yayınla')
+  // It submits the window's own form, not the editor's that may stand open over it.
+  expect(publish.form!.id).toBe('product-publish-form')
+})
+
+describe('the variants the send goes without', () => {
+  it('stand in the card under their own heading, and the card can be chosen', async () => {
+    send.leftOut = [vatGap('p1-S'), leftOutGap('p1-S'), leftOutGap('p1-M')]
+    await openPublishWindow()
+    const card = Array.from(document.querySelectorAll<HTMLElement>('.publish-platform-card')).find(item => item.textContent.startsWith('PTTAVM'))!
+    const head = card.querySelector<HTMLButtonElement>('.publish-platform-card-head')!
+    expect(head.disabled).toBe(false)
+    expect(head.textContent).toContain('Yayın için seçilmedi, 2 varyant gönderilmeyecek')
+    click(head)
+    expect(head.textContent).toContain('Yayın için seçildi, 2 varyant gönderilmeyecek')
+    click(card.querySelector<HTMLButtonElement>('.publish-issue-badge')!)
+    const section = document.querySelector('.publish-issue-left-out')!
+    expect(section.querySelector('strong')!.textContent).toBe('2 varyant gönderilmeyecek')
+    expect([...section.querySelectorAll('li')].map(row => [row.querySelector('.publish-issue-chip')!.textContent, row.querySelector('small')!.textContent])).toEqual([
+      ['KDV Oranı', "'p1-S' için KDV oranı 8,5; Trendyol için 0, 1, 10 veya 20 olmalıdır."], ['Stok', 'p1-S, p1-M: MAIN stok kaydı yok.']
+    ])
   })
 })

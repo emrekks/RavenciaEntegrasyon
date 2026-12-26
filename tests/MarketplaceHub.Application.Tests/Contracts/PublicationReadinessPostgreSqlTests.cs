@@ -355,10 +355,8 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         await SendsAsReadAsync(store, new() { [0] = read });
     }
 
-    // Yayınla adding to a card already there leaves out only the variant that cannot go: the check says ready when another can, and lists
-    // every reason of every variant when none can.
-    [PostgreSqlFact]
-    public async Task AnAddingSendIsBlockedOnlyWhenNoVariantCanGo()
+    // A card on Trendyol with two new sizes, MZ300-3XL and MZ300-4XL, that nothing keeps back yet: Yayınla adds them to it.
+    internal async Task<(Store Store, Guid First, Guid Second)> AddingStoreAsync()
     {
         var store = await ReadyStoreAsync("TRENDYOL");
         await using var db = fixture.CreateContext();
@@ -379,16 +377,30 @@ public sealed class PublicationReadinessPostgreSqlTests(PostgreSqlTenantIsolatio
         foreach (var id in await db.ProductVariants.Where(x => x.ProductId == added).Select(x => x.Id).ToListAsync())
             db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = store.TenantId, ConnectionId = store.Connection.Id, VariantId = id, ExternalId = id.ToString("N"), Version = 1 });
         await db.SaveChangesAsync();
-        var first = await db.ProductVariants.Where(x => x.Sku == "MZ300-3XL").Select(x => x.Id).SingleAsync();
+        var ids = await db.ProductVariants.Where(x => x.ProductId == added && x.Sku.EndsWith("XL")).OrderBy(x => x.Sku).Select(x => x.Id).ToListAsync();
+        return (store, ids[0], ids[1]);
+    }
 
-        await db.ChannelOffers.Where(x => x.VariantId == first).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 8.5m));
+    // Yayınla adding to a card already there leaves out only the variant that cannot go: the check says ready when another can, and lists
+    // every reason of every variant when none can.
+    [PostgreSqlFact]
+    public async Task AnAddingSendIsBlockedOnlyWhenNoVariantCanGo()
+    {
+        var (store, first, _) = await AddingStoreAsync();
+        await using var db = fixture.CreateContext();
+        await db.ChannelOffers.Where(x => x.VariantId == first).ExecuteUpdateAsync(s => s.SetProperty(x => x.SalePrice, 0m));
         var read = await ReadAsync(store);
         Assert.True(read.State == PublicationReadinessStates.Ready, JsonSerializer.Serialize(read));
+        // Ready, and it says which variant stays behind and why (PublicationLeftOutVariantsPostgreSqlTests: every reason).
+        var warning = Assert.Single(read.Gaps);
+        Assert.Equal((PublicationGapSeverities.Warn, "MZ300-3XL", "CHANNEL_OFFER_INVALID", PublicationGapFixes.ProductField), (warning.Severity, warning.VariantSku, warning.Code, warning.Fix));
+        Assert.Contains("'MZ300-3XL' için TRY para birimi", warning.Message, StringComparison.Ordinal);
 
-        // Neither can go: the first for its KDV, both for the desi of the model.
+        // Neither can go: the first for its price, both for the desi of the model.
         await db.ProductModels.Where(x => x.TenantId == store.TenantId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, (decimal?)null));
         read = await ReadAsync(store);
-        Assert.Equal(["DESI_REQUIRED", "VAT_RATE_INVALID"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(["CHANNEL_OFFER_INVALID", "DESI_REQUIRED"], read.Gaps.Select(x => x.Code).Order(StringComparer.Ordinal));
+        Assert.All(read.Gaps, gap => Assert.Equal((PublicationGapSeverities.Block, null), (gap.Severity, gap.VariantSku)));
         Assert.Equal(read.Gaps[0].Code, (await PublishAsync(store)).Error!.Code);
     }
 

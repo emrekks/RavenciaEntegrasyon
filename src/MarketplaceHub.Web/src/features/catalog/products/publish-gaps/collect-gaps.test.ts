@@ -7,7 +7,7 @@ import { emptyMaterial, entry, missingValue, readinessOf, unmapped } from '../..
 const stores = [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }, { id: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada' }, { id: 'n11', platformCode: 'N11', displayName: 'N11' }]
 // A gap only the send names (POST /products/publication-readiness), as the server answers it: the store's field and the panel value by id and name.
 const sent = (changes: Partial<PublicationGap>): PublicationGap => ({ code: 'ATTRIBUTE_VALUE_MAPPING_REQUIRED', severity: 'BLOCK', scope: 'MAPPING', field: 'attributeValues', title: 'Değer Eşlemesi', fix: 'VALUE_MAPPING',
-  message: "'Standart Kol' değeri güncel Pazarama değer listesinde eşlenmemiş.", brandId: null, categoryId: null, externalAttributeId: 'kol', attributeName: 'Kol Tipi', localValueId: 'standart', valueName: 'Standart Kol', ...changes })
+  message: "'Standart Kol' değeri güncel Pazarama değer listesinde eşlenmemiş.", brandId: null, categoryId: null, externalAttributeId: 'kol', attributeName: 'Kol Tipi', localValueId: 'standart', valueName: 'Standart Kol', variantSku: null, ...changes })
 const gomlek = { categoryId: 'gomlek', categoryName: 'Gömlek', categoryScope: '20', categoryScopeName: 'Gömlek' }
 const cellStates = (row: ReturnType<typeof collectPublishGaps>['categories'][number]) => Object.fromEntries([...row.cells].map(([id, cell]) => [id, cell.state]))
 

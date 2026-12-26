@@ -33,6 +33,7 @@ import { attributeListFetchingText, isAttributeListFetching } from '../publicati
 import { publicationReadinessFailureDetail } from '../publication-readiness-error'
 import type { PublicationProductGap } from '../product-editor/publication-product-gaps'
 import { modelCodeOf, productFamilyKey } from './product-family-key'
+import { isLeftOutVariant } from '../publication-left-out-variants'
 import type { ProductReader } from '../product-views'
 import { isAnswered, unreadDetail, unreadTitle, unsaidGaps, withServerGaps, type PublicationGap, type ServerReadiness } from '../publication-server-readiness'
 
@@ -82,6 +83,8 @@ export type BulkProductReadiness = {
   mappingIssues?: PublicationAttributeIssue[]
   // What only the send itself refuses (publication-server-readiness.ts): a brand with no mapping, a barcode another card holds.
   serverGaps?: PublicationGap[]
+  // The variants the send goes without while the card's others go: a warning each (publication-left-out-variants.ts).
+  leftOutVariants?: PublicationGap[]
   categoryScopeName?: string
   categoryScopePath?: string
   savedCategoryId?: string
@@ -224,14 +227,18 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
   }
   // The send's own answer: a record it refuses is not ready, whatever the checks above know, nor is one it says nothing about.
   let sendGaps: PublicationGap[] = []
+  let leftOutVariants: PublicationGap[] = []
   let sendError: unknown = null
   try {
     const answer = (await run.server(product.id, connection.id)).find(item => item.connectionId === connection.id)
     if (!isAnswered(answer)) sendError = new Error(unreadTitle)
     // Yayınla would pass over it: there already, or on its way.
     else if (answer.state === 'ALREADY_THERE' || answer.state === 'IN_PROGRESS')
-      return { productId: product.id, title: product.title, skipped: true, issues: [], fixes: [], categoryId, categoryName, model: record.model }
-    else if (answer.state === 'BLOCKED') sendGaps = answer.gaps
+      return { productId: product.id, title: product.title, picture: pictureOf(product), skipped: true, issues: [], fixes: [], categoryId, categoryName, model: record.model }
+    else {
+      if (answer.state === 'BLOCKED') sendGaps = answer.gaps
+      leftOutVariants = answer.gaps.filter(isLeftOutVariant)
+    }
   } catch (reason) { sendError = reason ?? new Error(unreadTitle) }
   const fresh = run.fresh?.(connection.id, categoryId) ?? false
   const waitingForFields = fresh && isAttributeListFetching(mappingError)
@@ -269,6 +276,7 @@ export async function checkRecordOnConnection(client: QueryClient, record: Check
     connectionGaps,
     mappingIssues: mapping?.requiredIssues,
     serverGaps: unsaidGaps(ownIssues, sendGaps),
+    leftOutVariants,
     categoryScopeName: mapping?.categoryScopeName,
     categoryScopePath: mapping?.categoryScopePath,
     savedCategoryId: mapping?.savedCategoryId,

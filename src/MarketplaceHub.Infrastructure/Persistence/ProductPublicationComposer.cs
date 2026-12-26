@@ -125,12 +125,11 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
             return false;
         }
 
-        // Left out for the first reason, as the send names it; a check that finds none can go lists every reason (SkippedAll).
-        public List<(ServiceError Refusal, string Sku)> SkippedFor { get; } = [];
+        // The one way a variant is left out: the send names the first reason, a check lists them all (PublicationDryRun.LeftOut).
         public void LeaveOut(CatalogVariant variant, IReadOnlyList<ServiceError> reasons)
         {
             Skipped.Add(new(variant.Sku.Trim(), reasons[0].Code, reasons[0].Message));
-            SkippedFor.AddRange(reasons.Select(reason => (reason, variant.Sku)));
+            Run?.LeaveOut(variant.Sku.Trim(), reasons);
         }
     }
 
@@ -685,7 +684,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     private static ServiceResult<ProductPublicationDraft> SkippedAll(TrendyolDraftState state)
     {
         var skipped = state.Skipped;
-        foreach (var (refusal, sku) in state.SkippedFor) state.Run?.NoteVariant(refusal, sku);
+        state.Run?.NoVariantCanGo();
         return state.Run.Found<ProductPublicationDraft>() ?? Fail(skipped[0].Code, skipped.Count == 1 ? $"{skipped[0].Sku}: {skipped[0].Message}" : $"Gönderilecek {skipped.Count} varyantın hiçbiri gönderilemedi. {skipped[0].Sku}: {skipped[0].Message}");
     }
 

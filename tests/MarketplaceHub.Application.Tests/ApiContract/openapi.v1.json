@@ -32017,6 +32017,34 @@
           }
         }
       },
+      "BulkPublicationLeftOut": {
+        "required": [
+          "productId",
+          "productTitle",
+          "connectionId",
+          "variants"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productTitle": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicationSkippedVariant"
+            }
+          }
+        }
+      },
       "BulkPublicationResult": {
         "required": [
           "queued",
@@ -32046,6 +32074,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/BulkPublicationJob"
+            }
+          },
+          "leftOut": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BulkPublicationLeftOut"
             }
           }
         }
@@ -51022,6 +51059,12 @@
             "format": "uuid"
           },
           "valueName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variantSku": {
             "type": [
               "null",
               "string"

@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { onWriteEnded, writesEnded } from '../../../shared/api/writes'
 import { BrandMappingDialog } from '../BrandMappingDialog'
-import { readPublicationReadiness, serverReadinessKey, storeAnswer, unreadDetail, unreadTitle, withServerGaps, type PublicationGap, type PublicationReadinessItem } from '../publication-server-readiness'
+import { readPublicationReadiness, serverReadinessKey, serverGapTitle, storeAnswer, unreadDetail, unreadTitle, withServerGaps, type PublicationGap, type PublicationReadinessItem } from '../publication-server-readiness'
+import { leftOutCount, leftOutCountText, leftOutReasons } from '../publication-left-out-variants'
 import type { PublishIssueRow } from '../PublishIssueBadge'
 import type { MarketplaceConnection } from '../shared'
 import type { PublishGapIssue } from './publish-gap-issues'
 import type { PublishGapFix } from './use-publish-gap-fixes'
+import { answerAwaited, waitsForConnection } from './readiness-checking'
 
 // The panel's writes so far, once they have been quiet for a moment: a save is several requests, and the check follows the last of them.
 const quietAfterMs = 400
@@ -45,8 +47,10 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   const question = unsaved ? `brand:${brandId}` : asked.join(',')
   const writes = useSettledWrites()
   const writesNow = useSyncExternalStore(onWriteEnded, writesEnded)
+  const client = useQueryClient()
+  const queryKey = serverReadinessKey('store', connectionId, question, String(writes))
   const query = useQuery({
-    queryKey: serverReadinessKey('store', connectionId, question, String(writes)),
+    queryKey,
     // The answer to the same question stays on screen while a save has it asked again.
     placeholderData: (previous: PublicationReadinessItem[] | undefined, asking) => asking?.queryKey[4] === question ? previous : undefined,
     queryFn: ({ signal }) => readPublicationReadiness({ productIds: asked, connectionIds: [connectionId], pricesFromCard: true, brandId: unsaved ? brandId : undefined }, signal),
@@ -56,12 +60,13 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   })
   const [brandFixId, setBrandFixId] = useState<string | null>(null)
   const answer = storeAnswer(enabled && !query.isError ? query.data ?? [] : [], unsaved ? [null] : asked)
-  const { gaps, partial, blockedCards } = answer
+  const { gaps, partial, blockedCards, leftOut } = answer
   const failed = enabled && (query.isError || (query.isSuccess && answer.unread))
   // The one rule of this window: Yayınla is enabled only when the readiness on screen was computed for exactly the current saved state
-  // and selection. What is shown is something else while a write is not in the question yet, while the answer is an earlier question's
-  // (placeholder data) and while it is being asked again; a failed answer is none (it says "Durum Okunamadı" and blocks).
-  const checking = enabled && (writes !== writesNow || query.isPending || query.isPlaceholderData || query.isFetching)
+  // and selection. What is shown is something else while a write is not in the question yet (the question carries the writes so far) and
+  // while its answer is awaited (answerAwaited); a failed answer is none (it says "Durum Okunamadı" and blocks).
+  const awaited = answerAwaited(client, queryKey, query)
+  const checking = enabled && (writes !== writesNow || awaited)
 
   // The window a reason of the send opens, over the publish window; null when the reason is one of the card's own checks.
   const fixOf = (issue: PublishGapIssue): PublishGapFix | null => {
@@ -83,16 +88,23 @@ export function useSendCheck({ card, productIds, brandId, unsaved, enabled, onMa
   const partialRows = withServerGaps([], partial).map((issue): PublishIssueRow => ({
     key: `partial-${issue.attribute}`, title: issue.attribute, detail: `${blockedCards} renk kartı gönderilmez: ${issue.detail}`, ...fixOf(issue)
   }))
+  // The variants a send to a card already there goes without, under their own heading.
+  const leftOutVariants = leftOutCount(leftOut)
+  const leftOutRows = leftOutReasons(leftOut).map(({ key, gap, text }): PublishIssueRow => {
+    const issue: PublishGapIssue = { attribute: serverGapTitle(gap), detail: text, mappings: [], server: gap }
+    return { key: `left-out-${key}`, title: issue.attribute, detail: text, ...fixOf(issue) }
+  })
   const dialog: ReactNode = brandFixId && <BrandMappingDialog connectionId={connectionId} platformName={card.name} brandId={brandFixId}
     onClose={() => setBrandFixId(null)} onSaved={message => onSaved('Marka Eşlemesi Kaydedildi', message)} />
   return {
     // `pending`: there is nothing to show yet; `checking`: what is shown may not be chosen or sent by.
-    pending: enabled && query.isPending, checking,
+    pending: enabled && query.isPending, checking, offline: enabled && waitsForConnection(awaited, query),
     // The card's own gaps with what only the send refuses, or that the send could not be asked.
     withSendGaps: (own: readonly PublishGapIssue[]): PublishGapIssue[] => [
       ...withServerGaps(own, gaps), ...(failed ? [{ attribute: unreadTitle, detail: unreadDetail(card.name), mappings: [] }] : [])
     ],
-    fixOf, partialRows, dialog
+    fixOf, partialRows, dialog, leftOutVariants,
+    leftOut: leftOutVariants ? { heading: leftOutCountText(leftOutVariants), rows: leftOutRows } : undefined
   }
 }
 

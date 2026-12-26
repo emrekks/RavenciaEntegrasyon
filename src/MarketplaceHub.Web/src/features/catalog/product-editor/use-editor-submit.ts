@@ -53,9 +53,10 @@ import type { EditorChecksResult } from './use-editor-checks'
 import { sendToMarketplaces } from './editor-marketplace-sends'
 import { refusalFixAction } from '../category-fields-fix'
 import { PUBLISH_STEP } from './editor-steps'
+import { checkingReason } from './readiness-checking'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
-  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
+  const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, checkingPublishCards, channelPricing, variantChannelPricing, setVariantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, outgoingByRow, sharedGalleryRows, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue, blockedByVariantPictures, publishTakesVariantPictures } = c
   // The price-jump confirmation (price-jump.ts; owner's safeguard of 23 Nov 2026): a save that would put a price below half
   // or above three times what the variant had waits for Onayla ve Kaydet, then runs as it was pressed.
   const [priceJumpConfirm, setPriceJumpConfirm] = useState<{ lines: string[]; submitter: HTMLElement | null; platformUpdate: typeof pendingPlatformUpdate.current } | null>(null)
@@ -125,6 +126,15 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       if (!(publishTakesVariantPictures && blockedByVariantPictures())) setWizardStep(PUBLISH_STEP)
       return
     }
+    const publishing = !saveAndStay && !createOnly && !platformUpdate && selectedChannelIds.length > 0
+    // A chosen store's check still awaited holds the send, however the submit came: Yayınla is closed then, but Onayla ve Kaydet of the
+    // price confirmation submits too, and a check may have started while that window was open.
+    const waiting = publishing ? checkingReason(selectedChannelIds.map(id => checkingPublishCards[id])) : null
+    if (waiting) {
+      priceJumpConfirmed.current = false
+      showFeedback('Yayın Kontrolü Bitmedi', `${waiting.text} Bir şey kaydedilmedi ve gönderilmedi; kontrol bitince Yayınla'ya yeniden basın.`, 'error')
+      return
+    }
     if (editProductId && !saveDraft && !priceJumpConfirmed.current) {
       const jumps = priceJumps(editorPriceChanges({ rows: c.variantRows, saved: productToEdit.data, channelPricing, variantChannelPricing, channelPriceDraft, channelPriceEdited }))
       if (jumps.lines.length) { setPriceJumpConfirm({ lines: jumps.lines, submitter: submitter instanceof HTMLElement ? submitter : null, platformUpdate }); return }
@@ -133,7 +143,6 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
     // Whether the product itself had edits to write: the result says "Ürün bilgileri kaydedildi" only then.
     const productChangedAtSubmit = editorDirty
     // The pending toast names what this press does: publishing (Yayınla), updating the stores, or only saving.
-    const publishing = !saveAndStay && !createOnly && !platformUpdate && selectedChannelIds.length > 0
     const storeCount = `${selectedChannelIds.length} platforma`
     const [pendingTitle, pendingMessage] = saveDraft
       ? ['Taslak Kaydediliyor', 'Ürün taslak olarak kaydediliyor…']

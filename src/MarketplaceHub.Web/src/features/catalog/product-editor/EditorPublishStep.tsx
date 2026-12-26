@@ -1,5 +1,4 @@
 // The publish step: a card per marketplace connection and Yayınla.
-import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { UiIcon, StickyActionBar, useDockHost } from '../../../shared/components'
 import { publishCardVariantLinks } from './publish-card-variants'
@@ -8,6 +7,7 @@ import type { EditorContext } from './editor-context'
 import { editorStep, PUBLISH_STEP, VARIANTS_STEP } from './editor-steps'
 import { editorFormId } from './editor-gap-target'
 import { usePublishGapFixes } from './use-publish-gap-fixes'
+import { checkingReason, type CheckingState } from './readiness-checking'
 
 export function EditorPublishStep({ editor }: { editor: EditorContext }) {
   // On a phone the publish bar also offers the way back to the previous step (Ürün Varyantları), by the step's name.
@@ -23,6 +23,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     selectedChannelIds,
     setSelectedChannelIds,
     setBlockedPublishCards,
+    checkingPublishCards,
+    setCheckingPublishCards,
     setWizardStep,
     productToEdit,
     connections,
@@ -39,15 +41,12 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
     editorOpened
   } = editor
   const gapFixes = usePublishGapFixes(editor)
-  // The stores whose readiness is being worked out: Yayınla waits for the chosen ones (the rule is stated in use-send-check.tsx).
-  const [checkingCards, setCheckingCards] = useState<ReadonlySet<string>>(new Set())
-  const noteChecking = useCallback((connectionId: string, checking: boolean) => setCheckingCards(current => {
-    if (current.has(connectionId) === checking) return current
-    const next = new Set(current)
-    if (checking) next.add(connectionId); else next.delete(connectionId)
-    return next
-  }), [])
-  const selectionChecking = platformCards.some(card => checkingCards.has(card.connection.id) && selectedChannelIds.includes(card.connection.id))
+  // Yayınla waits for the chosen stores whose readiness is awaited (the rule is stated in use-send-check.tsx) and says why beside itself,
+  // on a phone in the bar's strip.
+  const noteChecking = (connectionId: string, state: CheckingState | null) =>
+    setCheckingPublishCards(current => (current[connectionId] ?? null) === state ? current : { ...current, [connectionId]: state ?? undefined })
+  const waiting = checkingReason(platformCards.filter(card => selectedChannelIds.includes(card.connection.id)).map(card => checkingPublishCards[card.connection.id]))
+  const locked = modelCodeCreateBlock ? { text: modelCodeCreateBlock, short: modelCodeCreateBlock } : waiting
   if (editor.windowField !== undefined) return null
   return <>
     {gapFixes.dialog}
@@ -92,7 +91,8 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
           }
             info={
             {
-              start: selectedChannelIds.length ? undefined : <span className="rv-dock-chip is-warn"><UiIcon name="alert" size={14} />En Az Bir Platform Seçin</span>,
+              start: !selectedChannelIds.length ? <span className="rv-dock-chip is-warn"><UiIcon name="alert" size={14} />En Az Bir Platform Seçin</span>
+                : locked && !submitting ? <span className="rv-dock-chip is-warn" role="status"><UiIcon name="alert" size={14} />{locked.short}</span> : undefined,
               end: selectedChannelIds.length ? `${selectedChannelIds.length} Platform Seçildi` : undefined
             }
           }
@@ -103,16 +103,17 @@ export function EditorPublishStep({ editor }: { editor: EditorContext }) {
                 {!selectedChannelIds.length && <small>Yayınlanacak mağazaları kartların üstünden seçin.</small>}
               </div>
               {!selectedChannelIds.length && <span className="publish-selection-warning"><UiIcon name="alert" /> En az bir platform seçin</span>}
+              {selectedChannelIds.length > 0 && locked && !submitting && <span className="publish-selection-warning" role="status"><UiIcon name="alert" /> {locked.text}</span>}
             </>
           }>
             <button type="submit"
               form={editorFormId(publishOnly)}
               data-dock-primary
               disabled={
-              submitting || selectionChecking || Boolean(modelCodeCreateBlock)
+              submitting || Boolean(locked)
             }
               title={
-              modelCodeCreateBlock || (selectionChecking ? 'Seçilen platformların yayın kontrolü sürüyor.' : undefined)
+              locked?.text
             }>
               {submitting ? (editProductId ? 'Yayınlanıyor…' : 'Ürün Oluşturuluyor…') : (editProductId ? 'Yayınla' : <><UiIcon name="sparkle" /> Ürünü Oluştur</>)}
             </button>

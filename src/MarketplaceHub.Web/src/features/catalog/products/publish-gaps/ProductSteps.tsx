@@ -127,13 +127,13 @@ export function ImageBody({ gaps, work, busy, canAssign, read, pictures, onAssig
 }
 
 // The model's picture (a press enlarges it), its code and its title.
-function ModelName({ model, pictures }: { model: GapModel; pictures: ModelPictures }) {
+export function ModelName({ model, pictures }: { model: GapModel; pictures: ModelPictures }) {
   const title = pictures.title(model)
   return <span className="pg-model-name"><ModelThumb model={model} pictures={pictures} /><span><b>{model.code}</b>{title && <small title={title}>{title}</small>}</span></span>
 }
 
 export type EditProduct = (model: GapModel, field: string) => void
 
-function OpenProduct({ model, field, busy, onEdit }: { model: GapModel; field: string; busy: boolean; onEdit: EditProduct }) {
+export function OpenProduct({ model, field, busy, onEdit }: { model: GapModel; field: string; busy: boolean; onEdit: EditProduct }) {
   return <button type="button" className="pg-button" aria-label={`${model.code}: ürünü aç`} aria-haspopup="dialog" disabled={busy} onClick={() => onEdit(model, field)}>Ürünü Aç</button>
 }

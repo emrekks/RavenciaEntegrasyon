@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addBulkPublicationResult, bulkPublishChunks, bulkPublishFailureDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationFailure } from './bulk-publish-run'
+import { addBulkPublicationResult, bulkPublishChunks, bulkPublishFailureDetails, bulkPublishLeftOutDetails, bulkPublishMissingVat, bulkPublishRequestBody, bulkPublishResultMessage, type BulkPublicationFailure } from './bulk-publish-run'
 
 const record = (id: string, modelCode: string | null, offerIds: Array<string | null> = ['offer']) => ({ id, title: `Bluz ${id}`, modelCode, variants: offerIds.map(offerId => ({ modelCode, offerId })) }) as never
 
@@ -33,6 +33,23 @@ describe('bulk publish VAT', () => {
     const body = JSON.parse(bulkPublishRequestBody(['p1', 'p2'], ['c1']))
     expect(body).toEqual({ productIds: ['p1', 'p2'], connectionIds: ['c1'] })
     expect(body).not.toHaveProperty('vatRate')
+  })
+})
+
+describe('the variants a bulk send went without', () => {
+  const stock = { sku: 'MZ1-3XL', code: 'INVENTORY_REQUIRED', message: 'MAIN stok kaydı yok.' }
+  const leftOut = [{ productId: 'p1', productTitle: 'Penye Bluz', connectionId: 'ty', variants: [stock] }]
+  const result = { queued: 1, skipped: 0, failed: [], leftOut }
+
+  it('are counted in the result, over every slice', () => {
+    expect(bulkPublishResultMessage(result)).toBe('1 kayıt için aktarım başladı, 1 varyant gönderilmedi.')
+    expect(addBulkPublicationResult(result, result).leftOut).toHaveLength(2)
+    expect(addBulkPublicationResult({ queued: 1, skipped: 0, failed: [] }, result).leftOut).toEqual(leftOut)
+  })
+
+  it('stand a row each, with the card, the store and the words of one product’s result', () => {
+    expect(bulkPublishLeftOutDetails(leftOut, [{ id: 'ty', platformCode: 'TRENDYOL', displayName: 'Trendyol' }], [{ id: 'p1', title: 'Penye Bluz', modelCode: 'MZ1' }]))
+      .toEqual([{ label: 'MZ1 Penye Bluz (Trendyol)', value: '1 varyant gönderilmedi — MZ1-3XL: MAIN stok kaydı yok.' }])
   })
 })
 

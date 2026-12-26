@@ -112,14 +112,20 @@ internal sealed class CatalogPublicationService(AppDbContext db, IConfiguration 
                 ready.Add((product, connectionId));
             }
         }
+        var leftOut = new List<BulkPublicationLeftOut>();
         foreach (var (product, connectionId) in ready)
         {
-            var enqueued = await EnqueuePublicationAsync(tenantId, product.Id, connectionId, $"{idempotencyKey}:{product.Id:N}:{connectionId:N}", correlationId, cancellationToken);
+            var enqueued = await EnqueuePublicationWithSkippedAsync(tenantId, product.Id, connectionId, $"{idempotencyKey}:{product.Id:N}:{connectionId:N}", correlationId, cancellationToken);
             db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
-            if (enqueued.Succeeded) { queued++; jobs.Add(new(product.Id, connectionId, enqueued.Value)); }
+            if (enqueued.Value is { } sent)
+            {
+                queued++;
+                jobs.Add(new(product.Id, connectionId, sent.JobId));
+                if (sent.SkippedVariants.Count > 0) leftOut.Add(new(product.Id, product.Title, connectionId, sent.SkippedVariants));
+            }
             else failed.Add(Failure(product, connectionId, enqueued.Error!));
         }
-        return ServiceResult<BulkPublicationResult>.Ok(new(queued, skipped, failed, jobs));
+        return ServiceResult<BulkPublicationResult>.Ok(new(queued, skipped, failed, jobs, leftOut));
     }
 
     private static BulkPublicationFailure Failure(CatalogCard product, Guid connectionId, ServiceError refusal) =>

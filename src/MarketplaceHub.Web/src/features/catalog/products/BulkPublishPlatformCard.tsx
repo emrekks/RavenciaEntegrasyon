@@ -11,6 +11,8 @@ import { publishPopoverBounds } from '../publish-popover-placement'
 import type { PublicationValueMappingFix } from '../publication-attribute-readiness'
 import { BulkWarningFix } from './BulkWarningFix'
 import { warningPlaces, type WarningPlace } from './bulk-warning-places'
+import { leftOutCount, leftOutCountText, leftOutReasons } from '../publication-left-out-variants'
+import { serverGapTitle } from '../publication-server-readiness'
 
 // The card's frame and place, as on a product's own publish popup: not yet published first, then refused, in
 // progress, and live (all selected records on it) last.
@@ -54,7 +56,7 @@ function warningRows(readiness: BulkConnectionReadiness | null) {
 // Only a store with neither a field window nor value lists is sent to the mappings page.
 const mappingsPage = '/mappings/categories'
 
-function cardSubtitle({ settling, allLive, nothing, allCut, blocked, unread, selected }: { settling: boolean; allLive: boolean; nothing: boolean; allCut: boolean; blocked: number; unread: number; selected: boolean }) {
+function cardSubtitle({ settling, allLive, nothing, allCut, blocked, unread, leftOut, selected }: { settling: boolean; allLive: boolean; nothing: boolean; allCut: boolean; blocked: number; unread: number; leftOut: number; selected: boolean }) {
   if (settling) return 'Yayın hazırlığı kontrol ediliyor'
   if (allLive) return 'Seçili kayıtların tümü zaten yayında'
   if (nothing && blocked) return 'Zorunlu eksikler giderilmeden seçilemez'
@@ -62,7 +64,7 @@ function cardSubtitle({ settling, allLive, nothing, allCut, blocked, unread, sel
   if (allCut) return 'Bağlantısı koparıldı, gönderilmez'
   if (nothing) return 'Gönderilecek yeni varyant yok'
   if (blocked + unread) return selected ? 'Yayın için seçildi, yalnız hazır olanlar gönderilir' : 'Yalnız hazır olanlar gönderilir'
-  return selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'
+  return `${selected ? 'Yayın için seçildi' : 'Yayın için seçilmedi'}${leftOut ? `, ${leftOutCountText(leftOut)}` : ''}`
 }
 
 // One store of the bulk publish window. Its red "N üründe zorunlu eksik" opens "Eksikleri Gider" on this store; the yellow badge
@@ -93,6 +95,13 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
   const cutCount = readiness?.entries.filter(entry => entry.cut).length ?? 0
   const allCut = cutCount > 0 && cutCount === readiness?.entries.length
   const there = (readiness?.skippedCount ?? 0) - cutCount
+  // The variants the send goes without, by reason: each is put right in "Eksikleri Gider", under its own heading there.
+  const leftOutGaps = (readiness?.entries ?? []).flatMap(entry => entry.leftOutVariants ?? [])
+  const leftOutVariants = leftOutCount(leftOutGaps)
+  const leftOut = leftOutVariants ? {
+    heading: leftOutCountText(leftOutVariants),
+    rows: leftOutReasons(leftOutGaps).map(({ key, gap, text }) => ({ key, title: serverGapTitle(gap), detail: text, onRun: onShowGaps, leaves: true }))
+  } : undefined
   const statusId = `bulk-publish-status-${connection.id}`
   const [fixScope, setFixScope] = useState<string | null>(null)
   const warnings = warningRows(readiness)
@@ -118,7 +127,9 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
     : unread.length ? <span className="publish-platform-status status-neutral"><i aria-hidden="true" />Durum Okunamadı</span>
     : summary ? <BulkPublishStatusPill summary={summary} modelTip={modelTip} platformName={storeName} tipId={`${statusId}-models`} /> : '—'
   // A warning is fixed over this window: the store category's fields on that field (BulkWarningFix), else its value mappings.
-  const warningBadge = warnings.length > 0 && !allLive && <PublishIssueBadge id={`${statusId}-warnings`} label={`${format(warnings.length)} uyarı`} heading="" rows={[]}
+  // One count, as in the single window; the line under the store's name says how many variants stay back.
+  const warningCount = leftOutVariants + warnings.length
+  const warningBadge = warningCount > 0 && !allLive && <PublishIssueBadge id={`${statusId}-warnings`} label={`${format(warningCount)} uyarı`} heading="" rows={[]} leftOut={leftOut}
     optionalHeading={warnings.length === 1 ? 'İsteğe bağlı özellik uyarısı' : `${warnings.length} isteğe bağlı özellik uyarısı`}
     optionalRows={warnings.map(({ fixable, scope, ...row }) => ({ ...row, ...(openWarning(row.title) ?? (fixable && scope ? { onRun: () => setFixScope(scope) } : { href: mappingsPage })) }))} />
   return <article className={`publish-platform-card is-state-${state}${selected && !settling ? ' selected' : ''}${settling ? ' is-settling' : ''}`} aria-busy={settling || undefined}>
@@ -129,7 +140,7 @@ export function BulkPublishPlatformCard({ connection, summary, modelTip, readine
       <span className={`publish-platform-mark ${connection.platformCode.trim().toLocaleLowerCase('tr-TR')}`}>{logo
         ? <img className={`publish-platform-logo ${platformLogoClass(connection.platformCode)}`} src={logo} alt="" aria-hidden="true" />
         : <b aria-hidden="true">{storeName.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'R'}</b>}</span>
-      <span><strong>{storeName}</strong><small>{cardSubtitle({ settling, allLive, nothing, allCut, blocked: blocked.length, unread: unread.length, selected })}</small></span>
+      <span><strong>{storeName}</strong><small>{cardSubtitle({ settling, allLive, nothing, allCut, blocked: blocked.length, unread: unread.length, leftOut: leftOutVariants, selected })}</small></span>
       <i className={`publish-platform-toggle${selected && !settling ? ' on' : ''}`} aria-hidden="true"><b /></i>
     </button>
     <dl className="publish-platform-facts">

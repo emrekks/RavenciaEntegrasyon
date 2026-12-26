@@ -16,6 +16,9 @@ import { GapFooter } from './GapFooter'
 import { GapSide, MainHead, storeStatus, type SideItem } from './GapSide'
 import type { GapStore, ModelPictures } from './GapParts'
 import { GapSteps } from './GapSteps'
+import { LeftOutVariants } from './LeftOutVariants'
+import { leftOutOf, leftOutRows } from './left-out-gaps'
+import { leftOutCountText } from '../../publication-left-out-variants'
 import { count } from './gap-texts'
 import { modelsHeld, productSteps, productsView, shownSteps, storeSteps, useSeenSteps, type ShownStep } from './gap-steps'
 import { BrandMappingDialog } from '../../BrandMappingDialog'
@@ -102,32 +105,42 @@ export default function PublishGapsTab({ active, readiness, connections, product
   const store = stores.find(item => item.id === selected)
   const steps = stepsOf(selected)
   const allReady = done && total === 0 && gaps.waiting.length === 0 && work.count === 0
+  const unreadOn = (id: string) => gaps.checks.some(check => check.storeIds.includes(id))
   const sideStores: SideItem[] = stores.map(item => ({
-    ...item, status: storeStatus(stepsOf(item.id), !done || readiness.rechecking.has(item.id), gaps.waiting.some(place => place.connectionId === item.id), gaps.checks.some(check => check.storeIds.includes(item.id)))
+    ...item, status: storeStatus(stepsOf(item.id), !done || readiness.rechecking.has(item.id), { waiting: gaps.waiting.some(place => place.connectionId === item.id), unread: unreadOn(item.id), leftOut: leftOutOf(byConnection.get(item.id)) })
   }))
   // Why the chosen store is not called ready though no step of it is left.
-  const held = sideStores.find(item => item.id === selected && item.status.tone !== 'ok' && !open(item.id).length)?.status
+  const held = sideStores.find(item => item.id === selected && !open(item.id).length && (item.status.tone === 'busy' || unreadOn(item.id)))?.status
   const productItem: SideItem | null = stepsOf(productsView).length ? { id: productsView, name: 'Ürün Bilgileri', status: productStatus(open(productsView), views.get(productsView) ?? []) } : null
   const name = store?.name ?? 'Ürün Bilgileri'
+  const leftOut = done && store ? leftOutOf(byConnection.get(store.id)) : 0
+  const leftOutAnywhere = done ? stores.reduce((sum, item) => sum + leftOutOf(byConnection.get(item.id)), 0) : 0
   const stepsDone = steps.filter(step => step.state === 'done').length
-  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? 'Hepsi hazır' : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : held ? `${name}: ${held.text}` : `${name} için eksik yok`
+  const allReadyText = leftOutAnywhere ? `Zorunlu eksik yok, ${leftOutCountText(leftOutAnywhere)}` : 'Hepsi hazır'
+  const sentence = !done ? 'Kontrol ediliyor…' : allReady ? allReadyText : steps.length ? `${store ? name : 'Ürün bilgileri'} için ${count(stepsDone)} / ${count(steps.length)} adım tamam` : held ? `${name}: ${held.text}` : `${name} için eksik yok`
   const status = work.progress ? `Kaydediliyor: ${count(work.progress.done)} / ${count(work.progress.total)}`
     : busy ? 'Yeniden kontrol ediliyor…' : canSave ? '' : 'Eşlemeleri yalnız sahip, yönetici ve operasyon rolleri kaydedebilir.'
   // Checks again what the view lists, and only that.
-  const recheck = () => void work.recheckListed(store ? { ...filterPublishGaps(gaps, store.id), ...productGapsHolding(gaps, store.id) } : filterPublishGaps(gaps, productsView))
+  const recheck = async () => {
+    if (leftOut && store) await readiness.recheckStore(store.id)
+    else await work.recheckListed(store ? { ...filterPublishGaps(gaps, store.id), ...productGapsHolding(gaps, store.id) } : filterPublishGaps(gaps, productsView))
+  }
   return <>
     <div className="product-publish-popup-body pg-body" role="tabpanel" id="bulk-publish-panel" aria-labelledby="bulk-publish-tab-gaps"><div className={`publish-gaps${allReady ? ' is-ready' : ''}`}>
       {!done ? <p className="pg-waiting is-alone" role="status"><UiIcon name="loader" size={14} />Yayın hazırlığı kontrol ediliyor: {count(readiness.checked)} / {count(readiness.total)} ürün</p>
         : <div className="pg-layout">
           <GapSide stores={sideStores} products={productItem} selected={selected} onSelect={onFilter} />
           <section className="pg-main" aria-label={name}>
-            <MainHead name={name} platformCode={store?.platformCode} note={store ? steps.length ? undefined : held?.text : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={recheck} />
+            <MainHead name={name} platformCode={store?.platformCode} note={store ? steps.length ? undefined : held?.text ?? (leftOut ? 'Zorunlu eksik yok' : undefined) : 'Bir kez doldurun, tüm mağazalar için geçerli olur'} steps={steps} busy={busy} onRecheck={() => void recheck()} />
             {held?.tone === 'warning' && <p className="pg-waiting" role="status"><UiIcon name="alert" size={14} />Bazı kayıtlar okunamadı. Soldan Ürün Bilgileri’ni açıp Yeniden Dene’ye basın.</p>}
             {!held && !steps.some(step => step.state !== 'done') && <p className="pg-ready-line" role="status"><UiIcon name="circleCheck" size={18} />
-              <span><b>{allReady ? 'Hepsi hazır' : `${name} hazır`}</b>{allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
+              <span><b>{allReady && !leftOutAnywhere ? 'Hepsi hazır' : leftOut ? `${name} seçilebilir` : `${name} hazır`}</b>
+                {leftOut ? 'Zorunlu eksik kalmadı; aşağıdaki varyantlar gönderilmeyecek.' : allReady ? 'Eksik kalmadı; mağazaları Platformlar sekmesinde seçip yayınlayın.' : 'Bu bölümde eksik kalmadı; soldan sıradakini seçin.'}</span></p>}
             <GapSteps key={selected} view={selected} steps={steps} store={store} stores={stores} gaps={gaps} work={work} canSave={canSave} busy={busy} pictures={pictures} imageRead={imageRead}
               onMapField={setFieldGap} onMapBrand={setBrandGap} onFill={setFilling} onEdit={(model, field) => setEditing({ model, field })} onAssign={gap => void openImages(gap)} onRetryStore={id => void readiness.recheckStore(id)}
               onRetryCheck={check => void work.recheckListed({ ...noGaps, checks: [check] })} />
+            {leftOut > 0 && store && <LeftOutVariants rows={leftOutRows(byConnection.get(store.id), store.id)} variants={leftOut} canSave={canSave} busy={busy} pictures={pictures}
+              onEdit={(model, field) => setEditing({ model, field })} onMapField={setFieldGap} />}
           </section>
         </div>}
     </div></div>

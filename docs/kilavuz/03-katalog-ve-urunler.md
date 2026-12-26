@@ -1011,6 +1011,13 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
   - Düzenleyicide kaydedilmemiş değişiklik ya da henüz kaydedilmemiş ürün varsa sunucuya yalnız mağaza ve marka sorulur; ötekini
     form kontrolleri söyler. Yayınla önce kaydeder, gönderim yeniden denetler.
   - Modelin renk kartlarından yalnız bazıları gidemiyorsa mağaza seçilir, gidemeyenler sarı uyarıda nedeniyle yazar.
+  - **Gönderilmeyecek varyant**: Trendyol'da zaten olan karta varyant eklenirken fiyatı, KDV'si, görseli, stoğu, barkodu ya da bir özelliği
+    uygun olmayan varyant geride kalır, ötekiler gider (sahip, 11 Kas 2026). Kontrol geride kalacakları gönderimin kendi cümlesiyle ve stok
+    koduyla söyler: kart seçilebilir, "Yayın için seçildi, 2 varyant gönderilmeyecek" yazar, sarı rozetinde her neden düzeltme yeriyle durur;
+    Eksikleri Gider'de adımların altında ayrı bölümdedir ve adım sayılmaz. Hiçbir varyant gidemiyorsa aynı nedenler zorunlu eksiktir. Sonuç
+    da (tekli ve toplu) gönderilmeyen varyantları nedeniyle yazar (`PublicationDryRun.cs` › `LeaveOut`, `BulkPublicationResult.LeftOut`,
+    `publication-left-out-variants.ts`). Toplu Yayınla, pazaryerinde duran kartı yeniden göndermez; yalnız bir varyantı orada bulunamayan
+    ya da reddedilen kartı gönderir, bu uyarı orada o kartlarda çıkar.
   - PttAVM ve Shopify model ailesini tek ürün olarak alır, ama her renk kartı kendi durumuyla değerlendirilir: taslak ya da arşivli
     kart yalnız kendini engeller ve aile onsuz gider; kartın kendi yayın kaydı, eşleşmesi ve süren gönderimi kardeşine geçmez.
   - **Gönderilmiş kartın kategori ya da marka eşlemesi değişmişse** gönderim durur (`LISTING_MAPPING_CONFLICT`): panel gönderilmiş ürünü
@@ -1033,8 +1040,9 @@ Kartın yalnız eksik varyantları gidince sonuç bildirimi gönderime alınmaya
     okunur (`POST /products/views`, yalnız okur).
   - Panelde yapılan her kayıttan sonra (ürün, fiyat, görsel, eşleme, bağlantı) açık pencere sunucuya yeniden sorar; kayıttan önce
     sorulmuş bir yanıt kullanılmaz (`shared/api/writes.ts`, `publication-server-readiness.ts`). Yeni yanıt gelene kadar seçili kart
-    "Zorunlu alanlar kontrol ediliyor…" yazar ve **Yayınla** kapalıdır (`use-send-check.tsx`); yanıt alınamazsa eskisi geçerli sayılmaz,
-    kart "Durum Okunamadı" olur. Toplu yayında mağaza, onu soran son kontrol bitince açılır (`use-bulk-readiness.ts`).
+    "Zorunlu alanlar kontrol ediliyor…" yazar ve **Yayınla** kapalıdır (`use-send-check.tsx`), nedeni düğmenin yanında yazar; bağlantı
+    yoksa bunu söyler. Fiyat onayından gelen kayıt da kontrol sürerken gönderilmez. Aynı sorunun arka planda yeniden okunması Yayınla'yı
+    kapatmaz (`readiness-checking.ts`). Yanıt alınamazsa eskisi geçerli sayılmaz, kart "Durum Okunamadı" olur. Toplu yayında mağaza, onu soran son kontrol bitince açılır (`use-bulk-readiness.ts`).
   - Dış yazma kapalıyken Yayınla ve Platformlarda Güncelle aynı cümleyi yazar (`CatalogPublicationService.cs` › `WritesClosedMessage`).
   - **Marka Eşlemesi** çipi **Marka Eşle** penceresini yayın penceresinin üstünde açar (`BrandMappingDialog.tsx`); marka adına göre
     hiçbir şey seçilmez, kaydedince kart yeniden kontrol edilir.
