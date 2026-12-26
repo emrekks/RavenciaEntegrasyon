@@ -97,6 +97,9 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var asked = await RowAsync(world);
             Assert.False(asked.CanConfirm);
             Assert.Equal((10m, 0m, (decimal?)null, (decimal?)null), Assert.Single(asked.VatRateConflicts!) is var conflict ? (conflict.ReportedRate, conflict.StoredRate, conflict.CardRate, conflict.ChosenRate) : default);
+            // The 0 is what a claim without a rate left: neither offered nor taken.
+            Assert.Equal([10m], asked.VatRateConflicts![0].OfferedRates);
+            Assert.False((await RowWithAsync(world, Pick(asked, 0m))).CanConfirm);
             var answered = await RowWithAsync(world, Pick(asked, 10m));
             Assert.True(answered.CanConfirm, answered.BlockedReason);
             Assert.Equal(10.91m, answered.TaxTotal);
@@ -207,6 +210,44 @@ public sealed partial class InvoicingWorkspaceWorkflowCharacterizationPostgreSql
             var validated = await service.ValidateAsync(world.Tenant.Id, draft.Value!.Id, draft.Value.Version, CancellationToken.None);
             Assert.Equal(expected, validated.Value!.LastErrorCode);
         }, db => AddCard(db, world, 20m));
+    }
+
+    // Stopped for another reason a pick does not lift: that reason is said and no rate is asked; a pick sent all the same opens nothing.
+    [PostgreSqlTheory]
+    [InlineData("marketplace-invoice", "Pazaryeri siparişinde fatura bulundu")]
+    [InlineData("creation-off", MarketplaceInvoiceCreationPolicy.DisabledMessage)]
+    [InlineData("currency", "")]
+    [InlineData("unreadable-line", "")]
+    [InlineData("no-credential", "Seçilen E-Faturam bağlantısında etkin kimlik bilgisi yok.")]
+    public async Task AnOrderStoppedForAnotherReasonIsNotAsked(string stop, string reason)
+    {
+        var world = NewWorld($"vat-stop-{stop}");
+        if (stop == "marketplace-invoice") world.Package.MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Invoiced;
+        if (stop == "creation-off") world.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true,"InvoiceCreationEnabled":false}""";
+        if (stop == "currency") world.Order.Currency = "EUR";
+        if (stop == "unreadable-line") world.Package.UnreadableLineCount = 1;
+        await WithWorldAsync(world, async () =>
+        {
+            if (stop == "no-credential")
+            {
+                await using var db = fixture.CreateContext();
+                await db.PlatformCredentials.Where(x => x.ConnectionId == world.Provider.Id).ExecuteUpdateAsync(x => x.SetProperty(row => row.RevokedAt, DateTimeOffset.UtcNow));
+            }
+            var row = await RowAsync(world);
+            Assert.False(row.CanConfirm);
+            Assert.StartsWith(reason, row.BlockedReason, StringComparison.Ordinal);
+            Assert.NotEqual(InvoiceIssuePolicy.LineVatRateChoiceNeeded, row.BlockedReason);
+            Assert.Null(row.VatRateConflicts);
+            Assert.Single(row.Lines);
+
+            var line = world.Lines[0];
+            var pick = new InvoiceVatRateChoice(line.Id, 10m, 20m, 20m, 10m);
+            var picked = await RowWithAsync(world, pick);
+            Assert.Equal((false, row.BlockedReason), (picked.CanConfirm, picked.BlockedReason));
+            var confirmed = await ConfirmWithAsync(world, picked, "stopped", pick);
+            Assert.Equal(("BLOCKED", row.BlockedReason), (confirmed.Status, confirmed.Message));
+            Assert.Equal(0, await InvoiceCountAsync(world));
+        }, db => AddCard(db, world, 10m));
     }
 
     // A line returned in full is not on the invoice, so nothing is asked about it.

@@ -201,10 +201,10 @@ public sealed class OrderLineVatRateTests
     [Fact]
     public void APickStandsOnlyBetweenTheRatesItWasMadeBetween()
     {
-        var conflict = new InvoiceVatRateConflict(Guid.CreateVersion7(), "Ürün", "S", 20m, 0m, 10m);
-        var pick = new InvoiceVatRateChoice(conflict.OrderLineId, 10m, 20m, 0m, 10m);
+        var conflict = new InvoiceVatRateConflict(Guid.CreateVersion7(), "Ürün", "S", 20m, 1m, 10m);
+        var pick = new InvoiceVatRateChoice(conflict.OrderLineId, 10m, 20m, 1m, 10m);
         decimal? Chosen(params InvoiceVatRateChoice[] picks) => InvoiceVatRateConflictPolicy.Answer(conflict, picks).ChosenRate;
-        Assert.Equal((10m, 20m, 0m), (Chosen(pick), Chosen(pick with { VatRate = 20m }), Chosen(pick with { VatRate = 0m })));
+        Assert.Equal((10m, 20m, 1m), (Chosen(pick), Chosen(pick with { VatRate = 20m }), Chosen(pick with { VatRate = 1m })));
         Assert.Equal(10m, Chosen(pick, pick));
         foreach (var other in new[] { pick with { VatRate = 8m }, pick with { ReportedRate = 1m }, pick with { StoredRate = 20m }, pick with { CardRate = null }, pick with { OrderLineId = Guid.CreateVersion7() } })
             Assert.Null(Chosen(other));
@@ -215,6 +215,28 @@ public sealed class OrderLineVatRateTests
         Assert.Equal([pick], InvoiceVatRateConflictPolicy.Read(InvoiceVatRateConflictPolicy.Write([answered])));
         Assert.Null(InvoiceVatRateConflictPolicy.Write([conflict]));
         Assert.Empty(InvoiceVatRateConflictPolicy.Read("{}"));
+    }
+
+    // What may be picked. An unknown VAT is never 0% (owner): a stored 0 nobody else says is not offered, and not taken either.
+    // InvoiceWorkspacePreviewModal.vat-conflict.test.tsx names the same cases.
+    [Theory]
+    [InlineData(20, 20, 10.0, new[] { 20, 10 })]
+    [InlineData(20, 10, 10.0, new[] { 20, 10 })]
+    [InlineData(20, 1, 10.0, new[] { 20, 10, 1 })]
+    [InlineData(20, 0, 10.0, new[] { 20, 10 })]
+    [InlineData(10, 0, 10.0, new[] { 10 })]
+    [InlineData(10, 0, null, new[] { 10 })]
+    [InlineData(10, 0, 0.0, new[] { 10, 0 })]
+    [InlineData(0, 10, null, new[] { 0, 10 })]
+    [InlineData(0, 0, 10.0, new[] { 0, 10 })]
+    public void AStoredZeroNobodyElseSaysIsNotOffered(int reported, int stored, double? card, int[] offered)
+    {
+        var conflict = new InvoiceVatRateConflict(Guid.CreateVersion7(), "Ürün", "S", reported, stored, (decimal?)card);
+        Assert.Equal(offered.Select(rate => (decimal)rate), conflict.OfferedRates);
+        Assert.Null(conflict.ChosenRate);
+        foreach (var rate in new decimal[] { 0m, 1m, 8m, 10m, 20m })
+            Assert.Equal(offered.Contains((int)rate) ? rate : null,
+                InvoiceVatRateConflictPolicy.Answer(conflict, [new(conflict.OrderLineId, rate, reported, stored, (decimal?)card)]).ChosenRate);
     }
 
     // The refusal names the marketplace and the way out: the preview, where the rate is picked.

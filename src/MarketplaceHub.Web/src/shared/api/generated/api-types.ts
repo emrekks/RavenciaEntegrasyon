@@ -1527,6 +1527,7 @@ export type InvoiceVatRateConflict = {
   storedRate: number
   cardRate?: null | number
   chosenRate?: null | number
+  offeredRates?: null | number[]
 }
 
 export type InvoiceWorkspaceConfirmItemResult = {

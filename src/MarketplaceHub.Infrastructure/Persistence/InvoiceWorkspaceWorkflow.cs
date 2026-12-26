@@ -211,7 +211,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         var taxTotal = calculated.TaxTotal;
         var taxExclusive = calculated.TaxExclusiveTotal;
         var (canCreate, blockedReason, nextAction, manualDocument) = await PreviewIssueGateAsync(tenantId, order, activePackages, activePackageIds, orderInvoices, existing,
-            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, lineVatRates.Refusal(marketplace.PlatformCode), cancellationToken);
+            marketplace, provider, invoiceType, recipient, deliveryBlockedReason, unreadableLine, lineVatRates.UnknownRefusal(marketplace.PlatformCode), cancellationToken);
         (canCreate, blockedReason) = await PreviewWriteGatesAsync(tenantId, marketplace, provider, nextAction, canCreate, blockedReason, cancellationToken);
 
         var digest = PreviewDigest(target, order, activePackages, marketplace, provider, allocations, sourceLines, lineVatRates, returnedUnits, orderInvoices,
@@ -227,10 +227,13 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         // An invoice already issued or past redrafting is not shown as a draft: its recipient and figures are the ones it froze, not
         // the order recalculated now (review, 18 Dec 2026), so the draft blocks stay empty for it.
         var issued = !TakesNewApproval(existing);
-        // While a line's VAT rate waits for the owner's pick there is no draft to show: its VAT would be a rate he did not pick.
-        var vatRateConflicts = issued || lineVatRates.Conflicts.Count == 0 ? null : lineVatRates.Conflicts;
+        // The VAT rate is asked only when a pick opens the invoice; an order stopped for another reason says that reason instead.
+        // While a pick is open there is no draft to show: its VAT would be a rate he did not pick.
+        var vatRateConflicts = issued || !canConfirm || lineVatRates.Conflicts.Count == 0 ? null : lineVatRates.Conflicts;
+        var awaitsPick = vatRateConflicts is not null && lineVatRates.AwaitsPick;
+        if (awaitsPick) (canConfirm, blockedReason) = (false, InvoiceIssuePolicy.LineVatRateChoiceNeeded);
         var (draftLines, totals) = issued ? (lines, (InvoiceWorkspacePreviewTotals?)null)
-            : vatRateConflicts?.Any(conflict => conflict.ChosenRate is null) == true ? ([], null)
+            : awaitsPick ? ([], null)
             : PreviewDraftFigures(lines, calculated.PayableTotal);
         var view = new InvoiceWorkspacePreviewItem(order.Id, package.Id, provider.Id, order.OrderNumber, marketplace.PlatformCode,
             marketplace.DisplayName, marketplace.Environment, customerType, customerName, taxIdentity,
@@ -544,7 +547,7 @@ internal sealed class InvoiceWorkspaceWorkflow(AppDbContext db, TimeProvider tim
         else if (TakesNewApproval(existing) && vatRateRefusal is not null)
         {
             canCreate = false;
-            blockedReason = vatRateRefusal.Code == InvoiceIssuePolicy.LineVatRateConflictCode ? InvoiceIssuePolicy.LineVatRateChoiceNeeded : vatRateRefusal.Message;
+            blockedReason = vatRateRefusal.Message;
         }
         var nextAction = manualDocument is not null ? "MANUAL_DOCUMENT_PRESENT" : existing is null ? "CREATE_AND_SUBMIT"
             : ExistingInvoiceNextAction(existing.Status, existing.LastErrorCode, existing.ExternalReference);

@@ -36998,6 +36998,16 @@
               "number"
             ],
             "format": "double"
+          },
+          "offeredRates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
           }
         }
       },

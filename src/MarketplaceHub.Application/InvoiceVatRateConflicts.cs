@@ -7,13 +7,30 @@ namespace MarketplaceHub.Application;
 /// StoredRate the order line's own, CardRate its product card's (null when the card holds none the panel takes). ChosenRate is
 /// the owner's pick among them; null until he picks, and the invoice waits.
 /// </summary>
-public sealed record InvoiceVatRateConflict(Guid OrderLineId, string Description, string? Sku, decimal ReportedRate, decimal StoredRate, decimal? CardRate, decimal? ChosenRate = null);
+public sealed record InvoiceVatRateConflict(Guid OrderLineId, string Description, string? Sku, decimal ReportedRate, decimal StoredRate, decimal? CardRate, decimal? ChosenRate = null)
+{
+    /// <summary>The rates he may pick, in the order they are shown; the screen shows these and the server takes no other.</summary>
+    public IReadOnlyList<decimal> OfferedRates => InvoiceVatRateConflictPolicy.Offered(ReportedRate, StoredRate, CardRate);
+}
 
 /// <summary>The owner's pick for one line, with the rates it was made between: made between other rates than today's, it does not stand.</summary>
 public sealed record InvoiceVatRateChoice(Guid OrderLineId, decimal VatRate, decimal ReportedRate, decimal StoredRate, decimal? CardRate = null);
 
 public static class InvoiceVatRateConflictPolicy
 {
+    /// <summary>
+    /// The reported rate, the card's and the one stored on the line, each once. A stored 0 that neither the marketplace nor the card
+    /// says is no rate but what a read without one left behind (a return claim, T-2): an unknown VAT is never 0%, so it is not
+    /// offered. It still makes a conflict, and the only rate left is still asked, never taken for him.
+    /// </summary>
+    public static IReadOnlyList<decimal> Offered(decimal reported, decimal stored, decimal? card)
+    {
+        List<decimal> rates = [reported];
+        if (card is { } cardRate) rates.Add(cardRate);
+        if (stored != 0m) rates.Add(stored);
+        return [.. rates.Distinct()];
+    }
+
     /// <summary>
     /// The conflict with the pick that stands for it: made for this line, between exactly these rates, and one of them. Anything
     /// else, two different picks among it, leaves the line unanswered. Nothing is ever picked for the owner.
@@ -22,7 +39,7 @@ public static class InvoiceVatRateConflictPolicy
     {
         var picked = (choices ?? []).Where(choice => choice is not null && choice.OrderLineId == conflict.OrderLineId
                 && choice.ReportedRate == conflict.ReportedRate && choice.StoredRate == conflict.StoredRate && choice.CardRate == conflict.CardRate
-                && (choice.VatRate == conflict.ReportedRate || choice.VatRate == conflict.StoredRate || choice.VatRate == conflict.CardRate))
+                && conflict.OfferedRates.Contains(choice.VatRate))
             .Select(choice => choice.VatRate).Distinct().ToArray();
         return conflict with { ChosenRate = picked is [var rate] ? rate : null };
     }

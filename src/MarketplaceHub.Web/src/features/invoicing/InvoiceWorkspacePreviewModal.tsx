@@ -88,7 +88,7 @@ const notCreatedText = (label: string, reason?: string) => `${label} nolu sipari
 // "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): its own chunk, loaded only when a preview names such an order.
 const NoInvoiceDueWarningModal = lazy(() => import('./InvoiceNoInvoiceDueWarning').then(module => ({ default: module.NoInvoiceDueWarningModal })))
 // "KDV Oranı Uyuşmuyor" (owner, 26 Dec 2026): loaded only when a preview asks about a rate.
-const InvoiceVatRateConflicts = lazy(() => import('./InvoiceVatRateConflicts').then(module => ({ default: module.InvoiceVatRateConflicts })))
+const InvoiceVatRateConflicts = lazy(() => import('./InvoiceVatRateConflicts'))
 
 function actionLabel(action: string | null) {
   return action === 'DELIVERY_ONLY' ? 'Yalnız Platforma İletim'
@@ -112,33 +112,39 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   // The VAT rates picked per order; the preview is worked out again with them, its rows staying on screen meanwhile.
   const [vatRates, setVatRates] = useState<Record<string, VatRateChoice[]>>({})
   const keepRows = useRef(false)
+  const [attempt, setAttempt] = useState(0)
+  const previewAgain = () => { keepRows.current = true; setAttempt(count => count + 1) }
   const targetPayload = useMemo(() => JSON.stringify(targets.map(target => ({
     ...target,
     ...(acknowledged.includes(target.orderId) ? { acknowledgeNoInvoiceDue: true } : {}),
-    ...(vatRates[target.orderId] ? { vatRateChoices: vatRates[target.orderId] } : {})
+    vatRateChoices: vatRates[target.orderId]
   }))), [targets, acknowledged, vatRates])
   const previews = useMemo(() => allPreviews.filter(item => !skipped.includes(item.orderId)), [allPreviews, skipped])
   const pendingWarning = answered || loading ? [] : pendingNoInvoiceDue(allPreviews)
   // What the approval acts on, and whether it only delivers invoices already issued: the button and the texts then say so.
-  const eligible = previews.filter(item => item.canConfirm)
+  // The rows left on screen after a failed request answer an earlier one: nothing is approved until a try succeeds.
+  const eligible = error ? [] : previews.filter(item => item.canConfirm)
   const deliveryOnly = previews.length > 0 && (eligible.length ? eligible : previews).every(item => item.nextAction === 'DELIVERY_ONLY')
 
   useEffect(() => {
     let active = true
+    const request = new AbortController()
     setLoading(true); setError(null)
     if (!keepRows.current) setPreviews([])
     keepRows.current = false
-    void hubApi<ApiAnswer<'postInvoiceWorkspacePreview'>>('/invoice-workspace/preview', { method: 'POST', read: true, body: JSON.stringify({ items: JSON.parse(targetPayload) as InvoicePreviewTarget[], includeInternetSalesInfo }) })
+    void hubApi<ApiAnswer<'postInvoiceWorkspacePreview'>>('/invoice-workspace/preview', {
+      method: 'POST', read: true, signal: request.signal, body: JSON.stringify({ items: JSON.parse(targetPayload) as InvoicePreviewTarget[], includeInternetSalesInfo })
+    })
       .then(items => { if (active) setPreviews(items) })
       .catch(reason => { if (active) setError(reason) })
       .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [targetPayload, includeInternetSalesInfo])
+    return () => { active = false; request.abort() }
+  }, [targetPayload, includeInternetSalesInfo, attempt])
 
   // The write goes out immediately: the dialog closes right away and the outcome arrives as a notification.
   function confirm() {
     const body = JSON.stringify({ items: eligible.map(item => ({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: item.providerConnectionId, previewDigest: item.previewDigest, ...(item.noInvoiceDueAcknowledged ? { acknowledgeNoInvoiceDue: true } : {}),
-      ...(item.vatRateConflicts?.length ? { vatRateChoices: item.vatRateConflicts.flatMap(conflict => conflict.chosenRate === null ? [] : [vatRateChoice(conflict, conflict.chosenRate)]) } : {}) })), includeInternetSalesInfo })
+      vatRateChoices: item.vatRateConflicts?.map(conflict => vatRateChoice(conflict, conflict.chosenRate!)) })), includeInternetSalesInfo })
     const labels = new Map(eligible.map(item => [item.packageId, `#${item.orderNumber}`]))
     const previewsByPackage = new Map(eligible.map(item => [item.packageId, item]))
     // Each result names its order and marketplace; a completed one opens its invoice, a refused one its order.
@@ -259,18 +265,19 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
       <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda {deliveryOnly ? 'kesilmiş fatura pazaryerine iletilir' : 'fatura hemen kesilir'} ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
       <div className="invoice-detail-body">
-        {loading && !previews.length ? <Busy text="Sipariş ve fatura verileri okunuyor…" /> : error && !previews.length ? <ErrorBox error={error} /> : <>
-          {error && <ErrorBox error={error} />}
-          {previews.length > 0 && <p className="invoice-detail-muted" role="status">{loading ? 'Fatura seçtiğin oranla yeniden hesaplanıyor…' : invoicePreviewSummary(previews)}</p>}
+        {loading && !previews.length ? <Busy text="Sipariş ve fatura verileri okunuyor…" /> : error && !previews.length ? <ErrorBox error={error} onRetry={previewAgain} /> : <>
+          {error && <ErrorBox error={error} onRetry={previewAgain} />}
+          {previews.length > 0 && !error && <p className="invoice-detail-muted" role="status">{loading ? 'Fatura yeniden hesaplanıyor…' : invoicePreviewSummary(previews)}</p>}
           {previews.map(item => {
             return <article className="invoice-workspace-preview-card" key={item.orderId}>
               <div className="invoice-workspace-preview-heading"><div><strong><PlatformSquareMark code={item.platformCode} name={item.platformName} size="sm" /> {item.platformName} #{item.orderNumber}</strong><span>{[invoiceEnvironmentLabel(item.environment), item.customerType, item.invoiceType && invoiceTypeLabel(item.invoiceType)].filter(Boolean).join(', ')}</span></div><span className={`badge ${item.canConfirm ? 'good' : 'neutral'}`}><i aria-hidden="true" />{actionLabel(item.nextAction)}</span></div>
               <div className="invoice-workspace-preview-targets"><span className="invoice-workspace-preview-targets-label">{item.nextAction === 'DELIVERY_ONLY' ? 'Kesilmiş fatura' : 'Tek mali fatura kesilir ve'} {(item.targetPackageNumbers?.length ?? 0) || 1} pakete iletilir</span>{(item.targetPackageNumbers?.length ? item.targetPackageNumbers : []).filter(number => formatPackageLabel(number)).map(number => <span className="invoice-workspace-preview-package" key={number}><UiIcon name="box" size={14} />{formatPackageLabel(number)}</span>)}{!item.targetPackageNumbers?.length && <span className="invoice-workspace-preview-package">Paket numarası yok</span>}</div>
-              {item.vatRateConflicts?.length ? <Suspense fallback={null}>
-                <InvoiceVatRateConflicts conflicts={item.vatRateConflicts} picks={vatRates[item.orderId]} loading={loading}
-                  onPick={picks => { keepRows.current = true; setVatRates({ ...vatRates, [item.orderId]: picks }) }} />
+              {item.vatRateConflicts ? <Suspense fallback={null}>
+                <InvoiceVatRateConflicts conflicts={item.vatRateConflicts} picks={vatRates[item.orderId]} loading={loading} failed={Boolean(error)}
+                  onPick={picks => { previewAgain(); setVatRates({ ...vatRates, [item.orderId]: picks }) }} />
               </Suspense> : null}
-              {item.lines.length > 0 && item.totals ? <InvoiceDraftDocument item={item} /> : item.existingInvoiceId && !item.vatRateConflicts?.some(conflict => conflict.chosenRate === null) && <p className="invoice-detail-muted">
+              {item.lines.length > 0 && item.totals && !(error && item.vatRateConflicts) ? <InvoiceDraftDocument item={item} />
+                : item.existingInvoiceId && !item.vatRateConflicts && <p className="invoice-detail-muted">
                 {issuedInvoiceStatuses.has(item.existingInvoiceStatus ?? '') ? 'Bu siparişin faturası daha önce kesildi' : 'Bu siparişte bir fatura kaydı var'}; alıcısı ve tutarları fatura kaydındadır, burada yeniden hesaplanmaz.</p>}
               {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description}: {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
               {item.noInvoiceDueAcknowledged && <p className="invoice-workspace-preview-blocked" role="status">{noInvoiceDueAcknowledgedText}</p>}
