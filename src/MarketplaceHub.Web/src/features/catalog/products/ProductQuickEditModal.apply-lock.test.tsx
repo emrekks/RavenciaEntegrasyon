@@ -171,7 +171,7 @@ describe('Varyantlara Uygula while its code is still downloading', () => {
     gates.draftApply.mockResolvedValue(null)
     const spies = await openEditorWindow()
     await click(applyButton())
-    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Hiçbir şey uygulanmadı'))
+    await until(() => expect(document.body.querySelector('.rr-m-foot .rr-qe-result')?.textContent).toContain('Hiçbir şey uygulanmadı. Yeniden deneyin; olmazsa pencereyi kapatıp ürünü kaydedin ve sayfayı yenileyin.'))
     expect(spies.onApply).not.toHaveBeenCalled()
     expect(spies.onToggleCustom).not.toHaveBeenCalled()
     expect(applyButton().disabled).toBe(false)
@@ -190,6 +190,26 @@ describe('the loader of that code', () => {
     const { loadDraftApply } = await vi.importActual<typeof import('./quick-edit-loaders')>('./quick-edit-loaders')
     await expect(loadDraftApply()).resolves.toBeNull()
     vi.doUnmock('./quick-edit-draft-apply')
+  })
+
+  // Vite announces a failed import() with vite:preloadError before it rejects; the app then asks the server whether a new
+  // release is out and reloads. readServerEntry is that question's first step.
+  it('never lets a failed download reload the page', async () => {
+    vi.resetModules()
+    const readServerEntry = vi.fn(async () => '/assets/index-new.js')
+    vi.doMock('../../../shared/new-build', () => ({ ownBuildEntry: '/assets/index-old.js', readServerEntry }))
+    vi.doMock('./quick-edit-draft-apply', () => {
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    const { listenForPreloadErrors } = await import('../../../shared/lazy-page')
+    const { loadDraftApply } = await vi.importActual<typeof import('./quick-edit-loaders')>('./quick-edit-loaders')
+    const stop = listenForPreloadErrors()
+    await expect(loadDraftApply()).resolves.toBeNull()
+    expect(readServerEntry).not.toHaveBeenCalled()
+    stop()
+    vi.doUnmock('./quick-edit-draft-apply')
+    vi.doUnmock('../../../shared/new-build')
   })
 })
 

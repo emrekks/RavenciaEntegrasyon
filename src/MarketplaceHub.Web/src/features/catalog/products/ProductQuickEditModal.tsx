@@ -137,7 +137,7 @@ function useWantedRef(now: boolean) {
 async function handToEditor(wanted: { readonly current: boolean }, draft: QuickEditDraft, values: Record<string, QuickEditDraftValues>, targets: string[], typed: { list: string; sale: string; cost: string; stock: string } | undefined, stockAction: 'SET' | 'ADD' | 'SUBTRACT', customDrafts: Record<string, boolean>, channelChanges: QuickEditChannelChange[]) {
   const applier = await loadDraftApply()
   if (!wanted.current) return null
-  if (!applier) return 'Hiçbir şey uygulanmadı. Yeniden deneyin.'
+  if (!applier) return 'Hiçbir şey uygulanmadı. Yeniden deneyin; olmazsa pencereyi kapatıp ürünü kaydedin ve sayfayı yenileyin.'
   const bulk = { listPrice: typed?.list ?? '', salePrice: typed?.sale ?? '', costPrice: typed?.cost ?? '', stockAction, stockAmount: typed?.stock ?? '' }
   const result = applier.applyQuickEditDraft(draft.rows, values, new Set(targets), bulk, row => variantAxisParts(row.optionSignature).map(part => part.value).join(', ') || row.sku || 'Varyant')
   if (!result.ok) return result.message
