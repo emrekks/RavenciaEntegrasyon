@@ -42,6 +42,8 @@ _Son doğrulama: 9 Aralık 2026._
 - **İşlem Takibi**: görülmemiş açık sorun sayısı (uyarı rengindedir).
 - 999'dan büyük sayı "999" görünür. Rozetler yalnız sekme ekrandayken yenilenir; bu yenilemeler kullanıcı hareketi
   sayılmaz, açık kalan sekme oturumun boşta kalma süresini uzatmaz (`App.tsx` › `hubPoll`, `menu-badge-refresh.ts` › `menuBadgeRefetchInterval`).
+- Panel sekmesi ekranda değilken (başka sekme, küçültülmüş pencere) değişiklik duyuruları da hiçbir listeyi ya da sayıyı okutmaz; değişen her şey
+  sekmeye dönüldüğü anda bir kez okunur (`useOperationsRealtime.ts` › `useOperationsRealtime`).
 
 ## 1.3 Üst çubuk, arama, tema
 

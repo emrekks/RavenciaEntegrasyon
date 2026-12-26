@@ -36,7 +36,23 @@ export function useOperationsRealtime(enabled: boolean) {
     const pendingResources = new Set<string>()
     const pendingEvents: RealtimeEvent[] = []
     const refetchable = (query: Query) => !skipsRealtimeRefetch(query.queryKey, query.state.data)
-    const throttle = new RealtimeInvalidationThrottle(queryKey => { void client.invalidateQueries({ queryKey, predicate: refetchable }) })
+    // A tab nobody sees does not read on an announcement (C-07): it only marks the answers old and reads each announced root
+    // once, at the moment the tab is shown again. The connection stays up, so nothing announced meanwhile is lost.
+    const unseen = new Map<string, readonly string[]>()
+    const refresh = (queryKey: readonly string[]) => {
+      const hidden = document.visibilityState === 'hidden'
+      if (hidden) unseen.set(queryKey.join('\u0000'), queryKey)
+      void client.invalidateQueries({ queryKey, predicate: refetchable, refetchType: hidden ? 'none' : 'active' })
+    }
+    const readUnseen = () => {
+      if (document.visibilityState === 'hidden') return
+      const roots = [...unseen.values()]
+      unseen.clear()
+      roots.forEach(refresh)
+    }
+    // Added before the catch-up's own listener, so its focus reads join these instead of being cancelled by them.
+    document.addEventListener('visibilitychange', readUnseen)
+    const throttle = new RealtimeInvalidationThrottle(refresh)
     // The job a screen has open (İşlem Takibi's detail) follows its own changes at once.
     const isWatchedJob = (jobId: string) => client.getQueryCache().findAll({ queryKey: queryKeys.job(jobId), exact: true, type: 'active' }).length > 0
     // The bell's "Yeni Sipariş" row is written when the order read ends, after its orders were announced here: an order
@@ -44,7 +60,7 @@ export function useOperationsRealtime(enabled: boolean) {
     let noticeTimer: number | null = null
     const refreshNewOrderNoticesSoon = () => {
       if (noticeTimer !== null) window.clearTimeout(noticeTimer)
-      noticeTimer = window.setTimeout(() => { noticeTimer = null; void client.invalidateQueries({ queryKey: queryKeys.newOrderNotices() }) }, newOrderNoticeDelayMs)
+      noticeTimer = window.setTimeout(() => { noticeTimer = null; refresh(queryKeys.newOrderNotices()) }, newOrderNoticeDelayMs)
     }
     const flush = () => {
       flushTimer = null
@@ -120,6 +136,7 @@ export function useOperationsRealtime(enabled: boolean) {
       stopped = true
       setRealtimeConnected(false)
       document.removeEventListener('visibilitychange', reconnectWhenVisible)
+      document.removeEventListener('visibilitychange', readUnseen)
       if (retryTimer !== null) window.clearTimeout(retryTimer)
       if (flushTimer !== null) window.clearTimeout(flushTimer)
       if (noticeTimer !== null) window.clearTimeout(noticeTimer)
