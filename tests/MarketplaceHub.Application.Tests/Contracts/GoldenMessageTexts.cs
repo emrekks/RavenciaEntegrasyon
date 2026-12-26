@@ -104,7 +104,7 @@ internal static class GoldenMessageTexts
         ["PRICE_INVENTORY_PUSH_IN_FLIGHT"] = "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.",
         ["PRICE_INVENTORY_REJECTED"] = "Pazaryeri fiyat-stok gönderimindeki bütün satırları reddetti.",
         ["PRICE_INVENTORY_REJECTED#2"] = "Pazar yeri fiyat-stok isteğini satır sonucu vermeden tamamen reddetti; fiyat ve stok değerlerini kontrol edin.",
-        ["PRODUCT_BATCH_CONTRACT_INVALID"] = "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+        ["PRODUCT_BATCH_CONTRACT_INVALID"] = "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
         ["PRODUCT_BATCH_PENDING#1"] = "N11 ürün açma görevinin sonucu bekleniyor.",
         ["PRODUCT_BATCH_PENDING#2"] = "N11 ürün açma görevi işleniyor.",
         ["PRODUCT_BATCH_PENDING#3"] = "Pazarama ürün açma sonucu bekleniyor.",

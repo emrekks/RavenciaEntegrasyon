@@ -89,7 +89,7 @@ internal sealed partial class ProductJobService
             return await MarkPublicationResult(tenantId, connectionId, profile, "CREATE_REJECTED", refusal.Code, JobExecutionResult.Blocked(refusal.Code, refusal.Summary, payload.ExternalOperationId), cancellationToken, payload.PayloadHash);
         if (!string.Equals(operationStatus.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase)) return await MarkPublicationResult(tenantId,
             connectionId, profile, "MANUAL_REVIEW", "PRODUCT_BATCH_STATUS_UNKNOWN",
-            JobExecutionResult.ManualReview("PRODUCT_BATCH_STATUS_UNKNOWN", "Batch servisi tanınmayan bir durum döndürdü.",
+            JobExecutionResult.ManualReview("PRODUCT_BATCH_STATUS_UNKNOWN", "Pazaryeri, toplu gönderim için tanınmayan bir durum döndürdü.",
                 payload.ExternalOperationId),
             cancellationToken, payload.PayloadHash);
 
@@ -302,7 +302,7 @@ internal sealed partial class ProductJobService
         else if (isShopify) resultByKey = resultByKey.Where(x => resultKeyByListing.ContainsKey(x.Key)).ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         if (resultByKey.Keys.Any(key => !resultKeyByListing.ContainsKey(key))) return await MarkPublicationResult(tenantId, connectionId, profile,
             "MANUAL_REVIEW", "PRODUCT_BATCH_CONTRACT_INVALID",
-            JobExecutionResult.ManualReview("PRODUCT_BATCH_CONTRACT_INVALID", "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+            JobExecutionResult.ManualReview("PRODUCT_BATCH_CONTRACT_INVALID", "Toplu gönderim sonucu bilinmeyen merchantSku/barkod içeriyor.",
                 payload.ExternalOperationId),
             cancellationToken, payload.PayloadHash);
         // A sent item the result does not list yet, or lists without a final outcome (a refusal it marks retryable, as

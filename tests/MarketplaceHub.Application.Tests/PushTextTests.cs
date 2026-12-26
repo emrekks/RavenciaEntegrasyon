@@ -1,5 +1,7 @@
 using System.Text.Json;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Push;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -23,8 +25,8 @@ public sealed class PushTextTests
     [InlineData("JOB_ERRORS", 50, true, "İşlem Hatası")]
     [InlineData("JOB_ERRORS", null, false, "İşlem Hatası")]
     [InlineData("INVOICE_ERRORS", 1, false, "Fatura Hatası")]
-    [InlineData("INVOICE_ERRORS", 3, false, "Fatura Hatası")]
-    [InlineData("INVOICE_ERRORS", 50, true, "Fatura Hatası")]
+    [InlineData("INVOICE_ERRORS", 3, false, "3 Fatura Hatası")]
+    [InlineData("INVOICE_ERRORS", 50, true, "50+ Fatura Hatası")]
     [InlineData("INVOICE_ERRORS", null, false, "Fatura Hatası")]
     [InlineData("ORDER_QUARANTINE", 1, false, "Okunamayan Sipariş")]
     [InlineData("ORDER_QUARANTINE", 3, false, "Okunamayan Sipariş")]
@@ -62,6 +64,29 @@ public sealed class PushTextTests
         var both = PushText.CountOf(JsonSerializer.Serialize(new { items = new[] { whole, part } }, NewOrderNotice.PayloadJson));
         Assert.Equal(new PushCount(2, Partial: 1), both);
         Assert.Equal(new PushCount(3, Partial: 1), PushCount.Sum([both, new(1)]));
+    }
+
+    // F4-2: a burst of one store's invoice errors says how many notices it stands for; an unknown result among them is not counted.
+    [Theory]
+    [InlineData(5, 0, "5 Fatura Hatası")]
+    [InlineData(5, 2, "3 Fatura Hatası")]
+    [InlineData(5, 4, "Fatura Hatası")]
+    [InlineData(5, 5, "Fatura Sonucu Belirsiz")]
+    public void ABurstOfInvoiceErrorsIsCounted(int notices, int unknown, string words)
+    {
+        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, new Dictionary<string, bool>());
+        var burst = Enumerable.Range(0, notices).Select(index => new PushNotice(Guid.NewGuid(), PushKinds.InvoiceErrors, null, "TRENDYOL", "Ravencia", null,
+            PushCount.Unknown, At.AddMinutes(index + 1), index < unknown));
+        Assert.Equal($"Trendyol Ravencia: {words}", Assert.Single(PushPlan.For(phone, burst)).Body);
+    }
+
+    // One notice keeps the fixed words, whatever its card lists.
+    [Fact]
+    public void ASingleInvoiceErrorCarriesNoNumber()
+    {
+        var phone = new PushRecipient(Guid.NewGuid(), Guid.NewGuid(), "token", "production", At, At, MembershipRole.Owner, new Dictionary<string, bool>());
+        var one = new PushNotice(Guid.NewGuid(), PushKinds.InvoiceErrors, null, "TRENDYOL", "Ravencia", null, new(4), At.AddMinutes(1));
+        Assert.Equal("Trendyol Ravencia: Fatura Hatası", Assert.Single(PushPlan.For(phone, [one])).Body);
     }
 
     [Fact]
