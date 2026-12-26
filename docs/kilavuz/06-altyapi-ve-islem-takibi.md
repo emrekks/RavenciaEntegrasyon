@@ -172,7 +172,7 @@ Sıra: **commit → `codex/<konu>` dalı → Validate yeşil → `main` → Depl
    Kuyruk tektir: betiğin yerel yedek yolu da (dispatch reddedilince ya da `SHIP_LOCAL=1`) `main`'e dokunmadan önce aynı kuyruğun
    kilidini alır. Force-push yok.
 2. **Validate** (`.github/workflows/ci.yml`): `main` ve `codex/**` itişlerinde (ayrıca pull request'te); işler: plan (değişen içeriğe göre hangi
-   işlerin koşacağını seçer), ops, backend-format, backend-build, backend, doc-tests (kılavuz ve belge testleri; yalnız backend işleri
+   işlerin koşacağını seçer), ops, backend-format, backend-analyze, backend-build, backend, doc-tests (kılavuz ve belge testleri; yalnız backend işleri
    atlandığında), backend-postgres, backup-chain, postgres-boot, image-app, image-edge, frontend, ui-layout, ui-design ve sonda gate. Bunların hepsi
    zorunludur: biri kırmızıysa gate düşer, atlanan iş geçmiş sayılır. İki yardımcı iş Validate'i düşürmez: image-mirror (PostgreSQL imajını
    GHCR'ye kopyalar) ve nuget-cache (yalnız `main` itişinde NuGet önbelleğini yazar). Ayrıntısı `docs/CI-CD-DEPLOY.md` "Hız" bölümünde.
