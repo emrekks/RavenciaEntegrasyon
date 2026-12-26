@@ -895,9 +895,19 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
             {
                 db.FileAssetArchives.Add(new FileAssetArchive
                 {
-                    Id = Guid.CreateVersion7(), TenantId = tenant.Id, AssetRef = Guid.NewGuid(), Version = 1, Status = FileAssetArchiveStatus.Archived,
-                    SourceUrl = "https://cdn.example.com/x.jpg", ArchivePath = path, SizeBytes = 1, Sha256 = new string('0', 64),
-                    FailureReason = ProductMediaArchiveService.DeleteRefused, LastAttemptAt = refusedAt, CreatedAt = refusedAt, UpdatedAt = refusedAt
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    AssetRef = Guid.NewGuid(),
+                    Version = 1,
+                    Status = FileAssetArchiveStatus.Archived,
+                    SourceUrl = "https://cdn.example.com/x.jpg",
+                    ArchivePath = path,
+                    SizeBytes = 1,
+                    Sha256 = new string('0', 64),
+                    FailureReason = ProductMediaArchiveService.DeleteRefused,
+                    LastAttemptAt = refusedAt,
+                    CreatedAt = refusedAt,
+                    UpdatedAt = refusedAt
                 });
                 await db.SaveChangesAsync();
             }
