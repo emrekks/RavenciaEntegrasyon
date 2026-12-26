@@ -137,7 +137,7 @@ internal sealed partial class ShipmentService
         return result.IsSuccess
             ? ServiceResult<IReadOnlyList<RemoteCargoCompany>>.Ok(result.Value!)
             : ServiceResult<IReadOnlyList<RemoteCargoCompany>>
-                .Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.SafeMessage
+                .Fail(result.Error?.Code ?? "HEPSIBURADA_CARGO_COMPANIES_FAILED", result.Error?.InlineMessage()
                     ?? "Hepsiburada kargo firmaları okunamadı.", result.Error?.HttpStatus is >= 400 and <= 599 ? result.Error.HttpStatus.Value : 502);
     }
 
@@ -230,7 +230,7 @@ internal sealed partial class ShipmentService
         var eligible = await orders.GetPackageableLineItemsAsync(new AdapterContext(tenantId, connection.Id, correlationId, $"{normalizedKey}:eligible", timeProvider.GetUtcNow().AddSeconds(30)), seed.LineItemId, cancellationToken);
         if (!eligible.IsSuccess && eligible.Error?.Class != AdapterErrorClass.NotFound)
             return ServiceResult<CreateOrderPackageResult>
-                .Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.SafeMessage ?? "Paketlenebilir kalemler okunamadı.",
+                .Fail(eligible.Error?.Code ?? "PACKAGEABLE_LINES_READ_FAILED", eligible.Error?.InlineMessage() ?? "Paketlenebilir kalemler okunamadı.",
                     eligible.Error?.HttpStatus is >= 400 and <= 599 ? eligible.Error.HttpStatus.Value : 502);
         // Hepsiburada returns 404 when no *additional* lines can join the seed.
         // The seed itself can still be packaged, so preserve it as eligible.
@@ -262,7 +262,7 @@ internal sealed partial class ShipmentService
             var error = sent.Error;
             if (sent.Outcome == ExternalEffectSendOutcome.Uncertain) return await VerifyLaterAsync<CreateOrderPackageResult>(effect, cancellationToken);
             await effects.ReleaseAsync(effect, cancellationToken);
-            return ServiceResult<CreateOrderPackageResult>.Fail(error.Code, error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
+            return ServiceResult<CreateOrderPackageResult>.Fail(error.Code, error.InlineMessage(), error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502);
         }
 
         // No local projection here (only the effect row is written): the new package reaches the

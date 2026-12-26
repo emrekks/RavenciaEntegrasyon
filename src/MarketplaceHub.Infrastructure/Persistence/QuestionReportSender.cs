@@ -71,7 +71,7 @@ internal static class QuestionReportSender
                 CreatedAt = timeProvider.GetUtcNow()
             });
             await db.SaveChangesAsync(CancellationToken.None);
-            return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.SafeMessage, sent.Error.HttpStatus ?? 502);
+            return ServiceResult<MarketplaceQuestionView>.Fail(sent.Error.Code, sent.Error.InlineMessage(uncertain), sent.Error.HttpStatus ?? 502);
         }
         return null;
 

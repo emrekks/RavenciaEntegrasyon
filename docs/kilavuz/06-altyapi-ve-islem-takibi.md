@@ -463,6 +463,10 @@ _Son doğrulama: 9 Aralık 2026._
 
 - **Paylaşılan kova**: API ve Worker aynı jeton kovasını kullanır; kota satıcı başına bir kez sayılır (`SharedRateLimiter.cs` › `ISharedRateLimiter`).
 - Dakika başına istek sayıları tutulur, 30 günden eskisi silinir (`JobRetentionService.cs` › `RateLimitUsageRetention`).
+- Pazaryeri hatasının metni nerede okunduğuna göre biter: kuyruktaki iş kendisi yeniden çalıştığı için "yeniden denenecek" der;
+  panelde beklenen anlık işlemi (Bağlantıyı Test Et, İşleme Al, soru cevabı, anlık sipariş yenileme) kimse yinelemediği için "Şimdi
+  tamamlanamadı; birazdan yeniden deneyin." yazar, sonucu belirsiz kalan gönderimde önce güncel durumun kontrol edilmesini ister
+  (`InlineAdapterMessages.cs` › `InlineMessage`).
 - 429 ya da kimlik reddi gelince bağlantı + grup süre dolana kadar kiralanmaz (**bağlantı geri çekilmesi**).
 - **Kota farkındalıklı çalışma** (Kuyruk Faz 3, `Worker:QuotaAwareWork:Enabled`, worker'da açık): kotası onu slotta 10 sn
   ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene

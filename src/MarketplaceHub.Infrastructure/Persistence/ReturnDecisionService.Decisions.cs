@@ -333,7 +333,7 @@ internal sealed partial class ReturnDecisionService
             decision.Status = "FAILED";
             ReturnPendingStock.Drop(decision, decision.CompletedAt.Value);
             await db.SaveChangesAsync(cancellationToken);
-            return Stop(ServiceResult<ReturnDetailView>.Fail(error.Code, error.SafeMessage, error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502));
+            return Stop(ServiceResult<ReturnDetailView>.Fail(error.Code, error.InlineMessage(), error.HttpStatus is >= 400 and <= 599 ? error.HttpStatus.Value : 502));
         }
 
         var result = sent.Result;
