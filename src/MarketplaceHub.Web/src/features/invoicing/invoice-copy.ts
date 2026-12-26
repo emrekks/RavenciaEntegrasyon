@@ -1,4 +1,4 @@
-import { invoiceStatusLabel } from '../../shared/status-labels'
+import { invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../shared/idempotency'
 import { hasInvoiceFailureReason, invoiceFailureReason, invoiceFailureReasonFor } from './invoice-failure-reasons'
 import { formatDateTime } from '../../shared/format-date'
@@ -86,6 +86,24 @@ export function invoiceDetailActionLabel(action: string, status?: string) {
     CANCEL: 'E-Arşiv İptal İsteği Gönder',
     VALIDATE: 'Yerel Doğrula',
   } as Record<string, string>)[action] ?? readable(action)
+}
+
+// The record page's codes in words; a code this list does not know stays as it is.
+const sequencePurposeLabels: Record<string, string> = { SALE: 'Satış Faturası', ADJUSTMENT: 'Düzeltme Faturası', REPLACED: 'Yenisiyle Değiştirilen Kayıt', SHOPIFY_MANUAL: 'Elle Takip Edilen Shopify Faturası' }
+const deliveryTypeLabels: Record<string, string> = { LINK: 'Fatura Bağlantısı' }
+const documentTypeLabels: Record<string, string> = { PDF: 'PDF Belgesi', URL: 'Fatura Bağlantısı' }
+
+export function invoiceSequencePurposeLabel(purpose: string) {
+  return sequencePurposeLabels[purpose] ?? purpose
+}
+
+export function invoiceDeliveryTypeLabel(deliveryType: string) {
+  return deliveryTypeLabels[deliveryType] ?? deliveryType
+}
+
+/** A document type the panel names elsewhere (MANUAL_UPLOAD, MARKETPLACE_DELIVERY) keeps that name. */
+export function invoiceDocumentTypeLabel(documentType: string) {
+  return documentTypeLabels[documentType] ?? statusLabel(documentType)
 }
 
 export function invoiceEnvironmentLabel(environment: string | null | undefined) {

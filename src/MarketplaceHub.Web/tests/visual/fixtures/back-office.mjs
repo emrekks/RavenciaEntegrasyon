@@ -256,7 +256,7 @@ function invoiceDetail({ match }) {
   return {
     id,
     orderNumber: row.orderNumber,
-    invoiceType: 'E_ARCHIVE',
+    invoiceType: 'EARSIVFATURA',
     status,
     currency: 'TRY',
     payableTotal: row.amount,
@@ -267,7 +267,7 @@ function invoiceDetail({ match }) {
     orderId: row.orderId,
     packageId: row.packageId,
     providerConnectionId: row.platformCode === 'SHOPIFY' ? 'c-sh' : 'c-ef',
-    sequencePurpose: 'E_ARSIV_SATIS',
+    sequencePurpose: 'SALE',
     ettnUuid: issued ? '3f6c2a1e-8b4d-4c9a-9e21-5d7b0a4c1f08' : null,
     taxExclusiveTotal,
     discountTotal: 0,
@@ -278,7 +278,7 @@ function invoiceDetail({ match }) {
     lines,
     documents: row.invoiceDocumentAvailable ? [{ id: `${id}-doc-1`, documentType: 'PDF', sha256: '9b2f61d8c0a4e7f35a1c88d2e4b07f6a3d915c2e8f4b7a06c1d3e5f7a9b2c4d6', createdAt: '2026-10-18T10:08:00Z' }] : [],
     attempts: issued ? [{ attemptNumber: 1, outcome: 'SUCCESS', errorCode: null, startedAt: '2026-10-18T10:06:00Z', completedAt: '2026-10-18T10:07:00Z' }] : [],
-    deliveries: row.deliveryStatus ? [{ id: `${id}-delivery-1`, deliveryType: 'MARKETPLACE_LINK', status: row.deliveryStatus, externalReference: row.invoiceDeliveryReference, errorCode: row.invoiceErrorCode, createdAt: '2026-10-18T10:09:00Z' }] : [],
+    deliveries: row.deliveryStatus ? [{ id: `${id}-delivery-1`, deliveryType: 'LINK', status: row.deliveryStatus, externalReference: row.invoiceDeliveryReference, errorCode: row.invoiceErrorCode, createdAt: '2026-10-18T10:09:00Z' }] : [],
     allowedActions: status === 'DRAFT' ? ['VALIDATE'] : ['RECONCILE'],
     requiresSensitiveConfirmation: false,
   }

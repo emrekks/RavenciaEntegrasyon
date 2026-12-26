@@ -461,3 +461,11 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
 .app-shell.stitch-shell main .reference-invoices-page .invoice-document-link, .app-shell.stitch-shell main .invoice-detail-modal .invoice-document-link { min-height: 28px; }
 /* The list's refresh failed: the note and its Tekrar Dene above the rows already read. */
 @layer features { .invoice-list-stale { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; } }
+/* Fatura Detayı (/invoices/:id): its three figures are the shared .metrics cards, three abreast, one under another on a
+   phone; the long ETTN wraps inside its card. */
+@layer features { .app-shell.stitch-shell main .invoice-record-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.app-shell.stitch-shell main .invoice-record-summary :is(strong, p) { margin: 0; overflow-wrap: anywhere; }
+.app-shell.stitch-shell main .invoice-record-summary strong { font-size: 18px; line-height: 1.35; }
+/* A narrow column drops a delivery's status under its name instead of cutting it. */
+.app-shell.stitch-shell main .invoice-record-summary ~ .split .record-card { flex-wrap: wrap; }
+@media (max-width: 760px) { .app-shell.stitch-shell main .invoice-record-summary { grid-template-columns: minmax(0, 1fr); } } }
