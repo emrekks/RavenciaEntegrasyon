@@ -282,6 +282,7 @@
 +          "card:Bluz Beyaz": 1,
 +          "card:Bluz Kırmızı": 1
 +        },
++        "SavedVariantOrder": null,
 +        "FamilyGalleries": [
 +          {
 +            "ProductId": "card:Bluz Siyah",
@@ -320,7 +321,7 @@
 +        "Tags": null
 +      }
 +    },
-@ 3-622 "1. open majority:A"→"2. open majority:B"  Runs[2. open majority:B]
+@ 3-623 "1. open majority:A"→"2. open majority:B"  Runs[2. open majority:B]
 =5
 ~        "Id": "card:Bluz Beyaz",
 ~        "Title": "Bluz Beyaz",
@@ -421,10 +422,10 @@
 -          "card:Bluz Siyah": 1,
 =1
 +          "card:Bluz Siyah": 1,
-=33
+=34
 ~        "SizeChartUrl": null,
 =6
-@ 623-1241 "2. open majority:B"→"3. open majority:C"  Runs[3. open majority:C]
+@ 624-1243 "2. open majority:B"→"3. open majority:C"  Runs[3. open majority:C]
 =5
 ~        "Id": "card:Bluz Kırmızı",
 ~        "Title": "Bluz Kırmızı",
@@ -485,7 +486,7 @@
 ~          "card:Bluz Kırmızı": 1,
 =1
 ~          "card:Bluz Beyaz": 1
-=39
+=40
 +    {
 +      "Step": "4. open single",
 +      "Succeeded": true,
@@ -500,7 +501,7 @@
 +        "UpdatedAt": "2030-01-01T09:00:00+00:00",
 +        "Version": 1,
 +        "Variants": [
-@ 1579-1641 "BLZ-BY-L"→"SNG-1"  Runs[4. open single].View.Variants[0]
+@ 1581-1643 "BLZ-BY-L"→"SNG-1"  Runs[4. open single].View.Variants[0]
 =4
 ~            "ModelCode": "SNG",
 ~            "OptionSignature": "-",
@@ -532,11 +533,11 @@
 +        "FamilyMediaUrls": [
 +          "https://cdn.example.test/editor/tek-1.jpg"
 +        ],
-@ 1708-1729 "2"→"1"  Runs[4. open single].View.PlatformStatuses
+@ 1710-1731 "2"→"1"  Runs[4. open single].View.PlatformStatuses
 =22
 +        "CategoryPath": "Bluz",
 +        "FamilyMediaItems": [
-@ 1786-1794 "kirmizi"→"tek"  Runs[4. open single].View.FamilyMediaItems[0]
+@ 1788-1796 "kirmizi"→"tek"  Runs[4. open single].View.FamilyMediaItems[0]
 =6
 ~              "Tek Ürün"
 =2
@@ -556,6 +557,9 @@
 +        "FamilyVersions": {
 +          "card:Tek Ürün": 1
 +        },
++        "SavedVariantOrder": [
++          "variant:SNG-1"
++        ],
 +        "FamilyGalleries": [
 +          {
 +            "ProductId": "card:Tek Ürün",
@@ -584,7 +588,7 @@
 +      },
 +      "View": null
 +    },
-@ 2021-2031 "5. open not-found"→"6. open another-tenant"  Runs[6. open another-tenant]
+@ 2027-2037 "5. open not-found"→"6. open another-tenant"  Runs[6. open another-tenant]
 =11
 +    {
 +      "Step": "7. save save-from-B",
@@ -592,7 +596,7 @@
 +      "Error": null,
 +      "Version": 2
 +    },
-@ 3-622 "1. open majority"→"8. open model-record"  Runs[8. open model-record:A]
+@ 3-623 "1. open majority"→"8. open model-record"  Runs[8. open model-record:A]
 =7
 ~        "Description": "Model açıklaması",
 =4
@@ -607,8 +611,8 @@
 ~          "card:Bluz Siyah": 2,
 ~          "card:Bluz Beyaz": 2,
 ~          "card:Bluz Kırmızı": 2
-=39
-@ 623-1241 "2. open majority"→"9. open model-record"  Runs[9. open model-record:B]
+=40
+@ 624-1243 "2. open majority"→"9. open model-record"  Runs[9. open model-record:B]
 =7
 ~        "Description": "Model açıklaması",
 =4
@@ -623,8 +627,8 @@
 ~          "card:Bluz Beyaz": 2,
 ~          "card:Bluz Siyah": 2,
 ~          "card:Bluz Kırmızı": 2
-=39
-@ 1242-1860 "3. open majority"→"10. open model-record"  Runs[10. open model-record:C]
+=40
+@ 1244-1863 "3. open majority"→"10. open model-record"  Runs[10. open model-record:C]
 =7
 ~        "Description": "Model açıklaması",
 =4
@@ -639,11 +643,11 @@
 ~          "card:Bluz Kırmızı": 2,
 ~          "card:Bluz Siyah": 2,
 ~          "card:Bluz Beyaz": 2
-=39
-@ 2049-2668 "8. open model-record"→"11. open record-stale"  Runs[11. open record-stale:A]
-=620
-@ 3288-3906 "10. open model-record"→"12. open record-stale"  Runs[12. open record-stale:C]
-=618
+=40
+@ 2055-2675 "8. open model-record"→"11. open record-stale"  Runs[11. open record-stale:A]
+=621
+@ 3296-3915 "10. open model-record"→"12. open record-stale"  Runs[12. open record-stale:C]
+=619
 ~    }
 +  ]
 +}

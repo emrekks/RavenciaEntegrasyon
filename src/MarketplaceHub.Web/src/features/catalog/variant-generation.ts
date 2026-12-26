@@ -169,7 +169,7 @@ export function generatedRowsReplacePlaceholder(current: readonly { optionSignat
 // barcodes number every row again in the sorted order.
 export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current: readonly T[], generated: readonly T[], options: {
   key: (signature: string) => string
-  sort: (rows: T[]) => T[]
+  sort: (rows: T[], held: number) => T[]
   keepExisting: boolean
   automaticBarcodes: boolean
   modelCode: string
@@ -193,7 +193,7 @@ export function mergeGeneratedVariantRows<T extends MergeableVariantRow>(current
       additions.push({ ...row, ...defaults })
     } else additions.push(row)
   }
-  const rows = sort([...current, ...additions])
+  const rows = sort([...current, ...additions], current.length)
   // Renumbering changes only the codes: a row already in the table keeps the prices it has.
   return automaticBarcodes && !keepExisting
     ? rows.map((row, index) => {

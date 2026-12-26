@@ -174,6 +174,14 @@ public static class ProductModelSavedValues
     internal static bool HoldsSavedFields(ProductModel model, IEnumerable<DateTimeOffset> cardsUpdatedAt) =>
         model.FieldsSavedAt is { } savedAt && cardsUpdatedAt.All(updatedAt => updatedAt <= savedAt);
 
+    // A product created in the editor is the model's first save there: its row order is the one the person gave
+    // (ProductEditorReadService.SavedVariantOrder). A card that joined a model with other cards leaves that model as it is.
+    public static Task MarkCreatedInEditorAsync(AppDbContext db, Guid tenantId, Guid productId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.ProductModels.Where(x => x.TenantId == tenantId && x.FieldsSavedAt == null
+                && db.Products.Any(card => card.TenantId == tenantId && card.Id == productId && card.FamilyId == x.Id)
+                && !db.Products.Any(card => card.TenantId == tenantId && card.Id != productId && card.FamilyId == x.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FieldsSavedAt, now), cancellationToken);
+
     // The editor saved the model's fields: the model record is marked as saved by the editor (FieldsSavedAt, the editor's
     // read of the record). KATALOG-14 D5 step B2b (review 1): the fields themselves are not written here. The save's own
     // transaction gave the model every field it changed, under the model row lock (ModelMirror, from ProductModelLinkCapture

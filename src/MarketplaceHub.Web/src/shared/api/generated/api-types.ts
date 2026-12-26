@@ -4367,6 +4367,7 @@ export type ProductView = {
   familyOrderedMediaUrls?: null | string[]
   familyProductIds?: null | string[]
   familyVersions?: null | Record<string, number>
+  savedVariantOrder?: null | string[]
   familyGalleries?: null | ProductFamilyGalleryView[]
   sizeChartUrl?: null | string
   familyImageUrl?: null | string

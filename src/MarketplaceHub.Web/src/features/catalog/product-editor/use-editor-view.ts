@@ -29,7 +29,7 @@ import { readVariantMediaAssignmentDraft, variantMediaAssignmentKey } from '../v
 import { useModelCodeHolder } from '../model-code-holder'
 import { MarketplaceConnection, VariantPlatformStatus, isColorOptionName, isProductPublicationConnection, productPublicationMode } from '../shared'
 import { VariantMediaGroup, VariantDraft } from './editor-types'
-import { sortVariantsAlphabetically, isProductPublicationChannel, isSizeOptionName, displayVariantOptionSignature, variantSignatureKey, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
+import { withAddedVariantRows, isProductPublicationChannel, isSizeOptionName, displayVariantOptionSignature, variantSignatureKey, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
 import type { EditorMediaPointerResult } from './use-editor-media-pointer'
@@ -249,7 +249,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
       const existing = new Map(variantRows.map(row => [variantSignatureKey(row.optionSignature), row]))
       const missingCombinations = generated.some(row => !existing.has(variantSignatureKey(row.optionSignature)))
       // Saved rows keep their codes, so on a saved product only a missing combination makes "Ürünleri Ekle" do something.
-      const automaticDefaultsOutOfDate = automaticBarcodeGeneration && !editProductId && sortVariantsAlphabetically(variantRows).some((row, index) => {
+      const automaticDefaultsOutOfDate = automaticBarcodeGeneration && !editProductId && withAddedVariantRows(variantRows, variantRows.length).some((row, index) => {
         const expected = buildVariantGenerationDefaults({ modelCode: form.modelCode, sequence: index + 1, automaticBarcodes: true, fallbackSalePrice, fallbackListPrice })
         return (row.sku !== expected.sku || row.barcode !== expected.barcode) && isGeneratedVariantCode(row.sku, form.modelCode) && isGeneratedVariantCode(row.barcode, form.modelCode)
       })

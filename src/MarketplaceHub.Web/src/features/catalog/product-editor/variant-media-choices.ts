@@ -13,7 +13,7 @@ import { optionSignatureFromOptions, orderMediaUrlsByVariants, rowOptionValue, t
 import { pinSizeChartLast, sizeChartKey } from './size-chart-order'
 import type { ProductMediaOption } from './variant-media-options'
 import type { VariantDraft, VariantMediaGroup } from './editor-types'
-import { rowMatchesVariantMediaValue, sortVariantsAlphabetically } from './editor-helpers'
+import { rowMatchesVariantMediaValue, savedVariantRows } from './editor-helpers'
 
 // What the windows read of a variant row.
 export type VariantMediaRow = Pick<VariantDraft, 'key' | 'optionSignature' | 'options' | 'attributeValueIds' | 'mediaRefs'>
@@ -165,7 +165,7 @@ export function savedVariantMediaPicker(product: Product) {
   const familyMediaOrder = uniqueMediaUrls(product.familyOrderedMediaUrls?.length ? product.familyOrderedMediaUrls : [...savedFamilyMediaUrls, ...savedMediaUrls])
   const draftMediaKeys = new Set(mediaUrls.map(mediaImageKey))
   const pendingRemovalMediaKeys = new Set((product.mediaUrls ?? []).map(mediaImageKey).filter(key => !draftMediaKeys.has(key)))
-  const rows = sortVariantsAlphabetically(product.variants).map(variant => {
+  const rows = savedVariantRows(product).map(variant => {
     const options = Object.fromEntries(variantOptionEntries(variant).map(option => [option.name, option.value]))
     return {
       key: variant.id,

@@ -182,6 +182,9 @@ public sealed record ProductView(
     // The Version of every card of FamilyProductIds as read (WEB-SAYFALAR-2): the editor sends them back with a save
     // (UpdateProductCommand.LoadedFamilyVersions), so a colour card changed meanwhile is not overwritten.
     public IReadOnlyDictionary<Guid, long>? FamilyVersions { get; init; }
+    // The editor's read only: the model's variants in the row order the editor last saved (dragging a row writes it). A variant
+    // added since by an import or a product file is not in it. Null when the editor never saved the model.
+    public IReadOnlyList<Guid>? SavedVariantOrder { get; init; }
     // Every colour card's own pictures (gallery, variant pictures, size chart), oldest card first whichever was opened:
     // the editor writes each colour's pictures to its own card from these.
     public IReadOnlyList<ProductFamilyGalleryView>? FamilyGalleries { get; init; }

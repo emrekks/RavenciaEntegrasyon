@@ -19,7 +19,7 @@ import { baselineWithWebColor } from './editor-reducer'
 import { channelPricingAfterRefill, copiedChannelPricing } from './marketplace-channel-pricing'
 import { Product, normalizeVariantOptionName, variantOptionEntries } from '../shared'
 import { PendingProductMediaFile } from './editor-types'
-import { seedVariantMediaRefs, sortVariantsAlphabetically } from './editor-helpers'
+import { savedVariantRows, seedVariantMediaRefs } from './editor-helpers'
 import { editorWarrantyText } from './required-fields'
 import { savedAttributeText } from './editor-number'
 import type { EditorProps } from './editor-types'
@@ -116,7 +116,7 @@ export function useEditorSeed(c: EditorProps & EditorStateResult & EditorMediaPo
     if (mode === 'edit') { setSeededProductId(product.id); seededProduct.current = product }
     const primary = product.variants[0]
     const initialModelCode = primary?.modelCode ?? product.modelCode ?? ''
-    const sortedVariants = sortVariantsAlphabetically(product.variants)
+    const sortedVariants = savedVariantRows(product)
     const removedMediaKeys = mode === 'copy' ? copyRemovedMedia.current : []
     const savedMediaUrls = withoutCopyRemovedMedia(orderMediaUrlsByVariants(product.variants, product.mediaUrls ?? [], product.primaryImageUrl, product.hasCustomMediaOrder, product.id), removedMediaKeys)
     const savedFamilyMediaUrls = withoutCopyRemovedMedia(product.familyMediaUrls ?? product.familyMediaItems?.map(item => item.url) ?? [], removedMediaKeys)

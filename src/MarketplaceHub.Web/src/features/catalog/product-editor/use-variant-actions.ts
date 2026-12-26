@@ -10,7 +10,7 @@ import { inheritAssignments } from './family-gallery-save'
 import { bulkVariantMediaAssignments, bulkVariantMediaDrafts, defaultVariantMediaGroup } from './variant-media-choices'
 import { gapElementStep, showGapField } from './editor-gap-target'
 import { VariantDraft, VariantFilterSelections } from './editor-types'
-import { sortVariantsAlphabetically, displayVariantOptionSignature, variantSignatureKey, variantBulkEditLabels, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
+import { withAddedVariantRows, displayVariantOptionSignature, variantSignatureKey, variantBulkEditLabels, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
 import type { EditorMediaPointerResult } from './use-editor-media-pointer'
@@ -124,7 +124,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
         ) return mergeGeneratedVariantRows(
           restoreRemovedVariantRows([], returning),
           generated,
-          { key: variantSignatureKey, sort: sortVariantsAlphabetically, keepExisting: returning.length > 0, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }
+          { key: variantSignatureKey, sort: withAddedVariantRows, keepExisting: returning.length > 0, automaticBarcodes: automaticBarcodeGeneration, modelCode: form.modelCode, fallbackSalePrice, fallbackListPrice }
         )
         if (current.length === 1 && current[0].optionSignature.trim().toLocaleLowerCase('tr-TR') === 'tek ürün' && generated.length === 1) {
           const existing = current[0]
@@ -152,7 +152,7 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
             generated,
             {
               key: variantSignatureKey,
-              sort: sortVariantsAlphabetically,
+              sort: withAddedVariantRows,
               keepExisting: preserveExistingDetails || Boolean(editProductId),
               automaticBarcodes: automaticBarcodeGeneration,
               modelCode: form.modelCode,

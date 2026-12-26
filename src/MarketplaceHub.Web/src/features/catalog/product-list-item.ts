@@ -53,7 +53,7 @@ export function readProductListItem(item: ProductListItem): Product {
     categoryPath: orNull(item.categoryPath), familyMediaItems: orNull(item.familyMediaItems), defaultListPrice: orNull(item.defaultListPrice),
     defaultSalePrice: orNull(item.defaultSalePrice), warrantyMonths: orNull(item.warrantyMonths), trendyolWebColorValueId: orNull(item.trendyolWebColorValueId),
     vatRate: orNull(item.vatRate), vatInclusion: orNull(item.vatInclusion), deliveryDays: orNull(item.deliveryDays), familyOrderedMediaUrls: orNull(item.familyOrderedMediaUrls),
-    familyProductIds: orNull(item.familyProductIds), familyVersions: orNull(item.familyVersions),
+    familyProductIds: orNull(item.familyProductIds), familyVersions: orNull(item.familyVersions), savedVariantOrder: orNull(item.savedVariantOrder),
     familyGalleries: item.familyGalleries ? item.familyGalleries.map(gallery => ({ ...gallery, sizeChartUrl: orNull(gallery.sizeChartUrl) })) : null,
     sizeChartUrl: orNull(item.sizeChartUrl), familyImageUrl: orNull(item.familyImageUrl), familyKey: orNull(item.familyKey), tags: orNull(item.tags),
     variants: item.variants.map(readVariant)

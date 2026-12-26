@@ -356,6 +356,7 @@
 +      "FamilyOrderedMediaUrls": null,
 +      "FamilyProductIds": null,
 +      "FamilyVersions": null,
++      "SavedVariantOrder": null,
 +      "FamilyGalleries": null,
 +      "SizeChartUrl": "https://cdn.example.test/0/beden-tablosu.jpg",
 +      "FamilyImageUrl": null,
@@ -363,7 +364,7 @@
 +      "HighestPrice": null,
 +      "Tags": null
 +    },
-@ 3-459 "id0"→"id21"  Editor[1]
+@ 3-460 "id0"→"id21"  Editor[1]
 =2
 ~      "Title": "Kadın Bordo Bluz",
 =8
@@ -600,7 +601,7 @@
 ~      "HasCustomMediaOrder": true,
 =1
 ~      "DefaultSalePrice": 0.0000,
-=9
+=10
 ~      "SizeChartUrl": "https://cdn.example.test/1/beden-tablosu.jpg",
 =5
 +    {
@@ -673,10 +674,10 @@
 +        "HEPSIBURADA",
 +        "TRENDYOL"
 +      ],
-@ 768-785  Editor[2].Attributes
+@ 769-786  Editor[2].Attributes
 =18
 +      "Options": [
-@ 787-796 "id31"→"id41"  Editor[2].Options[0]
+@ 788-797 "id31"→"id41"  Editor[2].Options[0]
 =5
 ~              "Id": "<id42>",
 ~              "Label": "Gri"
@@ -699,7 +700,7 @@
 +        "https://cdn.example.test/2/0/b.jpg"
 +      ],
 +      "FamilyMediaUrls": null,
-@ 828-869 "NOT_FOUND"→"LINKED"  Editor[2].PlatformStatuses
+@ 829-870 "NOT_FOUND"→"LINKED"  Editor[2].PlatformStatuses
 =4
 ~          "MatchedVariantCount": 1,
 ~          "VariantCount": 1,
@@ -731,6 +732,7 @@
 +      "FamilyOrderedMediaUrls": null,
 +      "FamilyProductIds": null,
 +      "FamilyVersions": null,
++      "SavedVariantOrder": null,
 +      "FamilyGalleries": null,
 +      "SizeChartUrl": null,
 +      "FamilyImageUrl": null,
@@ -791,7 +793,7 @@
 +          "Attributes": null,
 +          "ProductId": "<id0>"
 +        },
-@ 1126-1166 "id3"→"id8"  List[0].Variants[1]
+@ 1129-1169 "id3"→"id8"  List[0].Variants[1]
 =2
 ~          "Sku": "PV100-0M",
 ~          "Barcode": "86900000199",
@@ -813,7 +815,7 @@
 ~          "DefaultListPrice": 950.0000,
 ~          "DefaultSalePrice": 640.0000,
 =3
-@ 1167-1207 "id8"→"id10"  List[0].Variants[2]
+@ 1170-1210 "id8"→"id10"  List[0].Variants[2]
 =2
 ~          "Sku": "PV100-0S",
 ~          "Barcode": "86900000099",
@@ -862,6 +864,7 @@
 +      "FamilyOrderedMediaUrls": null,
 +      "FamilyProductIds": null,
 +      "FamilyVersions": null,
++      "SavedVariantOrder": null,
 +      "FamilyGalleries": null,
 +      "SizeChartUrl": null,
 +      "FamilyImageUrl": null,
@@ -869,7 +872,7 @@
 +      "HighestPrice": 603.0000,
 +      "Tags": null
 +    },
-@ 1116-1324 "id0"→"id21"  List[1]
+@ 1119-1328 "id0"→"id21"  List[1]
 =2
 ~      "Title": "Kadın Bordo Bluz",
 =8
@@ -948,7 +951,7 @@
 ~      "HasCustomMediaOrder": true,
 =1
 ~      "DefaultSalePrice": 0.0000,
-=12
+=13
 ~      "HighestPrice": 640.0000,
 =2
 +    {
@@ -961,7 +964,7 @@
 +      "UpdatedAt": "<now>",
 +      "Version": 3,
 +      "Variants": [
-@ 1417-1457 "id28"→"id39"  List[2].Variants[0]
+@ 1421-1461 "id28"→"id39"  List[2].Variants[0]
 =2
 ~          "Sku": "PV100-2M",
 ~          "Barcode": "86900002099",
@@ -993,7 +996,7 @@
 +      "Options": null,
 +      "MediaUrls": null,
 +      "FamilyMediaUrls": null,
-@ 1052-1093  List[2].PlatformStatuses
+@ 1054-1095  List[2].PlatformStatuses
 =42
 +      "CategoryPath": "Kadın > Bluz",
 +      "FamilyMediaItems": null,
@@ -1008,6 +1011,7 @@
 +      "FamilyOrderedMediaUrls": null,
 +      "FamilyProductIds": null,
 +      "FamilyVersions": null,
++      "SavedVariantOrder": null,
 +      "FamilyGalleries": null,
 +      "SizeChartUrl": null,
 +      "FamilyImageUrl": null,
@@ -1017,8 +1021,8 @@
 +    }
 +  ],
 +  "Single": [
-@ 460-889  Single[0]
-=429
+@ 461-891  Single[0]
+=430
 ~    }
 +  ]
 +}

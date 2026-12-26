@@ -371,6 +371,9 @@
 +        "FamilyVersions": {
 +          "card:Yeni Gömlek Mavi": 1
 +        },
++        "SavedVariantOrder": [
++          "variant:DRF-M"
++        ],
 +        "FamilyGalleries": [
 +          {
 +            "ProductId": "card:Yeni Gömlek Mavi",
@@ -386,7 +389,7 @@
 +        "Tags": null
 +      }
 +    },
-@ 425-592 "41. create draft-incomplete"→"42. create created"  Runs[42. create created]
+@ 425-595 "41. create draft-incomplete"→"42. create created"  Runs[42. create created]
 =8
 ~        "BrandId": "brand:Ravencia",
 =1
@@ -497,7 +500,10 @@
 ~        "TrendyolWebColorValueId": "value:WebSiyah",
 ~        "VatRate": 10.0000,
 ~        "VatInclusion": "INCLUDED",
-=23
+=9
+~          "variant:NEW-M",
++          "variant:NEW-L"
+=16
 @ 410-424 "40. create cost-negative"→"43. price sale-zero"  Runs[43. price sale-zero]
 =5
 ~        "Message": "Satış fiyatı sıfırdan büyük olmalıdır.",
@@ -513,13 +519,13 @@
 =4
 ~      "Value": null
 =1
-@ 855-869 "44. price list-below-sale"→"45. price too-large"  Runs[45. price too-large]
+@ 862-876 "44. price list-below-sale"→"45. price too-large"  Runs[45. price too-large]
 =5
 ~        "Message": "Fiyat çok büyük.",
 =3
 ~            "Fiyat çok büyük."
 =5
-@ 870-884 "45. price too-large"→"46. price three-decimals"  Runs[46. price three-decimals]
+@ 877-891 "45. price too-large"→"46. price three-decimals"  Runs[46. price three-decimals]
 =5
 ~        "Message": "Fiyat en fazla iki ondalık basamak içerebilir.",
 =2
@@ -537,7 +543,7 @@
 +      },
 +      "Value": null
 +    },
-@ 900-910 "47. price not-found"→"48. price stale-version"  Runs[48. price stale-version]
+@ 907-917 "47. price not-found"→"48. price stale-version"  Runs[48. price stale-version]
 =4
 ~        "Code": "CONCURRENCY_CONFLICT",
 ~        "Message": "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.",
@@ -556,7 +562,7 @@
 +        "ProductVersion": 1
 +      }
 +    },
-@ 922-934 "49. price unchanged"→"50. price changed"  Runs[50. price changed]
+@ 929-941 "49. price unchanged"→"50. price changed"  Runs[50. price changed]
 =7
 ~        "DefaultListPrice": 150,
 ~        "DefaultSalePrice": 125,
@@ -576,11 +582,11 @@
 +        "ProductVersion": 3
 +      }
 +    },
-@ 900-910 "47. price not-found"→"52. profile get-missing"  Runs[52. profile get-missing]
+@ 907-917 "47. price not-found"→"52. profile get-missing"  Runs[52. profile get-missing]
 =11
-@ 961-971 "52. profile get-missing"→"53. profile upsert-unknown-product"  Runs[53. profile upsert-unknown-product]
+@ 968-978 "52. profile get-missing"→"53. profile upsert-unknown-product"  Runs[53. profile upsert-unknown-product]
 =11
-@ 972-982 "53. profile upsert-unknown-product"→"54. profile upsert-new-with-version"  Runs[54. profile upsert-new-with-version]
+@ 979-989 "53. profile upsert-unknown-product"→"54. profile upsert-new-with-version"  Runs[54. profile upsert-new-with-version]
 =11
 +    {
 +      "Step": "55. profile upsert-new",
@@ -601,15 +607,15 @@
 +        "Version": 1
 +      }
 +    },
-@ 983-993 "54. profile upsert-new-with"→"56. profile upsert-without"  Runs[56. profile upsert-without-version]
+@ 990-1000 "54. profile upsert-new-with"→"56. profile upsert-without"  Runs[56. profile upsert-without-version]
 =4
 ~        "Code": "PRECONDITION_REQUIRED",
 ~        "Message": "Kaydın sürümü gönderilmedi; sayfayı yenileyip yeniden deneyin.",
 ~        "Status": 428,
 =4
-@ 911-921 "48. price stale"→"57. profile upsert-stale"  Runs[57. profile upsert-stale-version]
+@ 918-928 "48. price stale"→"57. profile upsert-stale"  Runs[57. profile upsert-stale-version]
 =11
-@ 994-1012 "55. profile upsert-new"→"58. profile upsert-update"  Runs[58. profile upsert-update]
+@ 1001-1019 "55. profile upsert-new"→"58. profile upsert-update"  Runs[58. profile upsert-update]
 =8
 ~        "TitleOverride": "Başlık 2",
 ~        "DescriptionOverride": null,
@@ -620,7 +626,7 @@
 =2
 ~        "Version": 2
 =2
-@ 1035-1053 "58. profile upsert-update"→"59. profile get-saved"  Runs[59. profile get-saved]
+@ 1042-1060 "58. profile upsert-update"→"59. profile get-saved"  Runs[59. profile get-saved]
 =18
 ~    }
 +  ]
