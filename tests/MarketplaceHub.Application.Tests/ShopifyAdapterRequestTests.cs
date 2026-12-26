@@ -105,6 +105,32 @@ public sealed class ShopifyAdapterRequestTests
         Assert.Matches("^[0-9a-f]{64}$", keys[0]);
     }
 
+    // L93-T: what the send does when Shopify refuses a stock write's idempotency key (IDEMPOTENCY_KEY_PARAMETER_MISMATCH, a user error;
+    // never seen on live). The line is refused with Shopify's sentence and not tried again by itself, the write is not repeated under
+    // another key, and the lines after it go on. A price written just before is not named: the line reads as refused whole.
+    [Fact]
+    public async Task ARefusedIdempotencyKeyRefusesTheLineAloneAndIsNotRepeated()
+    {
+        const string refused = "The same idempotency key cannot be used with different parameters.";
+        static string Variant(string id) => """{"data":{"productVariant":{"id":"gid://shopify/ProductVariant/VARIANT","product":{"id":"gid://shopify/Product/1"},"inventoryItem":{"id":"gid://shopify/InventoryItem/VARIANT","tracked":true,"inventoryLevels":{"nodes":[{"location":{"id":"gid://shopify/Location/3","isActive":true},"quantities":[{"name":"available","quantity":9}]}],"pageInfo":{"hasNextPage":false}}}}}}""".Replace("VARIANT", id);
+        var handler = new Capturing(
+            Variant("1"),
+            """{"data":{"productVariantsBulkUpdate":{"userErrors":[]}}}""",
+            """{"data":{"inventorySetQuantities":{"userErrors":[{"code":"IDEMPOTENCY_KEY_PARAMETER_MISMATCH","field":null,"message":"REFUSED"}]}}}""".Replace("REFUSED", refused),
+            Variant("2"),
+            """{"data":{"inventorySetQuantities":{"userErrors":[]}}}""");
+        var client = Client(handler);
+
+        var sent = await client.PushPriceAndInventoryAsync(Shop(), Context(),
+            """{"items":[{"barcode":"B-1","variantId":"1","quantity":4,"salePrice":100,"listPrice":120},{"barcode":"B-2","variantId":"2","quantity":5}]}""", CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.Code);
+        Assert.Equal(5, handler.Bodies.Count);
+        var lines = (await client.GetOperationAsync(Context(), sent.Value!.ExternalOperationId, CancellationToken.None)).Value!.Lines;
+        Assert.Equal(("B-1", false, "SHOPIFY_INVENTORY_REJECTED", false, refused), (lines[0].ExternalKey, lines[0].Succeeded, lines[0].ErrorCode, lines[0].Retryable, lines[0].Status));
+        Assert.Equal(("B-2", true, "COMPLETED"), (lines[1].ExternalKey, lines[1].Succeeded, lines[1].Status));
+    }
+
     [Fact]
     public async Task AReturnPageOverTheCostCeilingIsAskedAgainWithAQuarterOfTheOrders()
     {
