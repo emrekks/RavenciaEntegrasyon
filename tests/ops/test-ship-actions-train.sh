@@ -243,6 +243,71 @@ assert_eq "$(lines "first of b" last)" "$(git --git-dir="$s/origin.git" show "$t
 assert_eq "" "$(git --git-dir="$s/origin.git" ls-tree "$train_sha" .github/workflows/old.yml)" "(and not the deleted one)"
 assert_contains "$(out 321)" "train: codex/d dropped (merging ${sha_of[d]:0:12} changes $ci" "a second ship that changes the same file is dropped"
 
+# wf_branch <topic> <commands>: codex/<topic>, one commit ahead of main made by these commands, its Validate green.
+wf_branch() {
+  (cd "$s/dev" && git checkout --quiet -B "codex/$1" main && eval "$2" && git add -A && git commit --quiet -m "change $1" && git push --quiet origin "codex/$1")
+  sha_of[$1]="$(git -C "$s/dev" rev-parse "codex/$1")"
+  vid=$((vid + 1))
+  vid_of[$1]="$vid"
+  answer GET "actions/runs?branch=codex/$1&head_sha=${sha_of[$1]}&per_page=10" 1 "{\"workflow_runs\":[{\"id\":$vid,\"name\":\"Validate\"}]}"
+  set_run "$vid" success
+}
+# wf_main <commands>: another ship's commit on main, made by these commands.
+wf_main() { (cd "$s/dev" && git checkout --quiet main && eval "$1" && git add -A && git commit --quiet -m "main moves" && git push --quiet origin main); }
+wf_entry() { git --git-dir="$s/origin.git" ls-tree "$1" "$2" | awk '{ print $1, $3 }'; }
+flows=.github/workflows
+
+# A renamed workflow: the ship's own new name rides along, edited or not, while main leaves the file alone. When one side renames it and
+# the other changes it, the merge gives the new name a content nobody has: that ship is dropped.
+wf_origin wf-rename
+wf_main "lines deploy last > $flows/deploy.yml; lines lint last > $flows/lint.yml"
+branch a a.txt a success
+wf_branch b "git mv $flows/old.yml $flows/older.yml"
+wf_branch c "git mv $ci $flows/build.yml"
+wf_branch d "git mv $flows/deploy.yml $flows/release.yml; lines 'deploy of d' last > $flows/release.yml"
+wf_branch e "lines 'lint of e' last > $flows/lint.yml"
+wf_main "lines first 'last of main' > $ci; git mv $flows/lint.yml $flows/check.yml"
+wf_guard
+before="$(remote main)"
+blocker
+ship_run 361 a
+ship_run 362 b
+ship_run 363 c
+ship_run 364 d
+ship_run 365 e
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "$before ${sha_of[a]} ${sha_of[b]} ${sha_of[d]}" "$(parents "$train_sha")" "a workflow only the ship renamed rides in the train, edited or not"
+assert_eq "build.yml no check.yml yes ci.yml yes deploy.yml no lint.yml no old.yml no older.yml yes release.yml yes" \
+  "$(for f in build check ci deploy lint old older release; do [[ -n "$(wf_entry "$train_sha" "$flows/$f.yml")" ]] && echo "$f.yml yes" || echo "$f.yml no"; done | paste -sd' ')" "(main has the new names)"
+assert_contains "$(out 361)" "train: codex/c dropped (merging ${sha_of[c]:0:12} changes $flows/build.yml" "a rename of a workflow main changed is dropped"
+assert_contains "$(out 361)" "train: codex/e dropped (merging ${sha_of[e]:0:12} changes $flows/check.yml" "a change of a workflow main renamed is dropped"
+
+# The mode counts like the content: a workflow only the ship made executable rides along; when the ship changed the mode and main the
+# content, or the other way round, the merge has a pair of both that nobody has, and that ship is dropped.
+wf_origin wf-mode
+wf_main "lines deploy last > $flows/deploy.yml"
+branch a a.txt a success
+wf_branch b "chmod +x $flows/old.yml"
+wf_branch c "chmod +x $ci"
+wf_branch d "lines 'deploy of d' last > $flows/deploy.yml"
+wf_main "lines first 'last of main' > $ci; chmod +x $flows/deploy.yml"
+wf_guard
+before="$(remote main)"
+blocker
+ship_run 371 a
+ship_run 372 b
+ship_run 373 c
+ship_run 374 d
+unblock
+wait
+train_sha="$(remote main)"
+assert_eq "$before ${sha_of[a]} ${sha_of[b]}" "$(parents "$train_sha")" "a mode only the ship changed rides in the train"
+assert_eq "100755 $(wf_entry "$before" "$flows/old.yml" | cut -d' ' -f2)" "$(wf_entry "$train_sha" "$flows/old.yml")" "(main has the new mode, the content is the same)"
+assert_contains "$(out 371)" "train: codex/c dropped (merging ${sha_of[c]:0:12} changes $ci" "a mode changed where main changed the content is dropped"
+assert_contains "$(out 371)" "train: codex/d dropped (merging ${sha_of[d]:0:12} changes $flows/deploy.yml" "a content changed where main changed the mode is dropped"
+
 # Only main changed the workflow.
 wf_origin wf-main
 branch a a.txt a success

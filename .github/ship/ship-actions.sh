@@ -140,12 +140,12 @@ refused_workflow() {
   line="$(grep -m1 -E 'refusing to allow .* to create or update workflow' <<<"$1")" || return 1
   if [[ "$line" =~ (\.github/workflows/[A-Za-z0-9._-]+) ]]; then echo "${BASH_REMATCH[1]}"; else echo "a file under .github/workflows"; fi
 }
-# refused_push <git push's output>: 0 when GitHub said no to the push itself (a protected branch, a rule, a missing permission), so that
-# shipping again alone cannot help. A ref that was locked or an error on GitHub's side also comes as "[remote rejected]" but passes by
-# itself; that, a connection that failed and every answer not known here are no refusal.
+# refused_push <git push's output>: 0 when GitHub said no to the push itself (a protected branch, a rule, a missing permission, a token
+# or repository it does not know), so that shipping again alone cannot help. A ref that was locked or an error on GitHub's side also comes
+# as "[remote rejected]", a rate limit as a 403, but they pass by themselves; those, a connection that failed and every answer not known here are no refusal.
 refused_push() {
-  grep -qiE 'cannot lock ref|failed to update ref|internal server error|incorrect old value' <<<"$1" && return 1
-  grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403|Authentication failed' <<<"$1"
+  grep -qiE 'cannot lock ref|failed to update ref|internal server error|incorrect old value|fatal error in commit_refs|rate limit|abuse detection' <<<"$1" && return 1
+  grep -qE '\[remote rejected\]|Permission (to .* )?denied|GH0[0-9]+:|error: 403|Authentication failed|Repository not found|could not read Username' <<<"$1"
 }
 
 merge() {
